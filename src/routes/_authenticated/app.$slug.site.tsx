@@ -91,7 +91,8 @@ function SiteEditor() {
               <F label="Sous-titre" v={c.hero.subtitle} on={(v) => up("hero", { subtitle: v })} area />
               <F label="Texte du bouton" v={c.hero.ctaLabel} on={(v) => up("hero", { ctaLabel: v })} />
               <ImageField label="Image principale" hint="Grande image en haut de votre site (format paysage)." tenantId={tenant.id} value={c.hero.image ?? ""} onChange={(v) => up("hero", { image: v })} />
-              <F label="Galerie (une URL par ligne)" v={c.gallery.join("\n")} on={(v) => setC({ ...c, gallery: v.split("\n").map((s) => s.trim()).filter(Boolean) })} area />
+              <div className="space-y-2"><ImageField label="Galerie photos — ajouter une image" hint="Chaque image importée s'ajoute à la galerie de votre site." tenantId={tenant.id} value="" onChange={(v) => v && setC({ ...c, gallery: [...c.gallery, v] })} />
+                {c.gallery.length > 0 && <div className="grid grid-cols-4 gap-2">{c.gallery.map((g, i) => <div key={g + i} className="relative"><img src={g} alt="" className="aspect-square w-full rounded-lg object-cover" /><button type="button" aria-label="Retirer" onClick={() => setC({ ...c, gallery: c.gallery.filter((_, k) => k !== i) })} className="absolute right-1 top-1 rounded-full bg-background/90 px-1.5 text-xs">×</button></div>)}</div>}</div>
               <F label="Pied de page" v={c.footer.text} on={(v) => up("footer", { text: v })} />
             </TabsContent>
             <TabsContent value="sections" className="space-y-3">
