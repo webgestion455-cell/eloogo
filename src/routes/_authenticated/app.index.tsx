@@ -1,0 +1,58 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, ArrowRight, LogOut } from "lucide-react";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/Logo";
+import { roleLabel } from "@/modules/registry";
+
+export const Route = createFileRoute("/_authenticated/app/")({
+  head: () => ({ meta: [{ title: "Mes espaces — Vitrelo" }, { name: "description", content: "Vos espaces d'entreprise." }, { property: "og:title", content: "Mes espaces — Vitrelo" }, { property: "og:description", content: "Vos espaces d'entreprise." }] }),
+  component: Spaces,
+});
+
+function Spaces() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["my-tenants"],
+    queryFn: async () => {
+      const { data: u } = await supabase.auth.getUser();
+      const { data, error } = await db.from("tenant_members").select("role, tenants(id, slug, name, sector, plan_code)").eq("user_id", u.user?.id ?? "");
+      if (error) throw error;
+      return data as unknown as { role: string; tenants: { id: string; slug: string; name: string; sector: string; plan_code: string } }[];
+    },
+  });
+
+  async function signOut() {
+    await qc.cancelQueries();
+    qc.clear();
+    await supabase.auth.signOut({ scope: "global" });
+    navigate({ to: "/auth", replace: true });
+  }
+
+  return (
+    <div className="mx-auto min-h-screen max-w-3xl px-5 py-8">
+      <div className="flex items-center justify-between">
+        <Logo />
+        <Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button>
+      </div>
+      <h1 className="mt-10 text-3xl font-semibold text-foreground">Mes espaces</h1>
+      <div className="mt-6 space-y-3">
+        {isLoading && <p className="text-muted-foreground">Chargement…</p>}
+        {data?.map((m) => (
+          <Link key={m.tenants.id} to="/app/$slug" params={{ slug: m.tenants.slug }} className="flex items-center justify-between rounded-xl border bg-card p-5 shadow-soft hover:border-primary">
+            <div>
+              <p className="font-semibold text-foreground">{m.tenants.name}</p>
+              <p className="text-sm text-muted-foreground">{roleLabel(m.tenants.sector, m.role)} · plan {m.tenants.plan_code}</p>
+            </div>
+            <ArrowRight className="h-5 w-5 text-muted-foreground" />
+          </Link>
+        ))}
+        {data && data.length === 0 && <p className="text-muted-foreground">Vous n'avez pas encore d'espace.</p>}
+        <Button asChild size="lg" className="mt-4"><Link to="/onboarding"><Plus className="mr-2 h-4 w-4" />Créer un nouvel espace</Link></Button>
+      </div>
+    </div>
+  );
+}
