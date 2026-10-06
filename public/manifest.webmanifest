@@ -1,0 +1,13 @@
+{
+  "name": "Vitrelo",
+  "short_name": "Vitrelo",
+  "description": "L'espace numérique de votre entreprise : site, dashboard et outils métier.",
+  "lang": "fr",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
