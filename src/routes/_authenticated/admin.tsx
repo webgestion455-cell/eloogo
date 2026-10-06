@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { ThemeToggle } from "@/lib/theme";
 
 export const Route = createFileRoute("/_authenticated/admin")({
-  head: () => ({ meta: [{ title: "Super Admin — Vitrelo" }, { name: "description", content: "Administration de la plateforme Vitrelo." }, { property: "og:title", content: "Super Admin — Vitrelo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
   component: Admin,
 });
 
@@ -109,7 +109,7 @@ function Admin() {
           </div>
         ) : tab === "maintenance" ? (
           <div className="mt-4 space-y-4 rounded-2xl border bg-background p-6">
-            <div className="flex items-center justify-between gap-4"><div><p className="font-semibold">Mode maintenance</p><p className="text-sm text-muted-foreground">Bloque l'accès au site Vitrelo, aux dashboards et aux sites des entreprises. Les Super Admins et la page de connexion restent accessibles.</p></div>
+            <div className="flex items-center justify-between gap-4"><div><p className="font-semibold">Mode maintenance</p><p className="text-sm text-muted-foreground">Bloque l'accès au site ElooGo, aux dashboards et aux sites des entreprises. Les Super Admins et la page de connexion restent accessibles.</p></div>
               <Switch checked={Boolean(ps.data?.maintenance)} onCheckedChange={setMaintenance} /></div>
             <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="mm">Message affiché aux visiteurs</label><Input id="mm" placeholder="Ex. Mise à jour en cours, retour prévu à 14 h." value={mmsg ?? ps.data?.maintenance_message ?? ""} onChange={(e) => setMmsg(e.target.value)} /></div>
             <Button variant="outline" onClick={() => setMaintenance(Boolean(ps.data?.maintenance))}>Enregistrer le message</Button>

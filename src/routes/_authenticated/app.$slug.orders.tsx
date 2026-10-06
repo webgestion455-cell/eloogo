@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/orders")({
-  head: () => ({ meta: [{ title: "Commandes — Vitrelo" }, { name: "description", content: "Gestion des commandes." }, { property: "og:title", content: "Commandes — Vitrelo" }, { property: "og:description", content: "Gestion des commandes." }] }),
+  head: () => ({ meta: [{ title: "Commandes — ElooGo" }, { name: "description", content: "Gestion des commandes." }, { property: "og:title", content: "Commandes — ElooGo" }, { property: "og:description", content: "Gestion des commandes." }] }),
   component: Orders,
 });
 

@@ -12,7 +12,7 @@ export const Route = createFileRoute("/paiement/$status")({
   beforeLoad: ({ params }) => { if (!(params.status in COPY)) throw notFound(); },
   head: ({ params }) => {
     const c = COPY[params.status as keyof typeof COPY] ?? COPY.attente;
-    return { meta: [{ title: `${c.t} — Vitrelo` }, { name: "description", content: c.d }, { property: "og:title", content: c.t }, { property: "og:description", content: c.d }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] };
+    return { meta: [{ title: `${c.t} — ElooGo` }, { name: "description", content: c.d }, { property: "og:title", content: c.t }, { property: "og:description", content: c.d }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] };
   },
   component: Page,
 });

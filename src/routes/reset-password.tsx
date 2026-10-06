@@ -10,9 +10,9 @@ import { Logo } from "@/components/Logo";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Nouveau mot de passe — Vitrelo" },
-      { name: "description", content: "Définissez un nouveau mot de passe pour votre compte Vitrelo." },
-      { property: "og:title", content: "Nouveau mot de passe — Vitrelo" },
+      { title: "Nouveau mot de passe — ElooGo" },
+      { name: "description", content: "Définissez un nouveau mot de passe pour votre compte ElooGo." },
+      { property: "og:title", content: "Nouveau mot de passe — ElooGo" },
       { property: "og:description", content: "Réinitialisation sécurisée du mot de passe." },
     ],
   }),

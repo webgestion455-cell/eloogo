@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/customers")({
-  head: () => ({ meta: [{ title: "Clients — Vitrelo" }, { name: "description", content: "Clients et fidélité." }, { property: "og:title", content: "Clients — Vitrelo" }, { property: "og:description", content: "Clients et fidélité." }] }),
+  head: () => ({ meta: [{ title: "Clients — ElooGo" }, { name: "description", content: "Clients et fidélité." }, { property: "og:title", content: "Clients — ElooGo" }, { property: "og:description", content: "Clients et fidélité." }] }),
   component: Customers,
 });
 

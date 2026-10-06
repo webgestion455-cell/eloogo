@@ -14,14 +14,14 @@ import { findCountry } from "@/lib/countries";
 import restaurantHero from "@/assets/restaurant-hero.jpg";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
-  head: () => ({ meta: [{ title: "Créer votre espace — Vitrelo" }, { name: "description", content: "Assistant de création de votre espace." }, { property: "og:title", content: "Créer votre espace — Vitrelo" }, { property: "og:description", content: "Assistant de création." }] }),
+  head: () => ({ meta: [{ title: "Créer votre espace — ElooGo" }, { name: "description", content: "Assistant de création de votre espace." }, { property: "og:title", content: "Créer votre espace — ElooGo" }, { property: "og:description", content: "Assistant de création." }] }),
   component: Wizard,
 });
 
 const PLANS = [
   { code: "essentiel", name: "Essentiel", price: "Gratuit", text: "Site, commandes, 2 utilisateurs" },
   { code: "pro", name: "Pro", price: "19 €/mois", text: "Livraison suivie, domaine perso, 10 utilisateurs" },
-  { code: "business", name: "Business", price: "49 €/mois", text: "Sans mention Vitrelo, 50 utilisateurs" },
+  { code: "business", name: "Business", price: "49 €/mois", text: "Sans mention ElooGo, 50 utilisateurs" },
 ];
 const CURRENCIES = ["XOF", "XAF", "EUR", "USD", "GBP", "CAD", "CHF", "MAD", "NGN", "GHS", "KES", "ZAR", "GNF", "CDF", "DZD", "TND", "EGP", "RWF", "MGA", "MUR", "MXN", "BRL", "HTG", "AED", "SAR", "TRY", "INR", "CNY", "JPY", "AUD"];
 const STEPS = ["Secteur", "Abonnement", "Entreprise", "Style", "Récapitulatif"];

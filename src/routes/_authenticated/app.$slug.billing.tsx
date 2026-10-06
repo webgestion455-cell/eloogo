@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { createSubscriptionCheckout, paymentsConfigured } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
-  head: () => ({ meta: [{ title: "Abonnement — Vitrelo" }, { name: "description", content: "Plan et facturation." }, { property: "og:title", content: "Abonnement — Vitrelo" }, { property: "og:description", content: "Plan et facturation." }] }),
+  head: () => ({ meta: [{ title: "Abonnement — ElooGo" }, { name: "description", content: "Plan et facturation." }, { property: "og:title", content: "Abonnement — ElooGo" }, { property: "og:description", content: "Plan et facturation." }] }),
   component: Billing,
 });
 
@@ -66,7 +66,7 @@ function Billing() {
               <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted-foreground">
                 <li className="flex gap-2"><Check className="h-4 w-4" />{p.features.max_users} utilisateurs</li>
                 <li className="flex gap-2"><Check className="h-4 w-4" />Domaine personnalisé : {p.features.custom_domain ? "oui" : "non"}</li>
-                <li className="flex gap-2"><Check className="h-4 w-4" />Sans mention Vitrelo : {p.features.remove_branding ? "oui" : "non"}</li>
+                <li className="flex gap-2"><Check className="h-4 w-4" />Sans mention ElooGo : {p.features.remove_branding ? "oui" : "non"}</li>
               </ul>
               <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null} onClick={() => choose(p.code)}>
                 {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : "Choisir ce plan"}

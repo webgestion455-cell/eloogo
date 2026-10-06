@@ -6,7 +6,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/audit")({
-  head: () => ({ meta: [{ title: "Journal d'audit — Vitrelo" }, { name: "description", content: "Actions sensibles." }, { property: "og:title", content: "Journal d'audit — Vitrelo" }, { property: "og:description", content: "Actions sensibles." }] }),
+  head: () => ({ meta: [{ title: "Journal d'audit — ElooGo" }, { name: "description", content: "Actions sensibles." }, { property: "og:title", content: "Journal d'audit — ElooGo" }, { property: "og:description", content: "Actions sensibles." }] }),
   component: Audit,
 });
 

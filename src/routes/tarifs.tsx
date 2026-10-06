@@ -8,9 +8,9 @@ import { PLANS } from "@/components/marketing/content";
 export const Route = createFileRoute("/tarifs")({
   head: () => ({
     meta: [
-      { title: "Tarifs — Vitrelo" },
+      { title: "Tarifs — ElooGo" },
       { name: "description", content: "Essentiel gratuit, Pro et Business : des plans simples pour donner à votre entreprise son espace numérique complet." },
-      { property: "og:title", content: "Tarifs — Vitrelo" },
+      { property: "og:title", content: "Tarifs — ElooGo" },
       { property: "og:description", content: "Des plans simples, sans engagement." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/tarifs")({
 
 const FAQ = [
   ["Puis-je changer de plan ?", "Oui, à tout moment depuis votre dashboard, rubrique Abonnement."],
-  ["Le paiement en ligne est-il disponible ?", "Oui, par carte via un prestataire sécurisé dès son activation. Vos informations bancaires ne transitent jamais par Vitrelo."],
+  ["Le paiement en ligne est-il disponible ?", "Oui, par carte via un prestataire sécurisé dès son activation. Vos informations bancaires ne transitent jamais par ElooGo."],
   ["Puis-je utiliser mon propre domaine ?", "Avec les plans Pro et Business. La connexion de domaine sera activée prochainement."],
   ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée au niveau de la base de données."],
 ];

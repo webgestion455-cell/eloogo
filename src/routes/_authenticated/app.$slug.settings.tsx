@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/settings")({
-  head: () => ({ meta: [{ title: "Paramètres — Vitrelo" }, { name: "description", content: "Paramètres de l'espace." }, { property: "og:title", content: "Paramètres — Vitrelo" }, { property: "og:description", content: "Paramètres." }] }),
+  head: () => ({ meta: [{ title: "Paramètres — ElooGo" }, { name: "description", content: "Paramètres de l'espace." }, { property: "og:title", content: "Paramètres — ElooGo" }, { property: "og:description", content: "Paramètres." }] }),
   component: Settings,
 });
 

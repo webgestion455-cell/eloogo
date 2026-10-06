@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 
 export const Route = createFileRoute("/_authenticated/invite/$token")({
-  head: () => ({ meta: [{ title: "Invitation — Vitrelo" }, { name: "description", content: "Rejoindre une équipe sur Vitrelo." }, { property: "og:title", content: "Invitation — Vitrelo" }, { property: "og:description", content: "Rejoindre une équipe." }] }),
+  head: () => ({ meta: [{ title: "Invitation — ElooGo" }, { name: "description", content: "Rejoindre une équipe sur ElooGo." }, { property: "og:title", content: "Invitation — ElooGo" }, { property: "og:description", content: "Rejoindre une équipe." }] }),
   component: Invite,
 });
 

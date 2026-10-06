@@ -8,7 +8,7 @@ import { GenericDashboard } from "@/modules/GenericDashboard";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/")({
-  head: () => ({ meta: [{ title: "Tableau de bord — Vitrelo" }, { name: "description", content: "Vue d'ensemble de votre activité." }, { property: "og:title", content: "Tableau de bord — Vitrelo" }, { property: "og:description", content: "Vue d'ensemble." }] }),
+  head: () => ({ meta: [{ title: "Tableau de bord — ElooGo" }, { name: "description", content: "Vue d'ensemble de votre activité." }, { property: "og:title", content: "Tableau de bord — ElooGo" }, { property: "og:description", content: "Vue d'ensemble." }] }),
   component: DashboardSwitch,
 });
 

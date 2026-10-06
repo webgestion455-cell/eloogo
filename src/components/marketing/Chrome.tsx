@@ -79,7 +79,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           <FooterCol title="Entreprise" items={[["/contact", "Contact"], ["/auth", "Connexion"]]} />
         </div>
         <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 border-t px-5 py-6 text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} Vitrelo. Tous droits réservés.</p>
+          <p>© {new Date().getFullYear()} ElooGo. Tous droits réservés.</p>
           <p>Conçu pour les entreprises du monde entier.</p>
         </div>
       </footer>

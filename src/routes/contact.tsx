@@ -13,9 +13,9 @@ import { StatusAnim, MailFly } from "@/components/motion/Anim";
 export const Route = createFileRoute("/contact")({
   head: () => ({
     meta: [
-      { title: "Contact — Vitrelo" },
-      { name: "description", content: "Une question sur Vitrelo, un partenariat ou une démonstration ? Contactez l'équipe." },
-      { property: "og:title", content: "Contact — Vitrelo" },
+      { title: "Contact — ElooGo" },
+      { name: "description", content: "Une question sur ElooGo, un partenariat ou une démonstration ? Contactez l'équipe." },
+      { property: "og:title", content: "Contact — ElooGo" },
       { property: "og:description", content: "Parlons de votre projet." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -66,7 +66,7 @@ function Page() {
                 <div className="flex flex-wrap gap-2">{TOPICS.map((t) => <button type="button" key={t} onClick={() => set("topic", t)} className={`rounded-full border px-3 py-1.5 text-sm transition ${f.topic === t ? "border-foreground bg-foreground text-background" : "hover:border-foreground/40"}`}>{t}</button>)}</div>
               </div>
               <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-msg">Votre message *</Label><Textarea id="c-msg" required minLength={10} maxLength={3000} rows={6} placeholder="Décrivez votre activité, votre besoin et vos délais." value={f.message} onChange={(e) => set("message", e.target.value)} /><p className="text-right text-xs text-muted-foreground">{f.message.length}/3000</p></div>
-              <label className="flex items-start gap-2 text-sm text-muted-foreground sm:col-span-2"><input type="checkbox" className="mt-1" checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />J'accepte que Vitrelo utilise ces informations pour me recontacter.</label>
+              <label className="flex items-start gap-2 text-sm text-muted-foreground sm:col-span-2"><input type="checkbox" className="mt-1" checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />J'accepte que ElooGo utilise ces informations pour me recontacter.</label>
               <Button type="submit" disabled={busy} className="rounded-full sm:col-span-2">{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Envoyer le message</Button>
             </form>
           )}

@@ -98,7 +98,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             {content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook className="h-5 w-5" /></a>}
             {content.social.whatsapp && <a href={`https://wa.me/${content.social.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}
           </div>
-          {tenant.branding && <a href="/" className="text-xs">Propulsé par Vitrelo</a>}
+          {tenant.branding && <a href="/" className="text-xs">Propulsé par ElooGo</a>}
         </div>
       </footer>
 

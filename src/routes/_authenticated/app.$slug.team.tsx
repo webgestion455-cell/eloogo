@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/team")({
-  head: () => ({ meta: [{ title: "Équipe — Vitrelo" }, { name: "description", content: "Utilisateurs et rôles." }, { property: "og:title", content: "Équipe — Vitrelo" }, { property: "og:description", content: "Utilisateurs et rôles." }] }),
+  head: () => ({ meta: [{ title: "Équipe — ElooGo" }, { name: "description", content: "Utilisateurs et rôles." }, { property: "og:title", content: "Équipe — ElooGo" }, { property: "og:description", content: "Utilisateurs et rôles." }] }),
   component: Team,
 });
 

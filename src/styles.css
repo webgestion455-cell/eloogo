@@ -5,7 +5,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Vitrelo design system — black & white with a pink signature accent. Light / dark / system. */
+/* ElooGo design system — black & white with a pink signature accent. Light / dark / system. */
 
 @theme inline {
   --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;

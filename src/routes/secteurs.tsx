@@ -6,9 +6,9 @@ import { SECTOR_PAGES } from "@/components/marketing/content";
 export const Route = createFileRoute("/secteurs")({
   head: () => ({
     meta: [
-      { title: "Secteurs — Vitrelo" },
+      { title: "Secteurs — ElooGo" },
       { name: "description", content: "Restaurant, école, clinique, hôtel, BTP, commerce : des modules métier et des rôles adaptés à chaque secteur." },
-      { property: "og:title", content: "Secteurs — Vitrelo" },
+      { property: "og:title", content: "Secteurs — ElooGo" },
       { property: "og:description", content: "Un espace numérique adapté à chaque métier." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/site")({
-  head: () => ({ meta: [{ title: "Site public — Vitrelo" }, { name: "description", content: "Éditeur du site public." }, { property: "og:title", content: "Site public — Vitrelo" }, { property: "og:description", content: "Éditeur du site." }] }),
+  head: () => ({ meta: [{ title: "Site public — ElooGo" }, { name: "description", content: "Éditeur du site public." }, { property: "og:title", content: "Site public — ElooGo" }, { property: "og:description", content: "Éditeur du site." }] }),
   component: SiteEditor,
 });
 

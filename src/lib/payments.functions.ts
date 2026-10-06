@@ -24,7 +24,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
       "line_items[0][price_data][currency]": "eur",
       "line_items[0][price_data][unit_amount]": String(amount),
       "line_items[0][price_data][recurring][interval]": data.cycle === "yearly" ? "year" : "month",
-      "line_items[0][price_data][product_data][name]": `Vitrelo ${plan.name}`,
+      "line_items[0][price_data][product_data][name]": `ElooGo ${plan.name}`,
       client_reference_id: data.tenantId,
       "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle,
       "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle,
