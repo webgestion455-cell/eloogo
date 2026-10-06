@@ -71,7 +71,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       const value = pr.currency === "XOF" ? (amount / 655.957).toFixed(2) : amount.toFixed(2);
       const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
         body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: `ElooGo ${data.plan} (${data.cycle})`, amount: { currency_code: currency, value } }],
-          application_context: { return_url: `${origin}/paiement/attente`, cancel_url: `${origin}/paiement/echec`, brand_name: "ElooGo" } }) });
+          application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/echec`, brand_name: "ElooGo" } }) });
       const j = (await r.json()) as { links?: { rel: string; href: string }[] };
       const url = j.links?.find((l) => l.rel === "approve")?.href;
       if (!url) throw new Error("payment_provider_error");
