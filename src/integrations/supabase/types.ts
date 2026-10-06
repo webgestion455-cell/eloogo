@@ -52,6 +52,42 @@ export type Database = {
           },
         ]
       }
+      contact_messages: {
+        Row: {
+          company: string | null
+          created_at: string
+          email: string
+          handled: boolean
+          id: string
+          message: string
+          name: string
+          phone: string | null
+          topic: string | null
+        }
+        Insert: {
+          company?: string | null
+          created_at?: string
+          email: string
+          handled?: boolean
+          id?: string
+          message: string
+          name: string
+          phone?: string | null
+          topic?: string | null
+        }
+        Update: {
+          company?: string | null
+          created_at?: string
+          email?: string
+          handled?: boolean
+          id?: string
+          message?: string
+          name?: string
+          phone?: string | null
+          topic?: string | null
+        }
+        Relationships: []
+      }
       customers: {
         Row: {
           created_at: string
@@ -487,6 +523,7 @@ export type Database = {
           features: Json
           name: string
           price_monthly: number
+          price_yearly: number
           sort: number
         }
         Insert: {
@@ -495,6 +532,7 @@ export type Database = {
           features?: Json
           name: string
           price_monthly?: number
+          price_yearly?: number
           sort?: number
         }
         Update: {
@@ -503,6 +541,7 @@ export type Database = {
           features?: Json
           name?: string
           price_monthly?: number
+          price_yearly?: number
           sort?: number
         }
         Relationships: []
@@ -528,6 +567,27 @@ export type Database = {
           created_at?: string
           details?: Json
           id?: never
+        }
+        Relationships: []
+      }
+      platform_settings: {
+        Row: {
+          id: number
+          maintenance: boolean
+          maintenance_message: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: number
+          maintenance?: boolean
+          maintenance_message?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          maintenance?: boolean
+          maintenance_message?: string | null
+          updated_at?: string
         }
         Relationships: []
       }
@@ -828,6 +888,7 @@ export type Database = {
       }
       subscriptions: {
         Row: {
+          billing_cycle: string
           cancel_at_period_end: boolean
           created_at: string
           current_period_end: string | null
@@ -839,6 +900,7 @@ export type Database = {
           tenant_id: string
         }
         Insert: {
+          billing_cycle?: string
           cancel_at_period_end?: boolean
           created_at?: string
           current_period_end?: string | null
@@ -850,6 +912,7 @@ export type Database = {
           tenant_id: string
         }
         Update: {
+          billing_cycle?: string
           cancel_at_period_end?: boolean
           created_at?: string
           current_period_end?: string | null
@@ -1129,6 +1192,17 @@ export type Database = {
       publish_site: { Args: { p_tenant: string }; Returns: string }
       restore_site_version: { Args: { p_version: string }; Returns: undefined }
       slug_available: { Args: { p_slug: string }; Returns: boolean }
+      submit_contact: {
+        Args: {
+          p_company: string
+          p_email: string
+          p_message: string
+          p_name: string
+          p_phone: string
+          p_topic: string
+        }
+        Returns: undefined
+      }
       submit_request: {
         Args: {
           p_date: string
