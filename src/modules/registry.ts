@@ -2,7 +2,7 @@ import { kindsFor } from "./kinds";
 import {
   LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation,
   Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, type LucideIcon,
-} from "lucide-react";
+, Wallet, Link2 } from "lucide-react";
 
 /** Sectors the platform can host. Only "available" ones can be created today. */
 export const SECTORS = [
@@ -65,6 +65,8 @@ export const NAV: NavItem[] = [
   { to: "site", key: "site", label: "Site public", icon: Globe, perm: "site.edit", module: "sites" },
   { to: "marketing", key: "marketing", label: "Promos & avis", icon: Megaphone, perm: "marketing.manage", module: "marketing" },
   { to: "team", key: "team", label: "Équipe", icon: UserCog, perm: "team.manage", module: "core" },
+  { to: "finance", key: "finance", label: "Finance", icon: Wallet, perm: "billing.manage", module: "core" },
+  { to: "domains", key: "domains", label: "Domaines", icon: Link2, perm: "settings.manage", module: "core" },
   { to: "billing", key: "billing", label: "Abonnement", icon: CreditCard, perm: "billing.manage", module: "core" },
   { to: "audit", key: "audit", label: "Journal d'audit", icon: ScrollText, perm: "audit.view", module: "core" },
   { to: "settings", key: "settings", label: "Paramètres", icon: Settings, perm: "settings.manage", module: "core" },
