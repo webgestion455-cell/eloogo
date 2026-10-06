@@ -306,6 +306,10 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
         <div className="flex items-center justify-between border-b p-4"><p className="text-lg font-semibold">Votre commande</p><button onClick={onClose} aria-label="Fermer"><X className="h-5 w-5" /></button></div>
         <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto p-4">
           {lines.length === 0 && <p className="text-muted-foreground">Ajoutez des plats depuis la carte.</p>}
+          <div className="rounded-xl border p-3 text-xs text-muted-foreground"><p className="font-semibold text-foreground">Moyens de paiement acceptés</p>
+            <p className="mt-1">{(tenant.payment_methods ?? ["cash"]).map((m) => ({ cash: "Espèces / sur place", mobile_money: "Mobile Money", card: "Carte (en ligne bientôt)", transfer: "Virement" } as Record<string, string>)[m] ?? m).join(" · ")}</p>
+            {tenant.mobile_money_number && (tenant.payment_methods ?? []).includes("mobile_money") && <p className="mt-1">Mobile Money : {tenant.mobile_money_number}</p>}
+            {tenant.bank_details && (tenant.payment_methods ?? []).includes("transfer") && <p className="mt-1">Virement : {tenant.bank_details}</p>}</div>
           <ul className="divide-y">{lines.map((i) => <li key={i.id} className="flex justify-between py-2 text-sm"><span>{cart[i.id]} × {i.name}</span><span>{money(Number(i.price) * cart[i.id])}</span></li>)}</ul>
           {lines.length > 0 && <>
             <div className="flex gap-2">{types.map((t) => <button type="button" key={t} onClick={() => setType(t)} className={`flex-1 rounded-full border px-3 py-2 text-sm font-medium ${type === t ? "border-site bg-site text-on-site" : ""}`}>{label[t]}</button>)}</div>
