@@ -21,7 +21,7 @@ const modulesFor = (sector: string) => [
   ...(sector === "restaurant" ? [{ id: "delivery", label: "Livraison & suivi" }, { id: "marketing", label: "Promos & avis" }] : []),
   { id: "crm", label: "CRM (prospects, clients, devis, factures)" }, { id: "cms", label: "Contenus du site (services, FAQ, articles)" }, { id: "sites", label: "Site public" },
 ];
-export const PAYMENT_METHODS = [
+const PAYMENT_METHODS = [
   { id: "cash", label: "Espèces / paiement sur place" }, { id: "mobile_money", label: "Mobile Money" }, { id: "card", label: "Carte bancaire en ligne" }, { id: "transfer", label: "Virement bancaire" },
 ];
 
