@@ -1,0 +1,136 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Plus, Minus } from "lucide-react";
+import { db, friendlyError } from "@/lib/db";
+import { formatMoney, formatDateTime, t } from "@/lib/i18n";
+import { useTenant } from "@/modules/tenant-context";
+import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
+import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+export const Route = createFileRoute("/_authenticated/app/$slug/orders")({
+  head: () => ({ meta: [{ title: "Commandes — Vitrelo" }, { name: "description", content: "Gestion des commandes." }, { property: "og:title", content: "Commandes — Vitrelo" }, { property: "og:description", content: "Gestion des commandes." }] }),
+  component: Orders,
+});
+
+const FILTERS = [
+  { id: "active", label: "En cours", statuses: ["received", "preparing", "ready", "out_for_delivery"] },
+  { id: "done", label: "Terminées", statuses: ["delivered", "completed"] },
+  { id: "cancelled", label: "Annulées", statuses: ["cancelled"] },
+];
+
+function Orders() {
+  const { tenant, can } = useTenant();
+  const [filter, setFilter] = useState("active");
+  const [creating, setCreating] = useState(false);
+  const { data: orders } = useOrders(tenant.id, FILTERS.find((f) => f.id === filter)!.statuses);
+  const { data: drivers } = useQuery({
+    queryKey: ["drivers", tenant.id],
+    queryFn: async () => (await db.from("drivers").select("id, name").eq("tenant_id", tenant.id).eq("active", true)).data ?? [],
+  });
+  if (!can("orders.view")) return <Forbidden />;
+
+  async function update(o: Order, patch: Partial<Order>) {
+    const { error } = await db.from("orders").update(patch).eq("id", o.id);
+    if (error) toast.error(friendlyError(error));
+  }
+
+  return (
+    <>
+      <PageHeader title="Commandes" desc="Mises à jour en temps réel." actions={can("orders.manage") && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Commande en salle</Button>} />
+      <div className="mb-4 flex gap-2 overflow-x-auto">
+        {FILTERS.map((f) => <Button key={f.id} size="sm" variant={filter === f.id ? "default" : "outline"} onClick={() => setFilter(f.id)}>{f.label}</Button>)}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {orders?.length === 0 && <p className="text-muted-foreground">Aucune commande.</p>}
+        {orders?.map((o) => {
+          const next = NEXT_STATUS[o.type]?.[o.status];
+          return (
+            <div key={o.id} className="rounded-xl border bg-card p-4 shadow-soft">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground">#{o.number} · {o.customer_name}</p>
+                  <p className="text-xs text-muted-foreground">{t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
+                </div>
+                <Pill tone={o.status}>{t(`status.${o.status}`)}</Pill>
+              </div>
+              <ul className="mt-3 space-y-0.5 text-sm">{o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty} × {i.name}</span><span className="text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span></li>)}</ul>
+              {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">📍 {o.delivery_address}</p>}
+              {o.notes && <p className="mt-1 text-xs text-muted-foreground">📝 {o.notes}</p>}
+              <div className="mt-3 flex items-center justify-between border-t pt-3">
+                <span className="font-semibold">{formatMoney(Number(o.total), tenant.currency)}{Number(o.discount) > 0 && <span className="ml-2 text-xs text-success">-{formatMoney(Number(o.discount), tenant.currency)}</span>}</span>
+                {can("orders.manage") && (
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && (
+                      <select className="h-8 rounded-md border bg-background px-2 text-xs" value={o.driver_id ?? ""} onChange={(e) => update(o, { driver_id: e.target.value || undefined } as Partial<Order>)}>
+                        <option value="">Livreur…</option>{drivers?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      </select>
+                    )}
+                    {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => update(o, { status: "cancelled" })}>Annuler</Button>}
+                    {next && <Button size="sm" onClick={() => update(o, { status: next })}>{t(`status.${next}`)}</Button>}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {creating && <NewOrder onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+function NewOrder({ onClose }: { onClose: () => void }) {
+  const { tenant } = useTenant();
+  const qc = useQueryClient();
+  const [table, setTable] = useState("");
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const { data } = useQuery({
+    queryKey: ["pos", tenant.id],
+    queryFn: async () => {
+      const [items, tables] = await Promise.all([
+        db.from("menu_items").select("id, name, price").eq("tenant_id", tenant.id).eq("available", true).order("sort"),
+        db.from("dining_tables").select("label").eq("tenant_id", tenant.id).order("label"),
+      ]);
+      return { items: items.data ?? [], tables: tables.data ?? [] };
+    },
+  });
+  const total = (data?.items ?? []).reduce((s, i) => s + (cart[i.id] ?? 0) * Number(i.price), 0);
+  async function submit() {
+    const items = Object.entries(cart).filter(([, q]) => q > 0).map(([item_id, qty]) => ({ item_id, qty }));
+    if (!items.length) return toast.error("Ajoutez au moins un article.");
+    const { error } = await db.rpc("place_order", { p_slug: tenant.slug, p_type: "dine_in", p_name: table ? `Table ${table}` : "Salle", p_phone: `table-${table || "salle"}`, p_email: "", p_address: "", p_lat: null, p_lng: null, p_zone: null, p_table: table, p_notes: "", p_items: items, p_promo: "" });
+    if (error) return toast.error(friendlyError(error));
+    toast.success("Commande envoyée en cuisine.");
+    qc.invalidateQueries({ queryKey: ["orders", tenant.id] });
+    onClose();
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Commande en salle</DialogTitle></DialogHeader>
+        <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={table} onChange={(e) => setTable(e.target.value)}>
+          <option value="">Choisir une table</option>{data?.tables.map((t) => <option key={t.label}>{t.label}</option>)}
+        </select>
+        <ul className="divide-y">
+          {data?.items.map((i) => (
+            <li key={i.id} className="flex items-center justify-between py-2 text-sm">
+              <span className="min-w-0 truncate">{i.name} <span className="text-muted-foreground">{formatMoney(Number(i.price), tenant.currency)}</span></span>
+              <span className="flex items-center gap-2">
+                <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => setCart({ ...cart, [i.id]: Math.max(0, (cart[i.id] ?? 0) - 1) })}><Minus className="h-3 w-3" /></Button>
+                <span className="w-5 text-center">{cart[i.id] ?? 0}</span>
+                <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => setCart({ ...cart, [i.id]: (cart[i.id] ?? 0) + 1 })}><Plus className="h-3 w-3" /></Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <Input type="hidden" />
+        <Button onClick={submit}>Envoyer · {formatMoney(total, tenant.currency)}</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
