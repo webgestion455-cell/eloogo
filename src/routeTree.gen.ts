@@ -28,6 +28,7 @@ import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
 import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
+import { Route as SSlugPageRouteImport } from './routes/s.$slug_.$page'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
 import { Route as AuthenticatedAppSlugAuditRouteImport } from './routes/_authenticated/app.$slug.audit'
 import { Route as AuthenticatedAppSlugBillingRouteImport } from './routes/_authenticated/app.$slug.billing'
@@ -138,6 +139,11 @@ const AuthenticatedInviteTokenRoute =
 const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
   id: '/api/public/stripe-webhook',
   path: '/api/public/stripe-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSlugPageRoute = SSlugPageRouteImport.update({
+  id: '/s/$slug_/$page',
+  path: '/s/$slug/$page',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAppSlugIndexRoute =
@@ -254,6 +260,7 @@ export interface FileRoutesByFullPath {
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -289,6 +296,7 @@ export interface FileRoutesByTo {
   '/track/$token': typeof TrackTokenRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/s/$slug/$page': typeof SSlugPageRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -327,6 +335,7 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/s/$slug_/$page': typeof SSlugPageRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/_authenticated/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -365,6 +374,7 @@ export interface FileRouteTypes {
     | '/app/$slug'
     | '/invite/$token'
     | '/api/public/stripe-webhook'
+    | '/s/$slug/$page'
     | '/app/'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
@@ -400,6 +410,7 @@ export interface FileRouteTypes {
     | '/track/$token'
     | '/invite/$token'
     | '/api/public/stripe-webhook'
+    | '/s/$slug/$page'
     | '/app'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
@@ -437,6 +448,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug'
     | '/_authenticated/invite/$token'
     | '/api/public/stripe-webhook'
+    | '/s/$slug_/$page'
     | '/_authenticated/app/'
     | '/_authenticated/app/$slug/audit'
     | '/_authenticated/app/$slug/billing'
@@ -471,6 +483,7 @@ export interface RootRouteChildren {
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
+  SSlugPageRoute: typeof SSlugPageRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
 
@@ -607,6 +620,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/stripe-webhook'
       fullPath: '/api/public/stripe-webhook'
       preLoaderRoute: typeof ApiPublicStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$slug_/$page': {
+      id: '/s/$slug_/$page'
+      path: '/s/$slug/$page'
+      fullPath: '/s/$slug/$page'
+      preLoaderRoute: typeof SSlugPageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/app/$slug/': {
@@ -797,6 +817,7 @@ const rootRouteChildren: RootRouteChildren = {
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
+  SSlugPageRoute: SSlugPageRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
 export const routeTree = rootRouteImport
