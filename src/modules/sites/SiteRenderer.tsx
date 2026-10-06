@@ -295,9 +295,23 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
   const zone = site.zones.find((z) => z.id === f.zone);
   const fee = type === "delivery" ? Number(zone?.fee ?? 0) : 0;
 
+  const [locating, setLocating] = useState(false);
   function locate() {
-    navigator.geolocation?.getCurrentPosition((p) => { setLoc([p.coords.latitude, p.coords.longitude]); toast.success("Position enregistrée"); }, () => toast.error("Position indisponible"));
+    if (!navigator.geolocation) return toast.error("Votre appareil ne permet pas la localisation.");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      const ll: [number, number] = [p.coords.latitude, p.coords.longitude];
+      setLoc(ll);
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${ll[0]}&lon=${ll[1]}&accept-language=fr`);
+        const j = (await r.json()) as { display_name?: string };
+        if (j.display_name) setF((v) => ({ ...v, address: j.display_name! }));
+        toast.success("Adresse remplie automatiquement");
+      } catch { toast.success("Position enregistrée, complétez l'adresse"); }
+      setLocating(false);
+    }, () => { setLocating(false); toast.error("Autorisez la localisation pour remplir l'adresse."); }, { enableHighAccuracy: true, timeout: 15000 });
   }
+  const step = !lines.length ? 0 : !(f.name && f.phone) ? 1 : type === "delivery" && !f.address ? 2 : 3;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!lines.length) return toast.error("Votre panier est vide.");
@@ -319,6 +333,15 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
       <button className="absolute inset-0 bg-foreground/40" onClick={onClose} aria-label="Fermer" />
       <aside className="absolute right-0 top-0 flex h-full w-full max-w-md flex-col bg-background">
         <div className="flex items-center justify-between border-b p-4"><p className="text-lg font-semibold">Votre commande</p><button onClick={onClose} aria-label="Fermer"><X className="h-5 w-5" /></button></div>
+        <ol className="flex items-center gap-2 border-b px-4 py-3 text-[11px]">
+          {["Panier", "Coordonnées", "Adresse", "Validation"].map((s, i) => (
+            <li key={s} className="flex flex-1 items-center gap-2">
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[10px] font-semibold transition-all duration-500 ${i <= step ? "scale-110 border-site bg-site text-on-site" : "text-muted-foreground"}`}>{i + 1}</span>
+              <span className={`hidden truncate sm:inline ${i <= step ? "font-semibold" : "text-muted-foreground"}`}>{s}</span>
+              {i < 3 && <span className="h-0.5 flex-1 overflow-hidden rounded bg-muted"><span className="block h-full bg-site transition-all duration-700" style={{ width: i < step ? "100%" : "0%" }} /></span>}
+            </li>
+          ))}
+        </ol>
         <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto p-4">
           {lines.length === 0 && <p className="text-muted-foreground">Ajoutez des plats depuis la carte.</p>}
           <div className="rounded-xl border p-3 text-xs text-muted-foreground"><p className="font-semibold text-foreground">Moyens de paiement acceptés</p>
@@ -332,8 +355,8 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
             <div className="space-y-1.5"><Label>Téléphone</Label><Input required value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
             {type === "delivery" && <>
               <div className="space-y-1.5"><Label>Zone</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={f.zone} onChange={(e) => setF({ ...f, zone: e.target.value })}>{site.zones.map((z) => <option key={z.id} value={z.id}>{z.name} · {money(Number(z.fee))} (min {money(Number(z.min_order))})</option>)}</select></div>
-              <div className="space-y-1.5"><Label>Adresse de livraison</Label><Input required value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
-              <Button type="button" variant="outline" onClick={locate}><LocateFixed className="mr-2 h-4 w-4" />{loc ? "Position partagée" : "Partager ma position pour le livreur"}</Button>
+              <Button type="button" variant="outline" className="w-full" onClick={locate} disabled={locating}><LocateFixed className={`mr-2 h-4 w-4 ${locating ? "animate-spin" : ""}`} />{locating ? "Localisation…" : loc ? "Position partagée — actualiser" : "Partager ma position (remplit l'adresse)"}</Button>
+              <div className="space-y-1.5"><Label>Adresse de livraison</Label><Input required placeholder="Quartier, rue, repère" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
             </>}
             <div className="space-y-1.5"><Label>Code promo</Label><Input value={f.promo} onChange={(e) => setF({ ...f, promo: e.target.value })} /></div>
             <div className="space-y-1.5"><Label>Note</Label><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
