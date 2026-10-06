@@ -30,6 +30,7 @@ function Home() {
   return (
     <MarketingLayout>
       <section className="relative overflow-hidden">
+        <div className="bg-aurora" />
         <div className="bg-grid absolute inset-0" />
         <div className="relative mx-auto max-w-6xl px-5 pb-24 pt-16 text-center md:pt-24">
           <Link to="/secteurs" className="animate-rise inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground hover:text-foreground">

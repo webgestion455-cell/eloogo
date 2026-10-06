@@ -69,7 +69,8 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
       ) : <>
       <section id="top" className="relative">
         {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full object-cover" />}
-        <div className={`relative ${content.hero.image ? "bg-foreground/55" : "bg-site"}`}>
+        {!content.hero.image && <div className="bg-aurora" />}
+        <div className={`relative ${content.hero.image ? "bg-foreground/55" : "bg-site/90"}`}>
           <div className="mx-auto max-w-6xl px-5 py-24 md:py-36">
             <p className="text-sm font-semibold uppercase tracking-widest text-background/80">{content.brand.tagline}</p>
             <h1 className={`mt-3 max-w-3xl text-5xl leading-tight text-background md:text-7xl ${headingFont}`}>{content.hero.title}</h1>

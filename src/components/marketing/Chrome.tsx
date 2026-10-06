@@ -4,6 +4,7 @@ import { Menu, X, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/lib/theme";
+import bgImg from "@/assets/bg-eloogo.jpg";
 
 const LINKS = [
   { to: "/fonctionnalites", label: "Fonctionnalités" },
@@ -124,6 +125,8 @@ function CtaBand() {
 export function PageHero({ eyebrow, title, text }: { eyebrow: string; title: string; text: string }) {
   return (
     <section className="relative overflow-hidden">
+      <img src={bgImg} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-25 dark:opacity-20" />
+      <div className="bg-aurora" />
       <div className="bg-grid absolute inset-0" />
       <div className="relative mx-auto max-w-4xl px-5 pb-16 pt-20 text-center md:pt-28">
         <p className="animate-rise text-sm font-medium text-muted-foreground">{eyebrow}</p>
