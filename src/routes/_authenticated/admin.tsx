@@ -1,3 +1,4 @@
+import { RegionalPrices, TemplateEditor } from "@/components/admin/AdminExtras";
 import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ type Flag = { id: string; key: string; scope: string; scope_value: string | null
 
 function Admin() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"tenants" | "flags" | "maintenance" | "messages" | "plans">("tenants");
+  const [tab, setTab] = useState<"tenants" | "flags" | "maintenance" | "messages" | "plans" | "templates">("tenants");
   const [q, setQ] = useState("");
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => {
@@ -85,7 +86,7 @@ function Admin() {
           })}
         </div>
         <div className="mt-8 flex gap-2 overflow-x-auto">
-          {([["tenants", "Entreprises"], ["plans", "Tarifs"], ["messages", "Messages"], ["flags", "Feature flags"], ["maintenance", "Maintenance"]] as const).map(([t, l]) => <Button key={t} size="sm" variant={tab === t ? "default" : "outline"} className="shrink-0 rounded-full" onClick={() => setTab(t)}>{l}{t === "maintenance" && ps.data?.maintenance ? " · active" : ""}</Button>)}
+          {([["tenants", "Entreprises"], ["plans", "Tarifs"], ["templates", "Modèles"], ["messages", "Messages"], ["flags", "Feature flags"], ["maintenance", "Maintenance"]] as const).map(([t, l]) => <Button key={t} size="sm" variant={tab === t ? "default" : "outline"} className="shrink-0 rounded-full" onClick={() => setTab(t)}>{l}{t === "maintenance" && ps.data?.maintenance ? " · active" : ""}</Button>)}
         </div>
         {tab === "tenants" ? (
           <div className="mt-4 overflow-hidden rounded-2xl border bg-background">
@@ -125,14 +126,9 @@ function Admin() {
             {msgs.data?.length === 0 && <li className="p-10 text-center text-muted-foreground">Aucun message.</li>}
           </ul>
         ) : tab === "plans" ? (
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {plans.data?.map((p) => (
-              <div key={p.code} className="space-y-3 rounded-2xl border bg-background p-5"><p className="font-semibold">{p.name}</p>
-                <label className="block text-sm">Prix mensuel (€)<Input type="number" min={0} defaultValue={p.price_monthly} onBlur={(e) => savePlan(p.code, "price_monthly", Number(e.target.value))} /></label>
-                <label className="block text-sm">Prix annuel (€)<Input type="number" min={0} defaultValue={p.price_yearly} onBlur={(e) => savePlan(p.code, "price_yearly", Number(e.target.value))} /></label>
-              </div>
-            ))}
-          </div>
+          <RegionalPrices />
+        ) : tab === "templates" ? (
+          <TemplateEditor />
         ) : (
           <div className="mt-4 rounded-2xl border bg-background p-5">
             <div className="grid gap-2 sm:grid-cols-[1fr_140px_1fr_auto]">
