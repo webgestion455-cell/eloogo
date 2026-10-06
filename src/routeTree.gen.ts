@@ -19,6 +19,8 @@ import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
 import { Route as AuthenticatedAppSlugCustomersRouteImport } from './routes/_authenticated/app.$slug.customers'
+import { Route as AuthenticatedAppSlugDeliveryRouteImport } from './routes/_authenticated/app.$slug.delivery'
+import { Route as AuthenticatedAppSlugDriverRouteImport } from './routes/_authenticated/app.$slug.driver'
 import { Route as AuthenticatedAppSlugKitchenRouteImport } from './routes/_authenticated/app.$slug.kitchen'
 import { Route as AuthenticatedAppSlugMenuRouteImport } from './routes/_authenticated/app.$slug.menu'
 import { Route as AuthenticatedAppSlugOrdersRouteImport } from './routes/_authenticated/app.$slug.orders'
@@ -76,6 +78,18 @@ const AuthenticatedAppSlugCustomersRoute =
     path: '/customers',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugDeliveryRoute =
+  AuthenticatedAppSlugDeliveryRouteImport.update({
+    id: '/delivery',
+    path: '/delivery',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
+const AuthenticatedAppSlugDriverRoute =
+  AuthenticatedAppSlugDriverRouteImport.update({
+    id: '/driver',
+    path: '/driver',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 const AuthenticatedAppSlugKitchenRoute =
   AuthenticatedAppSlugKitchenRouteImport.update({
     id: '/kitchen',
@@ -110,6 +124,8 @@ export interface FileRoutesByFullPath {
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
+  '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
+  '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
   '/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
@@ -124,6 +140,8 @@ export interface FileRoutesByTo {
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
+  '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
+  '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
   '/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
@@ -141,6 +159,8 @@ export interface FileRoutesById {
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
+  '/_authenticated/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
+  '/_authenticated/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
   '/_authenticated/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/_authenticated/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
   '/_authenticated/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
@@ -158,6 +178,8 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/app/'
     | '/app/$slug/customers'
+    | '/app/$slug/delivery'
+    | '/app/$slug/driver'
     | '/app/$slug/kitchen'
     | '/app/$slug/menu'
     | '/app/$slug/orders'
@@ -172,6 +194,8 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/app'
     | '/app/$slug/customers'
+    | '/app/$slug/delivery'
+    | '/app/$slug/driver'
     | '/app/$slug/kitchen'
     | '/app/$slug/menu'
     | '/app/$slug/orders'
@@ -188,6 +212,8 @@ export interface FileRouteTypes {
     | '/_authenticated/invite/$token'
     | '/_authenticated/app/'
     | '/_authenticated/app/$slug/customers'
+    | '/_authenticated/app/$slug/delivery'
+    | '/_authenticated/app/$slug/driver'
     | '/_authenticated/app/$slug/kitchen'
     | '/_authenticated/app/$slug/menu'
     | '/_authenticated/app/$slug/orders'
@@ -274,6 +300,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugCustomersRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/_authenticated/app/$slug/delivery': {
+      id: '/_authenticated/app/$slug/delivery'
+      path: '/delivery'
+      fullPath: '/app/$slug/delivery'
+      preLoaderRoute: typeof AuthenticatedAppSlugDeliveryRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
+    '/_authenticated/app/$slug/driver': {
+      id: '/_authenticated/app/$slug/driver'
+      path: '/driver'
+      fullPath: '/app/$slug/driver'
+      preLoaderRoute: typeof AuthenticatedAppSlugDriverRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
     '/_authenticated/app/$slug/kitchen': {
       id: '/_authenticated/app/$slug/kitchen'
       path: '/kitchen'
@@ -307,6 +347,8 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAppSlugRouteChildren {
   AuthenticatedAppSlugCustomersRoute: typeof AuthenticatedAppSlugCustomersRoute
+  AuthenticatedAppSlugDeliveryRoute: typeof AuthenticatedAppSlugDeliveryRoute
+  AuthenticatedAppSlugDriverRoute: typeof AuthenticatedAppSlugDriverRoute
   AuthenticatedAppSlugKitchenRoute: typeof AuthenticatedAppSlugKitchenRoute
   AuthenticatedAppSlugMenuRoute: typeof AuthenticatedAppSlugMenuRoute
   AuthenticatedAppSlugOrdersRoute: typeof AuthenticatedAppSlugOrdersRoute
@@ -316,6 +358,8 @@ interface AuthenticatedAppSlugRouteChildren {
 
 const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
   AuthenticatedAppSlugCustomersRoute: AuthenticatedAppSlugCustomersRoute,
+  AuthenticatedAppSlugDeliveryRoute: AuthenticatedAppSlugDeliveryRoute,
+  AuthenticatedAppSlugDriverRoute: AuthenticatedAppSlugDriverRoute,
   AuthenticatedAppSlugKitchenRoute: AuthenticatedAppSlugKitchenRoute,
   AuthenticatedAppSlugMenuRoute: AuthenticatedAppSlugMenuRoute,
   AuthenticatedAppSlugOrdersRoute: AuthenticatedAppSlugOrdersRoute,
