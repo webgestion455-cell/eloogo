@@ -10,6 +10,7 @@ import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ImageField } from "@/components/forms/ImageField";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -114,7 +115,7 @@ function MenuPage() {
                   </select>
                 </div>
               </div>
-              <div className="space-y-1.5"><Label>Image (URL)</Label><Input value={edit.image_url} onChange={(e) => setEdit({ ...edit, image_url: e.target.value })} /></div>
+              <ImageField label="Photo du plat" tenantId={tenant.id} value={edit.image_url} onChange={(v) => setEdit({ ...edit, image_url: v })} />
               <div className="space-y-1.5"><Label>Allergènes (séparés par des virgules)</Label><Input value={edit.allergens.join(", ")} onChange={(e) => setEdit({ ...edit, allergens: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} /></div>
               <Button className="w-full" disabled={!edit.name.trim()} onClick={() => save(edit)}>Enregistrer</Button>
             </div>
