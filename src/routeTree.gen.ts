@@ -37,6 +37,7 @@ import { Route as AuthenticatedAppSlugCustomersRouteImport } from './routes/_aut
 import { Route as AuthenticatedAppSlugDeliveryRouteImport } from './routes/_authenticated/app.$slug.delivery'
 import { Route as AuthenticatedAppSlugDomainsRouteImport } from './routes/_authenticated/app.$slug.domains'
 import { Route as AuthenticatedAppSlugDriverRouteImport } from './routes/_authenticated/app.$slug.driver'
+import { Route as AuthenticatedAppSlugFinanceRouteImport } from './routes/_authenticated/app.$slug.finance'
 import { Route as AuthenticatedAppSlugKitchenRouteImport } from './routes/_authenticated/app.$slug.kitchen'
 import { Route as AuthenticatedAppSlugMarketingRouteImport } from './routes/_authenticated/app.$slug.marketing'
 import { Route as AuthenticatedAppSlugMenuRouteImport } from './routes/_authenticated/app.$slug.menu'
@@ -195,6 +196,12 @@ const AuthenticatedAppSlugDriverRoute =
     path: '/driver',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugFinanceRoute =
+  AuthenticatedAppSlugFinanceRouteImport.update({
+    id: '/finance',
+    path: '/finance',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 const AuthenticatedAppSlugKitchenRoute =
   AuthenticatedAppSlugKitchenRouteImport.update({
     id: '/kitchen',
@@ -282,6 +289,7 @@ export interface FileRoutesByFullPath {
   '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
+  '/app/$slug/finance': typeof AuthenticatedAppSlugFinanceRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/app/$slug/marketing': typeof AuthenticatedAppSlugMarketingRoute
   '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
@@ -320,6 +328,7 @@ export interface FileRoutesByTo {
   '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
+  '/app/$slug/finance': typeof AuthenticatedAppSlugFinanceRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/app/$slug/marketing': typeof AuthenticatedAppSlugMarketingRoute
   '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
@@ -361,6 +370,7 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/_authenticated/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/_authenticated/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
+  '/_authenticated/app/$slug/finance': typeof AuthenticatedAppSlugFinanceRoute
   '/_authenticated/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/_authenticated/app/$slug/marketing': typeof AuthenticatedAppSlugMarketingRoute
   '/_authenticated/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
@@ -402,6 +412,7 @@ export interface FileRouteTypes {
     | '/app/$slug/delivery'
     | '/app/$slug/domains'
     | '/app/$slug/driver'
+    | '/app/$slug/finance'
     | '/app/$slug/kitchen'
     | '/app/$slug/marketing'
     | '/app/$slug/menu'
@@ -440,6 +451,7 @@ export interface FileRouteTypes {
     | '/app/$slug/delivery'
     | '/app/$slug/domains'
     | '/app/$slug/driver'
+    | '/app/$slug/finance'
     | '/app/$slug/kitchen'
     | '/app/$slug/marketing'
     | '/app/$slug/menu'
@@ -480,6 +492,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug/delivery'
     | '/_authenticated/app/$slug/domains'
     | '/_authenticated/app/$slug/driver'
+    | '/_authenticated/app/$slug/finance'
     | '/_authenticated/app/$slug/kitchen'
     | '/_authenticated/app/$slug/marketing'
     | '/_authenticated/app/$slug/menu'
@@ -710,6 +723,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugDriverRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/_authenticated/app/$slug/finance': {
+      id: '/_authenticated/app/$slug/finance'
+      path: '/finance'
+      fullPath: '/app/$slug/finance'
+      preLoaderRoute: typeof AuthenticatedAppSlugFinanceRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
     '/_authenticated/app/$slug/kitchen': {
       id: '/_authenticated/app/$slug/kitchen'
       path: '/kitchen'
@@ -790,6 +810,7 @@ interface AuthenticatedAppSlugRouteChildren {
   AuthenticatedAppSlugDeliveryRoute: typeof AuthenticatedAppSlugDeliveryRoute
   AuthenticatedAppSlugDomainsRoute: typeof AuthenticatedAppSlugDomainsRoute
   AuthenticatedAppSlugDriverRoute: typeof AuthenticatedAppSlugDriverRoute
+  AuthenticatedAppSlugFinanceRoute: typeof AuthenticatedAppSlugFinanceRoute
   AuthenticatedAppSlugKitchenRoute: typeof AuthenticatedAppSlugKitchenRoute
   AuthenticatedAppSlugMarketingRoute: typeof AuthenticatedAppSlugMarketingRoute
   AuthenticatedAppSlugMenuRoute: typeof AuthenticatedAppSlugMenuRoute
@@ -809,6 +830,7 @@ const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
   AuthenticatedAppSlugDeliveryRoute: AuthenticatedAppSlugDeliveryRoute,
   AuthenticatedAppSlugDomainsRoute: AuthenticatedAppSlugDomainsRoute,
   AuthenticatedAppSlugDriverRoute: AuthenticatedAppSlugDriverRoute,
+  AuthenticatedAppSlugFinanceRoute: AuthenticatedAppSlugFinanceRoute,
   AuthenticatedAppSlugKitchenRoute: AuthenticatedAppSlugKitchenRoute,
   AuthenticatedAppSlugMarketingRoute: AuthenticatedAppSlugMarketingRoute,
   AuthenticatedAppSlugMenuRoute: AuthenticatedAppSlugMenuRoute,

@@ -75,8 +75,8 @@ export const NAV: NavItem[] = [
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
   const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module));
-  const head = fixed.filter((n) => !["site", "marketing", "team", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
-  const tail = fixed.filter((n) => ["site", "marketing", "team", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
+  const head = fixed.filter((n) => !["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
+  const tail = fixed.filter((n) => ["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
   const kinds = kindsFor(sector, modules).map((k) => ({
     to: `m/${k.id}`, key: k.id, label: k.label, icon: k.icon, perm: `rec.${k.id}`, module: k.module,
     group: k.module === "crm" ? "CRM & finances" : k.module === "cms" ? "Contenu du site" : "Activité",
