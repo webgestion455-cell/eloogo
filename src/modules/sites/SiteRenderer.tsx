@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed } from "lucide-react";
@@ -13,8 +13,13 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Cart = Record<string, number>;
 
-export function SiteRenderer({ site, content, table }: { site: PublicSite; content: SiteContent; table?: string }) {
+const HOME_TYPES = ["about", "testimonials", "reviews"];
+
+export function SiteRenderer({ site, content, table, page }: { site: PublicSite; content: SiteContent; table?: string; page?: string }) {
   const [cart, setCart] = useState<Cart>({});
+  const cartKey = `cart-${site.tenant.slug}`;
+  useEffect(() => { try { const c = sessionStorage.getItem(cartKey); if (c) setCart(JSON.parse(c)); } catch { /* ignore */ } }, [cartKey]);
+  useEffect(() => { try { sessionStorage.setItem(cartKey, JSON.stringify(cart)); } catch { /* ignore */ } }, [cart, cartKey]);
   const [open, setOpen] = useState(false);
   const { tenant } = site;
   const money = (n: number) => formatMoney(n, tenant.currency, tenant.locale);
@@ -27,23 +32,40 @@ export function SiteRenderer({ site, content, table }: { site: PublicSite; conte
   const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   const add = (id: string, d = 1) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }));
-  const visible = content.sections.filter((s) => s.visible);
+  const visible = content.sections.filter((s) => s.visible && !(s.type === "order" && content.sections.some((x) => x.type === "menu" && x.visible)));
+  const base = `/s/${tenant.slug}`;
+  const href = (id: string) => `${base}/${id}${table ? `?table=${encodeURIComponent(table)}` : ""}`;
+  const pages = visible.filter((s) => s.type !== "about");
+  const current = page ? visible.find((s) => s.id === page) : undefined;
+  const mainId = tenant.sector === "restaurant" ? visible.find((x) => x.type === "menu" || x.type === "order")?.id : visible.find((x) => ["services", "rooms", "products"].includes(x.type))?.id;
+  const requestId = visible.find((x) => x.type === "request" || x.type === "reservation")?.id;
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div style={style} className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
-          <a href="#top" className="flex min-w-0 items-center gap-2">
+          <a href={base} className="flex min-w-0 items-center gap-2">
             {content.brand.logoUrl ? <img src={content.brand.logoUrl} alt={content.brand.name} className="h-9 w-9 rounded-full object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-full bg-site text-on-site font-bold">{content.brand.name.charAt(0)}</span>}
             <span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span>
           </a>
-          <nav className="hidden gap-5 text-sm md:flex">{visible.filter((s) => s.type !== "order").map((s) => <a key={s.id} href={`#${s.id}`} className="text-muted-foreground hover:text-foreground">{s.title}</a>)}</nav>
-          {tenant.sector !== "restaurant" ? <a href="#request" className="rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a> : <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
+          <nav className="hidden gap-5 text-sm md:flex"><a href={base} className={!page ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}>Accueil</a>{pages.map((s) => <a key={s.id} href={href(s.id)} className={page === s.id ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}>{s.title}</a>)}</nav>
+          <button className="text-sm md:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu du site">{menuOpen ? <X className="h-5 w-5" /> : "Menu"}</button>
+          {tenant.sector !== "restaurant" ? <a href={requestId ? href(requestId) : base} className="rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a> : <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
             <ShoppingBag className="h-4 w-4" />{count > 0 ? count : "Panier"}
           </button>}
         </div>
+        {menuOpen && <nav className="grid border-t px-5 py-2 md:hidden"><a href={base} className="py-3">Accueil</a>{pages.map((s) => <a key={s.id} href={href(s.id)} className="border-t py-3">{s.title}</a>)}</nav>}
       </header>
 
+      {current ? (
+        <section className="bg-site"><div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
+          <p className="text-sm text-on-site opacity-80"><a href={base} className="underline-offset-4 hover:underline">Accueil</a> / {current.title}</p>
+          <h1 className={`mt-3 text-4xl text-on-site md:text-6xl ${headingFont}`}>{current.title}</h1>
+        </div></section>
+      ) : page ? (
+        <div className="mx-auto max-w-6xl px-5 py-24 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><a href={base} className="mt-4 inline-block underline">Retour à l'accueil</a></div>
+      ) : <>
       <section id="top" className="relative">
         {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full object-cover" />}
         <div className={`relative ${content.hero.image ? "bg-foreground/55" : "bg-site"}`}>
@@ -53,14 +75,20 @@ export function SiteRenderer({ site, content, table }: { site: PublicSite; conte
             <p className="mt-4 max-w-xl text-lg text-background/85">{content.hero.subtitle}</p>
             {table && <p className="mt-4 inline-flex rounded-full bg-site-accent px-3 py-1 text-sm font-semibold text-foreground">Vous êtes à la table {table}</p>}
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href={tenant.sector === "restaurant" ? "#menu" : `#${content.sections.find((x) => ["services", "rooms", "products"].includes(x.type))?.id ?? "request"}`} className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
-              {visible.some((s) => s.type === "reservation") && <a href="#reservation" className="rounded-full border border-background/60 px-6 py-3 font-semibold text-background">Réserver</a>}
+              <a href={mainId ? href(mainId) : requestId ? href(requestId) : base} className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
+              {visible.some((s) => s.type === "reservation") && <a href={href("reservation")} className="rounded-full border border-background/60 px-6 py-3 font-semibold text-background">Réserver</a>}
             </div>
           </div>
         </div>
       </section>
 
-      {visible.map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+      {visible.filter((s) => HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+      {pages.length > 0 && <section className="mx-auto max-w-6xl px-5 py-16"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{pages.filter((s) => !HOME_TYPES.includes(s.type)).map((s) => (
+        <a key={s.id} href={href(s.id)} className="group rounded-2xl border bg-card p-6 transition hover:-translate-y-1 hover:shadow-soft"><p className={`text-xl ${headingFont}`}>{s.title}</p><p className="mt-2 text-sm text-site">Découvrir →</p></a>
+      ))}</div></section>}
+      </>}
+
+      {current && [current].map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
 
       <footer className="border-t bg-muted">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted-foreground">
