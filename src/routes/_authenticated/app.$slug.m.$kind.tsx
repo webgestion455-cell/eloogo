@@ -15,7 +15,7 @@ import { ImageField } from "@/components/forms/ImageField";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/m/$kind")({
-  head: () => ({ meta: [{ title: "Gestion — Vitrelo" }, { name: "description", content: "Gestion de votre activité." }, { property: "og:title", content: "Gestion — Vitrelo" }, { property: "og:description", content: "Gestion de votre activité." }] }),
+  head: () => ({ meta: [{ title: "Gestion — ElooGo" }, { name: "description", content: "Gestion de votre activité." }, { property: "og:title", content: "Gestion — ElooGo" }, { property: "og:description", content: "Gestion de votre activité." }] }),
   component: RecordsPage,
 });
 

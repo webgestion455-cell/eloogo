@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/reservations")({
-  head: () => ({ meta: [{ title: "Réservations — Vitrelo" }, { name: "description", content: "Réservations et plan de salle." }, { property: "og:title", content: "Réservations — Vitrelo" }, { property: "og:description", content: "Réservations et plan de salle." }] }),
+  head: () => ({ meta: [{ title: "Réservations — ElooGo" }, { name: "description", content: "Réservations et plan de salle." }, { property: "og:title", content: "Réservations — ElooGo" }, { property: "og:description", content: "Réservations et plan de salle." }] }),
   component: Reservations,
 });
 

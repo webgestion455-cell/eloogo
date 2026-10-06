@@ -8,9 +8,9 @@ import { PILLARS, SECTOR_PAGES } from "@/components/marketing/content";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Vitrelo — L'infrastructure SaaS pour la présence numérique des entreprises" },
+      { title: "ElooGo — L'infrastructure SaaS pour la présence numérique des entreprises" },
       { name: "description", content: "Créez en quelques minutes le site public, le dashboard, les outils métier, l'équipe et l'abonnement de votre entreprise. Multi-secteurs, multi-pays." },
-      { property: "og:title", content: "Vitrelo — Votre entreprise, entièrement en ligne" },
+      { property: "og:title", content: "ElooGo — Votre entreprise, entièrement en ligne" },
       { property: "og:description", content: "Site, dashboard, modules métier, équipe et domaine. Prêt en quelques minutes." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -30,6 +30,7 @@ function Home() {
   return (
     <MarketingLayout>
       <section className="relative overflow-hidden">
+        <div className="bg-aurora" />
         <div className="bg-grid absolute inset-0" />
         <div className="relative mx-auto max-w-6xl px-5 pb-24 pt-16 text-center md:pt-24">
           <Link to="/secteurs" className="animate-rise inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground hover:text-foreground">
@@ -37,7 +38,7 @@ function Home() {
           </Link>
           <h1 className="text-gradient animate-rise mx-auto mt-6 max-w-4xl text-5xl font-semibold leading-[1.02] md:text-7xl">Votre entreprise, entièrement en ligne.</h1>
           <p className="animate-rise mx-auto mt-6 max-w-2xl text-lg text-muted-foreground md:text-xl">
-            Vitrelo crée en quelques minutes le site public, le dashboard, les outils métier, l'équipe et l'abonnement de votre entreprise — dans un espace isolé et sécurisé.
+            ElooGo crée en quelques minutes le site public, le dashboard, les outils métier, l'équipe et l'abonnement de votre entreprise — dans un espace isolé et sécurisé.
           </p>
           <div className="animate-rise mt-9 flex flex-wrap justify-center gap-3">
             <Button asChild size="lg" className="rounded-full px-6"><Link to="/auth" search={{ mode: "signup" }}>Commencer gratuitement <ArrowRight className="ml-1 h-4 w-4" /></Link></Button>

@@ -9,10 +9,11 @@ import { formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { createSubscriptionCheckout, paymentsConfigured } from "@/lib/payments.functions";
+import { createSubscriptionCheckout, createAltCheckout, paymentsConfigured } from "@/lib/payments.functions";
+import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
-  head: () => ({ meta: [{ title: "Abonnement — Vitrelo" }, { name: "description", content: "Plan et facturation." }, { property: "og:title", content: "Abonnement — Vitrelo" }, { property: "og:description", content: "Plan et facturation." }] }),
+  head: () => ({ meta: [{ title: "Abonnement — ElooGo" }, { name: "description", content: "Plan et facturation." }, { property: "og:title", content: "Abonnement — ElooGo" }, { property: "og:description", content: "Plan et facturation." }] }),
   component: Billing,
 });
 
@@ -24,18 +25,25 @@ function Billing() {
   const [busy, setBusy] = useState<string | null>(null);
   const checkout = useServerFn(createSubscriptionCheckout);
   const cfg = useServerFn(paymentsConfigured);
+  const alt = useServerFn(createAltCheckout);
+  const [region, setRegion] = useRegion();
+  const { data: prices } = usePlanPrices();
+  const [method, setMethod] = useState<string>("card");
+  const methods = methodsFor(region);
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
       const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
-      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe };
+      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
     },
   });
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
     setBusy(code);
     try {
-      const r = await checkout({ data: { tenantId: tenant.id, plan: code as "pro" | "business", cycle: yearly ? "yearly" : "monthly", origin: window.location.origin } });
+      const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", origin: window.location.origin };
+      const m = methods.includes(method) ? method : methods[0];
+      const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
       if (r.status === "redirect") window.location.href = r.url;
       else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
     } catch { toast.error("Impossible d'ouvrir le paiement. Réessayez."); }
@@ -44,7 +52,7 @@ function Billing() {
   return (
     <>
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
-      {data && !data.stripe && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
+      {data && !data.stripe && !data.cfg.paypal && !data.cfg.fedapay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
       <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
         <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
         <p><span className="block text-muted-foreground">Statut</span><b>{STATUS[data?.sub?.status ?? ""] ?? data?.sub?.status ?? "—"}</b></p>
@@ -55,18 +63,25 @@ function Billing() {
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 text-[10px] text-pink-foreground">-17 %</span></button>
       </div></div>
+      <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">{REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 ${region === r.id ? "border-pink bg-pink/10 font-semibold" : "text-muted-foreground"}`}>{r.label}</button>)}</div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
+          <button key={m} onClick={() => setMethod(m)} className={`rounded-xl border p-3 text-left text-sm transition ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><p className="font-semibold">{label}</p><p className="text-xs text-muted-foreground">{on ? "Disponible" : "Pas encore activé"}</p></button>); })}
+      </div>
       <div className="mt-6 grid gap-4 md:grid-cols-3">
         {data?.plans.map((p) => {
           const current = p.code === tenant.plan_code;
-          const price = yearly ? Number(p.price_yearly) : Number(p.price_monthly);
+          const rp = prices?.find((x) => x.plan_code === p.code && x.region === region);
+          const price = rp ? (yearly ? Number(rp.yearly) : Number(rp.monthly)) : yearly ? Number(p.price_yearly) : Number(p.price_monthly);
+          const cur = rp?.currency ?? "EUR";
           return (
             <div key={p.code} className={`flex flex-col rounded-2xl border bg-card p-6 ${current ? "ring-2 ring-pink" : ""}`}>
               <p className="font-semibold">{p.name}</p>
-              <p className="mt-2 text-4xl font-semibold tracking-tight">{price} €<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
+              <p className="mt-2 text-4xl font-semibold tracking-tight">{formatPrice(price, cur)}<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
               <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted-foreground">
                 <li className="flex gap-2"><Check className="h-4 w-4" />{p.features.max_users} utilisateurs</li>
                 <li className="flex gap-2"><Check className="h-4 w-4" />Domaine personnalisé : {p.features.custom_domain ? "oui" : "non"}</li>
-                <li className="flex gap-2"><Check className="h-4 w-4" />Sans mention Vitrelo : {p.features.remove_branding ? "oui" : "non"}</li>
+                <li className="flex gap-2"><Check className="h-4 w-4" />Sans mention ElooGo : {p.features.remove_branding ? "oui" : "non"}</li>
               </ul>
               <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null} onClick={() => choose(p.code)}>
                 {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : "Choisir ce plan"}

@@ -24,7 +24,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
       "line_items[0][price_data][currency]": "eur",
       "line_items[0][price_data][unit_amount]": String(amount),
       "line_items[0][price_data][recurring][interval]": data.cycle === "yearly" ? "year" : "month",
-      "line_items[0][price_data][product_data][name]": `Vitrelo ${plan.name}`,
+      "line_items[0][price_data][product_data][name]": `ElooGo ${plan.name}`,
       client_reference_id: data.tenantId,
       "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle,
       "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle,
@@ -39,4 +39,54 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     return { status: "redirect" as const, url: j.url };
   });
 
-export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => ({ stripe: Boolean(process.env["STRIPE_SECRET_KEY"]) }));
+export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => ({
+  stripe: Boolean(process.env["STRIPE_SECRET_KEY"]),
+  paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]),
+  fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]),
+}));
+
+/**
+ * One-period subscription payment with PayPal or Mobile Money (FedaPay: MTN, Moov, Orange, Wave…).
+ * Amount comes from plan_prices (server-side), never from the browser. Reports not_configured without keys.
+ */
+export const createAltCheckout = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay"]), origin: z.string().url() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
+    if (!pr) throw new Error("invalid_plan");
+    const amount = Number(data.cycle === "yearly" ? pr.yearly : pr.monthly);
+    const origin = new URL(data.origin).origin;
+    const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
+    if (data.provider === "paypal") {
+      const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
+      if (!id || !secret) return { status: "not_configured" as const };
+      const base = process.env["PAYPAL_ENV"] === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
+      const tok = await fetch(`${base}/v1/oauth2/token`, { method: "POST", headers: { Authorization: `Basic ${btoa(`${id}:${secret}`)}`, "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" });
+      const { access_token } = (await tok.json()) as { access_token?: string };
+      if (!access_token) throw new Error("payment_provider_error");
+      const currency = pr.currency === "XOF" ? "EUR" : pr.currency; // PayPal does not settle XOF
+      const value = pr.currency === "XOF" ? (amount / 655.957).toFixed(2) : amount.toFixed(2);
+      const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
+        body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: `ElooGo ${data.plan} (${data.cycle})`, amount: { currency_code: currency, value } }],
+          application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/echec`, brand_name: "ElooGo" } }) });
+      const j = (await r.json()) as { links?: { rel: string; href: string }[] };
+      const url = j.links?.find((l) => l.rel === "approve")?.href;
+      if (!url) throw new Error("payment_provider_error");
+      return { status: "redirect" as const, url };
+    }
+    const key = process.env["FEDAPAY_SECRET_KEY"];
+    if (!key) return { status: "not_configured" as const };
+    const base = process.env["FEDAPAY_ENV"] === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
+    const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ description: `ElooGo ${data.plan} (${data.cycle})`, amount: Math.round(amount), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`, custom_metadata: { ref } }) });
+    const j = (await r.json()) as { "v1/transaction"?: { id: number } };
+    const tid = j["v1/transaction"]?.id;
+    if (!tid) throw new Error("payment_provider_error");
+    const t = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers: { Authorization: `Bearer ${key}` } });
+    const tj = (await t.json()) as { url?: string };
+    if (!tj.url) throw new Error("payment_provider_error");
+    return { status: "redirect" as const, url: tj.url };
+  });

@@ -18,10 +18,10 @@ export const Route = createFileRoute("/auth")({
   validateSearch: search,
   head: () => ({
     meta: [
-      { title: "Connexion — Vitrelo" },
-      { name: "description", content: "Connectez-vous ou créez votre espace Vitrelo." },
-      { property: "og:title", content: "Connexion — Vitrelo" },
-      { property: "og:description", content: "Connectez-vous ou créez votre espace Vitrelo." },
+      { title: "Connexion — ElooGo" },
+      { name: "description", content: "Connectez-vous ou créez votre espace ElooGo." },
+      { property: "og:title", content: "Connexion — ElooGo" },
+      { property: "og:description", content: "Connectez-vous ou créez votre espace ElooGo." },
     ],
   }),
   component: AuthPage,
@@ -94,7 +94,7 @@ function AuthPage() {
             <li className="flex items-center gap-3"><Lock className="h-4 w-4" />Connexion sécurisée, email vérifié, protection anti-force brute</li>
           </ul>
         </div>
-        <p className="relative text-xs opacity-60">© Vitrelo</p>
+        <p className="relative text-xs opacity-60">© ElooGo</p>
       </div>
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">

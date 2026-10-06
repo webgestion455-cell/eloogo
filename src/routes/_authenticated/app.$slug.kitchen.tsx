@@ -8,7 +8,7 @@ import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/kitchen")({
-  head: () => ({ meta: [{ title: "Écran cuisine — Vitrelo" }, { name: "description", content: "Commandes à préparer en direct." }, { property: "og:title", content: "Écran cuisine — Vitrelo" }, { property: "og:description", content: "Commandes en direct." }] }),
+  head: () => ({ meta: [{ title: "Écran cuisine — ElooGo" }, { name: "description", content: "Commandes à préparer en direct." }, { property: "og:title", content: "Écran cuisine — ElooGo" }, { property: "og:description", content: "Commandes en direct." }] }),
   component: Kitchen,
 });
 

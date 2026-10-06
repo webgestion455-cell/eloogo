@@ -1,7 +1,7 @@
 import { kindsFor } from "./kinds";
 import {
   LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation,
-  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, type LucideIcon,
+  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, type LucideIcon,
 } from "lucide-react";
 
 /** Sectors the platform can host. Only "available" ones can be created today. */
@@ -65,6 +65,8 @@ export const NAV: NavItem[] = [
   { to: "site", key: "site", label: "Site public", icon: Globe, perm: "site.edit", module: "sites" },
   { to: "marketing", key: "marketing", label: "Promos & avis", icon: Megaphone, perm: "marketing.manage", module: "marketing" },
   { to: "team", key: "team", label: "Équipe", icon: UserCog, perm: "team.manage", module: "core" },
+  { to: "finance", key: "finance", label: "Finance", icon: Wallet, perm: "billing.manage", module: "core" },
+  { to: "domains", key: "domains", label: "Domaines", icon: Link2, perm: "settings.manage", module: "core" },
   { to: "billing", key: "billing", label: "Abonnement", icon: CreditCard, perm: "billing.manage", module: "core" },
   { to: "audit", key: "audit", label: "Journal d'audit", icon: ScrollText, perm: "audit.view", module: "core" },
   { to: "settings", key: "settings", label: "Paramètres", icon: Settings, perm: "settings.manage", module: "core" },
@@ -73,8 +75,8 @@ export const NAV: NavItem[] = [
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
   const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module));
-  const head = fixed.filter((n) => !["site", "marketing", "team", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
-  const tail = fixed.filter((n) => ["site", "marketing", "team", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
+  const head = fixed.filter((n) => !["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
+  const tail = fixed.filter((n) => ["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
   const kinds = kindsFor(sector, modules).map((k) => ({
     to: `m/${k.id}`, key: k.id, label: k.label, icon: k.icon, perm: `rec.${k.id}`, module: k.module,
     group: k.module === "crm" ? "CRM & finances" : k.module === "cms" ? "Contenu du site" : "Activité",

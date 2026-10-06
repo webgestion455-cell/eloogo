@@ -1,3 +1,5 @@
+import { RegionalPrices, TemplateEditor } from "@/components/admin/AdminExtras";
+import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -11,8 +13,8 @@ import { Switch } from "@/components/ui/switch";
 import { ThemeToggle } from "@/lib/theme";
 
 export const Route = createFileRoute("/_authenticated/admin")({
-  head: () => ({ meta: [{ title: "Super Admin — Vitrelo" }, { name: "description", content: "Administration de la plateforme Vitrelo." }, { property: "og:title", content: "Super Admin — Vitrelo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
-  component: Admin,
+  head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
+  component: () => <MfaGate><Admin /></MfaGate>,
 });
 
 type Overview = { tenants: number; users: number; members: number; orders: number; paid: number; by_plan: Record<string, number>; by_sector: Record<string, number>;
@@ -21,7 +23,7 @@ type Flag = { id: string; key: string; scope: string; scope_value: string | null
 
 function Admin() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"tenants" | "flags" | "maintenance" | "messages" | "plans">("tenants");
+  const [tab, setTab] = useState<"tenants" | "flags" | "maintenance" | "messages" | "plans" | "templates">("tenants");
   const [q, setQ] = useState("");
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => {
@@ -84,7 +86,7 @@ function Admin() {
           })}
         </div>
         <div className="mt-8 flex gap-2 overflow-x-auto">
-          {([["tenants", "Entreprises"], ["plans", "Tarifs"], ["messages", "Messages"], ["flags", "Feature flags"], ["maintenance", "Maintenance"]] as const).map(([t, l]) => <Button key={t} size="sm" variant={tab === t ? "default" : "outline"} className="shrink-0 rounded-full" onClick={() => setTab(t)}>{l}{t === "maintenance" && ps.data?.maintenance ? " · active" : ""}</Button>)}
+          {([["tenants", "Entreprises"], ["plans", "Tarifs"], ["templates", "Modèles"], ["messages", "Messages"], ["flags", "Feature flags"], ["maintenance", "Maintenance"]] as const).map(([t, l]) => <Button key={t} size="sm" variant={tab === t ? "default" : "outline"} className="shrink-0 rounded-full" onClick={() => setTab(t)}>{l}{t === "maintenance" && ps.data?.maintenance ? " · active" : ""}</Button>)}
         </div>
         {tab === "tenants" ? (
           <div className="mt-4 overflow-hidden rounded-2xl border bg-background">
@@ -109,7 +111,7 @@ function Admin() {
           </div>
         ) : tab === "maintenance" ? (
           <div className="mt-4 space-y-4 rounded-2xl border bg-background p-6">
-            <div className="flex items-center justify-between gap-4"><div><p className="font-semibold">Mode maintenance</p><p className="text-sm text-muted-foreground">Bloque l'accès au site Vitrelo, aux dashboards et aux sites des entreprises. Les Super Admins et la page de connexion restent accessibles.</p></div>
+            <div className="flex items-center justify-between gap-4"><div><p className="font-semibold">Mode maintenance</p><p className="text-sm text-muted-foreground">Bloque l'accès au site ElooGo, aux dashboards et aux sites des entreprises. Les Super Admins et la page de connexion restent accessibles.</p></div>
               <Switch checked={Boolean(ps.data?.maintenance)} onCheckedChange={setMaintenance} /></div>
             <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="mm">Message affiché aux visiteurs</label><Input id="mm" placeholder="Ex. Mise à jour en cours, retour prévu à 14 h." value={mmsg ?? ps.data?.maintenance_message ?? ""} onChange={(e) => setMmsg(e.target.value)} /></div>
             <Button variant="outline" onClick={() => setMaintenance(Boolean(ps.data?.maintenance))}>Enregistrer le message</Button>
@@ -124,14 +126,9 @@ function Admin() {
             {msgs.data?.length === 0 && <li className="p-10 text-center text-muted-foreground">Aucun message.</li>}
           </ul>
         ) : tab === "plans" ? (
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            {plans.data?.map((p) => (
-              <div key={p.code} className="space-y-3 rounded-2xl border bg-background p-5"><p className="font-semibold">{p.name}</p>
-                <label className="block text-sm">Prix mensuel (€)<Input type="number" min={0} defaultValue={p.price_monthly} onBlur={(e) => savePlan(p.code, "price_monthly", Number(e.target.value))} /></label>
-                <label className="block text-sm">Prix annuel (€)<Input type="number" min={0} defaultValue={p.price_yearly} onBlur={(e) => savePlan(p.code, "price_yearly", Number(e.target.value))} /></label>
-              </div>
-            ))}
-          </div>
+          <RegionalPrices />
+        ) : tab === "templates" ? (
+          <TemplateEditor />
         ) : (
           <div className="mt-4 rounded-2xl border bg-background p-5">
             <div className="grid gap-2 sm:grid-cols-[1fr_140px_1fr_auto]">

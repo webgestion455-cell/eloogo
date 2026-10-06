@@ -5,10 +5,10 @@ import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome
 export const Route = createFileRoute("/securite")({
   head: () => ({
     meta: [
-      { title: "Sécurité — Vitrelo" },
+      { title: "Sécurité — ElooGo" },
       { name: "description", content: "Isolation multi-tenant, permissions vérifiées côté serveur, journal d'audit, vérification email et protection contre la force brute." },
-      { property: "og:title", content: "Sécurité — Vitrelo" },
-      { property: "og:description", content: "Comment Vitrelo protège les données de chaque entreprise." },
+      { property: "og:title", content: "Sécurité — ElooGo" },
+      { property: "og:description", content: "Comment ElooGo protège les données de chaque entreprise." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

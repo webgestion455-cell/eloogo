@@ -5,9 +5,9 @@ import { PILLARS } from "@/components/marketing/content";
 export const Route = createFileRoute("/fonctionnalites")({
   head: () => ({
     meta: [
-      { title: "Fonctionnalités — Vitrelo" },
+      { title: "Fonctionnalités — ElooGo" },
       { name: "description", content: "Site public, dashboard, RBAC, domaines, abonnements, CMS, SEO, analytics, audit et modules métier activables." },
-      { property: "og:title", content: "Fonctionnalités — Vitrelo" },
+      { property: "og:title", content: "Fonctionnalités — ElooGo" },
       { property: "og:description", content: "Tout ce qu'il faut pour gérer la présence numérique d'une entreprise." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -21,7 +21,7 @@ const ARCH = ["Plateforme SaaS", "Entreprise (tenant)", "Site public", "Dashboar
 function Page() {
   return (
     <MarketingLayout>
-      <PageHero eyebrow="Fonctionnalités" title="Tout l'outillage d'une entreprise moderne." text="Chaque espace Vitrelo réunit un site, un dashboard et des modules métier, isolés et sécurisés, que vous activez selon vos besoins." />
+      <PageHero eyebrow="Fonctionnalités" title="Tout l'outillage d'une entreprise moderne." text="Chaque espace ElooGo réunit un site, un dashboard et des modules métier, isolés et sécurisés, que vous activez selon vos besoins." />
       <section className="mx-auto max-w-6xl px-5 pb-10">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {PILLARS.map((p, i) => (

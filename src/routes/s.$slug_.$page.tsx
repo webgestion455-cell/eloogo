@@ -21,7 +21,7 @@ export const Route = createFileRoute("/s/$slug_/$page")({
       links: [{ rel: "canonical", href: `/s/${params.slug}/${params.page}` }],
     };
   },
-  notFoundComponent: () => <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><Link to="/" className="underline">Vitrelo</Link></div>,
+  notFoundComponent: () => <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><Link to="/" className="underline">ElooGo</Link></div>,
   errorComponent: () => <div className="p-10 text-center">La page n'a pas pu se charger. Réessayez dans un instant.</div>,
   component: Page,
 });

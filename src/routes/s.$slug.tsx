@@ -39,7 +39,7 @@ export const Route = createFileRoute("/s/$slug")({
   notFoundComponent: () => (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
       <h1 className="text-2xl font-semibold">Ce site n'existe pas</h1>
-      <Link to="/" className="text-primary">Créer le vôtre avec Vitrelo</Link>
+      <Link to="/" className="text-primary">Créer le vôtre avec ElooGo</Link>
     </div>
   ),
   errorComponent: () => <div className="p-10 text-center">Le site n'a pas pu se charger. Réessayez dans un instant.</div>,

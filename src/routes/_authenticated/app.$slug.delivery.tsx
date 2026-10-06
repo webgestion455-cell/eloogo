@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/delivery")({
-  head: () => ({ meta: [{ title: "Livraison — Vitrelo" }, { name: "description", content: "Zones, livreurs et suivi en direct." }, { property: "og:title", content: "Livraison — Vitrelo" }, { property: "og:description", content: "Suivi des livraisons." }] }),
+  head: () => ({ meta: [{ title: "Livraison — ElooGo" }, { name: "description", content: "Zones, livreurs et suivi en direct." }, { property: "og:title", content: "Livraison — ElooGo" }, { property: "og:description", content: "Suivi des livraisons." }] }),
   component: Delivery,
 });
 

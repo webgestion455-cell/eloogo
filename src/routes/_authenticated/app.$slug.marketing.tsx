@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/marketing")({
-  head: () => ({ meta: [{ title: "Promos & avis — Vitrelo" }, { name: "description", content: "Codes promo et avis clients." }, { property: "og:title", content: "Promos & avis — Vitrelo" }, { property: "og:description", content: "Codes promo et avis." }] }),
+  head: () => ({ meta: [{ title: "Promos & avis — ElooGo" }, { name: "description", content: "Codes promo et avis clients." }, { property: "og:title", content: "Promos & avis — ElooGo" }, { property: "og:description", content: "Codes promo et avis." }] }),
   component: Marketing,
 });
 

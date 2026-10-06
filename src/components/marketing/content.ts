@@ -28,7 +28,7 @@ export const SECTOR_PAGES: { icon: LucideIcon; name: string; status: "Disponible
 ];
 
 export const PLANS = [
-  { name: "Essentiel", monthly: 0, yearly: 0, tagline: "Pour démarrer", items: ["Adresse vitrelo.app/votre-nom", "Site public + dashboard", "Modules métier de base", "2 utilisateurs"] },
-  { name: "Pro", monthly: 19, yearly: 190, tagline: "Pour grandir", featured: true, items: ["Tout Essentiel", "Domaine personnalisé", "Fonctions avancées (ex. livraison suivie)", "10 utilisateurs", "Analytics"] },
-  { name: "Business", monthly: 49, yearly: 490, tagline: "Pour les équipes", items: ["Tout Pro", "Sans mention Vitrelo", "50 utilisateurs", "Journal d'audit étendu", "Support prioritaire"] },
+  { name: "Essentiel", monthly: 0, yearly: 0, tagline: "Pour démarrer", items: ["Adresse eloogo.app/votre-nom", "Site public + dashboard", "Modules métier de base", "2 utilisateurs", "3 % de commission sur les ventes"] },
+  { name: "Pro", monthly: 12, yearly: 120, tagline: "Pour grandir", featured: true, items: ["Tout Essentiel", "Domaine personnalisé", "Paiements en ligne (1,5 % de commission)", "Livraison suivie en direct", "5 utilisateurs", "Analytics"] },
+  { name: "Business", monthly: 39, yearly: 390, tagline: "Pour les équipes", items: ["Tout Pro", "Module fintech (portefeuille, rapprochement)", "0 % de commission", "Sans mention ElooGo", "25 utilisateurs", "Journal d'audit étendu", "Support prioritaire"] },
 ];

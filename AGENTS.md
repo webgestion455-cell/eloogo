@@ -24,3 +24,8 @@
 - Subscription payments use Stripe Checkout via `src/lib/payments.functions.ts` + `/api/public/stripe-webhook` (idempotent via `payment_events`); without STRIPE_SECRET_KEY they report "not configured", never simulate.
 - Tenant public sites are multi-page: home `/s/$slug`, each visible section is a page `/s/$slug/$sectionId`.
 - Theme (light/dark/system) is a `.dark` class set by an inline script in `__root`; maintenance mode is `platform_settings` checked by `MaintenanceGate`.
+- Plan prices are per region in `plan_prices` (africa/europe/north_america/world); region guessed client-side from time zone in `src/lib/pricing.ts`; checkout amounts are always read server-side.
+- Alternative subscription payments (PayPal capture at `/api/public/paypal-return`, FedaPay webhook) activate one paid period via `activate-plan.server.ts`, idempotent through `payment_events`.
+- Two-step sign-in uses built-in TOTP factors enforced by `MfaGate` around protected layouts; devices are self-registered rows in `user_devices`.
+- Custom domains live in `domains`; verification checks TXT `_eloogo` + A record via DNS-over-HTTPS; purchase requires registrar keys, otherwise "not_configured".
+- Transactional email goes through Resend in `src/lib/email.functions.ts`; recipients are resolved server-side and nothing is sent without RESEND_API_KEY.

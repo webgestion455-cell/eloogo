@@ -12,7 +12,7 @@ import { LiveMap } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/driver")({
-  head: () => ({ meta: [{ title: "Mes livraisons — Vitrelo" }, { name: "description", content: "Espace livreur." }, { property: "og:title", content: "Mes livraisons — Vitrelo" }, { property: "og:description", content: "Espace livreur." }] }),
+  head: () => ({ meta: [{ title: "Mes livraisons — ElooGo" }, { name: "description", content: "Espace livreur." }, { property: "og:title", content: "Mes livraisons — ElooGo" }, { property: "og:description", content: "Espace livreur." }] }),
   component: Driver,
 });
 

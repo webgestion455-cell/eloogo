@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/menu")({
-  head: () => ({ meta: [{ title: "Menu — Vitrelo" }, { name: "description", content: "Gestion de la carte." }, { property: "og:title", content: "Menu — Vitrelo" }, { property: "og:description", content: "Gestion de la carte." }] }),
+  head: () => ({ meta: [{ title: "Menu — ElooGo" }, { name: "description", content: "Gestion de la carte." }, { property: "og:title", content: "Menu — ElooGo" }, { property: "og:description", content: "Gestion de la carte." }] }),
   component: MenuPage,
 });
 
