@@ -18,6 +18,8 @@ import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
 import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
+import { Route as AuthenticatedAppSlugKitchenRouteImport } from './routes/_authenticated/app.$slug.kitchen'
+import { Route as AuthenticatedAppSlugOrdersRouteImport } from './routes/_authenticated/app.$slug.orders'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -65,6 +67,18 @@ const AuthenticatedAppSlugIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugKitchenRoute =
+  AuthenticatedAppSlugKitchenRouteImport.update({
+    id: '/kitchen',
+    path: '/kitchen',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
+const AuthenticatedAppSlugOrdersRoute =
+  AuthenticatedAppSlugOrdersRouteImport.update({
+    id: '/orders',
+    path: '/orders',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -74,6 +88,8 @@ export interface FileRoutesByFullPath {
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/app/': typeof AuthenticatedAppIndexRoute
+  '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
+  '/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
   '/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
 }
 export interface FileRoutesByTo {
@@ -83,6 +99,8 @@ export interface FileRoutesByTo {
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/app': typeof AuthenticatedAppIndexRoute
+  '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
+  '/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
   '/app/$slug': typeof AuthenticatedAppSlugIndexRoute
 }
 export interface FileRoutesById {
@@ -95,6 +113,8 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
+  '/_authenticated/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
+  '/_authenticated/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
   '/_authenticated/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
 }
 export interface FileRouteTypes {
@@ -107,6 +127,8 @@ export interface FileRouteTypes {
     | '/app/$slug'
     | '/invite/$token'
     | '/app/'
+    | '/app/$slug/kitchen'
+    | '/app/$slug/orders'
     | '/app/$slug/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -116,6 +138,8 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/invite/$token'
     | '/app'
+    | '/app/$slug/kitchen'
+    | '/app/$slug/orders'
     | '/app/$slug'
   id:
     | '__root__'
@@ -127,6 +151,8 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug'
     | '/_authenticated/invite/$token'
     | '/_authenticated/app/'
+    | '/_authenticated/app/$slug/kitchen'
+    | '/_authenticated/app/$slug/orders'
     | '/_authenticated/app/$slug/'
   fileRoutesById: FileRoutesById
 }
@@ -202,14 +228,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugIndexRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/_authenticated/app/$slug/kitchen': {
+      id: '/_authenticated/app/$slug/kitchen'
+      path: '/kitchen'
+      fullPath: '/app/$slug/kitchen'
+      preLoaderRoute: typeof AuthenticatedAppSlugKitchenRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
+    '/_authenticated/app/$slug/orders': {
+      id: '/_authenticated/app/$slug/orders'
+      path: '/orders'
+      fullPath: '/app/$slug/orders'
+      preLoaderRoute: typeof AuthenticatedAppSlugOrdersRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
   }
 }
 
 interface AuthenticatedAppSlugRouteChildren {
+  AuthenticatedAppSlugKitchenRoute: typeof AuthenticatedAppSlugKitchenRoute
+  AuthenticatedAppSlugOrdersRoute: typeof AuthenticatedAppSlugOrdersRoute
   AuthenticatedAppSlugIndexRoute: typeof AuthenticatedAppSlugIndexRoute
 }
 
 const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
+  AuthenticatedAppSlugKitchenRoute: AuthenticatedAppSlugKitchenRoute,
+  AuthenticatedAppSlugOrdersRoute: AuthenticatedAppSlugOrdersRoute,
   AuthenticatedAppSlugIndexRoute: AuthenticatedAppSlugIndexRoute,
 }
 
