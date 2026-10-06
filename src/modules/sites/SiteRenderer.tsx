@@ -1,0 +1,260 @@
+import { useMemo, useState, type CSSProperties } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed } from "lucide-react";
+import { db, friendlyError } from "@/lib/db";
+import { formatMoney } from "@/lib/i18n";
+import { onColor, type SiteContent, type Section } from "./templates";
+import type { PublicSite } from "@/lib/public-site.functions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+type Cart = Record<string, number>;
+
+export function SiteRenderer({ site, content, table }: { site: PublicSite; content: SiteContent; table?: string }) {
+  const [cart, setCart] = useState<Cart>({});
+  const [open, setOpen] = useState(false);
+  const { tenant } = site;
+  const money = (n: number) => formatMoney(n, tenant.currency, tenant.locale);
+  const style = {
+    "--site-primary": content.theme.primary,
+    "--site-accent": content.theme.accent,
+    "--site-on-primary": onColor(content.theme.primary),
+    fontFamily: content.theme.font === "serif" ? "var(--font-sans)" : "var(--font-sans)",
+  } as CSSProperties;
+  const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
+  const count = Object.values(cart).reduce((a, b) => a + b, 0);
+  const add = (id: string, d = 1) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }));
+  const visible = content.sections.filter((s) => s.visible);
+
+  return (
+    <div style={style} className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
+          <a href="#top" className="flex min-w-0 items-center gap-2">
+            {content.brand.logoUrl ? <img src={content.brand.logoUrl} alt={content.brand.name} className="h-9 w-9 rounded-full object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-full bg-site text-on-site font-bold">{content.brand.name.charAt(0)}</span>}
+            <span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span>
+          </a>
+          <nav className="hidden gap-5 text-sm md:flex">{visible.filter((s) => s.type !== "order").map((s) => <a key={s.id} href={`#${s.id}`} className="text-muted-foreground hover:text-foreground">{s.title}</a>)}</nav>
+          <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
+            <ShoppingBag className="h-4 w-4" />{count > 0 ? count : "Panier"}
+          </button>
+        </div>
+      </header>
+
+      <section id="top" className="relative">
+        {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full object-cover" />}
+        <div className={`relative ${content.hero.image ? "bg-foreground/55" : "bg-site"}`}>
+          <div className="mx-auto max-w-6xl px-5 py-24 md:py-36">
+            <p className="text-sm font-semibold uppercase tracking-widest text-background/80">{content.brand.tagline}</p>
+            <h1 className={`mt-3 max-w-3xl text-5xl leading-tight text-background md:text-7xl ${headingFont}`}>{content.hero.title}</h1>
+            <p className="mt-4 max-w-xl text-lg text-background/85">{content.hero.subtitle}</p>
+            {table && <p className="mt-4 inline-flex rounded-full bg-site-accent px-3 py-1 text-sm font-semibold text-foreground">Vous êtes à la table {table}</p>}
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a href="#menu" className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
+              {visible.some((s) => s.type === "reservation") && <a href="#reservation" className="rounded-full border border-background/60 px-6 py-3 font-semibold text-background">Réserver</a>}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {visible.map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+
+      <footer className="border-t bg-muted">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted-foreground">
+          <p>{content.footer.text}</p>
+          <div className="flex gap-3">
+            {content.social.instagram && <a href={content.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram className="h-5 w-5" /></a>}
+            {content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook className="h-5 w-5" /></a>}
+            {content.social.whatsapp && <a href={`https://wa.me/${content.social.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+          </div>
+          {tenant.branding && <a href="/" className="text-xs">Propulsé par Vitrelo</a>}
+        </div>
+      </footer>
+
+      {open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}
+    </div>
+  );
+}
+
+function SectionView({ s, site, content, headingFont, add, cart, money }: { s: Section; site: PublicSite; content: SiteContent; headingFont: string; add: (id: string, d?: number) => void; cart: Cart; money: (n: number) => string }) {
+  const H = ({ children }: { children: React.ReactNode }) => <h2 className={`text-3xl md:text-4xl ${headingFont}`}>{children}</h2>;
+  const wrap = "mx-auto max-w-6xl px-5 py-16";
+  if (s.type === "about") return <section id={s.id} className={wrap}><H>{s.title}</H><p className="mt-4 max-w-2xl text-lg text-muted-foreground">{s.body}</p></section>;
+  if (s.type === "menu" || s.type === "order") {
+    if (s.type === "order" && content.sections.some((x) => x.type === "menu" && x.visible)) return null;
+    return (
+      <section id="menu" className="bg-muted/50"><div className={wrap}>
+        <H>{s.title}</H>
+        {[...site.categories, { id: null as unknown as string, name: "Autres" }].map((c) => {
+          const items = site.items.filter((i) => i.category_id === c.id);
+          if (!items.length) return null;
+          return (
+            <div key={c.id ?? "x"} className="mt-10">
+              <h3 className="text-sm font-semibold uppercase tracking-widest text-site">{c.name}</h3>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                {items.map((i) => (
+                  <div key={i.id} className="flex gap-4 rounded-2xl border bg-card p-4">
+                    {i.image_url && <img src={i.image_url} alt={i.name} loading="lazy" className="h-20 w-20 shrink-0 rounded-xl object-cover" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex justify-between gap-2"><p className="font-semibold">{i.name}</p><p className="shrink-0 font-semibold text-site">{money(Number(i.price))}</p></div>
+                      {i.description && <p className="mt-1 text-sm text-muted-foreground">{i.description}</p>}
+                      {i.allergens?.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Allergènes : {i.allergens.join(", ")}</p>}
+                      <div className="mt-2 flex items-center justify-end gap-2">
+                        {cart[i.id] ? <>
+                          <button onClick={() => add(i.id, -1)} className="grid h-8 w-8 place-items-center rounded-full border" aria-label="Retirer"><Minus className="h-4 w-4" /></button>
+                          <span className="w-5 text-center font-semibold">{cart[i.id]}</span>
+                        </> : null}
+                        <button onClick={() => add(i.id)} className="grid h-8 w-8 place-items-center rounded-full bg-site text-on-site" aria-label="Ajouter"><Plus className="h-4 w-4" /></button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div></section>
+    );
+  }
+  if (s.type === "reservation") return <section id={s.id} className={wrap}><H>{s.title}</H><ReservationForm slug={site.tenant.slug} /></section>;
+  if (s.type === "reviews") return <section id={s.id} className="bg-muted/50"><div className={wrap}><H>{s.title}</H><Reviews site={site} /></div></section>;
+  if (s.type === "gallery") return content.gallery.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3">{content.gallery.map((g) => <img key={g} src={g} alt="" loading="lazy" className="aspect-square w-full rounded-xl object-cover" />)}</div></section> : null;
+  if (s.type === "contact") return (
+    <section id={s.id} className={wrap}><H>{s.title}</H>
+      <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
+        {content.contact.phone && <a href={`tel:${content.contact.phone}`} className="flex items-center gap-3"><Phone className="h-5 w-5 text-site" />{content.contact.phone}</a>}
+        {content.contact.email && <a href={`mailto:${content.contact.email}`} className="flex items-center gap-3"><Mail className="h-5 w-5 text-site" />{content.contact.email}</a>}
+        {content.contact.address && <p className="flex items-center gap-3"><MapPin className="h-5 w-5 text-site" />{content.contact.address}</p>}
+        {content.contact.hours && <p className="flex items-center gap-3"><Clock className="h-5 w-5 text-site" />{content.contact.hours}</p>}
+      </div>
+    </section>
+  );
+  return null;
+}
+
+function ReservationForm({ slug }: { slug: string }) {
+  const [f, setF] = useState({ name: "", phone: "", email: "", party: 2, date: "", notes: "" });
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true);
+    const { error } = await db.rpc("create_reservation", { p_slug: slug, p_name: f.name, p_phone: f.phone, p_email: f.email, p_party: f.party, p_starts: new Date(f.date).toISOString(), p_notes: f.notes });
+    setBusy(false);
+    if (error) return toast.error(friendlyError(error));
+    setOk(true);
+  }
+  if (ok) return <p className="mt-6 rounded-xl border bg-card p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</p>;
+  return (
+    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-3 sm:grid-cols-2">
+      <Input required placeholder="Nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <Input required placeholder="Téléphone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+      <Input type="email" placeholder="Email (optionnel)" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+      <Input required type="number" min={1} max={50} value={f.party} onChange={(e) => setF({ ...f, party: Number(e.target.value) })} />
+      <Input required type="datetime-local" className="sm:col-span-2" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+      <Textarea placeholder="Précisions (anniversaire, allergies…)" className="sm:col-span-2" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+      <button disabled={busy} className="rounded-full bg-site px-6 py-3 font-semibold text-on-site sm:col-span-2">Réserver</button>
+    </form>
+  );
+}
+
+function Reviews({ site }: { site: PublicSite }) {
+  const [f, setF] = useState({ author: "", rating: 5, comment: "" });
+  const [sent, setSent] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const { error } = await db.rpc("submit_review", { p_slug: site.tenant.slug, p_author: f.author, p_rating: f.rating, p_comment: f.comment });
+    if (error) return toast.error(friendlyError(error));
+    setSent(true);
+  }
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
+        {site.reviews.length === 0 && <p className="text-muted-foreground">Soyez le premier à laisser un avis.</p>}
+        {site.reviews.map((r, i) => (
+          <figure key={i} className="rounded-2xl border bg-card p-5">
+            <div className="flex text-site">{Array.from({ length: r.rating }).map((_, k) => <Star key={k} className="h-4 w-4 fill-current" />)}</div>
+            <blockquote className="mt-2 text-sm">{r.comment}</blockquote>
+            <figcaption className="mt-3 text-xs font-semibold text-muted-foreground">{r.author}</figcaption>
+          </figure>
+        ))}
+      </div>
+      {sent ? <p className="rounded-2xl border bg-card p-5 text-sm">Merci pour votre avis ! Il sera publié après validation.</p> : (
+        <form onSubmit={submit} className="space-y-3 rounded-2xl border bg-card p-5">
+          <p className="font-semibold">Laisser un avis</p>
+          <Input required placeholder="Votre prénom" value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} />
+          <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} onClick={() => setF({ ...f, rating: n })} aria-label={`${n} étoiles`}><Star className={`h-6 w-6 text-site ${n <= f.rating ? "fill-current" : ""}`} /></button>)}</div>
+          <Textarea placeholder="Votre expérience" value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} />
+          <button className="w-full rounded-full bg-site px-4 py-2 font-semibold text-on-site">Envoyer</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Checkout({ site, cart, setCart, onClose, money, table }: { site: PublicSite; cart: Cart; setCart: (c: Cart) => void; onClose: () => void; money: (n: number) => string; table?: string }) {
+  const { tenant } = site;
+  const navigate = useNavigate();
+  const types = useMemo(() => [table ? "dine_in" : null, tenant.accepts_delivery && site.zones.length ? "delivery" : null, tenant.accepts_takeaway ? "takeaway" : null].filter(Boolean) as string[], [table, tenant, site.zones]);
+  const [type, setType] = useState(types[0] ?? "takeaway");
+  const [f, setF] = useState({ name: "", phone: "", email: "", address: "", notes: "", promo: "", zone: site.zones[0]?.id ?? "" });
+  const [loc, setLoc] = useState<[number, number] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const lines = site.items.filter((i) => cart[i.id] > 0);
+  const sub = lines.reduce((s, i) => s + Number(i.price) * cart[i.id], 0);
+  const zone = site.zones.find((z) => z.id === f.zone);
+  const fee = type === "delivery" ? Number(zone?.fee ?? 0) : 0;
+
+  function locate() {
+    navigator.geolocation?.getCurrentPosition((p) => { setLoc([p.coords.latitude, p.coords.longitude]); toast.success("Position enregistrée"); }, () => toast.error("Position indisponible"));
+  }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lines.length) return toast.error("Votre panier est vide.");
+    setBusy(true);
+    const { data, error } = await db.rpc("place_order", {
+      p_slug: tenant.slug, p_type: type, p_name: f.name, p_phone: f.phone, p_email: f.email, p_address: type === "delivery" ? f.address : "",
+      p_lat: loc?.[0] ?? null, p_lng: loc?.[1] ?? null, p_zone: type === "delivery" ? f.zone : null, p_table: type === "dine_in" ? table ?? "" : "",
+      p_notes: f.notes, p_items: lines.map((i) => ({ item_id: i.id, qty: cart[i.id] })), p_promo: f.promo,
+    });
+    setBusy(false);
+    if (error) return toast.error(friendlyError(error));
+    setCart({});
+    navigate({ to: "/track/$token", params: { token: (data as { tracking_token: string }).tracking_token } });
+  }
+  const label: Record<string, string> = { dine_in: "Sur place", delivery: "Livraison", takeaway: "À emporter" };
+
+  return (
+    <div className="fixed inset-0 z-50">
+      <button className="absolute inset-0 bg-foreground/40" onClick={onClose} aria-label="Fermer" />
+      <aside className="absolute right-0 top-0 flex h-full w-full max-w-md flex-col bg-background">
+        <div className="flex items-center justify-between border-b p-4"><p className="text-lg font-semibold">Votre commande</p><button onClick={onClose} aria-label="Fermer"><X className="h-5 w-5" /></button></div>
+        <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto p-4">
+          {lines.length === 0 && <p className="text-muted-foreground">Ajoutez des plats depuis la carte.</p>}
+          <ul className="divide-y">{lines.map((i) => <li key={i.id} className="flex justify-between py-2 text-sm"><span>{cart[i.id]} × {i.name}</span><span>{money(Number(i.price) * cart[i.id])}</span></li>)}</ul>
+          {lines.length > 0 && <>
+            <div className="flex gap-2">{types.map((t) => <button type="button" key={t} onClick={() => setType(t)} className={`flex-1 rounded-full border px-3 py-2 text-sm font-medium ${type === t ? "border-site bg-site text-on-site" : ""}`}>{label[t]}</button>)}</div>
+            <div className="space-y-1.5"><Label>Nom</Label><Input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label>Téléphone</Label><Input required value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
+            {type === "delivery" && <>
+              <div className="space-y-1.5"><Label>Zone</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={f.zone} onChange={(e) => setF({ ...f, zone: e.target.value })}>{site.zones.map((z) => <option key={z.id} value={z.id}>{z.name} · {money(Number(z.fee))} (min {money(Number(z.min_order))})</option>)}</select></div>
+              <div className="space-y-1.5"><Label>Adresse de livraison</Label><Input required value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
+              <Button type="button" variant="outline" onClick={locate}><LocateFixed className="mr-2 h-4 w-4" />{loc ? "Position partagée ✓" : "Partager ma position pour le livreur"}</Button>
+            </>}
+            <div className="space-y-1.5"><Label>Code promo</Label><Input value={f.promo} onChange={(e) => setF({ ...f, promo: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label>Note</Label><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
+            <div className="space-y-1 border-t pt-3 text-sm">
+              <p className="flex justify-between"><span>Sous-total</span><span>{money(sub)}</span></p>
+              {fee > 0 && <p className="flex justify-between"><span>Livraison</span><span>{money(fee)}</span></p>}
+              <p className="flex justify-between text-base font-semibold"><span>Total estimé</span><span>{money(sub + fee)}</span></p>
+              <p className="text-xs text-muted-foreground">Paiement à la livraison ou au comptoir. Réduction appliquée à la validation.</p>
+            </div>
+            <button disabled={busy} className="w-full rounded-full bg-site px-4 py-3 font-semibold text-on-site">{busy ? "Envoi…" : "Valider la commande"}</button>
+          </>}
+        </form>
+      </aside>
+    </div>
+  );
+}

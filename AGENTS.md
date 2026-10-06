@@ -8,3 +8,13 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Architecture rules
+- Tenant isolation lives in the database: every tenant table has RLS via `is_tenant_member` / `has_tenant_permission`; never rely on UI checks alone.
+- Sector RBAC permissions are rows in `role_permissions` (owner = all); add a sector by seeding its roles there and in `src/modules/registry.ts`.
+- Public visitors (orders, reservations, reviews, tracking, public site) go only through SECURITY DEFINER RPCs that validate input and recompute prices server-side.
+- Public site content is draft/published JSON on `sites`; only `publish_site` copies draft to published and snapshots `site_versions`, so edits never break the live site.
+- Site templates are data in `src/modules/sites/templates.ts` rendered by shared section renderers; never hand-code a site per tenant.
+- Navigation comes from module registry `NAV` filtered by enabled modules + permissions, so modules can be toggled per tenant.
+- Live maps use Leaflet + OpenStreetMap loaded client-side only (Google Maps connector was declined).
+- tsconfig strict extras (exactOptionalPropertyTypes, noUncheckedIndexedAccess, etc.) are relaxed to keep velocity; `strict` stays on.
