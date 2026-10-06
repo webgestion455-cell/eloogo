@@ -19,6 +19,7 @@ import { Route as SecteursRouteImport } from './routes/secteurs'
 import { Route as SecuriteRouteImport } from './routes/securite'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TarifsRouteImport } from './routes/tarifs'
+import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
@@ -88,6 +89,11 @@ const TarifsRoute = TarifsRouteImport.update({
   id: '/tarifs',
   path: '/tarifs',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
   id: '/onboarding',
@@ -215,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/securite': typeof SecuriteRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
@@ -246,6 +253,7 @@ export interface FileRoutesByTo {
   '/securite': typeof SecuriteRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
@@ -278,6 +286,7 @@ export interface FileRoutesById {
   '/securite': typeof SecuriteRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
+  '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
@@ -311,6 +320,7 @@ export interface FileRouteTypes {
     | '/securite'
     | '/sitemap.xml'
     | '/tarifs'
+    | '/admin'
     | '/onboarding'
     | '/s/$slug'
     | '/track/$token'
@@ -342,6 +352,7 @@ export interface FileRouteTypes {
     | '/securite'
     | '/sitemap.xml'
     | '/tarifs'
+    | '/admin'
     | '/onboarding'
     | '/s/$slug'
     | '/track/$token'
@@ -373,6 +384,7 @@ export interface FileRouteTypes {
     | '/securite'
     | '/sitemap.xml'
     | '/tarifs'
+    | '/_authenticated/admin'
     | '/_authenticated/onboarding'
     | '/s/$slug'
     | '/track/$token'
@@ -481,6 +493,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/tarifs'
       preLoaderRoute: typeof TarifsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/admin': {
+      id: '/_authenticated/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AuthenticatedAdminRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/onboarding': {
       id: '/_authenticated/onboarding'
@@ -663,6 +682,7 @@ const AuthenticatedAppSlugRouteWithChildren =
   AuthenticatedAppSlugRoute._addFileChildren(AuthenticatedAppSlugRouteChildren)
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedAppSlugRoute: typeof AuthenticatedAppSlugRouteWithChildren
   AuthenticatedInviteTokenRoute: typeof AuthenticatedInviteTokenRoute
@@ -670,6 +690,7 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedAppSlugRoute: AuthenticatedAppSlugRouteWithChildren,
   AuthenticatedInviteTokenRoute: AuthenticatedInviteTokenRoute,

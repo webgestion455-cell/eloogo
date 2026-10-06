@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
 import { SECTORS } from "@/modules/registry";
 import { TEMPLATES, defaultRestaurantContent } from "@/modules/sites/templates";
+import { CountrySelect, PhoneInput, AddressAutocomplete } from "@/components/forms/SmartFields";
+import { findCountry } from "@/lib/countries";
 import restaurantHero from "@/assets/restaurant-hero.jpg";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
@@ -21,7 +23,7 @@ const PLANS = [
   { code: "pro", name: "Pro", price: "19 €/mois", text: "Livraison suivie, domaine perso, 10 utilisateurs" },
   { code: "business", name: "Business", price: "49 €/mois", text: "Sans mention Vitrelo, 50 utilisateurs" },
 ];
-const CURRENCIES = ["XOF", "XAF", "EUR", "USD", "GBP", "CAD", "MAD", "NGN", "GHS"];
+const CURRENCIES = ["XOF", "XAF", "EUR", "USD", "GBP", "CAD", "CHF", "MAD", "NGN", "GHS", "KES", "ZAR", "GNF", "CDF", "DZD", "TND", "EGP", "RWF", "MGA", "MUR", "MXN", "BRL", "HTG", "AED", "SAR", "TRY", "INR", "CNY", "JPY", "AUD"];
 const STEPS = ["Secteur", "Abonnement", "Entreprise", "Style", "Récapitulatif"];
 const BUILD = ["Création de votre espace…", "Configuration de votre site…", "Configuration du dashboard…", "Configuration de votre adresse…", "Finalisation…"];
 
@@ -32,7 +34,7 @@ function slugify(s: string) {
 function Wizard() {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ sector: "restaurant", plan: "essentiel", name: "", slug: "", phone: "", email: "", address: "", city: "", country: "Bénin", template: "bistro", primary: "#1f4d3a", currency: "XOF", locale: "fr", heroImage: "default" });
+  const [f, setF] = useState({ sector: "restaurant", plan: "essentiel", name: "", slug: "", phone: "", email: "", address: "", city: "", country: "BJ", phoneCountry: "BJ", template: "bistro", primary: "#1f4d3a", currency: "XOF", locale: "fr", heroImage: "default" });
   const [slugOk, setSlugOk] = useState<boolean | null>(null);
   const [building, setBuilding] = useState(-1);
   const [done, setDone] = useState<string | null>(null);
@@ -50,7 +52,7 @@ function Wizard() {
   const canNext = [
     true,
     true,
-    f.name.trim().length >= 2 && f.slug.length >= 3 && slugOk === true && f.phone.trim().length >= 6,
+    f.name.trim().length >= 2 && f.slug.length >= 3 && slugOk === true && f.phone.replace(/\D/g, "").length >= 6,
     true,
     true,
   ][step];
@@ -58,11 +60,11 @@ function Wizard() {
   async function create() {
     setBuilding(0);
     const timer = setInterval(() => setBuilding((b) => Math.min(b + 1, BUILD.length - 1)), 700);
-    const content = defaultRestaurantContent({ name: f.name, template: f.template, city: f.city, phone: f.phone, email: f.email, address: f.address, heroImage: f.heroImage === "default" ? restaurantHero : f.heroImage || undefined });
+    const content = defaultRestaurantContent({ name: f.name, template: f.template, city: f.city, phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, email: f.email, address: f.address, heroImage: f.heroImage === "default" ? restaurantHero : f.heroImage || undefined });
     content.theme.primary = f.primary;
     const { data, error } = await db.rpc("create_tenant", {
       p_name: f.name.trim(), p_slug: f.slug, p_sector: f.sector, p_plan: f.plan, p_currency: f.currency, p_locale: f.locale,
-      p_phone: f.phone, p_email: f.email, p_address: f.address, p_city: f.city, p_country: f.country, p_template: f.template, p_site: content,
+      p_phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, p_email: f.email, p_address: f.address, p_city: f.city, p_country: findCountry(f.country).name, p_template: f.template, p_site: content,
     });
     await new Promise((r) => setTimeout(r, 3600));
     clearInterval(timer);
@@ -151,11 +153,12 @@ function Wizard() {
                 <div className="flex items-center rounded-md border bg-background pl-3 text-sm text-muted-foreground">/s/<Input className="border-0 shadow-none focus-visible:ring-0" value={f.slug} onChange={(e) => set("slug", slugify(e.target.value))} /></div>
                 <p className={`text-xs ${slugOk === false ? "text-destructive" : "text-muted-foreground"}`}>{slugOk === false ? "Déjà utilisée" : slugOk ? "Disponible" : "3 caractères minimum"}</p>
               </div>
-              <div className="space-y-1.5"><Label>Téléphone</Label><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Email de contact</Label><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></div>
-              <div className="space-y-1.5 sm:col-span-2"><Label>Adresse</Label><Input value={f.address} onChange={(e) => set("address", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Ville</Label><Input value={f.city} onChange={(e) => set("city", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Pays</Label><Input value={f.country} onChange={(e) => set("country", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>Téléphone</Label><PhoneInput country={f.phoneCountry} onCountry={(c) => set("phoneCountry", c)} value={f.phone} onChange={(v) => set("phone", v)} /></div>
+              <div className="space-y-1.5"><Label>Email de contact</Label><Input type="email" autoComplete="email" placeholder="contact@entreprise.com" value={f.email} onChange={(e) => set("email", e.target.value)} /></div>
+              <div className="space-y-1.5 sm:col-span-2"><Label>Pays</Label><CountrySelect value={f.country} onChange={(c) => setF((p) => ({ ...p, country: c, phoneCountry: c, currency: findCountry(c).currency }))} /></div>
+              <div className="space-y-1.5 sm:col-span-2"><Label>Adresse</Label><AddressAutocomplete value={f.address} country={f.country} onChange={(v) => set("address", v)} onPick={(p) => setF((x) => ({ ...x, address: p.address, city: p.city || x.city }))} /></div>
+              <div className="space-y-1.5"><Label>Ville</Label><Input autoComplete="address-level2" value={f.city} onChange={(e) => set("city", e.target.value)} /></div>
+              
             </div>
           </>
         )}
