@@ -1,0 +1,53 @@
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { ImagePlus, Link2, Loader2, X } from "lucide-react";
+import { db } from "@/lib/db";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+
+/** Upload a file into the tenant's media folder, or paste a link — both supported. */
+export function ImageField({ label, hint, value, onChange, tenantId }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"upload" | "url">("upload");
+  async function upload(file: File) {
+    if (!file.type.startsWith("image/")) return toast.error("Choisissez une image (JPG, PNG, WebP, SVG).");
+    if (file.size > 5 * 1024 * 1024) return toast.error("Image trop lourde (5 Mo maximum).");
+    setBusy(true);
+    const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    const path = `${tenantId}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await db.storage.from("media").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
+    setBusy(false);
+    if (error) return toast.error("Envoi impossible. Réessayez.");
+    onChange(`/api/public/media/${path}`);
+    toast.success("Image envoyée");
+  }
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between"><Label>{label}</Label>
+        <div className="flex gap-1 text-xs">
+          <button type="button" onClick={() => setMode("upload")} className={`rounded-full px-2 py-0.5 ${mode === "upload" ? "bg-foreground text-background" : "text-muted-foreground"}`}>Importer</button>
+          <button type="button" onClick={() => setMode("url")} className={`rounded-full px-2 py-0.5 ${mode === "url" ? "bg-foreground text-background" : "text-muted-foreground"}`}>Lien</button>
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">
+          {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
+        </div>
+        {mode === "upload" ? (
+          <div className="flex flex-1 gap-2">
+            <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+            <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => ref.current?.click()}>
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{value ? "Remplacer l'image" : "Choisir une image"}
+            </Button>
+            {value && <Button type="button" variant="ghost" size="icon" aria-label="Retirer l'image" onClick={() => onChange("")}><X className="h-4 w-4" /></Button>}
+          </div>
+        ) : (
+          <div className="relative flex-1"><Link2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="https://exemple.com/image.jpg" value={value} onChange={(e) => onChange(e.target.value)} /></div>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">{hint ?? "JPG, PNG, WebP ou SVG — 5 Mo maximum."}</p>
+    </div>
+  );
+}
