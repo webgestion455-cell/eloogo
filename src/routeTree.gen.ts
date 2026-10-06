@@ -40,6 +40,7 @@ import { Route as AuthenticatedAppSlugReservationsRouteImport } from './routes/_
 import { Route as AuthenticatedAppSlugSettingsRouteImport } from './routes/_authenticated/app.$slug.settings'
 import { Route as AuthenticatedAppSlugSiteRouteImport } from './routes/_authenticated/app.$slug.site'
 import { Route as AuthenticatedAppSlugTeamRouteImport } from './routes/_authenticated/app.$slug.team'
+import { Route as AuthenticatedAppSlugMKindRouteImport } from './routes/_authenticated/app.$slug.m.$kind'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -210,6 +211,12 @@ const AuthenticatedAppSlugTeamRoute =
     path: '/team',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugMKindRoute =
+  AuthenticatedAppSlugMKindRouteImport.update({
+    id: '/m/$kind',
+    path: '/m/$kind',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -242,6 +249,7 @@ export interface FileRoutesByFullPath {
   '/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
   '/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
+  '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -273,6 +281,7 @@ export interface FileRoutesByTo {
   '/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
   '/app/$slug': typeof AuthenticatedAppSlugIndexRoute
+  '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -307,6 +316,7 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/_authenticated/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
   '/_authenticated/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
+  '/_authenticated/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -341,6 +351,7 @@ export interface FileRouteTypes {
     | '/app/$slug/site'
     | '/app/$slug/team'
     | '/app/$slug/'
+    | '/app/$slug/m/$kind'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -372,6 +383,7 @@ export interface FileRouteTypes {
     | '/app/$slug/site'
     | '/app/$slug/team'
     | '/app/$slug'
+    | '/app/$slug/m/$kind'
   id:
     | '__root__'
     | '/'
@@ -405,6 +417,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug/site'
     | '/_authenticated/app/$slug/team'
     | '/_authenticated/app/$slug/'
+    | '/_authenticated/app/$slug/m/$kind'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -641,6 +654,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugTeamRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/_authenticated/app/$slug/m/$kind': {
+      id: '/_authenticated/app/$slug/m/$kind'
+      path: '/m/$kind'
+      fullPath: '/app/$slug/m/$kind'
+      preLoaderRoute: typeof AuthenticatedAppSlugMKindRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
   }
 }
 
@@ -659,6 +679,7 @@ interface AuthenticatedAppSlugRouteChildren {
   AuthenticatedAppSlugSiteRoute: typeof AuthenticatedAppSlugSiteRoute
   AuthenticatedAppSlugTeamRoute: typeof AuthenticatedAppSlugTeamRoute
   AuthenticatedAppSlugIndexRoute: typeof AuthenticatedAppSlugIndexRoute
+  AuthenticatedAppSlugMKindRoute: typeof AuthenticatedAppSlugMKindRoute
 }
 
 const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
@@ -676,6 +697,7 @@ const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
   AuthenticatedAppSlugSiteRoute: AuthenticatedAppSlugSiteRoute,
   AuthenticatedAppSlugTeamRoute: AuthenticatedAppSlugTeamRoute,
   AuthenticatedAppSlugIndexRoute: AuthenticatedAppSlugIndexRoute,
+  AuthenticatedAppSlugMKindRoute: AuthenticatedAppSlugMKindRoute,
 }
 
 const AuthenticatedAppSlugRouteWithChildren =
