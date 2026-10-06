@@ -305,6 +305,50 @@ export type Database = {
           },
         ]
       }
+      invoices: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          hosted_url: string | null
+          id: string
+          period_end: string | null
+          provider_ref: string | null
+          status: string
+          tenant_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency?: string
+          hosted_url?: string | null
+          id?: string
+          period_end?: string | null
+          provider_ref?: string | null
+          status: string
+          tenant_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          hosted_url?: string | null
+          id?: string
+          period_end?: string | null
+          provider_ref?: string | null
+          status?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       menu_categories: {
         Row: {
           id: string
@@ -515,6 +559,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      payment_events: {
+        Row: {
+          created_at: string
+          id: string
+          payload: Json
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          payload: Json
+          type: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          payload?: Json
+          type?: string
+        }
+        Relationships: []
       }
       plans: {
         Row: {
