@@ -201,6 +201,33 @@ export type Database = {
           },
         ]
       }
+      feature_flags: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: string
+          key: string
+          scope: string
+          scope_value: string | null
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          key: string
+          scope?: string
+          scope_value?: string | null
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          key?: string
+          scope?: string
+          scope_value?: string | null
+        }
+        Relationships: []
+      }
       invitations: {
         Row: {
           accepted_at: string | null
@@ -927,6 +954,8 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { p_token: string }; Returns: Json }
+      admin_overview: { Args: never; Returns: Json }
+      claim_platform_admin: { Args: never; Returns: boolean }
       create_reservation: {
         Args: {
           p_email: string
