@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
 import { SECTORS } from "@/modules/registry";
-import { TEMPLATES, defaultRestaurantContent } from "@/modules/sites/templates";
+import { TEMPLATES, templatesFor, defaultSiteContent } from "@/modules/sites/templates";
 import { CountrySelect, PhoneInput, AddressAutocomplete } from "@/components/forms/SmartFields";
 import { findCountry } from "@/lib/countries";
 import restaurantHero from "@/assets/restaurant-hero.jpg";
@@ -34,7 +34,7 @@ function slugify(s: string) {
 function Wizard() {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ sector: "restaurant", plan: "essentiel", name: "", slug: "", phone: "", email: "", address: "", city: "", country: "BJ", phoneCountry: "BJ", template: "bistro", primary: "#1f4d3a", currency: "XOF", locale: "fr", heroImage: "default" });
+  const [f, setF] = useState({ sector: "restaurant", plan: "essentiel", name: "", slug: "", phone: "", email: "", address: "", city: "", country: "BJ", phoneCountry: "BJ", template: "bistro", primary: "#111111", currency: "XOF", locale: "fr", heroImage: "default" });
   const [slugOk, setSlugOk] = useState<boolean | null>(null);
   const [building, setBuilding] = useState(-1);
   const [done, setDone] = useState<string | null>(null);
@@ -60,7 +60,7 @@ function Wizard() {
   async function create() {
     setBuilding(0);
     const timer = setInterval(() => setBuilding((b) => Math.min(b + 1, BUILD.length - 1)), 700);
-    const content = defaultRestaurantContent({ name: f.name, template: f.template, city: f.city, phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, email: f.email, address: f.address, heroImage: f.heroImage === "default" ? restaurantHero : f.heroImage || undefined });
+    const content = defaultSiteContent(f.sector, { name: f.name, template: f.template, city: f.city, phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, email: f.email, address: f.address, heroImage: f.heroImage === "default" ? (f.sector === "restaurant" ? restaurantHero : undefined) : f.heroImage || undefined });
     content.theme.primary = f.primary;
     const { data, error } = await db.rpc("create_tenant", {
       p_name: f.name.trim(), p_slug: f.slug, p_sector: f.sector, p_plan: f.plan, p_currency: f.currency, p_locale: f.locale,
@@ -120,7 +120,7 @@ function Wizard() {
             <h1 className="text-2xl font-semibold text-foreground">Quel est votre domaine d'activité ?</h1>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               {SECTORS.map((s) => (
-                <button key={s.id} disabled={!s.available} onClick={() => set("sector", s.id)} className={`rounded-xl border p-4 text-left transition ${f.sector === s.id ? "border-primary ring-2 ring-primary/30" : ""} ${!s.available ? "cursor-not-allowed opacity-50" : "hover:border-primary"}`}>
+                <button key={s.id} disabled={!s.available} onClick={() => { const t = templatesFor(s.id)[0]!; setF((p) => ({ ...p, sector: s.id, template: t.id, primary: t.theme.primary })); }} className={`rounded-xl border p-4 text-left transition ${f.sector === s.id ? "border-primary ring-2 ring-primary/30" : ""} ${!s.available ? "cursor-not-allowed opacity-50" : "hover:border-primary"}`}>
                   <p className="font-semibold text-foreground">{s.name} {!s.available && <span className="text-xs font-normal text-muted-foreground">· bientôt</span>}</p>
                   <p className="text-sm text-muted-foreground">{s.desc}</p>
                 </button>
@@ -166,7 +166,7 @@ function Wizard() {
           <>
             <h1 className="text-2xl font-semibold text-foreground">Style de votre site</h1>
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              {TEMPLATES.map((t) => (
+              {templatesFor(f.sector).map((t) => (
                 <button key={t.id} onClick={() => { set("template", t.id); set("primary", t.theme.primary); }} className={`overflow-hidden rounded-xl border text-left ${f.template === t.id ? "border-primary ring-2 ring-primary/30" : ""}`}>
                   <div className="h-16" style={{ background: `linear-gradient(135deg, ${t.theme.primary}, ${t.theme.accent})` }} />
                   <div className="p-3"><p className="font-semibold text-foreground">{t.name}</p><p className="text-xs text-muted-foreground">{t.desc}</p></div>
@@ -183,7 +183,7 @@ function Wizard() {
               </div>
               <div className="space-y-1.5 sm:col-span-3"><Label>Image principale</Label>
                 <div className="flex flex-wrap items-center gap-3">
-                  <button onClick={() => set("heroImage", "default")} className={`overflow-hidden rounded-lg border ${f.heroImage === "default" ? "ring-2 ring-primary" : ""}`}><img src={restaurantHero} alt="Image par défaut" className="h-16 w-28 object-cover" /></button>
+                  <button onClick={() => set("heroImage", "default")} className={`overflow-hidden rounded-lg border ${f.heroImage === "default" ? "ring-2 ring-primary" : ""}`}>{f.sector === "restaurant" ? <img src={restaurantHero} alt="Image par défaut" className="h-16 w-28 object-cover" /> : <span className="grid h-16 w-28 place-items-center text-xs" style={{ background: f.primary, color: "#fff" }}>Couleur unie</span>}</button>
                   <Input placeholder="ou collez l'URL d'une image" className="max-w-xs" value={f.heroImage === "default" ? "" : f.heroImage} onChange={(e) => set("heroImage", e.target.value || "default")} />
                 </div>
               </div>
@@ -194,7 +194,7 @@ function Wizard() {
           <>
             <h1 className="text-2xl font-semibold text-foreground">Tout est prêt</h1>
             <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
-              {[["Secteur", SECTORS.find((s) => s.id === f.sector)?.name], ["Plan", PLANS.find((p) => p.code === f.plan)?.name], ["Entreprise", f.name], ["Adresse", `/s/${f.slug}`], ["Modèle", TEMPLATES.find((t) => t.id === f.template)?.name], ["Devise", f.currency]].map(([k, v]) => (
+              {[["Secteur", SECTORS.find((s) => s.id === f.sector)?.name], ["Plan", PLANS.find((p) => p.code === f.plan)?.name], ["Entreprise", f.name], ["Téléphone", `+${findCountry(f.phoneCountry).dial} ${f.phone}`], ["Pays", findCountry(f.country).name], ["Adresse", `/s/${f.slug}`], ["Modèle", TEMPLATES.find((t) => t.id === f.template)?.name], ["Devise", f.currency]].map(([k, v]) => (
                 <div key={k} className="rounded-lg bg-muted p-3"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium text-foreground">{v}</dd></div>
               ))}
             </dl>

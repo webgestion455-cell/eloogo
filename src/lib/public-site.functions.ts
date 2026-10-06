@@ -43,4 +43,5 @@ export type PublicSite = {
   items: { id: string; category_id: string | null; name: string; description?: string; price: number; image_url?: string; allergens: string[] }[];
   zones: { id: string; name: string; fee: number; min_order: number }[];
   reviews: { author: string; rating: number; comment?: string }[];
+  records?: { id: string; kind: string; title: string; status: string | null; amount: number | null; data: Record<string, string> }[];
 };

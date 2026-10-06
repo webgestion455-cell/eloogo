@@ -16,6 +16,10 @@ const ERRORS: Record<string, string> = {
   missing_contact: "Nom et téléphone obligatoires.",
   full: "Complet à cet horaire, choisissez un autre créneau.",
   past_date: "La date choisie est passée.",
+  rate_limited: "Trop de demandes, réessayez dans une minute.",
+  invalid_name: "Le nom doit contenir entre 2 et 80 caractères.",
+  not_authenticated: "Votre session a expiré, reconnectez-vous.",
+  too_long: "Un des champs est trop long.",
   sector_unavailable: "Ce secteur arrive bientôt.",
 };
 
