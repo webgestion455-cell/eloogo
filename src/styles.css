@@ -5,7 +5,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Vitrelo design system — deep forest green, warm ivory, brass accent. */
+/* Vitrelo design system — black & white with a pink signature accent. Light / dark / system. */
 
 @theme inline {
   --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
@@ -29,6 +29,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-pink: var(--pink);
+  --color-pink-foreground: var(--pink-foreground);
   --color-brass: var(--brass);
   --color-brass-foreground: var(--brass-foreground);
   --color-success: var(--success);
@@ -76,6 +78,8 @@
   --muted-foreground: oklch(0.5 0 0);
   --accent: oklch(0.955 0 0);
   --accent-foreground: oklch(0.2 0 0);
+  --pink: oklch(0.66 0.24 355);
+  --pink-foreground: oklch(0.99 0 0);
   --brass: oklch(0.145 0 0);
   --brass-foreground: oklch(0.985 0 0);
   --success: oklch(0.62 0.15 155);
@@ -101,6 +105,37 @@
   --gradient-hero: radial-gradient(120% 80% at 50% 0%, oklch(0.26 0 0), oklch(0.12 0 0) 70%);
   --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.05), 0 12px 32px -12px oklch(0 0 0 / 0.18);
   --shadow-deep: 0 40px 80px -30px oklch(0 0 0 / 0.45), 0 0 0 1px oklch(0 0 0 / 0.06);
+}
+
+
+.dark {
+  --background: oklch(0.13 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.17 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --popover: oklch(0.17 0 0);
+  --popover-foreground: oklch(0.97 0 0);
+  --primary: oklch(0.97 0 0);
+  --primary-foreground: oklch(0.14 0 0);
+  --secondary: oklch(0.22 0 0);
+  --secondary-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.21 0 0);
+  --muted-foreground: oklch(0.68 0 0);
+  --accent: oklch(0.23 0 0);
+  --accent-foreground: oklch(0.97 0 0);
+  --pink: oklch(0.72 0.21 355);
+  --brass: oklch(0.97 0 0);
+  --brass-foreground: oklch(0.14 0 0);
+  --border: oklch(0.27 0 0);
+  --input: oklch(0.3 0 0);
+  --ring: oklch(0.72 0.21 355);
+  --chart-1: oklch(0.95 0 0);
+  --chart-2: oklch(0.72 0.21 355);
+  --chart-4: oklch(0.55 0 0);
+  --sidebar: oklch(0.1 0 0);
+  --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.4), 0 12px 32px -12px oklch(0 0 0 / 0.6);
+  --shadow-deep: 0 40px 80px -30px oklch(0 0 0 / 0.8), 0 0 0 1px oklch(1 0 0 / 0.08);
+  color-scheme: dark;
 }
 
 @layer base {
@@ -145,3 +180,21 @@
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
 .reveal.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } }
+
+@utility text-pink-gradient {
+  background: linear-gradient(90deg, var(--pink), color-mix(in oklab, var(--pink) 55%, var(--foreground)));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+@utility bg-pink-glow { background-image: radial-gradient(60% 60% at 50% 40%, color-mix(in oklab, var(--pink) 35%, transparent), transparent 70%); }
+@keyframes draw { from { stroke-dashoffset: var(--len, 300) } to { stroke-dashoffset: 0 } }
+@keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.08); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes pulse-ring { 0% { transform: scale(.8); opacity: .7 } 100% { transform: scale(1.6); opacity: 0 } }
+@keyframes spin { to { transform: rotate(360deg) } }
+@keyframes shimmer { to { background-position: 200% 0 } }
+.svg-draw { stroke-dasharray: var(--len, 300); stroke-dashoffset: var(--len, 300); animation: draw 1.4s cubic-bezier(.65,0,.35,1) forwards; }
+.svg-pop { transform-origin: center; transform-box: fill-box; animation: pop .7s cubic-bezier(.2,.8,.2,1) both; }
+.svg-ring { transform-origin: center; transform-box: fill-box; animation: pulse-ring 2.2s ease-out infinite; }
+.svg-spin { transform-origin: center; transform-box: fill-box; animation: spin 6s linear infinite; }
+.svg-spin-fast { transform-origin: center; transform-box: fill-box; animation: spin 1.1s linear infinite; }
+.svg-float { animation: float-y 5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .svg-draw, .svg-pop, .svg-ring, .svg-spin, .svg-spin-fast, .svg-float { animation: none; stroke-dashoffset: 0; } }
