@@ -1,0 +1,98 @@
+import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Menu, X, ExternalLink, LogOut, ArrowLeftRight } from "lucide-react";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/Logo";
+import { NAV, roleLabel } from "@/modules/registry";
+import { TenantProvider, makeCtx, type Tenant } from "@/modules/tenant-context";
+
+export const Route = createFileRoute("/_authenticated/app/$slug")({
+  component: TenantLayout,
+});
+
+function TenantLayout() {
+  const { slug } = Route.useParams();
+  const [open, setOpen] = useState(false);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { data, isLoading } = useQuery({
+    queryKey: ["tenant", slug],
+    queryFn: async () => {
+      const { data: tenant, error } = await db.from("tenants").select("*").eq("slug", slug).maybeSingle();
+      if (error) throw error;
+      if (!tenant) return null;
+      const [{ data: perms }, { data: role }] = await Promise.all([
+        db.rpc("my_permissions", { _tenant: tenant.id }),
+        db.rpc("tenant_role", { _tenant: tenant.id }),
+      ]);
+      return makeCtx(tenant as Tenant, (role as string) ?? "viewer", (perms as string[]) ?? []);
+    },
+  });
+
+  if (isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
+  if (!data) return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 className="text-2xl font-semibold text-foreground">Espace introuvable</h1>
+      <p className="text-muted-foreground">Cet espace n'existe pas ou vous n'en faites pas partie.</p>
+      <Button asChild><Link to="/app">Mes espaces</Link></Button>
+    </div>
+  );
+
+  const items = NAV.filter((n) => data.tenant.enabled_modules.includes(n.module) || n.module === "core").filter((n) => data.can(n.perm));
+
+  async function signOut() {
+    await qc.cancelQueries();
+    qc.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  const nav = (
+    <nav className="flex h-full flex-col gap-1 p-4">
+      <div className="mb-4 flex items-center justify-between"><Logo inverted /><button className="md:hidden text-sidebar-foreground" onClick={() => setOpen(false)} aria-label="Fermer le menu"><X className="h-5 w-5" /></button></div>
+      <div className="mb-4 rounded-lg bg-sidebar-accent p-3">
+        <p className="truncate font-semibold text-sidebar-accent-foreground">{data.tenant.name}</p>
+        <p className="text-xs text-sidebar-foreground/70">{roleLabel(data.tenant.sector, data.role)}</p>
+      </div>
+      <div className="flex-1 space-y-0.5 overflow-y-auto">
+        {items.map((n) => (
+          <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} onClick={() => setOpen(false)}
+            activeOptions={{ exact: n.to === "" }}
+            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" }}>
+            <n.icon className="h-4 w-4" />{n.label}
+          </Link>
+        ))}
+      </div>
+      <div className="space-y-0.5 border-t border-sidebar-border pt-3">
+        <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ExternalLink className="h-4 w-4" />Voir le site</a>
+        <Link to="/app" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ArrowLeftRight className="h-4 w-4" />Changer d'espace</Link>
+        <button onClick={signOut} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" />Déconnexion</button>
+      </div>
+    </nav>
+  );
+
+  return (
+    <TenantProvider value={data}>
+      <div className="min-h-screen md:flex">
+        <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>
+        {open && (
+          <div className="fixed inset-0 z-50 md:hidden">
+            <button className="absolute inset-0 bg-foreground/40" onClick={() => setOpen(false)} aria-label="Fermer" />
+            <aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar">{nav}</aside>
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
+            <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <span className="truncate font-semibold">{data.tenant.name}</span>
+          </header>
+          <main className="mx-auto max-w-6xl p-4 md:p-8"><Outlet /></main>
+        </div>
+      </div>
+    </TenantProvider>
+  );
+}
