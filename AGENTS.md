@@ -20,3 +20,7 @@
 - tsconfig strict extras (exactOptionalPropertyTypes, noUncheckedIndexedAccess, etc.) are relaxed to keep velocity; `strict` stays on.
 - Non-restaurant sector modules, CRM and CMS are config-driven record kinds (`src/modules/kinds.ts`) stored in the `records` table with permission `rec.<kind>`; add a feature by adding a kind, not a new table/screen.
 - Public visitor requests from tenant sites go through the `submit_request` RPC only.
+- Uploaded images go to private bucket `media/<tenant_id>/...` and are served via `/api/public/media/*`, because public buckets are blocked in this workspace.
+- Subscription payments use Stripe Checkout via `src/lib/payments.functions.ts` + `/api/public/stripe-webhook` (idempotent via `payment_events`); without STRIPE_SECRET_KEY they report "not configured", never simulate.
+- Tenant public sites are multi-page: home `/s/$slug`, each visible section is a page `/s/$slug/$sectionId`.
+- Theme (light/dark/system) is a `.dark` class set by an inline script in `__root`; maintenance mode is `platform_settings` checked by `MaintenanceGate`.
