@@ -41,7 +41,7 @@ export function GenericDashboard() {
   return (
     <div className="animate-rise">
       <p className="text-sm text-muted-foreground">{sector}</p>
-      <h1 className="text-3xl font-semibold">Bonjour 👋</h1>
+      <h1 className="text-3xl font-semibold">Bonjour</h1>
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map(([k, v, to]) => {
           const inner = <><p className="text-xs text-muted-foreground">{k}</p><p className="mt-2 text-2xl font-semibold">{v}</p></>;

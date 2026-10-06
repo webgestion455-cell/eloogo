@@ -286,7 +286,7 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
             {type === "delivery" && <>
               <div className="space-y-1.5"><Label>Zone</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={f.zone} onChange={(e) => setF({ ...f, zone: e.target.value })}>{site.zones.map((z) => <option key={z.id} value={z.id}>{z.name} · {money(Number(z.fee))} (min {money(Number(z.min_order))})</option>)}</select></div>
               <div className="space-y-1.5"><Label>Adresse de livraison</Label><Input required value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
-              <Button type="button" variant="outline" onClick={locate}><LocateFixed className="mr-2 h-4 w-4" />{loc ? "Position partagée ✓" : "Partager ma position pour le livreur"}</Button>
+              <Button type="button" variant="outline" onClick={locate}><LocateFixed className="mr-2 h-4 w-4" />{loc ? "Position partagée" : "Partager ma position pour le livreur"}</Button>
             </>}
             <div className="space-y-1.5"><Label>Code promo</Label><Input value={f.promo} onChange={(e) => setF({ ...f, promo: e.target.value })} /></div>
             <div className="space-y-1.5"><Label>Note</Label><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>

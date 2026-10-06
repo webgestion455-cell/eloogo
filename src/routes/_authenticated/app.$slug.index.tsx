@@ -56,7 +56,7 @@ function Dashboard() {
 
   return (
     <>
-      <PageHeader title={`Bonjour 👋`} desc={`Voici l'activité de ${tenant.name} aujourd'hui.`} actions={<Button asChild variant="outline"><a href={`/s/${tenant.slug}`} target="_blank" rel="noreferrer">Voir le site</a></Button>} />
+      <PageHeader title={`Bonjour`} desc={`Voici l'activité de ${tenant.name} aujourd'hui.`} actions={<Button asChild variant="outline"><a href={`/s/${tenant.slug}`} target="_blank" rel="noreferrer">Voir le site</a></Button>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Chiffre d'affaires du jour" value={formatMoney(data?.revenue ?? 0, tenant.currency)} />
         <Stat label="Commandes du jour" value={data?.ordersToday ?? "—"} hint={`${data?.active ?? 0} en cours`} />
@@ -81,7 +81,7 @@ function Dashboard() {
           <section className="rounded-xl border bg-card p-5 shadow-soft">
             <h2 className="text-lg font-semibold text-foreground">Tâches</h2>
             <ul className="mt-3 space-y-2 text-sm">
-              {tasks.length === 0 && <li className="text-muted-foreground">Rien à signaler 🎉</li>}
+              {tasks.length === 0 && <li className="text-muted-foreground">Rien à signaler</li>}
               {tasks.map((x) => <li key={x.text}><Link to={`/app/$slug/${x.to}` as "/app/$slug"} params={{ slug: tenant.slug }} className="text-primary">{x.text}</Link></li>)}
             </ul>
           </section>
