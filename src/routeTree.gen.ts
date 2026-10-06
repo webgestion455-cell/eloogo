@@ -28,6 +28,8 @@ import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
 import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
+import { Route as ApiPublicFedapayWebhookRouteImport } from './routes/api/public/fedapay-webhook'
+import { Route as ApiPublicPaypalReturnRouteImport } from './routes/api/public/paypal-return'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
 import { Route as SSlugPageRouteImport } from './routes/s.$slug_.$page'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
@@ -144,6 +146,16 @@ const AuthenticatedInviteTokenRoute =
     path: '/invite/$token',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicFedapayWebhookRoute = ApiPublicFedapayWebhookRouteImport.update({
+  id: '/api/public/fedapay-webhook',
+  path: '/api/public/fedapay-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicPaypalReturnRoute = ApiPublicPaypalReturnRouteImport.update({
+  id: '/api/public/paypal-return',
+  path: '/api/public/paypal-return',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
   id: '/api/public/stripe-webhook',
   path: '/api/public/stripe-webhook',
@@ -280,6 +292,8 @@ export interface FileRoutesByFullPath {
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
+  '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
@@ -319,6 +333,8 @@ export interface FileRoutesByTo {
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
+  '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app': typeof AuthenticatedAppIndexRoute
@@ -361,6 +377,8 @@ export interface FileRoutesById {
   '/track/$token': typeof TrackTokenRoute
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
+  '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/s/$slug_/$page': typeof SSlugPageRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
@@ -403,6 +421,8 @@ export interface FileRouteTypes {
     | '/track/$token'
     | '/app/$slug'
     | '/invite/$token'
+    | '/api/public/fedapay-webhook'
+    | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
     | '/s/$slug/$page'
     | '/app/'
@@ -442,6 +462,8 @@ export interface FileRouteTypes {
     | '/s/$slug'
     | '/track/$token'
     | '/invite/$token'
+    | '/api/public/fedapay-webhook'
+    | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
     | '/s/$slug/$page'
     | '/app'
@@ -483,6 +505,8 @@ export interface FileRouteTypes {
     | '/track/$token'
     | '/_authenticated/app/$slug'
     | '/_authenticated/invite/$token'
+    | '/api/public/fedapay-webhook'
+    | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
     | '/s/$slug_/$page'
     | '/_authenticated/app/'
@@ -520,6 +544,8 @@ export interface RootRouteChildren {
   PaiementStatusRoute: typeof PaiementStatusRoute
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
+  ApiPublicFedapayWebhookRoute: typeof ApiPublicFedapayWebhookRoute
+  ApiPublicPaypalReturnRoute: typeof ApiPublicPaypalReturnRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
   SSlugPageRoute: typeof SSlugPageRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
@@ -659,6 +685,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/invite/$token'
       preLoaderRoute: typeof AuthenticatedInviteTokenRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/public/fedapay-webhook': {
+      id: '/api/public/fedapay-webhook'
+      path: '/api/public/fedapay-webhook'
+      fullPath: '/api/public/fedapay-webhook'
+      preLoaderRoute: typeof ApiPublicFedapayWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/paypal-return': {
+      id: '/api/public/paypal-return'
+      path: '/api/public/paypal-return'
+      fullPath: '/api/public/paypal-return'
+      preLoaderRoute: typeof ApiPublicPaypalReturnRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/public/stripe-webhook': {
       id: '/api/public/stripe-webhook'
@@ -881,6 +921,8 @@ const rootRouteChildren: RootRouteChildren = {
   PaiementStatusRoute: PaiementStatusRoute,
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,
+  ApiPublicFedapayWebhookRoute: ApiPublicFedapayWebhookRoute,
+  ApiPublicPaypalReturnRoute: ApiPublicPaypalReturnRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
   SSlugPageRoute: SSlugPageRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
