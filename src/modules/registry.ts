@@ -1,8 +1,8 @@
 import { kindsFor } from "./kinds";
 import {
   LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation,
-  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, type LucideIcon,
-, Wallet, Link2 } from "lucide-react";
+  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, type LucideIcon,
+} from "lucide-react";
 
 /** Sectors the platform can host. Only "available" ones can be created today. */
 export const SECTORS = [
