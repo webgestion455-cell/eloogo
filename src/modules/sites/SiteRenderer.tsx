@@ -67,7 +67,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
       ) : page ? (
         <div className="mx-auto max-w-6xl px-5 py-24 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><a href={base} className="mt-4 inline-block underline">Retour à l'accueil</a></div>
       ) : <>
-      <section id="top" className="relative">
+      <section id="top" className="relative overflow-hidden">
         {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full object-cover" />}
         {!content.hero.image && <div className="bg-aurora" />}
         <div className={`relative ${content.hero.image ? "bg-foreground/55" : "bg-site/90"}`}>
