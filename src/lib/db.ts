@@ -1,0 +1,32 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+
+// Loosely typed handle: the schema evolves faster than generated types.
+// RLS + SECURITY DEFINER RPCs enforce tenant isolation and permissions server-side.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const db = supabase as unknown as SupabaseClient<any>;
+
+const ERRORS: Record<string, string> = {
+  slug_taken: "Cette adresse est déjà utilisée.",
+  forbidden: "Vous n'avez pas la permission d'effectuer cette action.",
+  invalid_invitation: "Invitation invalide ou destinée à une autre adresse email.",
+  item_unavailable: "Un article n'est plus disponible.",
+  invalid_zone: "Choisissez une zone de livraison.",
+  below_minimum: "Le minimum de commande pour cette zone n'est pas atteint.",
+  missing_contact: "Nom et téléphone obligatoires.",
+  full: "Complet à cet horaire, choisissez un autre créneau.",
+  past_date: "La date choisie est passée.",
+  sector_unavailable: "Ce secteur arrive bientôt.",
+};
+
+export function friendlyError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  for (const k of Object.keys(ERRORS)) if (msg.includes(k)) return ERRORS[k];
+  return "Une erreur est survenue. Réessayez.";
+}
+
+export async function unwrap<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+  const { data, error } = await p;
+  if (error) throw new Error(friendlyError(error));
+  return data;
+}
