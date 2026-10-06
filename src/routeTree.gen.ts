@@ -21,11 +21,13 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TarifsRouteImport } from './routes/tarifs'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
+import { Route as PaiementStatusRouteImport } from './routes/paiement.$status'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
 import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
+import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
 import { Route as AuthenticatedAppSlugAuditRouteImport } from './routes/_authenticated/app.$slug.audit'
 import { Route as AuthenticatedAppSlugBillingRouteImport } from './routes/_authenticated/app.$slug.billing'
@@ -102,6 +104,11 @@ const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const PaiementStatusRoute = PaiementStatusRouteImport.update({
+  id: '/paiement/$status',
+  path: '/paiement/$status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SSlugRoute = SSlugRouteImport.update({
   id: '/s/$slug',
   path: '/s/$slug',
@@ -128,6 +135,11 @@ const AuthenticatedInviteTokenRoute =
     path: '/invite/$token',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
+  id: '/api/public/stripe-webhook',
+  path: '/api/public/stripe-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAppSlugIndexRoute =
   AuthenticatedAppSlugIndexRouteImport.update({
     id: '/',
@@ -236,10 +248,12 @@ export interface FileRoutesByFullPath {
   '/tarifs': typeof TarifsRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -270,9 +284,11 @@ export interface FileRoutesByTo {
   '/tarifs': typeof TarifsRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -305,10 +321,12 @@ export interface FileRoutesById {
   '/tarifs': typeof TarifsRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/_authenticated/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -341,10 +359,12 @@ export interface FileRouteTypes {
     | '/tarifs'
     | '/admin'
     | '/onboarding'
+    | '/paiement/$status'
     | '/s/$slug'
     | '/track/$token'
     | '/app/$slug'
     | '/invite/$token'
+    | '/api/public/stripe-webhook'
     | '/app/'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
@@ -375,9 +395,11 @@ export interface FileRouteTypes {
     | '/tarifs'
     | '/admin'
     | '/onboarding'
+    | '/paiement/$status'
     | '/s/$slug'
     | '/track/$token'
     | '/invite/$token'
+    | '/api/public/stripe-webhook'
     | '/app'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
@@ -409,10 +431,12 @@ export interface FileRouteTypes {
     | '/tarifs'
     | '/_authenticated/admin'
     | '/_authenticated/onboarding'
+    | '/paiement/$status'
     | '/s/$slug'
     | '/track/$token'
     | '/_authenticated/app/$slug'
     | '/_authenticated/invite/$token'
+    | '/api/public/stripe-webhook'
     | '/_authenticated/app/'
     | '/_authenticated/app/$slug/audit'
     | '/_authenticated/app/$slug/billing'
@@ -443,8 +467,10 @@ export interface RootRouteChildren {
   SecuriteRoute: typeof SecuriteRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TarifsRoute: typeof TarifsRoute
+  PaiementStatusRoute: typeof PaiementStatusRoute
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
+  ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
 
@@ -534,6 +560,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOnboardingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/paiement/$status': {
+      id: '/paiement/$status'
+      path: '/paiement/$status'
+      fullPath: '/paiement/$status'
+      preLoaderRoute: typeof PaiementStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$slug': {
       id: '/s/$slug'
       path: '/s/$slug'
@@ -568,6 +601,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invite/$token'
       preLoaderRoute: typeof AuthenticatedInviteTokenRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/public/stripe-webhook': {
+      id: '/api/public/stripe-webhook'
+      path: '/api/public/stripe-webhook'
+      fullPath: '/api/public/stripe-webhook'
+      preLoaderRoute: typeof ApiPublicStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/app/$slug/': {
       id: '/_authenticated/app/$slug/'
@@ -753,8 +793,10 @@ const rootRouteChildren: RootRouteChildren = {
   SecuriteRoute: SecuriteRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TarifsRoute: TarifsRoute,
+  PaiementStatusRoute: PaiementStatusRoute,
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,
+  ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
 export const routeTree = rootRouteImport
