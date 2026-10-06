@@ -1,3 +1,4 @@
+import { kindsFor } from "./kinds";
 import {
   LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation,
   Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, type LucideIcon,
@@ -6,11 +7,11 @@ import {
 /** Sectors the platform can host. Only "available" ones can be created today. */
 export const SECTORS = [
   { id: "restaurant", name: "Restaurant", desc: "Menu, commandes, livraison suivie, réservations", available: true },
-  { id: "school", name: "École", desc: "Élèves, classes, notes, paiements", available: false },
-  { id: "clinic", name: "Clinique", desc: "Patients, rendez-vous, dossiers", available: false },
-  { id: "hotel", name: "Hôtel", desc: "Chambres, réservations, check-in", available: false },
-  { id: "construction", name: "BTP", desc: "Chantiers, devis, équipes", available: false },
-  { id: "commerce", name: "Commerce", desc: "Produits, stock, commandes", available: false },
+  { id: "school", name: "École", desc: "Élèves, classes, notes, paiements", available: true },
+  { id: "clinic", name: "Clinique", desc: "Patients, rendez-vous, dossiers", available: true },
+  { id: "hotel", name: "Hôtel", desc: "Chambres, réservations, check-in", available: true },
+  { id: "construction", name: "BTP", desc: "Chantiers, devis, équipes", available: true },
+  { id: "commerce", name: "Commerce", desc: "Produits, stock, commandes", available: true },
 ] as const;
 
 /** Sector-specific roles (permissions live in the database, table role_permissions). */
@@ -22,6 +23,26 @@ export const SECTOR_ROLES: Record<string, { id: string; label: string }[]> = {
     { id: "waiter", label: "Serveur" },
     { id: "kitchen", label: "Cuisine" },
     { id: "driver", label: "Livreur" },
+  ],
+  school: [
+    { id: "owner", label: "Propriétaire" }, { id: "director", label: "Directeur" }, { id: "teacher", label: "Enseignant" },
+    { id: "accountant", label: "Comptable" }, { id: "secretary", label: "Secrétaire" },
+  ],
+  clinic: [
+    { id: "owner", label: "Propriétaire" }, { id: "admin", label: "Administrateur" }, { id: "doctor", label: "Médecin" },
+    { id: "nurse", label: "Infirmier" }, { id: "reception", label: "Accueil" }, { id: "accountant", label: "Comptable" },
+  ],
+  hotel: [
+    { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Manager" }, { id: "reception", label: "Réception" },
+    { id: "housekeeping", label: "Ménage" }, { id: "accountant", label: "Comptable" },
+  ],
+  construction: [
+    { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Manager" }, { id: "site_manager", label: "Chef de chantier" },
+    { id: "sales", label: "Commercial" }, { id: "accountant", label: "Comptable" },
+  ],
+  commerce: [
+    { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Manager" }, { id: "seller", label: "Vendeur" },
+    { id: "stock", label: "Magasinier" }, { id: "accountant", label: "Comptable" },
   ],
 };
 
@@ -48,6 +69,19 @@ export const NAV: NavItem[] = [
   { to: "audit", key: "audit", label: "Journal d'audit", icon: ScrollText, perm: "audit.view", module: "core" },
   { to: "settings", key: "settings", label: "Paramètres", icon: Settings, perm: "settings.manage", module: "core" },
 ];
+
+/** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
+export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
+  const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module));
+  const head = fixed.filter((n) => !["site", "marketing", "team", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
+  const tail = fixed.filter((n) => ["site", "marketing", "team", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
+  const kinds = kindsFor(sector, modules).map((k) => ({
+    to: `m/${k.id}`, key: k.id, label: k.label, icon: k.icon, perm: `rec.${k.id}`, module: k.module,
+    group: k.module === "crm" ? "CRM & finances" : k.module === "cms" ? "Contenu du site" : "Activité",
+  }));
+  const order = ["Activité", "CRM & finances", "Contenu du site", "Gestion"];
+  return [...head, ...kinds, ...tail].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+}
 
 export function can(perms: string[] | undefined, perm: string) {
   if (!perms) return false;
