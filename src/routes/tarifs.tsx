@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
 import { PLANS } from "@/components/marketing/content";
@@ -20,21 +21,27 @@ export const Route = createFileRoute("/tarifs")({
 
 const FAQ = [
   ["Puis-je changer de plan ?", "Oui, à tout moment depuis votre dashboard, rubrique Abonnement."],
-  ["Le paiement en ligne est-il disponible ?", "Pas encore activé. Les plans payants sont proposés en essai en attendant l'ouverture du paiement."],
+  ["Le paiement en ligne est-il disponible ?", "Oui, par carte via un prestataire sécurisé dès son activation. Vos informations bancaires ne transitent jamais par Vitrelo."],
   ["Puis-je utiliser mon propre domaine ?", "Avec les plans Pro et Business. La connexion de domaine sera activée prochainement."],
   ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée au niveau de la base de données."],
 ];
 
 function Page() {
+  const [yearly, setYearly] = useState(false);
   return (
     <MarketingLayout>
       <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix mensuels HT." />
+      <div className="mb-10 flex justify-center"><div className="inline-flex rounded-full border p-1 text-sm">
+        <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 transition ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
+        <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 transition ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 py-0.5 text-[10px] font-semibold text-pink-foreground">2 mois offerts</span></button>
+      </div></div>
       <section className="mx-auto grid max-w-6xl gap-5 px-5 md:grid-cols-3">
         {PLANS.map((p, i) => (
           <Reveal key={p.name} delay={i * 100} className={`flex flex-col rounded-3xl p-8 ${p.featured ? "bg-primary text-primary-foreground shadow-deep md:-translate-y-3" : "border"}`}>
             <p className="text-sm opacity-70">{p.tagline}</p>
             <p className="mt-1 text-xl font-semibold">{p.name}</p>
-            <p className="mt-6 text-5xl font-semibold tracking-tight">{p.price}<span className="text-base font-normal opacity-60">/mois</span></p>
+            <p className="mt-6 text-5xl font-semibold tracking-tight">{yearly ? Math.round(p.yearly / 12 * 10) / 10 : p.monthly} €<span className="text-base font-normal opacity-60">/mois</span></p>
+            <p className="mt-1 text-xs opacity-60">{p.monthly === 0 ? "Gratuit pour toujours" : yearly ? `Facturé ${p.yearly} € par an` : "Facturé chaque mois, résiliable à tout moment"}</p>
             <ul className="mt-8 flex-1 space-y-3 text-sm">
               {p.items.map((it) => <li key={it} className="flex gap-2"><Check className="h-4 w-4 shrink-0" />{it}</li>)}
             </ul>
