@@ -83,6 +83,14 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           <p>Conçu pour les entreprises du monde entier.</p>
         </div>
       </footer>
+      <div className="h-16 md:hidden" />
+      <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+        {[{ to: "/", label: "Accueil" }, { to: "/fonctionnalites", label: "Produit" }, { to: "/secteurs", label: "Secteurs" }, { to: "/tarifs", label: "Tarifs" }, { to: "/auth", label: "Compte" }].map((l) => (
+          <Link key={l.to} to={l.to} activeOptions={{ exact: l.to === "/" }} className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
+            <span className="h-1.5 w-1.5 rounded-full bg-primary opacity-0 transition [[aria-current=page]_&]:opacity-100" />{l.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

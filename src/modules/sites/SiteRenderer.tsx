@@ -101,6 +101,21 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
           {tenant.branding && <a href="/" className="text-xs">Propulsé par ElooGo</a>}
         </div>
       </footer>
+      <div className="h-20 md:hidden" />
+      <nav aria-label="Navigation du site" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        {[
+          { label: "Accueil", to: base, active: !page },
+          ...(mainId ? [{ label: visible.find((x) => x.id === mainId)?.title ?? "Offre", to: href(mainId), active: page === mainId }] : []),
+          ...(requestId ? [{ label: visible.find((x) => x.id === requestId)?.title ?? "Demande", to: href(requestId), active: page === requestId }] : []),
+        ].slice(0, 3).map((l) => (
+          <a key={l.to} href={l.to} className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] ${l.active ? "font-semibold text-site" : "text-muted-foreground"}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${l.active ? "bg-site" : "bg-transparent"}`} /><span className="max-w-full truncate px-1">{l.label}</span>
+          </a>
+        ))}
+        {count > 0
+          ? <button onClick={() => setOpen(true)} className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-site"><ShoppingBag className="h-4 w-4" />Panier ({count})</button>
+          : <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] text-muted-foreground"><span className="text-base leading-none">···</span>Plus</button>}
+      </nav>
 
       {open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}
     </div>
