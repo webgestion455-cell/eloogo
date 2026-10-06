@@ -38,9 +38,9 @@ export function SiteRenderer({ site, content, table }: { site: PublicSite; conte
             <span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span>
           </a>
           <nav className="hidden gap-5 text-sm md:flex">{visible.filter((s) => s.type !== "order").map((s) => <a key={s.id} href={`#${s.id}`} className="text-muted-foreground hover:text-foreground">{s.title}</a>)}</nav>
-          <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
+          {tenant.sector !== "restaurant" ? <a href="#request" className="rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a> : <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
             <ShoppingBag className="h-4 w-4" />{count > 0 ? count : "Panier"}
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -53,7 +53,7 @@ export function SiteRenderer({ site, content, table }: { site: PublicSite; conte
             <p className="mt-4 max-w-xl text-lg text-background/85">{content.hero.subtitle}</p>
             {table && <p className="mt-4 inline-flex rounded-full bg-site-accent px-3 py-1 text-sm font-semibold text-foreground">Vous êtes à la table {table}</p>}
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#menu" className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
+              <a href={tenant.sector === "restaurant" ? "#menu" : `#${content.sections.find((x) => ["services", "rooms", "products"].includes(x.type))?.id ?? "request"}`} className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
               {visible.some((s) => s.type === "reservation") && <a href="#reservation" className="rounded-full border border-background/60 px-6 py-3 font-semibold text-background">Réserver</a>}
             </div>
           </div>
@@ -132,7 +132,52 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
       </div>
     </section>
   );
+  const recs = (k: string) => (site.records ?? []).filter((r) => r.kind === k);
+  if (s.type === "services" || s.type === "rooms" || s.type === "products") {
+    const list = recs(s.type === "services" ? "service" : s.type === "rooms" ? "room" : "product");
+    if (!list.length) return null;
+    return <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((r) => (
+      <div key={r.id} className="overflow-hidden rounded-2xl border bg-card">
+        {r.data.image && <img src={r.data.image} alt={r.title} loading="lazy" className="aspect-[4/3] w-full object-cover" />}
+        <div className="p-5"><p className="text-lg font-semibold">{r.title}</p>
+          {(r.data.description || r.data.type) && <p className="mt-1 text-sm text-muted-foreground">{r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}</p>}
+          {r.amount != null && <p className="mt-3 font-semibold text-site">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</p>}
+          {r.status && s.type !== "services" && <p className="mt-1 text-xs text-muted-foreground">{r.status}</p>}
+        </div></div>))}</div></section>;
+  }
+  if (s.type === "faq") { const list = recs("faq"); return list.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 divide-y border-y">{list.map((r) => <details key={r.id} className="py-4"><summary className="cursor-pointer font-medium">{r.title}</summary><p className="mt-2 text-muted-foreground">{r.data.answer}</p></details>)}</div></section> : null; }
+  if (s.type === "testimonials") { const list = recs("testimonial"); return list.length ? <section id={s.id} className="bg-muted/50"><div className={wrap}><H>{s.title}</H><div className="mt-6 grid gap-4 md:grid-cols-3">{list.map((r) => <figure key={r.id} className="rounded-2xl border bg-card p-6"><blockquote className="text-muted-foreground">« {r.data.quote} »</blockquote><figcaption className="mt-4 text-sm font-semibold">{r.title}{r.data.role && <span className="font-normal text-muted-foreground"> · {r.data.role}</span>}</figcaption></figure>)}</div></div></section> : null; }
+  if (s.type === "articles") { const list = recs("article").filter((r) => r.status === "publié"); return list.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 grid gap-4 md:grid-cols-2">{list.map((r) => <article key={r.id} className="rounded-2xl border bg-card p-6"><h3 className="text-xl font-semibold">{r.title}</h3><p className="mt-2 whitespace-pre-line text-muted-foreground">{r.data.body}</p></article>)}</div></section> : null; }
+  if (s.type === "request") return <section id={s.id} className={wrap}><H>{s.title}</H><RequestForm slug={site.tenant.slug} sector={site.tenant.sector} /></section>;
   return null;
+}
+
+function RequestForm({ slug, sector }: { slug: string; sector: string }) {
+  const kind = sector === "clinic" ? "appointment" : sector === "hotel" ? "booking" : "lead";
+  const withDate = kind !== "lead";
+  const [f, setF] = useState({ name: "", phone: "", email: "", message: "", date: "" });
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) return toast.error("Nom et téléphone obligatoires.");
+    setBusy(true);
+    const { error } = await db.rpc("submit_request", { p_slug: slug, p_kind: kind, p_name: f.name.trim(), p_phone: f.phone.trim(), p_email: f.email.trim(), p_message: f.message.trim(), p_date: f.date ? new Date(f.date).toISOString() : null });
+    setBusy(false);
+    if (error) return toast.error(friendlyError(error));
+    setSent(true);
+  }
+  if (sent) return <p className="mt-6 rounded-2xl border bg-card p-6 font-medium">Merci ! Votre demande a bien été envoyée. Nous vous recontactons rapidement.</p>;
+  return (
+    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+      <div className="space-y-1.5"><Label>Nom complet *</Label><Input maxLength={100} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+      <div className="space-y-1.5"><Label>Téléphone *</Label><Input type="tel" maxLength={30} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
+      <div className="space-y-1.5"><Label>Email</Label><Input type="email" maxLength={200} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
+      {withDate && <div className="space-y-1.5"><Label>{kind === "booking" ? "Date d'arrivée" : "Date souhaitée"}</Label><Input type="datetime-local" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>}
+      <div className="space-y-1.5 sm:col-span-2"><Label>Message</Label><Textarea maxLength={2000} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></div>
+      <Button type="submit" disabled={busy} className="bg-site text-on-site sm:col-span-2 sm:w-fit">{busy ? "Envoi…" : "Envoyer la demande"}</Button>
+    </form>
+  );
 }
 
 function ReservationForm({ slug }: { slug: string }) {

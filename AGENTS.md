@@ -18,3 +18,5 @@
 - Navigation comes from module registry `NAV` filtered by enabled modules + permissions, so modules can be toggled per tenant.
 - Live maps use Leaflet + OpenStreetMap loaded client-side only (Google Maps connector was declined).
 - tsconfig strict extras (exactOptionalPropertyTypes, noUncheckedIndexedAccess, etc.) are relaxed to keep velocity; `strict` stays on.
+- Non-restaurant sector modules, CRM and CMS are config-driven record kinds (`src/modules/kinds.ts`) stored in the `records` table with permission `rec.<kind>`; add a feature by adding a kind, not a new table/screen.
+- Public visitor requests from tenant sites go through the `submit_request` RPC only.

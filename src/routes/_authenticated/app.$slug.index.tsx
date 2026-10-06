@@ -4,12 +4,18 @@ import { db } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Stat, Pill } from "@/components/PageHeader";
+import { GenericDashboard } from "@/modules/GenericDashboard";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/")({
   head: () => ({ meta: [{ title: "Tableau de bord — Vitrelo" }, { name: "description", content: "Vue d'ensemble de votre activité." }, { property: "og:title", content: "Tableau de bord — Vitrelo" }, { property: "og:description", content: "Vue d'ensemble." }] }),
-  component: Dashboard,
+  component: DashboardSwitch,
 });
+
+function DashboardSwitch() {
+  const { tenant } = useTenant();
+  return tenant.sector === "restaurant" ? <Dashboard /> : <GenericDashboard />;
+}
 
 function Dashboard() {
   const { tenant, can } = useTenant();

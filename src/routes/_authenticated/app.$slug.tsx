@@ -1,12 +1,12 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Menu, X, ExternalLink, LogOut, ArrowLeftRight } from "lucide-react";
+import { Menu, X, ExternalLink, LogOut, ArrowLeftRight, MoreHorizontal } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
-import { NAV, roleLabel } from "@/modules/registry";
+import { navFor, roleLabel } from "@/modules/registry";
 import { TenantProvider, makeCtx, type Tenant } from "@/modules/tenant-context";
 
 export const Route = createFileRoute("/_authenticated/app/$slug")({
@@ -41,7 +41,8 @@ function TenantLayout() {
     </div>
   );
 
-  const items = NAV.filter((n) => data.tenant.enabled_modules.includes(n.module) || n.module === "core").filter((n) => data.can(n.perm));
+  const items = navFor(data.tenant.sector, data.tenant.enabled_modules).filter((n) => data.can(n.perm));
+  const bottom = items.slice(0, 4);
 
   async function signOut() {
     await qc.cancelQueries();
@@ -58,13 +59,14 @@ function TenantLayout() {
         <p className="text-xs text-sidebar-foreground/70">{roleLabel(data.tenant.sector, data.role)}</p>
       </div>
       <div className="flex-1 space-y-0.5 overflow-y-auto">
-        {items.map((n) => (
-          <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} onClick={() => setOpen(false)}
+        {items.map((n, i) => (<div key={n.key}>
+          {items[i - 1]?.group !== n.group && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{n.group}</p>}
+          <Link to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} onClick={() => setOpen(false)}
             activeOptions={{ exact: n.to === "" }}
             className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" }}>
             <n.icon className="h-4 w-4" />{n.label}
-          </Link>
+          </Link></div>
         ))}
       </div>
       <div className="space-y-0.5 border-t border-sidebar-border pt-3">
@@ -90,7 +92,16 @@ function TenantLayout() {
             <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
           </header>
-          <main className="mx-auto max-w-6xl p-4 md:p-8"><Outlet /></main>
+          <main className="mx-auto max-w-6xl p-4 pb-28 md:p-8"><Outlet /></main>
+          <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
+            {bottom.map((n) => (
+              <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
+                className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
+                <n.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{n.label}</span>
+              </Link>
+            ))}
+            <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
+          </nav>
         </div>
       </div>
     </TenantProvider>

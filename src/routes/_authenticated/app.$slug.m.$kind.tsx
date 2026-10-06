@@ -1,0 +1,156 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Plus, Search, Pencil, Trash2, Download, Globe } from "lucide-react";
+import { db, friendlyError } from "@/lib/db";
+import { formatMoney, formatDateTime } from "@/lib/i18n";
+import { useTenant } from "@/modules/tenant-context";
+import { getKind, type Field } from "@/modules/kinds";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+
+export const Route = createFileRoute("/_authenticated/app/$slug/m/$kind")({
+  head: () => ({ meta: [{ title: "Gestion — Vitrelo" }, { name: "description", content: "Gestion de votre activité." }, { property: "og:title", content: "Gestion — Vitrelo" }, { property: "og:description", content: "Gestion de votre activité." }] }),
+  component: RecordsPage,
+});
+
+export type Rec = { id: string; kind: string; title: string; status: string | null; amount: number | null; starts_at: string | null; is_public: boolean; data: Record<string, string>; created_at: string };
+const COLS = ["title", "status", "amount", "starts_at"];
+
+function RecordsPage() {
+  const { kind: kindId } = Route.useParams();
+  const { tenant, can } = useTenant();
+  const kind = getKind(kindId);
+  const qc = useQueryClient();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const [edit, setEdit] = useState<Partial<Rec> | null>(null);
+  const key = ["records", tenant.id, kindId];
+  const { data = [], isLoading } = useQuery({
+    queryKey: key, enabled: Boolean(kind),
+    queryFn: async () => {
+      const { data, error } = await db.from("records").select("*").eq("tenant_id", tenant.id).eq("kind", kindId).order("created_at", { ascending: false }).limit(1000);
+      if (error) throw error; return data as Rec[];
+    },
+  });
+  const statusField = kind?.fields.find((f) => f.key === "status");
+  const rows = useMemo(() => data.filter((r) => (!status || r.status === status) && JSON.stringify([r.title, r.data]).toLowerCase().includes(q.toLowerCase())), [data, q, status]);
+  const total = rows.reduce((a, r) => a + Number(r.amount ?? 0), 0);
+
+  if (!kind) return <p className="text-muted-foreground">Module introuvable.</p>;
+  if (!can(`rec.${kind.id}`)) return <p className="text-muted-foreground">Vous n'avez pas accès à ce module.</p>;
+  const listFields = kind.fields.filter((f) => f.list && f.key !== "title");
+  const hasAmount = kind.fields.some((f) => f.key === "amount");
+
+  const val = (r: Partial<Rec>, f: Field): string => {
+    const v = COLS.includes(f.key) ? (r as Record<string, unknown>)[f.key] : r.data?.[f.key];
+    return v == null ? "" : String(v);
+  };
+  const show = (r: Rec, f: Field) => {
+    const v = val(r, f);
+    if (!v) return "—";
+    if (f.type === "money") return formatMoney(Number(v), tenant.currency);
+    if (f.type === "datetime") return formatDateTime(v);
+    if (f.type === "date") return new Date(v).toLocaleDateString("fr-FR");
+    return v;
+  };
+
+  async function save() {
+    if (!edit || !kind) return;
+    for (const f of kind.fields) if (f.required && !val(edit, f).trim()) return toast.error(`« ${f.label} » est obligatoire.`);
+    const payload = {
+      tenant_id: tenant.id, kind: kind.id, title: (edit.title ?? "").trim().slice(0, 200), status: edit.status || null,
+      amount: edit.amount === undefined || edit.amount === null || String(edit.amount) === "" ? null : Number(edit.amount),
+      starts_at: edit.starts_at ? new Date(edit.starts_at).toISOString() : null, is_public: Boolean(edit.is_public), data: edit.data ?? {},
+    };
+    const { error } = edit.id ? await db.from("records").update(payload).eq("id", edit.id) : await db.from("records").insert(payload);
+    if (error) return toast.error(friendlyError(error));
+    toast.success("Enregistré"); setEdit(null); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["dash", tenant.id] });
+  }
+  async function remove(r: Rec) {
+    if (!confirm(`Supprimer « ${r.title} » ?`)) return;
+    const { error } = await db.from("records").delete().eq("id", r.id);
+    if (error) toast.error(friendlyError(error)); else qc.invalidateQueries({ queryKey: key });
+  }
+  function exportCsv() {
+    const head = kind!.fields.map((f) => f.label);
+    const lines = rows.map((r) => kind!.fields.map((f) => `"${val(r, f).replace(/"/g, '""')}"`).join(","));
+    const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${kind!.id}.csv`; a.click();
+  }
+
+  return (
+    <div className="animate-rise">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold">{kind.label}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{rows.length} élément{rows.length > 1 ? "s" : ""}{hasAmount && ` · ${formatMoney(total, tenant.currency)}`}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={exportCsv}><Download className="mr-2 h-4 w-4" />Exporter</Button>
+          <Button size="sm" onClick={() => setEdit({ data: {}, status: statusField?.options?.[0] ?? null, is_public: Boolean(kind.publicable) })}><Plus className="mr-2 h-4 w-4" />Ajouter</Button>
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        {statusField && (
+          <div className="flex gap-1 overflow-x-auto">
+            {["", ...(statusField.options ?? [])].map((s) => <Button key={s} size="sm" variant={status === s ? "default" : "outline"} className="shrink-0 rounded-full" onClick={() => setStatus(s)}>{s || "Tous"}</Button>)}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 overflow-hidden rounded-2xl border bg-card">
+        {isLoading ? <p className="p-8 text-center text-muted-foreground">Chargement…</p> : rows.length === 0 ? (
+          <div className="p-12 text-center"><kind.icon className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-medium">Aucun {kind.singular} pour l'instant</p>
+            <Button className="mt-4" size="sm" onClick={() => setEdit({ data: {}, is_public: Boolean(kind.publicable) })}><Plus className="mr-2 h-4 w-4" />Ajouter un {kind.singular}</Button></div>
+        ) : (
+          <ul className="divide-y">
+            {rows.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 p-4 transition hover:bg-muted/40">
+                <button className="min-w-0 flex-1 text-left" onClick={() => setEdit(r)}>
+                  <p className="flex items-center gap-2 truncate font-medium">{r.title}{r.is_public && kind.publicable && <Globe className="h-3.5 w-3.5 text-muted-foreground" aria-label="Visible sur le site" />}</p>
+                  <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">{listFields.filter((f) => f.key !== "status").map((f) => <span key={f.key}>{f.label} : {show(r, f)}</span>)}</p>
+                </button>
+                {r.status && <span className="hidden shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs sm:inline">{r.status}</span>}
+                <Button size="icon" variant="ghost" aria-label="Modifier" onClick={() => setEdit(r)}><Pencil className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" aria-label="Supprimer" onClick={() => remove(r)}><Trash2 className="h-4 w-4" /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <Dialog open={Boolean(edit)} onOpenChange={(o) => !o && setEdit(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader><DialogTitle>{edit?.id ? "Modifier" : "Nouveau"} {kind.singular}</DialogTitle></DialogHeader>
+          {edit && (
+            <div className="grid gap-4">
+              {kind.fields.map((f) => <FieldInput key={f.key} f={f} value={val(edit, f)} onChange={(v) => setEdit((e) => COLS.includes(f.key) ? { ...e, [f.key]: v } : { ...e, data: { ...(e?.data ?? {}), [f.key]: v } })} />)}
+              {kind.publicable && (
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(edit.is_public)} onChange={(e) => setEdit({ ...edit, is_public: e.target.checked })} />Visible sur le site public (après publication du site non requise)</label>
+              )}
+            </div>
+          )}
+          <DialogFooter><Button variant="ghost" onClick={() => setEdit(null)}>Annuler</Button><Button onClick={save}>Enregistrer</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {kind.publicable && <p className="mt-4 text-xs text-muted-foreground">Les éléments marqués visibles apparaissent sur votre <Link to="/app/$slug/site" params={{ slug: tenant.slug }} className="underline">site public</Link>.</p>}
+    </div>
+  );
+}
+
+function FieldInput({ f, value, onChange }: { f: Field; value: string; onChange: (v: string) => void }) {
+  const id = `f-${f.key}`;
+  const label = <Label htmlFor={id}>{f.label}{f.required && " *"}</Label>;
+  if (f.type === "textarea") return <div className="space-y-1.5">{label}<Textarea id={id} rows={4} maxLength={5000} value={value} onChange={(e) => onChange(e.target.value)} /></div>;
+  if (f.type === "select") return <div className="space-y-1.5">{label}<select id={id} className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">—</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</select></div>;
+  const type = { money: "number", number: "number", date: "date", datetime: "datetime-local", email: "email", phone: "tel", text: "text" }[f.type] ?? "text";
+  const v = f.type === "datetime" && value ? new Date(value).toISOString().slice(0, 16) : value;
+  return <div className="space-y-1.5">{label}<Input id={id} type={type} inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined} maxLength={300} value={v} onChange={(e) => onChange(e.target.value)} /></div>;
+}
