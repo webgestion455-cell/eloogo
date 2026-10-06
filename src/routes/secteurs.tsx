@@ -27,7 +27,7 @@ function Page() {
             <div>
               <div className="flex items-center gap-3">
                 <span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary text-primary-foreground"><s.icon className="h-6 w-6" /></span>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs ${s.status === "Disponible" ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>{s.status}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs bg-pink/15 text-pink`}>{s.status}</span>
               </div>
               <h2 className="mt-6 text-3xl font-semibold">{s.name}</h2>
               <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">Rôles :</span> {s.roles}</p>

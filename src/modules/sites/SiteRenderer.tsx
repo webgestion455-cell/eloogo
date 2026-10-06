@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed } from "lucide-react";
@@ -13,8 +13,13 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Cart = Record<string, number>;
 
-export function SiteRenderer({ site, content, table }: { site: PublicSite; content: SiteContent; table?: string }) {
+const HOME_TYPES = ["about", "testimonials", "reviews"];
+
+export function SiteRenderer({ site, content, table, page }: { site: PublicSite; content: SiteContent; table?: string; page?: string }) {
   const [cart, setCart] = useState<Cart>({});
+  const cartKey = `cart-${site.tenant.slug}`;
+  useEffect(() => { try { const c = sessionStorage.getItem(cartKey); if (c) setCart(JSON.parse(c)); } catch { /* ignore */ } }, [cartKey]);
+  useEffect(() => { try { sessionStorage.setItem(cartKey, JSON.stringify(cart)); } catch { /* ignore */ } }, [cart, cartKey]);
   const [open, setOpen] = useState(false);
   const { tenant } = site;
   const money = (n: number) => formatMoney(n, tenant.currency, tenant.locale);
@@ -27,23 +32,40 @@ export function SiteRenderer({ site, content, table }: { site: PublicSite; conte
   const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   const add = (id: string, d = 1) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }));
-  const visible = content.sections.filter((s) => s.visible);
+  const visible = content.sections.filter((s) => s.visible && !(s.type === "order" && content.sections.some((x) => x.type === "menu" && x.visible)));
+  const base = `/s/${tenant.slug}`;
+  const href = (id: string) => `${base}/${id}${table ? `?table=${encodeURIComponent(table)}` : ""}`;
+  const pages = visible.filter((s) => s.type !== "about");
+  const current = page ? visible.find((s) => s.id === page) : undefined;
+  const mainId = tenant.sector === "restaurant" ? visible.find((x) => x.type === "menu" || x.type === "order")?.id : visible.find((x) => ["services", "rooms", "products"].includes(x.type))?.id;
+  const requestId = visible.find((x) => x.type === "request" || x.type === "reservation")?.id;
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div style={style} className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
-          <a href="#top" className="flex min-w-0 items-center gap-2">
+          <a href={base} className="flex min-w-0 items-center gap-2">
             {content.brand.logoUrl ? <img src={content.brand.logoUrl} alt={content.brand.name} className="h-9 w-9 rounded-full object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-full bg-site text-on-site font-bold">{content.brand.name.charAt(0)}</span>}
             <span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span>
           </a>
-          <nav className="hidden gap-5 text-sm md:flex">{visible.filter((s) => s.type !== "order").map((s) => <a key={s.id} href={`#${s.id}`} className="text-muted-foreground hover:text-foreground">{s.title}</a>)}</nav>
-          {tenant.sector !== "restaurant" ? <a href="#request" className="rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a> : <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
+          <nav className="hidden gap-5 text-sm md:flex"><a href={base} className={!page ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}>Accueil</a>{pages.map((s) => <a key={s.id} href={href(s.id)} className={page === s.id ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}>{s.title}</a>)}</nav>
+          <button className="text-sm md:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu du site">{menuOpen ? <X className="h-5 w-5" /> : "Menu"}</button>
+          {tenant.sector !== "restaurant" ? <a href={requestId ? href(requestId) : base} className="rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a> : <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
             <ShoppingBag className="h-4 w-4" />{count > 0 ? count : "Panier"}
           </button>}
         </div>
+        {menuOpen && <nav className="grid border-t px-5 py-2 md:hidden"><a href={base} className="py-3">Accueil</a>{pages.map((s) => <a key={s.id} href={href(s.id)} className="border-t py-3">{s.title}</a>)}</nav>}
       </header>
 
+      {current ? (
+        <section className="bg-site"><div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
+          <p className="text-sm text-on-site opacity-80"><a href={base} className="underline-offset-4 hover:underline">Accueil</a> / {current.title}</p>
+          <h1 className={`mt-3 text-4xl text-on-site md:text-6xl ${headingFont}`}>{current.title}</h1>
+        </div></section>
+      ) : page ? (
+        <div className="mx-auto max-w-6xl px-5 py-24 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><a href={base} className="mt-4 inline-block underline">Retour à l'accueil</a></div>
+      ) : <>
       <section id="top" className="relative">
         {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full object-cover" />}
         <div className={`relative ${content.hero.image ? "bg-foreground/55" : "bg-site"}`}>
@@ -53,14 +75,20 @@ export function SiteRenderer({ site, content, table }: { site: PublicSite; conte
             <p className="mt-4 max-w-xl text-lg text-background/85">{content.hero.subtitle}</p>
             {table && <p className="mt-4 inline-flex rounded-full bg-site-accent px-3 py-1 text-sm font-semibold text-foreground">Vous êtes à la table {table}</p>}
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href={tenant.sector === "restaurant" ? "#menu" : `#${content.sections.find((x) => ["services", "rooms", "products"].includes(x.type))?.id ?? "request"}`} className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
-              {visible.some((s) => s.type === "reservation") && <a href="#reservation" className="rounded-full border border-background/60 px-6 py-3 font-semibold text-background">Réserver</a>}
+              <a href={mainId ? href(mainId) : requestId ? href(requestId) : base} className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
+              {visible.some((s) => s.type === "reservation") && <a href={href("reservation")} className="rounded-full border border-background/60 px-6 py-3 font-semibold text-background">Réserver</a>}
             </div>
           </div>
         </div>
       </section>
 
-      {visible.map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+      {visible.filter((s) => HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+      {pages.length > 0 && <section className="mx-auto max-w-6xl px-5 py-16"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{pages.filter((s) => !HOME_TYPES.includes(s.type)).map((s) => (
+        <a key={s.id} href={href(s.id)} className="group rounded-2xl border bg-card p-6 transition hover:-translate-y-1 hover:shadow-soft"><p className={`text-xl ${headingFont}`}>{s.title}</p><p className="mt-2 text-sm text-site">Découvrir →</p></a>
+      ))}</div></section>}
+      </>}
+
+      {current && [current].map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
 
       <footer className="border-t bg-muted">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted-foreground">
@@ -278,6 +306,10 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
         <div className="flex items-center justify-between border-b p-4"><p className="text-lg font-semibold">Votre commande</p><button onClick={onClose} aria-label="Fermer"><X className="h-5 w-5" /></button></div>
         <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto p-4">
           {lines.length === 0 && <p className="text-muted-foreground">Ajoutez des plats depuis la carte.</p>}
+          <div className="rounded-xl border p-3 text-xs text-muted-foreground"><p className="font-semibold text-foreground">Moyens de paiement acceptés</p>
+            <p className="mt-1">{(tenant.payment_methods ?? ["cash"]).map((m) => ({ cash: "Espèces / sur place", mobile_money: "Mobile Money", card: "Carte (en ligne bientôt)", transfer: "Virement" } as Record<string, string>)[m] ?? m).join(" · ")}</p>
+            {tenant.mobile_money_number && (tenant.payment_methods ?? []).includes("mobile_money") && <p className="mt-1">Mobile Money : {tenant.mobile_money_number}</p>}
+            {tenant.bank_details && (tenant.payment_methods ?? []).includes("transfer") && <p className="mt-1">Virement : {tenant.bank_details}</p>}</div>
           <ul className="divide-y">{lines.map((i) => <li key={i.id} className="flex justify-between py-2 text-sm"><span>{cart[i.id]} × {i.name}</span><span>{money(Number(i.price) * cart[i.id])}</span></li>)}</ul>
           {lines.length > 0 && <>
             <div className="flex gap-2">{types.map((t) => <button type="button" key={t} onClick={() => setType(t)} className={`flex-1 rounded-full border px-3 py-2 text-sm font-medium ${type === t ? "border-site bg-site text-on-site" : ""}`}>{label[t]}</button>)}</div>
@@ -286,7 +318,7 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
             {type === "delivery" && <>
               <div className="space-y-1.5"><Label>Zone</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={f.zone} onChange={(e) => setF({ ...f, zone: e.target.value })}>{site.zones.map((z) => <option key={z.id} value={z.id}>{z.name} · {money(Number(z.fee))} (min {money(Number(z.min_order))})</option>)}</select></div>
               <div className="space-y-1.5"><Label>Adresse de livraison</Label><Input required value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
-              <Button type="button" variant="outline" onClick={locate}><LocateFixed className="mr-2 h-4 w-4" />{loc ? "Position partagée ✓" : "Partager ma position pour le livreur"}</Button>
+              <Button type="button" variant="outline" onClick={locate}><LocateFixed className="mr-2 h-4 w-4" />{loc ? "Position partagée" : "Partager ma position pour le livreur"}</Button>
             </>}
             <div className="space-y-1.5"><Label>Code promo</Label><Input value={f.promo} onChange={(e) => setF({ ...f, promo: e.target.value })} /></div>
             <div className="space-y-1.5"><Label>Note</Label><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>

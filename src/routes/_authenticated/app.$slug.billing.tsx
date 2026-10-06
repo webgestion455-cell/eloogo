@@ -1,51 +1,84 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Check, Loader2 } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { createSubscriptionCheckout, paymentsConfigured } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
   head: () => ({ meta: [{ title: "Abonnement — Vitrelo" }, { name: "description", content: "Plan et facturation." }, { property: "og:title", content: "Abonnement — Vitrelo" }, { property: "og:description", content: "Plan et facturation." }] }),
   component: Billing,
 });
 
+const STATUS: Record<string, string> = { trialing: "Essai", active: "Actif", past_due: "Paiement en retard (période de grâce)", canceled: "Annulé" };
+
 function Billing() {
   const { tenant, can } = useTenant();
+  const [yearly, setYearly] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const checkout = useServerFn(createSubscriptionCheckout);
+  const cfg = useServerFn(paymentsConfigured);
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
-      const [s, p] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort")]);
-      return { sub: s.data, plans: p.data ?? [] };
+      const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
+      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe };
     },
   });
   if (!can("billing.manage")) return <Forbidden />;
+  async function choose(code: string) {
+    setBusy(code);
+    try {
+      const r = await checkout({ data: { tenantId: tenant.id, plan: code as "pro" | "business", cycle: yearly ? "yearly" : "monthly", origin: window.location.origin } });
+      if (r.status === "redirect") window.location.href = r.url;
+      else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
+    } catch { toast.error("Impossible d'ouvrir le paiement. Réessayez."); }
+    setBusy(null);
+  }
   return (
     <>
-      <PageHeader title="Abonnement" />
-      <div className="mb-6 rounded-xl border border-brass bg-brass/10 p-4 text-sm text-foreground">
-        Le paiement en ligne n'est pas encore activé. Votre plan est actif en période d'essai ; les changements de plan, factures et historique de paiements apparaîtront ici dès la connexion d'un prestataire de paiement.
-      </div>
-      <section className="rounded-xl border bg-card p-5 shadow-soft text-sm">
-        <p className="flex justify-between py-1"><span className="text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name}</b></p>
-        <p className="flex justify-between py-1"><span className="text-muted-foreground">Statut</span><b>{data?.sub?.status === "trialing" ? "Essai" : data?.sub?.status}</b></p>
-        <p className="flex justify-between py-1"><span className="text-muted-foreground">Fin de période</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
+      <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
+      {data && !data.stripe && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
+      <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
+        <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
+        <p><span className="block text-muted-foreground">Statut</span><b>{STATUS[data?.sub?.status ?? ""] ?? data?.sub?.status ?? "—"}</b></p>
+        <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
+        <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
       </section>
+      <div className="mt-6 flex justify-center"><div className="inline-flex rounded-full border p-1 text-sm">
+        <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
+        <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 text-[10px] text-pink-foreground">-17 %</span></button>
+      </div></div>
       <div className="mt-6 grid gap-4 md:grid-cols-3">
-        {data?.plans.map((p) => (
-          <div key={p.code} className={`rounded-xl border bg-card p-5 ${p.code === tenant.plan_code ? "border-primary ring-2 ring-primary/20" : ""}`}>
-            <p className="font-semibold">{p.name}</p>
-            <p className="font-display text-3xl">{Number(p.price_monthly)} €<span className="text-sm text-muted-foreground">/mois</span></p>
-            <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-              <li>{p.features.max_users} utilisateurs</li>
-              <li>Domaine personnalisé : {p.features.custom_domain ? "oui" : "non"}</li>
-              <li>Suivi livraison en direct : {p.features.delivery_tracking ? "oui" : "non"}</li>
-            </ul>
-            <Button className="mt-4 w-full" variant="outline" disabled>{p.code === tenant.plan_code ? "Plan actuel" : "Bientôt disponible"}</Button>
-          </div>
-        ))}
+        {data?.plans.map((p) => {
+          const current = p.code === tenant.plan_code;
+          const price = yearly ? Number(p.price_yearly) : Number(p.price_monthly);
+          return (
+            <div key={p.code} className={`flex flex-col rounded-2xl border bg-card p-6 ${current ? "ring-2 ring-pink" : ""}`}>
+              <p className="font-semibold">{p.name}</p>
+              <p className="mt-2 text-4xl font-semibold tracking-tight">{price} €<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
+              <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted-foreground">
+                <li className="flex gap-2"><Check className="h-4 w-4" />{p.features.max_users} utilisateurs</li>
+                <li className="flex gap-2"><Check className="h-4 w-4" />Domaine personnalisé : {p.features.custom_domain ? "oui" : "non"}</li>
+                <li className="flex gap-2"><Check className="h-4 w-4" />Sans mention Vitrelo : {p.features.remove_branding ? "oui" : "non"}</li>
+              </ul>
+              <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null} onClick={() => choose(p.code)}>
+                {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : "Choisir ce plan"}
+              </Button>
+            </div>
+          );
+        })}
       </div>
+      <section className="mt-8 rounded-xl border bg-card p-5 shadow-soft">
+        <h2 className="font-semibold">Factures</h2>
+        {data?.invoices.length ? <ul className="mt-3 divide-y text-sm">{data.invoices.map((i) => <li key={i.id} className="flex justify-between py-2"><span>{formatDateTime(i.created_at)} · {i.status}</span><span className="flex gap-3">{i.amount} {i.currency}{i.hosted_url && <a href={i.hosted_url} target="_blank" rel="noreferrer" className="underline">Voir</a>}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
+      </section>
     </>
   );
 }

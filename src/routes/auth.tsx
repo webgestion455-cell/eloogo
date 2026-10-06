@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
+import { AuthOrb, MailFly } from "@/components/motion/Anim";
+import { ThemeToggle } from "@/lib/theme";
+import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
 const search = z.object({ mode: z.enum(["signin", "signup", "forgot"]).optional(), next: z.string().optional() });
 
@@ -80,17 +83,25 @@ function AuthPage() {
 
   return (
     <div className="grid min-h-screen md:grid-cols-2">
-      <div className="hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between">
-        <Logo inverted />
-        <div>
-          <p className="font-display text-4xl leading-tight">« Mon restaurant a eu son site, ses commandes et ses livreurs suivis le jour même. »</p>
-          <p className="mt-4 text-primary-foreground/70">Vitrelo — l'infrastructure numérique des entreprises.</p>
+      <div className="relative hidden overflow-hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between dark:text-foreground">
+        <div className="pointer-events-none absolute inset-0 bg-pink-glow opacity-60" />
+        <div className="relative"><Logo inverted /></div>
+        <div className="relative">
+          <p className="text-4xl font-semibold leading-tight tracking-tight">L'infrastructure numérique<br /><span className="text-pink-gradient">de votre entreprise.</span></p>
+          <ul className="mt-8 space-y-3 text-sm opacity-80">
+            <li className="flex items-center gap-3"><Globe2 className="h-4 w-4" />Site public, dashboard et modules métier en quelques minutes</li>
+            <li className="flex items-center gap-3"><ShieldCheck className="h-4 w-4" />Données isolées par entreprise, permissions vérifiées côté serveur</li>
+            <li className="flex items-center gap-3"><Lock className="h-4 w-4" />Connexion sécurisée, email vérifié, protection anti-force brute</li>
+          </ul>
         </div>
+        <p className="relative text-xs opacity-60">© Vitrelo</p>
       </div>
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">
-          <div className="md:hidden"><Logo /></div>
-          <h1 className="mt-8 text-3xl font-semibold text-foreground">{title}</h1>
+          <div className="flex items-center justify-between"><span className="md:hidden"><Logo /></span><ThemeToggle className="ml-auto" /></div>
+          <div className="mt-6 flex justify-center text-foreground">{sent || mode === "forgot" ? <MailFly className="h-24 w-24" /> : <AuthOrb className="h-24 w-24" />}</div>
+          <h1 className="mt-4 text-center text-3xl font-semibold text-foreground">{title}</h1>
+          <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Indiquez l'email de votre compte, nous vous envoyons un lien." : "Connectez-vous pour accéder à vos espaces."}</p>
           {sent ? (
             <div className="mt-6 rounded-xl border bg-card p-5 text-sm text-foreground">{sent}
               <Button variant="link" className="mt-2 px-0" onClick={() => { setSent(null); setMode("signin"); }}>Retour à la connexion</Button>
@@ -105,11 +116,11 @@ function AuthPage() {
               )}
               <form onSubmit={submit} className="space-y-4">
                 {mode === "signup" && (
-                  <div className="space-y-1.5"><Label htmlFor="name">Nom complet</Label><Input id="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="name">Nom complet</Label><Input id="name" placeholder="Ex. Awa Koné" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></div>
                 )}
-                <div className="space-y-1.5"><Label htmlFor="email">Email</Label><Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+                <div className="space-y-1.5"><Label htmlFor="email">Email</Label><Input id="email" type="email" placeholder="vous@entreprise.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
                 {mode !== "forgot" && (
-                  <div className="space-y-1.5"><Label htmlFor="pw">Mot de passe</Label><Input id="pw" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === "signup" ? 8 : 1} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="pw">Mot de passe</Label><Input id="pw" type="password" placeholder={mode === "signup" ? "8 caractères minimum" : "Votre mot de passe"} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === "signup" ? 8 : 1} /></div>
                 )}
                 <Button type="submit" className="w-full" disabled={busy}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le lien" : "Se connecter"}</Button>
               </form>

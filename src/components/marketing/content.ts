@@ -20,15 +20,15 @@ export const PILLARS: { icon: LucideIcon; title: string; text: string }[] = [
 
 export const SECTOR_PAGES: { icon: LucideIcon; name: string; status: "Disponible" | "Bientôt"; roles: string; features: string[] }[] = [
   { icon: UtensilsCrossed, name: "Restaurant", status: "Disponible", roles: "Propriétaire · Manager · Caissier · Serveur · Cuisine · Livreur", features: ["Menu, options et allergènes", "Commande en ligne, à emporter, livraison", "Suivi du livreur en direct sur carte", "Écran cuisine et QR code par table", "Réservations, fidélité, avis"] },
-  { icon: GraduationCap, name: "École", status: "Bientôt", roles: "Propriétaire · Directeur · Enseignant · Comptable · Secrétaire", features: ["Élèves, classes, emplois du temps", "Notes et bulletins", "Frais de scolarité et relances", "Espace parents"] },
-  { icon: Stethoscope, name: "Clinique", status: "Bientôt", roles: "Admin · Médecin · Infirmier · Accueil · Comptable", features: ["Rendez-vous en ligne", "Dossiers patients", "Facturation des actes", "Rappels automatiques"] },
-  { icon: Hotel, name: "Hôtel", status: "Bientôt", roles: "Propriétaire · Réception · Ménage · Comptable", features: ["Chambres et disponibilités", "Réservations directes", "Check-in / check-out", "Planning ménage"] },
-  { icon: HardHat, name: "BTP", status: "Bientôt", roles: "Propriétaire · Chef de chantier · Commercial · Comptable", features: ["Chantiers et équipes", "Devis et factures", "Suivi d'avancement", "Documents"] },
-  { icon: ShoppingBag, name: "Commerce", status: "Bientôt", roles: "Propriétaire · Vendeur · Magasinier · Comptable", features: ["Catalogue produits", "Stock et alertes", "Boutique en ligne", "Commandes et livraisons"] },
+  { icon: GraduationCap, name: "École", status: "Disponible", roles: "Propriétaire · Directeur · Enseignant · Comptable · Secrétaire", features: ["Élèves, classes, emplois du temps", "Notes et bulletins", "Frais de scolarité et relances", "Espace parents"] },
+  { icon: Stethoscope, name: "Clinique", status: "Disponible", roles: "Admin · Médecin · Infirmier · Accueil · Comptable", features: ["Rendez-vous en ligne", "Dossiers patients", "Facturation des actes", "Rappels automatiques"] },
+  { icon: Hotel, name: "Hôtel", status: "Disponible", roles: "Propriétaire · Réception · Ménage · Comptable", features: ["Chambres et disponibilités", "Réservations directes", "Check-in / check-out", "Planning ménage"] },
+  { icon: HardHat, name: "BTP", status: "Disponible", roles: "Propriétaire · Chef de chantier · Commercial · Comptable", features: ["Chantiers et équipes", "Devis et factures", "Suivi d'avancement", "Documents"] },
+  { icon: ShoppingBag, name: "Commerce", status: "Disponible", roles: "Propriétaire · Vendeur · Magasinier · Comptable", features: ["Catalogue produits", "Stock et alertes", "Boutique en ligne", "Commandes et livraisons"] },
 ];
 
 export const PLANS = [
-  { name: "Essentiel", price: "0 €", tagline: "Pour démarrer", items: ["Adresse vitrelo.app/votre-nom", "Site public + dashboard", "Modules métier de base", "2 utilisateurs"] },
-  { name: "Pro", price: "19 €", tagline: "Pour grandir", featured: true, items: ["Tout Essentiel", "Domaine personnalisé", "Fonctions avancées (ex. livraison suivie)", "10 utilisateurs", "Analytics"] },
-  { name: "Business", price: "49 €", tagline: "Pour les équipes", items: ["Tout Pro", "Sans mention Vitrelo", "50 utilisateurs", "Journal d'audit étendu", "Support prioritaire"] },
+  { name: "Essentiel", monthly: 0, yearly: 0, tagline: "Pour démarrer", items: ["Adresse vitrelo.app/votre-nom", "Site public + dashboard", "Modules métier de base", "2 utilisateurs"] },
+  { name: "Pro", monthly: 19, yearly: 190, tagline: "Pour grandir", featured: true, items: ["Tout Essentiel", "Domaine personnalisé", "Fonctions avancées (ex. livraison suivie)", "10 utilisateurs", "Analytics"] },
+  { name: "Business", monthly: 49, yearly: 490, tagline: "Pour les équipes", items: ["Tout Pro", "Sans mention Vitrelo", "50 utilisateurs", "Journal d'audit étendu", "Support prioritaire"] },
 ];

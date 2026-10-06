@@ -20,7 +20,7 @@ const ERRORS: Record<string, string> = {
   invalid_name: "Le nom doit contenir entre 2 et 80 caractères.",
   not_authenticated: "Votre session a expiré, reconnectez-vous.",
   too_long: "Un des champs est trop long.",
-  sector_unavailable: "Ce secteur arrive bientôt.",
+  sector_unavailable: "Secteur invalide.",
 };
 
 export function friendlyError(e: unknown): string {

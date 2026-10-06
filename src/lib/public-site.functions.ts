@@ -35,7 +35,7 @@ export const listPublicSlugs = createServerFn({ method: "GET" }).handler(async (
 });
 
 export type PublicSite = {
-  tenant: { id: string; slug: string; name: string; sector: string; currency: string; locale: string; phone?: string; email?: string; address?: string; city?: string; country?: string; accepts_delivery: boolean; accepts_takeaway: boolean; branding: boolean };
+  tenant: { id: string; slug: string; name: string; sector: string; currency: string; locale: string; phone?: string; email?: string; address?: string; city?: string; country?: string; accepts_delivery: boolean; accepts_takeaway: boolean; branding: boolean; payment_methods?: string[]; mobile_money_number?: string | null; bank_details?: string | null };
   template: string;
   content: import("@/modules/sites/templates").SiteContent;
   published_at: string;

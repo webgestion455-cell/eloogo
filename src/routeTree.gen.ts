@@ -21,11 +21,14 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TarifsRouteImport } from './routes/tarifs'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
+import { Route as PaiementStatusRouteImport } from './routes/paiement.$status'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
 import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
+import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
+import { Route as SSlugPageRouteImport } from './routes/s.$slug_.$page'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
 import { Route as AuthenticatedAppSlugAuditRouteImport } from './routes/_authenticated/app.$slug.audit'
 import { Route as AuthenticatedAppSlugBillingRouteImport } from './routes/_authenticated/app.$slug.billing'
@@ -40,6 +43,7 @@ import { Route as AuthenticatedAppSlugReservationsRouteImport } from './routes/_
 import { Route as AuthenticatedAppSlugSettingsRouteImport } from './routes/_authenticated/app.$slug.settings'
 import { Route as AuthenticatedAppSlugSiteRouteImport } from './routes/_authenticated/app.$slug.site'
 import { Route as AuthenticatedAppSlugTeamRouteImport } from './routes/_authenticated/app.$slug.team'
+import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
 import { Route as AuthenticatedAppSlugMKindRouteImport } from './routes/_authenticated/app.$slug.m.$kind'
 
 const IndexRoute = IndexRouteImport.update({
@@ -101,6 +105,11 @@ const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const PaiementStatusRoute = PaiementStatusRouteImport.update({
+  id: '/paiement/$status',
+  path: '/paiement/$status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SSlugRoute = SSlugRouteImport.update({
   id: '/s/$slug',
   path: '/s/$slug',
@@ -127,6 +136,16 @@ const AuthenticatedInviteTokenRoute =
     path: '/invite/$token',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
+  id: '/api/public/stripe-webhook',
+  path: '/api/public/stripe-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSlugPageRoute = SSlugPageRouteImport.update({
+  id: '/s/$slug_/$page',
+  path: '/s/$slug/$page',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAppSlugIndexRoute =
   AuthenticatedAppSlugIndexRouteImport.update({
     id: '/',
@@ -211,6 +230,11 @@ const AuthenticatedAppSlugTeamRoute =
     path: '/team',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
+  id: '/api/public/media/$',
+  path: '/api/public/media/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAppSlugMKindRoute =
   AuthenticatedAppSlugMKindRouteImport.update({
     id: '/m/$kind',
@@ -230,10 +254,13 @@ export interface FileRoutesByFullPath {
   '/tarifs': typeof TarifsRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -248,6 +275,7 @@ export interface FileRoutesByFullPath {
   '/app/$slug/settings': typeof AuthenticatedAppSlugSettingsRoute
   '/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
   '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
@@ -263,9 +291,12 @@ export interface FileRoutesByTo {
   '/tarifs': typeof TarifsRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/s/$slug/$page': typeof SSlugPageRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -280,6 +311,7 @@ export interface FileRoutesByTo {
   '/app/$slug/settings': typeof AuthenticatedAppSlugSettingsRoute
   '/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/app/$slug': typeof AuthenticatedAppSlugIndexRoute
   '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
@@ -297,10 +329,13 @@ export interface FileRoutesById {
   '/tarifs': typeof TarifsRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
+  '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/s/$slug_/$page': typeof SSlugPageRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/_authenticated/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
@@ -315,6 +350,7 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug/settings': typeof AuthenticatedAppSlugSettingsRoute
   '/_authenticated/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/_authenticated/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/_authenticated/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
   '/_authenticated/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
@@ -332,10 +368,13 @@ export interface FileRouteTypes {
     | '/tarifs'
     | '/admin'
     | '/onboarding'
+    | '/paiement/$status'
     | '/s/$slug'
     | '/track/$token'
     | '/app/$slug'
     | '/invite/$token'
+    | '/api/public/stripe-webhook'
+    | '/s/$slug/$page'
     | '/app/'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
@@ -350,6 +389,7 @@ export interface FileRouteTypes {
     | '/app/$slug/settings'
     | '/app/$slug/site'
     | '/app/$slug/team'
+    | '/api/public/media/$'
     | '/app/$slug/'
     | '/app/$slug/m/$kind'
   fileRoutesByTo: FileRoutesByTo
@@ -365,9 +405,12 @@ export interface FileRouteTypes {
     | '/tarifs'
     | '/admin'
     | '/onboarding'
+    | '/paiement/$status'
     | '/s/$slug'
     | '/track/$token'
     | '/invite/$token'
+    | '/api/public/stripe-webhook'
+    | '/s/$slug/$page'
     | '/app'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
@@ -382,6 +425,7 @@ export interface FileRouteTypes {
     | '/app/$slug/settings'
     | '/app/$slug/site'
     | '/app/$slug/team'
+    | '/api/public/media/$'
     | '/app/$slug'
     | '/app/$slug/m/$kind'
   id:
@@ -398,10 +442,13 @@ export interface FileRouteTypes {
     | '/tarifs'
     | '/_authenticated/admin'
     | '/_authenticated/onboarding'
+    | '/paiement/$status'
     | '/s/$slug'
     | '/track/$token'
     | '/_authenticated/app/$slug'
     | '/_authenticated/invite/$token'
+    | '/api/public/stripe-webhook'
+    | '/s/$slug_/$page'
     | '/_authenticated/app/'
     | '/_authenticated/app/$slug/audit'
     | '/_authenticated/app/$slug/billing'
@@ -416,6 +463,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug/settings'
     | '/_authenticated/app/$slug/site'
     | '/_authenticated/app/$slug/team'
+    | '/api/public/media/$'
     | '/_authenticated/app/$slug/'
     | '/_authenticated/app/$slug/m/$kind'
   fileRoutesById: FileRoutesById
@@ -431,8 +479,12 @@ export interface RootRouteChildren {
   SecuriteRoute: typeof SecuriteRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TarifsRoute: typeof TarifsRoute
+  PaiementStatusRoute: typeof PaiementStatusRoute
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
+  ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
+  SSlugPageRoute: typeof SSlugPageRoute
+  ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -521,6 +573,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOnboardingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/paiement/$status': {
+      id: '/paiement/$status'
+      path: '/paiement/$status'
+      fullPath: '/paiement/$status'
+      preLoaderRoute: typeof PaiementStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$slug': {
       id: '/s/$slug'
       path: '/s/$slug'
@@ -555,6 +614,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/invite/$token'
       preLoaderRoute: typeof AuthenticatedInviteTokenRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/public/stripe-webhook': {
+      id: '/api/public/stripe-webhook'
+      path: '/api/public/stripe-webhook'
+      fullPath: '/api/public/stripe-webhook'
+      preLoaderRoute: typeof ApiPublicStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$slug_/$page': {
+      id: '/s/$slug_/$page'
+      path: '/s/$slug/$page'
+      fullPath: '/s/$slug/$page'
+      preLoaderRoute: typeof SSlugPageRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/app/$slug/': {
       id: '/_authenticated/app/$slug/'
@@ -654,6 +727,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugTeamRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/api/public/media/$': {
+      id: '/api/public/media/$'
+      path: '/api/public/media/$'
+      fullPath: '/api/public/media/$'
+      preLoaderRoute: typeof ApiPublicMediaSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/app/$slug/m/$kind': {
       id: '/_authenticated/app/$slug/m/$kind'
       path: '/m/$kind'
@@ -733,8 +813,12 @@ const rootRouteChildren: RootRouteChildren = {
   SecuriteRoute: SecuriteRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TarifsRoute: TarifsRoute,
+  PaiementStatusRoute: PaiementStatusRoute,
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,
+  ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
+  SSlugPageRoute: SSlugPageRoute,
+  ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

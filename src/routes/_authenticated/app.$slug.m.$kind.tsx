@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ImageField } from "@/components/forms/ImageField";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/m/$kind")({
@@ -131,7 +132,7 @@ function RecordsPage() {
           <DialogHeader><DialogTitle>{edit?.id ? "Modifier" : "Nouveau"} {kind.singular}</DialogTitle></DialogHeader>
           {edit && (
             <div className="grid gap-4">
-              {kind.fields.map((f) => <FieldInput key={f.key} f={f} value={val(edit, f)} onChange={(v) => setEdit((e) => COLS.includes(f.key) ? { ...e, [f.key]: v } : { ...e, data: { ...(e?.data ?? {}), [f.key]: v } })} />)}
+              {kind.fields.map((f) => <FieldInput key={f.key} tenantId={tenant.id} f={f} value={val(edit, f)} onChange={(v) => setEdit((e) => COLS.includes(f.key) ? { ...e, [f.key]: v } : { ...e, data: { ...(e?.data ?? {}), [f.key]: v } })} />)}
               {kind.publicable && (
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(edit.is_public)} onChange={(e) => setEdit({ ...edit, is_public: e.target.checked })} />Visible sur le site public (après publication du site non requise)</label>
               )}
@@ -145,12 +146,34 @@ function RecordsPage() {
   );
 }
 
-function FieldInput({ f, value, onChange }: { f: Field; value: string; onChange: (v: string) => void }) {
+function RefSelect({ id, f, value, onChange, tenantId }: { id: string; f: Field; value: string; onChange: (v: string) => void; tenantId: string }) {
+  const { data = [] } = useQuery({ queryKey: ["ref", tenantId, f.ref], queryFn: async () => {
+    const { data, error } = await db.from("records").select("title").eq("tenant_id", tenantId).eq("kind", f.ref!).order("title").limit(1000);
+    if (error) throw error; return (data ?? []).map((r: { title: string }) => r.title);
+  } });
+  const target = getKind(f.ref!);
+  return (
+    <>
+      <select id={id} className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choisir {target ? `un(e) ${target.singular}` : ""}…</option>
+        {value && !data.includes(value) && <option>{value}</option>}
+        {data.map((o) => <option key={o}>{o}</option>)}
+      </select>
+      {data.length === 0 && target && <p className="text-xs text-muted-foreground">Aucun(e) {target.singular} enregistré(e). Créez-en d'abord dans « {target.label} ».</p>}
+    </>
+  );
+}
+
+function FieldInput({ f, value, onChange, tenantId }: { f: Field; value: string; onChange: (v: string) => void; tenantId: string }) {
   const id = `f-${f.key}`;
   const label = <Label htmlFor={id}>{f.label}{f.required && " *"}</Label>;
-  if (f.type === "textarea") return <div className="space-y-1.5">{label}<Textarea id={id} rows={4} maxLength={5000} value={value} onChange={(e) => onChange(e.target.value)} /></div>;
-  if (f.type === "select") return <div className="space-y-1.5">{label}<select id={id} className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">—</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</select></div>;
+  const hint = f.hint && f.type !== "ref" ? <p className="text-xs text-muted-foreground">{f.hint}</p> : null;
+  const ph = f.type === "email" ? "nom@exemple.com" : f.type === "phone" ? "+229 01 23 45 67" : f.type === "money" ? "0" : f.label;
+  if (f.type === "image") return <ImageField label={f.label} value={value} onChange={onChange} tenantId={tenantId} />;
+  if (f.type === "ref") return <div className="space-y-1.5">{label}<RefSelect id={id} f={f} value={value} onChange={onChange} tenantId={tenantId} /></div>;
+  if (f.type === "textarea") return <div className="space-y-1.5">{label}<Textarea id={id} rows={4} maxLength={5000} placeholder={`${f.label}…`} value={value} onChange={(e) => onChange(e.target.value)} />{hint}</div>;
+  if (f.type === "select") return <div className="space-y-1.5">{label}<select id={id} className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choisir…</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</select>{hint}</div>;
   const type = { money: "number", number: "number", date: "date", datetime: "datetime-local", email: "email", phone: "tel", text: "text" }[f.type] ?? "text";
   const v = f.type === "datetime" && value ? new Date(value).toISOString().slice(0, 16) : value;
-  return <div className="space-y-1.5">{label}<Input id={id} type={type} inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined} maxLength={300} value={v} onChange={(e) => onChange(e.target.value)} /></div>;
+  return <div className="space-y-1.5">{label}<Input id={id} type={type} placeholder={ph} inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined} maxLength={300} value={v} onChange={(e) => onChange(e.target.value)} />{hint}</div>;
 }

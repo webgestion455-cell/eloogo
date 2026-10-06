@@ -1,9 +1,10 @@
 # Roadmap Vitrelo
 
-- [x] Phase 1 : socle multi-tenant + secteur Restaurant
-- [x] Livraison restaurant : zones, frais, livreurs, suivi temps réel sur carte (position + trajet)
-- [x] Fonctions pro restaurant : commande en ligne, QR menu à table, écran cuisine, prise de commande salle, fidélité, codes promo, avis
-- [ ] Même niveau de fonctions pro pour les autres secteurs (École, Clinique, Hôtel, BTP, Commerce) — prochaine phase
-- [ ] Paiements réels (abonnements + commandes) — en attente du choix du prestataire
-- [ ] Emails automatiques (invitations, confirmations) — en attente d'un domaine d'envoi
-- [ ] Domaines personnalisés, Super Admin & templates, feature flags, anglais, PWA, 2FA
+- [x] Socle multi-tenant, 6 secteurs, CRM/CMS, site public, RBAC, audit
+- [x] Rose + modes clair/sombre/système, animations SVG, page connexion et contact pro
+- [x] Sites entreprises multipages, upload d'images, listes liées (classe, élève, patient)
+- [x] Super Admin : maintenance, messages, tarifs ; plans mensuel/annuel ; PWA
+- [x] Abonnements : paiement Stripe prêt (clés à fournir), webhook, pages succès/échec/attente
+- [ ] Paiement en ligne des clients sur les sites entreprises (carte) — attend le prestataire
+- [ ] Emails automatiques — attend un domaine d'envoi
+- [ ] Domaines personnalisés, anglais, 2FA, gestion des appareils, éditeur de modèles Super Admin

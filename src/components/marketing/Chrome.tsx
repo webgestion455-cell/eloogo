@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, X, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
+import { ThemeToggle } from "@/lib/theme";
 
 const LINKS = [
   { to: "/fonctionnalites", label: "Fonctionnalités" },
@@ -44,6 +45,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="hidden items-center gap-2 md:flex">
+            <ThemeToggle />
             <Button asChild variant="ghost" size="sm"><Link to="/auth">Se connecter</Link></Button>
             <Button asChild size="sm" className="rounded-full"><Link to="/auth" search={{ mode: "signup" }}>Commencer</Link></Button>
           </div>
@@ -57,6 +59,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
               <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="block border-b py-4 text-lg">{l.label}</Link>
             ))}
             <div className="mt-5 grid gap-2">
+              <ThemeToggle className="justify-self-start" />
               <Button asChild variant="outline"><Link to="/auth" onClick={() => setOpen(false)}>Se connecter</Link></Button>
               <Button asChild><Link to="/auth" search={{ mode: "signup" }} onClick={() => setOpen(false)}>Commencer gratuitement</Link></Button>
             </div>

@@ -59,8 +59,8 @@ function Orders() {
                 <Pill tone={o.status}>{t(`status.${o.status}`)}</Pill>
               </div>
               <ul className="mt-3 space-y-0.5 text-sm">{o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty} × {i.name}</span><span className="text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span></li>)}</ul>
-              {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">📍 {o.delivery_address}</p>}
-              {o.notes && <p className="mt-1 text-xs text-muted-foreground">📝 {o.notes}</p>}
+              {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">Adresse : {o.delivery_address}</p>}
+              {o.notes && <p className="mt-1 text-xs text-muted-foreground">Note : {o.notes}</p>}
               <div className="mt-3 flex items-center justify-between border-t pt-3">
                 <span className="font-semibold">{formatMoney(Number(o.total), tenant.currency)}{Number(o.discount) > 0 && <span className="ml-2 text-xs text-success">-{formatMoney(Number(o.discount), tenant.currency)}</span>}</span>
                 {can("orders.manage") && (
