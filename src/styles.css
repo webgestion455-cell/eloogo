@@ -198,3 +198,15 @@
 .svg-spin-fast { transform-origin: center; transform-box: fill-box; animation: spin 1.1s linear infinite; }
 .svg-float { animation: float-y 5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .svg-draw, .svg-pop, .svg-ring, .svg-spin, .svg-spin-fast, .svg-float { animation: none; stroke-dashoffset: 0; } }
+
+/* Animated aurora backdrop (colour morph) used on hero sections of the SaaS and tenant sites */
+@keyframes aurora { 0% { transform: translate3d(0,0,0) rotate(0deg) scale(1); } 50% { transform: translate3d(4%,-3%,0) rotate(12deg) scale(1.12); } 100% { transform: translate3d(0,0,0) rotate(0deg) scale(1); } }
+@utility bg-aurora {
+  position: absolute; inset: -20%; pointer-events: none; filter: blur(60px); opacity: .55;
+  background:
+    radial-gradient(35% 40% at 20% 30%, color-mix(in oklab, var(--pink) 55%, transparent), transparent 70%),
+    radial-gradient(30% 35% at 80% 20%, color-mix(in oklab, var(--foreground) 18%, transparent), transparent 70%),
+    radial-gradient(40% 40% at 60% 80%, color-mix(in oklab, var(--site-primary, var(--pink)) 40%, transparent), transparent 70%);
+  animation: aurora 18s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .bg-aurora { animation: none; } }

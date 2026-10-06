@@ -196,6 +196,53 @@ export type Database = {
           },
         ]
       }
+      domains: {
+        Row: {
+          created_at: string
+          currency: string | null
+          expires_at: string | null
+          hostname: string
+          id: string
+          price: number | null
+          source: string
+          status: string
+          tenant_id: string
+          verify_token: string
+        }
+        Insert: {
+          created_at?: string
+          currency?: string | null
+          expires_at?: string | null
+          hostname: string
+          id?: string
+          price?: number | null
+          source?: string
+          status?: string
+          tenant_id: string
+          verify_token?: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string | null
+          expires_at?: string | null
+          hostname?: string
+          id?: string
+          price?: number | null
+          source?: string
+          status?: string
+          tenant_id?: string
+          verify_token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "domains_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       drivers: {
         Row: {
           active: boolean
@@ -342,6 +389,59 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "invoices_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ledger_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          currency: string
+          id: string
+          kind: string
+          label: string
+          method: string | null
+          occurred_at: string
+          reconciled: boolean
+          reference: string | null
+          tenant_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          currency: string
+          id?: string
+          kind: string
+          label: string
+          method?: string | null
+          occurred_at?: string
+          reconciled?: boolean
+          reference?: string | null
+          tenant_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          kind?: string
+          label?: string
+          method?: string | null
+          occurred_at?: string
+          reconciled?: boolean
+          reference?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_entries_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -580,6 +680,38 @@ export type Database = {
           type?: string
         }
         Relationships: []
+      }
+      plan_prices: {
+        Row: {
+          currency: string
+          monthly: number
+          plan_code: string
+          region: string
+          yearly: number
+        }
+        Insert: {
+          currency: string
+          monthly?: number
+          plan_code: string
+          region: string
+          yearly?: number
+        }
+        Update: {
+          currency?: string
+          monthly?: number
+          plan_code?: string
+          region?: string
+          yearly?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_prices_plan_code_fkey"
+            columns: ["plan_code"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["code"]
+          },
+        ]
       }
       plans: {
         Row: {
@@ -881,6 +1013,33 @@ export type Database = {
         }
         Relationships: []
       }
+      site_templates: {
+        Row: {
+          active: boolean
+          key: string
+          name: string
+          sections: Json
+          theme: Json
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          key: string
+          name: string
+          sections?: Json
+          theme?: Json
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          key?: string
+          name?: string
+          sections?: Json
+          theme?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
       site_versions: {
         Row: {
           content: Json
@@ -1110,6 +1269,36 @@ export type Database = {
             referencedColumns: ["code"]
           },
         ]
+      }
+      user_devices: {
+        Row: {
+          created_at: string
+          id: string
+          label: string
+          last_seen_at: string
+          session_id: string | null
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          label: string
+          last_seen_at?: string
+          session_id?: string | null
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string
+          last_seen_at?: string
+          session_id?: string | null
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
       }
       user_roles: {
         Row: {
