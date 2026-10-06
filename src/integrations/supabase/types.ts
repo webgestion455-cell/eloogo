@@ -590,6 +590,59 @@ export type Database = {
           },
         ]
       }
+      records: {
+        Row: {
+          amount: number | null
+          created_at: string
+          created_by: string | null
+          data: Json
+          id: string
+          is_public: boolean
+          kind: string
+          starts_at: string | null
+          status: string | null
+          tenant_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          data?: Json
+          id?: string
+          is_public?: boolean
+          kind: string
+          starts_at?: string | null
+          status?: string | null
+          tenant_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          data?: Json
+          id?: string
+          is_public?: boolean
+          kind?: string
+          starts_at?: string | null
+          status?: string | null
+          tenant_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "records_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reservations: {
         Row: {
           created_at: string
@@ -1076,6 +1129,18 @@ export type Database = {
       publish_site: { Args: { p_tenant: string }; Returns: string }
       restore_site_version: { Args: { p_version: string }; Returns: undefined }
       slug_available: { Args: { p_slug: string }; Returns: boolean }
+      submit_request: {
+        Args: {
+          p_date: string
+          p_email: string
+          p_kind: string
+          p_message: string
+          p_name: string
+          p_phone: string
+          p_slug: string
+        }
+        Returns: undefined
+      }
       submit_review: {
         Args: {
           p_author: string
