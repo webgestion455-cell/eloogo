@@ -1,3 +1,4 @@
+import { notifyContactMessage } from "@/lib/email.functions";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -37,6 +38,7 @@ function Page() {
     setBusy(true);
     const { error } = await db.rpc("submit_contact", { p_name: f.name, p_email: f.email, p_company: f.company, p_phone: f.phone, p_topic: f.topic, p_message: f.message });
     setBusy(false);
+    if (!error) notifyContactMessage().catch(() => undefined);
     if (error) {
       const m = error.message;
       return toast.error(m.includes("invalid_email") ? "Adresse email invalide." : m.includes("invalid_message") ? "Votre message doit contenir au moins 10 caractères." : m.includes("rate_limited") ? "Trop de messages envoyés, réessayez dans quelques minutes." : m.includes("invalid_name") ? "Indiquez votre nom." : "Envoi impossible. Réessayez.");

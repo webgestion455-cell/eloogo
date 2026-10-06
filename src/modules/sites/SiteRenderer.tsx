@@ -1,3 +1,4 @@
+import { sendOrderConfirmation } from "@/lib/email.functions";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -324,7 +325,9 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
     setBusy(false);
     if (error) return toast.error(friendlyError(error));
     setCart({});
-    navigate({ to: "/track/$token", params: { token: (data as { tracking_token: string }).tracking_token } });
+    const token = (data as { tracking_token: string }).tracking_token;
+    sendOrderConfirmation({ data: { token, origin: window.location.origin } }).catch(() => undefined);
+    navigate({ to: "/track/$token", params: { token } });
   }
   const label: Record<string, string> = { dine_in: "Sur place", delivery: "Livraison", takeaway: "À emporter" };
 
