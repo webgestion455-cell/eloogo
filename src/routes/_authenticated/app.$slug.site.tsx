@@ -1,0 +1,150 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ArrowUp, ArrowDown, Eye, EyeOff } from "lucide-react";
+import { db, friendlyError } from "@/lib/db";
+import { formatDateTime } from "@/lib/i18n";
+import { useTenant } from "@/modules/tenant-context";
+import { SECTION_LABELS, type SiteContent } from "@/modules/sites/templates";
+import { PageHeader, Forbidden } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+export const Route = createFileRoute("/_authenticated/app/$slug/site")({
+  head: () => ({ meta: [{ title: "Site public — Vitrelo" }, { name: "description", content: "Éditeur du site public." }, { property: "og:title", content: "Site public — Vitrelo" }, { property: "og:description", content: "Éditeur du site." }] }),
+  component: SiteEditor,
+});
+
+function SiteEditor() {
+  const { tenant, can } = useTenant();
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["site", tenant.id],
+    queryFn: async () => {
+      const [s, v] = await Promise.all([
+        db.from("sites").select("*").eq("tenant_id", tenant.id).single(),
+        db.from("site_versions").select("id, created_at").eq("tenant_id", tenant.id).order("created_at", { ascending: false }).limit(10),
+      ]);
+      return { site: s.data as { draft: SiteContent; published_at: string; draft_updated_at: string }, versions: v.data ?? [] };
+    },
+  });
+  const [c, setC] = useState<SiteContent | null>(null);
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+  const [frame, setFrame] = useState(0);
+  const first = useRef(true);
+
+  useEffect(() => { if (data && !c) setC(data.site.draft); }, [data, c]);
+  // Autosave the draft with debounce. The public site only changes on explicit publish.
+  useEffect(() => {
+    if (!c) return;
+    if (first.current) { first.current = false; return; }
+    setSaving("saving");
+    const t = setTimeout(async () => {
+      const { error } = await db.from("sites").update({ draft: c, draft_updated_at: new Date().toISOString() }).eq("tenant_id", tenant.id);
+      if (error) { toast.error(friendlyError(error)); setSaving("idle"); } else setSaving("saved");
+    }, 800);
+    return () => clearTimeout(t);
+  }, [c, tenant.id]);
+
+  if (!can("site.edit")) return <Forbidden />;
+  if (!c) return <p className="text-muted-foreground">Chargement…</p>;
+  const up = <K extends keyof SiteContent>(k: K, v: Partial<SiteContent[K]>) => setC({ ...c, [k]: { ...(c[k] as object), ...v } });
+
+  async function publish() {
+    const { error } = await db.rpc("publish_site", { p_tenant: tenant.id });
+    if (error) return toast.error(friendlyError(error));
+    toast.success("Site publié !"); setFrame((f) => f + 1); qc.invalidateQueries({ queryKey: ["site", tenant.id] });
+  }
+  async function restore(id: string) {
+    if (!confirm("Remplacer le brouillon par cette version ?")) return;
+    const { error } = await db.rpc("restore_site_version", { p_version: id });
+    if (error) return toast.error(friendlyError(error));
+    first.current = true; setC(null); qc.invalidateQueries({ queryKey: ["site", tenant.id] });
+  }
+  function move(i: number, d: number) {
+    const s = [...c!.sections]; const j = i + d; if (j < 0 || j >= s.length) return;
+    [s[i], s[j]] = [s[j], s[i]]; setC({ ...c!, sections: s });
+  }
+
+  return (
+    <>
+      <PageHeader title="Site public" desc={`Brouillon ${saving === "saving" ? "· enregistrement…" : saving === "saved" ? "· enregistré" : ""} — dernière publication : ${data?.site.published_at ? formatDateTime(data.site.published_at) : "jamais"}`}
+        actions={<>
+          <Button variant="outline" asChild><a href={`/s/${tenant.slug}`} target="_blank" rel="noreferrer">Voir le site</a></Button>
+          <Button variant="outline" asChild><a href={`/s/${tenant.slug}?preview=draft`} target="_blank" rel="noreferrer">Aperçu brouillon</a></Button>
+          {can("site.publish") && <Button onClick={publish}>Publier</Button>}
+        </>} />
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Tabs defaultValue="content" className="min-w-0">
+          <TabsList className="flex w-full flex-wrap justify-start"><TabsTrigger value="content">Contenu</TabsTrigger><TabsTrigger value="sections">Sections</TabsTrigger><TabsTrigger value="style">Style</TabsTrigger><TabsTrigger value="contact">Coordonnées</TabsTrigger><TabsTrigger value="seo">SEO</TabsTrigger><TabsTrigger value="versions">Versions</TabsTrigger></TabsList>
+          <div className="mt-4 rounded-xl border bg-card p-5 shadow-soft">
+            <TabsContent value="content" className="space-y-3">
+              <F label="Nom affiché" v={c.brand.name} on={(v) => up("brand", { name: v })} />
+              <F label="Slogan" v={c.brand.tagline} on={(v) => up("brand", { tagline: v })} />
+              <F label="Logo (URL)" v={c.brand.logoUrl ?? ""} on={(v) => up("brand", { logoUrl: v })} />
+              <F label="Titre principal" v={c.hero.title} on={(v) => up("hero", { title: v })} />
+              <F label="Sous-titre" v={c.hero.subtitle} on={(v) => up("hero", { subtitle: v })} area />
+              <F label="Texte du bouton" v={c.hero.ctaLabel} on={(v) => up("hero", { ctaLabel: v })} />
+              <F label="Image principale (URL)" v={c.hero.image ?? ""} on={(v) => up("hero", { image: v })} />
+              <F label="Galerie (une URL par ligne)" v={c.gallery.join("\n")} on={(v) => setC({ ...c, gallery: v.split("\n").map((s) => s.trim()).filter(Boolean) })} area />
+              <F label="Pied de page" v={c.footer.text} on={(v) => up("footer", { text: v })} />
+            </TabsContent>
+            <TabsContent value="sections" className="space-y-3">
+              {c.sections.map((s, i) => (
+                <div key={s.id} className="rounded-lg border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase text-muted-foreground">{SECTION_LABELS[s.type]}</span>
+                    <span className="flex gap-1">
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => move(i, -1)} aria-label="Monter"><ArrowUp className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => move(i, 1)} aria-label="Descendre"><ArrowDown className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, visible: !x.visible } : x) })} aria-label="Afficher/masquer">{s.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}</Button>
+                    </span>
+                  </div>
+                  <Input className="mt-2" value={s.title} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, title: e.target.value } : x) })} />
+                  {s.type === "about" && <Textarea className="mt-2" value={s.body ?? ""} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, body: e.target.value } : x) })} />}
+                </div>
+              ))}
+            </TabsContent>
+            <TabsContent value="style" className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label>Couleur principale</Label><Input type="color" className="h-10 p-1" value={c.theme.primary} onChange={(e) => up("theme", { primary: e.target.value })} /></div>
+              <div className="space-y-1.5"><Label>Couleur d'accent</Label><Input type="color" className="h-10 p-1" value={c.theme.accent} onChange={(e) => up("theme", { accent: e.target.value })} /></div>
+              <div className="space-y-1.5"><Label>Typographie</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={c.theme.font} onChange={(e) => up("theme", { font: e.target.value as "serif" | "sans" })}><option value="serif">Élégante (serif)</option><option value="sans">Moderne (sans-serif)</option></select></div>
+              <div className="space-y-1.5"><Label>Style</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={c.theme.style} onChange={(e) => up("theme", { style: e.target.value as "classic" | "modern" })}><option value="classic">Classique</option><option value="modern">Moderne</option></select></div>
+            </TabsContent>
+            <TabsContent value="contact" className="space-y-3">
+              <F label="Téléphone" v={c.contact.phone ?? ""} on={(v) => up("contact", { phone: v })} />
+              <F label="Email" v={c.contact.email ?? ""} on={(v) => up("contact", { email: v })} />
+              <F label="Adresse" v={c.contact.address ?? ""} on={(v) => up("contact", { address: v })} />
+              <F label="Horaires" v={c.contact.hours ?? ""} on={(v) => up("contact", { hours: v })} />
+              <F label="Instagram (URL)" v={c.social.instagram ?? ""} on={(v) => up("social", { instagram: v })} />
+              <F label="Facebook (URL)" v={c.social.facebook ?? ""} on={(v) => up("social", { facebook: v })} />
+              <F label="WhatsApp (numéro)" v={c.social.whatsapp ?? ""} on={(v) => up("social", { whatsapp: v })} />
+            </TabsContent>
+            <TabsContent value="seo" className="space-y-3">
+              <F label={`Titre (${c.seo.title.length}/60)`} v={c.seo.title} on={(v) => up("seo", { title: v })} />
+              <F label={`Description (${c.seo.description.length}/160)`} v={c.seo.description} on={(v) => up("seo", { description: v })} area />
+              <F label="Image de partage (URL https)" v={c.seo.ogImage ?? ""} on={(v) => up("seo", { ogImage: v })} />
+              <div className="rounded-lg border bg-background p-3 text-sm"><p className="text-primary">{c.seo.title}</p><p className="text-xs text-success">{typeof window !== "undefined" ? window.location.host : ""}/s/{tenant.slug}</p><p className="text-xs text-muted-foreground">{c.seo.description}</p></div>
+              <p className="text-xs text-muted-foreground">Sitemap, robots.txt, URL canonique et données structurées Restaurant sont générés automatiquement.</p>
+            </TabsContent>
+            <TabsContent value="versions" className="space-y-2 text-sm">
+              {data?.versions.map((v) => <div key={v.id} className="flex items-center justify-between rounded-lg border p-2"><span>{formatDateTime(v.created_at)}</span><Button size="sm" variant="outline" onClick={() => restore(v.id)}>Restaurer en brouillon</Button></div>)}
+            </TabsContent>
+          </div>
+        </Tabs>
+        <div className="min-w-0">
+          <p className="mb-2 text-sm font-medium text-muted-foreground">Aperçu du brouillon</p>
+          <iframe key={frame + (saving === "saved" ? 1 : 0)} title="Aperçu" src={`/s/${tenant.slug}?preview=draft`} className="h-[70vh] w-full rounded-xl border bg-background" />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function F({ label, v, on, area }: { label: string; v: string; on: (v: string) => void; area?: boolean }) {
+  return <div className="space-y-1.5"><Label>{label}</Label>{area ? <Textarea value={v} onChange={(e) => on(e.target.value)} /> : <Input value={v} onChange={(e) => on(e.target.value)} />}</div>;
+}
