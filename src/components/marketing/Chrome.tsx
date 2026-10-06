@@ -1,0 +1,124 @@
+import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Menu, X, ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/Logo";
+
+const LINKS = [
+  { to: "/fonctionnalites", label: "Fonctionnalités" },
+  { to: "/secteurs", label: "Secteurs" },
+  { to: "/tarifs", label: "Tarifs" },
+  { to: "/securite", label: "Sécurité" },
+  { to: "/contact", label: "Contact" },
+] as const;
+
+/** Adds the "in" class when the element scrolls into view (CSS-driven reveal). */
+export function Reveal({ children, className = "", delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) { el.classList.add("in"); io.disconnect(); } }, { threshold: 0.12 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return <div ref={ref} className={`reveal ${className}`} style={{ transitionDelay: `${delay}ms` }}>{children}</div>;
+}
+
+export function MarketingLayout({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 8);
+    on(); window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? "border-b bg-background/80 backdrop-blur-xl" : "bg-transparent"}`}>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+          <Logo />
+          <nav className="hidden items-center gap-1 md:flex">
+            {LINKS.map((l) => (
+              <Link key={l.to} to={l.to} className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground" activeProps={{ className: "text-foreground bg-muted" }}>{l.label}</Link>
+            ))}
+          </nav>
+          <div className="hidden items-center gap-2 md:flex">
+            <Button asChild variant="ghost" size="sm"><Link to="/auth">Se connecter</Link></Button>
+            <Button asChild size="sm" className="rounded-full"><Link to="/auth" search={{ mode: "signup" }}>Commencer</Link></Button>
+          </div>
+          <button aria-label={open ? "Fermer le menu" : "Ouvrir le menu"} className="grid h-10 w-10 place-items-center rounded-full md:hidden" onClick={() => setOpen(!open)}>
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
+        {open && (
+          <div className="animate-rise border-t bg-background px-5 pb-6 md:hidden">
+            {LINKS.map((l) => (
+              <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="block border-b py-4 text-lg">{l.label}</Link>
+            ))}
+            <div className="mt-5 grid gap-2">
+              <Button asChild variant="outline"><Link to="/auth" onClick={() => setOpen(false)}>Se connecter</Link></Button>
+              <Button asChild><Link to="/auth" search={{ mode: "signup" }} onClick={() => setOpen(false)}>Commencer gratuitement</Link></Button>
+            </div>
+          </div>
+        )}
+      </header>
+      <main>{children}</main>
+      <CtaBand />
+      <footer className="border-t">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:grid-cols-2 md:grid-cols-4">
+          <div className="space-y-3">
+            <Logo />
+            <p className="text-sm text-muted-foreground">L'infrastructure SaaS qui donne à chaque entreprise son site, son dashboard et ses outils métier.</p>
+          </div>
+          <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
+          <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"]]} />
+          <FooterCol title="Entreprise" items={[["/contact", "Contact"], ["/auth", "Connexion"]]} />
+        </div>
+        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 border-t px-5 py-6 text-xs text-muted-foreground">
+          <p>© {new Date().getFullYear()} Vitrelo. Tous droits réservés.</p>
+          <p>Conçu pour les entreprises du monde entier.</p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function FooterCol({ title, items }: { title: string; items: [string, string][] }) {
+  return (
+    <div>
+      <p className="text-sm font-semibold">{title}</p>
+      <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+        {items.map(([to, l]) => <li key={l}><Link to={to} className="hover:text-foreground">{l}</Link></li>)}
+      </ul>
+    </div>
+  );
+}
+
+function CtaBand() {
+  return (
+    <section className="px-5 py-20">
+      <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-hero px-6 py-16 text-center text-primary-foreground md:py-24">
+        <div className="bg-grid absolute inset-0 opacity-30 invert" />
+        <h2 className="relative mx-auto max-w-2xl text-4xl font-semibold md:text-5xl">Lancez votre espace aujourd'hui.</h2>
+        <p className="relative mx-auto mt-4 max-w-lg text-primary-foreground/70">Site public, dashboard et outils métier prêts en quelques minutes. Sans carte bancaire.</p>
+        <Button asChild size="lg" variant="secondary" className="relative mt-8 rounded-full">
+          <Link to="/auth" search={{ mode: "signup" }}>Créer mon espace <ArrowRight className="ml-1 h-4 w-4" /></Link>
+        </Button>
+      </Reveal>
+    </section>
+  );
+}
+
+export function PageHero({ eyebrow, title, text }: { eyebrow: string; title: string; text: string }) {
+  return (
+    <section className="relative overflow-hidden">
+      <div className="bg-grid absolute inset-0" />
+      <div className="relative mx-auto max-w-4xl px-5 pb-16 pt-20 text-center md:pt-28">
+        <p className="animate-rise text-sm font-medium text-muted-foreground">{eyebrow}</p>
+        <h1 className="text-gradient animate-rise mt-4 text-4xl font-semibold leading-[1.05] md:text-6xl">{title}</h1>
+        <p className="animate-rise mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">{text}</p>
+      </div>
+    </section>
+  );
+}

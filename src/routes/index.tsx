@@ -1,122 +1,110 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Globe, LayoutDashboard, Bike, ShieldCheck, Users, Sparkles } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Logo } from "@/components/Logo";
-import { SECTORS } from "@/modules/registry";
-import hero from "@/assets/hero-vitrelo.jpg";
+import { MarketingLayout, Reveal } from "@/components/marketing/Chrome";
+import { Hero3D } from "@/components/marketing/Hero3D";
+import { PILLARS, SECTOR_PAGES } from "@/components/marketing/content";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Vitrelo — Site, dashboard et outils métier pour votre entreprise" },
-      { name: "description", content: "Créez en quelques minutes l'espace numérique complet de votre entreprise : site public, commandes, livraison suivie en temps réel, équipe et rôles." },
-      { property: "og:title", content: "Vitrelo — L'espace numérique de votre entreprise" },
-      { property: "og:description", content: "Site public, dashboard, livraison suivie en temps réel, équipe et rôles. Prêt en quelques minutes." },
+      { title: "Vitrelo — L'infrastructure SaaS pour la présence numérique des entreprises" },
+      { name: "description", content: "Créez en quelques minutes le site public, le dashboard, les outils métier, l'équipe et l'abonnement de votre entreprise. Multi-secteurs, multi-pays." },
+      { property: "og:title", content: "Vitrelo — Votre entreprise, entièrement en ligne" },
+      { property: "og:description", content: "Site, dashboard, modules métier, équipe et domaine. Prêt en quelques minutes." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Landing,
+  component: Home,
 });
 
-const FEATURES = [
-  { icon: Globe, title: "Site public prêt", text: "Un site professionnel généré selon votre secteur, modifiable sans code, avec SEO intégré." },
-  { icon: LayoutDashboard, title: "Dashboard métier", text: "Commandes, réservations, clients, chiffres clés : tout ce dont votre activité a besoin." },
-  { icon: Bike, title: "Livraison suivie en direct", text: "Vos clients voient le livreur avancer sur la carte, du restaurant jusqu'à leur porte." },
-  { icon: Users, title: "Équipe et rôles", text: "Caissiers, serveurs, cuisine, livreurs : chacun accède uniquement à ce qui le concerne." },
-  { icon: ShieldCheck, title: "Isolation et sécurité", text: "Chaque entreprise est isolée. Chaque action sensible est vérifiée et journalisée." },
-  { icon: Sparkles, title: "Brouillon puis publication", text: "Modifiez tranquillement : rien ne change en ligne tant que vous n'avez pas publié." },
+const STEPS = [
+  ["01", "Créez votre compte", "Email ou Google, en 30 secondes."],
+  ["02", "Choisissez votre secteur", "Restaurant, école, clinique, hôtel, BTP, commerce."],
+  ["03", "Renseignez votre entreprise", "Pays, téléphone, adresse auto-complétée."],
+  ["04", "C'est en ligne", "Site public, dashboard et outils sont prêts."],
 ];
 
-const PLANS = [
-  { name: "Essentiel", price: "0 €", items: ["Adresse vitrelo/votre-nom", "Site + commandes en ligne", "2 utilisateurs"] },
-  { name: "Pro", price: "19 €", items: ["Tout Essentiel", "Livraison suivie en temps réel", "Domaine personnalisé", "10 utilisateurs"], featured: true },
-  { name: "Business", price: "49 €", items: ["Tout Pro", "Sans mention Vitrelo", "50 utilisateurs", "Support prioritaire"] },
-];
-
-function Landing() {
+function Home() {
   return (
-    <div className="min-h-screen bg-background">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-        <Logo />
-        <nav className="flex items-center gap-2">
-          <Button asChild variant="ghost"><Link to="/auth">Se connecter</Link></Button>
-          <Button asChild><Link to="/auth" search={{ mode: "signup" }}>Créer mon espace</Link></Button>
-        </nav>
-      </header>
-
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 pb-16 pt-6 md:grid-cols-2 md:pt-12">
-        <div className="animate-rise">
-          <span className="inline-flex rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">Plateforme multi-secteurs</span>
-          <h1 className="mt-5 text-4xl font-semibold leading-[1.05] text-foreground md:text-6xl">L'espace numérique complet de votre entreprise.</h1>
-          <p className="mt-5 max-w-lg text-lg text-muted-foreground">Site public, dashboard, commandes, livraison suivie en direct, équipe et rôles. Prêt en quelques minutes, adapté à votre métier.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Button asChild size="lg"><Link to="/auth" search={{ mode: "signup" }}>Créer mon espace gratuitement</Link></Button>
-            <Button asChild size="lg" variant="outline"><a href="#tarifs">Voir les tarifs</a></Button>
+    <MarketingLayout>
+      <section className="relative overflow-hidden">
+        <div className="bg-grid absolute inset-0" />
+        <div className="relative mx-auto max-w-6xl px-5 pb-24 pt-16 text-center md:pt-24">
+          <Link to="/secteurs" className="animate-rise inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground hover:text-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-success" /> Multi-secteurs · Multi-pays · Multi-devises <ArrowRight className="h-3 w-3" />
+          </Link>
+          <h1 className="text-gradient animate-rise mx-auto mt-6 max-w-4xl text-5xl font-semibold leading-[1.02] md:text-7xl">Votre entreprise, entièrement en ligne.</h1>
+          <p className="animate-rise mx-auto mt-6 max-w-2xl text-lg text-muted-foreground md:text-xl">
+            Vitrelo crée en quelques minutes le site public, le dashboard, les outils métier, l'équipe et l'abonnement de votre entreprise — dans un espace isolé et sécurisé.
+          </p>
+          <div className="animate-rise mt-9 flex flex-wrap justify-center gap-3">
+            <Button asChild size="lg" className="rounded-full px-6"><Link to="/auth" search={{ mode: "signup" }}>Commencer gratuitement <ArrowRight className="ml-1 h-4 w-4" /></Link></Button>
+            <Button asChild size="lg" variant="outline" className="rounded-full px-6"><Link to="/fonctionnalites">Découvrir la plateforme</Link></Button>
           </div>
-        </div>
-        <div className="relative">
-          <img src={hero} alt="Restauratrice utilisant Vitrelo sur sa tablette" width={1600} height={1104} className="aspect-[4/3] w-full rounded-2xl object-cover shadow-soft" />
-          <div className="absolute -bottom-5 left-5 rounded-xl border bg-card p-4 shadow-soft">
-            <p className="text-xs text-muted-foreground">Commande #1042</p>
-            <p className="font-semibold text-foreground">Livreur à 4 min</p>
-          </div>
+          <Hero3D />
         </div>
       </section>
 
-      <section className="border-y bg-card py-16">
+      <section className="overflow-hidden border-y py-6">
+        <div className="animate-marquee flex w-max gap-12 whitespace-nowrap text-sm text-muted-foreground">
+          {[...Array(2)].flatMap((_, k) => ["Site public", "Dashboard", "RBAC", "Domaines", "Abonnements", "CMS", "SEO", "Analytics", "Audit", "Notifications", "i18n", "Modules métier"].map((w) => <span key={w + k} className="font-mono uppercase tracking-widest">{w}</span>))}
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 py-24">
+        <Reveal className="max-w-2xl">
+          <p className="text-sm font-medium text-muted-foreground">La plateforme</p>
+          <h2 className="mt-3 text-4xl font-semibold md:text-5xl">Une infrastructure, pas un simple générateur de sites.</h2>
+        </Reveal>
+        <div className="mt-14 grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
+          {PILLARS.slice(0, 6).map((p, i) => (
+            <Reveal key={p.title} delay={i * 60} className="group bg-background p-7 transition hover:bg-muted/50">
+              <p.icon className="h-5 w-5 transition group-hover:scale-110" />
+              <h3 className="mt-5 text-lg font-semibold">{p.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.text}</p>
+            </Reveal>
+          ))}
+        </div>
+        <div className="mt-8 text-center"><Button asChild variant="link"><Link to="/fonctionnalites">Voir toutes les fonctionnalités <ArrowRight className="ml-1 h-4 w-4" /></Link></Button></div>
+      </section>
+
+      <section className="bg-primary py-24 text-primary-foreground">
         <div className="mx-auto max-w-6xl px-5">
-          <h2 className="text-3xl font-semibold text-foreground">Tout ce qu'il faut, rien à assembler.</h2>
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((f) => (
-              <div key={f.title} className="rounded-xl border bg-background p-6">
-                <f.icon className="h-6 w-6 text-primary" />
-                <h3 className="mt-4 text-lg font-semibold text-foreground">{f.title}</h3>
-                <p className="mt-2 text-sm text-muted-foreground">{f.text}</p>
-              </div>
+          <Reveal><h2 className="max-w-xl text-4xl font-semibold md:text-5xl">En ligne en quatre étapes.</h2></Reveal>
+          <div className="mt-14 grid gap-6 md:grid-cols-4">
+            {STEPS.map(([n, t, d], i) => (
+              <Reveal key={n} delay={i * 100} className="rounded-2xl border border-primary-foreground/15 p-6">
+                <p className="font-mono text-sm text-primary-foreground/50">{n}</p>
+                <p className="mt-6 text-lg font-semibold">{t}</p>
+                <p className="mt-2 text-sm text-primary-foreground/60">{d}</p>
+              </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-16">
-        <h2 className="text-3xl font-semibold text-foreground">Un espace taillé pour votre secteur</h2>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SECTORS.map((s) => (
-            <div key={s.id} className="flex items-start justify-between rounded-xl border bg-card p-5">
-              <div>
-                <p className="font-semibold text-foreground">{s.name}</p>
-                <p className="text-sm text-muted-foreground">{s.desc}</p>
+      <section className="mx-auto max-w-6xl px-5 py-24">
+        <Reveal className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="max-w-xl text-4xl font-semibold md:text-5xl">Un espace taillé pour chaque métier.</h2>
+          <Button asChild variant="outline" className="rounded-full"><Link to="/secteurs">Tous les secteurs</Link></Button>
+        </Reveal>
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {SECTOR_PAGES.map((s, i) => (
+            <Reveal key={s.name} delay={i * 60} className="rounded-2xl border p-6 transition hover:-translate-y-1 hover:shadow-soft">
+              <div className="flex items-center justify-between">
+                <s.icon className="h-6 w-6" />
+                <span className={`rounded-full px-2.5 py-0.5 text-xs ${s.status === "Disponible" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{s.status}</span>
               </div>
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${s.available ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{s.available ? "Disponible" : "Bientôt"}</span>
-            </div>
+              <p className="mt-6 text-lg font-semibold">{s.name}</p>
+              <ul className="mt-3 space-y-1.5 text-sm text-muted-foreground">
+                {s.features.slice(0, 3).map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />{f}</li>)}
+              </ul>
+            </Reveal>
           ))}
         </div>
       </section>
-
-      <section id="tarifs" className="bg-hero py-16 text-primary-foreground">
-        <div className="mx-auto max-w-6xl px-5">
-          <h2 className="text-3xl font-semibold">Tarifs simples</h2>
-          <p className="mt-2 text-primary-foreground/80">14 jours d'essai sur les plans payants. Prix mensuels HT.</p>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {PLANS.map((p) => (
-              <div key={p.name} className={`rounded-2xl p-6 ${p.featured ? "bg-card text-card-foreground" : "border border-primary-foreground/20"}`}>
-                <p className="font-semibold">{p.name}</p>
-                <p className="mt-2 font-display text-4xl font-semibold">{p.price}<span className="text-base font-normal opacity-70">/mois</span></p>
-                <ul className="mt-6 space-y-2 text-sm">
-                  {p.items.map((i) => <li key={i} className="flex gap-2"><Check className="h-4 w-4 shrink-0" />{i}</li>)}
-                </ul>
-                <Button asChild className="mt-6 w-full" variant={p.featured ? "default" : "secondary"}><Link to="/auth" search={{ mode: "signup" }}>Commencer</Link></Button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-muted-foreground">
-        <Logo />
-        <p>© {new Date().getFullYear()} Vitrelo</p>
-      </footer>
-    </div>
+    </MarketingLayout>
   );
 }

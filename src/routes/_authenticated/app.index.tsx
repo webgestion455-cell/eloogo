@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ArrowRight, LogOut } from "lucide-react";
+import { Plus, ArrowRight, LogOut, Crown } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,8 @@ function Spaces() {
     },
   });
 
+  const admin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
+
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
@@ -36,7 +38,7 @@ function Spaces() {
     <div className="mx-auto min-h-screen max-w-3xl px-5 py-8">
       <div className="flex items-center justify-between">
         <Logo />
-        <Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button>
+        <div className="flex gap-1">{admin.data && <Button asChild size="sm" variant="outline"><Link to="/admin"><Crown className="mr-2 h-4 w-4" />Super Admin</Link></Button>}<Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button></div>
       </div>
       <h1 className="mt-10 text-3xl font-semibold text-foreground">Mes espaces</h1>
       <div className="mt-6 space-y-3">
