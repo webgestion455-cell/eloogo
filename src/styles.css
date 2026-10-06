@@ -210,3 +210,14 @@
   animation: aurora 18s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) { .bg-aurora { animation: none; } }
+
+/* Live delivery map markers */
+.eg-moto { position: relative; width: 44px; height: 44px; filter: drop-shadow(0 6px 10px rgb(0 0 0 / .35)); }
+.eg-moto svg { position: relative; animation: eg-bob 1.2s ease-in-out infinite; }
+.eg-pulse { position: absolute; inset: -10px; border-radius: 9999px; background: rgb(236 72 153 / .35); animation: eg-ping 1.8s cubic-bezier(0,0,.2,1) infinite; }
+.eg-pin { animation: eg-drop .7s cubic-bezier(.2,.8,.2,1) both; filter: drop-shadow(0 6px 8px rgb(0 0 0 / .3)); }
+.eg-road { stroke-dasharray: 12 10; animation: eg-flow 1.2s linear infinite; }
+@keyframes eg-ping { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes eg-bob { 50% { transform: translateY(-2px) rotate(-3deg); } }
+@keyframes eg-drop { from { transform: translateY(-30px); opacity: 0; } }
+@keyframes eg-flow { to { stroke-dashoffset: -22; } }
