@@ -40,6 +40,7 @@ import { Route as AuthenticatedAppSlugReservationsRouteImport } from './routes/_
 import { Route as AuthenticatedAppSlugSettingsRouteImport } from './routes/_authenticated/app.$slug.settings'
 import { Route as AuthenticatedAppSlugSiteRouteImport } from './routes/_authenticated/app.$slug.site'
 import { Route as AuthenticatedAppSlugTeamRouteImport } from './routes/_authenticated/app.$slug.team'
+import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
 import { Route as AuthenticatedAppSlugMKindRouteImport } from './routes/_authenticated/app.$slug.m.$kind'
 
 const IndexRoute = IndexRouteImport.update({
@@ -211,6 +212,11 @@ const AuthenticatedAppSlugTeamRoute =
     path: '/team',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
+  id: '/api/public/media/$',
+  path: '/api/public/media/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAppSlugMKindRoute =
   AuthenticatedAppSlugMKindRouteImport.update({
     id: '/m/$kind',
@@ -248,6 +254,7 @@ export interface FileRoutesByFullPath {
   '/app/$slug/settings': typeof AuthenticatedAppSlugSettingsRoute
   '/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
   '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/app/$slug/settings': typeof AuthenticatedAppSlugSettingsRoute
   '/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/app/$slug': typeof AuthenticatedAppSlugIndexRoute
   '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
@@ -315,6 +323,7 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug/settings': typeof AuthenticatedAppSlugSettingsRoute
   '/_authenticated/app/$slug/site': typeof AuthenticatedAppSlugSiteRoute
   '/_authenticated/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/_authenticated/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
   '/_authenticated/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
@@ -350,6 +359,7 @@ export interface FileRouteTypes {
     | '/app/$slug/settings'
     | '/app/$slug/site'
     | '/app/$slug/team'
+    | '/api/public/media/$'
     | '/app/$slug/'
     | '/app/$slug/m/$kind'
   fileRoutesByTo: FileRoutesByTo
@@ -382,6 +392,7 @@ export interface FileRouteTypes {
     | '/app/$slug/settings'
     | '/app/$slug/site'
     | '/app/$slug/team'
+    | '/api/public/media/$'
     | '/app/$slug'
     | '/app/$slug/m/$kind'
   id:
@@ -416,6 +427,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug/settings'
     | '/_authenticated/app/$slug/site'
     | '/_authenticated/app/$slug/team'
+    | '/api/public/media/$'
     | '/_authenticated/app/$slug/'
     | '/_authenticated/app/$slug/m/$kind'
   fileRoutesById: FileRoutesById
@@ -433,6 +445,7 @@ export interface RootRouteChildren {
   TarifsRoute: typeof TarifsRoute
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
+  ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -654,6 +667,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugTeamRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/api/public/media/$': {
+      id: '/api/public/media/$'
+      path: '/api/public/media/$'
+      fullPath: '/api/public/media/$'
+      preLoaderRoute: typeof ApiPublicMediaSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/app/$slug/m/$kind': {
       id: '/_authenticated/app/$slug/m/$kind'
       path: '/m/$kind'
@@ -735,6 +755,7 @@ const rootRouteChildren: RootRouteChildren = {
   TarifsRoute: TarifsRoute,
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,
+  ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

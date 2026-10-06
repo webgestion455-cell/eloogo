@@ -16,7 +16,7 @@ export const Route = createFileRoute("/api/public/media/$")({
         });
         const { data, error } = await sb.storage.from("media").download(path);
         if (error || !data) return new Response("Not found", { status: 404 });
-        return new Response(data, { headers: { "content-type": data.type || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+        return new Response(data, { headers: { "content-type": data.type || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } });
       },
     },
   },
