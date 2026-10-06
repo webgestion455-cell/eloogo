@@ -1,3 +1,4 @@
+import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -12,7 +13,7 @@ import { ThemeToggle } from "@/lib/theme";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
-  component: Admin,
+  component: () => <MfaGate><Admin /></MfaGate>,
 });
 
 type Overview = { tenants: number; users: number; members: number; orders: number; paid: number; by_plan: Record<string, number>; by_sector: Record<string, number>;

@@ -20,6 +20,7 @@ import { Route as SecuriteRouteImport } from './routes/securite'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TarifsRouteImport } from './routes/tarifs'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated/compte'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as PaiementStatusRouteImport } from './routes/paiement.$status'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
@@ -98,6 +99,11 @@ const TarifsRoute = TarifsRouteImport.update({
 const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCompteRoute = AuthenticatedCompteRouteImport.update({
+  id: '/compte',
+  path: '/compte',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedOnboardingRoute = AuthenticatedOnboardingRouteImport.update({
@@ -253,6 +259,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/compte': typeof AuthenticatedCompteRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
@@ -290,6 +297,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/compte': typeof AuthenticatedCompteRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
@@ -328,6 +336,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
+  '/_authenticated/compte': typeof AuthenticatedCompteRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/paiement/$status': typeof PaiementStatusRoute
   '/s/$slug': typeof SSlugRoute
@@ -367,6 +376,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/tarifs'
     | '/admin'
+    | '/compte'
     | '/onboarding'
     | '/paiement/$status'
     | '/s/$slug'
@@ -404,6 +414,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/tarifs'
     | '/admin'
+    | '/compte'
     | '/onboarding'
     | '/paiement/$status'
     | '/s/$slug'
@@ -441,6 +452,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/tarifs'
     | '/_authenticated/admin'
+    | '/_authenticated/compte'
     | '/_authenticated/onboarding'
     | '/paiement/$status'
     | '/s/$slug'
@@ -564,6 +576,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/compte': {
+      id: '/_authenticated/compte'
+      path: '/compte'
+      fullPath: '/compte'
+      preLoaderRoute: typeof AuthenticatedCompteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/onboarding': {
@@ -785,6 +804,7 @@ const AuthenticatedAppSlugRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
+  AuthenticatedCompteRoute: typeof AuthenticatedCompteRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedAppSlugRoute: typeof AuthenticatedAppSlugRouteWithChildren
   AuthenticatedInviteTokenRoute: typeof AuthenticatedInviteTokenRoute
@@ -793,6 +813,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
+  AuthenticatedCompteRoute: AuthenticatedCompteRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedAppSlugRoute: AuthenticatedAppSlugRouteWithChildren,
   AuthenticatedInviteTokenRoute: AuthenticatedInviteTokenRoute,

@@ -1,3 +1,4 @@
+import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ArrowRight, LogOut, Crown } from "lucide-react";
@@ -9,7 +10,7 @@ import { roleLabel } from "@/modules/registry";
 
 export const Route = createFileRoute("/_authenticated/app/")({
   head: () => ({ meta: [{ title: "Mes espaces — ElooGo" }, { name: "description", content: "Vos espaces d'entreprise." }, { property: "og:title", content: "Mes espaces — ElooGo" }, { property: "og:description", content: "Vos espaces d'entreprise." }] }),
-  component: Spaces,
+  component: () => <MfaGate><Spaces /></MfaGate>,
 });
 
 function Spaces() {
