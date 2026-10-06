@@ -982,6 +982,10 @@ export type Database = {
           slug: string
         }[]
       }
+      log_action: {
+        Args: { p_action: string; p_details: Json; p_tenant: string }
+        Returns: undefined
+      }
       my_driver_orders: {
         Args: never
         Returns: {

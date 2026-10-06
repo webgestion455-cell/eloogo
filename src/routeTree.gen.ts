@@ -18,8 +18,11 @@ import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
 import { Route as AuthenticatedInviteTokenRouteImport } from './routes/_authenticated/invite.$token'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
+import { Route as AuthenticatedAppSlugCustomersRouteImport } from './routes/_authenticated/app.$slug.customers'
 import { Route as AuthenticatedAppSlugKitchenRouteImport } from './routes/_authenticated/app.$slug.kitchen'
+import { Route as AuthenticatedAppSlugMenuRouteImport } from './routes/_authenticated/app.$slug.menu'
 import { Route as AuthenticatedAppSlugOrdersRouteImport } from './routes/_authenticated/app.$slug.orders'
+import { Route as AuthenticatedAppSlugReservationsRouteImport } from './routes/_authenticated/app.$slug.reservations'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -67,16 +70,34 @@ const AuthenticatedAppSlugIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugCustomersRoute =
+  AuthenticatedAppSlugCustomersRouteImport.update({
+    id: '/customers',
+    path: '/customers',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 const AuthenticatedAppSlugKitchenRoute =
   AuthenticatedAppSlugKitchenRouteImport.update({
     id: '/kitchen',
     path: '/kitchen',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugMenuRoute =
+  AuthenticatedAppSlugMenuRouteImport.update({
+    id: '/menu',
+    path: '/menu',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 const AuthenticatedAppSlugOrdersRoute =
   AuthenticatedAppSlugOrdersRouteImport.update({
     id: '/orders',
     path: '/orders',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
+const AuthenticatedAppSlugReservationsRoute =
+  AuthenticatedAppSlugReservationsRouteImport.update({
+    id: '/reservations',
+    path: '/reservations',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
 
@@ -88,8 +109,11 @@ export interface FileRoutesByFullPath {
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/app/': typeof AuthenticatedAppIndexRoute
+  '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
+  '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
   '/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
+  '/app/$slug/reservations': typeof AuthenticatedAppSlugReservationsRoute
   '/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
 }
 export interface FileRoutesByTo {
@@ -99,8 +123,11 @@ export interface FileRoutesByTo {
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/app': typeof AuthenticatedAppIndexRoute
+  '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
+  '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
   '/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
+  '/app/$slug/reservations': typeof AuthenticatedAppSlugReservationsRoute
   '/app/$slug': typeof AuthenticatedAppSlugIndexRoute
 }
 export interface FileRoutesById {
@@ -113,8 +140,11 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/_authenticated/invite/$token': typeof AuthenticatedInviteTokenRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
+  '/_authenticated/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
   '/_authenticated/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
+  '/_authenticated/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
   '/_authenticated/app/$slug/orders': typeof AuthenticatedAppSlugOrdersRoute
+  '/_authenticated/app/$slug/reservations': typeof AuthenticatedAppSlugReservationsRoute
   '/_authenticated/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
 }
 export interface FileRouteTypes {
@@ -127,8 +157,11 @@ export interface FileRouteTypes {
     | '/app/$slug'
     | '/invite/$token'
     | '/app/'
+    | '/app/$slug/customers'
     | '/app/$slug/kitchen'
+    | '/app/$slug/menu'
     | '/app/$slug/orders'
+    | '/app/$slug/reservations'
     | '/app/$slug/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -138,8 +171,11 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/invite/$token'
     | '/app'
+    | '/app/$slug/customers'
     | '/app/$slug/kitchen'
+    | '/app/$slug/menu'
     | '/app/$slug/orders'
+    | '/app/$slug/reservations'
     | '/app/$slug'
   id:
     | '__root__'
@@ -151,8 +187,11 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug'
     | '/_authenticated/invite/$token'
     | '/_authenticated/app/'
+    | '/_authenticated/app/$slug/customers'
     | '/_authenticated/app/$slug/kitchen'
+    | '/_authenticated/app/$slug/menu'
     | '/_authenticated/app/$slug/orders'
+    | '/_authenticated/app/$slug/reservations'
     | '/_authenticated/app/$slug/'
   fileRoutesById: FileRoutesById
 }
@@ -228,11 +267,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugIndexRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/_authenticated/app/$slug/customers': {
+      id: '/_authenticated/app/$slug/customers'
+      path: '/customers'
+      fullPath: '/app/$slug/customers'
+      preLoaderRoute: typeof AuthenticatedAppSlugCustomersRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
     '/_authenticated/app/$slug/kitchen': {
       id: '/_authenticated/app/$slug/kitchen'
       path: '/kitchen'
       fullPath: '/app/$slug/kitchen'
       preLoaderRoute: typeof AuthenticatedAppSlugKitchenRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
+    '/_authenticated/app/$slug/menu': {
+      id: '/_authenticated/app/$slug/menu'
+      path: '/menu'
+      fullPath: '/app/$slug/menu'
+      preLoaderRoute: typeof AuthenticatedAppSlugMenuRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
     '/_authenticated/app/$slug/orders': {
@@ -242,18 +295,31 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugOrdersRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/_authenticated/app/$slug/reservations': {
+      id: '/_authenticated/app/$slug/reservations'
+      path: '/reservations'
+      fullPath: '/app/$slug/reservations'
+      preLoaderRoute: typeof AuthenticatedAppSlugReservationsRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
   }
 }
 
 interface AuthenticatedAppSlugRouteChildren {
+  AuthenticatedAppSlugCustomersRoute: typeof AuthenticatedAppSlugCustomersRoute
   AuthenticatedAppSlugKitchenRoute: typeof AuthenticatedAppSlugKitchenRoute
+  AuthenticatedAppSlugMenuRoute: typeof AuthenticatedAppSlugMenuRoute
   AuthenticatedAppSlugOrdersRoute: typeof AuthenticatedAppSlugOrdersRoute
+  AuthenticatedAppSlugReservationsRoute: typeof AuthenticatedAppSlugReservationsRoute
   AuthenticatedAppSlugIndexRoute: typeof AuthenticatedAppSlugIndexRoute
 }
 
 const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
+  AuthenticatedAppSlugCustomersRoute: AuthenticatedAppSlugCustomersRoute,
   AuthenticatedAppSlugKitchenRoute: AuthenticatedAppSlugKitchenRoute,
+  AuthenticatedAppSlugMenuRoute: AuthenticatedAppSlugMenuRoute,
   AuthenticatedAppSlugOrdersRoute: AuthenticatedAppSlugOrdersRoute,
+  AuthenticatedAppSlugReservationsRoute: AuthenticatedAppSlugReservationsRoute,
   AuthenticatedAppSlugIndexRoute: AuthenticatedAppSlugIndexRoute,
 }
 

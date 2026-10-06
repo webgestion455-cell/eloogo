@@ -28,8 +28,7 @@ function Customers() {
     const rows = [["Nom", "Téléphone", "Email", "Commandes", "Dépensé", "Points"], ...list.map((c) => [c.name, c.phone, c.email ?? "", c.orders_count, c.total_spent, c.points])];
     const blob = new Blob([rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `clients-${tenant.slug}.csv`; a.click();
-    await db.rpc("tenant_role", { _tenant: tenant.id }); // keep session warm; export logged below
-    await db.from("audit_logs").select("id").limit(0);
+    await db.rpc("log_action", { p_tenant: tenant.id, p_action: "customers.exported", p_details: { count: list.length } });
   }
 
   return (
