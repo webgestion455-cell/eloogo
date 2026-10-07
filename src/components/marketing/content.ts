@@ -32,3 +32,57 @@ export const PLANS = [
   { name: "Pro", monthly: 12, yearly: 120, tagline: "Pour grandir", featured: true, items: ["Tout Essentiel", "Domaine personnalisé", "Paiements en ligne (1,5 % de commission)", "Livraison suivie en direct", "5 utilisateurs", "Analytics"] },
   { name: "Business", monthly: 39, yearly: 390, tagline: "Pour les équipes", items: ["Tout Pro", "Module fintech (portefeuille, rapprochement)", "0 % de commission", "Sans mention ElooGo", "25 utilisateurs", "Journal d'audit étendu", "Support prioritaire"] },
 ];
+
+import {
+  Scissors, Dumbbell, Building, Scale, Calculator, Plane, Truck, Car, Pill, Croissant, PartyPopper, Tractor, HeartHandshake,
+  Church, BookOpen, Baby, Smile, PawPrint, Camera, Megaphone, Shirt, Wine, Wrench, Sparkles, Shield, Landmark, Printer,
+  Smartphone, Sun, Briefcase, Music, Film, Bed, Fuel, Recycle, Gem, Flower2, Ship,
+} from "lucide-react";
+
+/** Sectors announced on the marketing site; they will get dedicated modules later. */
+const SOON: [LucideIcon, string, string, string[]][] = [
+  [Scissors, "beauty", "Salon de beauté & spa", ["Prise de rendez-vous en ligne", "Prestations et tarifs", "Fidélité clientes"]],
+  [Dumbbell, "fitness", "Salle de sport", ["Abonnements membres", "Planning des cours", "Contrôle d'accès"]],
+  [Building, "real_estate", "Agence immobilière", ["Annonces vente et location", "Visites planifiées", "Mandats et propriétaires"]],
+  [Scale, "law", "Cabinet d'avocats", ["Dossiers clients", "Agenda des audiences", "Honoraires"]],
+  [Calculator, "accounting", "Cabinet comptable", ["Portefeuille clients", "Échéances fiscales", "Documents partagés"]],
+  [Plane, "travel", "Agence de voyage", ["Circuits et forfaits", "Réservations", "Billets et visas"]],
+  [Truck, "logistics", "Transport & logistique", ["Expéditions suivies", "Flotte et chauffeurs", "Bons de livraison"]],
+  [Car, "garage", "Garage automobile", ["Ordres de réparation", "Pièces et stock", "Rappels d'entretien"]],
+  [Car, "car_rental", "Location de voitures", ["Flotte et disponibilités", "Contrats de location", "Cautions"]],
+  [Pill, "pharmacy", "Pharmacie", ["Stock et péremptions", "Ordonnances", "Commande en ligne"]],
+  [Croissant, "bakery", "Boulangerie & pâtisserie", ["Précommandes", "Production du jour", "Gâteaux personnalisés"]],
+  [Wine, "bar", "Bar & lounge", ["Carte des boissons", "Réservations VIP", "Événements"]],
+  [Briefcase, "catering", "Traiteur", ["Devis événementiels", "Menus sur mesure", "Planning de service"]],
+  [PartyPopper, "events", "Événementiel", ["Billetterie", "Prestataires", "Planning jour J"]],
+  [Tractor, "agriculture", "Agriculture & élevage", ["Parcelles et récoltes", "Ventes aux coopératives", "Stocks d'intrants"]],
+  [HeartHandshake, "ngo", "Association & ONG", ["Membres et cotisations", "Dons en ligne", "Projets et rapports"]],
+  [Church, "worship", "Lieu de culte", ["Fidèles et groupes", "Offrandes", "Agenda des cultes"]],
+  [BookOpen, "training", "Centre de formation", ["Catalogue de formations", "Inscriptions", "Certificats"]],
+  [Baby, "nursery", "Crèche & garderie", ["Enfants et parents", "Présences", "Repas et activités"]],
+  [Smile, "dental", "Cabinet dentaire", ["Rendez-vous", "Schéma dentaire", "Devis de soins"]],
+  [PawPrint, "vet", "Clinique vétérinaire", ["Animaux et propriétaires", "Vaccins", "Rappels"]],
+  [Camera, "studio", "Photographe & studio", ["Réservation de séances", "Galeries clients", "Devis"]],
+  [Megaphone, "agency", "Agence marketing", ["Projets clients", "Devis et factures", "Portfolio"]],
+  [Shirt, "fashion", "Mode & couture", ["Collections", "Mesures clients", "Commandes sur mesure"]],
+  [Sparkles, "cleaning", "Nettoyage & pressing", ["Commandes de dépôt", "Suivi des articles", "Tournées"]],
+  [Wrench, "craft", "Artisans & dépannage", ["Interventions", "Devis sur place", "Planning des techniciens"]],
+  [Shield, "security", "Sécurité privée", ["Agents et postes", "Rondes", "Rapports d'incident"]],
+  [Landmark, "microfinance", "Microfinance & assurance", ["Membres et comptes", "Crédits et échéances", "Contrats"]],
+  [Printer, "printing", "Imprimerie", ["Devis d'impression", "Bons à tirer", "Suivi de production"]],
+  [Smartphone, "electronics", "Électronique & réparation", ["Tickets de réparation", "Pièces", "Garanties"]],
+  [Sun, "energy", "Énergie solaire", ["Installations", "Maintenance", "Paiement échelonné"]],
+  [Briefcase, "coworking", "Coworking", ["Réservation de bureaux", "Membres", "Salles de réunion"]],
+  [Music, "music", "Musique & spectacles", ["Concerts", "Billetterie", "Réservation d'artistes"]],
+  [Film, "media", "Médias & production", ["Projets", "Planning de tournage", "Clients"]],
+  [Bed, "guesthouse", "Maison d'hôtes & Airbnb", ["Calendrier des séjours", "Réservations directes", "Ménage"]],
+  [Fuel, "fuel", "Station-service", ["Ventes par pompe", "Stocks de carburant", "Boutique"]],
+  [Recycle, "recycling", "Recyclage & environnement", ["Collectes", "Tonnages", "Points de dépôt"]],
+  [Gem, "jewelry", "Bijouterie", ["Catalogue", "Commandes personnalisées", "Certificats"]],
+  [Flower2, "florist", "Fleuriste", ["Bouquets", "Livraison programmée", "Abonnements"]],
+  [Ship, "import_export", "Import-export", ["Conteneurs", "Dédouanement", "Clients et fournisseurs"]],
+];
+
+for (const [icon, , name, features] of SOON) SECTOR_PAGES.push({ icon, name, status: "Bientôt", roles: "Propriétaire · Manager · Employé · Comptable", features });
+
+export const SOON_SECTORS = SOON.map(([, id, name, f]) => ({ id, name, desc: f.join(", "), available: false as const }));
