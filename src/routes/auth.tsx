@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
 import { AuthOrb, MailFly } from "@/components/motion/Anim";
+import { OtpPanel } from "@/components/auth/OtpPanel";
+import { startSignup, verifySignup } from "@/lib/otp.functions";
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
@@ -39,6 +41,22 @@ function AuthPage() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
+
+  async function checkCode(code: string) {
+    setOtp({ code, state: "checking" });
+    const r = await verifySignup({ data: { email, code } });
+    if (!r.ok) {
+      const msg = r.reason === "invalid" ? `Code incorrect. ${r.left ?? 0} essai(s) restant(s).` : r.reason === "too_many" ? "Trop d'essais. Demandez un nouveau code." : "Code expiré. Demandez un nouveau code.";
+      setOtp({ code: "", state: "error", msg });
+      return;
+    }
+    setOtp({ code, state: "success" });
+    await new Promise((res) => setTimeout(res, 1400));
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) { toast.error("Compte activé. Connectez-vous."); setOtp(null); setMode("signin"); }
+    // the auth listener redirects to the dashboard
+  }
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -57,6 +75,10 @@ function AuthPage() {
     try {
       if (mode === "signup") {
         if (password.length < 8) throw new Error("Le mot de passe doit contenir au moins 8 caractères.");
+        const r = await startSignup({ data: { email, password, name } });
+        if (r.ok) { setOtp({ code: "", state: "idle" }); return; }
+        if (r.reason === "rate_limited") throw new Error("Trop de demandes. Patientez un instant avant de redemander un code.");
+        // Code emails not configured yet: fall back to the standard confirmation link.
         const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + "/app", data: { full_name: name } } });
         if (error) throw error;
         setSent("Si cette adresse est valide, un email de confirmation vient d'être envoyé. Cliquez sur le lien pour activer votre compte.");
@@ -102,7 +124,11 @@ function AuthPage() {
           <div className="mt-6 flex justify-center text-foreground">{sent || mode === "forgot" ? <MailFly className="h-24 w-24" /> : <AuthOrb className="h-24 w-24" />}</div>
           <h1 className="mt-4 text-center text-3xl font-semibold text-foreground">{title}</h1>
           <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Indiquez l'email de votre compte, nous vous envoyons un lien." : "Connectez-vous pour accéder à vos espaces."}</p>
-          {sent ? (
+          {otp ? (
+            <OtpPanel email={email} state={otp.state} msg={otp.msg} onComplete={checkCode}
+              onResend={async () => { const r = await startSignup({ data: { email, password, name } }); toast[r.ok ? "success" : "error"](r.ok ? "Nouveau code envoyé." : "Patientez avant de redemander un code."); setOtp({ code: "", state: "idle" }); }}
+              onBack={() => setOtp(null)} />
+          ) : sent ? (
             <div className="mt-6 rounded-xl border bg-card p-5 text-sm text-foreground">{sent}
               <Button variant="link" className="mt-2 px-0" onClick={() => { setSent(null); setMode("signin"); }}>Retour à la connexion</Button>
             </div>

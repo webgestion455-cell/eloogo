@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app
 Disallow: /onboarding
 Disallow: /invite
-Sitemap: /sitemap.xml
+Sitemap: https://eloogo.app/sitemap.xml
