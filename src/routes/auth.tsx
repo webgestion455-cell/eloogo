@@ -124,7 +124,11 @@ function AuthPage() {
           <div className="mt-6 flex justify-center text-foreground">{sent || mode === "forgot" ? <MailFly className="h-24 w-24" /> : <AuthOrb className="h-24 w-24" />}</div>
           <h1 className="mt-4 text-center text-3xl font-semibold text-foreground">{title}</h1>
           <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Indiquez l'email de votre compte, nous vous envoyons un lien." : "Connectez-vous pour accéder à vos espaces."}</p>
-          {sent ? (
+          {otp ? (
+            <OtpPanel email={email} state={otp.state} msg={otp.msg} onComplete={checkCode}
+              onResend={async () => { const r = await startSignup({ data: { email, password, name } }); toast[r.ok ? "success" : "error"](r.ok ? "Nouveau code envoyé." : "Patientez avant de redemander un code."); setOtp({ code: "", state: "idle" }); }}
+              onBack={() => setOtp(null)} />
+          ) : sent ? (
             <div className="mt-6 rounded-xl border bg-card p-5 text-sm text-foreground">{sent}
               <Button variant="link" className="mt-2 px-0" onClick={() => { setSent(null); setMode("signin"); }}>Retour à la connexion</Button>
             </div>

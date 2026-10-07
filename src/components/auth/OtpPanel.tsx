@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { StatusAnim } from "@/components/motion/Anim";
+
+type State = "idle" | "checking" | "error" | "success";
+
+/** 4-digit code entry with auto-advance, paste support, shake on error and success animation. */
+export function OtpPanel({ email, state, msg, onComplete, onResend, onBack }: { email: string; state: State; msg?: string; onComplete: (code: string) => void; onResend: () => void; onBack: () => void }) {
+  const [d, setD] = useState(["", "", "", ""]);
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const [cool, setCool] = useState(30);
+  useEffect(() => { refs.current[0]?.focus(); }, []);
+  useEffect(() => { if (state === "error") { setD(["", "", "", ""]); setTimeout(() => refs.current[0]?.focus(), 50); } }, [state]);
+  useEffect(() => { if (cool <= 0) return; const t = setTimeout(() => setCool(cool - 1), 1000); return () => clearTimeout(t); }, [cool]);
+
+  function put(i: number, v: string) {
+    const digits = v.replace(/\D/g, "");
+    if (!digits) { const n = [...d]; n[i] = ""; setD(n); return; }
+    const n = [...d];
+    for (let k = 0; k < digits.length && i + k < 4; k++) n[i + k] = digits[k]!;
+    setD(n);
+    const next = Math.min(i + digits.length, 3);
+    refs.current[next]?.focus();
+    if (n.every(Boolean)) onComplete(n.join(""));
+  }
+
+  if (state === "success") return (
+    <div className="mt-6 animate-rise text-center">
+      <StatusAnim status="success" className="mx-auto h-32 w-32" />
+      <p className="mt-4 text-xl font-semibold text-foreground">Compte vérifié</p>
+      <p className="mt-1 text-sm text-muted-foreground">Préparation de votre espace…</p>
+      <div className="mx-auto mt-5 h-1 w-48 overflow-hidden rounded-full bg-muted"><div className="h-full animate-[otpbar_1.4s_ease-out_forwards] rounded-full bg-pink" /></div>
+      <style>{`@keyframes otpbar{from{width:0}to{width:100%}}`}</style>
+    </div>
+  );
+
+  return (
+    <div className="mt-6 animate-rise rounded-2xl border bg-card p-5 text-center">
+      <p className="text-sm text-muted-foreground">Nous avons envoyé un code à 4 chiffres à</p>
+      <p className="mt-1 break-all font-medium text-foreground">{email}</p>
+      <div className={`mt-6 flex justify-center gap-3 ${state === "error" ? "animate-[otpshake_.45s]" : ""}`}>
+        {d.map((v, i) => (
+          <input key={i} ref={(el) => { refs.current[i] = el; }} aria-label={`Chiffre ${i + 1}`} inputMode="numeric" autoComplete={i === 0 ? "one-time-code" : "off"} maxLength={i === 0 ? 4 : 1} value={v} disabled={state === "checking"}
+            onChange={(e) => put(i, e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i] && i > 0) refs.current[i - 1]?.focus(); }}
+            className={`h-16 w-14 rounded-2xl border-2 bg-background text-center text-3xl font-semibold text-foreground outline-none transition focus:border-pink focus:ring-4 focus:ring-pink/20 ${state === "error" ? "border-destructive" : v ? "border-foreground" : "border-border"}`} />
+        ))}
+      </div>
+      <style>{`@keyframes otpshake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}`}</style>
+      <p className={`mt-4 min-h-5 text-sm ${state === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+        {state === "checking" ? "Vérification…" : state === "error" ? msg : "Le code expire dans 10 minutes."}
+      </p>
+      <div className="mt-4 flex flex-col gap-1">
+        <Button variant="ghost" size="sm" disabled={cool > 0} onClick={() => { setCool(30); onResend(); }}>{cool > 0 ? `Renvoyer le code (${cool} s)` : "Renvoyer le code"}</Button>
+        <Button variant="link" size="sm" onClick={onBack}>Modifier l'adresse email</Button>
+      </div>
+    </div>
+  );
+}
