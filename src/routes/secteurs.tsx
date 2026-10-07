@@ -22,7 +22,7 @@ function Page() {
     <MarketingLayout>
       <PageHero eyebrow="Secteurs" title="Un espace adapté à chaque métier." text="Chaque secteur reçoit ses propres modules, son tableau de bord, son modèle de site et ses rôles d'équipe." />
       <section className="mx-auto max-w-6xl space-y-4 px-5 pb-10">
-        {SECTOR_PAGES.map((s, i) => (
+        {SECTOR_PAGES.filter((s) => s.status === "Disponible").map((s, i) => (
           <Reveal key={s.name} delay={60} className="grid gap-6 rounded-3xl border p-7 md:grid-cols-[1fr_1.4fr] md:p-10">
             <div>
               <div className="flex items-center gap-3">
@@ -38,6 +38,18 @@ function Page() {
             <span className="sr-only">{i}</span>
           </Reveal>
         ))}
+      </section>
+      <section className="mx-auto max-w-6xl px-5 pb-20">
+        <Reveal><h2 className="text-3xl font-semibold md:text-4xl">Bientôt sur ElooGo</h2><p className="mt-2 text-muted-foreground">De nouveaux métiers arrivent. Écrivez-nous pour être prévenu à leur lancement.</p></Reveal>
+        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {SECTOR_PAGES.filter((s) => s.status === "Bientôt").map((s, i) => (
+            <Reveal key={s.name} delay={(i % 8) * 40} className="rounded-2xl border p-5 transition hover:-translate-y-0.5 hover:border-pink/40">
+              <div className="flex items-center justify-between"><s.icon className="h-5 w-5" /><span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] text-muted-foreground">Bientôt</span></div>
+              <p className="mt-4 font-semibold">{s.name}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{s.features.join(" · ")}</p>
+            </Reveal>
+          ))}
+        </div>
       </section>
     </MarketingLayout>
   );

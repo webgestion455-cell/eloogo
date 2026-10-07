@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
 import { SECTORS } from "@/modules/registry";
+import { SOON_SECTORS } from "@/components/marketing/content";
 import { TEMPLATES, templatesFor, defaultSiteContent } from "@/modules/sites/templates";
 import { CountrySelect, PhoneInput, AddressAutocomplete } from "@/components/forms/SmartFields";
 import { findCountry } from "@/lib/countries";
@@ -99,7 +100,7 @@ function Wizard() {
           <>
             <h1 className="text-2xl font-semibold text-foreground">Quel est votre domaine d'activité ?</h1>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {SECTORS.map((s) => (
+              {[...SECTORS, ...SOON_SECTORS].map((s) => (
                 <button key={s.id} disabled={!s.available} onClick={() => { const t = templatesFor(s.id)[0]!; setF((p) => ({ ...p, sector: s.id, template: t.id, primary: t.theme.primary })); }} className={`rounded-xl border p-4 text-left transition ${f.sector === s.id ? "border-primary ring-2 ring-primary/30" : ""} ${!s.available ? "cursor-not-allowed opacity-50" : "hover:border-primary"}`}>
                   <p className="font-semibold text-foreground">{s.name} {!s.available && <span className="text-xs font-normal text-muted-foreground">· bientôt</span>}</p>
                   <p className="text-sm text-muted-foreground">{s.desc}</p>

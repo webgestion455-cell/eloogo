@@ -92,7 +92,7 @@ function Home() {
           <Button asChild variant="outline" className="rounded-full"><Link to="/secteurs">Tous les secteurs</Link></Button>
         </Reveal>
         <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SECTOR_PAGES.map((s, i) => (
+          {SECTOR_PAGES.slice(0, 6).map((s, i) => (
             <Reveal key={s.name} delay={i * 60} className="rounded-2xl border p-6 transition hover:-translate-y-1 hover:shadow-soft">
               <div className="flex items-center justify-between">
                 <s.icon className="h-6 w-6" />
