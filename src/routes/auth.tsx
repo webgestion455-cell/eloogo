@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
 import { AuthOrb, MailFly } from "@/components/motion/Anim";
+import { OtpPanel } from "@/components/auth/OtpPanel";
+import { startSignup, verifySignup } from "@/lib/otp.functions";
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
@@ -39,6 +41,22 @@ function AuthPage() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
+
+  async function checkCode(code: string) {
+    setOtp({ code, state: "checking" });
+    const r = await verifySignup({ data: { email, code } });
+    if (!r.ok) {
+      const msg = r.reason === "invalid" ? `Code incorrect. ${r.left ?? 0} essai(s) restant(s).` : r.reason === "too_many" ? "Trop d'essais. Demandez un nouveau code." : "Code expiré. Demandez un nouveau code.";
+      setOtp({ code: "", state: "error", msg });
+      return;
+    }
+    setOtp({ code, state: "success" });
+    await new Promise((res) => setTimeout(res, 1400));
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) { toast.error("Compte activé. Connectez-vous."); setOtp(null); setMode("signin"); }
+    else navigate({ to: "/onboarding" as "/app" });
+  }
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -57,6 +75,10 @@ function AuthPage() {
     try {
       if (mode === "signup") {
         if (password.length < 8) throw new Error("Le mot de passe doit contenir au moins 8 caractères.");
+        const r = await startSignup({ data: { email, password, name } });
+        if (r.ok) { setOtp({ code: "", state: "idle" }); return; }
+        if (r.reason === "rate_limited") throw new Error("Trop de demandes. Patientez un instant avant de redemander un code.");
+        // Code emails not configured yet: fall back to the standard confirmation link.
         const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + "/app", data: { full_name: name } } });
         if (error) throw error;
         setSent("Si cette adresse est valide, un email de confirmation vient d'être envoyé. Cliquez sur le lien pour activer votre compte.");
