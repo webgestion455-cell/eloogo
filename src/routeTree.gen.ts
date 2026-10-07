@@ -14,11 +14,13 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as FonctionnalitesRouteImport } from './routes/fonctionnalites'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SecteursRouteImport } from './routes/secteurs'
 import { Route as SecuriteRouteImport } from './routes/securite'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TarifsRouteImport } from './routes/tarifs'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated/compte'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
@@ -75,6 +77,11 @@ const FonctionnalitesRoute = FonctionnalitesRouteImport.update({
   path: '/fonctionnalites',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -98,6 +105,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const TarifsRoute = TarifsRouteImport.update({
   id: '/tarifs',
   path: '/tarifs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
@@ -279,11 +291,13 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/secteurs': typeof SecteursRoute
   '/securite': typeof SecuriteRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
+  '/terms': typeof TermsRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
@@ -321,11 +335,13 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/secteurs': typeof SecteursRoute
   '/securite': typeof SecuriteRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
+  '/terms': typeof TermsRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
@@ -364,11 +380,13 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/secteurs': typeof SecteursRoute
   '/securite': typeof SecuriteRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tarifs': typeof TarifsRoute
+  '/terms': typeof TermsRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/compte': typeof AuthenticatedCompteRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
@@ -408,11 +426,13 @@ export interface FileRouteTypes {
     | '/auth'
     | '/contact'
     | '/fonctionnalites'
+    | '/privacy'
     | '/reset-password'
     | '/secteurs'
     | '/securite'
     | '/sitemap.xml'
     | '/tarifs'
+    | '/terms'
     | '/admin'
     | '/compte'
     | '/onboarding'
@@ -450,11 +470,13 @@ export interface FileRouteTypes {
     | '/auth'
     | '/contact'
     | '/fonctionnalites'
+    | '/privacy'
     | '/reset-password'
     | '/secteurs'
     | '/securite'
     | '/sitemap.xml'
     | '/tarifs'
+    | '/terms'
     | '/admin'
     | '/compte'
     | '/onboarding'
@@ -492,11 +514,13 @@ export interface FileRouteTypes {
     | '/auth'
     | '/contact'
     | '/fonctionnalites'
+    | '/privacy'
     | '/reset-password'
     | '/secteurs'
     | '/securite'
     | '/sitemap.xml'
     | '/tarifs'
+    | '/terms'
     | '/_authenticated/admin'
     | '/_authenticated/compte'
     | '/_authenticated/onboarding'
@@ -536,11 +560,13 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ContactRoute: typeof ContactRoute
   FonctionnalitesRoute: typeof FonctionnalitesRoute
+  PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SecteursRoute: typeof SecteursRoute
   SecuriteRoute: typeof SecuriteRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TarifsRoute: typeof TarifsRoute
+  TermsRoute: typeof TermsRoute
   PaiementStatusRoute: typeof PaiementStatusRoute
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
@@ -588,6 +614,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FonctionnalitesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -621,6 +654,13 @@ declare module '@tanstack/react-router' {
       path: '/tarifs'
       fullPath: '/tarifs'
       preLoaderRoute: typeof TarifsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/admin': {
@@ -913,11 +953,13 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ContactRoute: ContactRoute,
   FonctionnalitesRoute: FonctionnalitesRoute,
+  PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SecteursRoute: SecteursRoute,
   SecuriteRoute: SecuriteRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TarifsRoute: TarifsRoute,
+  TermsRoute: TermsRoute,
   PaiementStatusRoute: PaiementStatusRoute,
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,

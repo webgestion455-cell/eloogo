@@ -1,0 +1,75 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+/**
+ * Sign-up email verification with a 4-digit code sent through Resend (RESEND_API_KEY).
+ * Codes are hashed, expire after 10 minutes and allow 5 attempts. Responses never reveal
+ * whether an email already has an account.
+ */
+const FROM = () => process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>";
+
+async function sha(s: string) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function otpEmail(code: string, name: string) {
+  const digits = code.split("").map((d) => `<td style="width:56px;height:64px;border:1px solid #e5e5e5;border-radius:14px;background:#fafafa;font:700 30px/64px 'Helvetica Neue',Arial,sans-serif;color:#0a0a0a;text-align:center">${d}</td><td style="width:10px"></td>`).join("");
+  return `<!doctype html><html><body style="margin:0;background:#ffffff;padding:32px 12px;font-family:'Helvetica Neue',Arial,sans-serif;color:#0a0a0a">
+<table role="presentation" width="100%"><tr><td align="center">
+<table role="presentation" width="100%" style="max-width:520px;border:1px solid #eeeeee;border-radius:24px;overflow:hidden">
+<tr><td style="background:#0a0a0a;padding:28px 32px"><span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-.5px">Eloo<span style="color:#ec4899">Go</span></span></td></tr>
+<tr><td style="padding:36px 32px 8px">
+<p style="margin:0 0 8px;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#ec4899;font-weight:700">Vérification</p>
+<h1 style="margin:0 0 12px;font-size:26px;line-height:1.2">Votre code de confirmation</h1>
+<p style="margin:0 0 28px;font-size:15px;line-height:1.6;color:#555">Bonjour ${name || ""}, saisissez ce code sur ElooGo pour activer votre compte.</p>
+<table role="presentation" align="center"><tr>${digits}</tr></table>
+<p style="margin:28px 0 0;font-size:13px;color:#777;text-align:center">Ce code expire dans <b>10 minutes</b>. Ne le partagez avec personne.</p>
+</td></tr>
+<tr><td style="padding:28px 32px"><div style="border-top:1px solid #eeeeee;padding-top:20px;font-size:12px;line-height:1.6;color:#999">Vous n'êtes pas à l'origine de cette demande ? Ignorez simplement cet email, aucun compte ne sera activé.<br>ElooGo — l'espace numérique de votre entreprise · <a href="https://eloogo.app" style="color:#999">eloogo.app</a></div></td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+const startSchema = z.object({ email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80) });
+
+export const startSignup = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => startSchema.parse(d))
+  .handler(async ({ data }) => {
+    const key = process.env["RESEND_API_KEY"];
+    if (!key) return { ok: false as const, reason: "not_configured" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: prev } = await supabaseAdmin.from("email_otps").select("sent_count, updated_at").eq("email", data.email).maybeSingle();
+    if (prev && prev.sent_count >= 5 && Date.now() - new Date(prev.updated_at).getTime() < 3600_000) return { ok: false as const, reason: "rate_limited" };
+    if (prev && Date.now() - new Date(prev.updated_at).getTime() < 30_000) return { ok: false as const, reason: "rate_limited" };
+
+    // Creates the (unconfirmed) user without sending any email; fails for existing accounts.
+    const { data: link, error } = await supabaseAdmin.auth.admin.generateLink({ type: "signup", email: data.email, password: data.password, options: { data: { full_name: data.name } } });
+    const user = link?.user;
+    if (error || !user || user.email_confirmed_at) return { ok: true as const }; // never reveal existing accounts
+
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
+    const hash = `${user.id}.${await sha(`${data.email}:${code}`)}`;
+    await supabaseAdmin.from("email_otps").upsert({ email: data.email, code_hash: hash, attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600_000).toISOString(), updated_at: new Date().toISOString() });
+    const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM(), to: [data.email], subject: `${code} est votre code ElooGo`, html: otpEmail(code, data.name.replace(/[<>&"']/g, "")) }) });
+    if (!r.ok) { console.error("resend otp", r.status, await r.text()); return { ok: false as const, reason: "provider_error" }; }
+    return { ok: true as const };
+  });
+
+export const verifySignup = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ email: z.string().trim().toLowerCase().email(), code: z.string().regex(/^\d{4}$/) }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row } = await supabaseAdmin.from("email_otps").select("*").eq("email", data.email).maybeSingle();
+    if (!row || new Date(row.expires_at).getTime() < Date.now()) return { ok: false as const, reason: "expired" };
+    if (row.attempts >= 5) return { ok: false as const, reason: "too_many" };
+    const [uid, h] = String(row.code_hash).split(".");
+    if (h !== (await sha(`${data.email}:${data.code}`))) {
+      await supabaseAdmin.from("email_otps").update({ attempts: row.attempts + 1 }).eq("email", data.email);
+      return { ok: false as const, reason: "invalid", left: 4 - row.attempts };
+    }
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(uid!, { email_confirm: true });
+    if (error) return { ok: false as const, reason: "failed" };
+    await supabaseAdmin.from("email_otps").delete().eq("email", data.email);
+    return { ok: true as const };
+  });
