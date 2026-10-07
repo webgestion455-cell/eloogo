@@ -1218,6 +1218,8 @@ export type Database = {
           sector: string
           settings: Json
           slug: string
+          status: string
+          suspended_reason: string | null
           timezone: string
         }
         Insert: {
@@ -1238,6 +1240,8 @@ export type Database = {
           sector?: string
           settings?: Json
           slug: string
+          status?: string
+          suspended_reason?: string | null
           timezone?: string
         }
         Update: {
@@ -1258,6 +1262,8 @@ export type Database = {
           sector?: string
           settings?: Json
           slug?: string
+          status?: string
+          suspended_reason?: string | null
           timezone?: string
         }
         Relationships: [
@@ -1324,7 +1330,21 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { p_token: string }; Returns: Json }
+      admin_delete_tenant: { Args: { p_tenant: string }; Returns: undefined }
+      admin_grant_plan: {
+        Args: { p_days: number; p_plan: string; p_tenant: string }
+        Returns: undefined
+      }
       admin_overview: { Args: never; Returns: Json }
+      admin_set_admin: {
+        Args: { p_on: boolean; p_user: string }
+        Returns: undefined
+      }
+      admin_set_tenant_status: {
+        Args: { p_reason: string; p_status: string; p_tenant: string }
+        Returns: undefined
+      }
+      admin_users: { Args: never; Returns: Json }
       claim_platform_admin: { Args: never; Returns: boolean }
       create_reservation: {
         Args: {
@@ -1360,6 +1380,7 @@ export type Database = {
         Args: { p_order: string; p_status: string }
         Returns: undefined
       }
+      effective_plan: { Args: { _tenant: string }; Returns: string }
       get_order_tracking: { Args: { p_token: string }; Returns: Json }
       get_public_site: { Args: { p_slug: string }; Returns: Json }
       has_role: {
@@ -1443,6 +1464,10 @@ export type Database = {
         }
         Returns: Json
       }
+      platform_log: {
+        Args: { _action: string; _details: Json }
+        Returns: undefined
+      }
       publish_site: { Args: { p_tenant: string }; Returns: string }
       restore_site_version: { Args: { p_version: string }; Returns: undefined }
       slug_available: { Args: { p_slug: string }; Returns: boolean }
@@ -1478,6 +1503,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      tenant_features: { Args: { _tenant: string }; Returns: Json }
       tenant_role: { Args: { _tenant: string }; Returns: string }
       update_driver_location: {
         Args: { p_lat: number; p_lng: number; p_order: string }
