@@ -10,7 +10,8 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const { data } = db.auth.onAuthStateChange(() => setTick((t) => t + 1));
-    return () => data.subscription.unsubscribe();
+    const iv = setInterval(() => setTick((t) => t + 1), 30000);
+    return () => { data.subscription.unsubscribe(); clearInterval(iv); };
   }, []);
   useEffect(() => {
     let alive = true;
@@ -20,6 +21,8 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
       const { data: s } = await db.auth.getSession();
       const uid = s.session?.user.id;
       const admin = uid ? Boolean((await db.rpc("has_role", { _user_id: uid, _role: "admin" })).data) : false;
+      // Maintenance: sign out every non-admin account automatically.
+      if (uid && !admin) await db.auth.signOut();
       if (alive) setState({ on: true, msg: data.maintenance_message, admin });
     })();
     return () => { alive = false; };
