@@ -55,7 +55,7 @@ function AuthPage() {
     await new Promise((res) => setTimeout(res, 1400));
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) { toast.error("Compte activé. Connectez-vous."); setOtp(null); setMode("signin"); }
-    else navigate({ to: "/onboarding" as "/app" });
+    // the auth listener redirects to the dashboard
   }
   const navigate = useNavigate();
 
