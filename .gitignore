@@ -30,3 +30,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets / environment files - never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.secrets
