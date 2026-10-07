@@ -166,7 +166,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
         <section className="border-b bg-card">
           <div className="mx-auto grid max-w-6xl gap-px overflow-hidden px-0 sm:grid-cols-3 sm:px-5">
             {hl.map((h, i) => (
-              <Reveal key={h.title} delay={i * 90} className="flex gap-4 px-5 py-7 sm:px-4">
+              <Reveal key={h.title} delay={i * 90} className="flex gap-4 px-5 py-4 sm:px-4 sm:py-7">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-site text-on-site"><h.icon className="h-5 w-5" /></span>
                 <div className="min-w-0"><p className="font-semibold">{h.title}</p><p className="mt-1 text-sm text-muted-foreground">{h.text}</p></div>
               </Reveal>

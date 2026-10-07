@@ -11,6 +11,9 @@
 - [x] Domaines : recherche de disponibilité, connexion + vérification DNS ; achat attend un compte revendeur
 - [x] Commande restaurant en étapes, adresse remplie par la position, suivi moto en direct avec temps restant
 - [x] Emails Resend (message de contact, confirmation de commande) — actifs dès RESEND_API_KEY
+- [x] Fonctionnalités par plan (verrouillage + limites), paiement après création d'espace, écran de création animé
+- [x] Super Admin complet (vue d'ensemble, entreprises, suspension, utilisateurs, abonnements, journal)
+- [x] Sites entreprises : nouvel en-tête, accueil complet, pied de page
 - [ ] Achat direct de domaines — attend un compte revendeur (Namecheap)
 - [ ] Paiement en ligne encaissé sur le compte de chaque entreprise — attend un compte prestataire par entreprise
 - [ ] Anglais, revue des avertissements de sécurité
