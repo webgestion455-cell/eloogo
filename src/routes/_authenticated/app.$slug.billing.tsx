@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { X } from "lucide-react";
+import { PLAN_MATRIX, FEATURE_LABELS, type FeatureKey } from "@/lib/plan-features";
 import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,6 +16,7 @@ import { createSubscriptionCheckout, createAltCheckout, paymentsConfigured } fro
 import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
+  validateSearch: z.object({ plan: z.enum(["pro", "business"]).optional(), cycle: z.enum(["monthly", "yearly"]).optional() }),
   head: () => ({ meta: [{ title: "Abonnement — ElooGo" }, { name: "description", content: "Plan et facturation." }, { property: "og:title", content: "Abonnement — ElooGo" }, { property: "og:description", content: "Plan et facturation." }] }),
   component: Billing,
 });
@@ -21,7 +25,9 @@ const STATUS: Record<string, string> = { trialing: "Essai", active: "Actif", pas
 
 function Billing() {
   const { tenant, can } = useTenant();
-  const [yearly, setYearly] = useState(false);
+  const search = Route.useSearch();
+  const [yearly, setYearly] = useState(search.cycle === "yearly");
+  const auto = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const checkout = useServerFn(createSubscriptionCheckout);
   const cfg = useServerFn(paymentsConfigured);
@@ -37,6 +43,10 @@ function Billing() {
       return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
     },
   });
+  useEffect(() => {
+    if (!auto.current && search.plan && data && search.plan !== tenant.plan_code) { auto.current = true; choose(search.plan); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, search.plan]);
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
     setBusy(code);
@@ -79,9 +89,8 @@ function Billing() {
               <p className="font-semibold">{p.name}</p>
               <p className="mt-2 text-4xl font-semibold tracking-tight">{formatPrice(price, cur)}<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
               <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted-foreground">
-                <li className="flex gap-2"><Check className="h-4 w-4" />{p.features.max_users} utilisateurs</li>
-                <li className="flex gap-2"><Check className="h-4 w-4" />Domaine personnalisé : {p.features.custom_domain ? "oui" : "non"}</li>
-                <li className="flex gap-2"><Check className="h-4 w-4" />Sans mention ElooGo : {p.features.remove_branding ? "oui" : "non"}</li>
+                <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features.max_users} utilisateurs · {p.features.commission ?? 0} % de commission</li>
+                {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
               </ul>
               <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null} onClick={() => choose(p.code)}>
                 {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : "Choisir ce plan"}
