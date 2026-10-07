@@ -44,7 +44,7 @@ function Billing() {
     },
   });
   useEffect(() => {
-    if (!auto.current && search.plan && data && search.plan !== tenant.plan_code) { auto.current = true; choose(search.plan); }
+    if (!auto.current && search.plan && data && !(search.plan === data.sub?.plan_code && data.sub?.status === "active")) { auto.current = true; choose(search.plan); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, search.plan]);
   if (!can("billing.manage")) return <Forbidden />;
@@ -79,8 +79,9 @@ function Billing() {
           <button key={m} onClick={() => setMethod(m)} className={`rounded-xl border p-3 text-left text-sm transition ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><p className="font-semibold">{label}</p><p className="text-xs text-muted-foreground">{on ? "Disponible" : "Pas encore activé"}</p></button>); })}
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-3">
-        {data?.plans.map((p) => {
-          const current = p.code === tenant.plan_code;
+        {data && data.plans.map((p) => {
+          const current = p.code === data.sub?.plan_code && data.sub?.status === "active";
+          const trial = p.code === data.sub?.plan_code && data.sub?.status === "trialing";
           const rp = prices?.find((x) => x.plan_code === p.code && x.region === region);
           const price = rp ? (yearly ? Number(rp.yearly) : Number(rp.monthly)) : yearly ? Number(p.price_yearly) : Number(p.price_monthly);
           const cur = rp?.currency ?? "EUR";
@@ -93,7 +94,7 @@ function Billing() {
                 {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
               </ul>
               <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null} onClick={() => choose(p.code)}>
-                {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : "Choisir ce plan"}
+                {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : trial ? "Payer et garder ce plan" : "Choisir ce plan"}
               </Button>
             </div>
           );
