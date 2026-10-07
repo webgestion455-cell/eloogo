@@ -1,0 +1,2 @@
+revoke execute on function public.admin_set_tenant_status(uuid,text,text), public.admin_delete_tenant(uuid), public.admin_grant_plan(uuid,text,int), public.admin_set_admin(uuid,boolean), public.admin_users(), public.effective_plan(uuid), public.tenant_features(uuid) from public, anon;
+revoke execute on function public.block_suspended(), public.enforce_plan_limits(), public.platform_log(text,jsonb) from public, anon, authenticated;

@@ -53,7 +53,7 @@ function Page() {
             <ul className="mt-8 flex-1 space-y-3 text-sm">
               {p.items.map((it) => <li key={it} className="flex gap-2"><Check className="h-4 w-4 shrink-0" />{it}</li>)}
             </ul>
-            <Button asChild className="mt-8 rounded-full" variant={p.featured ? "secondary" : "default"}><Link to="/auth" search={{ mode: "signup" }}>Commencer</Link></Button>
+            <Button asChild className="mt-8 rounded-full" variant={p.featured ? "secondary" : "default"}><Link to="/auth" search={{ mode: "signup" }} onClick={() => localStorage.setItem("eg-plan", code(p.name))}>{p.monthly === 0 ? "Commencer gratuitement" : `Essayer ${p.name} 14 jours`}</Link></Button>
           </Reveal>
         ))}
       </section>

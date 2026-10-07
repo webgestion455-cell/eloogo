@@ -29,3 +29,5 @@
 - Two-step sign-in uses built-in TOTP factors enforced by `MfaGate` around protected layouts; devices are self-registered rows in `user_devices`.
 - Custom domains live in `domains`; verification checks TXT `_eloogo` + A record via DNS-over-HTTPS; purchase requires registrar keys, otherwise "not_configured".
 - Transactional email goes through Resend in `src/lib/email.functions.ts`; recipients are resolved server-side and nothing is sent without RESEND_API_KEY.
+- Plan features live in `plans.features` and are mirrored in `src/lib/plan-features.ts`; the dashboard locks pages via `PAGE_FEATURE`, and DB triggers enforce user/domain limits through `tenant_features()` (trial counts as paid until expiry).
+- Tenant suspension is `tenants.status`; a trigger blocks new writes and `get_public_site` hides suspended sites; Super Admin actions are SECURITY DEFINER `admin_*` RPCs logged to `platform_audit_logs` (user bans via a server fn using the admin client).

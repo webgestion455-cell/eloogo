@@ -11,6 +11,9 @@ import { SECTORS } from "@/modules/registry";
 import { TEMPLATES, templatesFor, defaultSiteContent } from "@/modules/sites/templates";
 import { CountrySelect, PhoneInput, AddressAutocomplete } from "@/components/forms/SmartFields";
 import { findCountry } from "@/lib/countries";
+import { BuildScreen, BUILD_STEPS } from "@/components/onboarding/BuildScreen";
+import { PLAN_MATRIX, FEATURE_LABELS, type FeatureKey } from "@/lib/plan-features";
+import { usePlanPrices, useRegion, formatPrice } from "@/lib/pricing";
 import restaurantHero from "@/assets/restaurant-hero.jpg";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
@@ -18,14 +21,9 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
   component: Wizard,
 });
 
-const PLANS = [
-  { code: "essentiel", name: "Essentiel", price: "Gratuit", text: "Site, commandes, 2 utilisateurs" },
-  { code: "pro", name: "Pro", price: "19 €/mois", text: "Livraison suivie, domaine perso, 10 utilisateurs" },
-  { code: "business", name: "Business", price: "49 €/mois", text: "Sans mention ElooGo, 50 utilisateurs" },
-];
+const PLANS = PLAN_MATRIX;
 const CURRENCIES = ["XOF", "XAF", "EUR", "USD", "GBP", "CAD", "CHF", "MAD", "NGN", "GHS", "KES", "ZAR", "GNF", "CDF", "DZD", "TND", "EGP", "RWF", "MGA", "MUR", "MXN", "BRL", "HTG", "AED", "SAR", "TRY", "INR", "CNY", "JPY", "AUD"];
 const STEPS = ["Secteur", "Abonnement", "Entreprise", "Style", "Récapitulatif"];
-const BUILD = ["Création de votre espace…", "Configuration de votre site…", "Configuration du dashboard…", "Configuration de votre adresse…", "Finalisation…"];
 
 function slugify(s: string) {
   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -38,6 +36,9 @@ function Wizard() {
   const [slugOk, setSlugOk] = useState<boolean | null>(null);
   const [building, setBuilding] = useState(-1);
   const [done, setDone] = useState<string | null>(null);
+  const [region] = useRegion();
+  const { data: prices } = usePlanPrices();
+  useEffect(() => { const p = localStorage.getItem("eg-plan"); if (p && PLANS.some((x) => x.code === p)) setF((v) => ({ ...v, plan: p })); }, []);
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
@@ -59,50 +60,29 @@ function Wizard() {
 
   async function create() {
     setBuilding(0);
-    const timer = setInterval(() => setBuilding((b) => Math.min(b + 1, BUILD.length - 1)), 700);
+    const timer = setInterval(() => setBuilding((b) => Math.min(b + 1, BUILD_STEPS - 1)), 800);
     const content = defaultSiteContent(f.sector, { name: f.name, template: f.template, city: f.city, phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, email: f.email, address: f.address, heroImage: f.heroImage === "default" ? (f.sector === "restaurant" ? restaurantHero : undefined) : f.heroImage || undefined });
     content.theme.primary = f.primary;
     const { data, error } = await db.rpc("create_tenant", {
       p_name: f.name.trim(), p_slug: f.slug, p_sector: f.sector, p_plan: f.plan, p_currency: f.currency, p_locale: f.locale,
       p_phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, p_email: f.email, p_address: f.address, p_city: f.city, p_country: findCountry(f.country).name, p_template: f.template, p_site: content,
     });
-    await new Promise((r) => setTimeout(r, 3600));
+    await new Promise((r) => setTimeout(r, 4000));
     clearInterval(timer);
     if (error) {
       setBuilding(-1);
       toast.error(friendlyError(error));
       return;
     }
+    localStorage.removeItem("eg-plan");
     setDone((data as { slug: string }).slug);
   }
 
   if (building >= 0) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-hero p-6 text-primary-foreground">
-        <div className="w-full max-w-md text-center">
-          {done ? (
-            <div className="animate-rise">
-              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-brass text-brass-foreground"><Check className="h-8 w-8" /></div>
-              <h1 className="mt-6 text-4xl font-semibold">Votre espace est prêt.</h1>
-              <p className="mt-3 text-primary-foreground/80">Adresse publique : /s/{done}</p>
-              <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <Button variant="secondary" onClick={() => navigate({ to: "/app/$slug", params: { slug: done } })}>Ouvrir mon dashboard</Button>
-                <Button variant="outline" className="border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10" onClick={() => window.open(`/s/${done}`, "_blank")}>Voir le site</Button>
-              </div>
-            </div>
-          ) : (
-            <ul className="space-y-4 text-left">
-              {BUILD.map((b, i) => (
-                <li key={b} className={`flex items-center gap-3 text-lg transition-opacity ${i <= building ? "opacity-100" : "opacity-30"}`}>
-                  {i < building ? <Check className="h-5 w-5 text-brass" /> : i === building ? <Loader2 className="h-5 w-5 animate-spin" /> : <span className="h-5 w-5" />}
-                  {b}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    );
+    return <BuildScreen stage={building} done={Boolean(done)} name={f.name} slug={done} paid={f.plan !== "essentiel"}
+      onDashboard={() => done && navigate({ to: "/app/$slug", params: { slug: done } })}
+      onSite={() => done && window.open(`/s/${done}`, "_blank")}
+      onPay={() => done && navigate({ to: "/app/$slug/billing", params: { slug: done }, search: { plan: f.plan as "pro" | "business" } })} />;
   }
 
   return (
@@ -131,13 +111,13 @@ function Wizard() {
         {step === 1 && (
           <>
             <h1 className="text-2xl font-semibold text-foreground">Choisissez votre abonnement</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Les plans payants démarrent par 14 jours d'essai. Le paiement en ligne sera activé prochainement.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Les plans payants démarrent par 14 jours d'essai gratuit. Vous pourrez payer juste après la création ou plus tard.</p>
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
               {PLANS.map((p) => (
                 <button key={p.code} onClick={() => set("plan", p.code)} className={`rounded-xl border p-4 text-left ${f.plan === p.code ? "border-primary ring-2 ring-primary/30" : "hover:border-primary"}`}>
                   <p className="font-semibold text-foreground">{p.name}</p>
-                  <p className="font-display text-xl text-primary">{p.price}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{p.text}</p>
+                  <p className="font-display text-xl text-primary">{(() => { const pr = prices?.find((x) => x.plan_code === p.code && x.region === region); return !pr || Number(pr.monthly) === 0 ? "Gratuit" : `${formatPrice(Number(pr.monthly), pr.currency)}/mois`; })()}</p>
+                  <ul className="mt-3 space-y-1 text-xs text-muted-foreground"><li>{p.features.max_users} utilisateurs · {p.features.commission} % de commission</li>{(Object.keys(FEATURE_LABELS) as FeatureKey[]).filter((k) => p.features[k]).map((k) => <li key={k} className="before:mr-1 before:text-pink before:content-['•']">{FEATURE_LABELS[k]}</li>)}</ul>
                 </button>
               ))}
             </div>

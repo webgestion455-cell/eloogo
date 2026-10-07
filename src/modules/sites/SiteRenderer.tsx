@@ -2,7 +2,7 @@ import { sendOrderConfirmation } from "@/lib/email.functions";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { onColor, type SiteContent, type Section } from "./templates";
@@ -42,87 +42,239 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const requestId = visible.find((x) => x.type === "request" || x.type === "reservation")?.id;
   const [menuOpen, setMenuOpen] = useState(false);
 
-  return (
-    <div style={style} className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
-          <a href={base} className="flex min-w-0 items-center gap-2">
-            {content.brand.logoUrl ? <img src={content.brand.logoUrl} alt={content.brand.name} className="h-9 w-9 rounded-full object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-full bg-site text-on-site font-bold">{content.brand.name.charAt(0)}</span>}
-            <span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span>
-          </a>
-          <nav className="hidden gap-5 text-sm md:flex"><a href={base} className={!page ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}>Accueil</a>{pages.map((s) => <a key={s.id} href={href(s.id)} className={page === s.id ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}>{s.title}</a>)}</nav>
-          <button className="text-sm md:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu du site">{menuOpen ? <X className="h-5 w-5" /> : "Menu"}</button>
-          {tenant.sector !== "restaurant" ? <a href={requestId ? href(requestId) : base} className="rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a> : <button onClick={() => setOpen(true)} className="relative inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">
-            <ShoppingBag className="h-4 w-4" />{count > 0 ? count : "Panier"}
-          </button>}
-        </div>
-        {menuOpen && <nav className="grid border-t px-5 py-2 md:hidden"><a href={base} className="py-3">Accueil</a>{pages.map((s) => <a key={s.id} href={href(s.id)} className="border-t py-3">{s.title}</a>)}</nav>}
-      </header>
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => { const on = () => setScrolled(window.scrollY > 8); on(); window.addEventListener("scroll", on, { passive: true }); return () => window.removeEventListener("scroll", on); }, []);
+  useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
+  const primaryNav = pages.slice(0, 4);
+  const moreNav = pages.slice(4);
+  const ctaHref = tenant.sector === "restaurant" ? (mainId ? href(mainId) : base) : requestId ? href(requestId) : base;
+  const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
+  const featured = tenant.sector === "restaurant"
+    ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
+    : (site.records ?? []).filter((r) => ["service", "room", "product"].includes(r.kind)).slice(0, 3).map((r) => ({ id: r.id, title: r.title, text: String(r.data.description ?? r.data.type ?? ""), image: r.data.image as string | undefined, price: r.amount != null ? Number(r.amount) : undefined }));
+  const aboutImg = content.gallery[0] ?? content.hero.image;
+  const navLink = (active: boolean) => `relative rounded-full px-3 py-2 text-sm transition ${active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}`;
 
-      {current ? (
-        <section className="bg-site"><div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
-          <p className="text-sm text-on-site opacity-80"><a href={base} className="underline-offset-4 hover:underline">Accueil</a> / {current.title}</p>
-          <h1 className={`mt-3 text-4xl text-on-site md:text-6xl ${headingFont}`}>{current.title}</h1>
-        </div></section>
-      ) : page ? (
-        <div className="mx-auto max-w-6xl px-5 py-24 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><a href={base} className="mt-4 inline-block underline">Retour à l'accueil</a></div>
-      ) : <>
-      <section id="top" className="relative overflow-hidden">
-        {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full object-cover" />}
-        {!content.hero.image && <div className="bg-aurora" />}
-        <div className={`relative ${content.hero.image ? "bg-foreground/55" : "bg-site/90"}`}>
-          <div className="mx-auto max-w-6xl px-5 py-24 md:py-36">
-            <p className="text-sm font-semibold uppercase tracking-widest text-background/80">{content.brand.tagline}</p>
-            <h1 className={`mt-3 max-w-3xl text-5xl leading-tight text-background md:text-7xl ${headingFont}`}>{content.hero.title}</h1>
-            <p className="mt-4 max-w-xl text-lg text-background/85">{content.hero.subtitle}</p>
-            {table && <p className="mt-4 inline-flex rounded-full bg-site-accent px-3 py-1 text-sm font-semibold text-foreground">Vous êtes à la table {table}</p>}
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href={mainId ? href(mainId) : requestId ? href(requestId) : base} className="rounded-full bg-site-accent px-6 py-3 font-semibold text-foreground">{content.hero.ctaLabel}</a>
-              {visible.some((s) => s.type === "reservation") && <a href={href("reservation")} className="rounded-full border border-background/60 px-6 py-3 font-semibold text-background">Réserver</a>}
+  return (
+    <div style={style} className="min-h-screen overflow-x-clip bg-background text-foreground">
+      {(content.contact.phone || content.contact.hours) && (
+        <div className="hidden bg-site text-on-site md:block">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-1.5 text-xs">
+            <div className="flex min-w-0 items-center gap-5">
+              {content.contact.phone && <a href={`tel:${content.contact.phone}`} className="flex items-center gap-1.5 opacity-90 hover:opacity-100"><Phone className="h-3.5 w-3.5" />{content.contact.phone}</a>}
+              {content.contact.hours && <span className="flex items-center gap-1.5 opacity-90"><Clock className="h-3.5 w-3.5" />{content.contact.hours}</span>}
+              {content.contact.address && <span className="hidden min-w-0 items-center gap-1.5 truncate opacity-90 lg:flex"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{content.contact.address}</span></span>}
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              {content.social.instagram && <a href={content.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram className="h-3.5 w-3.5" /></a>}
+              {content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook className="h-3.5 w-3.5" /></a>}
             </div>
           </div>
         </div>
-      </section>
+      )}
+      <header className={`sticky top-0 z-40 border-b transition-all duration-300 ${scrolled ? "bg-background/90 shadow-soft backdrop-blur-xl" : "bg-background"}`}>
+        <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 sm:px-5 lg:grid-cols-[auto_minmax(0,1fr)_auto] md:h-[72px]">
+          <a href={base} className="flex min-w-0 items-center gap-2.5">
+            {content.brand.logoUrl ? <img src={content.brand.logoUrl} alt={content.brand.name} className="h-9 w-9 shrink-0 rounded-xl object-cover md:h-10 md:w-10" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-site text-on-site font-bold md:h-10 md:w-10">{content.brand.name.charAt(0)}</span>}
+            <span className="min-w-0"><span className={`block truncate text-base leading-tight md:text-lg ${headingFont}`}>{content.brand.name}</span><span className="hidden truncate text-[11px] text-muted-foreground sm:block">{content.brand.tagline}</span></span>
+          </a>
+          <nav className="hidden items-center justify-center gap-1 lg:flex" aria-label="Pages du site">
+            <a href={base} className={navLink(!page)}>Accueil{!page && <span className="absolute inset-x-3 -bottom-0.5 h-0.5 rounded-full bg-site" />}</a>
+            {primaryNav.map((s) => <a key={s.id} href={href(s.id)} className={navLink(page === s.id)}>{s.title}{page === s.id && <span className="absolute inset-x-3 -bottom-0.5 h-0.5 rounded-full bg-site" />}</a>)}
+            {moreNav.length > 0 && (
+              <details className="group relative">
+                <summary className={`${navLink(moreNav.some((s) => s.id === page))} flex cursor-pointer list-none items-center gap-1`}>Plus <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" /></summary>
+                <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl border bg-popover p-2 shadow-deep animate-in fade-in zoom-in-95">
+                  {moreNav.map((s) => <a key={s.id} href={href(s.id)} className={`block rounded-xl px-3 py-2 text-sm hover:bg-muted ${page === s.id ? "font-semibold" : ""}`}>{s.title}</a>)}
+                </div>
+              </details>
+            )}
+          </nav>
+          <div className="flex shrink-0 items-center gap-2">
+            {tenant.sector === "restaurant" && (
+              <button onClick={() => setOpen(true)} className="relative grid h-10 w-10 place-items-center rounded-full border transition hover:bg-muted" aria-label="Panier">
+                <ShoppingBag className="h-4 w-4" />{count > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-site px-1 text-[10px] font-bold text-on-site svg-pop">{count}</span>}
+              </button>
+            )}
+            <a href={ctaHref} className="hidden rounded-full bg-site px-5 py-2.5 text-sm font-semibold text-on-site shadow-soft transition hover:opacity-90 sm:inline-flex">{content.hero.ctaLabel}</a>
+            <button className="grid h-10 w-10 place-items-center rounded-full border lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu"><MenuIcon className="h-5 w-5" /></button>
+          </div>
+        </div>
+      </header>
 
-      {visible.filter((s) => HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
-      {pages.length > 0 && <section className="mx-auto max-w-6xl px-5 py-16"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{pages.filter((s) => !HOME_TYPES.includes(s.type)).map((s) => (
-        <a key={s.id} href={href(s.id)} className="group rounded-2xl border bg-card p-6 transition hover:-translate-y-1 hover:shadow-soft"><p className={`text-xl ${headingFont}`}>{s.title}</p><p className="mt-2 text-sm text-site">Découvrir →</p></a>
-      ))}</div></section>}
+      {menuOpen && (
+        <div className="fixed inset-0 z-[60] lg:hidden">
+          <button className="absolute inset-0 bg-foreground/40 backdrop-blur-sm animate-in fade-in" onClick={() => setMenuOpen(false)} aria-label="Fermer" />
+          <aside className="absolute right-0 top-0 flex h-full w-full max-w-sm flex-col bg-background shadow-deep animate-in slide-in-from-right duration-300">
+            <div className="flex h-16 items-center justify-between border-b px-5"><span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span><button onClick={() => setMenuOpen(false)} className="grid h-10 w-10 place-items-center rounded-full border" aria-label="Fermer le menu"><X className="h-5 w-5" /></button></div>
+            <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Menu mobile">
+              {[{ id: "", title: "Accueil", to: base, active: !page }, ...pages.map((s) => ({ id: s.id, title: s.title, to: href(s.id), active: page === s.id }))].map((l, i) => (
+                <a key={l.to} href={l.to} style={{ animationDelay: `${i * 40}ms` }} className={`flex items-center justify-between rounded-2xl px-4 py-3.5 text-lg animate-in fade-in slide-in-from-right-4 fill-mode-both ${l.active ? "bg-muted font-semibold" : ""}`}>{l.title}<ChevronRight className="h-4 w-4 text-muted-foreground" /></a>
+              ))}
+            </nav>
+            <div className="space-y-3 border-t p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-sm">
+              {content.contact.phone && <a href={`tel:${content.contact.phone}`} className="flex items-center gap-3"><Phone className="h-4 w-4 text-site" />{content.contact.phone}</a>}
+              {content.contact.hours && <p className="flex items-center gap-3 text-muted-foreground"><Clock className="h-4 w-4 text-site" />{content.contact.hours}</p>}
+              <a href={ctaHref} className="flex w-full justify-center rounded-full bg-site px-5 py-3 font-semibold text-on-site">{content.hero.ctaLabel}</a>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {current ? (
+        <section className="relative overflow-hidden bg-site">
+          {content.hero.image && <img src={content.hero.image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
+          <div className="bg-aurora" />
+          <div className="relative mx-auto max-w-6xl px-5 py-12 md:py-20">
+            <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-xs text-on-site opacity-80 sm:text-sm"><a href={base} className="hover:underline">Accueil</a><ChevronRight className="h-3.5 w-3.5" /><span className="truncate">{current.title}</span></nav>
+            <h1 className={`mt-3 text-3xl text-on-site animate-rise sm:text-4xl md:text-6xl ${headingFont}`}>{current.title}</h1>
+            {PAGE_INTRO[current.type] && <p className="mt-3 max-w-xl text-on-site opacity-85 animate-rise">{PAGE_INTRO[current.type]}</p>}
+          </div>
+        </section>
+      ) : page ? (
+        <div className="mx-auto max-w-6xl px-5 py-24 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><a href={base} className="mt-4 inline-block underline">Retour à l'accueil</a></div>
+      ) : <>
+        <section id="top" className="relative overflow-hidden">
+          {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full scale-105 object-cover animate-[float-y_14s_ease-in-out_infinite]" />}
+          {!content.hero.image && <div className="bg-aurora" />}
+          <div className={`relative ${content.hero.image ? "bg-gradient-to-r from-foreground/80 via-foreground/55 to-foreground/20" : "bg-site/90"}`}>
+            <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 sm:py-24 lg:grid-cols-[minmax(0,1fr)_340px] lg:py-32">
+              <div className="min-w-0">
+                <p className="inline-flex max-w-full items-center gap-2 rounded-full border border-background/30 bg-background/10 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-background backdrop-blur animate-rise"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-site-accent" /><span className="truncate">{content.brand.tagline}</span></p>
+                <h1 className={`mt-5 break-words text-4xl leading-[1.05] text-background animate-rise sm:text-5xl md:text-7xl ${headingFont}`}>{content.hero.title}</h1>
+                <p className="mt-5 max-w-xl text-base text-background/85 animate-rise sm:text-lg">{content.hero.subtitle}</p>
+                {table && <p className="mt-4 inline-flex rounded-full bg-site-accent px-3 py-1 text-sm font-semibold text-foreground">Vous êtes à la table {table}</p>}
+                <div className="mt-8 flex flex-col gap-3 animate-rise sm:flex-row">
+                  <a href={ctaHref} className="inline-flex items-center justify-center gap-2 rounded-full bg-site-accent px-7 py-3.5 font-semibold text-foreground shadow-deep transition hover:-translate-y-0.5">{content.hero.ctaLabel}<ArrowRight className="h-4 w-4" /></a>
+                  {visible.some((s) => s.type === "reservation") ? <a href={href("reservation")} className="inline-flex justify-center rounded-full border border-background/60 px-7 py-3.5 font-semibold text-background backdrop-blur transition hover:bg-background/10">Réserver une table</a>
+                    : visible.some((s) => s.type === "contact") && <a href={href("contact")} className="inline-flex justify-center rounded-full border border-background/60 px-7 py-3.5 font-semibold text-background backdrop-blur transition hover:bg-background/10">Nous contacter</a>}
+                </div>
+              </div>
+              <div className="hidden rounded-3xl border border-background/20 bg-background/10 p-6 text-background backdrop-blur-xl lg:block animate-float">
+                <p className="text-xs uppercase tracking-widest opacity-70">Infos pratiques</p>
+                <ul className="mt-4 space-y-4 text-sm">
+                  {content.contact.hours && <li className="flex gap-3"><Clock className="h-5 w-5 shrink-0" />{content.contact.hours}</li>}
+                  {content.contact.phone && <li className="flex gap-3"><Phone className="h-5 w-5 shrink-0" /><a href={`tel:${content.contact.phone}`}>{content.contact.phone}</a></li>}
+                  {content.contact.address && <li className="flex gap-3"><MapPin className="h-5 w-5 shrink-0" />{content.contact.address}</li>}
+                  {site.reviews.length > 0 && <li className="flex gap-3"><Star className="h-5 w-5 shrink-0 fill-current" />{(site.reviews.reduce((a, r) => a + r.rating, 0) / site.reviews.length).toFixed(1)} / 5 · {site.reviews.length} avis</li>}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="border-b bg-card">
+          <div className="mx-auto grid max-w-6xl gap-px overflow-hidden px-0 sm:grid-cols-3 sm:px-5">
+            {hl.map((h, i) => (
+              <Reveal key={h.title} delay={i * 90} className="flex gap-4 px-5 py-4 sm:px-4 sm:py-7">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-site text-on-site"><h.icon className="h-5 w-5" /></span>
+                <div className="min-w-0"><p className="font-semibold">{h.title}</p><p className="mt-1 text-sm text-muted-foreground">{h.text}</p></div>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
+        {visible.find((s) => s.type === "about") && (() => { const a = visible.find((s) => s.type === "about")!; return (
+          <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:py-24 lg:grid-cols-2">
+            <Reveal className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-site">{a.title}</p><h2 className={`mt-3 text-3xl md:text-5xl ${headingFont}`}>{content.brand.tagline}</h2><p className="mt-5 text-lg text-muted-foreground">{a.body}</p>
+              {pages[0] && <a href={href(pages[0].id)} className="mt-6 inline-flex items-center gap-2 font-semibold text-site">Découvrir {pages[0].title.toLowerCase()}<ArrowRight className="h-4 w-4" /></a>}</Reveal>
+            <Reveal delay={120} className="relative">
+              {aboutImg ? <img src={aboutImg} alt="" loading="lazy" className="aspect-[4/3] w-full rounded-3xl object-cover shadow-deep" /> : <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-site shadow-deep"><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-7xl text-on-site opacity-90 ${headingFont}`}>{content.brand.name.charAt(0)}</span></div>}
+              <div className="absolute -bottom-5 left-5 rounded-2xl border bg-background px-5 py-3 shadow-deep"><p className="text-xs text-muted-foreground">{SECTOR_BADGE[tenant.sector] ?? "Depuis toujours"}</p><p className="font-semibold">{content.contact.address?.split(",").slice(-2).join(",").trim() || content.brand.name}</p></div>
+            </Reveal>
+          </section>); })()}
+
+        {featured.length > 0 && (
+          <section className="bg-muted/50"><div className="mx-auto max-w-6xl px-5 py-16 md:py-24">
+            <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-widest text-site">À la une</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>{mainId ? visible.find((x) => x.id === mainId)?.title : "Notre sélection"}</h2></div>{mainId && <a href={href(mainId)} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold">Tout voir<ArrowRight className="h-4 w-4" /></a>}</div>
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{featured.map((it, i) => (
+              <Reveal key={it.id} delay={i * 100} className="group overflow-hidden rounded-3xl border bg-card transition duration-500 hover:-translate-y-1 hover:shadow-deep">
+                <div className="relative aspect-[4/3] overflow-hidden bg-site">{it.image ? <img src={it.image} alt={it.title} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /> : <><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-5xl text-on-site opacity-80 ${headingFont}`}>{it.title.charAt(0)}</span></>}</div>
+                <div className="p-5"><div className="flex items-start justify-between gap-3"><p className="min-w-0 text-lg font-semibold">{it.title}</p>{it.price != null && <p className="shrink-0 font-semibold text-site">{money(it.price)}</p>}</div>{it.text && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{it.text}</p>}
+                  {tenant.sector === "restaurant" && <button onClick={() => { add(it.id); toast.success("Ajouté au panier"); }} className="mt-4 inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site"><Plus className="h-4 w-4" />Ajouter</button>}</div>
+              </Reveal>))}</div>
+          </div></section>
+        )}
+
+        {visible.filter((s) => s.type !== "about" && HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+
+        {content.gallery.length > 1 && (
+          <section className="mx-auto max-w-6xl px-5 py-16"><div className="grid auto-rows-[140px] grid-cols-2 gap-3 sm:auto-rows-[180px] md:grid-cols-4">{content.gallery.slice(0, 6).map((g, i) => <Reveal key={g} delay={i * 60} className={`overflow-hidden rounded-2xl ${i === 0 ? "col-span-2 row-span-2" : ""}`}><img src={g} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 hover:scale-105" /></Reveal>)}</div></section>
+        )}
+
+        {pages.filter((s) => !HOME_TYPES.includes(s.type)).length > 0 && (
+          <section className="mx-auto max-w-6xl px-5 py-16"><p className="text-xs font-semibold uppercase tracking-widest text-site">Explorer</p><h2 className={`mt-2 text-3xl ${headingFont}`}>Tout ce que nous proposons</h2>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{pages.filter((s) => !HOME_TYPES.includes(s.type)).map((s, i) => (
+              <Reveal key={s.id} delay={i * 70}><a href={href(s.id)} className="group flex h-full items-center justify-between gap-4 rounded-2xl border bg-card p-6 transition duration-300 hover:-translate-y-1 hover:border-site hover:shadow-soft"><div className="min-w-0"><p className={`text-xl ${headingFont}`}>{s.title}</p><p className="mt-1 text-sm text-muted-foreground">{PAGE_INTRO[s.type]?.split(".")[0] ?? "Découvrir"}</p></div><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted transition group-hover:bg-site group-hover:text-on-site"><ArrowRight className="h-4 w-4" /></span></a></Reveal>
+            ))}</div></section>
+        )}
+
+        <section className="px-4 pb-16 sm:px-5"><div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-site px-6 py-12 text-on-site sm:px-12 md:py-16"><div className="bg-aurora" />
+          <div className="relative flex flex-col items-start justify-between gap-6 md:flex-row md:items-center"><div className="max-w-xl"><h2 className={`text-3xl md:text-4xl ${headingFont}`}>{CTA_TITLE[tenant.sector] ?? "Parlons de votre projet"}</h2><p className="mt-2 opacity-85">{content.hero.subtitle}</p></div>
+            <a href={ctaHref} className="inline-flex shrink-0 items-center gap-2 rounded-full bg-background px-7 py-3.5 font-semibold text-foreground shadow-deep transition hover:-translate-y-0.5">{content.hero.ctaLabel}<ArrowRight className="h-4 w-4" /></a></div></div></section>
       </>}
 
       {current && [current].map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
 
-      <footer className="border-t bg-muted">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted-foreground">
-          <p>{content.footer.text}</p>
-          <div className="flex gap-3">
-            {content.social.instagram && <a href={content.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram className="h-5 w-5" /></a>}
-            {content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook className="h-5 w-5" /></a>}
-            {content.social.whatsapp && <a href={`https://wa.me/${content.social.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}
-          </div>
-          {tenant.branding && <a href="/" className="text-xs">Propulsé par ElooGo</a>}
+      <footer className="border-t bg-muted/60">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="min-w-0 sm:col-span-2 lg:col-span-1"><div className="flex items-center gap-2.5">{content.brand.logoUrl ? <img src={content.brand.logoUrl} alt="" className="h-9 w-9 rounded-xl object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-xl bg-site font-bold text-on-site">{content.brand.name.charAt(0)}</span>}<span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span></div><p className="mt-3 text-sm text-muted-foreground">{content.brand.tagline}</p>
+            <div className="mt-4 flex gap-2">{content.social.instagram && <a href={content.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram" className="grid h-9 w-9 place-items-center rounded-full border"><Instagram className="h-4 w-4" /></a>}{content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook" className="grid h-9 w-9 place-items-center rounded-full border"><Facebook className="h-4 w-4" /></a>}{content.social.whatsapp && <a href={`https://wa.me/${content.social.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="grid h-9 w-9 place-items-center rounded-full border"><MessageCircle className="h-4 w-4" /></a>}</div></div>
+          <div><p className="text-sm font-semibold">Pages</p><ul className="mt-3 space-y-2 text-sm text-muted-foreground"><li><a href={base} className="hover:text-foreground">Accueil</a></li>{pages.map((s) => <li key={s.id}><a href={href(s.id)} className="hover:text-foreground">{s.title}</a></li>)}</ul></div>
+          <div className="min-w-0"><p className="text-sm font-semibold">Contact</p><ul className="mt-3 space-y-2 text-sm text-muted-foreground">{content.contact.phone && <li><a href={`tel:${content.contact.phone}`} className="hover:text-foreground">{content.contact.phone}</a></li>}{content.contact.email && <li className="break-all"><a href={`mailto:${content.contact.email}`} className="hover:text-foreground">{content.contact.email}</a></li>}{content.contact.address && <li>{content.contact.address}</li>}</ul></div>
+          <div><p className="text-sm font-semibold">Horaires</p><p className="mt-3 text-sm text-muted-foreground">{content.contact.hours ?? "Sur rendez-vous"}</p><a href={ctaHref} className="mt-4 inline-flex rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a></div>
         </div>
+        <div className="border-t"><div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-5 text-xs text-muted-foreground sm:flex-row"><p>{content.footer.text}</p>{tenant.branding && <a href="/" className="hover:text-foreground">Propulsé par ElooGo</a>}</div></div>
       </footer>
       <div className="h-20 md:hidden" />
       <nav aria-label="Navigation du site" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {[
-          { label: "Accueil", to: base, active: !page },
-          ...(mainId ? [{ label: visible.find((x) => x.id === mainId)?.title ?? "Offre", to: href(mainId), active: page === mainId }] : []),
-          ...(requestId ? [{ label: visible.find((x) => x.id === requestId)?.title ?? "Demande", to: href(requestId), active: page === requestId }] : []),
+          { label: "Accueil", to: base, active: !page, icon: Home },
+          ...(mainId ? [{ label: visible.find((x) => x.id === mainId)?.title ?? "Offre", to: href(mainId), active: page === mainId, icon: LayoutGrid }] : []),
+          ...(requestId ? [{ label: visible.find((x) => x.id === requestId)?.title ?? "Demande", to: href(requestId), active: page === requestId, icon: CalendarCheck }] : []),
         ].slice(0, 3).map((l) => (
-          <a key={l.to} href={l.to} className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] ${l.active ? "font-semibold text-site" : "text-muted-foreground"}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${l.active ? "bg-site" : "bg-transparent"}`} /><span className="max-w-full truncate px-1">{l.label}</span>
+          <a key={l.to} href={l.to} className={`flex min-w-0 flex-col items-center justify-center gap-1 py-2.5 text-[11px] ${l.active ? "font-semibold text-site" : "text-muted-foreground"}`}>
+            <l.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{l.label}</span>
           </a>
         ))}
         {count > 0
-          ? <button onClick={() => setOpen(true)} className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-site"><ShoppingBag className="h-4 w-4" />Panier ({count})</button>
-          : <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] text-muted-foreground"><span className="text-base leading-none">···</span>Plus</button>}
+          ? <button onClick={() => setOpen(true)} className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-site"><ShoppingBag className="h-5 w-5" />Panier ({count})</button>
+          : <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] text-muted-foreground"><MenuIcon className="h-5 w-5" />Menu</button>}
       </nav>
 
       {open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}
     </div>
   );
 }
+
+function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [inView, setIn] = useState(false);
+  useEffect(() => {
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) { setIn(true); io.disconnect(); } }, { threshold: 0.12 });
+    io.observe(el); return () => io.disconnect();
+  }, [el]);
+  return <div ref={setEl} style={{ transitionDelay: `${delay}ms` }} className={`reveal ${inView ? "in" : ""} ${className}`}>{children}</div>;
+}
+
+const HIGHLIGHTS: Record<string, { icon: typeof Star; title: string; text: string }[]> = {
+  restaurant: [{ icon: ChefHat, title: "Cuisine maison", text: "Des produits frais préparés chaque jour." }, { icon: Bike, title: "Livraison suivie", text: "Suivez votre livreur en direct jusqu'à votre porte." }, { icon: CalendarCheck, title: "Réservation facile", text: "Réservez votre table en quelques secondes." }],
+  school: [{ icon: GraduationCap, title: "Équipe qualifiée", text: "Des enseignants engagés pour chaque élève." }, { icon: ShieldCheck, title: "Cadre sécurisé", text: "Un environnement bienveillant et encadré." }, { icon: Award, title: "Résultats suivis", text: "Notes et progrès partagés avec les familles." }],
+  clinic: [{ icon: Stethoscope, title: "Praticiens expérimentés", text: "Une équipe médicale à votre écoute." }, { icon: CalendarCheck, title: "Rendez-vous en ligne", text: "Choisissez votre créneau sans attendre." }, { icon: ShieldCheck, title: "Confidentialité", text: "Vos données de santé sont protégées." }],
+  hotel: [{ icon: BedDouble, title: "Chambres confortables", text: "Literie premium et équipements modernes." }, { icon: Clock, title: "Accueil 24 h/24", text: "Une équipe disponible à tout moment." }, { icon: MapPin, title: "Emplacement idéal", text: "Proche de tout, au calme." }],
+  construction: [{ icon: HardHat, title: "Savoir-faire", text: "Des équipes qualifiées sur chaque chantier." }, { icon: Clock, title: "Délais tenus", text: "Planning clair et suivi transparent." }, { icon: Award, title: "Garantie qualité", text: "Des ouvrages solides et conformes." }],
+  commerce: [{ icon: Package, title: "Produits sélectionnés", text: "La qualité au meilleur prix." }, { icon: Truck, title: "Livraison rapide", text: "Recevez vos achats sans attendre." }, { icon: ShieldCheck, title: "Achat en confiance", text: "Paiement simple et service client réactif." }],
+};
+const SECTOR_BADGE: Record<string, string> = { restaurant: "Votre table vous attend", school: "Établissement", clinic: "Centre de santé", hotel: "Votre séjour", construction: "Nos chantiers", commerce: "Votre boutique" };
+const CTA_TITLE: Record<string, string> = { restaurant: "Une petite faim ? Commandez maintenant", school: "Inscrivez votre enfant dès aujourd'hui", clinic: "Prenez rendez-vous en quelques clics", hotel: "Réservez votre prochain séjour", construction: "Un projet ? Recevez votre devis", commerce: "Découvrez nos nouveautés" };
+const PAGE_INTRO: Partial<Record<string, string>> = {
+  menu: "Découvrez nos plats et commandez en ligne en quelques clics.", order: "Composez votre commande et choisissez livraison ou retrait.",
+  reservation: "Réservez votre table, nous confirmons rapidement.", reviews: "Ce que nos clients disent de nous.", gallery: "Un aperçu en images.",
+  contact: "Toutes nos coordonnées et nos horaires.", services: "Tout ce que nous faisons pour vous, en détail.", rooms: "Choisissez la chambre qui vous ressemble.",
+  products: "Notre catalogue complet, mis à jour régulièrement.", faq: "Les réponses aux questions les plus posées.", testimonials: "Ils nous font confiance.",
+  articles: "Nos dernières actualités.", request: "Remplissez le formulaire, nous vous répondons rapidement.",
+};
 
 function SectionView({ s, site, content, headingFont, add, cart, money }: { s: Section; site: PublicSite; content: SiteContent; headingFont: string; add: (id: string, d?: number) => void; cart: Cart; money: (n: number) => string }) {
   const H = ({ children }: { children: React.ReactNode }) => <h2 className={`text-3xl md:text-4xl ${headingFont}`}>{children}</h2>;

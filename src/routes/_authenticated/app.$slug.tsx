@@ -1,4 +1,6 @@
-import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Lock, Ban } from "lucide-react";
+import { PAGE_FEATURE, FEATURE_LABELS, minPlanFor, useTenantFeatures } from "@/lib/plan-features";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Menu, X, ExternalLink, LogOut, ArrowLeftRight, MoreHorizontal, ShieldCheck } from "lucide-react";
@@ -20,6 +22,7 @@ function TenantLayout() {
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (st) => st.location.pathname });
   const { data, isLoading } = useQuery({
     queryKey: ["tenant", slug],
     queryFn: async () => {
@@ -34,6 +37,7 @@ function TenantLayout() {
     },
   });
 
+  const featsQ = useTenantFeatures(data?.tenant.id);
   if (isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
   if (!data) return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
@@ -43,6 +47,11 @@ function TenantLayout() {
     </div>
   );
 
+  const feats = featsQ.data;
+  const locked = (key: string) => { const f = PAGE_FEATURE[key]; return Boolean(f && feats && !feats[f]); };
+  const seg = pathname.split("/")[3] ?? "";
+  const lockedFeature = PAGE_FEATURE[seg] && locked(seg) ? PAGE_FEATURE[seg] : null;
+  const suspended = (data.tenant as Tenant & { status?: string }).status === "suspended";
   const items = navFor(data.tenant.sector, data.tenant.enabled_modules).filter((n) => data.can(n.perm));
   const bottom = items.slice(0, 4);
 
@@ -67,7 +76,7 @@ function TenantLayout() {
             activeOptions={{ exact: n.to === "" }}
             className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" }}>
-            <n.icon className="h-4 w-4" />{n.label}
+            <n.icon className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{n.label}</span>{locked(n.key) && <Lock className="h-3 w-3 shrink-0 opacity-60" aria-label="Plan supérieur requis" />}
           </Link></div>
         ))}
       </div>
@@ -96,7 +105,13 @@ function TenantLayout() {
             <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
           </header>
-          <main className="mx-auto max-w-6xl p-4 pb-28 md:p-8"><Outlet /></main>
+          <main className="mx-auto max-w-6xl p-4 pb-28 md:p-8">
+            {suspended ? (
+              <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
+            ) : lockedFeature ? (
+              <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink/10 text-pink"><Lock className="h-6 w-6" /></span><h1 className="mt-4 text-2xl font-semibold">{FEATURE_LABELS[lockedFeature]}</h1><p className="mt-2 text-muted-foreground">Cette fonctionnalité est incluse dans le plan {minPlanFor(lockedFeature)}. Passez au plan supérieur pour la débloquer immédiatement.</p><Button asChild className="mt-6 rounded-full"><Link to="/app/$slug/billing" params={{ slug }}>Voir les plans</Link></Button></div>
+            ) : <Outlet />}
+          </main>
           <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
             {bottom.map((n) => (
               <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
