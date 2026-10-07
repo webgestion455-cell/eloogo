@@ -21,6 +21,9 @@ const ERRORS: Record<string, string> = {
   not_authenticated: "Votre session a expiré, reconnectez-vous.",
   too_long: "Un des champs est trop long.",
   sector_unavailable: "Secteur invalide.",
+  tenant_suspended: "Cet espace est suspendu.",
+  plan_limit_users: "Limite d'utilisateurs de votre plan atteinte. Passez au plan supérieur.",
+  plan_limit_domain: "Le domaine personnalisé est inclus à partir du plan Pro.",
 };
 
 export function friendlyError(e: unknown): string {
