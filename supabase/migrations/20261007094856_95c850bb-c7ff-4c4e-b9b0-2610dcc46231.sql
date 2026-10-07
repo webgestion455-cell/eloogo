@@ -1,0 +1,1 @@
+create policy "admin reads invoices" on public.invoices for select to authenticated using (public.has_role(auth.uid(),'admin'));
