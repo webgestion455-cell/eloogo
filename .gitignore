@@ -32,8 +32,9 @@ dist-ssr
 *.sw?
 
 # Secrets / environment files - never commit
-.env
+# .env holds only public keys and is required by the build
 .env.*
+!.env
 !.env.example
 *.pem
 *.key
