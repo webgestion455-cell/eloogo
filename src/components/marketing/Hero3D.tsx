@@ -24,7 +24,7 @@ export function Hero3D() {
         <div className="overflow-hidden rounded-2xl border bg-card shadow-deep">
           <div className="flex items-center gap-1.5 border-b px-4 py-3">
             <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30" /><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30" /><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30" />
-            <span className="ml-3 rounded-md bg-muted px-3 py-1 font-mono text-[11px] text-muted-foreground">vitrelo.app/app/votre-entreprise</span>
+            <span className="ml-3 rounded-md bg-muted px-3 py-1 font-mono text-[11px] text-muted-foreground">eloogo.app/app/votre-entreprise</span>
           </div>
           <div className="grid grid-cols-[150px_1fr] text-left">
             <aside className="hidden space-y-2 border-r bg-muted/40 p-4 sm:block">
@@ -46,7 +46,7 @@ export function Hero3D() {
         </div>
         <Floating className="-left-6 top-10 md:-left-14" z={90} icon={Bike} title="Livreur à 4 min" sub="Suivi en temps réel" />
         <Floating className="-right-4 top-24 md:-right-12" z={120} icon={Users} title="+12 clients" sub="Aujourd'hui" delay="1.5s" />
-        <Floating className="bottom-8 left-1/3" z={150} icon={Globe} title="Site publié" sub="votre-nom.vitrelo.app" delay="3s" />
+        <Floating className="bottom-8 left-1/3" z={150} icon={Globe} title="Site publié" sub="eloogo.app/s/votre-nom" delay="3s" />
         <Floating className="-right-2 bottom-24 hidden md:flex" z={70} icon={ShieldCheck} title="Données isolées" sub="Par entreprise" delay="2s" />
         <Floating className="-left-4 bottom-20 hidden md:flex" z={60} icon={BarChart3} title="Rapport hebdo" sub="+18 % vs. S-1" delay="4s" />
       </div>

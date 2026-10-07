@@ -70,18 +70,21 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
       <main>{children}</main>
       <CtaBand />
       <footer className="border-t">
-        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:grid-cols-2 md:grid-cols-4">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 lg:grid-cols-[1.2fr_2fr]">
           <div className="space-y-3">
             <Logo />
-            <p className="text-sm text-muted-foreground">L'infrastructure SaaS qui donne à chaque entreprise son site, son dashboard et ses outils métier.</p>
+            <p className="max-w-xs text-sm text-muted-foreground">L'infrastructure SaaS qui donne à chaque entreprise son site, son dashboard et ses outils métier.</p>
+            <a href="https://eloogo.app" className="text-sm font-medium hover:text-pink">eloogo.app</a>
           </div>
-          <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
-          <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"]]} />
-          <FooterCol title="Entreprise" items={[["/contact", "Contact"], ["/auth", "Connexion"]]} />
+          <div className="grid grid-cols-3 gap-4 sm:gap-8">
+            <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
+            <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"], ["/secteurs", "Tous les secteurs"]]} />
+            <FooterCol title="Entreprise" items={[["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
+          </div>
         </div>
-        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 border-t px-5 py-6 text-xs text-muted-foreground">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
           <p>© {new Date().getFullYear()} ElooGo. Tous droits réservés.</p>
-          <p>Conçu pour les entreprises du monde entier.</p>
+          <p className="flex gap-4"><Link to="/privacy" className="hover:text-foreground">Politique de confidentialité</Link><Link to="/terms" className="hover:text-foreground">Conditions d'utilisation</Link></p>
         </div>
       </footer>
       <div className="h-16 md:hidden" />
@@ -98,9 +101,9 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
 
 function FooterCol({ title, items }: { title: string; items: [string, string][] }) {
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-sm font-semibold">{title}</p>
-      <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+      <ul className="mt-3 space-y-2 break-words text-xs text-muted-foreground sm:text-sm">
         {items.map(([to, l]) => <li key={l}><Link to={to} className="hover:text-foreground">{l}</Link></li>)}
       </ul>
     </div>

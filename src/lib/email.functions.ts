@@ -9,7 +9,7 @@ import { z } from "zod";
 async function send(to: string, subject: string, html: string) {
   const key = process.env["RESEND_API_KEY"];
   if (!key) return { sent: false as const, reason: "not_configured" };
-  const from = process.env["EMAIL_FROM"] ?? "ElooGo <onboarding@resend.dev>";
+  const from = process.env["EMAIL_FROM"] ?? "ElooGo <no-reply@eloogo.app>";
   const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ from, to: [to], subject, html }) });
   if (!r.ok) { console.error("resend", r.status, await r.text()); return { sent: false as const, reason: "provider_error" }; }
   return { sent: true as const };
