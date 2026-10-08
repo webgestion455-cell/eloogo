@@ -41,7 +41,7 @@ const SECTIONS: LegalSection[] = [
     "Vous pouvez résilier à tout moment depuis la page Abonnement ; l'accès payant reste actif jusqu'à la fin de la période réglée. Les périodes entamées ne sont pas remboursées, sauf obligation légale.",
   ] },
   { title: "Domaines", body: [
-    "Vous pouvez connecter un domaine que vous possédez ou en acheter un via ElooGo. Le domaine acheté vous appartient ; son renouvellement est facturé chaque année. Vous restez responsable du respect des règles du registre concerné.",
+    "Vous pouvez connecter un domaine que vous possédez ou en acheter un via ElooGo. Un domaine acheté via ElooGo est enregistré et géré par ElooGo pour vous, pour une durée d'un an renouvelable ; son renouvellement est facturé chaque année. Il n'est enregistré qu'après confirmation de votre paiement ; s'il devient indisponible entre-temps, vous êtes remboursé. Vous pouvez demander son transfert vers votre propre registrar selon les règles du registre concerné, dont vous restez responsable du respect.",
   ] },
   { title: "Vos contenus et vos clients", body: [
     "Vous restez propriétaire de tous les contenus, données et images que vous publiez. Vous nous accordez seulement le droit de les héberger et de les afficher pour fournir le service.",
