@@ -198,39 +198,57 @@ export type Database = {
       }
       domains: {
         Row: {
+          cost: number | null
           created_at: string
           currency: string | null
           expires_at: string | null
           hostname: string
           id: string
+          payment_ref: string | null
           price: number | null
+          provider: string | null
+          provider_ref: string | null
+          registered_at: string | null
           source: string
           status: string
           tenant_id: string
+          updated_at: string
           verify_token: string
         }
         Insert: {
+          cost?: number | null
           created_at?: string
           currency?: string | null
           expires_at?: string | null
           hostname: string
           id?: string
+          payment_ref?: string | null
           price?: number | null
+          provider?: string | null
+          provider_ref?: string | null
+          registered_at?: string | null
           source?: string
           status?: string
           tenant_id: string
+          updated_at?: string
           verify_token?: string
         }
         Update: {
+          cost?: number | null
           created_at?: string
           currency?: string | null
           expires_at?: string | null
           hostname?: string
           id?: string
+          payment_ref?: string | null
           price?: number | null
+          provider?: string | null
+          provider_ref?: string | null
+          registered_at?: string | null
           source?: string
           status?: string
           tenant_id?: string
+          updated_at?: string
           verify_token?: string
         }
         Relationships: [

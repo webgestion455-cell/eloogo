@@ -18,9 +18,9 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
         if (!secret) return new Response("not configured", { status: 503 });
         const body = await request.text();
         if (!(await valid(body, request.headers.get("x-fedapay-signature") ?? "", secret))) return new Response("bad signature", { status: 400 });
-        const ev = JSON.parse(body) as { name: string; entity: { id: number; amount: number; status: string; custom_metadata?: { ref?: string } } };
+        const ev = JSON.parse(body) as { name: string; entity: { id: number; amount: number; status: string; custom_metadata?: { ref?: string; price_usd?: number } } };
         if (ev.name === "transaction.approved" && ev.entity.custom_metadata?.ref) {
-          await activatePaidPeriod({ eventId: `fedapay_${ev.entity.id}`, provider: "fedapay", ref: ev.entity.custom_metadata.ref, amount: ev.entity.amount, currency: "XOF", payload: ev });
+          await activatePaidPeriod({ eventId: `fedapay_${ev.entity.id}`, provider: "fedapay", ref: ev.entity.custom_metadata.ref, amount: ev.entity.amount, currency: "XOF", payload: ev, priceUsd: ev.entity.custom_metadata.price_usd ?? null });
         }
         return new Response("ok");
       },
