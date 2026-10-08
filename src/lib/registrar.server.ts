@@ -1,0 +1,74 @@
+// Cloudflare Registrar (server-only). Token/account never leave the server.
+export const MARGIN = 1.35;
+const USD_XOF = 610; // conversion prudente pour Mobile Money (arrondi au-dessus)
+
+function creds() {
+  const token = process.env["CLOUDFLARE_API_TOKEN"], account = process.env["CLOUDFLARE_ACCOUNT_ID"];
+  if (!token || !account || !/^[a-f0-9]{32}$/i.test(account)) return null;
+  return { token, account };
+}
+export const registrarConfigured = () => Boolean(creds());
+
+async function cf(path: string, body: unknown) {
+  const c = creds();
+  if (!c) throw new Error("not_configured");
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${c.account}/registrar/${path}`, {
+    method: "POST", headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const j = (await r.json().catch(() => ({}))) as { success?: boolean; errors?: { message: string }[]; result?: any };
+  if (!r.ok || j.success === false) {
+    console.error(`Cloudflare registrar ${path} [${r.status}]`, JSON.stringify(j.errors ?? j));
+    throw new Error(r.status === 403 ? "cf_forbidden" : j.errors?.[0]?.message ?? `cf_${r.status}`);
+  }
+  return j.result;
+}
+
+export type Quote = { domain: string; available: boolean | null; premium: boolean; cost: number | null; price: number | null; currency: "USD" };
+
+const num = (v: unknown) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v));
+
+/** Live availability + real Cloudflare cost; sale price = cost × 1.35 rounded up. */
+export async function checkDomains(domains: string[]): Promise<Quote[]> {
+  const res = await cf("domain-check", { domains });
+  const list: any[] = Array.isArray(res) ? res : res?.domains ?? res?.results ?? [];
+  return domains.map((d) => {
+    const it = list.find((x) => String(x?.name ?? x?.domain ?? "").toLowerCase() === d) ?? {};
+    const cost = num(it.pricing?.registration_cost ?? it.registration_cost ?? it.price ?? it.pricing?.registration?.price);
+    const premium = Boolean(it.premium ?? it.is_premium);
+    const available = typeof it.available === "boolean" ? it.available && !premium && it.registrable !== false : null;
+    return { domain: d, available, premium, cost, price: cost == null ? null : Math.ceil(cost * MARGIN), currency: "USD" };
+  });
+}
+
+export async function registerDomain(domain: string) {
+  return (await cf("registrations", { domain_name: domain, name: domain, years: 1, auto_renew: true })) as Record<string, any>;
+}
+
+export const toXof = (usd: number) => Math.ceil((usd * USD_XOF) / 100) * 100;
+
+/** Called once a payment for a domain order is confirmed. Idempotent via payment_ref + status. */
+export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: string; paidUsd: number | null }) {
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+  const { data: row } = await db.from("domains").select("*").eq("id", opts.domainId).maybeSingle();
+  if (!row || row.status !== "awaiting_payment") return false;
+  const { error: lock } = await db.from("domains").update({ status: "registering", payment_ref: opts.paymentRef }).eq("id", row.id).eq("status", "awaiting_payment");
+  if (lock) return false;
+  try {
+    const [q] = await checkDomains([row.hostname]);
+    if (!q?.available || q.cost == null) throw new Error("unavailable");
+    if (q.price != null && opts.paidUsd != null && q.price > opts.paidUsd + 0.01) throw new Error("price_changed");
+    const reg = await registerDomain(row.hostname);
+    const exp = reg?.expires_at ?? reg?.expiration_date ?? null;
+    await db.from("domains").update({
+      status: "pending_dns", provider: "cloudflare", provider_ref: String(reg?.id ?? reg?.registration_id ?? row.hostname),
+      registered_at: new Date().toISOString(), cost: q.cost,
+      expires_at: exp ?? new Date(Date.now() + 365 * 864e5).toISOString(),
+    }).eq("id", row.id);
+    await db.from("audit_logs").insert({ tenant_id: row.tenant_id, action: "domain.registered", entity: row.hostname, details: { cost: q.cost, price: row.price } as never });
+    return true;
+  } catch (e) {
+    console.error("domain fulfillment failed", row.hostname, (e as Error).message);
+    await db.from("domains").update({ status: "failed_refund" }).eq("id", row.id);
+    return false;
+  }
+}
