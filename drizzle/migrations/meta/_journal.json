@@ -8,6 +8,13 @@
       "when": 1791418506380,
       "tag": "0000_domains_cloudflare_registrar",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791650567947,
+      "tag": "0001_payment_methods_visibility",
+      "breakpoints": true
     }
   ]
 }

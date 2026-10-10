@@ -820,18 +820,21 @@ export type Database = {
           id: number
           maintenance: boolean
           maintenance_message: string | null
+          payment_methods: Json
           updated_at: string
         }
         Insert: {
           id?: number
           maintenance?: boolean
           maintenance_message?: string | null
+          payment_methods?: Json
           updated_at?: string
         }
         Update: {
           id?: number
           maintenance?: boolean
           maintenance_message?: string | null
+          payment_methods?: Json
           updated_at?: string
         }
         Relationships: []
