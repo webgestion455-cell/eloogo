@@ -13,7 +13,8 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
     const key = process.env["STRIPE_SECRET_KEY"];
-    if (!key) return { status: "not_configured" as const };
+    const { visibleMethods } = await import("./payment-visibility.server");
+    if (!key || !(await visibleMethods()).card) return { status: "not_configured" as const };
     const { data: plan } = await context.supabase.from("plans").select("name, price_monthly, price_yearly").eq("code", data.plan).single();
     if (!plan) throw new Error("invalid_plan");
     const amount = Math.round(Number(data.cycle === "yearly" ? plan.price_yearly : plan.price_monthly) * 100);
@@ -39,11 +40,16 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     return { status: "redirect" as const, url: j.url };
   });
 
-export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => ({
-  stripe: Boolean(process.env["STRIPE_SECRET_KEY"]),
-  paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]),
-  fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]),
-}));
+export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
+  const { visibleMethods } = await import("./payment-visibility.server");
+  const visible = await visibleMethods();
+  return {
+    stripe: Boolean(process.env["STRIPE_SECRET_KEY"]) && visible.card,
+    paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]) && visible.mobile_money,
+    visible,
+  };
+});
 
 /**
  * One-period subscription payment with PayPal or Mobile Money (FedaPay: MTN, Moov, Orange, Wave…).
@@ -60,6 +66,9 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const amount = Number(data.cycle === "yearly" ? pr.yearly : pr.monthly);
     const origin = new URL(data.origin).origin;
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
+    const { visibleMethods } = await import("./payment-visibility.server");
+    const vis = await visibleMethods();
+    if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
       if (!id || !secret) return { status: "not_configured" as const };

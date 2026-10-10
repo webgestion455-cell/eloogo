@@ -45,6 +45,9 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       if (error || !row) { console.error("domain order", error); return { status: "unavailable" as const }; }
       id = row.id;
     }
+    const { visibleMethods } = await import("./payment-visibility.server");
+    const vis = await visibleMethods();
+    if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
     const origin = new URL(data.origin).origin;
     const ref = `dom:${id}`;
     const label = `Domaine ${data.domain} (1 an)`;

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/Logo";
 import { Switch } from "@/components/ui/switch";
+import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { ThemeToggle } from "@/lib/theme";
 import { SECTORS } from "@/modules/registry";
 
@@ -40,6 +41,7 @@ const SECTIONS = [
   { id: "flags", label: "Feature flags", icon: Flag, group: "Produit" },
   { id: "messages", label: "Messages", icon: Inbox, group: "Support" },
   { id: "logs", label: "Journal plateforme", icon: ScrollText, group: "Support" },
+  { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Business" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Support" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -120,6 +122,7 @@ function Admin() {
           {tab === "messages" && <MessagesView onChange={refresh} />}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
+          {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
         </main>
         <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation Super Admin">
           {SECTIONS.slice(0, 4).map((s) => <button key={s.id} onClick={() => setTab(s.id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === s.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}><s.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{s.label.split(" ")[0]}</span></button>)}
@@ -322,6 +325,33 @@ function LogsView() {
   return (
     <ul className="divide-y rounded-2xl border bg-background">{logs.data?.map((l) => <li key={l.id} className="grid gap-1 p-4 text-sm sm:grid-cols-[180px_minmax(0,1fr)]"><span className="text-xs text-muted-foreground">{new Date(l.created_at).toLocaleString("fr-FR")}</span><div className="min-w-0"><p className="font-mono font-medium">{l.action}</p><p className="truncate text-xs text-muted-foreground">{JSON.stringify(l.details)}</p></div></li>)}
       {logs.data?.length === 0 && <li className="p-10 text-center text-muted-foreground">Aucune action enregistrée.</li>}</ul>
+  );
+}
+
+const PM = [
+  { id: "card", label: "Carte bancaire", desc: "Visa, Mastercard via Stripe" },
+  { id: "paypal", label: "PayPal", desc: "Compte PayPal ou carte via PayPal" },
+  { id: "mobile_money", label: "Mobile Money", desc: "MTN, Moov, Orange, Wave via FedaPay" },
+];
+function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
+  const qc = useQueryClient();
+  const cur = { card: pm?.["card"] !== false, paypal: pm?.["paypal"] !== false, mobile_money: pm?.["mobile_money"] !== false };
+  async function toggle(id: string, on: boolean) {
+    const { error } = await db.from("platform_settings").update({ payment_methods: { ...cur, [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);
+    if (error) toast.error(friendlyError(error)); else { toast.success(on ? "Moyen de paiement visible" : "Moyen de paiement masqué"); qc.invalidateQueries({ queryKey: ["platform"] }); }
+  }
+  return (
+    <div className="space-y-3 rounded-2xl border bg-background p-6">
+      <div><p className="font-semibold">Moyens de paiement des abonnements et domaines</p><p className="text-sm text-muted-foreground">Masquez un moyen de paiement pour toute la plateforme. Il disparaît des pages Abonnement et Domaines, et le serveur le refuse.</p></div>
+      {PM.map((m) => (
+        <div key={m.id} className="flex items-center gap-4 rounded-xl border p-4">
+          <PaymentLogo method={m.id} className="h-10 w-14 shrink-0" />
+          <div className="min-w-0 flex-1"><p className="font-medium">{m.label}</p><p className="text-xs text-muted-foreground">{m.desc}</p></div>
+          <span className={`hidden text-xs sm:inline ${cur[m.id as keyof typeof cur] ? "text-success" : "text-muted-foreground"}`}>{cur[m.id as keyof typeof cur] ? "Visible" : "Masqué"}</span>
+          <Switch aria-label={`Afficher ${m.label}`} checked={cur[m.id as keyof typeof cur]} onCheckedChange={(v) => toggle(m.id, v)} />
+        </div>
+      ))}
+    </div>
   );
 }
 
