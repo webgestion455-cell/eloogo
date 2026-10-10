@@ -34,9 +34,29 @@ export async function checkDomains(domains: string[]): Promise<Quote[]> {
   return domains.map((d) => {
     const it = list.find((x) => String(x?.name ?? x?.domain ?? "").toLowerCase() === d) ?? {};
     const cost = num(it.pricing?.registration_cost ?? it.registration_cost ?? it.price ?? it.pricing?.registration?.price);
-    const premium = Boolean(it.premium ?? it.is_premium);
-    const available = typeof it.available === "boolean" ? it.available && !premium && it.registrable !== false : null;
-    return { domain: d, available, premium, cost, price: cost == null ? null : Math.ceil(cost * MARGIN), currency: "USD" };
+    
+    // Cloudflare utilise tier: "premium" ou reason: "domain_premium"
+    const premium = Boolean(
+      it.premium ?? it.is_premium ?? (it.tier === "premium") ?? (it.reason === "domain_premium")
+    );
+
+    // Cloudflare renvoie "registrable: true | false" (et non "available")
+    const registrable = typeof it.registrable === "boolean"
+      ? it.registrable
+      : (typeof it.available === "boolean" ? it.available : null);
+
+    const available = registrable === true && !premium
+      ? true
+      : (registrable === false ? false : null);
+
+    return {
+      domain: d,
+      available,
+      premium,
+      cost,
+      price: cost == null ? null : Math.ceil(cost * MARGIN),
+      currency: "USD",
+    };
   });
 }
 
