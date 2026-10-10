@@ -29,7 +29,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
       "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle,
       "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle,
       success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/paiement/echec`,
+      cancel_url: `${origin}/paiement/annule`,
     });
     const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${data.tenantId}-${data.plan}-${data.cycle}-${Math.floor(Date.now() / 60000)}` }, body,
@@ -71,7 +71,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       const value = pr.currency === "XOF" ? (amount / 655.957).toFixed(2) : amount.toFixed(2);
       const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
         body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: `ElooGo ${data.plan} (${data.cycle})`, amount: { currency_code: currency, value } }],
-          application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/echec`, brand_name: "ElooGo" } }) });
+          application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/annule`, brand_name: "ElooGo" } }) });
       const j = (await r.json()) as { links?: { rel: string; href: string }[] };
       const url = j.links?.find((l) => l.rel === "approve")?.href;
       if (!url) throw new Error("payment_provider_error");

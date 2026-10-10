@@ -53,7 +53,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
         "line_items[0][price_data][unit_amount]": String(q.price * 100), "line_items[0][price_data][product_data][name]": label,
         client_reference_id: data.tenantId, "metadata[domain_id]": String(id), "metadata[price_usd]": String(q.price),
-        success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/paiement/echec` });
+        success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/paiement/annule` });
       const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${ref}-${q.price}-${Math.floor(Date.now() / 60000)}` }, body });
       const j = (await r.json()) as { url?: string; error?: { message: string } };
       if (!r.ok || !j.url) { console.error("stripe domain", j.error?.message); throw new Error("payment_provider_error"); }
@@ -65,7 +65,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       const { access_token } = (await (await fetch(`${base}/v1/oauth2/token`, { method: "POST", headers: { Authorization: `Basic ${btoa(`${cid}:${secret}`)}`, "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" })).json()) as { access_token?: string };
       if (!access_token) throw new Error("payment_provider_error");
       const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
-        body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: label, amount: { currency_code: "USD", value: q.price.toFixed(2) } }], application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/echec`, brand_name: "ElooGo" } }) });
+        body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: label, amount: { currency_code: "USD", value: q.price.toFixed(2) } }], application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/annule`, brand_name: "ElooGo" } }) });
       const url = ((await r.json()) as { links?: { rel: string; href: string }[] }).links?.find((l) => l.rel === "approve")?.href;
       if (!url) throw new Error("payment_provider_error");
       return { status: "redirect" as const, url };
