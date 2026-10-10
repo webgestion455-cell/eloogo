@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { X } from "lucide-react";
+import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { PLAN_MATRIX, FEATURE_LABELS, type FeatureKey } from "@/lib/plan-features";
 import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
@@ -35,7 +36,7 @@ function Billing() {
   const [region, setRegion] = useRegion();
   const { data: prices } = usePlanPrices();
   const [method, setMethod] = useState<string>("card");
-  const methods = methodsFor(region);
+  const methods = methodsFor(region).filter((m) => !data?.cfg.visible || data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false);
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
@@ -76,7 +77,7 @@ function Billing() {
       <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">{REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 ${region === r.id ? "border-pink bg-pink/10 font-semibold" : "text-muted-foreground"}`}>{r.label}</button>)}</div>
       <div className="mt-4 grid gap-2 sm:grid-cols-3">
         {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
-          <button key={m} onClick={() => setMethod(m)} className={`rounded-xl border p-3 text-left text-sm transition ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><p className="font-semibold">{label}</p><p className="text-xs text-muted-foreground">{on ? "Disponible" : "Pas encore activé"}</p></button>); })}
+          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-3">
         {data && data.plans.map((p) => {

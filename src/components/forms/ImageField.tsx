@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ImagePlus, Link2, Loader2, X } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
+import { createMediaUpload } from "@/lib/media.functions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -11,17 +13,24 @@ export function ImageField({ label, hint, value, onChange, tenantId }: { label: 
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"upload" | "url">("upload");
+  const sign = useServerFn(createMediaUpload);
   async function upload(file: File) {
     if (!file.type.startsWith("image/")) return toast.error("Choisissez une image (JPG, PNG, WebP, SVG).");
     if (file.size > 5 * 1024 * 1024) return toast.error("Image trop lourde (5 Mo maximum).");
     setBusy(true);
-    const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-    const path = `${tenantId}/${crypto.randomUUID()}.${ext}`;
-    const { error } = await db.storage.from("media").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
-    setBusy(false);
-    if (error) return toast.error("Envoi impossible. Réessayez.");
-    onChange(`/api/public/media/${path}`);
-    toast.success("Image envoyée");
+    try {
+      const fromName = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+      const fromType = file.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "jpg";
+      const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
+      const { path, token } = await sign({ data: { tenantId, ext } });
+      const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, file, { contentType: file.type, cacheControl: "31536000" });
+      if (error) throw error;
+      onChange(`/api/public/media/${path}`);
+      toast.success("Image envoyée");
+    } catch (e) {
+      console.error("upload", e);
+      toast.error("Envoi impossible. Vérifiez le format (JPG, PNG, WebP, SVG) et réessayez.");
+    } finally { setBusy(false); }
   }
   return (
     <div className="space-y-1.5">

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Globe, Search, Trash2, RefreshCw, Check, Loader2, CreditCard, Smartphone, Wallet, X } from "lucide-react";
+import { Globe, Search, Trash2, RefreshCw, Check, Loader2, X } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { searchDomains, purchaseDomain, verifyDomain } from "@/lib/domains.functions";
 import { paymentsConfigured } from "@/lib/payments.functions";
+import { PaymentLogo } from "@/components/payments/PaymentLogos";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/domains")({
   head: () => ({ meta: [{ title: "Domaines — ElooGo" }, { name: "description", content: "Achetez ou connectez votre nom de domaine." }, { property: "og:title", content: "Domaines — ElooGo" }, { property: "og:description", content: "Domaines personnalisés." }] }),
@@ -77,10 +78,10 @@ function Domains() {
     refresh();
   }
   const methods = [
-    { id: "stripe" as const, label: "Carte bancaire", icon: CreditCard, on: pay?.stripe },
-    { id: "paypal" as const, label: "PayPal", icon: Wallet, on: pay?.paypal },
-    { id: "fedapay" as const, label: "Mobile Money", icon: Smartphone, on: pay?.fedapay },
-  ];
+    { id: "stripe" as const, label: "Carte bancaire", on: pay?.stripe, show: pay?.visible.card !== false },
+    { id: "paypal" as const, label: "PayPal", on: pay?.paypal, show: pay?.visible.paypal !== false },
+    { id: "fedapay" as const, label: "Mobile Money", on: pay?.fedapay, show: pay?.visible.mobile_money !== false },
+  ].filter((m) => m.show);
 
   return (
     <>
@@ -119,7 +120,7 @@ function Domains() {
             <div className="mt-2 grid gap-2 sm:grid-cols-3">
               {methods.map((m) => (
                 <Button key={m.id} variant="outline" disabled={!m.on || paying !== null} onClick={() => doPay(m.id)} className="justify-start">
-                  {paying === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <m.icon className="mr-2 h-4 w-4" />}{m.label}{!m.on && <span className="ml-auto text-[10px] text-muted-foreground">pas encore activé</span>}
+                  {paying === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PaymentLogo method={m.id === "stripe" ? "card" : m.id} className="mr-2 h-6 w-9" />}{m.label}{!m.on && <span className="ml-auto text-[10px] text-muted-foreground">pas encore activé</span>}
                 </Button>
               ))}
             </div>

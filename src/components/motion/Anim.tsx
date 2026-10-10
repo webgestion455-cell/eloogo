@@ -29,8 +29,8 @@ export function MailFly({ className = "h-24 w-24" }: { className?: string }) {
   );
 }
 
-export function StatusAnim({ status, className = "h-36 w-36" }: { status: "success" | "error" | "pending"; className?: string }) {
-  const color = status === "success" ? "var(--color-success)" : status === "error" ? "var(--color-destructive)" : pink;
+export function StatusAnim({ status, className = "h-36 w-36" }: { status: "success" | "error" | "pending" | "cancel"; className?: string }) {
+  const color = status === "success" ? "var(--color-success)" : status === "error" ? "var(--color-destructive)" : status === "cancel" ? "var(--color-muted-foreground)" : pink;
   return (
     <svg viewBox="0 0 140 140" className={className} aria-hidden style={{ perspective: 400 }}>
       <circle cx="70" cy="70" r="52" fill="none" stroke={color} strokeWidth="2" className="svg-ring" />
@@ -38,6 +38,7 @@ export function StatusAnim({ status, className = "h-36 w-36" }: { status: "succe
       <circle cx="70" cy="70" r="44" fill={color} className="svg-pop" />
       {status === "success" && <path d="M50 71l14 14 28-30" fill="none" stroke="white" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" className="svg-draw" style={{ ["--len" as string]: 80, animationDelay: ".45s" }} />}
       {status === "error" && <><path d="M54 54l32 32" stroke="white" strokeWidth="8" strokeLinecap="round" className="svg-draw" style={{ ["--len" as string]: 50, animationDelay: ".45s" }} /><path d="M86 54L54 86" stroke="white" strokeWidth="8" strokeLinecap="round" className="svg-draw" style={{ ["--len" as string]: 50, animationDelay: ".7s" }} /></>}
+      {status === "cancel" && <path d="M52 70h36" stroke="white" strokeWidth="8" strokeLinecap="round" className="svg-draw" style={{ ["--len" as string]: 40, animationDelay: ".45s" }} />}
       {status === "pending" && <g className="svg-spin-fast"><path d="M70 42a28 28 0 0 1 28 28" fill="none" stroke="white" strokeWidth="8" strokeLinecap="round" /></g>}
       <g className="svg-spin"><circle cx="70" cy="8" r="3" fill={color} /><circle cx="132" cy="70" r="2" fill="currentColor" opacity=".4" /></g>
     </svg>

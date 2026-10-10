@@ -13,7 +13,8 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
     const key = process.env["STRIPE_SECRET_KEY"];
-    if (!key) return { status: "not_configured" as const };
+    const { visibleMethods } = await import("./payment-visibility.server");
+    if (!key || !(await visibleMethods()).card) return { status: "not_configured" as const };
     const { data: plan } = await context.supabase.from("plans").select("name, price_monthly, price_yearly").eq("code", data.plan).single();
     if (!plan) throw new Error("invalid_plan");
     const amount = Math.round(Number(data.cycle === "yearly" ? plan.price_yearly : plan.price_monthly) * 100);
@@ -29,7 +30,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
       "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle,
       "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle,
       success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/paiement/echec`,
+      cancel_url: `${origin}/paiement/annule`,
     });
     const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${data.tenantId}-${data.plan}-${data.cycle}-${Math.floor(Date.now() / 60000)}` }, body,
@@ -39,11 +40,16 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     return { status: "redirect" as const, url: j.url };
   });
 
-export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => ({
-  stripe: Boolean(process.env["STRIPE_SECRET_KEY"]),
-  paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]),
-  fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]),
-}));
+export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
+  const { visibleMethods } = await import("./payment-visibility.server");
+  const visible = await visibleMethods();
+  return {
+    stripe: Boolean(process.env["STRIPE_SECRET_KEY"]) && visible.card,
+    paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]) && visible.mobile_money,
+    visible,
+  };
+});
 
 /**
  * One-period subscription payment with PayPal or Mobile Money (FedaPay: MTN, Moov, Orange, Wave…).
@@ -60,6 +66,9 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const amount = Number(data.cycle === "yearly" ? pr.yearly : pr.monthly);
     const origin = new URL(data.origin).origin;
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
+    const { visibleMethods } = await import("./payment-visibility.server");
+    const vis = await visibleMethods();
+    if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
       if (!id || !secret) return { status: "not_configured" as const };
@@ -71,7 +80,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       const value = pr.currency === "XOF" ? (amount / 655.957).toFixed(2) : amount.toFixed(2);
       const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
         body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: `ElooGo ${data.plan} (${data.cycle})`, amount: { currency_code: currency, value } }],
-          application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/echec`, brand_name: "ElooGo" } }) });
+          application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/annule`, brand_name: "ElooGo" } }) });
       const j = (await r.json()) as { links?: { rel: string; href: string }[] };
       const url = j.links?.find((l) => l.rel === "approve")?.href;
       if (!url) throw new Error("payment_provider_error");
