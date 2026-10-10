@@ -230,3 +230,23 @@
 @media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
 html, body { overflow-x: clip; }
 img, video, svg, canvas { max-width: 100%; }
+
+/* Payment status scenes */
+.pay-card { animation: pay-card .9s cubic-bezier(.2,.8,.2,1) both; transform-style: preserve-3d; }
+@keyframes pay-card { from { opacity: 0; transform: perspective(900px) rotateX(18deg) translateY(40px) scale(.94); filter: blur(8px); } to { opacity: 1; transform: perspective(900px) rotateX(0) translateY(0) scale(1); filter: blur(0); } }
+.pay-orbit { animation: pay-orbit 6s ease-in-out infinite; }
+@keyframes pay-orbit { 0%,100% { transform: perspective(600px) rotateY(-10deg) translateY(0); } 50% { transform: perspective(600px) rotateY(10deg) translateY(-6px); } }
+.pay-blob { animation: pay-blob 9s ease-in-out infinite; }
+@keyframes pay-blob { 0%,100% { border-radius: 42% 58% 60% 40%; transform: translate(-50%,-50%) scale(1); } 50% { border-radius: 60% 40% 38% 62%; transform: translate(-50%,-50%) scale(1.12) rotate(30deg); } }
+.pay-confetti { position: absolute; top: -12px; width: 7px; height: 12px; border-radius: 2px; animation: pay-fall 3.2s cubic-bezier(.3,.6,.4,1) forwards; }
+@keyframes pay-fall { to { transform: translateY(105vh) rotate(540deg); opacity: 0; } }
+/* Payment method marks */
+.pm-tilt { transform-origin: 28px 20px; animation: pm-tilt 4s ease-in-out infinite; }
+@keyframes pm-tilt { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg) translateY(-1px); } }
+.pm-shine { animation: pm-shine 3s ease-in-out infinite; }
+@keyframes pm-shine { 0% { transform: translateX(-10px) skewX(-20deg); opacity: 0; } 40% { opacity: .5; } 80%,100% { transform: translateX(46px) skewX(-20deg); opacity: 0; } }
+.pm-float { animation: pm-float 3s ease-in-out infinite; }
+@keyframes pm-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.pm-wave { animation: pm-wave 1.6s ease-in-out infinite; }
+@keyframes pm-wave { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pay-card,.pay-orbit,.pay-blob,.pay-confetti,.pm-tilt,.pm-shine,.pm-float,.pm-wave { animation: none; } }
