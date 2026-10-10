@@ -36,7 +36,7 @@ function Billing() {
   const [region, setRegion] = useRegion();
   const { data: prices } = usePlanPrices();
   const [method, setMethod] = useState<string>("card");
-  const methods = methodsFor(region).filter((m) => !data?.cfg.visible || data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false);
+  
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
@@ -44,10 +44,15 @@ function Billing() {
       return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
     },
   });
+
+  const methods = methodsFor(region).filter((m) => !data?.cfg?.visible || data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false);
+
   useEffect(() => {
     if (!auto.current && search.plan && data && !(search.plan === data.sub?.plan_code && data.sub?.status === "active")) { auto.current = true; choose(search.plan); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, search.plan]);
+
+  
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
     setBusy(code);
