@@ -10,9 +10,7 @@ import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { searchDomains, purchaseDomain, verifyDomain } from "@/lib/domains.functions";
-import { paymentsConfigured } from "@/lib/payments.functions";
-import { PaymentLogo } from "@/components/payments/PaymentLogos";
+import { searchDomains, verifyDomain } from "@/lib/domains.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/domains")({
   head: () => ({ meta: [{ title: "Domaines — ElooGo" }, { name: "description", content: "Achetez ou connectez votre nom de domaine." }, { property: "og:title", content: "Domaines — ElooGo" }, { property: "og:description", content: "Domaines personnalisés." }] }),
@@ -34,10 +32,10 @@ function Domains() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const search = useServerFn(searchDomains), buy = useServerFn(purchaseDomain), verify = useServerFn(verifyDomain), cfg = useServerFn(paymentsConfigured);
+  const search = useServerFn(searchDomains), verify = useServerFn(verifyDomain);
   const [q, setQ] = useState(""); const [host, setHost] = useState("");
   const [res, setRes] = useState<{ status: string; results: Quote[] } | null>(null);
-  const [busy, setBusy] = useState(false); const [pick, setPick] = useState<Quote | null>(null); const [paying, setPaying] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const { data } = useQuery({ queryKey: ["domains", tenant.id], queryFn: async () => ((await db.from("domains").select("*").eq("tenant_id", tenant.id).order("created_at")).data ?? []) as Dom[], refetchInterval: (qr) => (qr.state.data?.some((d) => d.status === "registering" || d.status === "awaiting_payment") ? 8000 : false) });
   const { data: pay } = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
   if (!can("settings.manage")) return <Forbidden />;
@@ -47,23 +45,13 @@ function Domains() {
   async function doSearch(e: React.FormEvent) {
     e.preventDefault();
     if (q.trim().length < 2) return toast.error("Saisissez au moins 2 caractères.");
-    setBusy(true); setPick(null);
+    setBusy(true);
     try {
       const r = await search({ data: { query: q } });
       setRes(r);
       if (r.status === "error") toast.error("Le service de domaines ne répond pas, réessayez dans un instant.");
     } catch { toast.error("Nom de domaine invalide. Exemple : monentreprise.com"); }
     setBusy(false);
-  }
-  async function doPay(provider: "stripe" | "paypal" | "fedapay") {
-    if (!pick) return;
-    setPaying(provider);
-    try {
-      const r = await buy({ data: { tenantId: tenant.id, domain: pick.domain, provider, origin: window.location.origin } });
-      if (r.status === "redirect") { toast.success("Redirection vers le paiement sécurisé…"); window.location.href = r.url; return; }
-      toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
-    } catch { toast.error("Le paiement n'a pas pu démarrer. Réessayez."); }
-    setPaying(null);
   }
   async function connect(e: React.FormEvent) {
     e.preventDefault();
@@ -78,11 +66,6 @@ function Domains() {
     toast[r.status === "active" ? "success" : "info"](r.status === "active" ? "Domaine actif" : "Enregistrements DNS pas encore détectés (la propagation peut prendre jusqu'à 72 h).");
     refresh();
   }
-  const methods = [
-    { id: "stripe" as const, label: "Carte bancaire", on: pay?.stripe, show: pay?.visible.card !== false },
-    { id: "paypal" as const, label: "PayPal", on: pay?.paypal, show: pay?.visible.paypal !== false },
-    { id: "fedapay" as const, label: "Mobile Money", on: pay?.fedapay, show: pay?.visible.mobile_money !== false },
-  ].filter((m) => m.show);
 
   return (
     <>
