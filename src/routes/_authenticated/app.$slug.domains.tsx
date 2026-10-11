@@ -23,10 +23,6 @@ const STATUS: Record<string, [string, string]> = {
   active: ["Actif", "bg-success/15 text-success"], pending_dns: ["En attente des DNS", "bg-muted text-muted-foreground"], pending_a_record: ["Propriété vérifiée, pointage en attente", "bg-pink/15 text-pink"],
   awaiting_payment: ["Paiement en attente", "bg-muted text-muted-foreground"], registering: ["Enregistrement en cours", "bg-pink/15 text-pink"], failed_refund: ["Échec — remboursement en cours", "bg-destructive/15 text-destructive"],
 };
-const ERR: Record<string, string> = {
-  plan_required: "Les domaines sont inclus dans les plans Pro et Business.", not_configured: "L'achat de domaine n'est pas encore activé sur ElooGo.",
-  unavailable: "Ce domaine n'est plus disponible.", provider_not_configured: "Ce moyen de paiement n'est pas encore activé.",
-};
 
 function Domains() {
   const { tenant, can } = useTenant();
