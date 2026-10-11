@@ -37,7 +37,6 @@ function Domains() {
   const [res, setRes] = useState<{ status: string; results: Quote[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const { data } = useQuery({ queryKey: ["domains", tenant.id], queryFn: async () => ((await db.from("domains").select("*").eq("tenant_id", tenant.id).order("created_at")).data ?? []) as Dom[], refetchInterval: (qr) => (qr.state.data?.some((d) => d.status === "registering" || d.status === "awaiting_payment") ? 8000 : false) });
-  const { data: pay } = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
   if (!can("settings.manage")) return <Forbidden />;
   const paid = tenant.plan_code !== "essentiel";
   const refresh = () => qc.invalidateQueries({ queryKey: ["domains", tenant.id] });
