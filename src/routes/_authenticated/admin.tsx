@@ -111,7 +111,7 @@ function Admin() {
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
         </header>
-        <main key={tab} className="animate-rise mx-auto max-w-7xl p-4 pb-28 md:p-8">
+        <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
           {tab === "overview" && <OverviewView o={ov.data} go={setTab} />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}

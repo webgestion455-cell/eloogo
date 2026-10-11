@@ -6,7 +6,8 @@ export async function activatePaidPeriod(opts: { eventId: string; provider: stri
   if (opts.ref.startsWith("dom:")) {
     const { fulfillDomainOrder } = await import("./registrar.server");
     const paidUsd = opts.priceUsd ?? (opts.currency === "USD" ? opts.amount : null);
-    return fulfillDomainOrder({ domainId: opts.ref.slice(4), paymentRef: opts.eventId, paidUsd });
+    const [, domainId, y] = opts.ref.split(":");
+    return fulfillDomainOrder({ domainId: domainId ?? "", paymentRef: opts.eventId, paidUsd, years: Number(y) || 1 });
   }
   const [tenant, plan, cycle] = opts.ref.split(":");
   if (!tenant || !plan) return false;

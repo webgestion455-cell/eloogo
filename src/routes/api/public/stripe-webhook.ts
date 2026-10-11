@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         const tenant = meta["tenant_id"];
         if (ev.type === "checkout.session.completed" && meta["domain_id"] && o.payment_status === "paid") {
           const { fulfillDomainOrder } = await import("@/lib/registrar.server");
-          await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidUsd: Number(o.amount_total ?? 0) / 100 });
+          await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidUsd: Number(o.amount_total ?? 0) / 100, years: Number(meta["years"]) || 1 });
         } else if (ev.type === "checkout.session.completed" && tenant && meta["plan"]) {
           await db.from("subscriptions").update({ plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription, billing_cycle: meta["cycle"] ?? "monthly", cancel_at_period_end: false }).eq("tenant_id", tenant);
           await db.from("tenants").update({ plan_code: meta["plan"] }).eq("id", tenant);

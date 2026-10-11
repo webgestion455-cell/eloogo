@@ -51,6 +51,7 @@ import { Route as AuthenticatedAppSlugSettingsRouteImport } from './routes/_auth
 import { Route as AuthenticatedAppSlugSiteRouteImport } from './routes/_authenticated/app.$slug.site'
 import { Route as AuthenticatedAppSlugTeamRouteImport } from './routes/_authenticated/app.$slug.team'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
+import { Route as AuthenticatedAppSlugDomainsCheckoutRouteImport } from './routes/_authenticated/app.$slug.domains_.checkout'
 import { Route as AuthenticatedAppSlugMKindRouteImport } from './routes/_authenticated/app.$slug.m.$kind'
 
 const IndexRoute = IndexRouteImport.update({
@@ -279,6 +280,12 @@ const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
   path: '/api/public/media/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAppSlugDomainsCheckoutRoute =
+  AuthenticatedAppSlugDomainsCheckoutRouteImport.update({
+    id: '/domains_/checkout',
+    path: '/domains/checkout',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 const AuthenticatedAppSlugMKindRoute =
   AuthenticatedAppSlugMKindRouteImport.update({
     id: '/m/$kind',
@@ -328,6 +335,7 @@ export interface FileRoutesByFullPath {
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
+  '/app/$slug/domains/checkout': typeof AuthenticatedAppSlugDomainsCheckoutRoute
   '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
 export interface FileRoutesByTo {
@@ -371,6 +379,7 @@ export interface FileRoutesByTo {
   '/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/app/$slug': typeof AuthenticatedAppSlugIndexRoute
+  '/app/$slug/domains/checkout': typeof AuthenticatedAppSlugDomainsCheckoutRoute
   '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
 export interface FileRoutesById {
@@ -417,6 +426,7 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug/team': typeof AuthenticatedAppSlugTeamRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/_authenticated/app/$slug/': typeof AuthenticatedAppSlugIndexRoute
+  '/_authenticated/app/$slug/domains_/checkout': typeof AuthenticatedAppSlugDomainsCheckoutRoute
   '/_authenticated/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
 export interface FileRouteTypes {
@@ -463,6 +473,7 @@ export interface FileRouteTypes {
     | '/app/$slug/team'
     | '/api/public/media/$'
     | '/app/$slug/'
+    | '/app/$slug/domains/checkout'
     | '/app/$slug/m/$kind'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -506,6 +517,7 @@ export interface FileRouteTypes {
     | '/app/$slug/team'
     | '/api/public/media/$'
     | '/app/$slug'
+    | '/app/$slug/domains/checkout'
     | '/app/$slug/m/$kind'
   id:
     | '__root__'
@@ -551,6 +563,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug/team'
     | '/api/public/media/$'
     | '/_authenticated/app/$slug/'
+    | '/_authenticated/app/$slug/domains_/checkout'
     | '/_authenticated/app/$slug/m/$kind'
   fileRoutesById: FileRoutesById
 }
@@ -873,6 +886,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMediaSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/app/$slug/domains_/checkout': {
+      id: '/_authenticated/app/$slug/domains_/checkout'
+      path: '/domains/checkout'
+      fullPath: '/app/$slug/domains/checkout'
+      preLoaderRoute: typeof AuthenticatedAppSlugDomainsCheckoutRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
     '/_authenticated/app/$slug/m/$kind': {
       id: '/_authenticated/app/$slug/m/$kind'
       path: '/m/$kind'
@@ -900,6 +920,7 @@ interface AuthenticatedAppSlugRouteChildren {
   AuthenticatedAppSlugSiteRoute: typeof AuthenticatedAppSlugSiteRoute
   AuthenticatedAppSlugTeamRoute: typeof AuthenticatedAppSlugTeamRoute
   AuthenticatedAppSlugIndexRoute: typeof AuthenticatedAppSlugIndexRoute
+  AuthenticatedAppSlugDomainsCheckoutRoute: typeof AuthenticatedAppSlugDomainsCheckoutRoute
   AuthenticatedAppSlugMKindRoute: typeof AuthenticatedAppSlugMKindRoute
 }
 
@@ -920,6 +941,8 @@ const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
   AuthenticatedAppSlugSiteRoute: AuthenticatedAppSlugSiteRoute,
   AuthenticatedAppSlugTeamRoute: AuthenticatedAppSlugTeamRoute,
   AuthenticatedAppSlugIndexRoute: AuthenticatedAppSlugIndexRoute,
+  AuthenticatedAppSlugDomainsCheckoutRoute:
+    AuthenticatedAppSlugDomainsCheckoutRoute,
   AuthenticatedAppSlugMKindRoute: AuthenticatedAppSlugMKindRoute,
 }
 

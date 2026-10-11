@@ -250,3 +250,14 @@ img, video, svg, canvas { max-width: 100%; }
 .pm-wave { animation: pm-wave 1.6s ease-in-out infinite; }
 @keyframes pm-wave { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pay-card,.pay-orbit,.pay-blob,.pay-confetti,.pm-tilt,.pm-shine,.pm-float,.pm-wave { animation: none; } }
+
+/* Dashboard responsiveness guards: never overflow horizontally */
+.app-main { min-width: 0; overflow-wrap: anywhere; }
+.app-main * { min-width: 0; }
+.app-main svg, .app-main img, .app-main button, .app-main [role="switch"] { min-width: auto; flex-shrink: 0; }
+.app-main input, .app-main select, .app-main textarea { max-width: 100%; }
+@media (max-width: 767px) {
+  .app-main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+  .app-main h1 { font-size: 1.5rem; line-height: 1.2; }
+  .app-main iframe { height: 60vh; }
+}

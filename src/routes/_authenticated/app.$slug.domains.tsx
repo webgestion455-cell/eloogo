@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -10,9 +10,7 @@ import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { searchDomains, purchaseDomain, verifyDomain } from "@/lib/domains.functions";
-import { paymentsConfigured } from "@/lib/payments.functions";
-import { PaymentLogo } from "@/components/payments/PaymentLogos";
+import { searchDomains, verifyDomain } from "@/lib/domains.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/domains")({
   head: () => ({ meta: [{ title: "Domaines — ElooGo" }, { name: "description", content: "Achetez ou connectez votre nom de domaine." }, { property: "og:title", content: "Domaines — ElooGo" }, { property: "og:description", content: "Domaines personnalisés." }] }),
@@ -25,20 +23,16 @@ const STATUS: Record<string, [string, string]> = {
   active: ["Actif", "bg-success/15 text-success"], pending_dns: ["En attente des DNS", "bg-muted text-muted-foreground"], pending_a_record: ["Propriété vérifiée, pointage en attente", "bg-pink/15 text-pink"],
   awaiting_payment: ["Paiement en attente", "bg-muted text-muted-foreground"], registering: ["Enregistrement en cours", "bg-pink/15 text-pink"], failed_refund: ["Échec — remboursement en cours", "bg-destructive/15 text-destructive"],
 };
-const ERR: Record<string, string> = {
-  plan_required: "Les domaines sont inclus dans les plans Pro et Business.", not_configured: "L'achat de domaine n'est pas encore activé sur ElooGo.",
-  unavailable: "Ce domaine n'est plus disponible.", provider_not_configured: "Ce moyen de paiement n'est pas encore activé.",
-};
 
 function Domains() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
-  const search = useServerFn(searchDomains), buy = useServerFn(purchaseDomain), verify = useServerFn(verifyDomain), cfg = useServerFn(paymentsConfigured);
+  const navigate = useNavigate();
+  const search = useServerFn(searchDomains), verify = useServerFn(verifyDomain);
   const [q, setQ] = useState(""); const [host, setHost] = useState("");
   const [res, setRes] = useState<{ status: string; results: Quote[] } | null>(null);
-  const [busy, setBusy] = useState(false); const [pick, setPick] = useState<Quote | null>(null); const [paying, setPaying] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const { data } = useQuery({ queryKey: ["domains", tenant.id], queryFn: async () => ((await db.from("domains").select("*").eq("tenant_id", tenant.id).order("created_at")).data ?? []) as Dom[], refetchInterval: (qr) => (qr.state.data?.some((d) => d.status === "registering" || d.status === "awaiting_payment") ? 8000 : false) });
-  const { data: pay } = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
   if (!can("settings.manage")) return <Forbidden />;
   const paid = tenant.plan_code !== "essentiel";
   const refresh = () => qc.invalidateQueries({ queryKey: ["domains", tenant.id] });
@@ -46,23 +40,13 @@ function Domains() {
   async function doSearch(e: React.FormEvent) {
     e.preventDefault();
     if (q.trim().length < 2) return toast.error("Saisissez au moins 2 caractères.");
-    setBusy(true); setPick(null);
+    setBusy(true);
     try {
       const r = await search({ data: { query: q } });
       setRes(r);
       if (r.status === "error") toast.error("Le service de domaines ne répond pas, réessayez dans un instant.");
     } catch { toast.error("Nom de domaine invalide. Exemple : monentreprise.com"); }
     setBusy(false);
-  }
-  async function doPay(provider: "stripe" | "paypal" | "fedapay") {
-    if (!pick) return;
-    setPaying(provider);
-    try {
-      const r = await buy({ data: { tenantId: tenant.id, domain: pick.domain, provider, origin: window.location.origin } });
-      if (r.status === "redirect") { toast.success("Redirection vers le paiement sécurisé…"); window.location.href = r.url; return; }
-      toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
-    } catch { toast.error("Le paiement n'a pas pu démarrer. Réessayez."); }
-    setPaying(null);
   }
   async function connect(e: React.FormEvent) {
     e.preventDefault();
@@ -77,11 +61,6 @@ function Domains() {
     toast[r.status === "active" ? "success" : "info"](r.status === "active" ? "Domaine actif" : "Enregistrements DNS pas encore détectés (la propagation peut prendre jusqu'à 72 h).");
     refresh();
   }
-  const methods = [
-    { id: "stripe" as const, label: "Carte bancaire", on: pay?.stripe, show: pay?.visible.card !== false },
-    { id: "paypal" as const, label: "PayPal", on: pay?.paypal, show: pay?.visible.paypal !== false },
-    { id: "fedapay" as const, label: "Mobile Money", on: pay?.fedapay, show: pay?.visible.mobile_money !== false },
-  ].filter((m) => m.show);
 
   return (
     <>
@@ -103,29 +82,12 @@ function Domains() {
                 <span className="flex items-center gap-3">
                   {r.available && r.price != null ? <>
                     <span className="font-semibold">{r.price} $ / an</span>
-                    <Button size="sm" disabled={!paid} onClick={() => setPick(r)}>Acheter</Button></>
+                    <Button size="sm" disabled={!paid} onClick={() => navigate({ to: "/app/$slug/domains/checkout", params: { slug: tenant.slug }, search: { domain: r.domain } })}>Acheter</Button></>
                     : <span className="text-muted-foreground">{r.premium ? "Premium, non disponible" : r.available === false ? "Déjà pris" : "Indisponible"}</span>}
                 </span>
               </li>
             ))}
           </ul>
-        )}
-        {pick && (
-          <div className="mt-4 rounded-xl border border-pink/40 bg-pink/5 p-4 animate-in fade-in slide-in-from-bottom-2">
-            <div className="flex items-start justify-between gap-2">
-              <div><p className="font-semibold break-all">{pick.domain}</p><p className="text-sm text-muted-foreground">{pick.price} $ pour 1 an. Prix revérifié avant le paiement.</p></div>
-              <button aria-label="Fermer" onClick={() => setPick(null)}><X className="h-4 w-4" /></button>
-            </div>
-            <p className="mt-3 text-xs font-medium">Choisissez votre moyen de paiement</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              {methods.map((m) => (
-                <Button key={m.id} variant="outline" disabled={!m.on || paying !== null} onClick={() => doPay(m.id)} className="justify-start">
-                  {paying === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PaymentLogo method={m.id === "stripe" ? "card" : m.id} className="mr-2 h-6 w-9" />}{m.label}{!m.on && <span className="ml-auto text-[10px] text-muted-foreground">pas encore activé</span>}
-                </Button>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">Le domaine est enregistré automatiquement dès que le paiement est confirmé.</p>
-          </div>
         )}
       </section>
 
