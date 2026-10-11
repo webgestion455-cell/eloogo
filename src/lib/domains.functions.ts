@@ -41,7 +41,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (existing && (existing.tenant_id !== data.tenantId || existing.status !== "awaiting_payment")) return { status: "unavailable" as const };
     if (existing) await db.from("domains").update({ price: q.price, cost: q.cost, currency: "USD" }).eq("id", existing.id);
     else {
-      const { data: row, error } = await db.from("domains").insert({ tenant_id: data.tenantId, hostname: data.domain, source: "purchase", status: "awaiting_payment", provider: "cloudflare", price: q.price, cost: q.cost, currency: "USD" }).select("id").single();
+      const { data: row, error } = await db.from("domains").insert({ tenant_id: data.tenantId, hostname: data.domain, source: "purchased", status: "awaiting_payment", provider: "cloudflare", price: q.price, cost: q.cost, currency: "USD" }).select("id").single();
       if (error || !row) { console.error("domain order", error); return { status: "unavailable" as const }; }
       id = row.id;
     }
