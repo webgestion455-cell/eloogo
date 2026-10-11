@@ -35,6 +35,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const [q] = await reg.checkDomains([data.domain]);
     if (!q?.available || q.price == null || q.cost == null) return { status: "unavailable" as const };
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    
     // Reuse an unpaid order of the same tenant, otherwise create one.
     const { data: existing } = await db.from("domains").select("id, tenant_id, status").eq("hostname", data.domain).maybeSingle();
     let id = existing?.id;
@@ -45,12 +46,14 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       if (error || !row) { console.error("domain order", error); return { status: "unavailable" as const }; }
       id = row.id;
     }
+    
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
     const origin = new URL(data.origin).origin;
     const ref = `dom:${id}`;
     const label = `Domaine ${data.domain} (1 an)`;
+
     if (data.provider === "stripe") {
       const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
       const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
@@ -62,6 +65,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       if (!r.ok || !j.url) { console.error("stripe domain", j.error?.message); throw new Error("payment_provider_error"); }
       return { status: "redirect" as const, url: j.url };
     }
+
     if (data.provider === "paypal") {
       const cid = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"]; if (!cid || !secret) return { status: "provider_not_configured" as const };
       const base = process.env["PAYPAL_ENV"] === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
@@ -73,13 +77,12 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       if (!url) throw new Error("payment_provider_error");
       return { status: "redirect" as const, url };
     }
-    const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
-    const base = process.env["FEDAPAY_ENV"] === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
-        const key = process.env["FEDAPAY_SECRET_KEY"]; 
+
+    // FedaPay
+    const key = process.env["FEDAPAY_SECRET_KEY"]; 
     if (!key) return { status: "provider_not_configured" as const };
     const base = process.env["FEDAPAY_ENV"] === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
     
-    // Récupération de l'email de l'utilisateur connecté
     const userEmail = (context.claims as any)?.email || "client@eloogo.app";
     const userName = (context.claims as any)?.user_metadata?.first_name || "Client";
 
