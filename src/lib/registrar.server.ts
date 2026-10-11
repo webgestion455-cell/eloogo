@@ -60,14 +60,14 @@ export async function checkDomains(domains: string[]): Promise<Quote[]> {
   });
 }
 
-export async function registerDomain(domain: string) {
-  return (await cf("registrations", { domain_name: domain, name: domain, years: 1, auto_renew: true })) as Record<string, any>;
+export async function registerDomain(domain: string, years = 1) {
+  return (await cf("registrations", { domain_name: domain, name: domain, years, auto_renew: true })) as Record<string, any>;
 }
 
 export const toXof = (usd: number) => Math.ceil((usd * USD_XOF) / 100) * 100;
 
 /** Called once a payment for a domain order is confirmed. Idempotent via payment_ref + status. */
-export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: string; paidUsd: number | null }) {
+export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: string; paidUsd: number | null; years?: number }) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const { data: row } = await db.from("domains").select("*").eq("id", opts.domainId).maybeSingle();
   if (!row || row.status !== "awaiting_payment") return false;
@@ -76,13 +76,14 @@ export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: s
   try {
     const [q] = await checkDomains([row.hostname]);
     if (!q?.available || q.cost == null) throw new Error("unavailable");
-    if (q.price != null && opts.paidUsd != null && q.price > opts.paidUsd + 0.01) throw new Error("price_changed");
-    const reg = await registerDomain(row.hostname);
+    const years = Math.min(10, Math.max(1, opts.years ?? 1));
+    if (q.price != null && opts.paidUsd != null && q.price * years > opts.paidUsd + 0.01) throw new Error("price_changed");
+    const reg = await registerDomain(row.hostname, years);
     const exp = reg?.expires_at ?? reg?.expiration_date ?? null;
     await db.from("domains").update({
       status: "pending_dns", provider: "cloudflare", provider_ref: String(reg?.id ?? reg?.registration_id ?? row.hostname),
-      registered_at: new Date().toISOString(), cost: q.cost,
-      expires_at: exp ?? new Date(Date.now() + 365 * 864e5).toISOString(),
+      registered_at: new Date().toISOString(), cost: q.cost * years,
+      expires_at: exp ?? new Date(Date.now() + years * 365 * 864e5).toISOString(),
     }).eq("id", row.id);
     await db.from("audit_logs").insert({ tenant_id: row.tenant_id, action: "domain.registered", entity: row.hostname, details: { cost: q.cost, price: row.price } as never });
     return true;
