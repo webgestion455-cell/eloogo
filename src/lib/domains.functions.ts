@@ -75,11 +75,43 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     }
     const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
     const base = process.env["FEDAPAY_ENV"] === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
-    const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ description: label, amount: reg.toXof(q.price), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`, custom_metadata: { ref, price_usd: q.price } }) });
-    const tid = ((await r.json()) as { "v1/transaction"?: { id: number } })["v1/transaction"]?.id;
-    if (!tid) throw new Error("payment_provider_error");
-    const tj = (await (await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers: { Authorization: `Bearer ${key}` } })).json()) as { url?: string };
+        const key = process.env["FEDAPAY_SECRET_KEY"]; 
+    if (!key) return { status: "provider_not_configured" as const };
+    const base = process.env["FEDAPAY_ENV"] === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
+    
+    // Récupération de l'email de l'utilisateur connecté
+    const userEmail = (context.claims as any)?.email || "client@eloogo.app";
+    const userName = (context.claims as any)?.user_metadata?.first_name || "Client";
+
+    const r = await fetch(`${base}/v1/transactions`, { 
+      method: "POST", 
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ 
+        description: label, 
+        amount: reg.toXof(q.price), 
+        currency: { iso: "XOF" }, 
+        callback_url: `${origin}/paiement/attente`, 
+        customer: {
+          email: userEmail,
+          firstname: userName,
+          lastname: "ElooGo",
+        },
+        custom_metadata: { ref, price_usd: q.price } 
+      }) 
+    });
+
+    const resJson = (await r.json().catch(() => ({}))) as any;
+    const tid = resJson?.["v1/transaction"]?.id;
+    if (!tid) {
+      console.error("FedaPay error details:", resJson);
+      throw new Error(resJson?.message || "payment_provider_error");
+    }
+
+    const t = await fetch(`${base}/v1/transactions/${tid}/token`, { 
+      method: "POST", 
+      headers: { Authorization: `Bearer ${key}` } 
+    });
+    const tj = (await t.json().catch(() => ({}))) as { url?: string };
     if (!tj.url) throw new Error("payment_provider_error");
     return { status: "redirect" as const, url: tj.url };
   });
