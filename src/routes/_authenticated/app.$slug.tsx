@@ -105,7 +105,7 @@ function TenantLayout() {
             <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
           </header>
-          <main className="mx-auto max-w-6xl p-4 pb-28 md:p-8">
+          <main className="app-main mx-auto max-w-6xl p-3 pb-28 sm:p-4 md:p-8">
             {suspended ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
             ) : lockedFeature ? (
