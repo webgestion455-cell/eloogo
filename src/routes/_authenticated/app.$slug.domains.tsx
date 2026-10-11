@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -33,6 +33,7 @@ const ERR: Record<string, string> = {
 function Domains() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const search = useServerFn(searchDomains), buy = useServerFn(purchaseDomain), verify = useServerFn(verifyDomain), cfg = useServerFn(paymentsConfigured);
   const [q, setQ] = useState(""); const [host, setHost] = useState("");
   const [res, setRes] = useState<{ status: string; results: Quote[] } | null>(null);
@@ -103,29 +104,12 @@ function Domains() {
                 <span className="flex items-center gap-3">
                   {r.available && r.price != null ? <>
                     <span className="font-semibold">{r.price} $ / an</span>
-                    <Button size="sm" disabled={!paid} onClick={() => setPick(r)}>Acheter</Button></>
+                    <Button size="sm" disabled={!paid} onClick={() => navigate({ to: "/app/$slug/domains/checkout", params: { slug: tenant.slug }, search: { domain: r.domain } })}>Acheter</Button></>
                     : <span className="text-muted-foreground">{r.premium ? "Premium, non disponible" : r.available === false ? "Déjà pris" : "Indisponible"}</span>}
                 </span>
               </li>
             ))}
           </ul>
-        )}
-        {pick && (
-          <div className="mt-4 rounded-xl border border-pink/40 bg-pink/5 p-4 animate-in fade-in slide-in-from-bottom-2">
-            <div className="flex items-start justify-between gap-2">
-              <div><p className="font-semibold break-all">{pick.domain}</p><p className="text-sm text-muted-foreground">{pick.price} $ pour 1 an. Prix revérifié avant le paiement.</p></div>
-              <button aria-label="Fermer" onClick={() => setPick(null)}><X className="h-4 w-4" /></button>
-            </div>
-            <p className="mt-3 text-xs font-medium">Choisissez votre moyen de paiement</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              {methods.map((m) => (
-                <Button key={m.id} variant="outline" disabled={!m.on || paying !== null} onClick={() => doPay(m.id)} className="justify-start">
-                  {paying === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PaymentLogo method={m.id === "stripe" ? "card" : m.id} className="mr-2 h-6 w-9" />}{m.label}{!m.on && <span className="ml-auto text-[10px] text-muted-foreground">pas encore activé</span>}
-                </Button>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">Le domaine est enregistré automatiquement dès que le paiement est confirmé.</p>
-          </div>
         )}
       </section>
 
