@@ -1,17 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Check, Phone } from "lucide-react";
+import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
+import { Button } from "@/components/ui/button";
+import { ReceiptModal } from "@/components/receipts/ReceiptModal";
+import type { OfficialReceiptData } from "@/lib/pdf-export";
 
 export const Route = createFileRoute("/track/$token")({
   head: () => ({
     meta: [
-      { title: "Suivi de commande" },
-      { name: "description", content: "Suivez votre commande et votre livreur en temps réel." },
-      { property: "og:title", content: "Suivi de commande" },
+      { title: "Suivi de commande — ElooGo" },
+      { name: "description", content: "Suivez votre commande et votre livraison en temps réel." },
+      { property: "og:title", content: "Suivi de commande — ElooGo" },
       { property: "og:description", content: "Suivi en temps réel." },
       { name: "robots", content: "noindex" },
     ],
@@ -21,9 +24,29 @@ export const Route = createFileRoute("/track/$token")({
 });
 
 type Tracking = {
-  number: number; type: string; status: string; items: { name: string; qty: number }[]; total: number; currency: string; restaurant: string; slug: string;
-  restaurant_phone?: string; dest_lat?: number; dest_lng?: number; delivery_address?: string; driver_name?: string; driver_phone?: string;
-  driver_lat?: number; driver_lng?: number; driver_path: [number, number][]; driver_updated_at?: string;
+  number: number;
+  type: string;
+  status: string;
+  items: { name: string; qty: number; price?: number }[];
+  total: number;
+  currency: string;
+  restaurant: string;
+  slug: string;
+  customer_name?: string;
+  customer_phone?: string;
+  payment_method?: string;
+  payment_status?: string;
+  restaurant_phone?: string;
+  dest_lat?: number;
+  dest_lng?: number;
+  delivery_address?: string;
+  driver_name?: string;
+  driver_phone?: string;
+  driver_lat?: number;
+  driver_lng?: number;
+  driver_path: [number, number][];
+  driver_updated_at?: string;
+  created_at?: string;
 };
 
 const FLOW: Record<string, string[]> = {
@@ -35,57 +58,267 @@ const FLOW: Record<string, string[]> = {
 function Track() {
   const { token } = Route.useParams();
   const [info, setInfo] = useState<RouteInfo | null>(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+
   const { data, isLoading } = useQuery({
     queryKey: ["track", token],
     queryFn: async () => (await db.rpc("get_order_tracking", { p_token: token })).data as Tracking | null,
-    refetchInterval: (q) => (["delivered", "completed", "cancelled"].includes(q.state.data?.status ?? "") ? false : 5000),
+    refetchInterval: (q) =>
+      ["delivered", "completed", "cancelled"].includes(q.state.data?.status ?? "") ? false : 5000,
   });
-  if (isLoading) return <div className="p-10 text-center text-muted-foreground">Chargement…</div>;
-  if (!data) return <div className="p-10 text-center">Commande introuvable.</div>;
+
+  if (isLoading)
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center text-muted-foreground animate-pulse">
+        <Clock className="h-8 w-8 mb-3" />
+        <p className="text-sm font-medium">Chargement des informations de suivi…</p>
+      </div>
+    );
+
+  if (!data)
+    return (
+      <div className="mx-auto max-w-md p-10 text-center">
+        <p className="text-lg font-bold text-foreground">Commande introuvable</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Ce lien de suivi est invalide ou la commande a été archivée.
+        </p>
+      </div>
+    );
+
   const flow = FLOW[data.type] ?? FLOW.takeaway;
   const idx = flow.indexOf(data.status);
   const driver: [number, number] | null = data.driver_lat ? [data.driver_lat, data.driver_lng!] : null;
   const dest: [number, number] | null = data.dest_lat ? [data.dest_lat, data.dest_lng!] : null;
-  const eta = info?.minutes ?? (driver && dest ? Math.max(1, Math.round((distanceKm(driver, dest) / 25) * 60)) : null);
+  const eta =
+    info?.minutes ?? (driver && dest ? Math.max(1, Math.round((distanceKm(driver, dest) / 25) * 60)) : null);
   const km = info?.km ?? (driver && dest ? distanceKm(driver, dest) : null);
-  const arrival = eta ? new Date(Date.now() + eta * 60000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : null;
+  const arrival = eta
+    ? new Date(Date.now() + eta * 60000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+    : null;
+
+  // Préparation des données pour le reçu officiel
+  const receiptData: OfficialReceiptData = {
+    type: "purchase",
+    receiptNumber: `CMD-${data.number}`,
+    date: new Date().toLocaleDateString("fr-FR"),
+    tenantName: data.restaurant,
+    tenantPhone: data.restaurant_phone,
+    tenantCurrency: data.currency,
+    customerName: data.customer_name || "Client",
+    customerPhone: data.customer_phone,
+    orderNumber: data.number,
+    items: data.items.map((i) => ({
+      label: i.name,
+      qty: i.qty,
+      unitPrice: i.price ?? (data.total / (data.items.length || 1)),
+      total: (i.price ? i.price * i.qty : data.total),
+    })),
+    total: Number(data.total),
+    amountPaid: Number(data.total),
+    paymentMethod: data.payment_method || "Paiement en ligne / Espèces",
+    transactionRef: token.slice(0, 10).toUpperCase(),
+    notes: data.delivery_address ? `Livraison à : ${data.delivery_address}` : undefined,
+  };
 
   return (
-    <div className="mx-auto min-h-screen max-w-2xl px-5 py-8">
-      <Link to="/s/$slug" params={{ slug: data.slug }} className="text-sm text-primary">← {data.restaurant}</Link>
-      <h1 className="mt-4 text-3xl font-semibold">Commande #{data.number}</h1>
-      <p className="text-muted-foreground">{data.status === "cancelled" ? "Commande annulée" : t(`status.${data.status}`)}</p>
-      <ol className="mt-6 space-y-3">
-        {flow.map((s, i) => (
-          <li key={s} className="flex items-center gap-3">
-            <span className={`grid h-7 w-7 place-items-center rounded-full text-xs transition-all duration-700 ${i <= idx ? "scale-110 bg-pink text-pink-foreground" : "bg-muted text-muted-foreground"} ${i === idx ? "ring-4 ring-pink/25 animate-pulse" : ""}`}>{i < idx || (i === idx && i === flow.length - 1) ? <Check className="h-4 w-4" /> : i + 1}</span>
-            <span className={i <= idx ? "font-medium" : "text-muted-foreground"}>{t(`status.${s}`)}</span>
-          </li>
-        ))}
-      </ol>
+    <div className="mx-auto min-h-screen max-w-2xl px-4 sm:px-6 py-6 sm:py-10 animate-rise">
+      {/* Lien retour enseigne */}
+      <div className="flex items-center justify-between gap-2 border-b pb-4">
+        <Link
+          to="/s/$slug"
+          params={{ slug: data.slug }}
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-primary hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>{data.restaurant}</span>
+        </Link>
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+          <ShieldCheck className="h-3.5 w-3.5" /> Commande vérifiée
+        </span>
+      </div>
+
+      {/* Titre et statut */}
+      <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+            Commande #{data.number}
+          </h1>
+          <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground flex items-center gap-2">
+            <span>{t(`type.${data.type}`)}</span>
+            <span>·</span>
+            <span className="font-semibold text-foreground">
+              {data.status === "cancelled" ? "Annulée" : t(`status.${data.status}`)}
+            </span>
+          </p>
+        </div>
+
+        {/* Bouton Télécharger Reçu */}
+        <Button
+          onClick={() => setReceiptOpen(true)}
+          variant="outline"
+          size="sm"
+          className="h-9 gap-2 text-xs font-semibold border-primary/20 hover:bg-primary/5 text-primary self-start sm:self-auto"
+        >
+          <Printer className="h-4 w-4" />
+          Reçu officiel (PDF)
+        </Button>
+      </div>
+
+      {/* Stepper horizontal / vertical responsive */}
+      <div className="mt-6 rounded-2xl border bg-card p-4 sm:p-5 shadow-sm">
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">
+          Progression de votre commande
+        </p>
+        <ol className="grid grid-cols-1 sm:grid-cols-4 gap-3 sm:gap-2">
+          {flow.map((s, i) => {
+            const isDone = i < idx || (i === idx && i === flow.length - 1);
+            const isCurrent = i === idx && i < flow.length - 1;
+            return (
+              <li
+                key={s}
+                className={`flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 p-2 sm:p-3 rounded-xl transition ${
+                  isCurrent ? "bg-primary/10 border border-primary/20" : isDone ? "bg-muted/40" : "opacity-40"
+                }`}
+              >
+                <span
+                  className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold transition-all ${
+                    isDone
+                      ? "bg-emerald-600 text-white"
+                      : isCurrent
+                      ? "bg-primary text-primary-foreground ring-4 ring-primary/25 animate-pulse"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {isDone ? <Check className="h-4 w-4" /> : i + 1}
+                </span>
+                <span className="text-xs sm:text-xs font-semibold text-foreground truncate">
+                  {t(`status.${s}`)}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      {/* Section Carte & Livreur (si livraison) */}
       {data.type === "delivery" && (
-        <section className="mt-8">
-          <div className="relative overflow-hidden rounded-2xl border shadow-deep">
-            {driver || dest ? <LiveMap className="h-[60vh] min-h-80 w-full" driver={driver} dest={dest} path={data.driver_path} onRoute={setInfo} /> : <div className="grid h-72 place-items-center bg-card p-6 text-center text-sm text-muted-foreground">La carte apparaîtra dès que le livreur démarrera la course.</div>}
+        <section className="mt-6">
+          <div className="relative overflow-hidden rounded-2xl border shadow-sm">
+            {driver || dest ? (
+              <LiveMap
+                className="h-[50vh] min-h-[300px] w-full"
+                driver={driver}
+                dest={dest}
+                path={data.driver_path}
+                onRoute={setInfo}
+              />
+            ) : (
+              <div className="grid h-56 place-items-center bg-card p-6 text-center text-xs text-muted-foreground">
+                <p>La carte en direct s'activera dès la prise en charge par le coursier.</p>
+              </div>
+            )}
+
+            {/* Badges temps d'arrivée et distance */}
             <div className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex flex-wrap gap-2">
-              {eta != null && data.status === "out_for_delivery" && <div className="animate-rise rounded-2xl bg-foreground px-4 py-3 text-background shadow-deep"><p className="text-[11px] uppercase tracking-widest opacity-70">Arrivée dans</p><p className="text-3xl font-semibold tabular-nums">{eta} min</p>{arrival && <p className="text-xs opacity-70">vers {arrival}</p>}</div>}
-              {km != null && <div className="animate-rise rounded-2xl bg-background/90 px-4 py-3 shadow-soft backdrop-blur"><p className="text-[11px] uppercase tracking-widest text-muted-foreground">Distance</p><p className="text-xl font-semibold tabular-nums">{km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`}</p></div>}
+              {eta != null && data.status === "out_for_delivery" && (
+                <div className="rounded-xl bg-foreground/95 px-3 py-2 text-background shadow-lg backdrop-blur">
+                  <p className="text-[10px] uppercase tracking-wider opacity-75">Arrivée estimée</p>
+                  <p className="text-xl font-bold tabular-nums">{eta} min</p>
+                  {arrival && <p className="text-[10px] opacity-75">vers {arrival}</p>}
+                </div>
+              )}
+              {km != null && (
+                <div className="rounded-xl bg-background/95 px-3 py-2 shadow-lg backdrop-blur border">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Distance</p>
+                  <p className="text-lg font-bold tabular-nums">
+                    {km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`}
+                  </p>
+                </div>
+              )}
             </div>
-            <div className="flex items-center justify-between gap-3 border-t bg-card p-4">
-              <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-pink text-pink-foreground font-semibold">{(data.driver_name ?? "?").slice(0, 1).toUpperCase()}</span>
-                <div className="min-w-0"><p className="truncate font-semibold">{data.driver_name ?? "Livreur bientôt assigné"}</p><p className="truncate text-xs text-muted-foreground">{data.delivery_address}</p></div></div>
-              {data.driver_phone && <a href={`tel:${data.driver_phone}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-foreground text-background" aria-label="Appeler le livreur"><Phone className="h-5 w-5" /></a>}
+
+            {/* Infos Livreur */}
+            <div className="flex items-center justify-between gap-3 border-t bg-card p-3 sm:p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary font-bold text-sm">
+                  {(data.driver_name ?? "L").slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-sm text-foreground">
+                    {data.driver_name ?? "Coursier en cours d'attribution"}
+                  </p>
+                  {data.delivery_address && (
+                    <p className="truncate text-xs text-muted-foreground flex items-center gap-1">
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      <span>{data.delivery_address}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+              {data.driver_phone && (
+                <a
+                  href={`tel:${data.driver_phone}`}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm hover:opacity-90"
+                  aria-label="Appeler le coursier"
+                >
+                  <Phone className="h-4 w-4" />
+                </a>
+              )}
             </div>
           </div>
-          {data.driver_updated_at && <p className="mt-2 text-xs text-muted-foreground">Position mise à jour à {new Date(data.driver_updated_at).toLocaleTimeString("fr-FR")}</p>}
         </section>
       )}
-      <section className="mt-8 rounded-xl border bg-card p-5 text-sm">
-        <ul className="space-y-1">{data.items.map((i, k) => <li key={k}>{i.qty} × {i.name}</li>)}</ul>
-        <p className="mt-3 border-t pt-3 font-semibold">Total : {formatMoney(Number(data.total), data.currency)}</p>
-        {data.restaurant_phone && <a href={`tel:${data.restaurant_phone}`} className="mt-2 inline-flex items-center gap-2 text-primary"><Phone className="h-4 w-4" />Appeler le restaurant</a>}
+
+      {/* Récapitulatif détaillé de la commande */}
+      <section className="mt-6 rounded-2xl border bg-card p-4 sm:p-6 shadow-sm space-y-4">
+        <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground">
+          Détail de vos articles
+        </h3>
+        <ul className="divide-y text-xs sm:text-sm">
+          {data.items.map((i, k) => (
+            <li key={k} className="flex justify-between py-2.5">
+              <span className="font-medium text-foreground">
+                <span className="font-bold text-primary">{i.qty}×</span> {i.name}
+              </span>
+              {i.price && (
+                <span className="text-muted-foreground">
+                  {formatMoney(i.price * i.qty, data.currency)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+
+        <div className="border-t pt-3 flex items-center justify-between text-base font-bold text-foreground">
+          <span>Montant Total</span>
+          <span className="text-lg text-primary">{formatMoney(Number(data.total), data.currency)}</span>
+        </div>
+
+        {/* Coordonnées assistance restaurant */}
+        {data.restaurant_phone && (
+          <div className="pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-muted-foreground">Une question sur votre commande ?</span>
+            <a
+              href={`tel:${data.restaurant_phone}`}
+              className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+            >
+              <Phone className="h-3.5 w-3.5" />
+              Contacter {data.restaurant}
+            </a>
+          </div>
+        )}
       </section>
-      <p className="mt-4 text-xs text-muted-foreground">Gardez ce lien pour suivre votre commande.</p>
+
+      {/* Modale Reçu Officiel */}
+      <ReceiptModal
+        open={receiptOpen}
+        onOpenChange={setReceiptOpen}
+        data={receiptData}
+      />
+
+      <p className="mt-6 text-center text-xs text-muted-foreground">
+        Conservez cette page pour suivre l'acheminement de votre commande en direct.
+      </p>
     </div>
   );
 }
