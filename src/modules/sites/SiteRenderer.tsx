@@ -23,7 +23,25 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const cartKey = `cart-${site.tenant.slug}`;
   useEffect(() => { try { const c = sessionStorage.getItem(cartKey); if (c) setCart(JSON.parse(c)); } catch { /* ignore */ } }, [cartKey]);
   useEffect(() => { try { sessionStorage.setItem(cartKey, JSON.stringify(cart)); } catch { /* ignore */ } }, [cart, cartKey]);
+
+  // Détection d'un paiement en ligne annulé ou abandonné
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("payment_cancelled") === "1") {
+      toast.error("Paiement en ligne interrompu. Vos articles ont été conservés dans votre panier afin que vous puissiez réessayer ou choisir un autre mode de paiement.");
+      const u = new URL(window.location.href);
+      u.searchParams.delete("payment_cancelled");
+      u.searchParams.delete("order_id");
+      window.history.replaceState({}, document.title, u.pathname + (u.search ? u.search : ""));
+    }
+  }, []);
+
   const [open, setOpen] = useState(false);
+
+  const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
+  const [galleryLimit, setGalleryLimit] = useState(8);
+
   const { tenant } = site;
   const money = (n: number) => formatMoney(n, tenant.currency, tenant.locale);
   const style = {
@@ -244,6 +262,19 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
           : <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] text-muted-foreground"><MenuIcon className="h-5 w-5" />Menu</button>}
       </nav>
 
+      {selectedProduct && (
+        <ProductQuickView
+          product={selectedProduct}
+          onClose={() => setSelectedProduct(null)}
+          onAddToCart={(qty) => {
+            add(selectedProduct.id, qty);
+            toast.success(`${selectedProduct.title} ajouté au panier !`);
+            setSelectedProduct(null);
+            setOpen(true);
+          }}
+          money={money}
+        />
+      )}
       {open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}
     </div>
   );
@@ -335,14 +366,80 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
   if (s.type === "services" || s.type === "rooms" || s.type === "products") {
     const list = recs(s.type === "services" ? "service" : s.type === "rooms" ? "room" : "product");
     if (!list.length) return null;
-    return <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((r) => (
-      <div key={r.id} className="overflow-hidden rounded-2xl border bg-card">
-        {r.data.image && <img src={r.data.image} alt={r.title} loading="lazy" className="aspect-[4/3] w-full object-cover" />}
-        <div className="p-5"><p className="text-lg font-semibold">{r.title}</p>
-          {(r.data.description || r.data.type) && <p className="mt-1 text-sm text-muted-foreground">{r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}</p>}
-          {r.amount != null && <p className="mt-3 font-semibold text-site">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</p>}
-          {r.status && s.type !== "services" && <p className="mt-1 text-xs text-muted-foreground">{r.status}</p>}
-        </div></div>))}</div></section>;
+    const isProduct = s.type === "products";
+    return (
+      <section id={s.id} className={wrap}>
+        <H>{s.title}</H>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {list.map((r) => (
+            <div key={r.id} className="group overflow-hidden rounded-2xl border bg-card flex flex-col justify-between shadow-soft hover:shadow-md transition">
+              <div className="relative overflow-hidden">
+                {r.data.image ? (
+                  <img
+                    src={r.data.image}
+                    alt={r.title}
+                    loading="lazy"
+                    onClick={() => isProduct && setSelectedProduct(r)}
+                    className={`aspect-[4/3] w-full object-cover transition duration-300 ${isProduct ? "cursor-pointer group-hover:scale-105" : ""}`}
+                  />
+                ) : (
+                  <div className="aspect-[4/3] w-full bg-muted flex items-center justify-center text-muted-foreground">
+                    <Package className="w-12 h-12 stroke-[1.5]" />
+                  </div>
+                )}
+                {r.amount != null && (
+                  <div className="absolute bottom-2.5 right-2.5 bg-background/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold shadow-sm border text-foreground">
+                    {money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}
+                  </div>
+                )}
+              </div>
+              <div className="p-5 flex flex-col flex-1 justify-between">
+                <div>
+                  <p
+                    className={`text-lg font-bold text-foreground line-clamp-1 ${isProduct ? "cursor-pointer hover:text-site transition" : ""}`}
+                    onClick={() => isProduct && setSelectedProduct(r)}
+                  >
+                    {r.title}
+                  </p>
+                  {(r.data.description || r.data.type) && (
+                    <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                      {r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}
+                    </p>
+                  )}
+                </div>
+
+                {isProduct ? (
+                  <div className="mt-4 pt-3 border-t flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 text-xs rounded-xl h-9 font-medium"
+                      onClick={() => setSelectedProduct(r)}
+                    >
+                      Détails
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="flex-1 text-xs rounded-xl h-9 bg-site text-on-site font-semibold shadow-sm hover:opacity-90"
+                      onClick={() => {
+                        add(r.id, 1);
+                        toast.success(`${r.title} ajouté au panier !`);
+                        setOpen(true);
+                      }}
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5 mr-1" />
+                      Ajouter
+                    </Button>
+                  </div>
+                ) : (
+                  r.status && <p className="mt-3 text-xs text-muted-foreground font-medium">{r.status}</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
   }
   if (s.type === "faq") { const list = recs("faq"); return list.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 divide-y border-y">{list.map((r) => <details key={r.id} className="py-4"><summary className="cursor-pointer font-medium">{r.title}</summary><p className="mt-2 text-muted-foreground">{r.data.answer}</p></details>)}</div></section> : null; }
   if (s.type === "testimonials") { const list = recs("testimonial"); return list.length ? <section id={s.id} className="bg-muted/50"><div className={wrap}><H>{s.title}</H><div className="mt-6 grid gap-4 md:grid-cols-3">{list.map((r) => <figure key={r.id} className="rounded-2xl border bg-card p-6"><blockquote className="text-muted-foreground">« {r.data.quote} »</blockquote><figcaption className="mt-4 text-sm font-semibold">{r.title}{r.data.role && <span className="font-normal text-muted-foreground"> · {r.data.role}</span>}</figcaption></figure>)}</div></div></section> : null; }
@@ -438,53 +535,100 @@ function Reviews({ site }: { site: PublicSite }) {
   );
 }
 
-function Checkout({ site, cart, setCart, onClose, money, table }: { site: PublicSite; cart: Cart; setCart: (c: Cart) => void; onClose: () => void; money: (n: number) => string; table?: string }) {
+function Checkout({
+  site,
+  cart,
+  setCart,
+  onClose,
+  money,
+  table,
+}: {
+  site: PublicSite;
+  cart: Cart;
+  setCart: (c: Cart | ((prev: Cart) => Cart)) => void;
+  onClose: () => void;
+  money: (n: number) => string;
+  table?: string;
+}) {
   const { tenant } = site;
   const navigate = useNavigate();
-  const types = useMemo(() => [
-    table ? "dine_in" : null,
-    tenant.accepts_delivery && site.zones.length ? "delivery" : null,
-    tenant.accepts_takeaway ? "takeaway" : null
-  ].filter(Boolean) as string[], [table, tenant, site.zones]);
 
-  const [type, setType] = useState(types[0] ?? "takeaway");
-  const [f, setF] = useState({ name: "", phone: "", email: "", address: "", notes: "", promo: "", zone: site.zones[0]?.id ?? "" });
+  const types = useMemo(
+    () =>
+      [
+        table ? "dine_in" : null,
+        tenant.accepts_delivery && site.zones.length ? "delivery" : null,
+        tenant.accepts_takeaway ? "takeaway" : null,
+      ].filter(Boolean) as ("dine_in" | "delivery" | "takeaway")[],
+    [table, tenant, site.zones]
+  );
+
+  const [type, setType] = useState<"dine_in" | "delivery" | "takeaway">(types[0] ?? "takeaway");
+  const [f, setF] = useState({
+    name: "",
+    phone: "",
+    email: "",
+    address: "",
+    notes: "",
+    promo: "",
+    zone: site.zones[0]?.id ?? "",
+  });
   const [loc, setLoc] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Méthodes de paiement activées
   const s = ((tenant as any).settings ?? {}) as Record<string, any>;
-  const rawMethods = (tenant.payment_methods && tenant.payment_methods.length > 0)
-    ? tenant.payment_methods
-    : ((s.payment_methods as string[] | undefined) ?? ["cash", "mobile_money"]);
-  const configuredMethods = rawMethods.filter((m: string) => ["cash", "mobile_money", "card", "transfer"].includes(m));
-  const activeMethods = configuredMethods.length > 0 ? configuredMethods : ["cash"];
-
+  const rawMethods =
+    tenant.payment_methods && tenant.payment_methods.length > 0
+      ? tenant.payment_methods
+      : ((s.payment_methods as string[] | undefined) ?? ["cash", "mobile_money"]);
+  const activeMethods = rawMethods.filter((m: string) =>
+    ["cash", "mobile_money", "card", "transfer"].includes(m)
+  );
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "mobile_money" | "card" | "transfer">(
     (activeMethods[0] as any) ?? "cash"
   );
 
-  const lines = site.items.filter((i) => (cart[i.id] ?? 0) > 0);
-  const sub = lines.reduce((acc, i) => acc + Number(i.price) * (cart[i.id] ?? 0), 0);
+  // Catalogue unifié : Plats Restaurant (site.items) + Produits Boutique (records kind='product')
+  const allCatalogItems = useMemo(() => {
+    const list: { id: string; name: string; price: number; image?: string }[] = [];
+    (site.items ?? []).forEach((i) =>
+      list.push({ id: i.id, name: i.name, price: Number(i.price), image: i.image_url ?? undefined })
+    );
+    (site.records ?? [])
+      .filter((r) => r.kind === "product")
+      .forEach((r) =>
+        list.push({
+          id: r.id,
+          name: r.title,
+          price: Number(r.amount ?? r.data.price ?? 0),
+          image: (r.data.image as string) ?? undefined,
+        })
+      );
+    return list;
+  }, [site.items, site.records]);
+
+  const lines = allCatalogItems.filter((i) => (cart[i.id] ?? 0) > 0);
+  const sub = lines.reduce((acc, i) => acc + i.price * (cart[i.id] ?? 0), 0);
   const zone = site.zones.find((z) => z.id === f.zone);
   const fee = type === "delivery" ? Number(zone?.fee ?? 0) : 0;
   const total = sub + fee;
 
-  // GÉOLOCALISATION ULTRA-PRÉCISE ET ROBUSTE
+  // Géolocalisation haute précision & reverse geocoding
   const [locating, setLocating] = useState(false);
 
   function locate() {
     if (!navigator.geolocation) {
-      return toast.error("Votre appareil ou navigateur ne supporte pas la géolocalisation.");
+      return toast.error("Votre appareil ou navigateur ne permet pas la localisation.");
     }
     setLocating(true);
 
-    const applyCoords = async (coords: { latitude: number; longitude: number; accuracy?: number }) => {
+    const applyCoords = async (coords: { latitude: number; longitude: number }) => {
       const lat = coords.latitude;
       const lng = coords.longitude;
       setLoc([lat, lng]);
 
-      // 1. Essai avec OpenStreetMap Nominatim
+      // 1. Nominatim
       try {
         const res = await fetch(
           `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=fr`
@@ -495,23 +639,20 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
           const parts = [
             a.amenity || a.shop || a.building,
             a.road || a.street || a.pedestrian,
-            a.neighbourhood || a.suburb || a.quarter || a.residential,
-            a.city || a.town || a.village || a.county,
+            a.neighbourhood || a.suburb || a.quarter,
+            a.city || a.town || a.village,
           ].filter(Boolean);
-
           const clean = parts.length > 0 ? parts.join(", ") : data.display_name;
           if (clean) {
             setF((v) => ({ ...v, address: clean }));
-            toast.success("Position GPS et adresse détectées avec succès !");
+            toast.success("Position GPS et adresse détectées !");
             setLocating(false);
             return;
           }
         }
-      } catch {
-        // Fallback
-      }
+      } catch {}
 
-      // 2. Fallback avec BigDataCloud API
+      // 2. Fallback BigDataCloud
       try {
         const res2 = await fetch(
           `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=fr`
@@ -530,42 +671,30 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
             return;
           }
         }
-      } catch {
-        // Fallback
-      }
+      } catch {}
 
-      toast.success("Position GPS enregistrée ! Vous pouvez préciser votre quartier/maison.");
+      toast.success("Position GPS enregistrée !");
       setLocating(false);
     };
 
-    // 1ère tentative : Haute précision GPS (satellite/téléphone)
     navigator.geolocation.getCurrentPosition(
-      (pos) => applyCoords(pos.coords),
+      (p) => applyCoords(p.coords),
       (err) => {
-        // Si timeout ou signal satellite introuvable, basculer immédiatement en précision réseau (Wi-Fi / 4G)
         if (err.code === 2 || err.code === 3) {
           navigator.geolocation.getCurrentPosition(
-            (pos) => applyCoords(pos.coords),
-            (err2) => {
+            (p) => applyCoords(p.coords),
+            () => {
               setLocating(false);
-              if (err2.code === 1) {
-                toast.error("Veuillez autoriser l'accès à la localisation dans les paramètres de votre navigateur.");
-              } else {
-                toast.error("Signal GPS introuvable. Veuillez saisir manuellement votre adresse.");
-              }
+              toast.error("Signal GPS introuvable. Veuillez renseigner votre adresse manuellement.");
             },
-            { enableHighAccuracy: false, timeout: 9000, maximumAge: 300000 }
+            { enableHighAccuracy: false, timeout: 8000 }
           );
         } else {
           setLocating(false);
-          if (err.code === 1) {
-            toast.error("Accès refusé. Veuillez autoriser la localisation dans les réglages de votre navigateur.");
-          } else {
-            toast.error("Impossible de récupérer la position GPS. Saisissez votre adresse.");
-          }
+          toast.error("Veuillez autoriser la localisation dans les réglages de votre appareil.");
         }
       },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 8000 }
     );
   }
 
@@ -574,357 +703,395 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!lines.length) return toast.error("Votre panier est vide.");
-    if (type === "delivery" && !f.address.trim()) return toast.error("Veuillez renseigner votre adresse de livraison.");
+    if (type === "delivery" && !f.address.trim()) {
+      return toast.error("Veuillez renseigner votre adresse de livraison.");
+    }
     if (type === "delivery" && zone && Number(zone.min_order ?? 0) > sub) {
       return toast.error(`Commande minimum pour cette zone : ${money(Number(zone.min_order))}`);
     }
 
     setBusy(true);
     try {
+      const payloadItems = lines.map((i) => ({ item_id: i.id, qty: cart[i.id] ?? 1 }));
       const res = await startOrderCheckout({
         data: {
           slug: tenant.slug,
-          type: type as "dine_in" | "takeaway" | "delivery",
+          type,
           name: f.name.trim(),
           phone: f.phone.trim(),
-          email: f.email.trim() || "",
-          address: type === "delivery" ? f.address.trim() : "",
-          lat: loc?.[0] ?? null,
-          lng: loc?.[1] ?? null,
-          zone: type === "delivery" ? f.zone || null : null,
-          table: type === "dine_in" ? table ?? "" : "",
-          notes: f.notes.trim(),
-          items: lines.map((i) => ({ item_id: i.id, qty: cart[i.id] })),
-          promo: f.promo.trim(),
+          email: f.email?.trim() || undefined,
+          address: type === "delivery" ? f.address.trim() : undefined,
+          lat: loc ? loc[0] : undefined,
+          lng: loc ? loc[1] : undefined,
+          zone: type === "delivery" ? f.zone || undefined : undefined,
+          table: type === "dine_in" ? table || undefined : undefined,
+          notes: f.notes.trim() || undefined,
+          items: payloadItems,
+          promo: f.promo.trim() || undefined,
           paymentMethod,
           origin: window.location.origin,
         },
       });
 
-      if (res.status === "redirect" && res.url) {
+      if (res.status === "ok") {
         setCart({});
-        toast.loading("Redirection vers la passerelle sécurisée...");
+        onClose();
+        toast.success("Commande validée avec succès !");
+        navigate({ to: `/track/${res.token}` });
+      } else if (res.status === "redirect" && res.url) {
         window.location.href = res.url;
-        return;
       }
-
-      setCart({});
-      sendOrderConfirmation({ data: { token: res.token, origin: window.location.origin } }).catch(() => undefined);
-      toast.success("Commande validée avec succès !");
-      onClose();
-      navigate({ to: "/track/$token", params: { token: res.token } });
     } catch (err: any) {
-      console.error("Erreur commande:", err);
-      toast.error(err?.message || "Impossible de finaliser la commande. Veuillez réessayer.");
+      console.error("Order checkout error:", err);
+      toast.error(err.message || "Impossible de démarrer la commande.");
     } finally {
       setBusy(false);
     }
   }
 
-  const label: Record<string, string> = { dine_in: "Sur place", delivery: "Livraison", takeaway: "À emporter" };
+  const label: Record<string, string> = {
+    dine_in: "Sur place",
+    delivery: "Livraison",
+    takeaway: "À emporter / Retrait",
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button className="fixed inset-0 bg-foreground/40 backdrop-blur-xs transition-opacity" onClick={onClose} aria-label="Fermer le panier" />
-      <aside className="relative z-10 flex h-full w-full max-w-lg flex-col bg-background shadow-deep animate-in slide-in-from-right duration-300">
-        {/* Header */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b px-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="h-5 w-5 text-site" />
-            <p className="font-bold text-foreground text-base sm:text-lg">Votre commande</p>
-          </div>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full border hover:bg-muted transition" aria-label="Fermer">
-            <X className="h-4 w-4" />
+    <div className="fixed inset-0 z-50">
+      <button className="absolute inset-0 bg-foreground/40 backdrop-blur-sm" onClick={onClose} aria-label="Fermer" />
+      <aside className="absolute right-0 top-0 flex h-full w-full max-w-md flex-col bg-background shadow-2xl">
+        <div className="flex items-center justify-between border-b p-4">
+          <p className="text-lg font-bold">Votre commande ({lines.length})</p>
+          <button onClick={onClose} className="p-1 rounded-full hover:bg-muted" aria-label="Fermer">
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Stepper */}
-        <ol className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5 text-[11px] bg-muted/20">
-          {["Panier", "Coordonnées", "Livraison", "Paiement"].map((s, i) => (
-            <li key={s} className="flex flex-1 items-center gap-1.5">
-              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[10px] font-semibold transition-all ${i <= step ? "scale-105 border-site bg-site text-on-site" : "text-muted-foreground"}`}>
+        <ol className="flex items-center gap-2 border-b px-4 py-3 text-[11px]">
+          {["Panier", "Coordonnées", "Adresse", "Paiement"].map((s, i) => (
+            <li key={s} className="flex flex-1 items-center gap-2">
+              <span
+                className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[10px] font-semibold transition-all duration-500 ${
+                  i <= step ? "scale-110 border-site bg-site text-on-site" : "text-muted-foreground"
+                }`}
+              >
                 {i + 1}
               </span>
-              <span className={`hidden truncate sm:inline ${i <= step ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{s}</span>
-              {i < 3 && <span className="h-0.5 flex-1 overflow-hidden rounded bg-muted"><span className="block h-full bg-site transition-all duration-500" style={{ width: i < step ? "100%" : "0%" }} /></span>}
+              <span className={`hidden truncate sm:inline ${i <= step ? "font-semibold" : "text-muted-foreground"}`}>
+                {s}
+              </span>
+              {i < 3 && (
+                <span className="h-0.5 flex-1 overflow-hidden rounded bg-muted">
+                  <span
+                    className="block h-full bg-site transition-all duration-700"
+                    style={{ width: i < step ? "100%" : "0%" }}
+                  />
+                </span>
+              )}
             </li>
           ))}
         </ol>
 
-        {/* Content Form */}
-        <form onSubmit={submit} className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+        <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto p-4">
           {lines.length === 0 ? (
-            <div className="py-12 text-center text-muted-foreground">
-              <ShoppingBag className="mx-auto h-12 w-12 opacity-30 stroke-1" />
-              <p className="mt-3 font-medium">Votre panier est vide</p>
-              <p className="text-xs mt-1">Ajoutez des articles depuis la carte pour commander.</p>
-            </div>
+            <p className="text-sm text-muted-foreground text-center py-8">Votre panier est actuellement vide.</p>
           ) : (
             <>
-              {/* Type de commande */}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Mode de retrait</Label>
-                <div className="grid grid-cols-3 gap-2">
-                  {types.map((t) => (
-                    <button
-                      type="button"
-                      key={t}
-                      onClick={() => setType(t)}
-                      className={`rounded-xl border py-2.5 px-2 text-xs sm:text-sm font-medium transition text-center ${
-                        type === t ? "border-site bg-site text-on-site font-semibold shadow-xs" : "hover:bg-muted"
-                      }`}
-                    >
-                      {label[t]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Articles dans le panier */}
-              <div className="rounded-2xl border bg-card p-3 sm:p-4 space-y-3">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Articles ({lines.length})</p>
-                <ul className="divide-y">
-                  {lines.map((i) => (
-                    <li key={i.id} className="flex items-center justify-between py-2.5 text-sm gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium truncate text-foreground">{i.name}</p>
-                        <p className="text-xs text-muted-foreground">{money(Number(i.price))} / unité</p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="flex items-center rounded-lg border bg-muted/40">
-                          <button
-                            type="button"
-                            onClick={() => setCart({ ...cart, [i.id]: Math.max(0, (cart[i.id] ?? 0) - 1) })}
-                            className="grid h-7 w-7 place-items-center hover:bg-muted rounded-l-lg transition"
-                            aria-label="Diminuer"
-                          >
-                            <Minus className="h-3 w-3" />
-                          </button>
-                          <span className="w-7 text-center font-semibold text-xs tabular-nums">{cart[i.id]}</span>
-                          <button
-                            type="button"
-                            onClick={() => setCart({ ...cart, [i.id]: (cart[i.id] ?? 0) + 1 })}
-                            className="grid h-7 w-7 place-items-center hover:bg-muted rounded-r-lg transition"
-                            aria-label="Augmenter"
-                          >
-                            <Plus className="h-3 w-3" />
-                          </button>
-                        </div>
-                        <span className="w-18 text-right font-semibold text-xs sm:text-sm tabular-nums">
-                          {money(Number(i.price) * cart[i.id])}
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Coordonnées Client */}
-              <div className="space-y-3 rounded-2xl border bg-card p-3 sm:p-4">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Vos coordonnées</p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Votre nom complet *</Label>
-                    <Input required placeholder="Ex. Jean Dupont" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+              {/* Liste des articles avec contrôle quantité */}
+              <div className="space-y-2 border-b pb-3">
+                {lines.map((i) => (
+                  <div key={i.id} className="flex items-center justify-between gap-3 text-sm py-1.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-foreground truncate">{i.name}</p>
+                      <p className="text-xs text-muted-foreground">{money(i.price)} l'unité</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCart((c) => ({ ...c, [i.id]: Math.max(0, (c[i.id] ?? 0) - 1) }))}
+                        className="w-7 h-7 rounded-lg border bg-muted/50 flex items-center justify-center hover:bg-muted"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="w-6 text-center font-bold text-xs">{cart[i.id]}</span>
+                      <button
+                        type="button"
+                        onClick={() => setCart((c) => ({ ...c, [i.id]: (c[i.id] ?? 0) + 1 }))}
+                        className="w-7 h-7 rounded-lg border bg-muted/50 flex items-center justify-center hover:bg-muted"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <span className="w-20 text-right font-bold text-xs">{money(i.price * (cart[i.id] ?? 0))}</span>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Numéro de téléphone *</Label>
-                    <Input required type="tel" placeholder="Ex. +229 97 00 00 00" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-                  </div>
+                ))}
+              </div>
+
+              {/* Mode de réception */}
+              <div className="flex gap-2">
+                {types.map((t) => (
+                  <button
+                    type="button"
+                    key={t}
+                    onClick={() => setType(t)}
+                    className={`flex-1 rounded-xl border py-2.5 text-xs font-semibold transition ${
+                      type === t ? "border-site bg-site text-on-site shadow-sm" : "bg-card text-muted-foreground"
+                    }`}
+                  >
+                    {label[t]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Coordonnées */}
+              <div className="space-y-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Nom complet *</Label>
+                  <Input
+                    required
+                    value={f.name}
+                    onChange={(e) => setF({ ...f, name: e.target.value })}
+                    placeholder="Votre nom"
+                    className="h-9 text-xs rounded-lg"
+                  />
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Adresse e-mail (facultative)</Label>
-                  <Input type="email" placeholder="Ex. jean@example.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+                <div className="space-y-1">
+                  <Label className="text-xs">Numéro de téléphone *</Label>
+                  <Input
+                    required
+                    type="tel"
+                    value={f.phone}
+                    onChange={(e) => setF({ ...f, phone: e.target.value })}
+                    placeholder="Ex: +229 97 00 00 00"
+                    className="h-9 text-xs rounded-lg"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Adresse e-mail (reçu & suivi)</Label>
+                  <Input
+                    type="email"
+                    value={f.email}
+                    onChange={(e) => setF({ ...f, email: e.target.value })}
+                    placeholder="client@domaine.com"
+                    className="h-9 text-xs rounded-lg"
+                  />
                 </div>
               </div>
 
-              {/* Lieu de livraison */}
+              {/* Adresse de livraison */}
               {type === "delivery" && (
-                <div className="space-y-3 rounded-2xl border bg-card p-3 sm:p-4">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Lieu de livraison</p>
+                <div className="space-y-2 bg-muted/40 p-3 rounded-xl border">
                   {site.zones.length > 0 && (
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Zone de livraison *</Label>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Zone de livraison</Label>
                       <select
-                        className="h-10 w-full rounded-md border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-site"
+                        className="h-9 w-full rounded-lg border bg-background px-2 text-xs"
                         value={f.zone}
                         onChange={(e) => setF({ ...f, zone: e.target.value })}
                       >
                         {site.zones.map((z) => (
                           <option key={z.id} value={z.id}>
-                            {z.name} · Frais {money(Number(z.fee))} (min {money(Number(z.min_order))})
+                            {z.name} · {money(Number(z.fee))} {z.min_order ? `(min ${money(Number(z.min_order))})` : ""}
                           </option>
                         ))}
                       </select>
                     </div>
                   )}
 
-                  <Button type="button" variant="outline" className="w-full text-xs" onClick={locate} disabled={locating}>
-                    <LocateFixed className={`mr-2 h-3.5 w-3.5 ${locating ? "animate-spin text-site" : ""}`} />
-                    {locating ? "Localisation GPS en cours..." : loc ? "Position GPS détectée (actualiser)" : "Partager ma position GPS exacte"}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full h-9 text-xs rounded-lg"
+                    onClick={locate}
+                    disabled={locating}
+                  >
+                    <LocateFixed className={`mr-2 h-3.5 w-3.5 ${locating ? "animate-spin" : ""}`} />
+                    {locating
+                      ? "Localisation..."
+                      : loc
+                      ? "Position GPS partagée (Actualiser)"
+                      : "Partager ma position GPS"}
                   </Button>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Adresse précise / repère connu *</Label>
-                    <Input required placeholder="Quartier, rue, maison ou repère connu" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
+                  <div className="space-y-1">
+                    <Label className="text-xs">Précisions de livraison *</Label>
+                    <Input
+                      required
+                      placeholder="Quartier, rue, numéro de maison, repère"
+                      value={f.address}
+                      onChange={(e) => setF({ ...f, address: e.target.value })}
+                      className="h-9 text-xs rounded-lg bg-background"
+                    />
                   </div>
                 </div>
               )}
 
-              {/* Sélection du Moyen de Paiement */}
-              <div className="space-y-3 rounded-2xl border bg-card p-3 sm:p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Moyen de paiement</p>
-                  <span className="text-[11px] text-muted-foreground font-medium">Sélectionnez une option</span>
-                </div>
-
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {/* Option Mobile Money */}
-                  {activeMethods.includes("mobile_money") && (
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod("mobile_money")}
-                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
-                        paymentMethod === "mobile_money"
-                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
-                          : "border-border bg-card hover:bg-muted/40"
+              {/* Sélection du mode de paiement */}
+              <div className="space-y-2 pt-1">
+                <Label className="text-xs font-semibold text-foreground">Mode de règlement</Label>
+                <div className="grid grid-cols-1 gap-2">
+                  {activeMethods.map((m) => (
+                    <label
+                      key={m}
+                      className={`flex items-center justify-between p-3 rounded-xl border text-xs cursor-pointer transition ${
+                        paymentMethod === m ? "border-site bg-site/5 ring-1 ring-site" : "bg-card hover:border-slate-300"
                       }`}
                     >
-                      <PaymentLogo method="mobile_money" className="h-8 w-12 shrink-0 shadow-xs" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Mobile Money</p>
-                        <p className="text-[11px] text-muted-foreground truncate">MTN, Moov, Wave, Celtiis</p>
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          checked={paymentMethod === m}
+                          onChange={() => setPaymentMethod(m as any)}
+                          className="h-4 w-4 text-site"
+                        />
+                        <span className="font-semibold text-foreground">
+                          {m === "cash"
+                            ? type === "delivery"
+                              ? "Espèces à la livraison"
+                              : "Espèces au comptoir"
+                            : m === "mobile_money"
+                            ? "Mobile Money en ligne (MTN, Moov, Wave, Orange)"
+                            : m === "card"
+                            ? "Carte bancaire (Visa / Mastercard)"
+                            : "Virement bancaire direct"}
+                        </span>
                       </div>
-                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "mobile_money" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
-                        {paymentMethod === "mobile_money" && <span className="h-2 w-2 rounded-full bg-current" />}
-                      </div>
-                    </button>
-                  )}
-
-                  {/* Option Carte Bancaire */}
-                  {activeMethods.includes("card") && (
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod("card")}
-                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
-                        paymentMethod === "card"
-                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
-                          : "border-border bg-card hover:bg-muted/40"
-                      }`}
-                    >
-                      <PaymentLogo method="card" className="h-8 w-12 shrink-0 shadow-xs" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Carte bancaire</p>
-                        <p className="text-[11px] text-muted-foreground truncate">Visa, Mastercard en ligne</p>
-                      </div>
-                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "card" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
-                        {paymentMethod === "card" && <span className="h-2 w-2 rounded-full bg-current" />}
-                      </div>
-                    </button>
-                  )}
-
-                  {/* Option Espèces */}
-                  {activeMethods.includes("cash") && (
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod("cash")}
-                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
-                        paymentMethod === "cash"
-                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
-                          : "border-border bg-card hover:bg-muted/40"
-                      }`}
-                    >
-                      <PaymentLogo method="cash" className="h-8 w-12 shrink-0 shadow-xs" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Espèces</p>
-                        <p className="text-[11px] text-muted-foreground truncate">Au comptoir / à livraison</p>
-                      </div>
-                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "cash" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
-                        {paymentMethod === "cash" && <span className="h-2 w-2 rounded-full bg-current" />}
-                      </div>
-                    </button>
-                  )}
-
-                  {/* Option Virement */}
-                  {activeMethods.includes("transfer") && (
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod("transfer")}
-                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
-                        paymentMethod === "transfer"
-                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
-                          : "border-border bg-card hover:bg-muted/40"
-                      }`}
-                    >
-                      <PaymentLogo method="transfer" className="h-8 w-12 shrink-0 shadow-xs" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Virement bancaire</p>
-                        <p className="text-[11px] text-muted-foreground truncate">Coordonnées fournies</p>
-                      </div>
-                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "transfer" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
-                        {paymentMethod === "transfer" && <span className="h-2 w-2 rounded-full bg-current" />}
-                      </div>
-                    </button>
-                  )}
-                </div>
-
-                {paymentMethod === "transfer" && tenant.bank_details && (
-                  <div className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
-                    <p className="font-semibold text-foreground">Coordonnées pour le virement :</p>
-                    <p className="font-mono mt-1 select-all break-all">{tenant.bank_details}</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Notes et Code Promo */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Code promo (facultatif)</Label>
-                  <Input placeholder="Ex. PROMO10" value={f.promo} onChange={(e) => setF({ ...f, promo: e.target.value })} />
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label className="text-xs">Remarques / Instructions de livraison</Label>
-                  <Textarea rows={2} placeholder="Ex. Sans piment, sonner au portail noir..." value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+                      <PaymentMethodBadge method={m} />
+                    </label>
+                  ))}
                 </div>
               </div>
-            </>
-          )}
 
-          {/* Récapitulatif et Bouton d'action Sticky */}
-          {lines.length > 0 && (
-            <div className="sticky bottom-0 -mx-4 -mb-4 sm:-mx-6 sm:-mb-6 border-t bg-background/95 p-4 sm:p-6 backdrop-blur-sm space-y-3">
-              <div className="space-y-1 text-xs">
+              <div className="space-y-1">
+                <Label className="text-xs">Instructions ou remarques (optionnel)</Label>
+                <Textarea
+                  value={f.notes}
+                  onChange={(e) => setF({ ...f, notes: e.target.value })}
+                  placeholder="Ex: Sonner à la grille, sans piment..."
+                  className="text-xs rounded-lg resize-none h-16"
+                />
+              </div>
+
+              {/* Récapitulatif montants */}
+              <div className="space-y-1.5 border-t pt-3 text-xs">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Sous-total articles</span>
-                  <span className="tabular-nums">{money(sub)}</span>
+                  <span>{money(sub)}</span>
                 </div>
-                {type === "delivery" && (
+                {fee > 0 && (
                   <div className="flex justify-between text-muted-foreground">
-                    <span>Frais de livraison</span>
-                    <span className="tabular-nums">{money(fee)}</span>
+                    <span>Frais de livraison ({zone?.name})</span>
+                    <span>{money(fee)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-sm sm:text-base font-bold text-foreground pt-1.5 border-t">
+                <div className="flex justify-between text-base font-extrabold text-foreground pt-1 border-t">
                   <span>Total à régler</span>
-                  <span className="tabular-nums text-site">{money(total)}</span>
+                  <span className="text-site">{money(total)}</span>
                 </div>
               </div>
 
-              <button
+              <Button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-xl bg-site py-3.5 px-4 font-semibold text-on-site shadow-soft transition hover:opacity-95 active:scale-[0.99] disabled:opacity-50 text-sm"
+                className="w-full h-11 rounded-xl bg-site text-on-site font-bold text-xs shadow-md hover:opacity-90"
               >
-                {busy
-                  ? "Traitement en cours..."
-                  : paymentMethod === "mobile_money" || paymentMethod === "card"
-                  ? `Payer en ligne · ${money(total)}`
-                  : `Valider la commande · ${money(total)}`}
-              </button>
-            </div>
+                {busy ? "Traitement..." : paymentMethod === "cash" ? "Confirmer la commande" : "Payer en ligne & Valider"}
+                <ArrowRight className="w-4 h-4 ml-2" />
+              </Button>
+            </>
           )}
         </form>
       </aside>
+    </div>
+  );
+}
+
+// Modal Quick View Produit
+function ProductQuickView({
+  product,
+  onClose,
+  onAddToCart,
+  money,
+}: {
+  product: any;
+  onClose: () => void;
+  onAddToCart: (qty: number) => void;
+  money: (n: number) => string;
+}) {
+  const [qty, setQty] = useState(1);
+  if (!product) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button className="absolute inset-0 bg-foreground/50 backdrop-blur-sm" onClick={onClose} aria-label="Fermer" />
+      <div className="relative w-full max-w-lg bg-background rounded-2xl shadow-2xl border overflow-hidden z-10 flex flex-col max-h-[90vh]">
+        <div className="flex justify-between items-center p-4 border-b">
+          <h3 className="font-bold text-base text-foreground truncate pr-4">{product.title}</h3>
+          <button onClick={onClose} className="p-1 rounded-full hover:bg-muted" aria-label="Fermer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto p-5 space-y-4">
+          {product.data.image ? (
+            <img
+              src={product.data.image}
+              alt={product.title}
+              className="w-full aspect-[16/10] object-cover rounded-xl border shadow-sm"
+            />
+          ) : (
+            <div className="w-full aspect-[16/10] bg-muted rounded-xl flex items-center justify-center text-muted-foreground">
+              <Package className="w-14 h-14 stroke-[1.5]" />
+            </div>
+          )}
+
+          <div className="flex items-center justify-between">
+            <span className="text-xl font-extrabold text-site">
+              {product.amount != null ? money(Number(product.amount)) : "Prix sur demande"}
+            </span>
+            <span className="text-xs px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold rounded-full">
+              En stock
+            </span>
+          </div>
+
+          {product.data.description && (
+            <div className="text-xs text-muted-foreground leading-relaxed whitespace-pre-line border-t pt-3">
+              {product.data.description}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between border-t pt-4">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-foreground">Quantité :</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQty((q) => Math.max(1, q - 1))}
+                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold"
+                >
+                  -
+                </button>
+                <span className="w-8 text-center font-bold text-sm">{qty}</span>
+                <button
+                  type="button"
+                  onClick={() => setQty((q) => q + 1)}
+                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <Button
+              onClick={() => onAddToCart(qty)}
+              className="rounded-xl h-10 px-5 text-xs font-bold bg-site text-on-site shadow-sm hover:opacity-90"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 mr-1.5" />
+              Ajouter au panier
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
