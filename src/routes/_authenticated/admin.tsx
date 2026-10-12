@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Building2, Users, Crown, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench,
+  Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
@@ -35,6 +35,7 @@ const SECTIONS = [
   { id: "overview", label: "Vue d'ensemble", icon: LayoutDashboard, group: "Pilotage" },
   { id: "tenants", label: "Entreprises", icon: Building2, group: "Pilotage" },
   { id: "users", label: "Utilisateurs", icon: Users, group: "Pilotage" },
+  { id: "payouts", label: "Reversements (Payouts)", icon: Send, group: "Business" },
   { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Business" },
   { id: "plans", label: "Tarifs par région", icon: Tags, group: "Business" },
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
@@ -115,6 +116,7 @@ function Admin() {
           {tab === "overview" && <OverviewView o={ov.data} go={setTab} />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
+          {tab === "payouts" && <AdminPayoutsView />}
           {tab === "billing" && <BillingView o={ov.data} />}
           {tab === "plans" && <RegionalPrices />}
           {tab === "templates" && <TemplateEditor />}
@@ -363,6 +365,293 @@ function MaintenanceView({ ps }: { ps?: { maintenance: boolean; maintenance_mess
       <div className="flex items-center justify-between gap-4"><div><p className="font-semibold">Mode maintenance</p><p className="text-sm text-muted-foreground">Bloque l'accès au site ElooGo, aux dashboards et aux sites des entreprises. Les Super Admins et la page de connexion restent accessibles.</p></div><Switch checked={Boolean(ps?.maintenance)} onCheckedChange={save} /></div>
       <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="mm">Message affiché aux visiteurs</label><Input id="mm" placeholder="Ex. Mise à jour en cours, retour prévu à 14 h." value={msg ?? ps?.maintenance_message ?? ""} onChange={(e) => setMsg(e.target.value)} /></div>
       <Button variant="outline" onClick={() => save(Boolean(ps?.maintenance))}>Enregistrer le message</Button>
+    </div>
+  );
+}
+
+
+/* ===== GESTION DES REVERSEMENTS / PAYOUTS SUPER ADMIN ===== */
+function AdminPayoutsView() {
+  const qc = useQueryClient();
+  const [filter, setFilter] = useState<"all" | "pending" | "completed" | "rejected">("pending");
+  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [refInput, setRefInput] = useState("");
+  const [reasonInput, setReasonInput] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const payouts = useQuery({
+    queryKey: ["admin-payouts"],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("payout_requests")
+        .select("*, tenants(name, slug, currency)")
+        .order("created_at", { ascending: false });
+      if (error) {
+        console.error("payouts fetch error:", error);
+        return [];
+      }
+      return data ?? [];
+    },
+  });
+
+  const list = (payouts.data ?? []).filter((p: any) => {
+    if (filter === "all") return true;
+    return p.status === filter;
+  });
+
+  const pendingCount = (payouts.data ?? []).filter((p: any) => p.status === "pending").length;
+  const completedTotal = (payouts.data ?? [])
+    .filter((p: any) => p.status === "completed")
+    .reduce((s: number, p: any) => s + Number(p.amount), 0);
+
+  async function completePayout(p: any) {
+    if (!refInput.trim()) return toast.error("Veuillez renseigner la référence de transaction bancaire ou Mobile Money.");
+    setSaving(true);
+    try {
+      // 1. Marquer comme completed
+      const { error: pErr } = await db
+        .from("payout_requests")
+        .update({
+          status: "completed",
+          reference: refInput.trim(),
+          processed_at: new Date().toISOString(),
+        })
+        .eq("id", p.id);
+
+      if (pErr) throw pErr;
+
+      // 2. Débiter le grand livre de l'entreprise
+      await db.from("ledger_entries").insert({
+        tenant_id: p.tenant_id,
+        kind: "payout",
+        amount: Number(p.amount),
+        currency: p.currency,
+        method: p.method,
+        reference: refInput.trim(),
+        label: `Retrait validé · ${p.method === "mobile_money" ? p.recipient_operator : "Virement bancaire"}`,
+        reconciled: true,
+        occurred_at: new Date().toISOString(),
+      });
+
+      toast.success("Demande marquée comme virée avec succès !");
+      setProcessingId(null);
+      setRefInput("");
+      qc.invalidateQueries({ queryKey: ["admin-payouts"] });
+    } catch (e: any) {
+      toast.error(friendlyError(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function rejectPayout(p: any) {
+    if (!reasonInput.trim()) return toast.error("Veuillez renseigner le motif du refus.");
+    setSaving(true);
+    try {
+      const { error } = await db
+        .from("payout_requests")
+        .update({
+          status: "rejected",
+          rejection_reason: reasonInput.trim(),
+          processed_at: new Date().toISOString(),
+        })
+        .eq("id", p.id);
+
+      if (error) throw error;
+      toast.success("Demande rejetée.");
+      setRejectingId(null);
+      setReasonInput("");
+      qc.invalidateQueries({ queryKey: ["admin-payouts"] });
+    } catch (e: any) {
+      toast.error(friendlyError(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function exportPayoutsCsv() {
+    csv(
+      `payouts-eloogo-${new Date().toISOString().slice(0, 10)}.csv`,
+      (payouts.data ?? []).map((p: any) => ({
+        Date: p.created_at,
+        Entreprise: p.tenants?.name ?? p.tenant_id,
+        Montant: p.amount,
+        Devise: p.currency,
+        Méthode: p.method,
+        Opérateur: p.recipient_operator ?? p.bank_name ?? "",
+        Coordonnées: p.recipient_phone ?? p.bank_iban ?? "",
+        Bénéficiaire: p.recipient_name,
+        Statut: p.status,
+        Référence: p.reference ?? "",
+        Motif_Rejet: p.rejection_reason ?? "",
+      }))
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border bg-card p-5">
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">Demandes en attente</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-amber-500">{pendingCount}</p>
+          <p className="mt-1 text-xs text-muted-foreground">À traiter et virer aux entreprises</p>
+        </div>
+        <div className="rounded-2xl border bg-card p-5">
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">Total déjà viré</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-emerald-600">{completedTotal.toLocaleString("fr-FR")} FCFA</p>
+          <p className="mt-1 text-xs text-muted-foreground">Reversements marchands honorés</p>
+        </div>
+        <div className="rounded-2xl border bg-card p-5">
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">Total des demandes</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-foreground">{(payouts.data ?? []).length}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Toutes entreprises confondues</p>
+        </div>
+      </div>
+
+      {/* Barre d'outils et filtres */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4">
+        <div className="flex gap-2">
+          {(["pending", "completed", "rejected", "all"] as const).map((s) => (
+            <Button
+              key={s}
+              size="sm"
+              variant={filter === s ? "default" : "outline"}
+              onClick={() => setFilter(s)}
+              className="text-xs"
+            >
+              {{ pending: "En attente", completed: "Virés", rejected: "Rejetés", all: "Tous" }[s]}
+            </Button>
+          ))}
+        </div>
+        <Button size="sm" variant="outline" onClick={exportPayoutsCsv} className="text-xs">
+          <Download className="mr-1.5 h-3.5 w-3.5" />
+          Exporter CSV
+        </Button>
+      </div>
+
+      {/* Liste des demandes de reversements */}
+      <div className="divide-y rounded-2xl border bg-card overflow-hidden">
+        {list.map((p: any) => (
+          <div key={p.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-lg text-foreground tabular-nums">
+                  {Number(p.amount).toLocaleString("fr-FR")} {p.currency}
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                    p.status === "completed"
+                      ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                      : p.status === "rejected"
+                      ? "bg-red-500/10 text-red-600 border-red-500/20"
+                      : "bg-amber-500/10 text-amber-600 border-amber-500/20"
+                  }`}
+                >
+                  {{ pending: "En attente", completed: "Payé", rejected: "Rejeté", approved: "Approuvé", processing: "En cours" }[p.status as string] ?? p.status}
+                </span>
+                <span className="text-xs font-semibold text-site">
+                  {p.tenants?.name ?? "Entreprise inconnue"}
+                </span>
+              </div>
+
+              <p className="mt-1 text-xs text-muted-foreground">
+                {p.method === "mobile_money" ? (
+                  <>
+                    📱 Mobile Money ({p.recipient_operator ?? "Opérateur"}) :{" "}
+                    <span className="font-mono text-foreground font-semibold">{p.recipient_phone}</span> — {p.recipient_name}
+                  </>
+                ) : (
+                  <>
+                    🏦 Virement ({p.bank_name ?? "Banque"}) :{" "}
+                    <span className="font-mono text-foreground font-semibold">{p.bank_iban}</span> — {p.recipient_name}
+                  </>
+                )}
+              </p>
+
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Demandé le {new Date(p.created_at).toLocaleString("fr-FR")}
+                {p.reference && ` · Réf virement : ${p.reference}`}
+                {p.processed_at && ` · Traité le ${new Date(p.processed_at).toLocaleString("fr-FR")}`}
+              </p>
+
+              {p.rejection_reason && (
+                <p className="mt-1 text-xs text-red-600 font-medium">Motif du rejet : {p.rejection_reason}</p>
+              )}
+
+              {/* Formulaire de validation directe */}
+              {processingId === p.id && (
+                <div className="mt-3 p-3 rounded-xl bg-muted/50 border space-y-2 animate-in fade-in">
+                  <p className="text-xs font-semibold text-foreground">Saisir la référence du virement (ex. ID transaction MTN/Moov/Banque) :</p>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Ex. FDP-TRX-987654 ou REF123456"
+                      value={refInput}
+                      onChange={(e) => setRefInput(e.target.value)}
+                      className="text-xs h-9"
+                    />
+                    <Button size="sm" onClick={() => completePayout(p)} disabled={saving} className="text-xs">
+                      {saving ? "Validation..." : "Confirmer le virement"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setProcessingId(null); setRefInput(""); }} className="text-xs">
+                      Annuler
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Formulaire de rejet direct */}
+              {rejectingId === p.id && (
+                <div className="mt-3 p-3 rounded-xl bg-red-500/10 border border-red-500/20 space-y-2 animate-in fade-in">
+                  <p className="text-xs font-semibold text-red-700">Motif du refus (visible par l'entreprise) :</p>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Ex. Numéro Mobile Money erroné, nom ne correspond pas..."
+                      value={reasonInput}
+                      onChange={(e) => setReasonInput(e.target.value)}
+                      className="text-xs h-9 bg-background"
+                    />
+                    <Button size="sm" variant="destructive" onClick={() => rejectPayout(p)} disabled={saving} className="text-xs">
+                      {saving ? "Rejet..." : "Confirmer le rejet"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setRejectingId(null); setReasonInput(""); }} className="text-xs">
+                      Annuler
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {p.status === "pending" && !processingId && !rejectingId && (
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  size="sm"
+                  onClick={() => { setProcessingId(p.id); setRejectingId(null); setRefInput(""); }}
+                  className="rounded-xl text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                  Valider le virement
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { setRejectingId(p.id); setProcessingId(null); setReasonInput(""); }}
+                  className="rounded-xl text-xs text-red-600 border-red-200 hover:bg-red-50"
+                >
+                  Rejeter
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+
+        {list.length === 0 && (
+          <div className="p-10 text-center text-sm text-muted-foreground">
+            Aucune demande de retrait dans cette vue.
+          </div>
+        )}
+      </div>
     </div>
   );
 }
