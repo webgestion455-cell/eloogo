@@ -85,7 +85,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
           <p>© {new Date().getFullYear()} ElooGo. Tous droits réservés.</p>
-          <p className="flex gap-4"><Link to="/privacy" className="hover:text-foreground">Politique de confidentialité</Link><Link to="/terms" className="hover:text-foreground">Conditions d'utilisation</Link><button type="button" onClick={openCookieSettings} className="hover:text-foreground">Cookies</button></p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1"><Link to="/privacy" className="hover:text-foreground">Politique de confidentialité</Link><Link to="/terms" className="hover:text-foreground">Conditions d'utilisation</Link><button type="button" onClick={openCookieSettings} className="hover:text-foreground">Cookies</button></p>
         </div>
       </footer>
       <div className="h-16 md:hidden" />
