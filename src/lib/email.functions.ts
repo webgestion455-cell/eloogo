@@ -1,423 +1,547 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+
+type EmailPayload = {
+  to: string;
+  subject: string;
+  html: string;
+  senderName?: string;
+};
 
 /**
- * Emails transactionnels professionnels via Resend pour ElooGo.
- * Nécessite RESEND_API_KEY (et EMAIL_FROM sur un domaine vérifié ou no-reply@eloogo.app).
- * Sans clé, retourne { sent: false, reason: "not_configured" } de façon propre et non-bloquante.
+ * Envoi d'emails transactionnels luxueux via Resend.
+ * L'expéditeur affiche le vrai nom de l'entreprise (ex: "Restaurant Le Gourmet <no-reply@eloogo.app>")
+ * ou "ElooGo" uniquement pour les communications système de la plateforme.
  */
-async function send(to: string, subject: string, html: string) {
+async function sendEmail({ to, subject, html, senderName }: EmailPayload) {
   const key = process.env["RESEND_API_KEY"];
   if (!key) {
-    console.warn("[Email] RESEND_API_KEY manquante, envoi simulé ignoré.");
-    return { sent: false as const, reason: "not_configured" };
+    console.warn("RESEND_API_KEY non configurée — email simulé:", { to, subject });
+    return { ok: false, reason: "no_api_key" };
   }
-  const from = process.env["EMAIL_FROM"] ?? "ElooGo <no-reply@eloogo.app>";
-  try {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ from, to: [to], subject, html }),
-    });
-    if (!r.ok) {
-      console.error("[Email Resend Error]", r.status, await r.text());
-      return { sent: false as const, reason: "provider_error" };
-    }
-    return { sent: true as const };
-  } catch (err) {
-    console.error("[Email Network Error]", err);
-    return { sent: false as const, reason: "network_error" };
+
+  const fromName = senderName ? senderName.trim() : "ElooGo";
+  const fromAddress = process.env["EMAIL_FROM"] || "no-reply@eloogo.app";
+  const from = `${fromName} <${fromAddress}>`;
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      subject,
+      html,
+    }),
+  });
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    console.error("Resend error:", json);
+    return { ok: false, error: json };
   }
+  return { ok: true, id: (json as { id?: string }).id };
 }
 
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/**
+ * Récupère les métadonnées officielles de l'entreprise (Nom, Logo, Couleurs)
+ */
+async function getCompanyBrand(tenantId: string) {
+  const [tRes, sRes] = await Promise.all([
+    db.from("tenants").select("id, name, slug, phone, email, address, city, currency, settings").eq("id", tenantId).maybeSingle(),
+    db.from("sites").select("published").eq("tenant_id", tenantId).maybeSingle(),
+  ]);
+
+  const tenant = tRes.data;
+  const published = sRes.data?.published as Record<string, any> | undefined;
+
+  const companyName = tenant?.name || "Votre Établissement";
+  const logo = published?.hero?.image || published?.gallery?.[0] || null;
+  const primaryColor = published?.theme?.primary || "#111827";
+
+  return {
+    name: companyName,
+    logo,
+    primaryColor,
+    phone: tenant?.phone || "",
+    email: tenant?.email || "",
+    address: [tenant?.address, tenant?.city].filter(Boolean).join(", "),
+    currency: tenant?.currency || "XOF",
+  };
+}
 
 /**
- * Template de base ultra-pro, responsive sur tous les clients mails (Gmail, Apple Mail, Outlook).
+ * Template de base luxueux et universel (compatible mobile, Dark/Light mode)
  */
-function emailWrapper(params: {
+function buildLuxuryTemplate({
+  companyName,
+  logoUrl,
+  badgeText,
+  title,
+  subtitle,
+  bodyHtml,
+  ctaText,
+  ctaUrl,
+  footerNotes,
+}: {
+  companyName: string;
+  logoUrl?: string | null;
+  badgeText?: string;
   title: string;
-  badge?: string;
-  badgeColor?: string;
-  tenantName?: string;
-  tenantLogo?: string;
-  body: string;
+  subtitle?: string;
+  bodyHtml: string;
   ctaText?: string;
   ctaUrl?: string;
+  footerNotes?: string;
 }) {
-  const { title, badge, badgeColor = "#0f766e", tenantName, tenantLogo, body, ctaText, ctaUrl } = params;
+  const initials = companyName
+    .split(" ")
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 
-  return `<!DOCTYPE html>
-<html>
+  return `
+<!DOCTYPE html>
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(title)}</title>
+  <title>${title}</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
+<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; -webkit-font-smoothing: antialiased;">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 32px 16px;">
     <tr>
       <td align="center">
-        <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-          <!-- Top bar -->
+        <!-- Container Principal -->
+        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 580px; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01); border: 1px solid #f1f5f9;">
+          
+          <!-- En-tête Marque & Logo -->
           <tr>
-            <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9; background-color: #ffffff;">
-              <table width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td align="left">
-                    ${
-                      tenantLogo
-                        ? `<img src="${esc(tenantLogo)}" alt="${esc(tenantName || "Logo")}" height="36" style="max-height: 36px; max-width: 140px; object-fit: contain; display: block;" />`
-                        : `<span style="font-size: 20px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: -0.02em;">${esc(tenantName || "ElooGo")}</span>`
-                    }
-                  </td>
-                  <td align="right">
-                    <span style="font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: 0.05em; text-transform: uppercase;">Propulsé par Eloo<span style="color: #ec4899;">Go</span></span>
-                  </td>
-                </tr>
-              </table>
+            <td align="center" style="padding: 36px 32px 24px 32px; background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%); border-bottom: 1px solid #f1f5f9;">
+              ${
+                logoUrl
+                  ? `<img src="${logoUrl}" alt="${companyName}" style="max-height: 52px; max-width: 180px; object-fit: contain; display: block;" />`
+                  : `<table border="0" cellspacing="0" cellpadding="0"><tr><td align="center" style="background: #0f172a; color: #ffffff; font-weight: 800; font-size: 16px; width: 44px; height: 44px; border-radius: 12px; letter-spacing: 1px;">${initials}</td></tr></table>`
+              }
+              <div style="margin-top: 14px; font-size: 17px; font-weight: 700; color: #0f172a; letter-spacing: -0.2px;">
+                ${companyName}
+              </div>
+              ${
+                badgeText
+                  ? `<div style="margin-top: 8px;"><span style="display: inline-block; background-color: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; padding: 4px 12px; border-radius: 20px;">${badgeText}</span></div>`
+                  : ""
+              }
             </td>
           </tr>
 
-          <!-- Main Content -->
+          <!-- Contenu Principal -->
           <tr>
-            <td style="padding: 32px;">
+            <td style="padding: 32px 32px 24px 32px;">
+              <h1 style="margin: 0 0 8px 0; font-size: 22px; font-weight: 800; color: #0f172a; line-height: 1.3;">
+                ${title}
+              </h1>
               ${
-                badge
-                  ? `<div style="display: inline-block; padding: 4px 12px; background-color: ${badgeColor}15; color: ${badgeColor}; border-radius: 9999px; font-size: 12px; font-weight: 700; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em;">${esc(badge)}</div>`
+                subtitle
+                  ? `<p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; line-height: 1.5;">${subtitle}</p>`
                   : ""
               }
-              <h1 style="margin: 0 0 16px; font-size: 22px; font-weight: 800; color: #0f172a; line-height: 1.3;">
-                ${esc(title)}
-              </h1>
-              
+
+              <!-- Corps du message -->
               <div style="font-size: 14px; line-height: 1.6; color: #334155;">
-                ${body}
+                ${bodyHtml}
               </div>
 
+              <!-- Bouton d'action CTA (si présent) -->
               ${
                 ctaText && ctaUrl
                   ? `
-                  <div style="margin-top: 32px; text-align: center;">
-                    <a href="${esc(ctaUrl)}" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 14px 28px; border-radius: 9999px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                      ${esc(ctaText)} →
-                    </a>
-                  </div>
-                  `
+                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 28px; margin-bottom: 8px;">
+                  <tr>
+                    <td align="center">
+                      <a href="${ctaUrl}" target="_blank" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 14px 32px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.15);">
+                        ${ctaText} &rarr;
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+                `
                   : ""
               }
             </td>
           </tr>
 
-          <!-- Footer -->
+          <!-- Footer Réassurance & Signature -->
           <tr>
             <td style="padding: 24px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
-              <p style="margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #475569;">
-                ${esc(tenantName || "ElooGo")}
-              </p>
-              <p style="margin: 0; font-size: 11px; color: #94a3b8; line-height: 1.4;">
-                Ceci est une notification automatique. Merci de ne pas y répondre directement.<br>
-                ElooGo — Plateforme numérique des entreprises et établissements.
+              ${
+                footerNotes
+                  ? `<p style="margin: 0 0 10px 0; font-size: 12px; color: #64748b; line-height: 1.5;">${footerNotes}</p>`
+                  : ""
+              }
+              <p style="margin: 0; font-size: 11px; color: #94a3b8;">
+                Message officiel envoyé par <strong>${companyName}</strong> via l'infrastructure sécurisée ElooGo.
               </p>
             </td>
           </tr>
+
         </table>
       </td>
     </tr>
   </table>
 </body>
-</html>`;
+</html>
+  `;
 }
 
-/**
- * 1. Notification du propriétaire de la plateforme lors d'un message de contact.
- */
-export const notifyContactMessage = createServerFn({ method: "POST" }).handler(async () => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: m } = await supabaseAdmin
-    .from("contact_messages")
-    .select("*")
-    .gt("created_at", new Date(Date.now() - 60_000).toISOString())
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+// =========================================================================
+// 1. INVITATION D'ÉQUIPE (COLLABORATEUR)
+// =========================================================================
 
-  if (!m) return { sent: false, reason: "none" };
-  const owner = process.env["OWNER_EMAIL"] ?? "webgestion455@gmail.com";
-
-  return send(
-    owner,
-    `Nouveau message : ${m.topic ?? "contact"}`,
-    emailWrapper({
-      title: `Message de ${m.name}`,
-      badge: "Nouveau message",
-      badgeColor: "#3b82f6",
-      body: `
-        <p><strong>Email :</strong> <a href="mailto:${esc(m.email)}">${esc(m.email)}</a></p>
-        ${m.phone ? `<p><strong>Téléphone :</strong> ${esc(m.phone)}</p>` : ""}
-        <div style="background-color: #f1f5f9; border-radius: 8px; padding: 16px; margin-top: 12px;">
-          ${esc(m.message).replace(/\n/g, "<br>")}
-        </div>
-      `,
-    })
-  );
-});
-
-/**
- * 2. Invitation d'un membre d'équipe (Personnel école, serveur restaurant, employé, gestionnaire).
- */
 export const sendTeamInvite = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    z.object({
-      email: z.string().email(),
-      role: z.string(),
-      roleLabel: z.string(),
-      token: z.string().min(8),
-      origin: z.string().url(),
-      tenantId: z.string().uuid(),
-    }).parse(d)
+    z
+      .object({
+        email: z.string().email(),
+        role: z.string(),
+        roleLabel: z.string().optional(),
+        token: z.string().min(1),
+        origin: z.string().url(),
+        tenantId: z.string().uuid(),
+      })
+      .parse(d)
   )
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: tenant } = await supabaseAdmin
-      .from("tenants")
-      .select("name, logo_url, sector")
-      .eq("id", data.tenantId)
-      .single();
+    const brand = await getCompanyBrand(data.tenantId);
+    const inviteUrl = `${data.origin}/invite/${data.token}`;
+    const displayRole = data.roleLabel || data.role;
 
-    const tenantName = tenant?.name || "Votre entreprise";
-    const inviteUrl = `${new URL(data.origin).origin}/invite/${data.token}`;
+    const html = buildLuxuryTemplate({
+      companyName: brand.name,
+      logoUrl: brand.logo,
+      badgeText: "Invitation officielle",
+      title: `Rejoignez l'équipe de ${brand.name}`,
+      subtitle: `Une invitation vous a été accordée pour collaborer sur l'espace d'administration.`,
+      bodyHtml: `
+        <div style="background-color: #f8fafc; border-radius: 14px; padding: 18px 20px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
+          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="font-size: 13px; color: #64748b;">Rôle attribué :</td>
+              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a;">${displayRole}</td>
+            </tr>
+            <tr>
+              <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Compte destinataire :</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${data.email}</td>
+            </tr>
+          </table>
+        </div>
+        <p style="margin: 0 0 12px 0;">
+          En acceptant cette invitation, vous aurez accès aux modules opérationnels et outils de gestion de <strong>${brand.name}</strong> selon les permissions de votre fonction.
+        </p>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">
+          Si vous ne pouvez pas cliquer sur le bouton ci-dessous, copiez et collez ce lien direct dans votre navigateur :<br/>
+          <a href="${inviteUrl}" style="color: #2563eb; word-break: break-all;">${inviteUrl}</a>
+        </p>
+      `,
+      ctaText: "Accepter l'invitation & Accéder à l'espace",
+      ctaUrl: inviteUrl,
+      footerNotes: `Cette invitation a été émise directement par un administrateur de ${brand.name}.`,
+    });
 
-    const subject = `Invitation à rejoindre l'équipe de ${tenantName}`;
-    const body = `
-      <p>Bonjour,</p>
-      <p>Vous avez été invité(e) à rejoindre l'espace de gestion de <strong>${esc(tenantName)}</strong> sur la plateforme ElooGo.</p>
-      <div style="background-color: #f1f5f9; border-radius: 8px; padding: 16px; margin: 20px 0;">
-        <p style="margin: 0 0 6px;"><strong>Établissement :</strong> ${esc(tenantName)}</p>
-        <p style="margin: 0;"><strong>Rôle attribué :</strong> <span style="display: inline-block; background-color: #e2e8f0; padding: 2px 8px; border-radius: 4px; font-weight: 600;">${esc(data.roleLabel)}</span></p>
-      </div>
-      <p>Cliquez sur le bouton ci-dessous pour accepter l'invitation et configurer votre mot de passe :</p>
-    `;
-
-    return send(
-      data.email,
-      subject,
-      emailWrapper({
-        title: `Rejoignez l'équipe ${tenantName}`,
-        badge: "Invitation Collaborateur",
-        badgeColor: "#6366f1",
-        tenantName,
-        tenantLogo: tenant?.logo_url ?? undefined,
-        body,
-        ctaText: "Accepter l'invitation",
-        ctaUrl: inviteUrl,
-      })
-    );
+    return sendEmail({
+      to: data.email,
+      subject: `${brand.name} — Invitation à rejoindre l'équipe (${displayRole})`,
+      html,
+      senderName: brand.name,
+    });
   });
 
-/**
- * 3. Confirmation de commande & Reçu d'achat pour les clients (Restaurant & Commerce).
- */
+// =========================================================================
+// 2. CONFIRMATION DE COMMANDE & TICKET CLIENT (RESTAURANT & COMMERCE)
+// =========================================================================
+
 export const sendOrderConfirmation = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    z.object({
-      token: z.string().min(8).max(100),
-      origin: z.string().url(),
-    }).parse(d)
+    z
+      .object({
+        token: z.string().min(1),
+        origin: z.string().url(),
+      })
+      .parse(d)
   )
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: o } = await supabaseAdmin
+    const { data: o } = await db
       .from("orders")
-      .select("id, number, total, customer_name, customer_phone, delivery_address, items, payment_method, payment_status, customer_id, created_at, tenants(name, logo_url, currency)")
+      .select("*, tenant:tenants(id, name, slug, phone, email, currency)")
       .eq("tracking_token", data.token)
       .maybeSingle();
 
-    if (!o) return { sent: false, reason: "none" };
+    if (!o) return { ok: false, reason: "order_not_found" };
 
-    const { data: c } = o.customer_id
-      ? await supabaseAdmin.from("customers").select("email").eq("id", o.customer_id).maybeSingle()
-      : { data: null };
+    const { data: customer } = await db
+      .from("customers")
+      .select("email, name")
+      .eq("id", o.customer_id)
+      .maybeSingle();
 
-    if (!c?.email) return { sent: false, reason: "no_email" };
+    const customerEmail = customer?.email || o.customer_email;
+    if (!customerEmail || !customerEmail.includes("@")) {
+      return { ok: false, reason: "no_customer_email" };
+    }
 
-    const t = o.tenants as unknown as { name: string; logo_url?: string; currency: string };
-    const trackingLink = `${new URL(data.origin).origin}/track/${data.token}`;
-    const itemsList = Array.isArray(o.items) ? o.items : [];
+    const brand = await getCompanyBrand(o.tenant_id);
+    const trackUrl = `${data.origin}/track/${o.tracking_token}`;
+    const items = (o.items ?? []) as { name: string; qty: number; price?: number }[];
 
-    const itemsHtml = itemsList
+    const itemsRowsHtml = items
       .map(
-        (i: any) => `
+        (i) => `
         <tr>
-          <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0;">${esc(i.name || "Article")}</td>
-          <td align="center" style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; color: #64748b;">${i.qty || 1}</td>
-          <td align="right" style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-weight: 600;">${Number(i.price * (i.qty || 1)).toLocaleString("fr-FR")} ${t.currency}</td>
+          <td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #1e293b;">
+            <strong>${i.qty}×</strong> ${i.name}
+          </td>
+          <td align="right" style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; font-weight: 600; color: #0f172a;">
+            ${i.price ? `${(i.price * i.qty).toLocaleString("fr-FR")} ${brand.currency}` : "—"}
+          </td>
         </tr>
       `
       )
       .join("");
 
-    const body = `
-      <p>Bonjour <strong>${esc(o.customer_name || "Client")}</strong>,</p>
-      <p>Nous vous confirmons la bonne réception de votre commande <strong>#${o.number}</strong> auprès de <strong>${esc(t.name)}</strong>.</p>
-      
-      <table width="100%" cellpadding="0" cellspacing="0" style="margin: 20px 0; font-size: 13px;">
-        <thead>
-          <tr style="color: #64748b; font-size: 11px; text-transform: uppercase;">
-            <th align="left" style="padding-bottom: 8px;">Article</th>
-            <th align="center" style="padding-bottom: 8px;">Qté</th>
-            <th align="right" style="padding-bottom: 8px;">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${itemsHtml}
-        </tbody>
-        <tfoot>
+    const paymentLabel =
+      o.payment_method === "mobile_money"
+        ? "Mobile Money (Payé en ligne)"
+        : o.payment_method === "card"
+        ? "Carte bancaire (Payé en ligne)"
+        : "Paiement à la livraison / au comptoir";
+
+    const html = buildLuxuryTemplate({
+      companyName: brand.name,
+      logoUrl: brand.logo,
+      badgeText: `Commande #${o.number}`,
+      title: "Merci pour votre commande !",
+      subtitle: `Votre commande a bien été reçue et est en cours de préparation.`,
+      bodyHtml: `
+        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-bottom: 20px;">
+          ${itemsRowsHtml}
           <tr>
-            <td colspan="2" style="padding-top: 12px; font-weight: 700; font-size: 15px;">TOTAL RÉGLÉ</td>
-            <td align="right" style="padding-top: 12px; font-weight: 800; font-size: 16px; color: #0f766e;">
-              ${Number(o.total).toLocaleString("fr-FR")} ${t.currency}
+            <td style="padding: 12px 0 4px 0; font-size: 14px; font-weight: 700; color: #0f172a;">Total réglé / dû :</td>
+            <td align="right" style="padding: 12px 0 4px 0; font-size: 16px; font-weight: 800; color: #0f172a;">
+              ${Number(o.total).toLocaleString("fr-FR")} ${brand.currency}
             </td>
           </tr>
-        </tfoot>
-      </table>
+          <tr>
+            <td style="padding: 4px 0; font-size: 12px; color: #64748b;">Moyen de paiement :</td>
+            <td align="right" style="padding: 4px 0; font-size: 12px; font-weight: 600; color: #475569;">
+              ${paymentLabel}
+            </td>
+          </tr>
+        </table>
 
-      ${o.delivery_address ? `<p style="font-size: 12px; color: #64748b;">📍 <strong>Adresse de livraison :</strong> ${esc(o.delivery_address)}</p>` : ""}
-      <p style="font-size: 12px; color: #64748b;">💳 <strong>Mode de paiement :</strong> ${esc(o.payment_method || "En ligne")} · <span style="color: #059669; font-weight: 600;">Confirmé</span></p>
-    `;
+        ${
+          o.delivery_address
+            ? `<div style="background-color: #f8fafc; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; margin-bottom: 20px; font-size: 13px;">
+                <span style="color: #64748b;">Adresse de livraison :</span><br/>
+                <strong style="color: #0f172a;">${o.delivery_address}</strong>
+               </div>`
+            : ""
+        }
 
-    return send(
-      c.email,
-      `Confirmation de commande #${o.number} — ${t.name}`,
-      emailWrapper({
-        title: `Merci pour votre commande #${o.number}`,
-        badge: "Commande Confirmée",
-        badgeColor: "#059669",
-        tenantName: t.name,
-        tenantLogo: t.logo_url,
-        body,
-        ctaText: "Suivre ma commande en direct",
-        ctaUrl: trackingLink,
-      })
-    );
+        <p style="margin: 0; font-size: 13px; color: #64748b;">
+          Vous pouvez suivre la préparation et la position du livreur en temps réel sur votre page de suivi dédiée.
+        </p>
+      `,
+      ctaText: "Suivre ma commande en direct",
+      ctaUrl: trackUrl,
+      footerNotes: `Pour toute question concernant votre commande, contactez directement ${brand.name}${brand.phone ? ` au ${brand.phone}` : ""}.`,
+    });
+
+    return sendEmail({
+      to: customerEmail,
+      subject: `${brand.name} — Confirmation de votre commande #${o.number}`,
+      html,
+      senderName: brand.name,
+    });
   });
 
-/**
- * 4. Confirmation de paiement de scolarité & Reçu officiel pour Écoles (Maternelle à Université).
- */
+// =========================================================================
+// 3. REÇU OFFICIEL DE SCOLARITÉ & NOTIFICATION PARENTALE (ÉCOLE)
+// =========================================================================
+
 export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    z.object({
-      email: z.string().email(),
-      parentName: z.string().optional(),
-      studentName: z.string().min(1),
-      studentMatricule: z.string().optional(),
-      schoolClass: z.string().min(1),
-      term: z.string().optional(),
-      amount: z.number().positive(),
-      receiptNumber: z.string().min(1),
-      paymentMethod: z.string(),
-      tenantId: z.string().uuid(),
-      origin: z.string().url(),
-    }).parse(d)
+    z
+      .object({
+        parentEmail: z.string().email(),
+        studentName: z.string(),
+        termLabel: z.string(),
+        amount: z.number(),
+        receiptNo: z.string(),
+        tenantId: z.string().uuid(),
+      })
+      .parse(d)
   )
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: tenant } = await supabaseAdmin
-      .from("tenants")
-      .select("name, logo_url, currency")
-      .eq("id", data.tenantId)
-      .single();
+    const brand = await getCompanyBrand(data.tenantId);
 
-    const schoolName = tenant?.name || "Établissement Scolaire";
-    const currency = tenant?.currency || "XOF";
-    const formattedAmount = `${data.amount.toLocaleString("fr-FR")} ${currency}`;
+    const html = buildLuxuryTemplate({
+      companyName: brand.name,
+      logoUrl: brand.logo,
+      badgeText: "Reçu de versement officiel",
+      title: "Attestation de paiement de scolarité",
+      subtitle: `Le versement pour l'élève ${data.studentName} a été enregistré avec succès.`,
+      bodyHtml: `
+        <div style="background-color: #f8fafc; border-radius: 14px; padding: 20px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
+          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="font-size: 13px; color: #64748b;">N° Reçu officiel :</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; font-weight: 700; color: #0f172a;">${data.receiptNo}</td>
+            </tr>
+            <tr>
+              <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Élève / Étudiant :</td>
+              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a; padding-top: 8px;">${data.studentName}</td>
+            </tr>
+            <tr>
+              <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Objet du règlement :</td>
+              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${data.termLabel}</td>
+            </tr>
+            <tr>
+              <td style="font-size: 14px; font-weight: 700; color: #0f172a; padding-top: 12px; border-top: 1px solid #e2e8f0;">Montant encaissé :</td>
+              <td align="right" style="font-size: 16px; font-weight: 800; color: #0f172a; padding-top: 12px; border-top: 1px solid #e2e8f0;">
+                ${data.amount.toLocaleString("fr-FR")} ${brand.currency}
+              </td>
+            </tr>
+          </table>
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #475569;">
+          Ce reçu numérique certifié atteste du bon règlement des frais scolaires auprès de la comptabilité de <strong>${brand.name}</strong>. Il est valable pour toutes les démarches administratives de l'année scolaire en cours.
+        </p>
+      `,
+      footerNotes: `Service comptabilité & scolarité de ${brand.name}. Conservez cet email comme justificatif officiel.`,
+    });
 
-    const body = `
-      <p>Bonjour ${esc(data.parentName || "Parent d'élève")},</p>
-      <p>Nous accusons réception du paiement des frais scolaires pour l'élève <strong>${esc(data.studentName)}</strong> au sein de <strong>${esc(schoolName)}</strong>.</p>
-      
-      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 20px 0; font-size: 13px;">
-        <table width="100%" cellpadding="4" cellspacing="0">
-          <tr><td style="color: #64748b;">N° Reçu officiel :</td><td align="right"><strong>${esc(data.receiptNumber)}</strong></td></tr>
-          <tr><td style="color: #64748b;">Élève :</td><td align="right"><strong>${esc(data.studentName)}</strong></td></tr>
-          ${data.studentMatricule ? `<tr><td style="color: #64748b;">Matricule :</td><td align="right">${esc(data.studentMatricule)}</td></tr>` : ""}
-          <tr><td style="color: #64748b;">Classe / Niveau :</td><td align="right">${esc(data.schoolClass)}</td></tr>
-          ${data.term ? `<tr><td style="color: #64748b;">Motif / Tranche :</td><td align="right">${esc(data.term)}</td></tr>` : ""}
-          <tr><td style="color: #64748b;">Mode de règlement :</td><td align="right">${esc(data.paymentMethod)}</td></tr>
-          <tr style="border-top: 1px solid #cbd5e1;"><td style="font-weight: 700; padding-top: 8px;">Montant encaissé :</td><td align="right" style="font-weight: 800; font-size: 15px; color: #0f766e; padding-top: 8px;">${formattedAmount}</td></tr>
-        </table>
-      </div>
-
-      <p style="font-size: 12px; color: #64748b;">Ce document fait office de quittance officielle de versement. Vous pouvez le conserver pour vos archives comptables et d'inscription.</p>
-    `;
-
-    return send(
-      data.email,
-      `Reçu de paiement de scolarité #${data.receiptNumber} — ${schoolName}`,
-      emailWrapper({
-        title: `Paiement de scolarité enregistré`,
-        badge: "Reçu Officiel Scolarité",
-        badgeColor: "#0d9488",
-        tenantName: schoolName,
-        tenantLogo: tenant?.logo_url ?? undefined,
-        body,
-      })
-    );
+    return sendEmail({
+      to: data.parentEmail,
+      subject: `${brand.name} — Reçu officiel de paiement : ${data.studentName} (${data.receiptNo})`,
+      html,
+      senderName: brand.name,
+    });
   });
 
-/**
- * 5. Notification de reversement (Payout) envoyée au dirigeant de l'entreprise.
- */
+// =========================================================================
+// 4. NOTIFICATION DE VIREMENT / REVERSEMENT (FINANCE PAYOUT)
+// =========================================================================
+
 export const sendPayoutNotification = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    z.object({
-      email: z.string().email(),
-      tenantName: z.string(),
-      amount: z.number().positive(),
-      currency: z.string(),
-      status: z.enum(["approved", "completed", "rejected"]),
-      transferRef: z.string().optional(),
-      reason: z.string().optional(),
-    }).parse(d)
+    z
+      .object({
+        email: z.string().email(),
+        amount: z.number(),
+        currency: z.string(),
+        method: z.string(),
+        destination: z.string(),
+        status: z.enum(["approved", "rejected", "paid"]),
+        tenantId: z.string().uuid(),
+      })
+      .parse(d)
   )
   .handler(async ({ data }) => {
-    const isSuccess = data.status === "completed" || data.status === "approved";
-    const formattedAmount = `${data.amount.toLocaleString("fr-FR")} ${data.currency}`;
+    const brand = await getCompanyBrand(data.tenantId);
+    const statusLabel =
+      data.status === "paid"
+        ? "Virement envoyé avec succès"
+        : data.status === "approved"
+        ? "Demande validée"
+        : "Demande refusée";
 
-    const subject = isSuccess
-      ? `Reversement de ${formattedAmount} confirmé — ${data.tenantName}`
-      : `Mise à jour concernant votre demande de reversement — ${data.tenantName}`;
-
-    const body = isSuccess
-      ? `
-        <p>Bonjour,</p>
-        <p>Nous vous informons que votre demande de reversement d'un montant de <strong>${formattedAmount}</strong> pour <strong>${esc(data.tenantName)}</strong> a été validée et transmise sur vos coordonnées bancaires / Mobile Money.</p>
-        ${data.transferRef ? `<p><strong>Référence de transaction :</strong> <code>${esc(data.transferRef)}</code></p>` : ""}
-        <p>Le délai d'apparition sur votre compte dépend de votre opérateur (instantané pour Mobile Money, 24 à 48h ouvrées pour virement bancaire).</p>
-      `
-      : `
-        <p>Bonjour,</p>
-        <p>Votre demande de reversement de <strong>${formattedAmount}</strong> n'a pas pu être exécutée pour la raison suivante :</p>
-        <div style="background-color: #fee2e2; border-radius: 8px; padding: 12px; color: #991b1b; margin: 16px 0;">
-          ${esc(data.reason || "Informations de coordonnées invalides ou vérification de sécurité en cours.")}
+    const html = buildLuxuryTemplate({
+      companyName: "ElooGo Finance",
+      badgeText: "Opération Financière",
+      title: `Reversement de vos fonds : ${statusLabel}`,
+      subtitle: `Mise à jour concernant votre demande de retrait pour l'établissement ${brand.name}.`,
+      bodyHtml: `
+        <div style="background-color: #f8fafc; border-radius: 14px; padding: 20px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
+          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="font-size: 13px; color: #64748b;">Montant :</td>
+              <td align="right" style="font-size: 16px; font-weight: 800; color: #0f172a;">
+                ${data.amount.toLocaleString("fr-FR")} ${data.currency}
+              </td>
+            </tr>
+            <tr>
+              <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Moyen :</td>
+              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${data.method}</td>
+            </tr>
+            <tr>
+              <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Destination :</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${data.destination}</td>
+            </tr>
+            <tr>
+              <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Statut :</td>
+              <td align="right" style="font-size: 13px; font-weight: 700; color: #059669; padding-top: 8px;">${statusLabel}</td>
+            </tr>
+          </table>
         </div>
-        <p>Veuillez vérifier vos coordonnées dans votre onglet Finance ou contacter le support.</p>
-      `;
+      `,
+      senderName: "ElooGo Finance",
+    });
 
-    return send(
-      data.email,
-      subject,
-      emailWrapper({
-        title: isSuccess ? "Reversement validé avec succès" : "Demande de reversement rejetée",
-        badge: isSuccess ? "Paiement envoyé" : "Action requise",
-        badgeColor: isSuccess ? "#059669" : "#dc2626",
-        tenantName: data.tenantName,
-        body,
+    return sendEmail({
+      to: data.email,
+      subject: `ElooGo Finance — Reversement de ${data.amount.toLocaleString("fr-FR")} ${data.currency} (${statusLabel})`,
+      html,
+      senderName: "ElooGo Finance",
+    });
+  });
+
+// =========================================================================
+// 5. NOTIFICATION DE CONTACT CLIENT
+// =========================================================================
+
+export const sendContactNotification = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        tenantEmail: z.string().email(),
+        senderName: z.string(),
+        senderPhone: z.string().optional(),
+        senderEmail: z.string().email().optional().or(z.literal("")),
+        message: z.string(),
+        tenantId: z.string().uuid(),
       })
-    );
+      .parse(d)
+  )
+  .handler(async ({ data }) => {
+    const brand = await getCompanyBrand(data.tenantId);
+
+    const html = buildLuxuryTemplate({
+      companyName: brand.name,
+      logoUrl: brand.logo,
+      badgeText: "Nouveau message client",
+      title: `Message de ${data.senderName}`,
+      subtitle: `Reçu depuis le formulaire de contact de votre site internet.`,
+      bodyHtml: `
+        <div style="background-color: #f8fafc; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0; margin-bottom: 16px; font-size: 13px;">
+          ${data.senderPhone ? `<strong>Téléphone :</strong> ${data.senderPhone}<br/>` : ""}
+          ${data.senderEmail ? `<strong>Email :</strong> ${data.senderEmail}<br/>` : ""}
+        </div>
+        <div style="background-color: #ffffff; border-radius: 12px; padding: 18px; border: 1px solid #e2e8f0; font-style: italic; color: #1e293b;">
+          "${data.message.replace(/\n/g, "<br/>")}"
+        </div>
+      `,
+      senderName: brand.name,
+    });
+
+    return sendEmail({
+      to: data.tenantEmail,
+      subject: `${brand.name} — Nouveau message de ${data.senderName}`,
+      html,
+      senderName: brand.name,
+    });
   });
