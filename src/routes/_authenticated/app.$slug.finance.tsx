@@ -6,6 +6,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Download,
+  FileText,
   Wallet,
   CheckCircle2,
   Circle,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
+import { exportTableToPdf } from "@/lib/pdf-export";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -303,6 +305,31 @@ function Finance() {
     }).click();
   }
 
+  // Export PDF vectoriel du grand livre
+  function exportPdf() {
+    const headers = ["Date", "Type", "Libellé", "Moyen", "Référence", "Montant", "Rapprochement"];
+    const tableRows = rows.map((e) => [
+      e.occurred_at.slice(0, 10),
+      KINDS[e.kind]?.[0] ?? e.kind,
+      e.label,
+      METHODS[e.method ?? ""] ?? e.method ?? "—",
+      e.reference ?? "—",
+      formatMoney(Number(e.amount) * (KINDS[e.kind]?.[1] ?? 1), tenant.currency),
+      e.reconciled ? "Rapproché" : "Non rapproché",
+    ]);
+
+    exportTableToPdf({
+      title: "Relevé Financier & Grand Livre",
+      subtitle: `Solde actuel : ${formatMoney(balance, tenant.currency)} · Période : ${period} jours`,
+      headers,
+      rows: tableRows,
+      tenantName: tenant.name,
+      currency: tenant.currency,
+      summaryText: `Total entrées : ${formatMoney(totalIn, tenant.currency)} | Total sorties : ${formatMoney(totalOut, tenant.currency)} | Solde net : ${formatMoney(balance, tenant.currency)}`,
+    });
+  }
+
+
   return (
     <>
       <PageHeader
@@ -526,7 +553,11 @@ function Finance() {
               ))}
               <Button size="sm" variant="outline" onClick={exportCsv} className="text-xs h-8">
                 <Download className="mr-1.5 h-3.5 w-3.5" />
-                Export CSV
+                CSV
+              </Button>
+              <Button size="sm" variant="outline" onClick={exportPdf} className="text-xs h-8">
+                <FileText className="mr-1.5 h-3.5 w-3.5" />
+                PDF
               </Button>
             </div>
           </div>
