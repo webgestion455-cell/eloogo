@@ -1,0 +1,149 @@
+import { useState, useRef } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { UploadCloud, Image as ImageIcon, CheckCircle2, AlertCircle, X, Loader2 } from "lucide-react";
+
+interface MultiImageFieldProps {
+  bucket?: string;
+  basePath: string;
+  onUploaded: (urls: string[]) => void;
+  maxFiles?: number;
+  label?: string;
+}
+
+export function MultiImageField({
+  bucket = "media",
+  basePath,
+  onUploaded,
+  maxFiles = 20,
+  label = "Sélectionner ou glisser plusieurs photos",
+}: MultiImageFieldProps) {
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (list.length === 0) return;
+
+    if (list.length > maxFiles) {
+      setErrorMsg(`Vous ne pouvez pas envoyer plus de ${maxFiles} images à la fois.`);
+      return;
+    }
+
+    setUploading(true);
+    setProgress(0);
+    setErrorMsg(null);
+
+    const uploadedUrls: string[] = [];
+    let completedCount = 0;
+
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i];
+        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+        const filePath = `${basePath}/${Date.now()}_${i}_${cleanName}`;
+
+        const { data, error } = await supabase.storage.from(bucket).upload(filePath, file, {
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+        if (error) {
+          console.error("Upload error for file", file.name, error);
+        } else if (data?.path) {
+          const { data: pubData } = supabase.storage.from(bucket).getPublicUrl(data.path);
+          if (pubData?.publicUrl) {
+            uploadedUrls.push(pubData.publicUrl);
+          }
+        }
+
+        completedCount++;
+        setProgress(Math.round((completedCount / list.length) * 100));
+      }
+
+      if (uploadedUrls.length > 0) {
+        onUploaded(uploadedUrls);
+      } else {
+        setErrorMsg("Aucune image n'a pu être téléchargée. Vérifiez vos permissions de stockage.");
+      }
+    } catch (err: any) {
+      console.error("Multi upload error:", err);
+      setErrorMsg(err.message || "Erreur lors du téléchargement des images.");
+    } finally {
+      setUploading(false);
+      setProgress(0);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (e.dataTransfer.files) {
+            handleFiles(e.dataTransfer.files);
+          }
+        }}
+        onClick={() => !uploading && fileInputRef.current?.click()}
+        className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
+          dragOver
+            ? "border-slate-900 bg-slate-50 scale-[0.99]"
+            : "border-slate-200 hover:border-slate-400 bg-white"
+        } ${uploading ? "opacity-60 cursor-not-allowed pointer-events-none" : ""}`}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => e.target.files && handleFiles(e.target.files)}
+        />
+
+        <div className="flex flex-col items-center justify-center space-y-2">
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-700 shadow-sm">
+            {uploading ? (
+              <Loader2 className="w-6 h-6 animate-spin text-slate-900" />
+            ) : (
+              <UploadCloud className="w-6 h-6 text-slate-800" />
+            )}
+          </div>
+          <div className="text-sm font-bold text-slate-900">{label}</div>
+          <p className="text-xs text-slate-500">
+            JPG, PNG, WebP acceptés. Vous pouvez sélectionner plusieurs images simultanément.
+          </p>
+        </div>
+      </div>
+
+      {uploading && (
+        <div className="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-100">
+          <div className="flex justify-between text-xs font-semibold text-slate-700">
+            <span>Téléchargement groupé en cours...</span>
+            <span>{progress}%</span>
+          </div>
+          <Progress value={progress} className="h-2 rounded-full" />
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+    </div>
+  );
+}
