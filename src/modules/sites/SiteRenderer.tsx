@@ -1,5 +1,6 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { startOrderCheckout } from "@/lib/order-checkout.functions";
+import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -451,7 +452,7 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
   const [loc, setLoc] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Méthodes de paiement activées par l'entreprise
+  // Méthodes de paiement activées
   const s = ((tenant as any).settings ?? {}) as Record<string, any>;
   const rawMethods = (tenant.payment_methods && tenant.payment_methods.length > 0)
     ? tenant.payment_methods
@@ -469,29 +470,102 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
   const fee = type === "delivery" ? Number(zone?.fee ?? 0) : 0;
   const total = sub + fee;
 
+  // GÉOLOCALISATION ULTRA-PRÉCISE ET ROBUSTE
   const [locating, setLocating] = useState(false);
+
   function locate() {
-    if (!navigator.geolocation) return toast.error("Votre appareil ne permet pas la localisation.");
+    if (!navigator.geolocation) {
+      return toast.error("Votre appareil ou navigateur ne supporte pas la géolocalisation.");
+    }
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (p) => {
-        const ll: [number, number] = [p.coords.latitude, p.coords.longitude];
-        setLoc(ll);
-        try {
-          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${ll[0]}&lon=${ll[1]}&accept-language=fr`);
-          const j = (await r.json()) as { display_name?: string };
-          if (j.display_name) setF((v) => ({ ...v, address: j.display_name! }));
-          toast.success("Adresse remplie automatiquement");
-        } catch {
-          toast.success("Position enregistrée, complétez l'adresse");
+
+    const applyCoords = async (coords: { latitude: number; longitude: number; accuracy?: number }) => {
+      const lat = coords.latitude;
+      const lng = coords.longitude;
+      setLoc([lat, lng]);
+
+      // 1. Essai avec OpenStreetMap Nominatim
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=fr`
+        );
+        if (res.ok) {
+          const data = (await res.json()) as any;
+          const a = data.address || {};
+          const parts = [
+            a.amenity || a.shop || a.building,
+            a.road || a.street || a.pedestrian,
+            a.neighbourhood || a.suburb || a.quarter || a.residential,
+            a.city || a.town || a.village || a.county,
+          ].filter(Boolean);
+
+          const clean = parts.length > 0 ? parts.join(", ") : data.display_name;
+          if (clean) {
+            setF((v) => ({ ...v, address: clean }));
+            toast.success("Position GPS et adresse détectées avec succès !");
+            setLocating(false);
+            return;
+          }
         }
-        setLocating(false);
+      } catch {
+        // Fallback
+      }
+
+      // 2. Fallback avec BigDataCloud API
+      try {
+        const res2 = await fetch(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=fr`
+        );
+        if (res2.ok) {
+          const data2 = (await res2.json()) as any;
+          const parts2 = [
+            data2.locality,
+            data2.city || data2.principalSubdivision,
+            data2.countryName,
+          ].filter(Boolean);
+          if (parts2.length > 0) {
+            setF((v) => ({ ...v, address: parts2.join(", ") }));
+            toast.success("Position GPS détectée !");
+            setLocating(false);
+            return;
+          }
+        }
+      } catch {
+        // Fallback
+      }
+
+      toast.success("Position GPS enregistrée ! Vous pouvez préciser votre quartier/maison.");
+      setLocating(false);
+    };
+
+    // 1ère tentative : Haute précision GPS (satellite/téléphone)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => applyCoords(pos.coords),
+      (err) => {
+        // Si timeout ou signal satellite introuvable, basculer immédiatement en précision réseau (Wi-Fi / 4G)
+        if (err.code === 2 || err.code === 3) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => applyCoords(pos.coords),
+            (err2) => {
+              setLocating(false);
+              if (err2.code === 1) {
+                toast.error("Veuillez autoriser l'accès à la localisation dans les paramètres de votre navigateur.");
+              } else {
+                toast.error("Signal GPS introuvable. Veuillez saisir manuellement votre adresse.");
+              }
+            },
+            { enableHighAccuracy: false, timeout: 9000, maximumAge: 300000 }
+          );
+        } else {
+          setLocating(false);
+          if (err.code === 1) {
+            toast.error("Accès refusé. Veuillez autoriser la localisation dans les réglages de votre navigateur.");
+          } else {
+            toast.error("Impossible de récupérer la position GPS. Saisissez votre adresse.");
+          }
+        }
       },
-      () => {
-        setLocating(false);
-        toast.error("Autorisez la localisation pour remplir l'adresse.");
-      },
-      { enableHighAccuracy: true, timeout: 15000 }
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
     );
   }
 
@@ -529,7 +603,7 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
 
       if (res.status === "redirect" && res.url) {
         setCart({});
-        toast.loading("Redirection vers le paiement sécurisé...");
+        toast.loading("Redirection vers la passerelle sécurisée...");
         window.location.href = res.url;
         return;
       }
@@ -659,7 +733,7 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Adresse e-mail (pour confirmation)</Label>
+                  <Label className="text-xs">Adresse e-mail (facultative)</Label>
                   <Input type="email" placeholder="Ex. jean@example.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
                 </div>
               </div>
@@ -686,12 +760,12 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
                   )}
 
                   <Button type="button" variant="outline" className="w-full text-xs" onClick={locate} disabled={locating}>
-                    <LocateFixed className={`mr-2 h-3.5 w-3.5 ${locating ? "animate-spin" : ""}`} />
-                    {locating ? "Localisation en cours..." : loc ? "Position GPS partagée (actualiser)" : "Partager ma position GPS"}
+                    <LocateFixed className={`mr-2 h-3.5 w-3.5 ${locating ? "animate-spin text-site" : ""}`} />
+                    {locating ? "Localisation GPS en cours..." : loc ? "Position GPS détectée (actualiser)" : "Partager ma position GPS exacte"}
                   </Button>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Adresse précise / repère *</Label>
+                    <Label className="text-xs">Adresse précise / repère connu *</Label>
                     <Input required placeholder="Quartier, rue, maison ou repère connu" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
                   </div>
                 </div>
@@ -704,24 +778,25 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
                   <span className="text-[11px] text-muted-foreground font-medium">Sélectionnez une option</span>
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:grid-cols-2">
                   {/* Option Mobile Money */}
                   {activeMethods.includes("mobile_money") && (
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("mobile_money")}
-                      className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
                         paymentMethod === "mobile_money"
-                          ? "border-site bg-site/5 ring-2 ring-site font-medium"
-                          : "hover:bg-muted/50"
+                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
+                          : "border-border bg-card hover:bg-muted/40"
                       }`}
                     >
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-pink/10 text-pink font-bold text-xs">
-                        📱
-                      </div>
+                      <PaymentLogo method="mobile_money" className="h-8 w-12 shrink-0 shadow-xs" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold leading-tight">Mobile Money</p>
+                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Mobile Money</p>
                         <p className="text-[11px] text-muted-foreground truncate">MTN, Moov, Wave, Celtiis</p>
+                      </div>
+                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "mobile_money" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
+                        {paymentMethod === "mobile_money" && <span className="h-2 w-2 rounded-full bg-current" />}
                       </div>
                     </button>
                   )}
@@ -731,18 +806,19 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("card")}
-                      className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
                         paymentMethod === "card"
-                          ? "border-site bg-site/5 ring-2 ring-site font-medium"
-                          : "hover:bg-muted/50"
+                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
+                          : "border-border bg-card hover:bg-muted/40"
                       }`}
                     >
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-500/10 text-blue-600 font-bold text-xs">
-                        💳
-                      </div>
+                      <PaymentLogo method="card" className="h-8 w-12 shrink-0 shadow-xs" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold leading-tight">Carte bancaire</p>
-                        <p className="text-[11px] text-muted-foreground truncate">Visa, Mastercard sécurisé</p>
+                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Carte bancaire</p>
+                        <p className="text-[11px] text-muted-foreground truncate">Visa, Mastercard en ligne</p>
+                      </div>
+                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "card" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
+                        {paymentMethod === "card" && <span className="h-2 w-2 rounded-full bg-current" />}
                       </div>
                     </button>
                   )}
@@ -752,18 +828,19 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("cash")}
-                      className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
                         paymentMethod === "cash"
-                          ? "border-site bg-site/5 ring-2 ring-site font-medium"
-                          : "hover:bg-muted/50"
+                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
+                          : "border-border bg-card hover:bg-muted/40"
                       }`}
                     >
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 font-bold text-xs">
-                        💵
-                      </div>
+                      <PaymentLogo method="cash" className="h-8 w-12 shrink-0 shadow-xs" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold leading-tight">Espèces</p>
+                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Espèces</p>
                         <p className="text-[11px] text-muted-foreground truncate">Au comptoir / à livraison</p>
+                      </div>
+                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "cash" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
+                        {paymentMethod === "cash" && <span className="h-2 w-2 rounded-full bg-current" />}
                       </div>
                     </button>
                   )}
@@ -773,18 +850,19 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("transfer")}
-                      className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                      className={`relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-all ${
                         paymentMethod === "transfer"
-                          ? "border-site bg-site/5 ring-2 ring-site font-medium"
-                          : "hover:bg-muted/50"
+                          ? "border-site bg-site/5 ring-2 ring-site/20 shadow-xs"
+                          : "border-border bg-card hover:bg-muted/40"
                       }`}
                     >
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-600 font-bold text-xs">
-                        🏦
-                      </div>
+                      <PaymentLogo method="transfer" className="h-8 w-12 shrink-0 shadow-xs" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold leading-tight">Virement bancaire</p>
+                        <p className="text-xs sm:text-sm font-semibold leading-tight text-foreground">Virement bancaire</p>
                         <p className="text-[11px] text-muted-foreground truncate">Coordonnées fournies</p>
+                      </div>
+                      <div className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${paymentMethod === "transfer" ? "border-site bg-site text-on-site" : "border-muted-foreground/30"}`}>
+                        {paymentMethod === "transfer" && <span className="h-2 w-2 rounded-full bg-current" />}
                       </div>
                     </button>
                   )}
@@ -805,8 +883,8 @@ function Checkout({ site, cart, setCart, onClose, money, table }: { site: Public
                   <Input placeholder="Ex. PROMO10" value={f.promo} onChange={(e) => setF({ ...f, promo: e.target.value })} />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label className="text-xs">Remarques / Instructions</Label>
-                  <Textarea rows={2} placeholder="Ex. Sans piment, sauce à part, sonner à l'interphone..." value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+                  <Label className="text-xs">Remarques / Instructions de livraison</Label>
+                  <Textarea rows={2} placeholder="Ex. Sans piment, sonner au portail noir..." value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
                 </div>
               </div>
             </>
