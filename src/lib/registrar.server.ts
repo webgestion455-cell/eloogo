@@ -37,7 +37,7 @@ export async function checkDomains(domains: string[]): Promise<Quote[]> {
     
     // Cloudflare utilise tier: "premium" ou reason: "domain_premium"
     const premium = Boolean(
-      it.premium ?? it.is_premium ?? (it.tier === "premium") ?? (it.reason === "domain_premium")
+      it.premium || it.is_premium || it.tier === "premium" || it.reason === "domain_premium"
     );
 
     // Cloudflare renvoie "registrable: true | false" (et non "available")

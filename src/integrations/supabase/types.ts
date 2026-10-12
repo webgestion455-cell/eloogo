@@ -588,6 +588,8 @@ export type Database = {
       }
       orders: {
         Row: {
+          commission_amount: number
+          commission_rate: number
           created_at: string
           customer_id: string | null
           customer_name: string | null
@@ -604,8 +606,13 @@ export type Database = {
           driver_updated_at: string | null
           id: string
           items: Json
+          net_amount: number | null
           notes: string | null
           number: number
+          payment_method: string | null
+          payment_mode: string | null
+          payment_reference: string | null
+          payment_status: string
           source: string
           status: string
           subtotal: number
@@ -618,6 +625,8 @@ export type Database = {
           zone_id: string | null
         }
         Insert: {
+          commission_amount?: number
+          commission_rate?: number
           created_at?: string
           customer_id?: string | null
           customer_name?: string | null
@@ -634,8 +643,13 @@ export type Database = {
           driver_updated_at?: string | null
           id?: string
           items?: Json
+          net_amount?: number | null
           notes?: string | null
           number: number
+          payment_method?: string | null
+          payment_mode?: string | null
+          payment_reference?: string | null
+          payment_status?: string
           source?: string
           status?: string
           subtotal?: number
@@ -648,6 +662,8 @@ export type Database = {
           zone_id?: string | null
         }
         Update: {
+          commission_amount?: number
+          commission_rate?: number
           created_at?: string
           customer_id?: string | null
           customer_name?: string | null
@@ -664,8 +680,13 @@ export type Database = {
           driver_updated_at?: string | null
           id?: string
           items?: Json
+          net_amount?: number | null
           notes?: string | null
           number?: number
+          payment_method?: string | null
+          payment_mode?: string | null
+          payment_reference?: string | null
+          payment_status?: string
           source?: string
           status?: string
           subtotal?: number
@@ -1460,6 +1481,8 @@ export type Database = {
       my_driver_orders: {
         Args: never
         Returns: {
+          commission_amount: number
+          commission_rate: number
           created_at: string
           customer_id: string | null
           customer_name: string | null
@@ -1476,8 +1499,13 @@ export type Database = {
           driver_updated_at: string | null
           id: string
           items: Json
+          net_amount: number | null
           notes: string | null
           number: number
+          payment_method: string | null
+          payment_mode: string | null
+          payment_reference: string | null
+          payment_status: string
           source: string
           status: string
           subtotal: number

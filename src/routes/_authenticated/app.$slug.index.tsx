@@ -5,6 +5,7 @@ import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Stat, Pill } from "@/components/PageHeader";
 import { GenericDashboard } from "@/modules/GenericDashboard";
+import { GettingStarted, WelcomeTour } from "@/components/onboarding/GettingStarted";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/")({
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/app/$slug/")({
 
 function DashboardSwitch() {
   const { tenant } = useTenant();
-  return tenant.sector === "restaurant" ? <Dashboard /> : <GenericDashboard />;
+  return <><WelcomeTour /><GettingStarted />{tenant.sector === "restaurant" ? <Dashboard /> : <GenericDashboard />}</>;
 }
 
 function Dashboard() {

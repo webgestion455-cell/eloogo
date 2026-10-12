@@ -15,6 +15,20 @@
       "when": 1791650567947,
       "tag": "0001_payment_methods_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791789393919,
+      "tag": "0002_orders_online_payment",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791789558443,
+      "tag": "0003_harden_function_grants",
+      "breakpoints": true
     }
   ]
 }

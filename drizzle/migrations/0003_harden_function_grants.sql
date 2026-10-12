@@ -1,0 +1,13 @@
+REVOKE EXECUTE ON FUNCTION public.audit_trigger() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.block_suspended() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.enforce_plan_limits() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.admin_delete_tenant(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.admin_grant_plan(uuid, text, integer) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.admin_overview() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.admin_set_admin(uuid, boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.admin_set_tenant_status(uuid, text, text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.admin_users() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.write_audit(uuid, text, text, jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.platform_log(text, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_delete_tenant(uuid), public.admin_grant_plan(uuid, text, integer), public.admin_overview(), public.admin_set_admin(uuid, boolean), public.admin_set_tenant_status(uuid, text, text), public.admin_users(), public.write_audit(uuid, text, text, jsonb), public.platform_log(text, jsonb) TO authenticated, service_role;
