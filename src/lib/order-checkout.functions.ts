@@ -78,7 +78,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const commissionAmount = collectionMode === "platform" ? Math.round((total * commissionRate) / 100) : 0;
     const netAmount = total - commissionAmount;
 
-    // Mise à jour initiale de la commande avec le mode et les montants
+    // Mise à jour de la commande avec le mode et les montants
     await db
       .from("orders")
       .update({
@@ -91,22 +91,23 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       })
       .eq("id", order_id);
 
-    // Si espèces ou virement : validation directe
+    // CAS 1 : ESPÈCES, COMPTOIR OU PAIEMENT À LA LIVRAISON -> VALIDATION IMMÉDIATE
     if (data.paymentMethod === "cash" || data.paymentMethod === "transfer") {
       return { status: "ok" as const, token: tracking_token, number };
     }
 
     const originUrl = new URL(data.origin).origin;
-    const returnUrl = `${originUrl}/track/${tracking_token}?paid=1`;
+    // En cas d'annulation ou d'échec en ligne, on redirige vers le site public avec le paramètre d'annulation
+    const cancelUrl = `${originUrl}/${data.slug}?payment_cancelled=1&order_id=${order_id}`;
+    const successUrl = `${originUrl}/track/${tracking_token}?paid=1`;
 
-    // 3. PAIEMENT EN LIGNE : MOBILE MONEY (FedaPay)
+    // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
     if (data.paymentMethod === "mobile_money") {
       const isPlatform = collectionMode === "platform";
       const key = isPlatform ? process.env["FEDAPAY_SECRET_KEY"] : s.direct_fedapay_secret_key;
 
       if (!key) {
         console.warn("FedaPay key not configured for mode:", collectionMode);
-        // Supprimer la commande pour ne pas polluer l'écran de la cuisine
         await db.from("orders").delete().eq("id", order_id);
         throw new Error("Passerelle Mobile Money non configurée sur la plateforme. Utilisez le paiement en espèces.");
       }
@@ -115,7 +116,6 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       const base = envMode === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
       const headers = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
 
-      // Préparation du client pour FedaPay (sans forcer phone_number.country pour éviter l'erreur 422)
       const nameParts = data.name.trim().split(/\s+/);
       const firstName = nameParts[0] || "Client";
       const lastName = nameParts.slice(1).join(" ") || "Client";
@@ -133,7 +133,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         description: `Commande #${number} — ${tenant.name}`.slice(0, 100),
         amount: Math.round(total),
         currency: { iso: "XOF" },
-        callback_url: returnUrl,
+        callback_url: successUrl,
         customer: customerObj,
         custom_metadata: {
           type: "order",
@@ -141,6 +141,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
           tenant_id: tenant.id,
           token: tracking_token,
           payment_mode: collectionMode,
+          cancel_url: cancelUrl,
         },
       };
 
@@ -156,13 +157,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
         if (!res.ok || !tid) {
           console.error("FedaPay transaction error details:", txJson);
-          // Nettoyage immédiat : suppression de la commande non payée
           await db.from("orders").delete().eq("id", order_id);
           const errorMsg = txJson.message || txJson.errors?.[0] || "Erreur de connexion avec l'opérateur Mobile Money";
           throw new Error(errorMsg);
         }
 
-        // Générer le token de redirection
         const tokRes = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers });
         const tokJson = (await tokRes.json().catch(() => ({}))) as { url?: string; token?: string };
         const checkoutUrl = tokJson.url ?? (tokJson.token ? `${base.replace("api", "process")}/${tokJson.token}` : null);
@@ -173,15 +172,14 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         }
 
         await db.from("orders").update({ payment_reference: String(tid) }).eq("id", order_id);
-        return { status: "redirect" as const, url: checkoutUrl, token: tracking_token };
+        return { status: "redirect" as const, url: checkoutUrl, token: tracking_token, order_id };
       } catch (err: any) {
-        // En cas d'exception réseau ou autre, s'assurer que la commande n'est pas orpheline
         await db.from("orders").delete().eq("id", order_id);
         throw err;
       }
     }
 
-    // 4. PAIEMENT EN LIGNE : CARTE BANCAIRE (Stripe)
+    // CAS 3 : PAIEMENT EN LIGNE CARTE BANCAIRE (Stripe)
     if (data.paymentMethod === "card") {
       const isPlatform = collectionMode === "platform";
       const key = isPlatform ? process.env["STRIPE_SECRET_KEY"] : s.direct_stripe_secret_key;
@@ -206,8 +204,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         "metadata[tenant_id]": tenant.id,
         "metadata[token]": tracking_token,
         "metadata[payment_mode]": collectionMode,
-        success_url: `${returnUrl}`,
-        cancel_url: `${originUrl}/track/${tracking_token}?cancelled=1`,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
       });
 
       try {
@@ -228,7 +226,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         }
 
         await db.from("orders").update({ payment_reference: sJson.id }).eq("id", order_id);
-        return { status: "redirect" as const, url: sJson.url, token: tracking_token };
+        return { status: "redirect" as const, url: sJson.url, token: tracking_token, order_id };
       } catch (err: any) {
         await db.from("orders").delete().eq("id", order_id);
         throw err;
@@ -236,4 +234,18 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     }
 
     return { status: "ok" as const, token: tracking_token, number };
+  });
+
+/**
+ * Nettoyage immédiat d'une commande annulée lors du checkout en ligne
+ */
+export const cancelPendingOrder = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ orderId: z.string().uuid() }).parse(d))
+  .handler(async ({ data }) => {
+    // Si la commande est encore unpaid, on la supprime ou on la marque annulée
+    const { data: o } = await db.from("orders").select("id, payment_status").eq("id", data.orderId).maybeSingle();
+    if (o && o.payment_status === "unpaid") {
+      await db.from("orders").delete().eq("id", data.orderId);
+    }
+    return { ok: true };
   });
