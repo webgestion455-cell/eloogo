@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Search, Pencil, Trash2, Download, Globe } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, Download, Globe, FileText, Printer } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
@@ -13,13 +13,33 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ImageField } from "@/components/forms/ImageField";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { exportTableToPdf, type OfficialReceiptData } from "@/lib/pdf-export";
+import { ReceiptModal } from "@/components/receipts/ReceiptModal";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/m/$kind")({
-  head: () => ({ meta: [{ title: "Gestion — ElooGo" }, { name: "description", content: "Gestion de votre activité." }, { property: "og:title", content: "Gestion — ElooGo" }, { property: "og:description", content: "Gestion de votre activité." }] }),
+  head: () => ({
+    meta: [
+      { title: "Gestion — ElooGo" },
+      { name: "description", content: "Gestion de votre activité." },
+      { property: "og:title", content: "Gestion — ElooGo" },
+      { property: "og:description", content: "Gestion de votre activité." },
+    ],
+  }),
   component: RecordsPage,
 });
 
-export type Rec = { id: string; kind: string; title: string; status: string | null; amount: number | null; starts_at: string | null; is_public: boolean; data: Record<string, string>; created_at: string };
+export type Rec = {
+  id: string;
+  kind: string;
+  title: string;
+  status: string | null;
+  amount: number | null;
+  starts_at: string | null;
+  is_public: boolean;
+  data: Record<string, string>;
+  created_at: string;
+};
+
 const COLS = ["title", "status", "amount", "starts_at"];
 
 function RecordsPage() {
@@ -30,27 +50,49 @@ function RecordsPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [edit, setEdit] = useState<Partial<Rec> | null>(null);
+  const [receiptData, setReceiptData] = useState<OfficialReceiptData | null>(null);
+
   const key = ["records", tenant.id, kindId];
   const { data = [], isLoading } = useQuery({
-    queryKey: key, enabled: Boolean(kind),
+    queryKey: key,
+    enabled: Boolean(kind),
     queryFn: async () => {
-      const { data, error } = await db.from("records").select("*").eq("tenant_id", tenant.id).eq("kind", kindId).order("created_at", { ascending: false }).limit(1000);
-      if (error) throw error; return data as Rec[];
+      const { data, error } = await db
+        .from("records")
+        .select("*")
+        .eq("tenant_id", tenant.id)
+        .eq("kind", kindId)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (error) throw error;
+      return data as Rec[];
     },
   });
+
   const statusField = kind?.fields.find((f) => f.key === "status");
-  const rows = useMemo(() => data.filter((r) => (!status || r.status === status) && JSON.stringify([r.title, r.data]).toLowerCase().includes(q.toLowerCase())), [data, q, status]);
+  const rows = useMemo(
+    () =>
+      data.filter(
+        (r) =>
+          (!status || r.status === status) &&
+          JSON.stringify([r.title, r.data]).toLowerCase().includes(q.toLowerCase())
+      ),
+    [data, q, status]
+  );
   const total = rows.reduce((a, r) => a + Number(r.amount ?? 0), 0);
 
-  if (!kind) return <p className="text-muted-foreground">Module introuvable.</p>;
-  if (!can(`rec.${kind.id}`)) return <p className="text-muted-foreground">Vous n'avez pas accès à ce module.</p>;
+  if (!kind) return <p className="text-muted-foreground p-6">Module introuvable.</p>;
+  if (!can(`rec.${kind.id}`)) return <p className="text-muted-foreground p-6">Vous n'avez pas accès à ce module.</p>;
+
   const listFields = kind.fields.filter((f) => f.list && f.key !== "title");
   const hasAmount = kind.fields.some((f) => f.key === "amount");
+  const isFinancialKind = ["fee", "payment", "invoice", "sale", "quote"].includes(kind.id);
 
   const val = (r: Partial<Rec>, f: Field): string => {
     const v = COLS.includes(f.key) ? (r as Record<string, unknown>)[f.key] : r.data?.[f.key];
     return v == null ? "" : String(v);
   };
+
   const show = (r: Rec, f: Field) => {
     const v = val(r, f);
     if (!v) return "—";
@@ -62,118 +104,504 @@ function RecordsPage() {
 
   async function save() {
     if (!edit || !kind) return;
-    for (const f of kind.fields) if (f.required && !val(edit, f).trim()) return toast.error(`« ${f.label} » est obligatoire.`);
+    for (const f of kind.fields) {
+      if (f.required && !val(edit, f).trim()) return toast.error(`« ${f.label} » est obligatoire.`);
+    }
     const payload = {
-      tenant_id: tenant.id, kind: kind.id, title: (edit.title ?? "").trim().slice(0, 200), status: edit.status || null,
-      amount: edit.amount === undefined || edit.amount === null || String(edit.amount) === "" ? null : Number(edit.amount),
-      starts_at: edit.starts_at ? new Date(edit.starts_at).toISOString() : null, is_public: Boolean(edit.is_public), data: edit.data ?? {},
+      tenant_id: tenant.id,
+      kind: kind.id,
+      title: (edit.title ?? "").trim().slice(0, 200),
+      status: edit.status || null,
+      amount:
+        edit.amount === undefined || edit.amount === null || String(edit.amount) === ""
+          ? null
+          : Number(edit.amount),
+      starts_at: edit.starts_at ? new Date(edit.starts_at).toISOString() : null,
+      is_public: Boolean(edit.is_public),
+      data: edit.data ?? {},
     };
-    const { error } = edit.id ? await db.from("records").update(payload).eq("id", edit.id) : await db.from("records").insert(payload);
+    const { error } = edit.id
+      ? await db.from("records").update(payload).eq("id", edit.id)
+      : await db.from("records").insert(payload);
     if (error) return toast.error(friendlyError(error));
-    toast.success("Enregistré"); setEdit(null); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["dash", tenant.id] });
+    toast.success("Enregistré");
+    setEdit(null);
+    qc.invalidateQueries({ queryKey: key });
+    qc.invalidateQueries({ queryKey: ["dash", tenant.id] });
   }
+
   async function remove(r: Rec) {
     if (!confirm(`Supprimer « ${r.title} » ?`)) return;
     const { error } = await db.from("records").delete().eq("id", r.id);
-    if (error) toast.error(friendlyError(error)); else qc.invalidateQueries({ queryKey: key });
+    if (error) toast.error(friendlyError(error));
+    else qc.invalidateQueries({ queryKey: key });
   }
+
   function exportCsv() {
     const head = kind!.fields.map((f) => f.label);
-    const lines = rows.map((r) => kind!.fields.map((f) => `"${val(r, f).replace(/"/g, '""')}"`).join(","));
+    const lines = rows.map((r) =>
+      kind!.fields.map((f) => `"${val(r, f).replace(/"/g, '""')}"`).join(",")
+    );
     const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${kind!.id}.csv`; a.click();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${kind!.id}-${tenant.slug}.csv`;
+    a.click();
+  }
+
+  function exportPdf() {
+    const headers = ["Désignation", ...listFields.map((f) => f.label)];
+    if (statusField && !listFields.some((f) => f.key === "status")) headers.push("Statut");
+    if (hasAmount && !listFields.some((f) => f.key === "amount")) headers.push("Montant");
+
+    const tableRows = rows.map((r) => {
+      const row = [r.title, ...listFields.map((f) => show(r, f))];
+      if (statusField && !listFields.some((f) => f.key === "status")) row.push(r.status || "—");
+      if (hasAmount && !listFields.some((f) => f.key === "amount"))
+        row.push(r.amount != null ? formatMoney(Number(r.amount), tenant.currency) : "—");
+      return row;
+    });
+
+    exportTableToPdf({
+      title: `Rapport : ${kind!.label}`,
+      subtitle: `Total éléments : ${rows.length}`,
+      headers,
+      rows: tableRows,
+      tenantName: tenant.name,
+      currency: tenant.currency,
+      summaryText: hasAmount ? `Total cumulé : ${formatMoney(total, tenant.currency)}` : undefined,
+    });
+  }
+
+  function openReceipt(r: Rec) {
+    const isSchoolFee = kind!.id === "fee";
+    const amountVal = Number(r.amount ?? 0);
+
+    const doc: OfficialReceiptData = {
+      type: isSchoolFee ? "school" : "general",
+      receiptNumber: `REC-${tenant.slug.toUpperCase().slice(0, 4)}-${r.id.slice(0, 6).toUpperCase()}`,
+      date: r.starts_at ? new Date(r.starts_at).toLocaleDateString("fr-FR") : new Date(r.created_at).toLocaleDateString("fr-FR"),
+      tenantName: tenant.name,
+      tenantPhone: (tenant.settings as any)?.phone || "",
+      tenantEmail: (tenant.settings as any)?.email || "",
+      tenantAddress: (tenant.settings as any)?.address || "",
+      tenantCurrency: tenant.currency,
+      studentName: isSchoolFee ? r.title : undefined,
+      schoolClass: isSchoolFee ? (r.data?.class || r.data?.level || "Classe standard") : undefined,
+      term: isSchoolFee ? (r.data?.term || "Frais généraux") : undefined,
+      customerName: !isSchoolFee ? (r.data?.customer || r.title) : undefined,
+      items: [
+        {
+          label: isSchoolFee ? `Frais de scolarité : ${r.data?.term || "Règlement"} - ${r.title}` : r.title,
+          qty: 1,
+          unitPrice: amountVal,
+          total: amountVal,
+        },
+      ],
+      total: amountVal,
+      amountPaid: r.status === "payé" || r.status === "payée" ? amountVal : amountVal,
+      balanceDue: r.status === "partiel" ? Math.round(amountVal * 0.5) : 0,
+      paymentMethod: r.data?.method || "Mobile Money / Espèces",
+      transactionRef: r.id.slice(0, 8),
+      notes: r.data?.notes || r.data?.description || "",
+    };
+
+    setReceiptData(doc);
   }
 
   return (
-    <div className="animate-rise">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold">{kind.label}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{rows.length} élément{rows.length > 1 ? "s" : ""}{hasAmount && ` · ${formatMoney(total, tenant.currency)}`}</p>
+    <div className="animate-rise max-w-full overflow-hidden">
+      {/* En-tête responsive sans débordement */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">
+            {kind.label}
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-muted-foreground flex flex-wrap gap-2 items-center">
+            <span>{rows.length} élément{rows.length > 1 ? "s" : ""}</span>
+            {hasAmount && (
+              <>
+                <span>·</span>
+                <span className="font-semibold text-foreground">{formatMoney(total, tenant.currency)}</span>
+              </>
+            )}
+          </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={exportCsv}><Download className="mr-2 h-4 w-4" />Exporter</Button>
-          <Button size="sm" onClick={() => setEdit({ data: {}, status: statusField?.options?.[0] ?? null, is_public: Boolean(kind.publicable) })}><Plus className="mr-2 h-4 w-4" />Ajouter</Button>
+
+        {/* Boutons d'export et d'ajout */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={exportCsv} className="h-8 text-xs">
+            <Download className="mr-1.5 h-3.5 w-3.5" />
+            CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportPdf} className="h-8 text-xs">
+            <FileText className="mr-1.5 h-3.5 w-3.5" />
+            PDF
+          </Button>
+          <Button
+            size="sm"
+            onClick={() =>
+              setEdit({
+                data: {},
+                status: statusField?.options?.[0] ?? null,
+                is_public: Boolean(kind.publicable),
+              })
+            }
+            className="h-8 text-xs bg-primary text-primary-foreground font-semibold"
+          >
+            <Plus className="mr-1.5 h-3.5 w-3.5" />
+            Ajouter
+          </Button>
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2">
-        <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      {/* Barre de filtre et recherche */}
+      <div className="mt-5 flex flex-col sm:flex-row gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-9 h-9 text-sm"
+            placeholder="Rechercher…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
         {statusField && (
-          <div className="flex gap-1 overflow-x-auto">
-            {["", ...(statusField.options ?? [])].map((s) => <Button key={s} size="sm" variant={status === s ? "default" : "outline"} className="shrink-0 rounded-full" onClick={() => setStatus(s)}>{s || "Tous"}</Button>)}
+          <div className="flex gap-1 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+            {["", ...(statusField.options ?? [])].map((s) => (
+              <Button
+                key={s}
+                size="sm"
+                variant={status === s ? "default" : "outline"}
+                className="shrink-0 h-9 rounded-full text-xs"
+                onClick={() => setStatus(s)}
+              >
+                {s || "Tous"}
+              </Button>
+            ))}
           </div>
         )}
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-2xl border bg-card">
-        {isLoading ? <p className="p-8 text-center text-muted-foreground">Chargement…</p> : rows.length === 0 ? (
-          <div className="p-12 text-center"><kind.icon className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-medium">Aucun {kind.singular} pour l'instant</p>
-            <Button className="mt-4" size="sm" onClick={() => setEdit({ data: {}, is_public: Boolean(kind.publicable) })}><Plus className="mr-2 h-4 w-4" />Ajouter un {kind.singular}</Button></div>
+      {/* Liste des enregistrements responsive */}
+      <div className="mt-4 overflow-hidden rounded-2xl border bg-card shadow-sm">
+        {isLoading ? (
+          <p className="p-8 text-center text-sm text-muted-foreground">Chargement des données…</p>
+        ) : rows.length === 0 ? (
+          <div className="p-8 sm:p-12 text-center">
+            <kind.icon className="mx-auto h-8 w-8 text-muted-foreground" />
+            <p className="mt-3 text-sm font-medium">Aucun {kind.singular} trouvé</p>
+            <Button
+              className="mt-4 h-8 text-xs"
+              size="sm"
+              onClick={() =>
+                setEdit({ data: {}, is_public: Boolean(kind.publicable) })
+              }
+            >
+              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              Ajouter un {kind.singular}
+            </Button>
+          </div>
         ) : (
           <ul className="divide-y">
             {rows.map((r) => (
-              <li key={r.id} className="flex items-center gap-3 p-4 transition hover:bg-muted/40">
-                <button className="min-w-0 flex-1 text-left" onClick={() => setEdit(r)}>
-                  <p className="flex items-center gap-2 truncate font-medium">{r.title}{r.is_public && kind.publicable && <Globe className="h-3.5 w-3.5 text-muted-foreground" aria-label="Visible sur le site" />}</p>
-                  <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">{listFields.filter((f) => f.key !== "status").map((f) => <span key={f.key}>{f.label} : {show(r, f)}</span>)}</p>
+              <li
+                key={r.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 transition hover:bg-muted/40"
+              >
+                <button
+                  className="min-w-0 flex-1 text-left focus:outline-none"
+                  onClick={() => setEdit(r)}
+                >
+                  <p className="flex items-center gap-2 truncate font-semibold text-sm sm:text-base text-foreground">
+                    <span className="truncate">{r.title}</span>
+                    {r.is_public && kind.publicable && (
+                      <Globe
+                        className="h-3.5 w-3.5 text-muted-foreground shrink-0"
+                        aria-label="Visible sur le site public"
+                      />
+                    )}
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    {listFields
+                      .filter((f) => f.key !== "status")
+                      .map((f) => (
+                        <span key={f.key}>
+                          <strong className="font-medium text-foreground/80">{f.label} :</strong> {show(r, f)}
+                        </span>
+                      ))}
+                    {r.amount != null && !listFields.some((f) => f.key === "amount") && (
+                      <span className="font-bold text-foreground">
+                        {formatMoney(Number(r.amount), tenant.currency)}
+                      </span>
+                    )}
+                  </div>
                 </button>
-                {r.status && <span className="hidden shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs sm:inline">{r.status}</span>}
-                <Button size="icon" variant="ghost" aria-label="Modifier" onClick={() => setEdit(r)}><Pencil className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" aria-label="Supprimer" onClick={() => remove(r)}><Trash2 className="h-4 w-4" /></Button>
+
+                {/* Badges et Actions */}
+                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0">
+                  {r.status && (
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      {r.status}
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-1">
+                    {isFinancialKind && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-teal-600 hover:text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
+                        title="Imprimer le reçu officiel"
+                        onClick={() => openReceipt(r)}
+                      >
+                        <Printer className="h-4 w-4" />
+                      </Button>
+                    )}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      aria-label="Modifier"
+                      onClick={() => setEdit(r)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                      aria-label="Supprimer"
+                      onClick={() => remove(r)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </div>
 
+      {/* Dialogue d'édition ultra-responsive */}
       <Dialog open={Boolean(edit)} onOpenChange={(o) => !o && setEdit(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader><DialogTitle>{edit?.id ? "Modifier" : "Nouveau"} {kind.singular}</DialogTitle></DialogHeader>
+        <DialogContent className="w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">
+              {edit?.id ? "Modifier" : "Nouveau"} {kind.singular}
+            </DialogTitle>
+          </DialogHeader>
           {edit && (
-            <div className="grid gap-4">
-              {kind.fields.map((f) => <FieldInput key={f.key} tenantId={tenant.id} f={f} value={val(edit, f)} onChange={(v) => setEdit((e) => COLS.includes(f.key) ? { ...e, [f.key]: v } : { ...e, data: { ...(e?.data ?? {}), [f.key]: v } })} />)}
+            <div className="grid gap-3.5 py-2">
+              {kind.fields.map((f) => (
+                <FieldInput
+                  key={f.key}
+                  tenantId={tenant.id}
+                  f={f}
+                  value={val(edit, f)}
+                  onChange={(v) =>
+                    setEdit((e) =>
+                      COLS.includes(f.key)
+                        ? { ...e, [f.key]: v }
+                        : { ...e, data: { ...(e?.data ?? {}), [f.key]: v } }
+                    )
+                  }
+                />
+              ))}
               {kind.publicable && (
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(edit.is_public)} onChange={(e) => setEdit({ ...edit, is_public: e.target.checked })} />Visible sur le site public (après publication du site non requise)</label>
+                <label className="flex items-center gap-2 text-xs sm:text-sm text-foreground pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="rounded border-gray-300"
+                    checked={Boolean(edit.is_public)}
+                    onChange={(e) => setEdit({ ...edit, is_public: e.target.checked })}
+                  />
+                  <span>Afficher cet élément sur le site web public de l'établissement</span>
+                </label>
               )}
             </div>
           )}
-          <DialogFooter><Button variant="ghost" onClick={() => setEdit(null)}>Annuler</Button><Button onClick={save}>Enregistrer</Button></DialogFooter>
+          <DialogFooter className="flex-col sm:flex-row gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setEdit(null)} className="w-full sm:w-auto">
+              Annuler
+            </Button>
+            <Button onClick={save} className="w-full sm:w-auto">
+              Enregistrer
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
-      {kind.publicable && <p className="mt-4 text-xs text-muted-foreground">Les éléments marqués visibles apparaissent sur votre <Link to="/app/$slug/site" params={{ slug: tenant.slug }} className="underline">site public</Link>.</p>}
+
+      {/* Modale de reçu officiel */}
+      <ReceiptModal
+        open={Boolean(receiptData)}
+        onOpenChange={(o) => !o && setReceiptData(null)}
+        data={receiptData}
+      />
+
+      {kind.publicable && (
+        <p className="mt-4 text-xs text-muted-foreground">
+          Les éléments cochés comme visibles apparaissent en direct sur votre{" "}
+          <Link to="/app/$slug/site" params={{ slug: tenant.slug }} className="underline font-medium text-foreground">
+            site public
+          </Link>.
+        </p>
+      )}
     </div>
   );
 }
 
-function RefSelect({ id, f, value, onChange, tenantId }: { id: string; f: Field; value: string; onChange: (v: string) => void; tenantId: string }) {
-  const { data = [] } = useQuery({ queryKey: ["ref", tenantId, f.ref], queryFn: async () => {
-    const { data, error } = await db.from("records").select("title").eq("tenant_id", tenantId).eq("kind", f.ref!).order("title").limit(1000);
-    if (error) throw error; return (data ?? []).map((r: { title: string }) => r.title);
-  } });
+function RefSelect({
+  id,
+  f,
+  value,
+  onChange,
+  tenantId,
+}: {
+  id: string;
+  f: Field;
+  value: string;
+  onChange: (v: string) => void;
+  tenantId: string;
+}) {
+  const { data = [] } = useQuery({
+    queryKey: ["ref", tenantId, f.ref],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("records")
+        .select("title")
+        .eq("tenant_id", tenantId)
+        .eq("kind", f.ref!)
+        .order("title")
+        .limit(1000);
+      if (error) throw error;
+      return (data ?? []).map((r: { title: string }) => r.title);
+    },
+  });
   const target = getKind(f.ref!);
   return (
     <>
-      <select id={id} className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+      <select
+        id={id}
+        className="h-10 w-full rounded-md border bg-background px-3 text-sm focus:ring-2 focus:ring-primary"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
         <option value="">Choisir {target ? `un(e) ${target.singular}` : ""}…</option>
         {value && !data.includes(value) && <option>{value}</option>}
-        {data.map((o) => <option key={o}>{o}</option>)}
+        {data.map((o) => (
+          <option key={o}>{o}</option>
+        ))}
       </select>
-      {data.length === 0 && target && <p className="text-xs text-muted-foreground">Aucun(e) {target.singular} enregistré(e). Créez-en d'abord dans « {target.label} ».</p>}
+      {data.length === 0 && target && (
+        <p className="text-xs text-muted-foreground">
+          Aucun(e) {target.singular} enregistré(e). Créez-en d'abord dans « {target.label} ».
+        </p>
+      )}
     </>
   );
 }
 
-function FieldInput({ f, value, onChange, tenantId }: { f: Field; value: string; onChange: (v: string) => void; tenantId: string }) {
+function FieldInput({
+  f,
+  value,
+  onChange,
+  tenantId,
+}: {
+  f: Field;
+  value: string;
+  onChange: (v: string) => void;
+  tenantId: string;
+}) {
   const id = `f-${f.key}`;
-  const label = <Label htmlFor={id}>{f.label}{f.required && " *"}</Label>;
-  const hint = f.hint && f.type !== "ref" ? <p className="text-xs text-muted-foreground">{f.hint}</p> : null;
-  const ph = f.type === "email" ? "nom@exemple.com" : f.type === "phone" ? "+229 01 23 45 67" : f.type === "money" ? "0" : f.label;
-  if (f.type === "image") return <ImageField label={f.label} value={value} onChange={onChange} tenantId={tenantId} />;
-  if (f.type === "ref") return <div className="space-y-1.5">{label}<RefSelect id={id} f={f} value={value} onChange={onChange} tenantId={tenantId} /></div>;
-  if (f.type === "textarea") return <div className="space-y-1.5">{label}<Textarea id={id} rows={4} maxLength={5000} placeholder={`${f.label}…`} value={value} onChange={(e) => onChange(e.target.value)} />{hint}</div>;
-  if (f.type === "select") return <div className="space-y-1.5">{label}<select id={id} className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choisir…</option>{f.options?.map((o) => <option key={o}>{o}</option>)}</select>{hint}</div>;
-  const type = { money: "number", number: "number", date: "date", datetime: "datetime-local", email: "email", phone: "tel", text: "text" }[f.type] ?? "text";
+  const label = (
+    <Label htmlFor={id} className="text-xs font-semibold text-foreground">
+      {f.label}
+      {f.required && " *"}
+    </Label>
+  );
+  const hint = f.hint && f.type !== "ref" ? <p className="text-[11px] text-muted-foreground">{f.hint}</p> : null;
+  const ph =
+    f.type === "email"
+      ? "nom@exemple.com"
+      : f.type === "phone"
+      ? "+229 01 23 45 67"
+      : f.type === "money"
+      ? "0"
+      : f.label;
+
+  if (f.type === "image")
+    return <ImageField label={f.label} value={value} onChange={onChange} tenantId={tenantId} />;
+  if (f.type === "ref")
+    return (
+      <div className="space-y-1">
+        {label}
+        <RefSelect id={id} f={f} value={value} onChange={onChange} tenantId={tenantId} />
+      </div>
+    );
+  if (f.type === "textarea")
+    return (
+      <div className="space-y-1">
+        {label}
+        <Textarea
+          id={id}
+          rows={3}
+          maxLength={5000}
+          placeholder={`${f.label}…`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="text-sm"
+        />
+        {hint}
+      </div>
+    );
+  if (f.type === "select")
+    return (
+      <div className="space-y-1">
+        {label}
+        <select
+          id={id}
+          className="h-10 w-full rounded-md border bg-background px-3 text-sm focus:ring-2 focus:ring-primary"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">Choisir…</option>
+          {f.options?.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+        {hint}
+      </div>
+    );
+
+  const type =
+    {
+      money: "number",
+      number: "number",
+      date: "date",
+      datetime: "datetime-local",
+      email: "email",
+      phone: "tel",
+      text: "text",
+    }[f.type] ?? "text";
+
   const v = f.type === "datetime" && value ? new Date(value).toISOString().slice(0, 16) : value;
-  return <div className="space-y-1.5">{label}<Input id={id} type={type} placeholder={ph} inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined} maxLength={300} value={v} onChange={(e) => onChange(e.target.value)} />{hint}</div>;
+
+  return (
+    <div className="space-y-1">
+      {label}
+      <Input
+        id={id}
+        type={type}
+        placeholder={ph}
+        inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined}
+        maxLength={300}
+        value={v}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 text-sm"
+      />
+      {hint}
+    </div>
+  );
 }
