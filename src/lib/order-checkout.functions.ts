@@ -64,7 +64,10 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       .eq("slug", data.slug)
       .single();
 
-    if (!tenant) throw new Error("Tenant introuvable");
+    if (!tenant) {
+      await db.from("orders").delete().eq("id", order_id);
+      throw new Error("Entreprise introuvable");
+    }
 
     const s = (tenant.settings ?? {}) as Record<string, any>;
     const collectionMode = (s.payment_collection_mode as "platform" | "direct") ?? "platform";
@@ -103,24 +106,35 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
       if (!key) {
         console.warn("FedaPay key not configured for mode:", collectionMode);
-        return { status: "ok" as const, token: tracking_token, number };
+        // Supprimer la commande pour ne pas polluer l'écran de la cuisine
+        await db.from("orders").delete().eq("id", order_id);
+        throw new Error("Passerelle Mobile Money non configurée sur la plateforme. Utilisez le paiement en espèces.");
       }
 
       const envMode = process.env["FEDAPAY_ENV"] ?? (key.startsWith("sk_live") ? "live" : "sandbox");
       const base = envMode === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
       const headers = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
 
+      // Préparation du client pour FedaPay (sans forcer phone_number.country pour éviter l'erreur 422)
+      const nameParts = data.name.trim().split(/\s+/);
+      const firstName = nameParts[0] || "Client";
+      const lastName = nameParts.slice(1).join(" ") || "Client";
+
+      const customerObj: Record<string, string> = {
+        firstname: firstName,
+        lastname: lastName,
+      };
+
+      if (data.email && data.email.includes("@")) {
+        customerObj.email = data.email.trim();
+      }
+
       const txPayload = {
         description: `Commande #${number} — ${tenant.name}`.slice(0, 100),
         amount: Math.round(total),
         currency: { iso: "XOF" },
         callback_url: returnUrl,
-        customer: {
-          firstname: data.name.split(" ")[0] || "Client",
-          lastname: data.name.split(" ").slice(1).join(" ") || "Client",
-          email: data.email || `client_${number}@eloogo.app`,
-          phone_number: { number: data.phone },
-        },
+        customer: customerObj,
         custom_metadata: {
           type: "order",
           order_id,
@@ -130,29 +144,41 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         },
       };
 
-      const res = await fetch(`${base}/v1/transactions`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(txPayload),
-      });
+      try {
+        const res = await fetch(`${base}/v1/transactions`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(txPayload),
+        });
 
-      const txJson = (await res.json().catch(() => ({}))) as Record<string, any>;
-      const tid = txJson["v1/transaction"]?.id ?? txJson["transaction"]?.id ?? txJson["id"];
+        const txJson = (await res.json().catch(() => ({}))) as Record<string, any>;
+        const tid = txJson["v1/transaction"]?.id ?? txJson["transaction"]?.id ?? txJson["id"];
 
-      if (!res.ok || !tid) {
-        console.error("FedaPay transaction error", txJson);
-        throw new Error("Erreur d'initialisation du paiement Mobile Money");
+        if (!res.ok || !tid) {
+          console.error("FedaPay transaction error details:", txJson);
+          // Nettoyage immédiat : suppression de la commande non payée
+          await db.from("orders").delete().eq("id", order_id);
+          const errorMsg = txJson.message || txJson.errors?.[0] || "Erreur de connexion avec l'opérateur Mobile Money";
+          throw new Error(errorMsg);
+        }
+
+        // Générer le token de redirection
+        const tokRes = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers });
+        const tokJson = (await tokRes.json().catch(() => ({}))) as { url?: string; token?: string };
+        const checkoutUrl = tokJson.url ?? (tokJson.token ? `${base.replace("api", "process")}/${tokJson.token}` : null);
+
+        if (!checkoutUrl) {
+          await db.from("orders").delete().eq("id", order_id);
+          throw new Error("Lien de paiement Mobile Money indisponible.");
+        }
+
+        await db.from("orders").update({ payment_reference: String(tid) }).eq("id", order_id);
+        return { status: "redirect" as const, url: checkoutUrl, token: tracking_token };
+      } catch (err: any) {
+        // En cas d'exception réseau ou autre, s'assurer que la commande n'est pas orpheline
+        await db.from("orders").delete().eq("id", order_id);
+        throw err;
       }
-
-      // Générer le token de redirection
-      const tokRes = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers });
-      const tokJson = (await tokRes.json().catch(() => ({}))) as { url?: string; token?: string };
-      const checkoutUrl = tokJson.url ?? (tokJson.token ? `${base.replace("api", "process")}/${tokJson.token}` : null);
-
-      if (!checkoutUrl) throw new Error("Impossible d'obtenir le lien de paiement Mobile Money");
-
-      await db.from("orders").update({ payment_reference: String(tid) }).eq("id", order_id);
-      return { status: "redirect" as const, url: checkoutUrl, token: tracking_token };
     }
 
     // 4. PAIEMENT EN LIGNE : CARTE BANCAIRE (Stripe)
@@ -162,10 +188,10 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
       if (!key) {
         console.warn("Stripe key not configured");
-        return { status: "ok" as const, token: tracking_token, number };
+        await db.from("orders").delete().eq("id", order_id);
+        throw new Error("Paiement par carte bancaire indisponible.");
       }
 
-      // Stripe attend des montants en centimes (pour EUR / USD) ou direct pour XOF
       const currency = (tenant.currency || "EUR").toLowerCase();
       const unitAmount = currency === "xof" ? Math.round(total) : Math.round(total * 100);
 
@@ -184,23 +210,29 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         cancel_url: `${originUrl}/track/${tracking_token}?cancelled=1`,
       });
 
-      const sRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${key}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: params,
-      });
+      try {
+        const sRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: params,
+        });
 
-      const sJson = (await sRes.json()) as { id?: string; url?: string; error?: { message: string } };
-      if (!sRes.ok || !sJson.url) {
-        console.error("Stripe session error:", sJson.error);
-        throw new Error(sJson.error?.message || "Erreur de paiement par carte");
+        const sJson = (await sRes.json()) as { id?: string; url?: string; error?: { message: string } };
+        if (!sRes.ok || !sJson.url) {
+          console.error("Stripe session error:", sJson.error);
+          await db.from("orders").delete().eq("id", order_id);
+          throw new Error(sJson.error?.message || "Erreur lors de la création de la session de paiement par carte.");
+        }
+
+        await db.from("orders").update({ payment_reference: sJson.id }).eq("id", order_id);
+        return { status: "redirect" as const, url: sJson.url, token: tracking_token };
+      } catch (err: any) {
+        await db.from("orders").delete().eq("id", order_id);
+        throw err;
       }
-
-      await db.from("orders").update({ payment_reference: sJson.id }).eq("id", order_id);
-      return { status: "redirect" as const, url: sJson.url, token: tracking_token };
     }
 
     return { status: "ok" as const, token: tracking_token, number };
