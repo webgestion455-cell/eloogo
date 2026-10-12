@@ -34,9 +34,6 @@ export function CookieConsent() {
     const c = getConsent();
     if (!c) { const t = setTimeout(() => setOpen(true), 900); return () => clearTimeout(t); }
     setPref({ analytics: c.analytics, marketing: c.marketing });
-    const reopen = () => { setOpen(true); setCustom(true); };
-    window.addEventListener("eg-cookies", reopen);
-    return () => window.removeEventListener("eg-cookies", reopen);
   }, []);
   useEffect(() => {
     const reopen = () => { setOpen(true); setCustom(true); };

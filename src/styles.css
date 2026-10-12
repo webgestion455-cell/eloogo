@@ -261,3 +261,14 @@ img, video, svg, canvas { max-width: 100%; }
   .app-main h1 { font-size: 1.5rem; line-height: 1.2; }
   .app-main iframe { height: 60vh; }
 }
+
+/* Cookie banner */
+.ck-in { animation: ck-in .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes ck-in { from { opacity: 0; transform: perspective(800px) rotateX(14deg) translateY(30px) scale(.96); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.ck-spin { animation: ck-spin 12s linear infinite; }
+@keyframes ck-spin { to { transform: rotate(360deg); } }
+.ck-dot { animation: ck-dot 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes ck-dot { 50% { transform: scale(1.35); } }
+/* Guide */
+.gs-ring { transition: stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { .ck-in, .ck-spin, .ck-dot { animation: none; } }
