@@ -1,3 +1,4 @@
+import { reopenGuide } from "@/components/onboarding/GettingStarted";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -101,7 +102,7 @@ function Settings() {
       <PageHeader
         title="Paramètres de l'entreprise"
         desc="Gérez vos informations générales, vos modes d'encaissement et vos coordonnées de reversement."
-        actions={<Button onClick={save} disabled={saving}>{saving ? "Enregistrement..." : "Enregistrer les modifications"}</Button>}
+        actions={<><Button variant="outline" onClick={() => { reopenGuide(tenant.id); toast.success("Le guide de démarrage est de retour sur votre tableau de bord."); }}>Revoir le guide</Button><Button onClick={save} disabled={saving}>{saving ? "Enregistrement..." : "Enregistrer les modifications"}</Button></>}
       />
 
       <div className="grid gap-6">
