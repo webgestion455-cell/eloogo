@@ -11,7 +11,7 @@ import {
  * Field keys title/status/amount/starts_at map to columns; any other key lives in `data`.
  */
 export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "datetime" | "select" | "email" | "phone" | "ref" | "image";
-export type Field = { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; list?: boolean; ref?: string; hint?: string };
+export type Field = { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; list?: boolean; ref?: string; hint?: string; min?: number; max?: number; step?: number };
 export type Kind = {
   id: string; module: string; label: string; singular: string; icon: LucideIcon; fields: Field[];
   publicable?: boolean; sectors?: string[]; excludeSectors?: string[];
@@ -22,7 +22,7 @@ const S = (options: string[], label = "Statut"): Field => ({ key: "status", labe
 const PH: Field = { key: "phone", label: "Téléphone", type: "phone", list: true };
 const EM: Field = { key: "email", label: "Email", type: "email" };
 const NOTE: Field = { key: "notes", label: "Notes", type: "textarea" };
-const AMT = (label = "Montant"): Field => ({ key: "amount", label, type: "money", list: true });
+const AMT = (label = "Montant"): Field => ({ key: "amount", label, type: "money", list: true, min: 0, step: 0.01 });
 const DATE = (label = "Date"): Field => ({ key: "starts_at", label, type: "datetime", list: true });
 const DESC: Field = { key: "description", label: "Description", type: "textarea" };
 
@@ -76,7 +76,7 @@ export const KINDS: Kind[] = [
         list: true,
       },
       { key: "teacher", label: "Professeur principal / Responsable", type: "text", list: true },
-      { key: "capacity", label: "Effectif max.", type: "number" },
+      { key: "capacity", label: "Effectif max.", type: "number", min: 1, step: 1 },
       S(["active", "fermée"]),
     ],
   },
@@ -89,8 +89,8 @@ export const KINDS: Kind[] = [
     fields: [
       { key: "title", label: "Élève", type: "ref", ref: "student", required: true, list: true },
       { key: "subject", label: "Matière / Discipline", type: "text", list: true },
-      { key: "score", label: "Note /20", type: "number", list: true, hint: "Entre 0 et 20" },
-      { key: "coef", label: "Coefficient", type: "number", list: true, hint: "1 par défaut" },
+      { key: "score", label: "Note /20", type: "number", list: true, min: 0, max: 20, step: 0.25, hint: "Entre 0 et 20" },
+      { key: "coef", label: "Coefficient", type: "number", list: true, min: 0.01, max: 20, step: 0.01, hint: "De 0,01 à 20" },
       { key: "term", label: "Période", type: "select", options: ["Trimestre 1", "Trimestre 2", "Trimestre 3", "Semestre 1", "Semestre 2"], list: true },
     ],
   },
@@ -160,20 +160,20 @@ export const KINDS: Kind[] = [
   { id: "prescription", module: "clinic", label: "Ordonnances", singular: "ordonnance", icon: Pill, fields: [{ key: "title", label: "Patient", type: "ref", ref: "patient", required: true, list: true }, DATE(), { key: "items", label: "Traitement", type: "textarea", required: true }] },
 
   // Hotel
-  { id: "room", module: "hotel", label: "Chambres", singular: "chambre", icon: BedDouble, publicable: true, fields: [T("Chambre"), { key: "type", label: "Type", type: "select", options: ["Standard", "Confort", "Suite", "Familiale"], list: true }, { key: "capacity", label: "Personnes", type: "number" }, AMT("Prix / nuit"), S(["disponible", "occupée", "en ménage", "hors service"]), { key: "image", label: "Photo de la chambre", type: "image" }] },
-  { id: "booking", module: "hotel", label: "Réservations", singular: "réservation", icon: CalendarCheck, fields: [T("Client"), PH, DATE("Arrivée"), { key: "nights", label: "Nuits", type: "number", list: true }, { key: "room", label: "Chambre", type: "text", list: true }, AMT(), S(["nouveau", "confirmée", "arrivé", "parti", "annulée"]), { key: "message", label: "Demande", type: "textarea" }] },
+  { id: "room", module: "hotel", label: "Chambres", singular: "chambre", icon: BedDouble, publicable: true, fields: [T("Chambre"), { key: "type", label: "Type", type: "select", options: ["Standard", "Confort", "Suite", "Familiale"], list: true }, { key: "capacity", label: "Personnes", type: "number", min: 1, step: 1 }, AMT("Prix / nuit"), S(["disponible", "occupée", "en ménage", "hors service"]), { key: "image", label: "Photo de la chambre", type: "image" }] },
+  { id: "booking", module: "hotel", label: "Réservations", singular: "réservation", icon: CalendarCheck, fields: [T("Client"), PH, DATE("Arrivée"), { key: "nights", label: "Nuits", type: "number", list: true, min: 1, max: 365, step: 1 }, { key: "room", label: "Chambre", type: "text", list: true }, AMT(), S(["nouveau", "confirmée", "arrivé", "parti", "annulée"]), { key: "message", label: "Demande", type: "textarea" }] },
   { id: "housekeeping", module: "hotel", label: "Ménage", singular: "tâche ménage", icon: Sparkles, fields: [T("Chambre"), S(["à faire", "en cours", "fait"]), { key: "assignee", label: "Agent", type: "text", list: true }] },
 
   // Construction
-  { id: "project", module: "construction", label: "Chantiers", singular: "chantier", icon: HardHat, fields: [T("Chantier"), { key: "customer", label: "Client", type: "text", list: true }, { key: "address", label: "Adresse", type: "text" }, AMT("Budget"), { key: "progress", label: "Avancement %", type: "number", list: true }, S(["étude", "en cours", "en pause", "livré"])] },
+  { id: "project", module: "construction", label: "Chantiers", singular: "chantier", icon: HardHat, fields: [T("Chantier"), { key: "customer", label: "Client", type: "text", list: true }, { key: "address", label: "Adresse", type: "text" }, AMT("Budget"), { key: "progress", label: "Avancement %", type: "number", list: true, min: 0, max: 100, step: 1 }, S(["étude", "en cours", "en pause", "livré"])] },
   { id: "site_report", module: "construction", label: "Rapports de chantier", singular: "rapport", icon: ClipboardCheck, fields: [T("Chantier"), DATE(), { key: "body", label: "Compte rendu", type: "textarea", required: true }] },
-  { id: "material", module: "construction", label: "Matériaux", singular: "matériau", icon: Boxes, fields: [T("Matériau"), { key: "quantity", label: "Quantité", type: "number", list: true }, { key: "unit", label: "Unité", type: "text", list: true }, AMT("Coût")] },
+  { id: "material", module: "construction", label: "Matériaux", singular: "matériau", icon: Boxes, fields: [T("Matériau"), { key: "quantity", label: "Quantité", type: "number", list: true, min: 0, step: 1 }, { key: "unit", label: "Unité", type: "text", list: true }, AMT("Coût")] },
   { id: "equipment", module: "construction", label: "Équipements", singular: "équipement", icon: Wrench, fields: [T("Équipement"), S(["disponible", "sur chantier", "en panne"]), { key: "location", label: "Emplacement", type: "text", list: true }] },
 
   // Commerce
-  { id: "product", module: "commerce", label: "Produits", singular: "produit", icon: Package, publicable: true, fields: [T("Produit"), { key: "sku", label: "Référence", type: "text", list: true }, AMT("Prix"), { key: "quantity", label: "Stock", type: "number", list: true }, S(["en stock", "rupture", "archivé"]), { key: "image", label: "Image de couverture", type: "image" }, DESC] },
+  { id: "product", module: "commerce", label: "Produits", singular: "produit", icon: Package, publicable: true, fields: [T("Produit"), { key: "sku", label: "Référence", type: "text", list: true }, AMT("Prix"), { key: "quantity", label: "Stock", type: "number", list: true, min: 0, step: 1 }, S(["en stock", "rupture", "archivé"]), { key: "image", label: "Image de couverture", type: "image" }, DESC] },
   { id: "sale", module: "commerce", label: "Ventes", singular: "vente", icon: ShoppingCart, fields: [T("Client"), AMT(), { key: "method", label: "Paiement", type: "select", options: ["Espèces", "Mobile Money", "Carte", "Virement"], list: true }, DATE(), { key: "items", label: "Articles", type: "textarea" }] },
-  { id: "stock", module: "commerce", label: "Mouvements de stock", singular: "mouvement", icon: ArrowDownUp, fields: [T("Produit"), { key: "direction", label: "Sens", type: "select", options: ["Entrée", "Sortie"], list: true }, { key: "quantity", label: "Quantité", type: "number", list: true }, DATE()] },
+  { id: "stock", module: "commerce", label: "Mouvements de stock", singular: "mouvement", icon: ArrowDownUp, fields: [T("Produit"), { key: "direction", label: "Sens", type: "select", options: ["Entrée", "Sortie"], list: true }, { key: "quantity", label: "Quantité", type: "number", list: true, min: 0, step: 1 }, DATE()] },
   { id: "supplier", module: "commerce", label: "Fournisseurs", singular: "fournisseur", icon: Truck, fields: [T(), PH, EM, NOTE] },
 ];
 
