@@ -38,6 +38,16 @@ export const TEMPLATES = [
   { id: "bistro", sector: "restaurant", name: "Bistro", desc: "Chaleureux, typographie élégante", theme: { primary: "#1f4d3a", accent: "#c9a14a", font: "serif", style: "classic" } },
   { id: "moderne", sector: "restaurant", name: "Moderne", desc: "Épuré, contrasté, direct", theme: { primary: "#111827", accent: "#f97316", font: "sans", style: "modern" } },
   { id: "terroir", sector: "restaurant", name: "Terroir", desc: "Tons terre, convivial", theme: { primary: "#7c2d12", accent: "#eab308", font: "serif", style: "classic" } },
+  { id: "campus", sector: "school", name: "Campus", desc: "Éducatif, lumineux et rassurant", theme: { primary: "#174a7e", accent: "#f4b942", font: "sans", style: "modern" } },
+  { id: "academie", sector: "school", name: "Académie", desc: "Institutionnel, élégant et intemporel", theme: { primary: "#173b35", accent: "#c8a96a", font: "serif", style: "classic" } },
+  { id: "clinique", sector: "clinic", name: "Clinique", desc: "Santé, confiance et clarté", theme: { primary: "#126b70", accent: "#d4f0ec", font: "sans", style: "modern" } },
+  { id: "serenite", sector: "clinic", name: "Sérénité", desc: "Médical premium, apaisant et épuré", theme: { primary: "#244b68", accent: "#a9d6c7", font: "serif", style: "classic" } },
+  { id: "evasion", sector: "hotel", name: "Évasion", desc: "Hospitalité haut de gamme et chaleureuse", theme: { primary: "#243b35", accent: "#d4b477", font: "serif", style: "classic" } },
+  { id: "boutique-hotel", sector: "hotel", name: "Boutique Hôtel", desc: "Contemporain, raffiné et contrasté", theme: { primary: "#26233a", accent: "#d6b6a1", font: "sans", style: "modern" } },
+  { id: "batisseur", sector: "construction", name: "Bâtisseur", desc: "Robuste, précis et professionnel", theme: { primary: "#243746", accent: "#f0a52b", font: "sans", style: "modern" } },
+  { id: "atelier-archi", sector: "construction", name: "Atelier Architecture", desc: "Architecture contemporaine, sobre et premium", theme: { primary: "#383a36", accent: "#d8d4ca", font: "serif", style: "classic" } },
+  { id: "boutique", sector: "commerce", name: "Boutique", desc: "Vitrine produit claire et orientée conversion", theme: { primary: "#24324a", accent: "#e9a23b", font: "sans", style: "modern" } },
+  { id: "marche", sector: "commerce", name: "Marché", desc: "Proximité, authenticité et convivialité", theme: { primary: "#35634b", accent: "#f2d49b", font: "serif", style: "classic" } },
   { id: "classique", sector: "*", name: "Classique", desc: "Sobre, rassurant, professionnel", theme: { primary: "#111111", accent: "#e5e5e5", font: "sans", style: "classic" } },
   { id: "azur", sector: "*", name: "Azur", desc: "Frais, lumineux, moderne", theme: { primary: "#1d4ed8", accent: "#dbeafe", font: "sans", style: "modern" } },
   { id: "emeraude", sector: "*", name: "Émeraude", desc: "Naturel et premium", theme: { primary: "#065f46", accent: "#d1fae5", font: "serif", style: "classic" } },
@@ -59,7 +69,14 @@ export function defaultSiteContent(sector: string, input: { name: string; templa
   if (sector === "restaurant") return defaultRestaurantContent(input);
   const copy = SECTOR_COPY[sector] ?? SECTOR_COPY.commerce!;
   const tpl = TEMPLATES.find((t) => t.id === input.template) ?? TEMPLATES.find((t) => t.id === "classique")!;
-  const types: SectionType[] = ["about", copy.main, "testimonials", "faq", "articles", "request", "contact"];
+  const sectorSections: Record<string, SectionType[]> = {
+    school: ["about", "services", "testimonials", "faq", "articles", "request", "contact"],
+    clinic: ["about", "services", "testimonials", "faq", "articles", "request", "contact"],
+    hotel: ["about", "rooms", "reviews", "faq", "request", "contact"],
+    construction: ["about", "services", "testimonials", "articles", "request", "faq", "contact"],
+    commerce: ["about", "products", "reviews", "faq", "articles", "request", "contact"],
+  };
+  const types: SectionType[] = sectorSections[sector] ?? ["about", copy.main, "testimonials", "faq", "articles", "request", "contact"];
   return {
     theme: { ...tpl.theme },
     brand: { name: input.name, tagline: copy.tagline },
