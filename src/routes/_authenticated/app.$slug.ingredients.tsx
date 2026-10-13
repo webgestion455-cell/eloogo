@@ -194,7 +194,7 @@ function RestaurantIngredients() {
         {menuItemId && <div className="overflow-x-auto rounded-xl border"><table className="w-full text-sm"><thead className="bg-muted/50"><tr><th className="p-3 text-left">Ingrédient</th><th className="p-3 text-right">Quantité / portion</th><th className="p-3 text-right">Coût estimé</th><th className="p-3 text-right">Action</th></tr></thead><tbody>{recipeLines.map((row) => { const ing = ingredientById.get(row.ingredient_id); return <tr key={row.id} className="border-t"><td className="p-3">{ing?.name ?? "Ingrédient archivé"}</td><td className="p-3 text-right">{row.quantity} {ing?.unit ?? ""}</td><td className="p-3 text-right">{money(Number(row.quantity) * Number(ing?.unit_cost ?? 0))}</td><td className="p-3 text-right"><Button size="sm" variant="ghost" onClick={() => removeRecipeLine(row.id)}>Retirer</Button></td></tr>; })}{recipeLines.length === 0 && <tr><td colSpan={4} className="p-5 text-center text-muted-foreground">Aucun ingrédient lié à ce plat.</td></tr>}</tbody></table></div>}
       </section>
       {isLoading && <p className="text-sm text-muted-foreground">Chargement du stock…</p>}
-      <p className="text-xs text-muted-foreground">La consommation des ingrédients est enregistrée automatiquement lorsque la cuisine commence une commande. Les mouvements sont historisés ; les quantités insuffisantes bloquent le passage en préparation.</p>
+      <p className="text-xs text-muted-foreground">Le stock est réservé dès la création de la commande. Si elle est annulée avant la préparation, les quantités réservées sont restituées automatiquement. Les mouvements sont historisés ; un stock insuffisant empêche la commande d'être créée.</p>
     </div>
   );
 }
