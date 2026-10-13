@@ -1,3 +1,9 @@
+-- Cancellation is a valid payment outcome and must not leave an unpaid order as active.
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_payment_status_check;
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_payment_status_check
+  CHECK (payment_status = ANY (ARRAY['unpaid','pending','paid','failed','refunded','cancelled']));
+
 -- A public site must display only payment methods explicitly enabled by its tenant.
 -- Missing configuration is intentionally equivalent to an empty list, never to a default-on list.
 CREATE OR REPLACE FUNCTION public.get_public_site(p_slug text)
