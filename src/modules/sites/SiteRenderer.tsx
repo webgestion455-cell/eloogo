@@ -26,7 +26,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   useEffect(() => { try { const c = sessionStorage.getItem(cartKey); if (c) setCart(JSON.parse(c)); } catch { /* ignore */ } }, [cartKey]);
   useEffect(() => { try { sessionStorage.setItem(cartKey, JSON.stringify(cart)); } catch { /* ignore */ } }, [cart, cartKey]);
 
-  // Vérifier le retour FedaPay côté serveur ; les paramètres de l'URL ne prouvent jamais un paiement.
+  // Vérifier les retours de paiement côté serveur ; les paramètres d'URL ne prouvent jamais un paiement.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -36,7 +36,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     const transactionId = params.get("id");
     const providerStatus = (params.get("status") ?? "").toLowerCase();
     const explicitlyCancelled = params.get("payment_cancelled") === "1";
-    const cancelled = explicitlyCancelled || ["canceled", "cancelled", "declined"].includes(providerStatus);
+    const cancelled = explicitlyCancelled || ["canceled", "cancelled", "declined", "failed"].includes(providerStatus);
     const returnedFromProvider = Boolean(orderId && trackingToken);
     const isFedaPayReturn = provider === "fedapay" && returnedFromProvider;
 
@@ -45,12 +45,34 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
       ["payment_cancelled", "provider", "order_id", "tracking_token", "id", "status"].forEach((key) => u.searchParams.delete(key));
       window.history.replaceState({}, document.title, u.pathname + (u.search ? u.search : ""));
     };
+    const trackingUrl = () => "/track/" + encodeURIComponent(trackingToken!);
+
+    // Certains retours FedaPay d'annulation n'incluent aucun ID de transaction.
+    // Dans ce cas, annuler explicitement le paiement en attente au lieu de laisser
+    // la commande apparaître comme "paiement en attente" indéfiniment.
+    if (cancelled && returnedFromProvider && (provider !== "fedapay" || !transactionId)) {
+      cleanReturnParams();
+      void cancelPendingOrder({ data: { orderId: orderId!, trackingToken: trackingToken! } })
+        .then((result) => {
+          if (result.paymentStatus === "paid") {
+            window.location.replace(trackingUrl());
+            return;
+          }
+          window.location.replace(trackingUrl());
+        })
+        .catch((error) => {
+          console.error("Impossible d'annuler la commande après l'interruption du paiement :", error);
+          toast.error("Le paiement a été interrompu. Le statut sera visible dans le suivi de commande.");
+          window.location.replace(trackingUrl());
+        });
+      return;
+    }
 
     if (isFedaPayReturn && orderId && trackingToken) {
       cleanReturnParams();
       if (!transactionId) {
-        toast.error("FedaPay n'a pas fourni l'identifiant de transaction. Le statut du paiement reste à vérifier.");
-        window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
+        toast.error("FedaPay n'a pas fourni l'identifiant de transaction. Le paiement reste à vérifier.");
+        window.location.replace(trackingUrl() + "?payment_pending=1");
         return;
       }
 
@@ -59,38 +81,18 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
       })
         .then((result) => {
           if (result.paymentStatus === "cancelled" || result.providerStatus === "canceled" || result.providerStatus === "declined") {
-            toast.error("Paiement annulé ou refusé. Cette commande ne sera pas traitée ; vous pouvez réessayer.");
+            window.location.replace(trackingUrl());
           } else {
-            // La page de suivi affiche le statut enregistré par le webhook.
-            window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
+            // Le reçu et le suivi lisent le statut confirmé en base.
+            window.location.replace(trackingUrl() + "?payment_pending=1");
           }
         })
         .catch((error) => {
           console.error("Impossible de vérifier le retour FedaPay :", error);
-          toast.error("Impossible de confirmer le statut auprès de FedaPay. Consultez le suivi avant de réessayer.");
-          window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
+          toast.error("Impossible de confirmer le statut auprès de FedaPay. Le suivi affichera le statut réellement enregistré.");
+          window.location.replace(trackingUrl() + "?payment_pending=1");
         });
-      return;
     }
-
-    if (!cancelled || !orderId || !trackingToken) return;
-
-    cleanReturnParams();
-    void cancelPendingOrder({ data: { orderId, trackingToken } })
-      .then((result) => {
-        if (result.ok) {
-          toast.error("Paiement annulé. Cette commande ne sera pas traitée ; vous pouvez réessayer ou choisir un autre moyen de paiement.");
-        } else if (result.paymentStatus === "paid") {
-          // Le webhook a confirmé le paiement avant le retour navigateur.
-          window.location.replace("/track/" + encodeURIComponent(trackingToken));
-        } else {
-          toast.error("Le paiement n'a pas été confirmé. Cette commande ne sera pas traitée.");
-        }
-      })
-      .catch((error) => {
-        console.error("Impossible d'annuler la commande en attente :", error);
-        toast.error("Le paiement a été interrompu. Vérifiez le statut de la commande avant de réessayer.");
-      });
   }, []);
 
   const [open, setOpen] = useState(false);
