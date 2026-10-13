@@ -17,6 +17,8 @@ const ERRORS: Record<string, string> = {
   full: "Complet à cet horaire, choisissez un autre créneau.",
   past_date: "La date choisie est passée.",
   rate_limited: "Trop de demandes, réessayez dans une minute.",
+  restaurant_insufficient_ingredient_stock: "Stock d'ingrédients insuffisant. Vérifiez les quantités et les fiches techniques avant de lancer la préparation.",
+  restaurant_ingredient_not_found: "Un ingrédient de cette fiche technique n'est plus disponible.",
   invalid_name: "Le nom doit contenir entre 2 et 80 caractères.",
   not_authenticated: "Votre session a expiré, reconnectez-vous.",
   too_long: "Un des champs est trop long.",
