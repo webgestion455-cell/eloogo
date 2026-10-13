@@ -114,7 +114,7 @@ function Track() {
       total: (i.price ? i.price * i.qty : data.total),
     })),
     total: Number(data.total),
-    amountPaid: Number(data.total),
+    amountPaid: data.payment_status === "paid" ? Number(data.total) : 0,
     paymentMethod: data.payment_method || "Paiement en ligne / Espèces",
     transactionRef: token.slice(0, 10).toUpperCase(),
     notes: data.delivery_address ? `Livraison à : ${data.delivery_address}` : undefined,
@@ -132,8 +132,9 @@ function Track() {
           <ArrowLeft className="h-4 w-4" />
           <span>{data.restaurant}</span>
         </Link>
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-          <ShieldCheck className="h-3.5 w-3.5" /> Commande vérifiée
+        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${data.payment_status === "paid" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : data.payment_status === "cancelled" ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200"}`}>
+          <ShieldCheck className="h-3.5 w-3.5" />
+          {data.payment_status === "paid" ? "Paiement confirmé" : data.payment_status === "cancelled" ? "Paiement annulé" : data.payment_method === "cash" || data.payment_method === "transfer" ? "Paiement à régler" : "Paiement en attente de confirmation"}
         </span>
       </div>
 
@@ -160,7 +161,7 @@ function Track() {
           className="h-9 gap-2 text-xs font-semibold border-primary/20 hover:bg-primary/5 text-primary self-start sm:self-auto"
         >
           <Printer className="h-4 w-4" />
-          Reçu officiel (PDF)
+          {data.payment_status === "paid" ? "Reçu officiel (PDF)" : "Récapitulatif (PDF)"}
         </Button>
       </div>
 

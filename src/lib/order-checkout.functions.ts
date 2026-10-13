@@ -28,7 +28,44 @@ const CheckoutInput = z.object({
 export const startOrderCheckout = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => CheckoutInput.parse(d))
   .handler(async ({ data }) => {
-    // 1. Placer la commande via la procédure RPC existante
+    // Vérifier la configuration AVANT de créer une commande ou d'incrémenter les statistiques client.
+    const { data: tenant, error: tenantError } = await db
+      .from("tenants")
+      .select("id, name, slug, currency, plan_code, settings")
+      .eq("slug", data.slug.toLowerCase())
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (tenantError || !tenant) throw new Error("Entreprise introuvable ou inactive.");
+
+    const s = (tenant.settings ?? {}) as Record<string, any>;
+    const collectionMode = (s.payment_collection_mode as "platform" | "direct") ?? "platform";
+    const configuredMethods = Array.isArray(s.payment_methods) ? s.payment_methods : ["cash", "mobile_money"];
+    const allowedMethods = configuredMethods.filter((m: unknown): m is string =>
+      typeof m === "string" && ["cash", "mobile_money", "card", "transfer"].includes(m)
+    );
+
+    if (!allowedMethods.includes(data.paymentMethod)) {
+      throw new Error("Ce moyen de paiement n'est pas activé par l'établissement. Actualisez la page et choisissez un moyen disponible.");
+    }
+
+    const { data: paymentSecrets } = await db
+      .from("tenant_payment_secrets")
+      .select("fedapay_secret_key, stripe_secret_key")
+      .eq("tenant_id", tenant.id)
+      .maybeSingle();
+
+    const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
+    const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
+
+    if (data.paymentMethod === "mobile_money" && !fedapayKey) {
+      throw new Error("Le paiement Mobile Money n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
+    }
+    if (data.paymentMethod === "card" && !stripeKey) {
+      throw new Error("Le paiement par carte n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
+    }
+
+    // Créer la commande seulement après validation des méthodes et des passerelles.
     const { data: placed, error: placeErr } = await db.rpc("place_order", {
       p_slug: data.slug,
       p_type: data.type,
@@ -57,25 +94,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       total: number;
     };
 
-    // 2. Récupérer les infos du tenant et de son plan
-    const { data: tenant } = await db
-      .from("tenants")
-      .select("id, name, slug, currency, plan_code, settings")
-      .eq("slug", data.slug)
-      .single();
-
-    if (!tenant) {
-      await db.from("orders").delete().eq("id", order_id);
-      throw new Error("Entreprise introuvable");
-    }
-
-    const s = (tenant.settings ?? {}) as Record<string, any>;
-    const collectionMode = (s.payment_collection_mode as "platform" | "direct") ?? "platform";
-    const { data: paymentSecrets } = await db
-      .from("tenant_payment_secrets")
-      .select("fedapay_secret_key, stripe_secret_key")
-      .eq("tenant_id", tenant.id)
-      .maybeSingle();
+    // Les paramètres validés ci-dessus sont réutilisés pour calculer les commissions.
 
     // Commissions ElooGo selon plan : Essentiel = 3%, Pro = 1.5%, Business = 0%
     const planCommission: Record<string, number> = { essentiel: 3, pro: 1.5, business: 0 };
@@ -103,13 +122,14 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const originUrl = new URL(data.origin).origin;
     // En cas d'annulation ou d'échec en ligne, on redirige vers le site public avec le paramètre d'annulation
-    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&order_id=${encodeURIComponent(order_id)}`;
-    const successUrl = `${originUrl}/track/${tracking_token}?paid=1`;
+    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
+    // FedaPay renvoie ici l'ID et le statut réel de la transaction (approved/canceled/declined).
+    const fedapayReturnUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
+    const successUrl = `${originUrl}/track/${encodeURIComponent(tracking_token)}?payment_pending=1`;
 
     // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
     if (data.paymentMethod === "mobile_money") {
-      const isPlatform = collectionMode === "platform";
-      const key = isPlatform ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
+      const key = fedapayKey;
 
       if (!key) {
         console.warn("FedaPay key not configured for mode:", collectionMode);
@@ -138,7 +158,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         description: `Commande #${number} — ${tenant.name}`.slice(0, 100),
         amount: Math.round(total),
         currency: { iso: "XOF" },
-        callback_url: successUrl,
+        callback_url: fedapayReturnUrl,
         customer: customerObj,
         custom_metadata: {
           type: "order",
@@ -186,8 +206,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     // CAS 3 : PAIEMENT EN LIGNE CARTE BANCAIRE (Stripe)
     if (data.paymentMethod === "card") {
-      const isPlatform = collectionMode === "platform";
-      const key = isPlatform ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
+      const key = stripeKey;
 
       if (!key) {
         console.warn("Stripe key not configured");
@@ -245,12 +264,40 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
  * Nettoyage immédiat d'une commande annulée lors du checkout en ligne
  */
 export const cancelPendingOrder = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ orderId: z.string().uuid() }).parse(d))
+  .inputValidator((d: unknown) =>
+    z.object({ orderId: z.string().uuid(), trackingToken: z.string().min(16).max(200) }).parse(d)
+  )
   .handler(async ({ data }) => {
-    // Si la commande est encore unpaid, on la supprime ou on la marque annulée
-    const { data: o } = await db.from("orders").select("id, payment_status").eq("id", data.orderId).maybeSingle();
-    if (o && o.payment_status === "unpaid") {
-      await db.from("orders").delete().eq("id", data.orderId);
+    // Le jeton de suivi lie l'annulation à la commande concernée. Un retour navigateur ne peut
+    // jamais annuler une commande dont le webhook a déjà confirmé le paiement.
+    const { data: order, error } = await db
+      .from("orders")
+      .select("id, status, payment_status")
+      .eq("id", data.orderId)
+      .eq("tracking_token", data.trackingToken)
+      .maybeSingle();
+
+    if (error) throw new Error("Impossible de vérifier le statut de la commande.");
+    if (!order) return { ok: false, paymentStatus: "not_found" as const };
+    if (order.payment_status !== "unpaid") return { ok: false, paymentStatus: order.payment_status };
+
+    const { data: updatedOrder, error: updateError } = await db
+      .from("orders")
+      .update({ status: "cancelled", payment_status: "cancelled", updated_at: new Date().toISOString() })
+      .eq("id", order.id)
+      .eq("payment_status", "unpaid")
+      .select("payment_status")
+      .maybeSingle();
+
+    if (updateError) throw new Error("Impossible d'annuler la commande en attente.");
+    if (!updatedOrder) {
+      const { data: latestOrder } = await db
+        .from("orders")
+        .select("payment_status")
+        .eq("id", order.id)
+        .eq("tracking_token", data.trackingToken)
+        .maybeSingle();
+      return { ok: false, paymentStatus: latestOrder?.payment_status ?? "not_found" };
     }
-    return { ok: true };
+    return { ok: true, paymentStatus: "cancelled" as const };
   });
