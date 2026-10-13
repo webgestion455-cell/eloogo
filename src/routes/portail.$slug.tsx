@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { weightedAverage, mention } from "@/lib/deliberation";
+import { buildTuitionSummary } from "@/lib/tuition";
 
 export const Route = createFileRoute("/portail/$slug")({
   head: () => ({ meta: [
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/portail/$slug")({
   component: Portal,
 });
 
-type Data = { school: string; student: { name: string; matricule: string; class: string | null }; grades: { subject: string; score: string; coef: string; term: string }[]; fees: { term: string; amount: number | null; status: string | null; date: string }[] };
+type Data = { school: string; currency: string; student: { name: string; matricule: string; class: string | null }; grades: { subject: string; score: string; coef: string; term: string }[]; fees: { term: string; amount: number | null; status: string | null; date: string; method?: string | null; receipt_no?: string | null; charge_id?: string | null }[]; charges: { id: string; term: string; amount_due: number | null; status: string | null; due_date: string | null; notes?: string | null }[] };
 
 function Portal() {
   const { slug } = Route.useParams();
@@ -74,6 +75,8 @@ function Portal() {
     </main>
   );
 
+  const tuition = buildTuitionSummary(data.charges ?? [], data.fees ?? [], new Date());
+  const money = (amount: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: data.currency || "XOF", maximumFractionDigits: 0 }).format(amount);
   const terms = [...new Set(data.grades.map((g) => g.term).filter(Boolean))];
   const rows = (t: string) => data.grades.filter((g) => g.term === t).map((g) => ({ ...g, s: Number(g.score), c: Number(g.coef) || 1 }));
   return (
@@ -88,12 +91,25 @@ function Portal() {
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{t}</h2><p className="text-sm">Moyenne : <b>{avg?.toFixed(2) ?? "—"}/20</b> · {mention(avg)}</p></div>
           <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[360px] text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th className="py-2">Matière</th><th>Note</th><th>Coef.</th></tr></thead><tbody className="divide-y">{r.map((x, i) => <tr key={i}><td className="py-2">{x.subject || "—"}</td><td className="tabular-nums">{Number.isFinite(x.s) ? x.s : "—"}/20</td><td>{x.c}</td></tr>)}</tbody></table></div>
         </section>); })}
-      <section className="mt-6 rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
-        <h2 className="font-semibold">Scolarité & paiements</h2>
-        {data.fees.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Aucun versement enregistré.</p> : (
-          <ul className="mt-3 divide-y text-sm">{data.fees.map((f, i) => <li key={i} className="flex flex-wrap justify-between gap-2 py-2"><span>{f.term}</span><span className="font-medium">{f.amount != null ? new Intl.NumberFormat("fr-FR").format(f.amount) : "—"} · {f.status ?? "—"}</span></li>)}</ul>
-        )}
-        <p className="mt-3 text-xs text-muted-foreground">Le paiement en ligne des frais n'est pas encore activé : réglez auprès de l'établissement.</p>
+      <section className="mt-6 space-y-4 rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+        <div><h2 className="font-semibold">Scolarité & paiements</h2><p className="mt-1 text-sm text-muted-foreground">Suivez les échéances, les versements enregistrés et le solde restant.</p></div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Total dû</p><p className="mt-1 text-lg font-semibold">{money(tuition.totalDue)}</p></div>
+          <div className="rounded-xl bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Total versé</p><p className="mt-1 text-lg font-semibold">{money(tuition.totalPaid)}</p></div>
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3"><p className="text-xs text-muted-foreground">Solde des échéances</p><p className="mt-1 text-lg font-semibold">{money(tuition.totalBalance)}</p></div>
+        </div>
+        <div>
+          <h3 className="font-medium">Échéances de scolarité</h3>
+          {tuition.rows.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Aucune échéance n'a encore été publiée par l'établissement.</p> : (
+            <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[520px] text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th className="py-2">Rubrique</th><th>Limite</th><th className="text-right">Dû</th><th className="text-right">Versé</th><th className="text-right">Solde</th><th>État</th></tr></thead><tbody className="divide-y">{tuition.rows.map((row) => <tr key={row.id}><td className="py-2">{row.term}</td><td>{row.due_date ? new Date(row.due_date).toLocaleDateString("fr-FR") : "—"}</td><td className="text-right tabular-nums">{money(Number(row.amount_due) || 0)}</td><td className="text-right tabular-nums">{money(row.paid)}</td><td className="text-right tabular-nums font-semibold">{money(row.balance)}</td><td><span className={`rounded-full px-2 py-1 text-xs font-medium ${row.computed_status === "Payé" ? "bg-success/10 text-success" : row.computed_status === "En retard" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"}`}>{row.computed_status}</span></td></tr>)}</tbody></table></div>
+          )}
+        </div>
+        <div>
+          <h3 className="font-medium">Historique des versements</h3>
+          {data.fees.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Aucun versement enregistré.</p> : <ul className="mt-2 divide-y text-sm">{data.fees.map((f, i) => <li key={i} className="flex flex-wrap justify-between gap-2 py-2"><span>{f.term}{f.receipt_no ? <span className="block text-xs text-muted-foreground">Reçu : {f.receipt_no}</span> : null}<span className="block text-xs text-muted-foreground">{f.method ?? "Moyen non précisé"} · {f.date ? new Date(f.date).toLocaleDateString("fr-FR") : ""}</span></span><span className="font-medium">{money(Number(f.amount) || 0)} · {f.status ?? "—"}</span></li>)}</ul>}
+          {tuition.unallocatedPayments > 0 && <p className="mt-3 rounded-lg bg-warning/10 p-3 text-xs text-warning">{tuition.unallocatedPayments} versement(s) ne sont pas reliés à une échéance précise. L'établissement peut les affecter dans le back-office pour calculer le solde exact.</p>}
+        </div>
+        <p className="text-xs text-muted-foreground">Le paiement en ligne des frais n'est pas encore activé : les règlements se font auprès de l'établissement, qui enregistre les reçus dans votre espace.</p>
       </section>
     </main>
   );
