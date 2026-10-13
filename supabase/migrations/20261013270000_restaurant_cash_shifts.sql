@@ -57,7 +57,7 @@ CREATE POLICY restaurant_cash_movements_manual_insert ON public.restaurant_cash_
     AND method = 'cash'
     AND EXISTS (
       SELECT 1 FROM public.restaurant_cash_shifts s
-       WHERE s.id = shift_id AND s.tenant_id = tenant_id AND s.status = 'open'
+       WHERE s.id = shift_id AND s.tenant_id = restaurant_cash_movements.tenant_id AND s.status = 'open'
     )
   );
 
