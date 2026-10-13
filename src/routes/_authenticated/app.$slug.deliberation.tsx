@@ -65,7 +65,7 @@ function Deliberation() {
   const admitted = results.filter((r) => r.decision === "Admis(e)").length;
   const classAvg = results.length ? (results.reduce((s, r) => s + (r.average ?? 0), 0) / results.length).toFixed(2) : "—";
 
-  if (!can("rec.grade")) return <Forbidden />;
+  if (!can("rec.deliberation")) return <Forbidden />;
   const portal = typeof window !== "undefined" ? `${window.location.origin}/portail/${tenant.slug}` : `/portail/${tenant.slug}`;
   const sel = "h-10 min-w-0 rounded-md border bg-background px-3 text-sm";
 
