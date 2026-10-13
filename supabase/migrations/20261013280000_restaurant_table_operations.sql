@@ -29,6 +29,9 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'restaurant_table_not_found'; END IF;
   IF v_seats < NEW.party_size THEN RAISE EXCEPTION 'restaurant_table_capacity_exceeded'; END IF;
   IF v_status IN ('cleaning', 'out_of_service') THEN RAISE EXCEPTION 'restaurant_table_unavailable'; END IF;
+  IF v_status = 'occupied' AND NOT (TG_OP = 'UPDATE' AND OLD.table_id = NEW.table_id AND OLD.status = 'seated') THEN
+    RAISE EXCEPTION 'restaurant_table_unavailable';
+  END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(NEW.tenant_id::text || ':restaurant-table:' || NEW.table_id::text, 0));
   SELECT EXISTS (

@@ -16,6 +16,13 @@ export const Route = createFileRoute("/_authenticated/app/$slug/reservations")({
 });
 
 const STATUSES = ["pending", "confirmed", "seated", "completed", "cancelled", "no_show"];
+const TABLE_STATUSES = [
+  { value: "available", label: "Disponible" },
+  { value: "occupied", label: "Occupée" },
+  { value: "reserved", label: "Réservée" },
+  { value: "cleaning", label: "En nettoyage" },
+  { value: "out_of_service", label: "Hors service" },
+];
 
 function Reservations() {
   const { tenant, can } = useTenant();
@@ -35,6 +42,11 @@ function Reservations() {
   });
   if (!can("reservations.manage")) return <Forbidden />;
   const refresh = () => qc.invalidateQueries({ queryKey: ["res", tenant.id] });
+  async function patchTable(id: string, status: string) {
+    const { error } = await db.from("dining_tables").update({ status }).eq("id", id).eq("tenant_id", tenant.id);
+    if (error) return toast.error(friendlyError(error));
+    refresh();
+  }
   async function patch(id: string, p: Record<string, unknown>) {
     const { error } = await db.from("reservations").update(p).eq("id", id);
     if (error) toast.error(friendlyError(error)); else refresh();
@@ -59,7 +71,7 @@ function Reservations() {
               <li key={r.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                 <div className="min-w-0 flex-1"><p className="font-medium text-foreground">{r.customer_name} · {r.party_size} pers.</p><p className="text-xs text-muted-foreground">{formatDateTime(r.starts_at)} · {r.phone}{r.notes ? ` · ${r.notes}` : ""}</p></div>
                 <select className="h-8 rounded-md border bg-background px-2 text-xs" value={r.table_id ?? ""} onChange={(e) => patch(r.id, { table_id: e.target.value || null })}>
-                  <option value="">Table…</option>{data.tables.map((tb) => <option key={tb.id} value={tb.id}>{tb.label} ({tb.seats})</option>)}
+                  <option value="">Table…</option>{data.tables.map((tb) => <option key={tb.id} value={tb.id} disabled={["cleaning", "out_of_service", "occupied"].includes(tb.status)}>{tb.label} ({tb.seats}) · {TABLE_STATUSES.find((s) => s.value === tb.status)?.label ?? "Disponible"}</option>)
                 </select>
                 <select className="h-8 rounded-md border bg-background px-2 text-xs" value={r.status} onChange={(e) => patch(r.id, { status: e.target.value })}>
                   {STATUSES.map((s) => <option key={s} value={s}>{t(`res.${s}`)}</option>)}
@@ -76,8 +88,12 @@ function Reservations() {
             {data?.tables.map((tb) => (
               <div key={tb.id} className="relative rounded-lg border bg-background p-2 text-center">
                 <p className="font-semibold">{tb.label}</p><p className="text-xs text-muted-foreground">{tb.seats} places</p>
-                <a className="text-xs text-primary" target="_blank" rel="noreferrer" href={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(`${location.origin}/s/${tenant.slug}?table=${tb.label}`)}`}>QR</a>
-                <button className="absolute right-1 top-1 text-muted-foreground" onClick={async () => { await db.from("dining_tables").delete().eq("id", tb.id); refresh(); }} aria-label="Supprimer"><Trash2 className="h-3 w-3" /></button>
+                <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${tb.status === "occupied" ? "bg-destructive/10 text-destructive" : tb.status === "reserved" ? "bg-warning/10 text-warning" : ["cleaning", "out_of_service"].includes(tb.status) ? "bg-muted text-muted-foreground" : "bg-success/10 text-success"}`}>{TABLE_STATUSES.find((s) => s.value === tb.status)?.label ?? "Disponible"}</span>
+                <select aria-label={`État de la table ${tb.label}`} className="mt-2 h-8 w-full rounded-md border bg-background px-1 text-[11px]" value={tb.status ?? "available"} onChange={(e) => patchTable(tb.id, e.target.value)}>
+                  {TABLE_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+                <a className="mt-1 inline-block text-xs text-primary" target="_blank" rel="noreferrer" href={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(`${location.origin}/s/${tenant.slug}?table=${tb.label}`)}`}>QR</a>
+                <button className="absolute right-1 top-1 text-muted-foreground" onClick={async () => { const { error } = await db.from("dining_tables").delete().eq("id", tb.id); if (error) return toast.error(friendlyError(error)); refresh(); }} aria-label="Supprimer"><Trash2 className="h-3 w-3" /></button>
               </div>
             ))}
           </div>
