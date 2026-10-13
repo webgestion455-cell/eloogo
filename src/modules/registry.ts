@@ -1,6 +1,6 @@
 import { kindsFor } from "./kinds";
 import {
-  LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation, ClipboardCheck,
+  LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation, ClipboardCheck, Boxes,
   Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, type LucideIcon,
 } from "lucide-react";
 
@@ -60,6 +60,7 @@ export const NAV: NavItem[] = [
   { to: "orders", key: "commerce-orders", label: "Commandes clients", icon: Receipt, perm: "orders.view", module: "commerce" },
   { to: "kitchen", key: "kitchen", label: "Écran cuisine", icon: ChefHat, perm: "kitchen.view", module: "restaurant" },
   { to: "menu", key: "menu", label: "Menu", icon: UtensilsCrossed, perm: "menu.manage", module: "restaurant" },
+  { to: "ingredients", key: "ingredients", label: "Stock & recettes", icon: Boxes, perm: "inventory.manage", module: "restaurant" },
   { to: "reservations", key: "reservations", label: "Réservations", icon: CalendarDays, perm: "reservations.manage", module: "restaurant" },
   { to: "customers", key: "customers", label: "Clients & fidélité", icon: Users, perm: "customers.view", module: "restaurant" },
   { to: "delivery", key: "delivery", label: "Livraison", icon: Bike, perm: "delivery.manage", module: "delivery" },
