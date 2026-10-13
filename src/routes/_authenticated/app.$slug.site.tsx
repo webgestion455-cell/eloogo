@@ -51,7 +51,7 @@ function SiteEditor() {
     if (first.current) { first.current = false; return; }
     setSaving("saving");
     const t = setTimeout(async () => {
-      const { error } = await db.from("sites").update({ draft: c, template: selectedTemplate, draft_updated_at: new Date().toISOString() }).eq("tenant_id", tenant.id);
+      const { error } = await db.from("sites").update({ draft: c, ...(selectedTemplate ? { template: selectedTemplate } : {}), draft_updated_at: new Date().toISOString() }).eq("tenant_id", tenant.id);
       if (error) { toast.error(friendlyError(error)); setSaving("idle"); } else setSaving("saved");
     }, 800);
     return () => clearTimeout(t);
@@ -144,10 +144,10 @@ function SiteEditor() {
                 </div>
                 <p className="text-xs text-muted-foreground">Le changement reste dans le brouillon. Il devient public uniquement après avoir cliqué sur « Publier ».</p>
               </div>
-              <div className="space-y-1.5"><Label>Couleur principale</Label><Input type="color" className="h-10 p-1" value={c.theme.primary} onChange={(e) => up("theme", { primary: e.target.value })} /></div>
-              <div className="space-y-1.5"><Label>Couleur d'accent</Label><Input type="color" className="h-10 p-1" value={c.theme.accent} onChange={(e) => up("theme", { accent: e.target.value })} /></div>
-              <div className="space-y-1.5"><Label>Typographie</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={c.theme.font} onChange={(e) => up("theme", { font: e.target.value as "serif" | "sans" })}><option value="serif">Élégante (serif)</option><option value="sans">Moderne (sans-serif)</option></select></div>
-              <div className="space-y-1.5"><Label>Style</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={c.theme.style} onChange={(e) => up("theme", { style: e.target.value as "classic" | "modern" })}><option value="classic">Classique</option><option value="modern">Moderne</option></select></div>
+              <div className="space-y-1.5"><Label>Couleur principale</Label><Input type="color" className="h-10 p-1" value={c.theme.primary} onChange={(e) => { setSelectedTemplate(""); up("theme", { primary: e.target.value }); }} /></div>
+              <div className="space-y-1.5"><Label>Couleur d'accent</Label><Input type="color" className="h-10 p-1" value={c.theme.accent} onChange={(e) => { setSelectedTemplate(""); up("theme", { accent: e.target.value }); }} /></div>
+              <div className="space-y-1.5"><Label>Typographie</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={c.theme.font} onChange={(e) => { setSelectedTemplate(""); up("theme", { font: e.target.value as "serif" | "sans" }); }}><option value="serif">Élégante (serif)</option><option value="sans">Moderne (sans-serif)</option></select></div>
+              <div className="space-y-1.5"><Label>Style</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={c.theme.style} onChange={(e) => { setSelectedTemplate(""); up("theme", { style: e.target.value as "classic" | "modern" }); }}><option value="classic">Classique</option><option value="modern">Moderne</option></select></div>
             </TabsContent>
             <TabsContent value="contact" className="space-y-3">
               <F label="Téléphone" v={c.contact.phone ?? ""} on={(v) => up("contact", { phone: v })} />
