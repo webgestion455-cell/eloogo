@@ -42,6 +42,12 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     email: z.string().trim().max(200).email().or(z.literal("")).optional(),
     message: z.string().max(2000).optional(),
     date: z.string().datetime().nullable().optional(),
+    details: z.object({
+      cycle: z.string().max(80).optional(), targetClass: z.string().max(100).optional(),
+      birthDate: z.string().max(20).optional(), gender: z.string().max(20).optional(),
+      parentName: z.string().max(100).optional(), address: z.string().max(250).optional(),
+      previousSchool: z.string().max(200).optional(), notes: z.string().max(1000).optional(),
+    }).optional(),
   }).parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -89,13 +95,24 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       tenant_id: tenant.id,
       kind: data.kind,
       title: data.name,
-      status: "nouveau",
+      status: data.kind === "student" ? "pré-inscrit" : "nouveau",
       starts_at: data.date ?? null,
       data: {
         phone: data.phone,
         email: data.email ?? "",
         message: data.message ?? "",
         source: "site",
+        ...(data.details ? {
+          cycle: data.details.cycle ?? "",
+          requested_class: data.details.targetClass ?? "",
+          birthdate: data.details.birthDate ?? "",
+          gender: data.details.gender ?? "",
+          parent: data.details.parentName ?? "",
+          address: data.details.address ?? "",
+          previous_school: data.details.previousSchool ?? "",
+          notes: data.details.notes ?? "",
+          pre_registration: data.kind === "student",
+        } : {}),
       },
     });
     if (insertError) {
