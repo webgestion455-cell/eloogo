@@ -117,6 +117,8 @@ export default function PublicInviteAcceptancePage() {
         email: invitation.email.toLowerCase().trim(),
         password,
         options: {
+          // Après confirmation email, revenir sur cette invitation pour terminer l'adhésion.
+          emailRedirectTo: window.location.origin + "/invite/" + encodeURIComponent(token),
           data: {
             full_name: fullName.trim() || undefined,
             name: fullName.trim() || undefined,
