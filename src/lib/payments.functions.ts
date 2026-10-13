@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { toStripeMinorUnits } from "@/lib/stripe-money";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -8,32 +10,38 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  */
 export const createSubscriptionCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), origin: z.string().url() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
     const key = process.env["STRIPE_SECRET_KEY"];
     const { visibleMethods } = await import("./payment-visibility.server");
     if (!key || !(await visibleMethods()).card) return { status: "not_configured" as const };
-    const { data: plan } = await context.supabase.from("plans").select("name, price_monthly, price_yearly").eq("code", data.plan).single();
-    if (!plan) throw new Error("invalid_plan");
-    const amount = Math.round(Number(data.cycle === "yearly" ? plan.price_yearly : plan.price_monthly) * 100);
-    const origin = new URL(data.origin).origin;
+    const [{ data: plan }, { data: regionalPrice }] = await Promise.all([
+      context.supabase.from("plans").select("name").eq("code", data.plan).single(),
+      context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
+    ]);
+    if (!plan || !regionalPrice) throw new Error("invalid_plan");
+    const amount = Number(data.cycle === "yearly" ? regionalPrice.yearly : regionalPrice.monthly);
+    const currency = String(regionalPrice.currency).toUpperCase();
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("invalid_plan");
+    const stripeAmount = toStripeMinorUnits(amount, currency);
+    const origin = trustedAppOrigin();
     const body = new URLSearchParams({
       mode: "subscription",
       "line_items[0][quantity]": "1",
-      "line_items[0][price_data][currency]": "eur",
-      "line_items[0][price_data][unit_amount]": String(amount),
+      "line_items[0][price_data][currency]": currency.toLowerCase(),
+      "line_items[0][price_data][unit_amount]": String(stripeAmount),
       "line_items[0][price_data][recurring][interval]": data.cycle === "yearly" ? "year" : "month",
       "line_items[0][price_data][product_data][name]": `ElooGo ${plan.name}`,
       client_reference_id: data.tenantId,
-      "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle,
-      "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle,
+      "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle, "metadata[region]": data.region, "metadata[currency]": currency,
+      "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle, "subscription_data[metadata][region]": data.region, "subscription_data[metadata][currency]": currency,
       success_url: `${origin}/paiement/attente?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/paiement/annule`,
     });
     const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${data.tenantId}-${data.plan}-${data.cycle}-${Math.floor(Date.now() / 60000)}` }, body,
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${data.tenantId}-${data.plan}-${data.cycle}-${data.region}-${Math.floor(Date.now() / 60000)}` }, body,
     });
     const j = (await r.json()) as { url?: string; error?: { message: string } };
     if (!r.ok || !j.url) { console.error("stripe checkout", j.error?.message); throw new Error("payment_provider_error"); }
@@ -57,14 +65,16 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
  */
 export const createAltCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay"]), origin: z.string().url() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
     const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
     if (!pr) throw new Error("invalid_plan");
     const amount = Number(data.cycle === "yearly" ? pr.yearly : pr.monthly);
-    const origin = new URL(data.origin).origin;
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("invalid_plan");
+    if (data.provider === "fedapay" && (data.region !== "africa" || String(pr.currency).toUpperCase() !== "XOF")) throw new Error("invalid_payment_region");
+    const origin = trustedAppOrigin();
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();

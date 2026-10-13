@@ -50,7 +50,7 @@ function Checkout() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
     try {
-      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen, origin: window.location.origin } });
+      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen } });
       if (r.status === "redirect") { window.location.href = r.url; return; }
       toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
     } catch { toast.error("Le paiement n'a pas pu démarrer. Vérifiez votre connexion et réessayez."); }
