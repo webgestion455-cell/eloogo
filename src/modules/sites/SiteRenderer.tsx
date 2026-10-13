@@ -547,7 +547,7 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
       const { error } = await db.rpc("submit_request", {
         p_slug: slug,
         p_kind: "student",
-        p_name: `${f.studentName} (Parent: ${f.parentName})`,
+        p_name: f.studentName.trim(),
         p_phone: f.parentPhone.trim(),
         p_email: f.parentEmail.trim() || `${slug}-admission@eloogo.app`,
         p_message: summary,
