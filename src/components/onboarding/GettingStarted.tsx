@@ -38,7 +38,9 @@ export function GettingStarted() {
       };
     },
   });
-  if (!data || hidden) return null;
+    // Seuls les gestionnaires/administrateurs voient le guide de configuration initiale
+  const canManage = can("site.edit") || can("settings.manage");
+  if (!data || hidden || !canManage) return null;
   const s = tenant.slug;
   const itemLabel = restaurant ? "plats" : kind?.label.toLowerCase() ?? "contenus";
   const steps: Step[] = [
