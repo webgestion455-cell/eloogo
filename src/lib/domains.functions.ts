@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -39,7 +40,7 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay"]), origin: z.string().url() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
@@ -63,7 +64,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       if (error || !row) { console.error("domain order", error); return { status: "unavailable" as const }; }
       id = row.id;
     }
-    const origin = new URL(data.origin).origin;
+    const origin = trustedAppOrigin();
     const ref = `dom:${id}:${data.years}`;
     const label = `Domaine ${data.domain} (${data.years} an${data.years > 1 ? "s" : ""})`;
     const email = (context.claims as { email?: string } | undefined)?.email;
