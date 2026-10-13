@@ -132,7 +132,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const ctaId = ["school", "clinic", "construction"].includes(tenant.sector) ? (byType("request", "reservation") ?? mainId)
     : tenant.sector === "commerce" ? (byType("products") ?? requestId)
     : tenant.sector === "restaurant" ? (byType("menu", "order") ?? requestId)
-    : tenant.sector === "hotel" ? (byType("rooms", "request", "reservation"))
+    : tenant.sector === "hotel" ? (byType("reservation", "request", "rooms"))
     : (mainId ?? requestId);
   // The primary action should target the intended workflow, even when a legacy section id changed.
   // Use the actual visible section ID. Legacy/custom IDs must not send visitors to a missing /request route.

@@ -15,7 +15,6 @@ declare
   prod record;
   qty int;
   v_stock int;
-  v_is_product boolean;
   sub numeric := 0;
   lines jsonb := '[]'::jsonb;
   fee numeric := 0;
@@ -61,9 +60,6 @@ begin
   -- 5. Validate restaurant menu items or commerce products, and reserve stock atomically.
   for it in select * from jsonb_array_elements(p_items) loop
     qty := greatest(1, least(50, coalesce((it->>'qty')::int, 1)));
-    mi := null;
-    prod := null;
-    v_is_product := false;
 
     select id, name, price into mi
       from public.menu_items
@@ -87,8 +83,8 @@ begin
         raise exception 'item_unavailable';
       end if;
 
-      -- A configured quantity is treated as inventory. Missing quantity remains a legacy
-      -- catalogue item and is not decremented until inventory is explicitly configured.
+      -- A configured quantity is treated as inventory. Without quantity, only an explicitly
+      -- available legacy item may be ordered.
       if nullif(trim(coalesce(prod.data->>'quantity', '')), '') is not null then
         begin
           v_stock := (prod.data->>'quantity')::integer;
@@ -105,6 +101,8 @@ begin
                updated_at = now()
          where id = prod.id
            and tenant_id = t.id;
+      elsif lower(coalesce(prod.status, '')) not in ('en stock', 'disponible') then
+        raise exception 'item_unavailable';
       end if;
 
       sub := sub + (prod.price * qty);
