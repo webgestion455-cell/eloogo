@@ -586,6 +586,16 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
           email: f.parentEmail.trim(),
           message: summary.slice(0, 2000),
           date: null,
+          details: {
+            cycle: cycles.find((item) => item.id === f.cycle)?.label ?? f.cycle,
+            targetClass: f.targetClass,
+            birthDate: f.birthDate,
+            gender: f.gender,
+            parentName: f.parentName.trim(),
+            address: f.address.trim(),
+            previousSchool: f.previousSchool.trim(),
+            notes: f.notes.trim(),
+          },
         },
       });
       setSent(true);
