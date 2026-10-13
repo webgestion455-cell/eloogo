@@ -27,7 +27,7 @@ function RestaurantIngredients() {
   const qc = useQueryClient();
   const [editId, setEditId] = useState("");
   const [ingredient, setIngredient] = useState({ name: "", unit: "kg", min_stock_quantity: "1", unit_cost: "0", supplier: "" });
-  const [movement, setMovement] = useState({ ingredient_id: "", direction: "in", quantity: "1", reason: "" });
+  const [movement, setMovement] = useState({ ingredient_id: "", direction: "in", quantity: "1", unit_cost: "0", reason: "" });
   const [menuItemId, setMenuItemId] = useState("");
   const [instructions, setInstructions] = useState("");
   const [line, setLine] = useState({ ingredient_id: "", quantity: "0.1" });
@@ -104,12 +104,12 @@ function RestaurantIngredients() {
       ingredient_id: movement.ingredient_id,
       direction: movement.direction,
       quantity: qty,
-      unit_cost: Number(selected?.unit_cost ?? 0),
+      unit_cost: movement.direction === "in" ? Math.max(0, Number(movement.unit_cost) || 0) : Number(selected?.unit_cost ?? 0),
       reason: movement.reason.trim(),
     });
     if (error) return toast.error(friendlyError(error));
     toast.success("Mouvement de stock enregistré.");
-    setMovement({ ...movement, quantity: "1", reason: "" });
+    setMovement({ ...movement, quantity: "1", unit_cost: String(selected?.unit_cost ?? 0), reason: "" });
     refresh();
   }
 
@@ -173,10 +173,10 @@ function RestaurantIngredients() {
         <section className="space-y-4 rounded-2xl border bg-card p-5">
           <div><h2 className="text-lg font-semibold">Mouvements de stock</h2><p className="text-sm text-muted-foreground">Les entrées augmentent le stock ; les sorties et pertes le diminuent. Un stock négatif est refusé.</p></div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="movement-ingredient">Ingrédient</Label><select id="movement-ingredient" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={movement.ingredient_id} onChange={(e) => setMovement({ ...movement, ingredient_id: e.target.value })}><option value="">Choisir…</option>{activeIngredients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}</select></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="movement-ingredient">Ingrédient</Label><select id="movement-ingredient" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={movement.ingredient_id} onChange={(e) => { const selected = ingredientById.get(e.target.value); setMovement({ ...movement, ingredient_id: e.target.value, unit_cost: String(selected?.unit_cost ?? 0) }); }}><option value="">Choisir…</option>{activeIngredients.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.unit})</option>)}</select></div>
             <div className="space-y-1.5"><Label htmlFor="movement-direction">Type</Label><select id="movement-direction" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={movement.direction} onChange={(e) => setMovement({ ...movement, direction: e.target.value })}><option value="in">Entrée / achat</option><option value="out">Sortie</option><option value="waste">Perte / gaspillage</option></select></div>
             <div className="space-y-1.5"><Label htmlFor="movement-quantity">Quantité</Label><Input id="movement-quantity" type="number" min="0.001" step="0.001" value={movement.quantity} onChange={(e) => setMovement({ ...movement, quantity: e.target.value })} /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="movement-reason">Motif / référence</Label><Input id="movement-reason" maxLength={240} value={movement.reason} onChange={(e) => setMovement({ ...movement, reason: e.target.value })} placeholder="Achat fournisseur, inventaire, casse…" /></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="movement-unit-cost">Coût d'achat par unité ({tenant.currency})</Label><Input id="movement-unit-cost" type="number" min="0" step="0.01" disabled={movement.direction !== "in"} value={movement.unit_cost} onChange={(e) => setMovement({ ...movement, unit_cost: e.target.value })} /><p className="text-xs text-muted-foreground">Le coût moyen pondéré est recalculé à chaque entrée.</p></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="movement-reason">Motif / référence</Label><Input id="movement-reason" maxLength={240} value={movement.reason} onChange={(e) => setMovement({ ...movement, reason: e.target.value })} placeholder="Achat fournisseur, inventaire, casse…" /></div>
           </div>
           <Button onClick={recordMovement}><Save className="mr-2 h-4 w-4" />Enregistrer le mouvement</Button>
           <div><h3 className="mb-2 font-semibold">Historique récent</h3><div className="space-y-2">{movements.map((m: any) => <div key={m.id} className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-medium">{ingredientById.get(m.ingredient_id)?.name ?? "Ingrédient"}</p><p className="text-xs text-muted-foreground">{m.reason} · {formatDateTime(m.created_at)}</p></div><p className={`shrink-0 font-semibold ${m.direction === "in" ? "text-success" : "text-destructive"}`}>{m.direction === "in" ? "+" : "−"}{m.quantity} {ingredientById.get(m.ingredient_id)?.unit ?? ""}</p></div>)}{movements.length === 0 && <p className="text-sm text-muted-foreground">Aucun mouvement enregistré.</p>}</div></div>
