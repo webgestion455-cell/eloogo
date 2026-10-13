@@ -25,11 +25,12 @@ export function buildTuitionSummary(charges: TuitionCharge[], payments: TuitionP
   for (const charge of charges) chargesPerTerm.set(charge.term, (chargesPerTerm.get(charge.term) ?? 0) + 1);
 
   const allocatedPaymentIds = new Set<number>();
+  const paymentAmount = (payment: TuitionPayment) => payment.status === "à payer" ? 0 : Math.max(0, Number(payment.amount) || 0);
   const rows: TuitionBalanceRow[] = charges.map((charge) => {
     const allocated = payments.flatMap((payment, index) => {
       if (payment.charge_id && payment.charge_id === charge.id) {
         allocatedPaymentIds.add(index);
-        return [{ amount: Number(payment.amount) || 0 }];
+        return [{ amount: paymentAmount(payment) }];
       }
       if (!payment.charge_id && payment.term === charge.term && chargesPerTerm.get(charge.term) === 1) {
         allocatedPaymentIds.add(index);
@@ -50,7 +51,7 @@ export function buildTuitionSummary(charges: TuitionCharge[], payments: TuitionP
   return {
     rows,
     totalDue: rows.reduce((sum, row) => sum + Math.max(0, Number(row.amount_due) || 0), 0),
-    totalPaid: payments.reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0),
+    totalPaid: payments.reduce((sum, payment) => sum + paymentAmount(payment), 0),
     totalBalance: rows.reduce((sum, row) => sum + row.balance, 0),
     unallocatedPayments: payments.filter((_, index) => !allocatedPaymentIds.has(index)).length,
   };

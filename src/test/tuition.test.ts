@@ -30,6 +30,17 @@ describe("school tuition balances", () => {
     expect(result.totalBalance).toBe(1250);
   });
 
+  it("does not count an unpaid fee record as money received", () => {
+    const result = buildTuitionSummary(
+      [{ id: "c1", term: "T1", amount_due: 100, due_date: null, status: null }],
+      [{ term: "T1", amount: 100, charge_id: "c1", status: "à payer" }],
+      new Date("2030-01-01"),
+    );
+    expect(result.rows[0].paid).toBe(0);
+    expect(result.rows[0].balance).toBe(100);
+    expect(result.totalPaid).toBe(0);
+  });
+
   it("matches legacy payments only when a term has one charge", () => {
     const result = buildTuitionSummary(
       [
