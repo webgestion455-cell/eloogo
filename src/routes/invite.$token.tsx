@@ -64,14 +64,20 @@ export default function PublicInviteAcceptancePage() {
           { p_token: token }
         );
 
-        if (previewErr || !previewData || !previewData.valid) {
-          setInvitation({ valid: false, reason: "Invitation introuvable ou déjà expirée." });
+        if (previewErr) {
+          console.error("Erreur RPC get_invitation_preview :", previewErr);
+          setInvitation({ valid: false, reason: "Impossible de vérifier cette invitation pour le moment. Réessayez dans quelques instants." });
+        } else if (!previewData || !previewData.valid) {
+          setInvitation({
+            valid: false,
+            reason: (previewData as { reason?: string } | null)?.reason || "Invitation introuvable, déjà utilisée ou expirée.",
+          });
         } else {
           setInvitation(previewData);
         }
       } catch (e) {
         console.error("Erreur chargement invitation:", e);
-        setInvitation({ valid: false, reason: "Impossible de vérifier l'invitation." });
+        setInvitation({ valid: false, reason: "Impossible de vérifier cette invitation pour le moment. Réessayez dans quelques instants." });
       } finally {
         setLoading(false);
       }
@@ -193,10 +199,17 @@ export default function PublicInviteAcceptancePage() {
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-destructive/10 text-destructive">
             <AlertCircle className="h-8 w-8" />
           </div>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight">Invitation introuvable ou expirée</h1>
+          <h1 className="mt-5 text-2xl font-bold tracking-tight">
+            {invitation?.reason?.toLowerCase().includes("vérifier") ? "Vérification temporairement impossible" : "Invitation introuvable ou expirée"}
+          </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Ce lien d'invitation n'est plus valide, a déjà été utilisé ou a été annulé par l'administrateur.
+            {invitation?.reason || "Ce lien d'invitation n'est plus valide, a déjà été utilisé ou a été annulé par l'administrateur."}
           </p>
+          {invitation?.reason?.toLowerCase().includes("vérifier") && (
+            <Button type="button" variant="outline" className="mt-4 w-full" onClick={() => window.location.reload()}>
+              Réessayer
+            </Button>
+          )}
           <div className="mt-6">
             <Link to="/auth">
               <Button variant="outline" className="w-full">
