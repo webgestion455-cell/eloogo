@@ -103,7 +103,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const netAmount = total - commissionAmount;
 
     // Mise à jour de la commande avec le mode et les montants
-    await db
+    const { error: paymentConfigError } = await db
       .from("orders")
       .update({
         payment_method: data.paymentMethod,
@@ -114,6 +114,12 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         net_amount: netAmount,
       })
       .eq("id", order_id);
+
+    if (paymentConfigError) {
+      console.error("Impossible d'enregistrer la configuration de paiement de la commande :", paymentConfigError);
+      await db.from("orders").delete().eq("id", order_id).eq("payment_status", "unpaid");
+      throw new Error("Impossible de préparer le paiement de cette commande. Veuillez réessayer.");
+    }
 
     // CAS 1 : ESPÈCES, COMPTOIR OU PAIEMENT À LA LIVRAISON -> VALIDATION IMMÉDIATE
     if (data.paymentMethod === "cash" || data.paymentMethod === "transfer") {
