@@ -155,3 +155,13 @@ BEGIN
   RETURN NEW;
 END
 $function$;
+
+DROP TRIGGER IF EXISTS restaurant_order_consume_ingredients ON public.orders;
+CREATE TRIGGER restaurant_order_consume_ingredients
+BEFORE UPDATE OF status ON public.orders
+FOR EACH ROW
+WHEN (
+  (NEW.status = 'preparing' AND OLD.status IS DISTINCT FROM 'preparing')
+  OR (NEW.status = 'cancelled' AND OLD.status IS DISTINCT FROM 'cancelled')
+)
+EXECUTE FUNCTION public.consume_restaurant_recipe_stock();
