@@ -56,6 +56,135 @@ export const startSignup = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+/**
+ * Invitation-specific OTP: the invitation token binds the request to the invited email,
+ * so team members never enter the general Supabase confirmation-link flow.
+ */
+export const startInvitationSignup = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({
+    token: z.string().min(16).max(200),
+    password: z.string().min(8).max(200),
+    name: z.string().trim().min(1).max(80),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    const key = process.env["RESEND_API_KEY"];
+    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: invite, error: inviteError } = await supabaseAdmin
+      .from("invitations")
+      .select("email, expires_at, accepted_at, tenant_id")
+      .eq("token", data.token)
+      .maybeSingle();
+    if (inviteError || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) {
+      return { ok: false as const, reason: "invalid_invitation" as const };
+    }
+    const email = invite.email.toLowerCase().trim();
+    const { data: prev } = await supabaseAdmin.from("email_otps")
+      .select("sent_count, updated_at, code_hash")
+      .eq("email", email).maybeSingle();
+    if (prev && prev.sent_count >= 5 && Date.now() - new Date(prev.updated_at).getTime() < 3_600_000) {
+      return { ok: false as const, reason: "rate_limited" as const };
+    }
+    if (prev && Date.now() - new Date(prev.updated_at).getTime() < 30_000) {
+      return { ok: false as const, reason: "rate_limited" as const };
+    }
+
+    let userId = "";
+    if (prev?.code_hash) {
+      userId = String(prev.code_hash).split(".")[0] ?? "";
+      if (!userId) return { ok: false as const, reason: "restart" as const };
+      const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+        password: data.password,
+        user_metadata: { full_name: data.name, name: data.name },
+      });
+      if (updateError) {
+        console.error("update invited user credentials:", updateError);
+        return { ok: false as const, reason: "account_exists" as const };
+      }
+    } else {
+      const { data: link, error } = await supabaseAdmin.auth.admin.generateLink({
+        type: "signup",
+        email,
+        password: data.password,
+        options: { data: { full_name: data.name, name: data.name } },
+      });
+      if (error || !link?.user || link.user.email_confirmed_at) {
+        if (error) console.warn("invitation signup requires existing account login:", error.message);
+        return { ok: false as const, reason: "account_exists" as const };
+      }
+      userId = link.user.id;
+    }
+
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
+    const hash = `${userId}.${await sha(`${email}:${code}`)}`;
+    const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({
+      email, code_hash: hash, attempts: 0,
+      sent_count: (prev?.sent_count ?? 0) + 1,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    if (saveError) {
+      console.error("save invitation OTP:", saveError);
+      return { ok: false as const, reason: "provider_error" as const };
+    }
+    const safeName = data.name.replace(/[<>&"']/g, "");
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: FROM(), to: [email], subject: `${code} est votre code ElooGo`,
+        html: otpEmail(code, safeName),
+      }),
+    });
+    if (!response.ok) {
+      console.error("resend invitation OTP", response.status, await response.text());
+      return { ok: false as const, reason: "provider_error" as const };
+    }
+    return { ok: true as const };
+  });
+
+export const resendInvitationSignupCode = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ token: z.string().min(16).max(200) }).parse(d))
+  .handler(async ({ data }) => {
+    const key = process.env["RESEND_API_KEY"];
+    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: invite } = await supabaseAdmin.from("invitations")
+      .select("email, expires_at, accepted_at").eq("token", data.token).maybeSingle();
+    if (!invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) {
+      return { ok: false as const, reason: "invalid_invitation" as const };
+    }
+    const email = invite.email.toLowerCase().trim();
+    const { data: row } = await supabaseAdmin.from("email_otps")
+      .select("code_hash, sent_count, updated_at").eq("email", email).maybeSingle();
+    if (!row?.code_hash) return { ok: false as const, reason: "restart" as const };
+    if (row.sent_count >= 5 && Date.now() - new Date(row.updated_at).getTime() < 3_600_000) {
+      return { ok: false as const, reason: "rate_limited" as const };
+    }
+    if (Date.now() - new Date(row.updated_at).getTime() < 30_000) {
+      return { ok: false as const, reason: "rate_limited" as const };
+    }
+    const userId = String(row.code_hash).split(".")[0] ?? "";
+    if (!userId) return { ok: false as const, reason: "restart" as const };
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
+    const { error: saveError } = await supabaseAdmin.from("email_otps").update({
+      code_hash: `${userId}.${await sha(`${email}:${code}`)}`,
+      attempts: 0, sent_count: row.sent_count + 1,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("email", email);
+    if (saveError) return { ok: false as const, reason: "provider_error" as const };
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM(), to: [email], subject: `${code} est votre code ElooGo`, html: otpEmail(code, "") }),
+    });
+    if (!response.ok) {
+      console.error("resend invitation OTP retry", response.status, await response.text());
+      return { ok: false as const, reason: "provider_error" as const };
+    }
+    return { ok: true as const };
+  });
+
 export const verifySignup = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ email: z.string().trim().toLowerCase().email(), code: z.string().regex(/^\d{4}$/) }).parse(d))
   .handler(async ({ data }) => {
