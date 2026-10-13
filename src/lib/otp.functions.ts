@@ -171,6 +171,11 @@ export const resendInvitationSignupCode = createServerFn({ method: "POST" })
     }
     const userId = String(row.code_hash).split(".")[0] ?? "";
     if (!userId) return { ok: false as const, reason: "restart" as const };
+    const { data: existing, error: lookupError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (lookupError || existing.user?.email?.toLowerCase() !== email) {
+      console.error("invitation OTP resend user/email mismatch:", lookupError);
+      return { ok: false as const, reason: "restart" as const };
+    }
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
     const { error: saveError } = await supabaseAdmin.from("email_otps").update({
       code_hash: `${userId}.${await sha(`${email}:${code}`)}`,
