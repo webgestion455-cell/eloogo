@@ -102,6 +102,53 @@ function Team() {
     refresh();
   }
 
+  async function resendInvitation(inv: { id: string; email: string; role: string }) {
+    setSending(true);
+    try {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) throw new Error("Reconnectez-vous pour renouveler cette invitation.");
+
+      const { data: row, error } = await db
+        .from("invitations")
+        .insert({
+          tenant_id: tenant.id,
+          email: inv.email.toLowerCase(),
+          role: inv.role,
+          created_by: u.user.id,
+        })
+        .select()
+        .single();
+
+      if (error || !row) throw error ?? new Error("Impossible de créer une nouvelle invitation.");
+
+      const currentRole = roles.find((r) => r.id === inv.role);
+      const sent = await sendTeamInvite({
+        data: {
+          email: inv.email.toLowerCase(),
+          role: inv.role,
+          roleLabel: currentRole?.label || inv.role,
+          token: row.token,
+          origin: window.location.origin,
+          tenantId: tenant.id,
+        },
+      });
+
+      if (sent.ok) {
+        await db.from("invitations").delete().eq("id", inv.id);
+        toast.success("Nouvelle invitation envoyée. L'ancien lien a été désactivé.");
+      } else {
+        await navigator.clipboard?.writeText(link(row.token)).catch(() => {});
+        toast.info("Nouvelle invitation créée, mais l'email n'a pas pu être envoyé. Le nouveau lien a été copié.");
+      }
+      refresh();
+    } catch (error) {
+      console.error("Erreur renouvellement invitation :", error);
+      toast.error(error instanceof Error ? error.message : "Impossible de renouveler l'invitation.");
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
     <div className="animate-rise max-w-full overflow-hidden">
       <PageHeader
@@ -222,15 +269,28 @@ function Team() {
                 <li key={inv.id} className="flex items-center justify-between py-2.5 gap-2">
                   <div className="min-w-0">
                     <p className="font-semibold text-foreground truncate">{inv.email}</p>
-                    <p className="text-muted-foreground">Rôle : {roleLabel(tenant.sector, inv.role)}</p>
+                    <p className={new Date(inv.expires_at).getTime() <= Date.now() ? "font-medium text-destructive" : "text-muted-foreground"}>
+                      {new Date(inv.expires_at).getTime() <= Date.now()
+                        ? "Invitation expirée — lien non valide"
+                        : `Rôle : ${roleLabel(tenant.sector, inv.role)} · valable jusqu'au ${new Date(inv.expires_at).toLocaleDateString("fr-FR")}`}
+                    </p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <Button
                       size="sm"
                       variant="outline"
                       className="h-8 text-xs gap-1"
+                      disabled={sending}
+                      onClick={() => resendInvitation(inv)}
+                    >
+                      Renouveler
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs gap-1"
                       onClick={async () => {
-                        await navigator.clipboard.writeText(link(inv.token));
+                        await navigator.clipboard?.writeText(link(inv.token)).catch(() => {});
                         toast.success("Lien d'invitation copié !");
                       }}
                     >
