@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { fromStripeMinorUnits } from "@/lib/stripe-money";
 
 async function verify(body: string, header: string, secret: string) {
   const parts = Object.fromEntries(header.split(",").map((p) => p.split("=") as [string, string]));
@@ -22,7 +23,11 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         const ev = JSON.parse(body) as { id: string; type: string; data: { object: Record<string, any> } };
         const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
         const { error: dup } = await db.from("payment_events").insert({ id: ev.id, type: ev.type, payload: ev as never });
-        if (dup) return new Response("ok");
+        if (dup) {
+          if (dup.code === "23505") return new Response("ok"); // Stripe event already processed.
+          console.error("stripe webhook event persistence failed", dup.code, dup.message);
+          return new Response("event persistence failed", { status: 500 });
+        }
 
         const o = ev.data.object;
         const meta = (o.metadata ?? o.subscription_details?.metadata ?? {}) as Record<string, string>;
@@ -66,7 +71,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         } else if (ev.type === "invoice.paid" || ev.type === "invoice.payment_failed") {
           const t = tenant ?? o.lines?.data?.[0]?.metadata?.tenant_id;
           if (t) {
-            await db.from("invoices").upsert({ tenant_id: t, provider_ref: o.id, amount: (o.amount_paid || o.amount_due) / 100, currency: String(o.currency).toUpperCase(), status: ev.type === "invoice.paid" ? "payée" : "échouée", hosted_url: o.hosted_invoice_url, period_end: o.period_end ? new Date(o.period_end * 1000).toISOString() : null }, { onConflict: "provider_ref" });
+            await db.from("invoices").upsert({ tenant_id: t, provider_ref: o.id, amount: fromStripeMinorUnits(Number(o.amount_paid ?? o.amount_due ?? 0), String(o.currency)), currency: String(o.currency).toUpperCase(), status: ev.type === "invoice.paid" ? "payée" : "échouée", hosted_url: o.hosted_invoice_url, period_end: o.period_end ? new Date(o.period_end * 1000).toISOString() : null }, { onConflict: "provider_ref" });
             await db.from("subscriptions").update({ status: ev.type === "invoice.paid" ? "active" : "past_due", ...(o.period_end ? { current_period_end: new Date(o.lines?.data?.[0]?.period?.end * 1000 || o.period_end * 1000).toISOString() } : {}) }).eq("tenant_id", t);
           }
         }
