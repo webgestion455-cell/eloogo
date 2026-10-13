@@ -26,6 +26,8 @@ type SchoolRecord = {
 };
 type ClassRecord = { id: string; title: string; status: string | null };
 type Mark = { status: "présent" | "absent" | "retard" | "absence justifiée"; reason: string };
+const EMPTY_SCHOOL_RECORDS: SchoolRecord[] = [];
+const EMPTY_CLASSES: ClassRecord[] = [];
 
 const MARKS: { value: Mark["status"]; label: string }[] = [
   { value: "présent", label: "Présent" },
@@ -60,7 +62,7 @@ function AttendancePage() {
       return ((data ?? []) as ClassRecord[]).filter((record) => record.status !== "fermée");
     },
   });
-  const classes = classesQuery.data ?? [];
+  const classes = classesQuery.data ?? EMPTY_CLASSES;
 
   useEffect(() => {
     if (!className && classes.length) setClassName(classes[0].title);
@@ -78,7 +80,7 @@ function AttendancePage() {
       return ((data ?? []) as unknown as SchoolRecord[]).filter((record) => record.status !== "sorti");
     },
   });
-  const students = studentsQuery.data ?? [];
+  const students = studentsQuery.data ?? EMPTY_SCHOOL_RECORDS;
 
   const attendanceQuery = useQuery({
     queryKey: ["attendance-records", tenant.id, className, date],
@@ -93,7 +95,7 @@ function AttendancePage() {
       return (data ?? []) as unknown as SchoolRecord[];
     },
   });
-  const existingMarks = attendanceQuery.data ?? [];
+  const existingMarks = attendanceQuery.data ?? EMPTY_SCHOOL_RECORDS;
 
   useEffect(() => {
     const next: Record<string, Mark> = {};

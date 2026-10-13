@@ -216,8 +216,10 @@ BEGIN
   END IF;
 
   IF nullif(trim(coalesce(p_class, '')), '') IS NULL OR p_date IS NULL
-     OR jsonb_typeof(p_entries) IS DISTINCT FROM 'array'
-     OR jsonb_array_length(p_entries) NOT BETWEEN 1 AND 500 THEN
+     OR jsonb_typeof(p_entries) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'invalid_attendance_payload';
+  END IF;
+  IF jsonb_array_length(p_entries) NOT BETWEEN 1 AND 500 THEN
     RAISE EXCEPTION 'invalid_attendance_payload';
   END IF;
 
