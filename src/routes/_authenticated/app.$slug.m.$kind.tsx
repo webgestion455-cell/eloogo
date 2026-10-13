@@ -185,6 +185,9 @@ function RecordsPage() {
       if (databaseMessage.includes("stock_product_archived")) return toast.error("Un produit archivé ne peut plus recevoir de mouvement de stock.");
       if (databaseMessage.includes("invalid_stock_movement")) return toast.error("Vérifiez le sens et la quantité du mouvement de stock.");
       if (databaseMessage.includes("insufficient_stock")) return toast.error("Stock insuffisant pour effectuer cette sortie.");
+      if (databaseMessage.includes("material_movement_material_required")) return toast.error("Sélectionnez un matériau avant d'enregistrer le mouvement.");
+      if (databaseMessage.includes("material_movement_material_not_found")) return toast.error("Le matériau est introuvable ou son nom n'est pas unique.");
+      if (databaseMessage.includes("invalid_material_movement")) return toast.error("Vérifiez le sens et la quantité du mouvement de matériaux.");
       return toast.error(friendlyError(error));
     }
     toast.success("Enregistré");
