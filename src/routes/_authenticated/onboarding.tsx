@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, GraduationCap } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +33,25 @@ function slugify(s: string) {
 function Wizard() {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ sector: "restaurant", plan: "essentiel", name: "", slug: "", phone: "", email: "", address: "", city: "", country: "BJ", phoneCountry: "BJ", template: "bistro", primary: "#111111", currency: "XOF", locale: "fr", heroImage: "default" });
+  const [f, setF] = useState({
+    sector: "restaurant",
+    plan: "essentiel",
+    name: "",
+    slug: "",
+    phone: "",
+    email: "",
+    address: "",
+    city: "",
+    country: "BJ",
+    phoneCountry: "BJ",
+    template: "bistro",
+    primary: "#111111",
+    currency: "XOF",
+    locale: "fr",
+    heroImage: "default",
+    schoolType: "private" as "private" | "public",
+    schoolCycles: ["primary", "college", "lycee"] as string[],
+  });
   const [slugOk, setSlugOk] = useState<boolean | null>(null);
   const [building, setBuilding] = useState(-1);
   const [done, setDone] = useState<string | null>(null);
@@ -64,6 +82,13 @@ function Wizard() {
     const timer = setInterval(() => setBuilding((b) => Math.min(b + 1, BUILD_STEPS - 1)), 800);
     const content = defaultSiteContent(f.sector, { name: f.name, template: f.template, city: f.city, phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, email: f.email, address: f.address, heroImage: f.heroImage === "default" ? (f.sector === "restaurant" ? restaurantHero : undefined) : f.heroImage || undefined });
     content.theme.primary = f.primary;
+    if (f.sector === "school") {
+      (content as any).schoolConfig = {
+        type: f.schoolType,
+        evaluationSystem: f.schoolType === "private" ? "trimester" : "semester",
+        cycles: f.schoolCycles,
+      };
+    }
     const { data, error } = await db.rpc("create_tenant", {
       p_name: f.name.trim(), p_slug: f.slug, p_sector: f.sector, p_plan: f.plan, p_currency: f.currency, p_locale: f.locale,
       p_phone: `+${findCountry(f.phoneCountry).dial} ${f.phone.trim()}`, p_email: f.email, p_address: f.address, p_city: f.city, p_country: findCountry(f.country).name, p_template: f.template, p_site: content,
@@ -128,6 +153,71 @@ function Wizard() {
           <>
             <h1 className="text-2xl font-semibold text-foreground">Votre entreprise</h1>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              
+              {f.sector === "school" && (
+                <div className="sm:col-span-2 rounded-xl border-2 border-primary/20 bg-primary/5 p-4 space-y-4">
+                  <div className="flex items-center gap-2">
+                    <GraduationCap className="h-5 w-5 text-primary" />
+                    <h3 className="font-semibold text-foreground text-sm">Configuration de l'établissement scolaire</h3>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold">Statut & Système d'évaluation</Label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setF((p) => ({ ...p, schoolType: "private" }))}
+                        className={`rounded-xl border p-3 text-left transition ${f.schoolType === "private" ? "border-primary bg-card ring-2 ring-primary/30" : "bg-card/50 hover:border-border"}`}
+                      >
+                        <p className="font-bold text-xs text-foreground">Établissement Privé</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Système par Trimestres (T1, T2, T3)</p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setF((p) => ({ ...p, schoolType: "public" }))}
+                        className={`rounded-xl border p-3 text-left transition ${f.schoolType === "public" ? "border-primary bg-card ring-2 ring-primary/30" : "bg-card/50 hover:border-border"}`}
+                      >
+                        <p className="font-bold text-xs text-foreground">Établissement Public</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Système par Semestres (S1, S2)</p>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold">Cycles d'enseignement accueillis</Label>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {[
+                        { id: "maternelle", label: "Maternelle", desc: "Petite, Moyenne, Grande section" },
+                        { id: "primary", label: "Primaire", desc: "CI, CP, CE1, CE2, CM1, CM2" },
+                        { id: "college", label: "Collège", desc: "6ème, 5ème, 4ème, 3ème" },
+                        { id: "lycee", label: "Lycée", desc: "Seconde, Première, Terminale" },
+                        { id: "university", label: "Université / Supérieur", desc: "Licence, Master, Doctorat" },
+                        { id: "pro", label: "Formation Professionnelle", desc: "Métiers, CAP, Certifications" },
+                      ].map((cycle) => {
+                        const checked = f.schoolCycles.includes(cycle.id);
+                        return (
+                          <button
+                            key={cycle.id}
+                            type="button"
+                            onClick={() => {
+                              setF((p) => {
+                                const exists = p.schoolCycles.includes(cycle.id);
+                                const next = exists ? p.schoolCycles.filter((c) => c !== cycle.id) : [...p.schoolCycles, cycle.id];
+                                return { ...p, schoolCycles: next.length ? next : [cycle.id] };
+                              });
+                            }}
+                            className={`rounded-lg border p-2.5 text-left transition ${checked ? "border-primary bg-card ring-1 ring-primary" : "bg-card/50 text-muted-foreground hover:border-border"}`}
+                          >
+                            <p className="font-semibold text-xs text-foreground">{cycle.label}</p>
+                            <p className="text-[10px] text-muted-foreground line-clamp-1">{cycle.desc}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1.5 sm:col-span-2"><Label>Nom de l'entreprise</Label><Input value={f.name} maxLength={80} onChange={(e) => { set("name", e.target.value); set("slug", slugify(e.target.value)); }} /></div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Adresse publique</Label>
