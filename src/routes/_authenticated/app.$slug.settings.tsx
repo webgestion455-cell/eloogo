@@ -83,6 +83,12 @@ function Settings() {
         return toast.error(friendlyError(secretsError));
       }
     }
+    const safeSettings = { ...(f.settings ?? {}) } as Record<string, unknown>;
+    delete safeSettings["direct_fedapay_secret_key"];
+    delete safeSettings["direct_fedapay_public_key"];
+    delete safeSettings["direct_stripe_secret_key"];
+    delete safeSettings["direct_stripe_publishable_key"];
+
     const { error } = await db
       .from("tenants")
       .update({
@@ -95,7 +101,7 @@ function Settings() {
         currency: f.currency,
         timezone: f.timezone,
         date_format: f.date_format,
-        settings: f.settings,
+        settings: safeSettings,
         enabled_modules: f.enabled_modules,
       })
       .eq("id", tenant.id);
