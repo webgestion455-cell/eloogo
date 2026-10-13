@@ -171,7 +171,17 @@ function RecordsPage() {
     const { error } = edit.id
       ? await db.from("records").update(payload).eq("id", edit.id)
       : await db.from("records").insert(payload);
-    if (error) return toast.error(friendlyError(error));
+    if (error) {
+      const databaseMessage = String(error.message ?? "");
+      if (databaseMessage.includes("hotel_booking_overlap")) return toast.error("Cette chambre est déjà réservée sur tout ou partie de ces dates.");
+      if (databaseMessage.includes("hotel_room_not_found")) return toast.error("Sélectionnez une chambre enregistrée dans cet établissement.");
+      if (databaseMessage.includes("hotel_room_out_of_service")) return toast.error("Cette chambre est hors service. Choisissez une autre chambre ou réactivez-la.");
+      if (databaseMessage.includes("clinic_appointment_overlap")) return toast.error("Ce praticien a déjà un rendez-vous sur ce créneau.");
+      if (databaseMessage.includes("attendance_already_recorded")) return toast.error("La présence de cet élève est déjà enregistrée pour cette classe et cette date.");
+      if (databaseMessage.includes("invalid_booking_nights")) return toast.error("La durée du séjour doit être comprise entre 1 et 365 nuits.");
+      if (databaseMessage.includes("invalid_appointment_duration")) return toast.error("La durée doit être comprise entre 15 et 240 minutes, par pas de 15.");
+      return toast.error(friendlyError(error));
+    }
     toast.success("Enregistré");
     setEdit(null);
     setExistingPortalCodeHash(null);

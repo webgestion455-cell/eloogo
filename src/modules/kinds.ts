@@ -14,7 +14,7 @@ export type FieldType = "text" | "password" | "textarea" | "number" | "money" | 
 export type Field = { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; list?: boolean; ref?: string; hint?: string; min?: number; max?: number; step?: number };
 export type Kind = {
   id: string; module: string; label: string; singular: string; icon: LucideIcon; fields: Field[];
-  publicable?: boolean; sectors?: string[]; excludeSectors?: string[];
+  publicable?: boolean; sectors?: string[]; excludeSectors?: string[]; dedicatedRoute?: boolean;
 };
 
 const T = (label = "Nom"): Field => ({ key: "title", label, type: "text", required: true, list: true, hint: `Saisissez : ${label.toLowerCase()}` });
@@ -127,6 +127,21 @@ export const KINDS: Kind[] = [
     ],
   },
   {
+    id: "attendance",
+    module: "school",
+    dedicatedRoute: true,
+    label: "Présences & absences",
+    singular: "fiche de présence",
+    icon: ClipboardCheck,
+    fields: [
+      { key: "title", label: "Élève", type: "ref", ref: "student", required: true, list: true },
+      { key: "class", label: "Classe", type: "ref", ref: "class", required: true, list: true },
+      { key: "attendance_date", label: "Date", type: "date", required: true, list: true },
+      { key: "status", label: "Statut", type: "select", options: ["présent", "absent", "retard", "absence justifiée"], required: true, list: true },
+      { key: "reason", label: "Motif / précision", type: "textarea" },
+    ],
+  },
+  {
     id: "timetable",
     module: "school",
     label: "Emploi du temps",
@@ -155,13 +170,13 @@ export const KINDS: Kind[] = [
 
   // Clinic
   { id: "patient", module: "clinic", label: "Patients", singular: "patient", icon: HeartPulse, fields: [T("Nom complet"), PH, { key: "birthdate", label: "Date de naissance", type: "date", list: true }, { key: "blood", label: "Groupe sanguin", type: "select", options: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] }, { key: "allergies", label: "Allergies", type: "text" }, NOTE] },
-  { id: "appointment", module: "clinic", label: "Rendez-vous", singular: "rendez-vous", icon: CalendarClock, fields: [T("Patient"), PH, DATE("Date et heure"), { key: "doctor", label: "Praticien", type: "text", list: true }, S(["nouveau", "confirmé", "terminé", "annulé", "absent"]), { key: "message", label: "Motif", type: "textarea" }] },
+  { id: "appointment", module: "clinic", label: "Rendez-vous", singular: "rendez-vous", icon: CalendarClock, fields: [T("Patient"), PH, DATE("Date et heure"), { key: "doctor", label: "Praticien", type: "text", list: true, hint: "Attribuez un praticien pour bloquer le créneau" }, { key: "duration_minutes", label: "Durée (minutes)", type: "number", min: 15, max: 240, step: 15, hint: "15 à 240 minutes, par pas de 15" }, S(["nouveau", "confirmé", "terminé", "annulé", "absent"]), { key: "message", label: "Motif", type: "textarea" }] },
   { id: "consultation", module: "clinic", label: "Consultations", singular: "consultation", icon: Stethoscope, fields: [{ key: "title", label: "Patient", type: "ref", ref: "patient", required: true, list: true }, DATE(), { key: "diagnosis", label: "Diagnostic", type: "textarea" }, AMT("Honoraires")] },
   { id: "prescription", module: "clinic", label: "Ordonnances", singular: "ordonnance", icon: Pill, fields: [{ key: "title", label: "Patient", type: "ref", ref: "patient", required: true, list: true }, DATE(), { key: "items", label: "Traitement", type: "textarea", required: true }] },
 
   // Hotel
   { id: "room", module: "hotel", label: "Chambres", singular: "chambre", icon: BedDouble, publicable: true, fields: [T("Chambre"), { key: "type", label: "Type", type: "select", options: ["Standard", "Confort", "Suite", "Familiale"], list: true }, { key: "capacity", label: "Personnes", type: "number", min: 1, step: 1 }, AMT("Prix / nuit"), S(["disponible", "occupée", "en ménage", "hors service"]), { key: "image", label: "Photo de la chambre", type: "image" }] },
-  { id: "booking", module: "hotel", label: "Réservations", singular: "réservation", icon: CalendarCheck, fields: [T("Client"), PH, DATE("Arrivée"), { key: "nights", label: "Nuits", type: "number", list: true, min: 1, max: 365, step: 1 }, { key: "room", label: "Chambre", type: "text", list: true }, AMT(), S(["nouveau", "confirmée", "arrivé", "parti", "annulée"]), { key: "message", label: "Demande", type: "textarea" }] },
+  { id: "booking", module: "hotel", label: "Réservations", singular: "réservation", icon: CalendarCheck, fields: [T("Client"), PH, DATE("Arrivée"), { key: "nights", label: "Nuits", type: "number", list: true, min: 1, max: 365, step: 1 }, { key: "room", label: "Chambre", type: "ref", ref: "room", list: true, hint: "Attribuez une chambre pour confirmer la réservation" }, AMT("Prix du séjour"), S(["nouveau", "confirmée", "arrivé", "parti", "annulée"]), { key: "message", label: "Demande", type: "textarea" }] },
   { id: "housekeeping", module: "hotel", label: "Ménage", singular: "tâche ménage", icon: Sparkles, fields: [T("Chambre"), S(["à faire", "en cours", "fait"]), { key: "assignee", label: "Agent", type: "text", list: true }] },
 
   // Construction
