@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
 const ItemSchema = z.object({
   item_id: z.string().uuid(),
@@ -22,7 +23,6 @@ const CheckoutInput = z.object({
   items: z.array(ItemSchema).min(1),
   promo: z.string().optional().default(""),
   paymentMethod: z.enum(["cash", "mobile_money", "card", "transfer"]),
-  origin: z.string().url(),
 });
 
 export const startOrderCheckout = createServerFn({ method: "POST" })
@@ -126,7 +126,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       return { status: "ok" as const, token: tracking_token, number };
     }
 
-    const originUrl = new URL(data.origin).origin;
+    const originUrl = trustedAppOrigin();
     // En cas d'annulation ou d'échec en ligne, on redirige vers le site public avec le paramètre d'annulation
     const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&provider=stripe&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     // FedaPay renvoie ici l'ID et le statut réel de la transaction (approved/canceled/declined).
