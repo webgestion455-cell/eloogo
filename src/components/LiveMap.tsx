@@ -68,7 +68,7 @@ export function LiveMap({ driver, dest, path, className, onRoute }: { driver?: L
 
   async function route(a: LatLng, b: LatLng) {
     const s = st.current;
-    const key = `${a[0].toFixed(3)},${a[1].toFixed(3)}`;
+    const key = `${a[0].toFixed(3)},${a[1].toFixed(3)}>${b[0].toFixed(5)},${b[1].toFixed(5)}`;
     if (s.routeKey === key) return;
     s.routeKey = key;
     try {
@@ -78,11 +78,18 @@ export function LiveMap({ driver, dest, path, className, onRoute }: { driver?: L
       if (!best || !s.L || !s.map) throw new Error("no route");
       const pts = best.geometry.coordinates.map(([lng, lat]) => [lat, lng] as LatLng);
       if (!s.road) s.road = s.L.polyline(pts, { color: "#ec4899", weight: 5, opacity: 0.85, className: "eg-road" }).addTo(s.map);
-      else s.road.setLatLngs(pts);
+      else s.road.setLatLngs(pts).setStyle({ dashArray: undefined, opacity: 0.85 });
       onRoute?.({ km: best.distance / 1000, minutes: Math.max(1, Math.round((best.duration / 60) * 0.8)) });
     } catch {
+      // Même si le service routier est momentanément indisponible, ne laisse pas
+      // la carte avec uniquement la moto : affiche une liaison visible et une ETA indicative.
+      if (s.L && s.map) {
+        const fallback: LatLng[] = [a, b];
+        if (!s.road) s.road = s.L.polyline(fallback, { color: "#ec4899", weight: 5, opacity: 0.85, dashArray: "8, 8" }).addTo(s.map);
+        else s.road.setLatLngs(fallback).setStyle({ dashArray: "8, 8", opacity: 0.85 });
+      }
       const km = distanceKm(a, b);
-      onRoute?.({ km, minutes: Math.max(1, Math.round((km / 25) * 60)) });
+      onRoute?.({ km, minutes: Math.max(1, Math.round((km / 20) * 60)) });
     }
   }
 
