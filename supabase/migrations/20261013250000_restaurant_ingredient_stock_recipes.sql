@@ -62,6 +62,7 @@ ALTER TABLE public.restaurant_recipe_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.restaurant_ingredient_movements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.restaurant_order_consumptions ENABLE ROW LEVEL SECURITY;
 
+REVOKE ALL ON public.restaurant_ingredients, public.restaurant_recipes, public.restaurant_recipe_lines, public.restaurant_ingredient_movements, public.restaurant_order_consumptions FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.restaurant_ingredients TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.restaurant_recipes TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.restaurant_recipe_lines TO authenticated;
@@ -138,9 +139,10 @@ SET search_path TO 'public'
 AS $function$
 DECLARE
   v_current numeric(14,3);
+  v_unit_cost numeric(14,2);
   v_delta numeric(14,3);
 BEGIN
-  SELECT stock_quantity INTO v_current
+  SELECT stock_quantity, unit_cost INTO v_current, v_unit_cost
     FROM public.restaurant_ingredients
    WHERE id = NEW.ingredient_id AND tenant_id = NEW.tenant_id
    FOR UPDATE;
@@ -152,7 +154,16 @@ BEGIN
     RAISE EXCEPTION 'restaurant_insufficient_ingredient_stock';
   END IF;
   UPDATE public.restaurant_ingredients
-     SET stock_quantity = v_current + v_delta, updated_at = now()
+     SET stock_quantity = v_current + v_delta,
+         unit_cost = CASE
+           WHEN NEW.direction = 'in' THEN
+             CASE WHEN v_current + NEW.quantity > 0
+               THEN round(((v_current * v_unit_cost) + (NEW.quantity * NEW.unit_cost)) / (v_current + NEW.quantity), 2)
+               ELSE NEW.unit_cost
+             END
+           ELSE v_unit_cost
+         END,
+         updated_at = now()
    WHERE id = NEW.ingredient_id AND tenant_id = NEW.tenant_id;
   RETURN NEW;
 END
