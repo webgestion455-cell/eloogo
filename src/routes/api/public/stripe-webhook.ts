@@ -22,7 +22,11 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         const ev = JSON.parse(body) as { id: string; type: string; data: { object: Record<string, any> } };
         const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
         const { error: dup } = await db.from("payment_events").insert({ id: ev.id, type: ev.type, payload: ev as never });
-        if (dup) return new Response("ok");
+        if (dup) {
+          if (dup.code === "23505") return new Response("ok");
+          console.error("Stripe event persistence failed:", dup);
+          return new Response("retry", { status: 500 });
+        }
 
         const o = ev.data.object;
         const meta = (o.metadata ?? o.subscription_details?.metadata ?? {}) as Record<string, string>;
@@ -30,31 +34,48 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
 
         // CAS COMMANDE CLIENT
         if (ev.type === "checkout.session.completed" && meta["type"] === "order" && meta["order_id"] && o.payment_status === "paid") {
-          const { data: order } = await db
+          const retry = async (message: string) => {
+            console.error(message);
+            await db.from("payment_events").delete().eq("id", ev.id);
+            return new Response("retry", { status: 500 });
+          };
+
+          const { data: order, error: orderError } = await db
             .from("orders")
             .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode")
             .eq("id", meta["order_id"])
             .maybeSingle();
+          if (orderError || !order) return retry("Stripe order lookup failed");
 
-          if (order) {
-            await db.from("orders").update({
-              payment_status: "paid",
-              payment_reference: `stripe_${o.id}`,
-              updated_at: new Date().toISOString(),
-            }).eq("id", order.id);
+          const { error: orderUpdateError } = await db.from("orders").update({
+            payment_status: "paid",
+            payment_reference: `stripe_${o.id}`,
+            updated_at: new Date().toISOString(),
+          }).eq("id", order.id);
+          if (orderUpdateError) return retry("Stripe order update failed");
 
-            if (order.payment_mode === "platform") {
-              await db.from("ledger_entries").insert({
+          if (order.payment_mode === "platform") {
+            const incomeRef = `stripe_${o.id}`;
+            const { data: existingIncome, error: incomeLookupError } = await db
+              .from("ledger_entries")
+              .select("id")
+              .eq("reference", incomeRef)
+              .maybeSingle();
+            if (incomeLookupError) return retry("Stripe ledger lookup failed");
+
+            if (!existingIncome) {
+              const { error: incomeError } = await db.from("ledger_entries").insert({
                 tenant_id: order.tenant_id,
                 kind: "income",
                 amount: order.net_amount || order.total,
                 currency: String(o.currency || "EUR").toUpperCase(),
                 method: "card",
-                reference: `stripe_${o.id}`,
+                reference: incomeRef,
                 label: `Encaissement carte commande #${order.number} (net commission)`,
                 reconciled: true,
                 occurred_at: new Date().toISOString(),
               });
+              if (incomeError) return retry("Stripe income ledger write failed");
             }
           }
         } else if (ev.type === "checkout.session.completed" && meta["domain_id"] && o.payment_status === "paid") {
