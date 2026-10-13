@@ -10,10 +10,11 @@ export function trustedAppOrigin(): string {
   } catch {
     throw new Error("invalid_app_url");
   }
-  if (url.protocol !== "https:" && url.hostname !== "localhost") {
+  const isLocalHttp = url.protocol === "http:" && url.hostname === "localhost";
+  if (url.protocol !== "https:" && !isLocalHttp) {
     throw new Error("invalid_app_url");
   }
-  if (url.username || url.password || url.search || url.hash) {
+  if (url.username || url.password || url.search || url.hash || (url.pathname !== "/" && url.pathname !== "")) {
     throw new Error("invalid_app_url");
   }
   return url.origin;
