@@ -283,12 +283,23 @@ export const cancelPendingOrder = createServerFn({ method: "POST" })
     if (!order) return { ok: false, paymentStatus: "not_found" as const };
     if (order.payment_status !== "unpaid") return { ok: false, paymentStatus: order.payment_status };
 
-    const { error: updateError } = await db
+    const { data: updatedOrder, error: updateError } = await db
       .from("orders")
       .update({ status: "cancelled", payment_status: "cancelled", updated_at: new Date().toISOString() })
       .eq("id", order.id)
-      .eq("payment_status", "unpaid");
+      .eq("payment_status", "unpaid")
+      .select("payment_status")
+      .maybeSingle();
 
     if (updateError) throw new Error("Impossible d'annuler la commande en attente.");
+    if (!updatedOrder) {
+      const { data: latestOrder } = await db
+        .from("orders")
+        .select("payment_status")
+        .eq("id", order.id)
+        .eq("tracking_token", data.trackingToken)
+        .maybeSingle();
+      return { ok: false, paymentStatus: latestOrder?.payment_status ?? "not_found" };
+    }
     return { ok: true, paymentStatus: "cancelled" as const };
   });
