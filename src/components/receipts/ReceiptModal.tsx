@@ -1,7 +1,7 @@
 import React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Printer, Download, CheckCircle2, ShieldCheck, School, ShoppingBag, Receipt } from "lucide-react";
+import { Printer, CheckCircle2, ShieldCheck, School, Receipt, Clock, AlertCircle } from "lucide-react";
 import { printOfficialReceipt, formatMoneyFr, type OfficialReceiptData } from "@/lib/pdf-export";
 
 interface ReceiptModalProps {
@@ -15,6 +15,15 @@ export function ReceiptModal({ open, onOpenChange, data }: ReceiptModalProps) {
 
   const isSchool = data.type === "school";
   const currency = data.tenantCurrency || "XOF";
+  const balanceDue = data.balanceDue ?? Math.max(0, data.total - data.amountPaid);
+  const isPaid = data.amountPaid > 0 && balanceDue <= 0;
+  const isPartial = data.amountPaid > 0 && !isPaid;
+  const paymentLabel = isPaid ? "Réglé" : isPartial ? "Partiellement réglé" : "À régler";
+  const paymentBadge = isPaid
+    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+    : isPartial
+    ? "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+    : "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -33,15 +42,16 @@ export function ReceiptModal({ open, onOpenChange, data }: ReceiptModalProps) {
               )}
               <div>
                 <DialogTitle className="text-lg font-bold">
-                  {isSchool ? "Reçu Officiel de Scolarité" : "Reçu de Paiement"}
+                  {isSchool ? "Reçu Officiel de Scolarité" : isPaid ? "Reçu de Paiement" : "Récapitulatif de paiement"}
                 </DialogTitle>
                 <p className="text-xs text-muted-foreground">
                   Réf : {data.receiptNumber} · {data.date}
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Réglé
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${paymentBadge}`}>
+              {isPaid ? <CheckCircle2 className="h-3.5 w-3.5" /> : isPartial ? <Clock className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
+              {paymentLabel}
             </span>
           </div>
         </DialogHeader>
@@ -90,8 +100,9 @@ export function ReceiptModal({ open, onOpenChange, data }: ReceiptModalProps) {
                 <p className="text-muted-foreground truncate">Réf : <span className="font-mono text-foreground">{data.transactionRef}</span></p>
               )}
               <p className="text-muted-foreground">Date : <span className="text-foreground">{data.date}</span></p>
-              <div className="flex items-center gap-1 text-[11px] text-emerald-600 font-medium pt-1">
-                <ShieldCheck className="h-3.5 w-3.5" /> Transaction certifiée ElooGo
+              <div className={`flex items-center gap-1 text-[11px] font-medium pt-1 ${isPaid ? "text-emerald-600" : "text-amber-700 dark:text-amber-300"}`}>
+                {isPaid ? <ShieldCheck className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
+                {isPaid ? "Paiement confirmé" : "Document informatif — paiement non confirmé"}
               </div>
             </div>
           </div>
@@ -124,14 +135,14 @@ export function ReceiptModal({ open, onOpenChange, data }: ReceiptModalProps) {
               <span className="text-muted-foreground">Total à régler :</span>
               <span className="font-semibold">{formatMoneyFr(data.total, currency)}</span>
             </div>
-            <div className="flex justify-between w-full sm:w-64 text-emerald-600 dark:text-emerald-400 font-bold text-sm">
-              <span>Montant Payé :</span>
+            <div className={`flex justify-between w-full sm:w-64 font-bold text-sm ${data.amountPaid > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+              <span>Montant payé :</span>
               <span>{formatMoneyFr(data.amountPaid, currency)}</span>
             </div>
-            {data.balanceDue != null && data.balanceDue > 0 && (
+            {balanceDue > 0 && (
               <div className="flex justify-between w-full sm:w-64 text-destructive font-semibold">
                 <span>Reste à payer :</span>
-                <span>{formatMoneyFr(data.balanceDue, currency)}</span>
+                <span>{formatMoneyFr(balanceDue, currency)}</span>
               </div>
             )}
           </div>
