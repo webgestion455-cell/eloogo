@@ -14,6 +14,7 @@ AS $function$
 DECLARE
   v_sector text;
   v_room text;
+  v_room_status text;
   v_nights integer;
   v_doctor text;
   v_duration integer;
@@ -26,12 +27,46 @@ BEGIN
 
   SELECT sector INTO v_sector FROM public.tenants WHERE id = NEW.tenant_id;
   IF v_sector = 'hotel' AND NEW.kind = 'booking' THEN
-    IF NEW.status NOT IN ('confirmée', 'arrivé') OR NEW.starts_at IS NULL THEN
-      RETURN NEW;
-    END IF;
     v_room := trim(coalesce(NEW.data->>'room', ''));
     IF v_room = '' THEN
       RETURN NEW;
+    END IF;
+
+    -- Check-out/cancellation frees the room unless another guest is still checked in.
+    IF NEW.status IN ('parti', 'annulée') THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.records active_booking
+         WHERE active_booking.tenant_id = NEW.tenant_id
+           AND active_booking.kind = 'booking'
+           AND active_booking.id <> NEW.id
+           AND active_booking.status = 'arrivé'
+           AND lower(trim(coalesce(active_booking.data->>'room', ''))) = lower(v_room)
+      ) THEN
+        UPDATE public.records
+           SET status = 'disponible', updated_at = now()
+         WHERE tenant_id = NEW.tenant_id
+           AND kind = 'room'
+           AND lower(trim(title)) = lower(v_room)
+           AND status = 'occupée';
+      END IF;
+      RETURN NEW;
+    END IF;
+
+    IF coalesce(NEW.status, '') NOT IN ('confirmée', 'arrivé') OR NEW.starts_at IS NULL THEN
+      RETURN NEW;
+    END IF;
+
+    SELECT status INTO v_room_status
+      FROM public.records
+     WHERE tenant_id = NEW.tenant_id
+       AND kind = 'room'
+       AND lower(trim(title)) = lower(v_room)
+     LIMIT 1;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'hotel_room_not_found';
+    END IF;
+    IF lower(coalesce(v_room_status, '')) = 'hors service' THEN
+      RAISE EXCEPTION 'hotel_room_out_of_service';
     END IF;
     BEGIN
       v_nights := coalesce(nullif(trim(NEW.data->>'nights'), '')::integer, 1);
@@ -63,6 +98,14 @@ BEGIN
     ) INTO v_conflict;
     IF v_conflict THEN
       RAISE EXCEPTION 'hotel_booking_overlap';
+    END IF;
+    IF NEW.status = 'arrivé' THEN
+      UPDATE public.records
+         SET status = 'occupée', updated_at = now()
+       WHERE tenant_id = NEW.tenant_id
+         AND kind = 'room'
+         AND lower(trim(title)) = lower(v_room)
+         AND lower(coalesce(status, '')) <> 'hors service';
     END IF;
     RETURN NEW;
   END IF;
