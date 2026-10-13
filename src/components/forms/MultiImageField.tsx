@@ -1,5 +1,7 @@
 import { useState, useRef } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { createMediaUpload } from "@/lib/media.functions";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UploadCloud, Image as ImageIcon, CheckCircle2, AlertCircle, X, Loader2 } from "lucide-react";
@@ -24,6 +26,7 @@ export function MultiImageField({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const signMediaUpload = useServerFn(createMediaUpload);
 
   const handleFiles = async (files: FileList | File[]) => {
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -44,20 +47,38 @@ export function MultiImageField({
     try {
       for (let i = 0; i < list.length; i++) {
         const file = list[i];
-        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-        const filePath = `${basePath}/${Date.now()}_${i}_${cleanName}`;
-
-        const { data, error } = await supabase.storage.from(bucket).upload(filePath, file, {
-          cacheControl: "3600",
-          upsert: false,
-        });
-
-        if (error) {
-          console.error("Upload error for file", file.name, error);
-        } else if (data?.path) {
-          const { data: pubData } = supabase.storage.from(bucket).getPublicUrl(data.path);
-          if (pubData?.publicUrl) {
-            uploadedUrls.push(pubData.publicUrl);
+        if (bucket === "media") {
+          // The media bucket is private: use a server-issued signed upload URL
+          // and the public-site media proxy instead of getPublicUrl().
+          const tenantId = basePath.split("/")[0] ?? "";
+          if (!/^[0-9a-f-]{36}$/i.test(tenantId)) {
+            throw new Error("Identifiant d'entreprise invalide pour le téléversement.");
+          }
+          const fromName = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+          const fromType = file.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "jpg";
+          const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
+          const { path, token } = await signMediaUpload({ data: { tenantId, ext } });
+          const { error } = await supabase.storage.from("media").uploadToSignedUrl(path, token, file, {
+            contentType: file.type,
+            cacheControl: "31536000",
+          });
+          if (error) {
+            console.error("Upload error for file", file.name, error);
+          } else {
+            uploadedUrls.push(`/api/public/media/${path}`);
+          }
+        } else {
+          const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+          const filePath = `${basePath}/${Date.now()}_${i}_${cleanName}`;
+          const { data, error } = await supabase.storage.from(bucket).upload(filePath, file, {
+            cacheControl: "3600",
+            upsert: false,
+          });
+          if (error) {
+            console.error("Upload error for file", file.name, error);
+          } else if (data?.path) {
+            const { data: pubData } = supabase.storage.from(bucket).getPublicUrl(data.path);
+            if (pubData?.publicUrl) uploadedUrls.push(pubData.publicUrl);
           }
         }
 
