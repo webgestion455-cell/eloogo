@@ -12,7 +12,7 @@ UPDATE public.records
    AND nullif(trim(data->>'portal_code'), '') IS NOT NULL
    AND NOT (
      length(data->>'portal_code') = 60
-     AND data->>'portal_code' ~ '^\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53}$'
+     AND data->>'portal_code' ~ '^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$'
    );
 
 CREATE OR REPLACE FUNCTION public.protect_student_portal_code()
@@ -37,7 +37,7 @@ BEGIN
      AND OLD.kind = 'student'
      AND OLD.data->>'portal_code' = v_code
      AND length(v_code) = 60
-     AND v_code ~ '^\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53}$' THEN
+     AND v_code ~ '^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$' THEN
     RETURN NEW;
   END IF;
 
