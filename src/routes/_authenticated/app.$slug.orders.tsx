@@ -23,6 +23,7 @@ const PAYMENT_LABELS: Record<string, string> = { cash: "Espèces", mobile_money:
 const FILTERS = [
   { id: "active", label: "En cours", statuses: ["received", "preparing", "ready", "out_for_delivery"] },
   { id: "done", label: "Terminées", statuses: ["delivered", "completed"] },
+  { id: "pending", label: "Paiement en attente", statuses: ["received", "preparing", "ready", "out_for_delivery"] },
   { id: "cancelled", label: "Annulées", statuses: ["cancelled"] },
 ];
 
@@ -30,7 +31,16 @@ function Orders() {
   const { tenant, can } = useTenant();
   const [filter, setFilter] = useState("active");
   const [creating, setCreating] = useState(false);
-  const { data: orders } = useOrders(tenant.id, FILTERS.find((f) => f.id === filter)!.statuses);
+  const { data: queriedOrders } = useOrders(
+    tenant.id,
+    FILTERS.find((f) => f.id === filter)!.statuses,
+    filter === "pending",
+  );
+  const orders = (queriedOrders ?? []).filter((o) => {
+    if (filter !== "pending") return true;
+    const method = o.payment_method ?? "cash";
+    return ["mobile_money", "card"].includes(method) && o.payment_status !== "paid" && o.status !== "cancelled";
+  });
   const { data: drivers } = useQuery({
     queryKey: ["drivers", tenant.id],
     queryFn: async () => (await db.from("drivers").select("id, name").eq("tenant_id", tenant.id).eq("active", true)).data ?? [],
@@ -62,9 +72,18 @@ function Orders() {
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground">#{o.number} · {o.customer_name}</p>
                   <p className="text-xs text-muted-foreground">{tenant.sector === "commerce" ? "Boutique en ligne" : t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Encaissement : <span className={o.payment_status === "paid" ? "font-semibold text-success" : "font-semibold text-destructive"}>{o.payment_status === "paid" ? "Réglé" : "À encaisser"}</span>{o.payment_method ? ` · ${PAYMENT_LABELS[o.payment_method] ?? o.payment_method}` : ""}{o.payment_reference ? ` · Réf. ${o.payment_reference}` : ""}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Encaissement : <span className={o.payment_status === "paid" ? "font-semibold text-success" : "font-semibold text-destructive"}>{o.payment_status === "paid" ? "Réglé" : ["mobile_money", "card"].includes(o.payment_method ?? "") ? "Paiement non confirmé" : "À encaisser"}</span>{o.payment_method ? ` · ${PAYMENT_LABELS[o.payment_method] ?? o.payment_method}` : ""}{o.payment_reference ? ` · Réf. ${o.payment_reference}` : ""}</p>
+                  {["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled" && (
+                    <p className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                      Paiement en attente : ne préparez pas cette commande avant confirmation par la passerelle.
+                    </p>
+                  )}
                 </div>
-                <Pill tone={o.status}>{tenant.sector === "commerce" && o.status === "ready" ? "Prête à expédier" : t(`status.${o.status}`)}</Pill>
+                <Pill tone={["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled" ? "pending" : o.status}>
+                  {["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled"
+                    ? "Paiement en attente"
+                    : tenant.sector === "commerce" && o.status === "ready" ? "Prête à expédier" : t(`status.${o.status}`)}
+                </Pill>
               </div>
               <ul className="mt-3 space-y-0.5 text-sm">{o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty} × {i.name}</span><span className="text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span></li>)}</ul>
               {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">Adresse : {o.delivery_address}</p>}
@@ -73,13 +92,13 @@ function Orders() {
                 <span className="font-semibold">{formatMoney(Number(o.total), tenant.currency)}{Number(o.discount) > 0 && <span className="ml-2 text-xs text-success">-{formatMoney(Number(o.discount), tenant.currency)}</span>}</span>
                 {can("orders.manage") && (
                   <div className="flex flex-wrap justify-end gap-2">
-                    {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && (
+                    {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && (
                       <select className="h-8 rounded-md border bg-background px-2 text-xs" value={o.driver_id ?? ""} onChange={(e) => update(o, { driver_id: e.target.value || undefined } as Partial<Order>)}>
                         <option value="">Livreur…</option>{drivers?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                       </select>
                     )}
                     {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => update(o, { status: "cancelled" })}>Annuler</Button>}
-                    {next && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? "Prête à expédier" : t(`status.${next}`)}</Button>}
+                    {next && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? "Prête à expédier" : t(`status.${next}`)}</Button>}
                   </div>
                 )}
               </div>
