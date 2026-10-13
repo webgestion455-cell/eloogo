@@ -1,6 +1,13 @@
 -- ElooGo sector workflow hardening
 -- Commerce checkout: use the authoritative product price and reserve configured stock in the same transaction.
 -- Public order creation: refuse orders for inactive tenants and serialize order numbers per tenant.
+-- Give commerce managers access to manage public orders and sellers read-only access.
+insert into public.role_permissions (sector, role, permission)
+values
+  ('commerce', 'manager', 'orders.view'),
+  ('commerce', 'manager', 'orders.manage'),
+  ('commerce', 'seller', 'orders.view')
+on conflict (sector, role, permission) do nothing;
 
 CREATE OR REPLACE FUNCTION public.place_order(p_slug text, p_type text, p_name text, p_phone text, p_email text DEFAULT ''::text, p_address text DEFAULT ''::text, p_lat double precision DEFAULT NULL::double precision, p_lng double precision DEFAULT NULL::double precision, p_zone uuid DEFAULT NULL::uuid, p_table text DEFAULT ''::text, p_notes text DEFAULT ''::text, p_items jsonb DEFAULT '[]'::jsonb, p_promo text DEFAULT ''::text)
  RETURNS jsonb
