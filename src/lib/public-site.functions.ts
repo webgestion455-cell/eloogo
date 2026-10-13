@@ -78,18 +78,22 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       throw new Error("La date choisie doit être dans le futur.");
     }
 
-    const { count, error: rateError } = await supabaseAdmin
+    const { data: recentRequests, error: rateError } = await supabaseAdmin
       .from("records")
-      .select("id", { count: "exact", head: true })
+      .select("data")
       .eq("tenant_id", tenant.id)
       .eq("kind", data.kind)
       .gt("created_at", new Date(Date.now() - 60_000).toISOString())
-      .eq("data->>phone", data.phone);
+      .limit(1000);
     if (rateError) {
       console.error("submitPublicRequest rate check:", rateError);
       throw new Error("Impossible de vérifier la demande. Réessayez.");
     }
-    if ((count ?? 0) >= 3) throw new Error("Trop de demandes en peu de temps. Réessayez dans une minute.");
+    const matchingPhoneRequests = (recentRequests ?? []).filter((row) => {
+      const payload = row.data as Record<string, unknown> | null;
+      return String(payload?.phone ?? "") === data.phone;
+    }).length;
+    if (matchingPhoneRequests >= 3) throw new Error("Trop de demandes en peu de temps. Réessayez dans une minute.");
 
     const { error: insertError } = await supabaseAdmin.from("records").insert({
       tenant_id: tenant.id,

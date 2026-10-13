@@ -98,6 +98,8 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
         console.error("invitation OTP user/email mismatch:", lookupError);
         return { ok: false as const, reason: "account_exists" as const };
       }
+      // An invitation must never become a password-reset mechanism for an already-confirmed account.
+      if (existing.user.email_confirmed_at) return { ok: false as const, reason: "account_exists" as const };
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
         password: data.password,
         user_metadata: { full_name: data.name, name: data.name },
@@ -177,6 +179,7 @@ export const resendInvitationSignupCode = createServerFn({ method: "POST" })
       console.error("invitation OTP resend user/email mismatch:", lookupError);
       return { ok: false as const, reason: "restart" as const };
     }
+    if (existing.user.email_confirmed_at) return { ok: false as const, reason: "account_exists" as const };
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
     const { error: saveError } = await supabaseAdmin.from("email_otps").update({
       code_hash: `${userId}.${await sha(`${email}:${code}`)}`,

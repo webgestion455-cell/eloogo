@@ -157,6 +157,7 @@ export default function PublicInviteAcceptancePage() {
       if (result.ok) { setOtp({ code: "", state: "idle" }); toast.success("Un nouveau code vient d'être envoyé."); }
       else if (result.reason === "rate_limited") toast.error("Veuillez patienter avant de demander un autre code.");
       else if (result.reason === "invalid_invitation") toast.error("Cette invitation n'est plus valide. Demandez un nouveau lien.");
+      else if (result.reason === "account_exists") { setOtp(null); setMode("login"); toast.info("Ce compte est déjà vérifié. Connectez-vous pour rejoindre l'équipe."); }
       else toast.error("Impossible de renvoyer le code. Recommencez la création du compte ou contactez l'administrateur.");
     } catch (error) { console.error("Renvoi du code d'invitation :", error); toast.error("Le code n'a pas pu être renvoyé."); }
   }
