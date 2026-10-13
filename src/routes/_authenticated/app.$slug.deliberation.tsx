@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/app/$slug/deliberation")({
   component: Deliberation,
 });
 
-type Rec = { title: string; data: Record<string, unknown> };
+type Rec = { id: string; title: string; data: Record<string, unknown> };
 
 function Deliberation() {
   const { tenant, can } = useTenant();
@@ -22,8 +22,8 @@ function Deliberation() {
     queryKey: ["delib", tenant.id],
     queryFn: async () => {
       const [g, s] = await Promise.all([
-        db.from("records").select("title, data").eq("tenant_id", tenant.id).eq("kind", "grade").limit(10000),
-        db.from("records").select("title, data").eq("tenant_id", tenant.id).eq("kind", "student").limit(5000),
+        db.from("records").select("id, title, data").eq("tenant_id", tenant.id).eq("kind", "grade").limit(10000),
+        db.from("records").select("id, title, data").eq("tenant_id", tenant.id).eq("kind", "student").limit(5000),
       ]);
       return { grades: (g.data ?? []) as Rec[], students: (s.data ?? []) as Rec[] };
     },
@@ -38,10 +38,21 @@ function Deliberation() {
 
   const results = useMemo(() => {
     if (!data) return [];
-    const inClass = new Set(data.students.filter((s) => !activeClass || String(s.data.class ?? "") === activeClass).map((s) => s.title));
-    const rows: GradeRow[] = data.grades.filter((g) => inClass.has(g.title)).map((g) => ({
-      student: g.title, subject: String(g.data.subject ?? "Général"), score: Number(g.data.score), coef: Number(g.data.coef ?? 1) || 1, term: String(g.data.term ?? ""),
-    }));
+    // Notes stockent l'ID de l'élève dans records.title (champ de référence), pas son nom.
+    // Relier les notes par ID évite des délibérations vides ou attribuées au mauvais élève.
+    const studentsById = new Map(data.students.map((s) => [s.id, s]));
+    const eligibleIds = new Set(data.students
+      .filter((s) => !activeClass || String(s.data.class ?? "") === activeClass)
+      .map((s) => s.id));
+    const rows: GradeRow[] = data.grades
+      .filter((g) => eligibleIds.has(g.title) && studentsById.has(g.title))
+      .map((g) => ({
+        student: studentsById.get(g.title)!.title,
+        subject: String(g.data.subject ?? "Général"),
+        score: Number(g.data.score),
+        coef: Number(g.data.coef ?? 1) || 1,
+        term: String(g.data.term ?? ""),
+      }));
     return deliberate(rows, activeTerm, pass);
   }, [data, activeClass, activeTerm, pass]);
   const subjects = [...new Set(results.flatMap((r) => Object.keys(r.subjects)))].sort();
