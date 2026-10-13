@@ -70,7 +70,13 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
   const primaryNav = pages.slice(0, 4);
   const moreNav = pages.slice(4);
-  const ctaHref = mainId ? href(mainId) : (requestId ? href(requestId) : base);
+  const byType = (...types: string[]) => { for (const ty of types) { const f = visible.find((x) => x.type === ty); if (f) return f.id; } return undefined; };
+  const ctaId = ["school", "clinic", "construction"].includes(tenant.sector) ? (byType("request", "reservation") ?? mainId)
+    : tenant.sector === "commerce" ? (byType("products") ?? requestId)
+    : tenant.sector === "restaurant" ? (byType("menu", "order") ?? requestId)
+    : tenant.sector === "hotel" ? (byType("rooms", "request", "reservation"))
+    : (mainId ?? requestId);
+  const ctaHref = ctaId ? href(ctaId) : (tenant.sector === "school" ? `/portail/${tenant.slug}` : base);
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
@@ -247,7 +253,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
           <div className="min-w-0"><p className="text-sm font-semibold">Contact</p><ul className="mt-3 space-y-2 text-sm text-muted-foreground">{content.contact.phone && <li><a href={`tel:${content.contact.phone}`} className="hover:text-foreground">{content.contact.phone}</a></li>}{content.contact.email && <li className="break-all"><a href={`mailto:${content.contact.email}`} className="hover:text-foreground">{content.contact.email}</a></li>}{content.contact.address && <li>{content.contact.address}</li>}</ul></div>
           <div><p className="text-sm font-semibold">Horaires</p><p className="mt-3 text-sm text-muted-foreground">{content.contact.hours ?? "Sur rendez-vous"}</p><a href={ctaHref} className="mt-4 inline-flex rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a></div>
         </div>
-        <div className="border-t"><div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-5 text-xs text-muted-foreground sm:flex-row"><p>{content.footer.text}</p>{tenant.branding && <a href="/" className="hover:text-foreground">Propulsé par ElooGo</a>}</div></div>
+        <div className="border-t"><div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-5 py-5 text-xs text-muted-foreground sm:flex-row"><p>{content.footer.text}</p>{tenant.sector === "school" && <a href={`/portail/${tenant.slug}`} className="font-medium text-foreground underline-offset-4 hover:underline">Espace parents & élèves</a>}{tenant.branding && <a href="/" className="hover:text-foreground">Propulsé par ElooGo</a>}</div></div>
       </footer>
       <div className="h-20 md:hidden" />
       <nav aria-label="Navigation du site" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">

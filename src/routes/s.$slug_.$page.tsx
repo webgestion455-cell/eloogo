@@ -1,4 +1,4 @@
-import { createFileRoute, notFound, Link } from "@tanstack/react-router";
+import { createFileRoute, notFound, Link, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { getPublicSite } from "@/lib/public-site.functions";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
@@ -8,8 +8,15 @@ export const Route = createFileRoute("/s/$slug_/$page")({
   loader: async ({ params }) => {
     const site = await getPublicSite({ data: { slug: params.slug } });
     if (!site) throw notFound();
-    const section = site.content.sections.find((s) => s.id === params.page && s.visible);
-    if (!section) throw notFound();
+    const secs = site.content.sections;
+    const section = secs.find((s) => s.id === params.page && s.visible);
+    if (!section) {
+      // Hidden, renamed or legacy link: send visitors to the matching visible page, else home.
+      const wanted = secs.find((s) => s.id === params.page)?.type ?? params.page;
+      const alt = secs.find((s) => s.visible && s.type === wanted);
+      if (alt) throw redirect({ to: "/s/$slug/$page", params: { slug: params.slug, page: alt.id } });
+      throw redirect({ to: "/s/$slug", params: { slug: params.slug } });
+    }
     return { site, title: section.title };
   },
   head: ({ loaderData, params }) => {

@@ -29,6 +29,20 @@
       "when": 1791789558443,
       "tag": "0003_harden_function_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791887468595,
+      "tag": "0004_school_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791887512019,
+      "tag": "0005_school_portal_by_name",
+      "breakpoints": true
     }
   ]
 }

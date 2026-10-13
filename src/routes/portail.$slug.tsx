@@ -1,0 +1,80 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { GraduationCap, Lock, Loader2, LogOut } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { weightedAverage, mention } from "@/lib/deliberation";
+
+export const Route = createFileRoute("/portail/$slug")({
+  head: () => ({ meta: [
+    { title: "Espace parents & élèves — ElooGo" },
+    { name: "description", content: "Consultez les notes, moyennes et paiements de scolarité en toute sécurité." },
+    { property: "og:title", content: "Espace parents & élèves" },
+    { property: "og:description", content: "Notes, moyennes et scolarité en ligne." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+    { name: "robots", content: "noindex" },
+  ] }),
+  component: Portal,
+});
+
+type Data = { school: string; student: { name: string; matricule: string; class: string | null }; grades: { subject: string; score: string; coef: string; term: string }[]; fees: { term: string; amount: number | null; status: string | null; date: string }[] };
+
+function Portal() {
+  const { slug } = Route.useParams();
+  const [mat, setMat] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [data, setData] = useState<Data | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setErr(""); setBusy(true);
+    const { data: d, error } = await (supabase.rpc as any)("get_student_portal", { p_slug: slug, p_matricule: mat.trim(), p_code: code.trim() });
+    setBusy(false);
+    if (error || !d) { setErr("Matricule ou code d'accès incorrect. Le code vous est remis par l'établissement."); return; }
+    setData(d as Data);
+  }
+
+  if (!data) return (
+    <main className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+      <form onSubmit={submit} className="w-full max-w-md animate-rise rounded-2xl border bg-card p-6 shadow-soft sm:p-8">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-foreground text-background"><GraduationCap className="h-7 w-7" /></div>
+        <h1 className="mt-4 text-center text-2xl font-semibold">Espace parents & élèves</h1>
+        <p className="mt-1 text-center text-sm text-muted-foreground">Saisissez le matricule et le code d'accès remis par l'établissement.</p>
+        <div className="mt-6 grid gap-4">
+          <div className="grid gap-1.5"><Label htmlFor="mat">Matricule de l'élève</Label><Input id="mat" required maxLength={60} value={mat} onChange={(e) => setMat(e.target.value)} placeholder="Ex : MAT-2026-001" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="code">Code d'accès</Label><Input id="code" type="password" required minLength={4} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code confidentiel" /></div>
+          {err && <p className="text-sm text-destructive">{err}</p>}
+          <Button type="submit" disabled={busy}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}Accéder</Button>
+        </div>
+        <p className="mt-6 text-center text-xs text-muted-foreground"><Link to="/s/$slug" params={{ slug }} className="underline-offset-4 hover:underline">Retour au site de l'établissement</Link></p>
+      </form>
+    </main>
+  );
+
+  const terms = [...new Set(data.grades.map((g) => g.term).filter(Boolean))];
+  const rows = (t: string) => data.grades.filter((g) => g.term === t).map((g) => ({ ...g, s: Number(g.score), c: Number(g.coef) || 1 }));
+  return (
+    <main className="mx-auto min-h-screen max-w-4xl p-4 sm:p-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-pink">{data.school}</p><h1 className="mt-1 break-words text-2xl font-semibold">{data.student.name}</h1><p className="text-sm text-muted-foreground">Matricule {data.student.matricule}{data.student.class ? ` · ${data.student.class}` : ""}</p></div>
+        <Button variant="outline" onClick={() => { setData(null); setCode(""); }}><LogOut className="mr-2 h-4 w-4" />Quitter</Button>
+      </div>
+      {terms.length === 0 && <p className="mt-8 rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">Aucune note publiée pour le moment.</p>}
+      {terms.map((t) => { const r = rows(t); const avg = weightedAverage(r.map((x) => ({ score: x.s, coef: x.c }))); return (
+        <section key={t} className="mt-6 rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{t}</h2><p className="text-sm">Moyenne : <b>{avg?.toFixed(2) ?? "—"}/20</b> · {mention(avg)}</p></div>
+          <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[360px] text-sm"><thead className="text-left text-xs uppercase text-muted-foreground"><tr><th className="py-2">Matière</th><th>Note</th><th>Coef.</th></tr></thead><tbody className="divide-y">{r.map((x, i) => <tr key={i}><td className="py-2">{x.subject || "—"}</td><td className="tabular-nums">{Number.isFinite(x.s) ? x.s : "—"}/20</td><td>{x.c}</td></tr>)}</tbody></table></div>
+        </section>); })}
+      <section className="mt-6 rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+        <h2 className="font-semibold">Scolarité & paiements</h2>
+        {data.fees.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Aucun versement enregistré.</p> : (
+          <ul className="mt-3 divide-y text-sm">{data.fees.map((f, i) => <li key={i} className="flex flex-wrap justify-between gap-2 py-2"><span>{f.term}</span><span className="font-medium">{f.amount != null ? new Intl.NumberFormat("fr-FR").format(f.amount) : "—"} · {f.status ?? "—"}</span></li>)}</ul>
+        )}
+        <p className="mt-3 text-xs text-muted-foreground">Le paiement en ligne des frais n'est pas encore activé : réglez auprès de l'établissement.</p>
+      </section>
+    </main>
+  );
+}

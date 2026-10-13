@@ -62,6 +62,7 @@ export const NAV: NavItem[] = [
   { to: "customers", key: "customers", label: "Clients & fidélité", icon: Users, perm: "customers.view", module: "restaurant" },
   { to: "delivery", key: "delivery", label: "Livraison", icon: Bike, perm: "delivery.manage", module: "delivery" },
   { to: "driver", key: "driver", label: "Mes livraisons", icon: Navigation, perm: "delivery.drive", module: "delivery" },
+  { to: "deliberation", key: "deliberation", label: "Délibérations", icon: ScrollText, perm: "rec.grade", module: "school" },
   { to: "site", key: "site", label: "Site public", icon: Globe, perm: "site.edit", module: "sites" },
   { to: "marketing", key: "marketing", label: "Promos & avis", icon: Megaphone, perm: "marketing.manage", module: "marketing" },
   { to: "team", key: "team", label: "Équipe", icon: UserCog, perm: "team.manage", module: "core" },

@@ -1455,6 +1455,10 @@ export type Database = {
       effective_plan: { Args: { _tenant: string }; Returns: string }
       get_order_tracking: { Args: { p_token: string }; Returns: Json }
       get_public_site: { Args: { p_slug: string }; Returns: Json }
+      get_student_portal: {
+        Args: { p_code: string; p_matricule: string; p_slug: string }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
