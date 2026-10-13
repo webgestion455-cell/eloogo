@@ -532,7 +532,8 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
     if (f.parentPhone.replace(/\D/g, "").length < 6) return toast.error("Un numéro de téléphone valide est requis.");
 
     setBusy(true);
-    const summary = `Demande d'inscription scolaire :
+    try {
+      const summary = `Demande d'inscription scolaire :
 • Cycle : ${cycles.find((c) => c.id === f.cycle)?.label}
 • Classe demandée : ${f.targetClass}
 • Élève : ${f.studentName} (Né(e) le : ${f.birthDate || "Non renseigné"}, Sexe : ${f.gender})
@@ -543,19 +544,27 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
 • Établissement précédent : ${f.previousSchool || "Aucun"}
 • Remarques : ${f.notes || "Aucune"}`;
 
-    const { error } = await db.rpc("submit_request", {
-      p_slug: slug,
-      p_kind: "student",
-      p_name: `${f.studentName} (Parent: ${f.parentName})`,
-      p_phone: f.parentPhone.trim(),
-      p_email: f.parentEmail.trim() || `${slug}-admission@eloogo.app`,
-      p_message: summary,
-      p_date: null,
-    });
+      const { error } = await db.rpc("submit_request", {
+        p_slug: slug,
+        p_kind: "student",
+        p_name: `${f.studentName} (Parent: ${f.parentName})`,
+        p_phone: f.parentPhone.trim(),
+        p_email: f.parentEmail.trim() || `${slug}-admission@eloogo.app`,
+        p_message: summary,
+        p_date: null,
+      });
 
-    setBusy(false);
-    if (error) return toast.error(friendlyError(error));
-    setSent(true);
+      if (error) {
+        toast.error(friendlyError(error));
+        return;
+      }
+      setSent(true);
+    } catch (error) {
+      console.error("Erreur d'envoi du dossier scolaire :", error);
+      toast.error(error instanceof Error ? error.message : "Impossible d'envoyer le dossier. Vérifiez votre connexion et réessayez.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (sent) {
@@ -690,11 +699,30 @@ function RequestForm({ slug, sector }: { slug: string; sector: string }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) return toast.error("Nom et téléphone obligatoires.");
+    if (withDate && !f.date) return toast.error("Veuillez choisir une date.");
+    const requestedDate = f.date ? new Date(f.date) : null;
+    if (requestedDate && Number.isNaN(requestedDate.getTime())) return toast.error("La date choisie est invalide.");
+    if (requestedDate && requestedDate.getTime() < Date.now() - 60 * 60 * 1000) return toast.error("La date choisie doit être dans le futur.");
+
     setBusy(true);
-    const { error } = await db.rpc("submit_request", { p_slug: slug, p_kind: kind, p_name: f.name.trim(), p_phone: f.phone.trim(), p_email: f.email.trim(), p_message: f.message.trim(), p_date: f.date ? new Date(f.date).toISOString() : null });
-    setBusy(false);
-    if (error) return toast.error(friendlyError(error));
-    setSent(true);
+    try {
+      const { error } = await db.rpc("submit_request", {
+        p_slug: slug,
+        p_kind: kind,
+        p_name: f.name.trim(),
+        p_phone: f.phone.trim(),
+        p_email: f.email.trim(),
+        p_message: f.message.trim(),
+        p_date: requestedDate?.toISOString() ?? null,
+      });
+      if (error) return toast.error(friendlyError(error));
+      setSent(true);
+    } catch (error) {
+      console.error("Erreur envoi de demande publique :", error);
+      toast.error(error instanceof Error ? error.message : "Impossible d'envoyer la demande. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
   }
   if (sent) return <p className="mt-6 rounded-2xl border bg-card p-6 font-medium">Merci ! Votre demande a bien été envoyée. Nous vous recontactons rapidement.</p>;
   return (
@@ -714,11 +742,32 @@ function ReservationForm({ slug }: { slug: string }) {
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true);
-    const { error } = await db.rpc("create_reservation", { p_slug: slug, p_name: f.name, p_phone: f.phone, p_email: f.email, p_party: f.party, p_starts: new Date(f.date).toISOString(), p_notes: f.notes });
-    setBusy(false);
-    if (error) return toast.error(friendlyError(error));
-    setOk(true);
+    e.preventDefault();
+    if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) return toast.error("Nom et téléphone valides obligatoires.");
+    if (!f.date) return toast.error("Veuillez choisir la date et l'heure de réservation.");
+    const startsAt = new Date(f.date);
+    if (Number.isNaN(startsAt.getTime())) return toast.error("La date choisie est invalide.");
+    if (startsAt.getTime() < Date.now()) return toast.error("La réservation doit être prévue dans le futur.");
+
+    setBusy(true);
+    try {
+      const { error } = await db.rpc("create_reservation", {
+        p_slug: slug,
+        p_name: f.name.trim(),
+        p_phone: f.phone.trim(),
+        p_email: f.email.trim(),
+        p_party: f.party,
+        p_starts: startsAt.toISOString(),
+        p_notes: f.notes.trim(),
+      });
+      if (error) return toast.error(friendlyError(error));
+      setOk(true);
+    } catch (error) {
+      console.error("Erreur création réservation publique :", error);
+      toast.error(error instanceof Error ? error.message : "Impossible d'enregistrer la réservation. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
   }
   if (ok) return <p className="mt-6 rounded-xl border bg-card p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</p>;
   return (
