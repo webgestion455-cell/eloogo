@@ -945,7 +945,7 @@ function ReservationForm({ slug }: { slug: string }) {
 
     setBusy(true);
     try {
-      const { error } = await db.rpc("create_reservation", {
+      const { data, error } = await db.rpc("create_reservation", {
         p_slug: slug,
         p_name: f.name.trim(),
         p_phone: f.phone.trim(),
@@ -955,6 +955,12 @@ function ReservationForm({ slug }: { slug: string }) {
         p_notes: f.notes.trim(),
       });
       if (error) return toast.error(friendlyError(error));
+      if (data && typeof data === "object" && "error" in data) {
+        const reason = String((data as { error: string }).error);
+        if (reason === "rate_limited") return toast.error("Trop de demandes depuis ce numéro. Réessayez dans 15 minutes.");
+        if (reason === "full") return toast.error("Ce créneau est complet. Choisissez une autre heure.");
+        return toast.error("Impossible de confirmer ce créneau. Veuillez réessayer.");
+      }
       setOk(true);
     } catch (error) {
       console.error("Erreur création réservation publique :", error);
@@ -965,14 +971,14 @@ function ReservationForm({ slug }: { slug: string }) {
   }
   if (ok) return <p className="mt-6 rounded-xl border bg-card p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</p>;
   return (
-    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-3 sm:grid-cols-2">
-      <Input required placeholder="Nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-      <Input required placeholder="Téléphone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-      <Input type="email" placeholder="Email (optionnel)" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-      <Input required type="number" min={1} max={50} value={f.party} onChange={(e) => setF({ ...f, party: Number(e.target.value) })} />
-      <Input required type="datetime-local" className="sm:col-span-2" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
-      <Textarea placeholder="Précisions (anniversaire, allergies…)" className="sm:col-span-2" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
-      <button disabled={busy} className="rounded-full bg-site px-6 py-3 font-semibold text-on-site sm:col-span-2">Réserver</button>
+    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+      <div className="space-y-1.5"><Label htmlFor="reservation-name">Nom complet *</Label><Input id="reservation-name" required maxLength={100} autoComplete="name" placeholder="Votre nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+      <div className="space-y-1.5"><Label htmlFor="reservation-phone">Téléphone *</Label><Input id="reservation-phone" required maxLength={30} autoComplete="tel" placeholder="+229…" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
+      <div className="space-y-1.5"><Label htmlFor="reservation-email">Email (optionnel)</Label><Input id="reservation-email" type="email" maxLength={200} autoComplete="email" placeholder="vous@exemple.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
+      <div className="space-y-1.5"><Label htmlFor="reservation-party">Nombre de personnes *</Label><Input id="reservation-party" required type="number" min={1} max={50} value={f.party} onChange={(e) => setF({ ...f, party: Number(e.target.value) })} /></div>
+      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="reservation-date">Date et heure souhaitées *</Label><Input id="reservation-date" required type="datetime-local" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
+      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="reservation-notes">Précisions (anniversaire, allergies…)</Label><Textarea id="reservation-notes" maxLength={1000} placeholder="Vos demandes particulières" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
+      <button type="submit" disabled={busy} className="rounded-full bg-site px-6 py-3 font-semibold text-on-site sm:col-span-2">{busy ? "Envoi…" : "Réserver"}</button>
     </form>
   );
 }
