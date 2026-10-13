@@ -40,7 +40,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const s = (tenant.settings ?? {}) as Record<string, any>;
     const collectionMode = (s.payment_collection_mode as "platform" | "direct") ?? "platform";
-    const configuredMethods = Array.isArray(s.payment_methods) ? s.payment_methods : ["cash", "mobile_money"];
+    const configuredMethods = Array.isArray(s.payment_methods) ? s.payment_methods : [];
     const allowedMethods = configuredMethods.filter((m: unknown): m is string =>
       typeof m === "string" && ["cash", "mobile_money", "card", "transfer"].includes(m)
     );
@@ -122,9 +122,9 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const originUrl = new URL(data.origin).origin;
     // En cas d'annulation ou d'échec en ligne, on redirige vers le site public avec le paramètre d'annulation
-    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
+    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&provider=stripe&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     // FedaPay renvoie ici l'ID et le statut réel de la transaction (approved/canceled/declined).
-    const fedapayReturnUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
+    const fedapayReturnUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?provider=fedapay&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     const successUrl = `${originUrl}/track/${encodeURIComponent(tracking_token)}?payment_pending=1`;
 
     // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
@@ -196,7 +196,14 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
           throw new Error("Lien de paiement Mobile Money indisponible.");
         }
 
-        await db.from("orders").update({ payment_reference: String(tid) }).eq("id", order_id);
+        const { error: referenceError } = await db
+          .from("orders")
+          .update({ payment_reference: String(tid) })
+          .eq("id", order_id);
+        if (referenceError) {
+          await db.from("orders").delete().eq("id", order_id).eq("payment_status", "unpaid");
+          throw new Error("Impossible d'associer la transaction FedaPay à la commande.");
+        }
         return { status: "redirect" as const, url: checkoutUrl, token: tracking_token, order_id };
       } catch (err: any) {
         await db.from("orders").delete().eq("id", order_id);
@@ -258,6 +265,90 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     }
 
     return { status: "ok" as const, token: tracking_token, number };
+  });
+
+/**
+ * Vérifie le statut réel de FedaPay côté serveur avant de modifier une commande.
+ * Les paramètres de retour navigateur ne sont jamais considérés comme une preuve de paiement.
+ */
+export const verifyFedaPayReturn = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({
+      orderId: z.string().uuid(),
+      trackingToken: z.string().min(16).max(200),
+      transactionId: z.string().regex(/^\\d{1,30}$/),
+    }).parse(d)
+  )
+  .handler(async ({ data }) => {
+    const { data: order, error: orderError } = await db
+      .from("orders")
+      .select("id, tenant_id, payment_status, payment_reference")
+      .eq("id", data.orderId)
+      .eq("tracking_token", data.trackingToken)
+      .maybeSingle();
+
+    if (orderError) throw new Error("Impossible de vérifier la commande.");
+    if (!order) return { ok: false, paymentStatus: "not_found" as const };
+    if (order.payment_status === "paid") return { ok: true, paymentStatus: "paid" as const, providerStatus: "approved" as const };
+    if (!order.payment_reference || String(order.payment_reference) !== data.transactionId) {
+      throw new Error("La transaction ne correspond pas à cette commande.");
+    }
+
+    const [{ data: tenant, error: tenantError }, { data: secrets, error: secretsError }] = await Promise.all([
+      db.from("tenants").select("settings").eq("id", order.tenant_id).maybeSingle(),
+      db.from("tenant_payment_secrets").select("fedapay_secret_key").eq("tenant_id", order.tenant_id).maybeSingle(),
+    ]);
+    if (tenantError || !tenant) throw new Error("Entreprise introuvable.");
+    if (secretsError) throw new Error("Impossible de lire la configuration du paiement.");
+
+    const settings = (tenant.settings ?? {}) as Record<string, unknown>;
+    const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
+    const key = collectionMode === "platform"
+      ? process.env["FEDAPAY_SECRET_KEY"]
+      : secrets?.fedapay_secret_key;
+    if (!key) throw new Error("Configuration FedaPay indisponible.");
+
+    const envMode = process.env["FEDAPAY_ENV"] ?? (key.startsWith("sk_live") ? "live" : "sandbox");
+    const base = envMode === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
+    const response = await fetch(`${base}/v1/transactions/${encodeURIComponent(data.transactionId)}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    });
+    const payload = await response.json().catch(() => ({})) as Record<string, any>;
+    if (!response.ok) {
+      console.error("FedaPay return verification failed:", response.status, payload);
+      throw new Error("FedaPay n'a pas pu confirmer le statut de la transaction. Le statut de commande reste inchangé.");
+    }
+
+    const transaction = payload["v1/transaction"] ?? payload.transaction ?? payload;
+    const actualId = String(transaction.id ?? "");
+    const actualStatus = String(transaction.status ?? "").toLowerCase();
+    const metadata = transaction.custom_metadata ?? transaction.metadata ?? {};
+    if (actualId !== data.transactionId || String(metadata.order_id ?? "") !== order.id) {
+      throw new Error("La transaction FedaPay ne correspond pas à cette commande.");
+    }
+
+    if (actualStatus === "approved") {
+      // Le webhook reste responsable de marquer le paiement comme payé.
+      return { ok: true, paymentStatus: order.payment_status, providerStatus: "approved" as const };
+    }
+
+    if (actualStatus === "canceled" || actualStatus === "declined") {
+      const { data: updated, error: updateError } = await db
+        .from("orders")
+        .update({ status: "cancelled", payment_status: "cancelled", updated_at: new Date().toISOString() })
+        .eq("id", order.id)
+        .eq("tracking_token", data.trackingToken)
+        .eq("payment_status", "unpaid")
+        .select("payment_status")
+        .maybeSingle();
+      if (updateError) throw new Error("Impossible d'annuler la commande non payée.");
+      if (updated) return { ok: true, paymentStatus: "cancelled" as const, providerStatus: actualStatus as "canceled" | "declined" };
+      const { data: latest } = await db.from("orders").select("payment_status").eq("id", order.id).maybeSingle();
+      return { ok: false, paymentStatus: latest?.payment_status ?? "not_found" };
+    }
+
+    return { ok: true, paymentStatus: order.payment_status, providerStatus: actualStatus || "pending" };
   });
 
 /**
