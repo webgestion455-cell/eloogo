@@ -10,12 +10,15 @@ import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrde
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/orders")({
   head: () => ({ meta: [{ title: "Commandes — ElooGo" }, { name: "description", content: "Gestion des commandes." }, { property: "og:title", content: "Commandes — ElooGo" }, { property: "og:description", content: "Gestion des commandes." }] }),
   component: Orders,
 });
+
+const PAYMENT_LABELS: Record<string, string> = { cash: "Espèces", mobile_money: "Mobile Money", card: "Carte bancaire", transfer: "Virement" };
 
 const FILTERS = [
   { id: "active", label: "En cours", statuses: ["received", "preparing", "ready", "out_for_delivery"] },
@@ -59,6 +62,7 @@ function Orders() {
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground">#{o.number} · {o.customer_name}</p>
                   <p className="text-xs text-muted-foreground">{tenant.sector === "commerce" ? "Boutique en ligne" : t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Encaissement : <span className={o.payment_status === "paid" ? "font-semibold text-success" : "font-semibold text-destructive"}>{o.payment_status === "paid" ? "Réglé" : "À encaisser"}</span>{o.payment_method ? ` · ${PAYMENT_LABELS[o.payment_method] ?? o.payment_method}` : ""}{o.payment_reference ? ` · Réf. ${o.payment_reference}` : ""}</p>
                 </div>
                 <Pill tone={o.status}>{tenant.sector === "commerce" && o.status === "ready" ? "Prête à expédier" : t(`status.${o.status}`)}</Pill>
               </div>
@@ -93,6 +97,9 @@ function NewOrder({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [table, setTable] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [cashReceived, setCashReceived] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
   const { data } = useQuery({
     queryKey: ["pos", tenant.id],
     queryFn: async () => {
@@ -107,9 +114,35 @@ function NewOrder({ onClose }: { onClose: () => void }) {
   async function submit() {
     const items = Object.entries(cart).filter(([, q]) => q > 0).map(([item_id, qty]) => ({ item_id, qty }));
     if (!items.length) return toast.error("Ajoutez au moins un article.");
-    const { error } = await db.rpc("place_order", { p_slug: tenant.slug, p_type: "dine_in", p_name: table ? `Table ${table}` : "Salle", p_phone: `table-${table || "salle"}`, p_email: "", p_address: "", p_lat: null, p_lng: null, p_zone: null, p_table: table, p_notes: "", p_items: items, p_promo: "" });
+    if (paymentMethod === "cash" && (!cashReceived.trim() || Number(cashReceived) < total)) {
+      return toast.error("Le montant reçu doit être supérieur ou égal au total de la commande.");
+    }
+    const { data: created, error } = await db.rpc("place_order", {
+      p_slug: tenant.slug,
+      p_type: "dine_in",
+      p_name: table ? `Table ${table}` : "Salle",
+      p_phone: `table-${table || "salle"}`,
+      p_email: "",
+      p_address: "",
+      p_lat: null,
+      p_lng: null,
+      p_zone: null,
+      p_table: table,
+      p_notes: "",
+      p_items: items,
+      p_promo: "",
+    });
     if (error) return toast.error(friendlyError(error));
-    toast.success("Commande envoyée en cuisine.");
+    const orderId = (created as { order_id?: string } | null)?.order_id;
+    if (!orderId) return toast.error("La commande a été créée sans référence d'encaissement. Vérifiez la liste des commandes.");
+    const { error: paymentError } = await db.from("orders").update({
+      payment_method: paymentMethod,
+      payment_status: "paid",
+      payment_mode: "direct",
+      payment_reference: paymentReference.trim() || null,
+    }).eq("id", orderId).eq("tenant_id", tenant.id);
+    if (paymentError) return toast.error("Commande créée, mais encaissement non enregistré. Ouvrez la commande et vérifiez son paiement.");
+    toast.success("Encaissement confirmé. La commande est envoyée en cuisine.");
     qc.invalidateQueries({ queryKey: ["orders", tenant.id] });
     onClose();
   }
@@ -120,6 +153,13 @@ function NewOrder({ onClose }: { onClose: () => void }) {
         <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={table} onChange={(e) => setTable(e.target.value)}>
           <option value="">Choisir une table</option>{data?.tables.map((t) => <option key={t.label}>{t.label}</option>)}
         </select>
+        <div className="space-y-1.5">
+          <Label htmlFor="pos-payment-method">Mode de paiement reçu</Label>
+          <select id="pos-payment-method" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            <option value="cash">Espèces</option><option value="mobile_money">Mobile Money</option><option value="card">Carte bancaire</option><option value="transfer">Virement</option>
+          </select>
+        </div>
+        {paymentMethod === "cash" ? <div className="space-y-1.5"><Label htmlFor="pos-cash-received">Montant reçu ({tenant.currency})</Label><Input id="pos-cash-received" type="number" min={total} step="0.01" value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} placeholder={String(total)} /><p className="text-xs text-muted-foreground">Monnaie à rendre : {formatMoney(Math.max(0, (Number(cashReceived) || 0) - total), tenant.currency)}</p></div> : <div className="space-y-1.5"><Label htmlFor="pos-payment-reference">Référence de paiement (optionnelle)</Label><Input id="pos-payment-reference" maxLength={120} value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} placeholder="Référence de transaction" /></div>}
         <ul className="divide-y">
           {data?.items.map((i) => (
             <li key={i.id} className="flex items-center justify-between py-2 text-sm">
@@ -133,7 +173,7 @@ function NewOrder({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
         <Input type="hidden" />
-        <Button onClick={submit}>Envoyer · {formatMoney(total, tenant.currency)}</Button>
+        <Button onClick={submit} disabled={!data || total <= 0 || (paymentMethod === "cash" && (!cashReceived.trim() || Number(cashReceived) < total))}>Confirmer l'encaissement · {formatMoney(total, tenant.currency)}</Button>
       </DialogContent>
     </Dialog>
   );
