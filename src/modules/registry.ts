@@ -1,6 +1,6 @@
 import { kindsFor } from "./kinds";
 import {
-  LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation,
+  LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation, ClipboardCheck,
   Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, type LucideIcon,
 } from "lucide-react";
 
@@ -56,6 +56,7 @@ export type NavItem = { to: string; key: string; label: string; icon: LucideIcon
 export const NAV: NavItem[] = [
   { to: "", key: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, perm: "dashboard.view", module: "core" },
   { to: "orders", key: "orders", label: "Commandes", icon: Receipt, perm: "orders.view", module: "restaurant" },
+  { to: "attendance", key: "attendance", label: "Présences & absences", icon: ClipboardCheck, perm: "rec.attendance", module: "school" },
   { to: "orders", key: "commerce-orders", label: "Commandes clients", icon: Receipt, perm: "orders.view", module: "commerce" },
   { to: "kitchen", key: "kitchen", label: "Écran cuisine", icon: ChefHat, perm: "kitchen.view", module: "restaurant" },
   { to: "menu", key: "menu", label: "Menu", icon: UtensilsCrossed, perm: "menu.manage", module: "restaurant" },
@@ -79,7 +80,7 @@ export function navFor(sector: string, modules: string[]): (NavItem & { group: s
   const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module));
   const head = fixed.filter((n) => !["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
   const tail = fixed.filter((n) => ["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
-  const kinds = kindsFor(sector, modules).map((k) => ({
+  const kinds = kindsFor(sector, modules).filter((k) => !k.dedicatedRoute).map((k) => ({
     to: `m/${k.id}`, key: k.id, label: k.label, icon: k.icon, perm: `rec.${k.id}`, module: k.module,
     group: k.module === "crm" ? "CRM & finances" : k.module === "cms" ? "Contenu du site" : "Activité",
   }));

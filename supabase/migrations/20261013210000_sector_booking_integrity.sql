@@ -157,7 +157,7 @@ BEGIN
       RETURN NEW;
     END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended(
-      NEW.tenant_id::text || ':attendance:' || lower(trim(coalesce(NEW.title, ''))) || ':' ||
+      NEW.tenant_id::text || ':attendance:' || coalesce(NEW.data->>'student_id', lower(trim(coalesce(NEW.title, '')))) || ':' ||
       lower(trim(coalesce(NEW.data->>'class', ''))) || ':' || (NEW.data->>'attendance_date'), 0
     ));
     SELECT EXISTS (
@@ -165,7 +165,14 @@ BEGIN
        WHERE a.tenant_id = NEW.tenant_id
          AND a.kind = 'attendance'
          AND a.id <> NEW.id
-         AND lower(trim(a.title)) = lower(trim(NEW.title))
+         AND (
+           (nullif(NEW.data->>'student_id', '') IS NOT NULL AND a.data->>'student_id' = NEW.data->>'student_id')
+           OR (
+             nullif(NEW.data->>'student_id', '') IS NULL
+             AND nullif(a.data->>'student_id', '') IS NULL
+             AND lower(trim(a.title)) = lower(trim(NEW.title))
+           )
+         )
          AND lower(trim(coalesce(a.data->>'class', ''))) = lower(trim(coalesce(NEW.data->>'class', '')))
          AND a.data->>'attendance_date' = NEW.data->>'attendance_date'
     ) INTO v_conflict;
@@ -177,6 +184,133 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+CREATE OR REPLACE FUNCTION public.save_school_attendance(
+  p_tenant uuid,
+  p_class text,
+  p_date date,
+  p_entries jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_entry jsonb;
+  v_student_id uuid;
+  v_student_title text;
+  v_status text;
+  v_reason text;
+  v_record_id uuid;
+  v_saved integer := 0;
+  v_sector text;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.has_tenant_permission(p_tenant, 'rec.attendance') THEN
+    RAISE EXCEPTION 'forbidden';
+  END IF;
+
+  SELECT sector INTO v_sector FROM public.tenants WHERE id = p_tenant AND status = 'active';
+  IF v_sector IS DISTINCT FROM 'school' THEN
+    RAISE EXCEPTION 'school_tenant_required';
+  END IF;
+
+  IF nullif(trim(coalesce(p_class, '')), '') IS NULL OR p_date IS NULL
+     OR jsonb_typeof(p_entries) IS DISTINCT FROM 'array'
+     OR jsonb_array_length(p_entries) NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'invalid_attendance_payload';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.records c
+     WHERE c.tenant_id = p_tenant AND c.kind = 'class'
+       AND c.title = p_class AND c.status IS DISTINCT FROM 'fermée'
+  ) THEN
+    RAISE EXCEPTION 'invalid_attendance_class';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM jsonb_array_elements(p_entries) entry
+     GROUP BY entry->>'student_id'
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'duplicate_attendance_student';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_tenant::text || ':attendance:' || p_class || ':' || p_date::text, 0));
+
+  FOR v_entry IN SELECT value FROM jsonb_array_elements(p_entries) LOOP
+    BEGIN
+      v_student_id := (v_entry->>'student_id')::uuid;
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'invalid_attendance_student';
+    END;
+    v_status := coalesce(v_entry->>'status', '');
+    v_reason := left(coalesce(v_entry->>'reason', ''), 500);
+
+    IF v_status NOT IN ('présent', 'absent', 'retard', 'absence justifiée') THEN
+      RAISE EXCEPTION 'invalid_attendance_status';
+    END IF;
+
+    SELECT title INTO v_student_title
+      FROM public.records
+     WHERE id = v_student_id
+       AND tenant_id = p_tenant
+       AND kind = 'student'
+       AND data->>'class' = p_class
+       AND status IS DISTINCT FROM 'sorti';
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'invalid_attendance_student_class';
+    END IF;
+
+    SELECT id INTO v_record_id
+      FROM public.records
+     WHERE tenant_id = p_tenant
+       AND kind = 'attendance'
+       AND data->>'class' = p_class
+       AND data->>'attendance_date' = p_date::text
+       AND (
+         data->>'student_id' = v_student_id::text
+         OR (nullif(data->>'student_id', '') IS NULL AND title = v_student_title)
+       )
+     LIMIT 1
+     FOR UPDATE;
+
+    IF v_record_id IS NULL THEN
+      INSERT INTO public.records (tenant_id, kind, title, status, data, created_by)
+      VALUES (
+        p_tenant, 'attendance', v_student_title, v_status,
+        jsonb_build_object(
+          'student_id', v_student_id::text,
+          'class', p_class,
+          'attendance_date', p_date::text,
+          'reason', v_reason
+        ),
+        auth.uid()
+      );
+    ELSE
+      UPDATE public.records
+         SET status = v_status,
+             data = jsonb_build_object(
+               'student_id', v_student_id::text,
+               'class', p_class,
+               'attendance_date', p_date::text,
+               'reason', v_reason
+             ),
+             updated_at = now()
+       WHERE id = v_record_id AND tenant_id = p_tenant;
+    END IF;
+    v_saved := v_saved + 1;
+    v_record_id := NULL;
+  END LOOP;
+
+  RETURN jsonb_build_object('saved', v_saved);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.save_school_attendance(uuid, text, date, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_school_attendance(uuid, text, date, jsonb) TO authenticated;
 
 DROP TRIGGER IF EXISTS prevent_sector_booking_overlap ON public.records;
 CREATE TRIGGER prevent_sector_booking_overlap

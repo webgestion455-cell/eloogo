@@ -14,7 +14,7 @@ export type FieldType = "text" | "password" | "textarea" | "number" | "money" | 
 export type Field = { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; list?: boolean; ref?: string; hint?: string; min?: number; max?: number; step?: number };
 export type Kind = {
   id: string; module: string; label: string; singular: string; icon: LucideIcon; fields: Field[];
-  publicable?: boolean; sectors?: string[]; excludeSectors?: string[];
+  publicable?: boolean; sectors?: string[]; excludeSectors?: string[]; dedicatedRoute?: boolean;
 };
 
 const T = (label = "Nom"): Field => ({ key: "title", label, type: "text", required: true, list: true, hint: `Saisissez : ${label.toLowerCase()}` });
@@ -129,6 +129,7 @@ export const KINDS: Kind[] = [
   {
     id: "attendance",
     module: "school",
+    dedicatedRoute: true,
     label: "Présences & absences",
     singular: "fiche de présence",
     icon: ClipboardCheck,
