@@ -276,7 +276,7 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
     z.object({
       orderId: z.string().uuid(),
       trackingToken: z.string().min(16).max(200),
-      transactionId: z.string().regex(/^\\d{1,30}$/),
+      transactionId: z.string().regex(/^\d{1,30}$/),
     }).parse(d)
   )
   .handler(async ({ data }) => {
