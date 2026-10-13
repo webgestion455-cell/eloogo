@@ -45,7 +45,7 @@ function Billing() {
     },
   });
 
-  const methods = methodsFor(region).filter((m) => !data?.cfg?.visible || data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false);
+  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : data.cfg.fedapay)) : [];
 
   useEffect(() => {
     if (!auto.current && search.plan && data && !(search.plan === data.sub?.plan_code && data.sub?.status === "active")) { auto.current = true; choose(search.plan); }
@@ -55,6 +55,10 @@ function Billing() {
   
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
+    if (!methods.length) {
+      toast.info("Aucun moyen de paiement opérationnel n’est actuellement configuré.");
+      return;
+    }
     setBusy(code);
     try {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
