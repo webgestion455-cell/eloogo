@@ -93,6 +93,11 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
     if (prev?.code_hash) {
       userId = String(prev.code_hash).split(".")[0] ?? "";
       if (!userId) return { ok: false as const, reason: "restart" as const };
+      const { data: existing, error: lookupError } = await supabaseAdmin.auth.admin.getUserById(userId);
+      if (lookupError || existing.user?.email?.toLowerCase() !== email) {
+        console.error("invitation OTP user/email mismatch:", lookupError);
+        return { ok: false as const, reason: "account_exists" as const };
+      }
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
         password: data.password,
         user_metadata: { full_name: data.name, name: data.name },
