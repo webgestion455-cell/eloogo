@@ -133,7 +133,8 @@ DECLARE
 BEGIN
   IF NEW.payment_status IS DISTINCT FROM 'paid'
      OR OLD.payment_status = 'paid'
-     OR NEW.payment_mode IS DISTINCT FROM 'direct' THEN
+     OR NEW.payment_mode IS DISTINCT FROM 'direct'
+     OR NEW.source IS DISTINCT FROM 'pos' THEN
     RETURN NEW;
   END IF;
 
