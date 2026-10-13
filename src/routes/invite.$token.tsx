@@ -107,6 +107,7 @@ export default function PublicInviteAcceptancePage() {
           ? "Cette invitation est invalide ou ne correspond pas à l'adresse e-mail connectée."
           : "Erreur lors de l'acceptation de l'invitation. Veuillez réessayer."
       );
+      setOtp(null);
       setSubmitting(false);
     }
   }
