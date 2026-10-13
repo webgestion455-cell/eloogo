@@ -26,6 +26,7 @@ import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as PaiementStatusRouteImport } from './routes/paiement.$status'
+import { Route as PortailSlugRouteImport } from './routes/portail.$slug'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
@@ -38,6 +39,7 @@ import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedAppSlugAuditRouteImport } from './routes/_authenticated/app.$slug.audit'
 import { Route as AuthenticatedAppSlugBillingRouteImport } from './routes/_authenticated/app.$slug.billing'
 import { Route as AuthenticatedAppSlugCustomersRouteImport } from './routes/_authenticated/app.$slug.customers'
+import { Route as AuthenticatedAppSlugDeliberationRouteImport } from './routes/_authenticated/app.$slug.deliberation'
 import { Route as AuthenticatedAppSlugDeliveryRouteImport } from './routes/_authenticated/app.$slug.delivery'
 import { Route as AuthenticatedAppSlugDomainsRouteImport } from './routes/_authenticated/app.$slug.domains'
 import { Route as AuthenticatedAppSlugDriverRouteImport } from './routes/_authenticated/app.$slug.driver'
@@ -138,6 +140,11 @@ const PaiementStatusRoute = PaiementStatusRouteImport.update({
   path: '/paiement/$status',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PortailSlugRoute = PortailSlugRouteImport.update({
+  id: '/portail/$slug',
+  path: '/portail/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SSlugRoute = SSlugRouteImport.update({
   id: '/s/$slug',
   path: '/s/$slug',
@@ -200,6 +207,12 @@ const AuthenticatedAppSlugCustomersRoute =
   AuthenticatedAppSlugCustomersRouteImport.update({
     id: '/customers',
     path: '/customers',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
+const AuthenticatedAppSlugDeliberationRoute =
+  AuthenticatedAppSlugDeliberationRouteImport.update({
+    id: '/deliberation',
+    path: '/deliberation',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
 const AuthenticatedAppSlugDeliveryRoute =
@@ -309,6 +322,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof InviteTokenRoute
   '/paiement/$status': typeof PaiementStatusRoute
+  '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
@@ -320,6 +334,7 @@ export interface FileRoutesByFullPath {
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
   '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
+  '/app/$slug/deliberation': typeof AuthenticatedAppSlugDeliberationRoute
   '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
@@ -354,6 +369,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof InviteTokenRoute
   '/paiement/$status': typeof PaiementStatusRoute
+  '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
@@ -364,6 +380,7 @@ export interface FileRoutesByTo {
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
   '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
+  '/app/$slug/deliberation': typeof AuthenticatedAppSlugDeliberationRoute
   '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
@@ -400,6 +417,7 @@ export interface FileRoutesById {
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof InviteTokenRoute
   '/paiement/$status': typeof PaiementStatusRoute
+  '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
@@ -411,6 +429,7 @@ export interface FileRoutesById {
   '/_authenticated/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/_authenticated/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
   '/_authenticated/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
+  '/_authenticated/app/$slug/deliberation': typeof AuthenticatedAppSlugDeliberationRoute
   '/_authenticated/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/_authenticated/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/_authenticated/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
@@ -447,6 +466,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/invite/$token'
     | '/paiement/$status'
+    | '/portail/$slug'
     | '/s/$slug'
     | '/track/$token'
     | '/app/$slug'
@@ -458,6 +478,7 @@ export interface FileRouteTypes {
     | '/app/$slug/audit'
     | '/app/$slug/billing'
     | '/app/$slug/customers'
+    | '/app/$slug/deliberation'
     | '/app/$slug/delivery'
     | '/app/$slug/domains'
     | '/app/$slug/driver'
@@ -492,6 +513,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/invite/$token'
     | '/paiement/$status'
+    | '/portail/$slug'
     | '/s/$slug'
     | '/track/$token'
     | '/api/public/fedapay-webhook'
@@ -502,6 +524,7 @@ export interface FileRouteTypes {
     | '/app/$slug/audit'
     | '/app/$slug/billing'
     | '/app/$slug/customers'
+    | '/app/$slug/deliberation'
     | '/app/$slug/delivery'
     | '/app/$slug/domains'
     | '/app/$slug/driver'
@@ -537,6 +560,7 @@ export interface FileRouteTypes {
     | '/_authenticated/onboarding'
     | '/invite/$token'
     | '/paiement/$status'
+    | '/portail/$slug'
     | '/s/$slug'
     | '/track/$token'
     | '/_authenticated/app/$slug'
@@ -548,6 +572,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/$slug/audit'
     | '/_authenticated/app/$slug/billing'
     | '/_authenticated/app/$slug/customers'
+    | '/_authenticated/app/$slug/deliberation'
     | '/_authenticated/app/$slug/delivery'
     | '/_authenticated/app/$slug/domains'
     | '/_authenticated/app/$slug/driver'
@@ -581,6 +606,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   InviteTokenRoute: typeof InviteTokenRoute
   PaiementStatusRoute: typeof PaiementStatusRoute
+  PortailSlugRoute: typeof PortailSlugRoute
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
   ApiPublicFedapayWebhookRoute: typeof ApiPublicFedapayWebhookRoute
@@ -711,6 +737,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PaiementStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/portail/$slug': {
+      id: '/portail/$slug'
+      path: '/portail/$slug'
+      fullPath: '/portail/$slug'
+      preLoaderRoute: typeof PortailSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$slug': {
       id: '/s/$slug'
       path: '/s/$slug'
@@ -793,6 +826,13 @@ declare module '@tanstack/react-router' {
       path: '/customers'
       fullPath: '/app/$slug/customers'
       preLoaderRoute: typeof AuthenticatedAppSlugCustomersRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
+    '/_authenticated/app/$slug/deliberation': {
+      id: '/_authenticated/app/$slug/deliberation'
+      path: '/deliberation'
+      fullPath: '/app/$slug/deliberation'
+      preLoaderRoute: typeof AuthenticatedAppSlugDeliberationRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
     '/_authenticated/app/$slug/delivery': {
@@ -907,6 +947,7 @@ interface AuthenticatedAppSlugRouteChildren {
   AuthenticatedAppSlugAuditRoute: typeof AuthenticatedAppSlugAuditRoute
   AuthenticatedAppSlugBillingRoute: typeof AuthenticatedAppSlugBillingRoute
   AuthenticatedAppSlugCustomersRoute: typeof AuthenticatedAppSlugCustomersRoute
+  AuthenticatedAppSlugDeliberationRoute: typeof AuthenticatedAppSlugDeliberationRoute
   AuthenticatedAppSlugDeliveryRoute: typeof AuthenticatedAppSlugDeliveryRoute
   AuthenticatedAppSlugDomainsRoute: typeof AuthenticatedAppSlugDomainsRoute
   AuthenticatedAppSlugDriverRoute: typeof AuthenticatedAppSlugDriverRoute
@@ -928,6 +969,7 @@ const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
   AuthenticatedAppSlugAuditRoute: AuthenticatedAppSlugAuditRoute,
   AuthenticatedAppSlugBillingRoute: AuthenticatedAppSlugBillingRoute,
   AuthenticatedAppSlugCustomersRoute: AuthenticatedAppSlugCustomersRoute,
+  AuthenticatedAppSlugDeliberationRoute: AuthenticatedAppSlugDeliberationRoute,
   AuthenticatedAppSlugDeliveryRoute: AuthenticatedAppSlugDeliveryRoute,
   AuthenticatedAppSlugDomainsRoute: AuthenticatedAppSlugDomainsRoute,
   AuthenticatedAppSlugDriverRoute: AuthenticatedAppSlugDriverRoute,
@@ -983,6 +1025,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   InviteTokenRoute: InviteTokenRoute,
   PaiementStatusRoute: PaiementStatusRoute,
+  PortailSlugRoute: PortailSlugRoute,
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,
   ApiPublicFedapayWebhookRoute: ApiPublicFedapayWebhookRoute,
