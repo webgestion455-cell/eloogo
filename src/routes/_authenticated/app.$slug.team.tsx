@@ -81,7 +81,7 @@ function Team() {
 
     // Tentative d'envoi automatique d'email via Resend
     try {
-      await sendTeamInvite({
+      const sent = await sendTeamInvite({
         data: {
           email: email.toLowerCase(),
           role,
@@ -91,9 +91,14 @@ function Team() {
           tenantId: tenant.id,
         },
       });
-      toast.success("Invitation créée et envoyée par email !");
-    } catch {
-      toast.info("Invitation créée. Partagez le lien d'accès copié.");
+      if (sent.ok) {
+        toast.success("Invitation créée et envoyée par email !");
+      } else {
+        toast.error("L'invitation est créée, mais l'e-mail n'a pas pu être envoyé. Le lien a été copié : partagez-le manuellement.");
+      }
+    } catch (error) {
+      console.error("Erreur envoi email d'invitation :", error);
+      toast.error("L'invitation est créée, mais l'e-mail n'a pas pu être envoyé. Le lien a été copié : partagez-le manuellement.");
     }
 
     await navigator.clipboard?.writeText(inviteLink).catch(() => {});
