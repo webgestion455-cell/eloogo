@@ -129,7 +129,6 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
     if (data.paymentMethod === "mobile_money") {
-      const isPlatform = collectionMode === "platform";
       const key = fedapayKey;
 
       if (!key) {
@@ -207,7 +206,6 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     // CAS 3 : PAIEMENT EN LIGNE CARTE BANCAIRE (Stripe)
     if (data.paymentMethod === "card") {
-      const isPlatform = collectionMode === "platform";
       const key = stripeKey;
 
       if (!key) {
