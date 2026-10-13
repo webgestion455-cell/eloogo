@@ -1,5 +1,5 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
-import { cancelPendingOrder, startOrderCheckout } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,46 +24,71 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   useEffect(() => { try { const c = sessionStorage.getItem(cartKey); if (c) setCart(JSON.parse(c)); } catch { /* ignore */ } }, [cartKey]);
   useEffect(() => { try { sessionStorage.setItem(cartKey, JSON.stringify(cart)); } catch { /* ignore */ } }, [cart, cartKey]);
 
-  // Traiter le retour du prestataire sans confondre un retour navigateur avec un paiement confirmé.
+  // Vérifier le retour FedaPay côté serveur ; les paramètres de l'URL ne prouvent jamais un paiement.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const orderId = params.get("order_id");
     const trackingToken = params.get("tracking_token");
+    const provider = (params.get("provider") ?? "").toLowerCase();
+    const transactionId = params.get("id");
     const providerStatus = (params.get("status") ?? "").toLowerCase();
     const explicitlyCancelled = params.get("payment_cancelled") === "1";
     const cancelled = explicitlyCancelled || ["canceled", "cancelled", "declined"].includes(providerStatus);
     const returnedFromProvider = Boolean(orderId && trackingToken);
+    const isFedaPayReturn = provider === "fedapay" && returnedFromProvider;
 
-    if (!cancelled && !(returnedFromProvider && ["approved", "pending", "processing"].includes(providerStatus))) return;
+    const cleanReturnParams = () => {
+      const u = new URL(window.location.href);
+      ["payment_cancelled", "provider", "order_id", "tracking_token", "id", "status"].forEach((key) => u.searchParams.delete(key));
+      window.history.replaceState({}, document.title, u.pathname + (u.search ? u.search : ""));
+    };
 
-    if (cancelled && orderId && trackingToken) {
-      void cancelPendingOrder({ data: { orderId, trackingToken } })
+    if (isFedaPayReturn && orderId && trackingToken) {
+      cleanReturnParams();
+      if (!transactionId) {
+        toast.error("FedaPay n'a pas fourni l'identifiant de transaction. Le statut du paiement reste à vérifier.");
+        window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
+        return;
+      }
+
+      void verifyFedaPayReturn({
+        data: { orderId, trackingToken, transactionId },
+      })
         .then((result) => {
-          if (result.ok) {
-            toast.error("Paiement annulé. Cette commande ne sera pas traitée ; vous pouvez réessayer ou choisir un autre moyen de paiement.");
-          } else if (result.paymentStatus === "paid") {
-            // Le webhook a confirmé le paiement avant le retour navigateur.
-            window.location.replace("/track/" + encodeURIComponent(trackingToken));
+          if (result.paymentStatus === "cancelled" || result.providerStatus === "canceled" || result.providerStatus === "declined") {
+            toast.error("Paiement annulé ou refusé. Cette commande ne sera pas traitée ; vous pouvez réessayer.");
           } else {
-            toast.error("Le paiement n'a pas été confirmé. Cette commande ne sera pas traitée.");
+            // La page de suivi affiche le statut enregistré par le webhook.
+            window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
           }
         })
         .catch((error) => {
-          console.error("Impossible d'annuler la commande en attente :", error);
-          toast.error("Le paiement a été interrompu. Vérifiez le statut de la commande avant de réessayer.");
+          console.error("Impossible de vérifier le retour FedaPay :", error);
+          toast.error("Impossible de confirmer le statut auprès de FedaPay. Consultez le suivi avant de réessayer.");
+          window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
         });
-    } else if (!cancelled && trackingToken) {
-      // Le webhook reste la source de vérité : la page de suivi affiche le statut réel.
-      window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
       return;
-    } else {
-      toast.error("Paiement en ligne interrompu. Vous pouvez réessayer ou choisir un autre moyen de paiement.");
     }
 
-    const u = new URL(window.location.href);
-    ["payment_cancelled", "order_id", "tracking_token", "id", "status"].forEach((key) => u.searchParams.delete(key));
-    window.history.replaceState({}, document.title, u.pathname + (u.search ? u.search : ""));
+    if (!cancelled || !orderId || !trackingToken) return;
+
+    cleanReturnParams();
+    void cancelPendingOrder({ data: { orderId, trackingToken } })
+      .then((result) => {
+        if (result.ok) {
+          toast.error("Paiement annulé. Cette commande ne sera pas traitée ; vous pouvez réessayer ou choisir un autre moyen de paiement.");
+        } else if (result.paymentStatus === "paid") {
+          // Le webhook a confirmé le paiement avant le retour navigateur.
+          window.location.replace("/track/" + encodeURIComponent(trackingToken));
+        } else {
+          toast.error("Le paiement n'a pas été confirmé. Cette commande ne sera pas traitée.");
+        }
+      })
+      .catch((error) => {
+        console.error("Impossible d'annuler la commande en attente :", error);
+        toast.error("Le paiement a été interrompu. Vérifiez le statut de la commande avant de réessayer.");
+      });
   }, []);
 
   const [open, setOpen] = useState(false);
@@ -862,7 +887,7 @@ function Checkout({
 
   // La RPC publique renvoie la configuration effective. Un tableau vide signifie
   // explicitement qu'aucun moyen n'est activé : ne jamais réactiver des moyens par défaut.
-  const rawMethods = Array.isArray(tenant.payment_methods) ? tenant.payment_methods : ["cash", "mobile_money"];
+  const rawMethods = Array.isArray(tenant.payment_methods) ? tenant.payment_methods : [];
   const activeMethods = rawMethods.filter((m: string) =>
     ["cash", "mobile_money", "card", "transfer"].includes(m)
   );
@@ -991,6 +1016,9 @@ function Checkout({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!lines.length) return toast.error("Votre panier est vide.");
+    if (!activeMethods.length || !activeMethods.includes(paymentMethod)) {
+      return toast.error("Aucun moyen de paiement valide n'est activé par cet établissement. Veuillez le contacter.");
+    }
     if (type === "delivery" && !f.address.trim()) {
       return toast.error("Veuillez renseigner votre adresse de livraison.");
     }
