@@ -180,6 +180,11 @@ function RecordsPage() {
       if (databaseMessage.includes("attendance_already_recorded")) return toast.error("La présence de cet élève est déjà enregistrée pour cette classe et cette date.");
       if (databaseMessage.includes("invalid_booking_nights")) return toast.error("La durée du séjour doit être comprise entre 1 et 365 nuits.");
       if (databaseMessage.includes("invalid_appointment_duration")) return toast.error("La durée doit être comprise entre 15 et 240 minutes, par pas de 15.");
+      if (databaseMessage.includes("stock_product_required")) return toast.error("Sélectionnez un produit avant d'enregistrer le mouvement.");
+      if (databaseMessage.includes("stock_product_not_found_or_ambiguous")) return toast.error("Le produit est introuvable ou son nom n'est pas unique. Vérifiez le catalogue.");
+      if (databaseMessage.includes("stock_product_archived")) return toast.error("Un produit archivé ne peut plus recevoir de mouvement de stock.");
+      if (databaseMessage.includes("invalid_stock_movement")) return toast.error("Vérifiez le sens et la quantité du mouvement de stock.");
+      if (databaseMessage.includes("insufficient_stock")) return toast.error("Stock insuffisant pour effectuer cette sortie.");
       return toast.error(friendlyError(error));
     }
     toast.success("Enregistré");
