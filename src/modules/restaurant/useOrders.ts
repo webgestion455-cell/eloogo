@@ -65,6 +65,9 @@ export function useOrders(tenantId: string, statuses?: string[], includeUnpaidOn
       // 1. Les commandes en espèces ou virement arrivent directement au dashboard
       // 2. Les commandes Mobile Money et Carte bancaire N'ARRIVENT que si payment_status === 'paid' !
       return list.filter((o) => {
+        // Les annulations doivent rester consultables dans l'onglet « Annulées »,
+        // même si le paiement en ligne n'a jamais été confirmé.
+        if (o.status === "cancelled") return true;
         const method = o.payment_method ?? "cash";
         const pStatus = o.payment_status ?? "unpaid";
         if (method === "cash" || method === "transfer") return true;
