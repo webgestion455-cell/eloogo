@@ -7,6 +7,7 @@ import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { getKind, type Field } from "@/modules/kinds";
+import { validateFieldValue } from "@/modules/field-validation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -105,7 +106,10 @@ function RecordsPage() {
   async function save() {
     if (!edit || !kind) return;
     for (const f of kind.fields) {
-      if (f.required && !val(edit, f).trim()) return toast.error(`« ${f.label} » est obligatoire.`);
+      const value = val(edit, f).trim();
+      if (f.required && !value) return toast.error(`« ${f.label} » est obligatoire.`);
+      const validationError = validateFieldValue(f, value);
+      if (validationError) return toast.error(validationError);
     }
     const payload = {
       tenant_id: tenant.id,
@@ -597,6 +601,9 @@ function FieldInput({
         placeholder={ph}
         inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined}
         maxLength={300}
+        min={f.min}
+        max={f.max}
+        step={f.step}
         value={v}
         onChange={(e) => onChange(e.target.value)}
         className="h-10 text-sm"

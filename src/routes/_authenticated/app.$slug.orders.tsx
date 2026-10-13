@@ -41,7 +41,11 @@ function Orders() {
 
   return (
     <>
-      <PageHeader title="Commandes" desc="Mises à jour en temps réel." actions={can("orders.manage") && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Commande en salle</Button>} />
+      <PageHeader
+        title={tenant.sector === "commerce" ? "Commandes clients" : "Commandes"}
+        desc={tenant.sector === "commerce" ? "Commandes reçues depuis votre boutique en ligne." : "Mises à jour en temps réel."}
+        actions={tenant.sector !== "commerce" && can("orders.manage") && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Commande en salle</Button>}
+      />
       <div className="mb-4 flex gap-2 overflow-x-auto">
         {FILTERS.map((f) => <Button key={f.id} size="sm" variant={filter === f.id ? "default" : "outline"} onClick={() => setFilter(f.id)}>{f.label}</Button>)}
       </div>
@@ -54,9 +58,9 @@ function Orders() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground">#{o.number} · {o.customer_name}</p>
-                  <p className="text-xs text-muted-foreground">{t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
+                  <p className="text-xs text-muted-foreground">{tenant.sector === "commerce" ? "Boutique en ligne" : t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
                 </div>
-                <Pill tone={o.status}>{t(`status.${o.status}`)}</Pill>
+                <Pill tone={o.status}>{tenant.sector === "commerce" && o.status === "ready" ? "Prête à expédier" : t(`status.${o.status}`)}</Pill>
               </div>
               <ul className="mt-3 space-y-0.5 text-sm">{o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty} × {i.name}</span><span className="text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span></li>)}</ul>
               {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">Adresse : {o.delivery_address}</p>}
@@ -71,7 +75,7 @@ function Orders() {
                       </select>
                     )}
                     {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => update(o, { status: "cancelled" })}>Annuler</Button>}
-                    {next && <Button size="sm" onClick={() => update(o, { status: next })}>{t(`status.${next}`)}</Button>}
+                    {next && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? "Prête à expédier" : t(`status.${next}`)}</Button>}
                   </div>
                 )}
               </div>

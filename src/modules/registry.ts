@@ -56,6 +56,7 @@ export type NavItem = { to: string; key: string; label: string; icon: LucideIcon
 export const NAV: NavItem[] = [
   { to: "", key: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, perm: "dashboard.view", module: "core" },
   { to: "orders", key: "orders", label: "Commandes", icon: Receipt, perm: "orders.view", module: "restaurant" },
+  { to: "orders", key: "commerce-orders", label: "Commandes clients", icon: Receipt, perm: "orders.view", module: "commerce" },
   { to: "kitchen", key: "kitchen", label: "Écran cuisine", icon: ChefHat, perm: "kitchen.view", module: "restaurant" },
   { to: "menu", key: "menu", label: "Menu", icon: UtensilsCrossed, perm: "menu.manage", module: "restaurant" },
   { to: "reservations", key: "reservations", label: "Réservations", icon: CalendarDays, perm: "reservations.manage", module: "restaurant" },
