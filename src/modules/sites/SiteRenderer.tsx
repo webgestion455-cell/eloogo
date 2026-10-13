@@ -39,7 +39,16 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
 
     if (cancelled && orderId && trackingToken) {
       void cancelPendingOrder({ data: { orderId, trackingToken } })
-        .then(() => toast.error("Paiement annulé. Cette commande ne sera pas traitée ; vous pouvez réessayer ou choisir un autre moyen de paiement."))
+        .then((result) => {
+          if (result.ok) {
+            toast.error("Paiement annulé. Cette commande ne sera pas traitée ; vous pouvez réessayer ou choisir un autre moyen de paiement.");
+          } else if (result.paymentStatus === "paid") {
+            // Le webhook a confirmé le paiement avant le retour navigateur.
+            window.location.replace("/track/" + encodeURIComponent(trackingToken));
+          } else {
+            toast.error("Le paiement n'a pas été confirmé. Cette commande ne sera pas traitée.");
+          }
+        })
         .catch((error) => {
           console.error("Impossible d'annuler la commande en attente :", error);
           toast.error("Le paiement a été interrompu. Vérifiez le statut de la commande avant de réessayer.");
