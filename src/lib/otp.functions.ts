@@ -143,6 +143,7 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
     });
     if (!response.ok) {
       console.error("resend invitation OTP", response.status, await response.text());
+      await supabaseAdmin.from("email_otps").update({ updated_at: new Date(Date.now() - 31_000).toISOString() }).eq("email", email);
       return { ok: false as const, reason: "provider_error" as const };
     }
     return { ok: true as const };
@@ -190,6 +191,7 @@ export const resendInvitationSignupCode = createServerFn({ method: "POST" })
     });
     if (!response.ok) {
       console.error("resend invitation OTP retry", response.status, await response.text());
+      await supabaseAdmin.from("email_otps").update({ updated_at: new Date(Date.now() - 31_000).toISOString() }).eq("email", email);
       return { ok: false as const, reason: "provider_error" as const };
     }
     return { ok: true as const };
