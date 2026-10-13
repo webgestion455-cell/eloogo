@@ -103,7 +103,7 @@ function RecordsPage() {
 
   function openRecord(record: Rec) {
     const storedCode = record.kind === "student" ? record.data?.portal_code ?? "" : "";
-    const isHash = /^\\$2[aby]\\$/.test(storedCode);
+    const isHash = storedCode.startsWith("$2a$") || storedCode.startsWith("$2b$") || storedCode.startsWith("$2y$");
     setExistingPortalCodeHash(isHash ? storedCode : null);
     setEdit(isHash ? { ...record, data: { ...record.data, portal_code: "" } } : record);
   }
@@ -141,6 +141,9 @@ function RecordsPage() {
     let portalCodeToReveal: string | null = null;
     if (kind.id === "student") {
       const requestedCode = String(recordData.portal_code ?? "").trim();
+      if (requestedCode && (requestedCode.length < 6 || requestedCode.length > 40)) {
+        return toast.error("Le code d'accès doit contenir entre 6 et 40 caractères.");
+      }
       if (requestedCode) {
         portalCodeToReveal = requestedCode;
         recordData.portal_code = requestedCode;
@@ -406,7 +409,7 @@ function RecordsPage() {
                       variant="ghost"
                       className="h-8 w-8"
                       aria-label="Modifier"
-                      onClick={() => setEdit(r)}
+                      onClick={() => openRecord(r)}
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
@@ -675,7 +678,7 @@ function FieldInput({
         type={type}
         placeholder={ph}
         inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined}
-        maxLength={300}
+        maxLength={f.type === "password" ? 40 : 300}
         min={f.min}
         max={f.max}
         step={f.step}
