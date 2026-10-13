@@ -10,6 +10,7 @@ import { db, friendlyError } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { onColor, type SiteContent, type Section } from "./templates";
 import type { PublicSite } from "@/lib/public-site.functions";
+import { getProductAvailability } from "@/modules/sites/product-availability";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,7 +111,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   } as CSSProperties;
   const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
-  const add = (id: string, d = 1) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }));
+  const add = (id: string, d = 1, max = 99) => setCart((c) => ({ ...c, [id]: Math.min(max, Math.max(0, (c[id] ?? 0) + d)) }));
   // Public content can outlive an older template version; always normalize section data before rendering.
   const sections = Array.isArray(content.sections) ? content.sections : [];
   const visible = sections.filter((s) => s.visible && !(s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)));
@@ -134,9 +135,12 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     : tenant.sector === "hotel" ? (byType("rooms", "request", "reservation"))
     : (mainId ?? requestId);
   // The primary action should target the intended workflow, even when a legacy section id changed.
-  const ctaHref = ["school", "clinic", "construction"].includes(tenant.sector)
-    ? href("request")
-    : ctaId ? href(ctaId) : (tenant.sector === "school" ? `/portail/${tenant.slug}` : base);
+  // Use the actual visible section ID. Legacy/custom IDs must not send visitors to a missing /request route.
+  const ctaHref = ctaId
+    ? href(ctaId)
+    : tenant.sector === "school"
+      ? `/portail/${tenant.slug}`
+      : `${base}#contact`;
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
@@ -333,10 +337,13 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
 
       {selectedProduct && (
         <ProductQuickView
+          key={selectedProduct.id}
           product={selectedProduct}
           onClose={() => setSelectedProduct(null)}
           onAddToCart={(qty) => {
-            add(selectedProduct.id, qty);
+            const availability = getProductAvailability(selectedProduct.data);
+            if (!availability.available) return;
+            add(selectedProduct.id, qty, availability.quantity ?? 99);
             toast.success(`${selectedProduct.title} ajouté au panier !`);
             setSelectedProduct(null);
             setOpen(true);
@@ -475,6 +482,14 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
                       {r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}
                     </p>
                   )}
+                  {isProduct && (() => {
+                    const availability = getProductAvailability(r.data);
+                    return (
+                      <p className={`mt-2 text-xs font-semibold ${availability.available ? "text-emerald-700" : "text-amber-700"}`}>
+                        {availability.label}
+                      </p>
+                    );
+                  })()}
                 </div>
 
                 {isProduct ? (
@@ -490,14 +505,17 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
                     <Button
                       size="sm"
                       className="flex-1 text-xs rounded-xl h-9 bg-site text-on-site font-semibold shadow-sm hover:opacity-90"
+                      disabled={!getProductAvailability(r.data).available}
                       onClick={() => {
-                        add(r.id, 1);
+                        const availability = getProductAvailability(r.data);
+                        if (!availability.available) return;
+                        add(r.id, 1, availability.quantity ?? 99);
                         toast.success(`${r.title} ajouté au panier !`);
                         setOpen(true);
                       }}
                     >
                       <ShoppingBag className="w-3.5 h-3.5 mr-1" />
-                      Ajouter
+                      {getProductAvailability(r.data).available ? "Ajouter" : "Indisponible"}
                     </Button>
                   </div>
                 ) : (
@@ -518,7 +536,10 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
       return (
         <section id={s.id} className={wrap}>
           <H>{s.title || "Inscriptions & Admissions en ligne"}</H>
-          <SchoolRegistrationForm slug={site.tenant.slug} />
+          <SchoolRegistrationForm
+            slug={site.tenant.slug}
+            schoolConfig={(content as SiteContent & { schoolConfig?: { cycles?: string[]; type?: string } }).schoolConfig}
+          />
         </section>
       );
     }
@@ -528,10 +549,29 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
 }
 
 
-function SchoolRegistrationForm({ slug }: { slug: string }) {
+function SchoolRegistrationForm({
+  slug,
+  schoolConfig,
+}: {
+  slug: string;
+  schoolConfig?: { cycles?: string[]; type?: string };
+}) {
+  const allCycles = [
+    { id: "maternelle", label: "Maternelle", classes: ["Petite Section", "Moyenne Section", "Grande Section"] },
+    { id: "primary", label: "Primaire", classes: ["CI", "CP", "CE1", "CE2", "CM1", "CM2"] },
+    { id: "college", label: "Collège", classes: ["6ème", "5ème", "4ème", "3ème"] },
+    { id: "lycee", label: "Lycée", classes: ["2nde Littéraire", "2nde Scientifique", "1ère A", "1ère C", "1ère D", "Terminale A", "Terminale C", "Terminale D"] },
+    { id: "university", label: "Université / Supérieur", classes: ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"] },
+    { id: "pro", label: "Formation Professionnelle", classes: ["Certificat Professionnel", "CAP", "Brevet Professionnel", "Spécialisation"] },
+  ];
+  const configuredCycleIds = Array.isArray(schoolConfig?.cycles) && schoolConfig.cycles.length > 0
+    ? schoolConfig.cycles
+    : null;
+  const configuredCycles = allCycles.filter((cycle) => !configuredCycleIds || configuredCycleIds.includes(cycle.id));
+  const cycles = configuredCycles.length > 0 ? configuredCycles : allCycles;
   const [f, setF] = useState({
-    cycle: "college",
-    targetClass: "6ème",
+    cycle: cycles[0]?.id ?? "college",
+    targetClass: cycles[0]?.classes[0] ?? "6ème",
     studentName: "",
     birthDate: "",
     gender: "M",
@@ -544,15 +584,6 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
   });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  const cycles = [
-    { id: "maternelle", label: "Maternelle", classes: ["Petite Section", "Moyenne Section", "Grande Section"] },
-    { id: "primary", label: "Primaire", classes: ["CI", "CP", "CE1", "CE2", "CM1", "CM2"] },
-    { id: "college", label: "Collège", classes: ["6ème", "5ème", "4ème", "3ème"] },
-    { id: "lycee", label: "Lycée", classes: ["2nde Littéraire", "2nde Scientifique", "1ère A", "1ère C", "1ère D", "Terminale A", "Terminale C", "Terminale D"] },
-    { id: "university", label: "Université / Supérieur", classes: ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"] },
-    { id: "pro", label: "Formation Professionnelle", classes: ["Certificat Professionnel", "CAP", "Brevet Professionnel", "Spécialisation"] },
-  ];
 
   const currentClasses = cycles.find((c) => c.id === f.cycle)?.classes || ["Générale"];
 
@@ -1356,6 +1387,8 @@ function ProductQuickView({
 }) {
   const [qty, setQty] = useState(1);
   if (!product) return null;
+  const availability = getProductAvailability(product.data ?? {});
+  const maxQuantity = availability.quantity ?? 99;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -1385,8 +1418,8 @@ function ProductQuickView({
             <span className="text-xl font-extrabold text-site">
               {product.amount != null ? money(Number(product.amount)) : "Prix sur demande"}
             </span>
-            <span className="text-xs px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold rounded-full">
-              En stock
+            <span className={`text-xs px-2.5 py-1 border font-semibold rounded-full ${availability.available ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"}`}>
+              {availability.label}
             </span>
           </div>
 
@@ -1403,15 +1436,17 @@ function ProductQuickView({
                 <button
                   type="button"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold"
+                  disabled={qty <= 1}
+                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   -
                 </button>
                 <span className="w-8 text-center font-bold text-sm">{qty}</span>
                 <button
                   type="button"
-                  onClick={() => setQty((q) => q + 1)}
-                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold"
+                  onClick={() => setQty((q) => Math.min(maxQuantity, q + 1))}
+                  disabled={!availability.available || qty >= maxQuantity}
+                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   +
                 </button>
@@ -1419,11 +1454,12 @@ function ProductQuickView({
             </div>
 
             <Button
-              onClick={() => onAddToCart(qty)}
-              className="rounded-xl h-10 px-5 text-xs font-bold bg-site text-on-site shadow-sm hover:opacity-90"
+              disabled={!availability.available}
+              onClick={() => onAddToCart(Math.min(qty, maxQuantity))}
+              className="rounded-xl h-10 px-5 text-xs font-bold bg-site text-on-site shadow-sm hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShoppingBag className="w-3.5 h-3.5 mr-1.5" />
-              Ajouter au panier
+              {availability.available ? "Ajouter au panier" : "Produit indisponible"}
             </Button>
           </div>
         </div>
