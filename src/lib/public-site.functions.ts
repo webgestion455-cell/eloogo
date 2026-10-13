@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { buildPublicRequestNotification } from "@/lib/public-request-notifications";
+import { resolvePublicPaymentMethods } from "@/lib/public-payment-methods";
 
 function publicClient() {
   const url = process.env["SUPABASE_URL"]!;
@@ -27,7 +28,54 @@ export const getPublicSite = createServerFn({ method: "GET" })
       console.error("get_public_site", error);
       throw new Error("public_site_unavailable");
     }
-    return (site ?? null) as unknown as PublicSite | null;
+    if (!site) return null;
+
+    const publicSite = site as unknown as PublicSite;
+    if (!publicSite.tenant?.id) return publicSite;
+
+    // Filter the tenant's requested methods against real server-side gateway configuration.
+    // The public client must never receive provider secrets, and the site must not offer a
+    // method that startOrderCheckout will reject.
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const [{ data: tenantConfig, error: configError }, { data: secrets, error: secretsError }, { visibleMethods }] = await Promise.all([
+        supabaseAdmin.from("tenants").select("settings").eq("id", publicSite.tenant.id).maybeSingle(),
+        supabaseAdmin.from("tenant_payment_secrets").select("fedapay_secret_key, stripe_secret_key").eq("tenant_id", publicSite.tenant.id).maybeSingle(),
+        import("@/lib/payment-visibility.server"),
+      ]);
+      if (configError) throw configError;
+      if (secretsError) throw secretsError;
+
+      const settings = (tenantConfig?.settings ?? {}) as Record<string, unknown>;
+      const direct = settings.payment_collection_mode === "direct";
+      const visibility = await visibleMethods();
+      publicSite.tenant.payment_methods = resolvePublicPaymentMethods({
+        requestedMethods: publicSite.tenant.payment_methods,
+        collectionMode: direct ? "direct" : "platform",
+        platformVisible: { card: visibility.card, mobile_money: visibility.mobile_money },
+        platformConfigured: {
+          card: Boolean(process.env["STRIPE_SECRET_KEY"]),
+          mobile_money: Boolean(process.env["FEDAPAY_SECRET_KEY"]),
+        },
+        tenantConfigured: {
+          card: Boolean(secrets?.stripe_secret_key),
+          mobile_money: Boolean(secrets?.fedapay_secret_key),
+        },
+        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()),
+      });
+    } catch (paymentConfigError) {
+      console.error("Unable to resolve public payment methods:", paymentConfigError);
+      // Keep only manual options that do not depend on a gateway secret.
+      publicSite.tenant.payment_methods = resolvePublicPaymentMethods({
+        requestedMethods: publicSite.tenant.payment_methods,
+        collectionMode: "direct",
+        platformVisible: { card: false, mobile_money: false },
+        platformConfigured: { card: false, mobile_money: false },
+        tenantConfigured: { card: false, mobile_money: false },
+        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()),
+      });
+    }
+    return publicSite;
   });
 
 /**
