@@ -23,7 +23,14 @@ export function PaymentLogo({
           xmlns="http://www.w3.org/2000/svg"
           aria-label="PayPal"
         >
-          <rect width="64" height="40" rx="8" fill="#F8FAFC" stroke="#E2E8F0" strokeWidth="1" />
+          <rect
+            width="64"
+            height="40"
+            rx="8"
+            fill="#F8FAFC"
+            stroke="#E2E8F0"
+            strokeWidth="1"
+          />
           <g transform="translate(14, 8)">
             {/* Premier P Bleu foncé */}
             <path
@@ -68,16 +75,33 @@ export function PaymentLogo({
           xmlns="http://www.w3.org/2000/svg"
           aria-label="Mobile Money"
         >
-          <rect width="64" height="40" rx="8" fill="#FFFBEB" stroke="#FDE68A" strokeWidth="1" />
+          <rect
+            width="64"
+            height="40"
+            rx="8"
+            fill="#FFFBEB"
+            stroke="#FDE68A"
+            strokeWidth="1"
+          />
           <g transform="translate(6, 6)">
             {/* Téléphone portable */}
             <rect x="2" y="1" width="16" height="26" rx="4" fill="#0F172A" />
             <rect x="4" y="3" width="12" height="18" rx="2" fill="#F8FAFC" />
             <circle cx="10" cy="23.5" r="1.3" fill="#64748B" />
             <circle cx="10" cy="10" r="3.5" fill="#FFCC00" />
-            <path d="M8 10L12 10" stroke="#000" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M10 8L10 12" stroke="#000" strokeWidth="1.2" strokeLinecap="round" />
-            
+            <path
+              d="M8 10L12 10"
+              stroke="#000"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M10 8L10 12"
+              stroke="#000"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+
             {/* Ondes radio avec animation d'impulsion */}
             <path
               d="M24 7C29 10.5 29 18.5 24 22"
@@ -91,14 +115,20 @@ export function PaymentLogo({
               stroke="#0284C7"
               strokeWidth="2.8"
               strokeLinecap="round"
-              style={{ animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite", animationDelay: "200ms" }}
+              style={{
+                animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+                animationDelay: "200ms",
+              }}
             />
             <path
               d="M34 1C43 6.5 43 24.5 34 29"
               stroke="#10B981"
               strokeWidth="2.8"
               strokeLinecap="round"
-              style={{ animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite", animationDelay: "400ms" }}
+              style={{
+                animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+                animationDelay: "400ms",
+              }}
             />
           </g>
         </svg>
@@ -117,25 +147,101 @@ export function PaymentLogo({
         aria-label="Carte Bancaire"
       >
         <defs>
-          <linearGradient id="card-grad" x1="0" y1="0" x2="64" y2="40" gradientUnits="userSpaceOnUse">
+          <linearGradient
+            id="card-grad"
+            x1="0"
+            y1="0"
+            x2="64"
+            y2="40"
+            gradientUnits="userSpaceOnUse"
+          >
             <stop stopColor="#1E293B" />
             <stop offset="1" stopColor="#090D16" />
           </linearGradient>
         </defs>
-        <rect width="64" height="40" rx="8" fill="url(#card-grad)" stroke="#334155" strokeWidth="0.8" />
+
+        <rect
+          width="64"
+          height="40"
+          rx="8"
+          fill="url(#card-grad)"
+          stroke="#334155"
+          strokeWidth="0.8"
+        />
+
         {/* Puce EMV dorée */}
         <g transform="translate(8, 10)">
           <rect width="10" height="8" rx="1.5" fill="#FBBF24" />
-          <path d="M0 4H10M5 0V8M2.5 0V8M7.5 0V8" stroke="#B45309" strokeWidth="0.5" />
+          <path
+            d="M0 4H10M5 0V8M2.5 0V8M7.5 0V8"
+            stroke="#B45309"
+            strokeWidth="0.5"
+          />
         </g>
+
         {/* Pastilles Mastercard superposées */}
         <circle cx="43" cy="26" r="6" fill="#EB001B" />
-        <circle cx="51" cy="26" r="6" fill="#F79E1B" fillOpacity="0.9" />
+        <circle
+          cx="51"
+          cy="26"
+          r="6"
+          fill="#F79E1B"
+          fillOpacity="0.9"
+        />
         <path
           d="M47 21.8C48.6 23 49.6 24.8 49.6 26C49.6 27.2 48.6 29 47 30.2C45.4 29 44.4 27.2 44.4 26C44.4 24.8 45.4 23 47 21.8Z"
           fill="#FF5F00"
         />
       </svg>
     </div>
+  );
+}
+
+/**
+ * Badge compact pour identifier le mode de règlement
+ * dans le checkout public.
+ */
+export function PaymentMethodBadge({
+  method,
+}: {
+  method: string;
+}) {
+  const normalizedMethod = method.toLowerCase();
+
+  const labels: Record<string, string> = {
+    cash: "Espèces",
+    mobile_money: "Mobile Money",
+    card: "Carte bancaire",
+    transfer: "Virement",
+  };
+
+  const label = labels[normalizedMethod] ?? method;
+
+  if (
+    normalizedMethod === "mobile_money" ||
+    normalizedMethod === "card"
+  ) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center"
+        aria-label={label}
+        title={label}
+      >
+        <PaymentLogo
+          method={normalizedMethod}
+          className="h-7 w-11"
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="inline-flex shrink-0 items-center rounded-full border bg-background px-2.5 py-1 text-[10px] font-semibold text-muted-foreground"
+      aria-label={label}
+      title={label}
+    >
+      {label}
+    </span>
   );
 }
