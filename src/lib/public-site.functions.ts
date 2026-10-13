@@ -97,7 +97,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     }).length;
     if (matchingPhoneRequests >= 3) throw new Error("Trop de demandes en peu de temps. Réessayez dans une minute.");
 
-    const requestData: Record<string, unknown> = {
+    const requestData: Record<string, string | boolean> = {
       phone: data.phone,
       email: data.email ?? "",
       message: data.message ?? "",
@@ -157,6 +157,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
             subject: notification.subject,
             html: notification.html,
           }),
+          signal: AbortSignal.timeout(5000),
         });
         notificationStatus = response.ok ? "sent" : "failed";
         if (!response.ok) console.error("Public request email failed with status", response.status);
