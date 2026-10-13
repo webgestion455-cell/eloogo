@@ -111,7 +111,9 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   const add = (id: string, d = 1) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }));
-  const visible = content.sections.filter((s) => s.visible && !(s.type === "order" && content.sections.some((x) => x.type === "menu" && x.visible)));
+  // Public content can outlive an older template version; always normalize section data before rendering.
+  const sections = Array.isArray(content.sections) ? content.sections : [];
+  const visible = sections.filter((s) => s.visible && !(s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)));
   const base = `/s/${tenant.slug}`;
   const href = (id: string) => `${base}/${id}${table ? `?table=${encodeURIComponent(table)}` : ""}`;
   const pages = visible.filter((s) => s.type !== "about");
@@ -131,7 +133,10 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     : tenant.sector === "restaurant" ? (byType("menu", "order") ?? requestId)
     : tenant.sector === "hotel" ? (byType("rooms", "request", "reservation"))
     : (mainId ?? requestId);
-  const ctaHref = ctaId ? href(ctaId) : (tenant.sector === "school" ? `/portail/${tenant.slug}` : base);
+  // The primary action should target the intended workflow, even when a legacy section id changed.
+  const ctaHref = ["school", "clinic", "construction"].includes(tenant.sector)
+    ? href("request")
+    : ctaId ? href(ctaId) : (tenant.sector === "school" ? `/portail/${tenant.slug}` : base);
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
@@ -378,7 +383,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
   const wrap = "mx-auto max-w-6xl px-5 py-16";
   if (s.type === "about") return <section id={s.id} className={wrap}><H>{s.title}</H><p className="mt-4 max-w-2xl text-lg text-muted-foreground">{s.body}</p></section>;
   if (s.type === "menu" || s.type === "order") {
-    if (s.type === "order" && content.sections.some((x) => x.type === "menu" && x.visible)) return null;
+    if (s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)) return null;
     return (
       <section id="menu" className="bg-muted/50"><div className={wrap}>
         <H>{s.title}</H>
