@@ -70,7 +70,13 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
   const primaryNav = pages.slice(0, 4);
   const moreNav = pages.slice(4);
-  const ctaHref = mainId ? href(mainId) : (requestId ? href(requestId) : base);
+  const byType = (...types: string[]) => { for (const ty of types) { const f = visible.find((x) => x.type === ty); if (f) return f.id; } return undefined; };
+  const ctaId = ["school", "clinic", "construction"].includes(tenant.sector) ? (byType("request", "reservation") ?? mainId)
+    : tenant.sector === "commerce" ? (byType("products") ?? requestId)
+    : tenant.sector === "restaurant" ? (byType("menu", "order") ?? requestId)
+    : tenant.sector === "hotel" ? (byType("rooms", "request", "reservation"))
+    : (mainId ?? requestId);
+  const ctaHref = ctaId ? href(ctaId) : (tenant.sector === "school" ? `/portail/${tenant.slug}` : base);
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))

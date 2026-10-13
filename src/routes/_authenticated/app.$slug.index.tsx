@@ -14,8 +14,8 @@ export const Route = createFileRoute("/_authenticated/app/$slug/")({
 });
 
 function DashboardSwitch() {
-  const { tenant } = useTenant();
-  return <><WelcomeTour /><GettingStarted />{tenant.sector === "restaurant" ? <Dashboard /> : <GenericDashboard />}</>;
+  const { tenant, can } = useTenant();
+  return <>{can("settings.manage") && <><WelcomeTour /><GettingStarted /></>}{tenant.sector === "restaurant" ? <Dashboard /> : <GenericDashboard />}</>;
 }
 
 function Dashboard() {
