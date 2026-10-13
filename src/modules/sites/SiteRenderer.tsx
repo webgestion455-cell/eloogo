@@ -1090,7 +1090,6 @@ function Checkout({
           items: payloadItems,
           promo: f.promo.trim() || undefined,
           paymentMethod,
-          origin: window.location.origin,
         },
       });
 
