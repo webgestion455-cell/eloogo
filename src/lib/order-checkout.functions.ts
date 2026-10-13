@@ -280,7 +280,8 @@ export const cancelPendingOrder = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (error) throw new Error("Impossible de vérifier le statut de la commande.");
-    if (!order || order.payment_status !== "unpaid") return { ok: false };
+    if (!order) return { ok: false, paymentStatus: "not_found" as const };
+    if (order.payment_status !== "unpaid") return { ok: false, paymentStatus: order.payment_status };
 
     const { error: updateError } = await db
       .from("orders")
@@ -289,5 +290,5 @@ export const cancelPendingOrder = createServerFn({ method: "POST" })
       .eq("payment_status", "unpaid");
 
     if (updateError) throw new Error("Impossible d'annuler la commande en attente.");
-    return { ok: true };
+    return { ok: true, paymentStatus: "cancelled" as const };
   });
