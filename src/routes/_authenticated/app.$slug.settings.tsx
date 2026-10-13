@@ -52,6 +52,12 @@ function Settings() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
   const [f, setF] = useState({ ...tenant, settings: { ...tenant.settings } });
+  const [paymentSecrets, setPaymentSecrets] = useState({
+    fedapaySecretKey: "",
+    fedapayPublicKey: "",
+    stripeSecretKey: "",
+    stripePublishableKey: "",
+  });
   const [saving, setSaving] = useState(false);
 
   if (!can("settings.manage")) return <Forbidden />;
@@ -63,6 +69,26 @@ function Settings() {
 
   async function save() {
     setSaving(true);
+    const hasPaymentSecrets = Object.values(paymentSecrets).some((value) => value.trim().length > 0);
+    if (hasPaymentSecrets) {
+      const { error: secretsError } = await db.rpc("set_tenant_payment_secrets", {
+        p_tenant: tenant.id,
+        p_fedapay_secret_key: paymentSecrets.fedapaySecretKey,
+        p_fedapay_public_key: paymentSecrets.fedapayPublicKey,
+        p_stripe_secret_key: paymentSecrets.stripeSecretKey,
+        p_stripe_publishable_key: paymentSecrets.stripePublishableKey,
+      });
+      if (secretsError) {
+        setSaving(false);
+        return toast.error(friendlyError(secretsError));
+      }
+    }
+    const safeSettings = { ...(f.settings ?? {}) } as Record<string, unknown>;
+    delete safeSettings["direct_fedapay_secret_key"];
+    delete safeSettings["direct_fedapay_public_key"];
+    delete safeSettings["direct_stripe_secret_key"];
+    delete safeSettings["direct_stripe_publishable_key"];
+
     const { error } = await db
       .from("tenants")
       .update({
@@ -75,19 +101,25 @@ function Settings() {
         currency: f.currency,
         timezone: f.timezone,
         date_format: f.date_format,
-        settings: f.settings,
+        settings: safeSettings,
         enabled_modules: f.enabled_modules,
       })
       .eq("id", tenant.id);
 
     setSaving(false);
     if (error) return toast.error(friendlyError(error));
+    if (hasPaymentSecrets) {
+      setPaymentSecrets({ fedapaySecretKey: "", fedapayPublicKey: "", stripeSecretKey: "", stripePublishableKey: "" });
+    }
     toast.success("Paramètres et coordonnées de paiement enregistrés !");
     qc.invalidateQueries({ queryKey: ["tenant", tenant.slug] });
   }
 
   const updateSetting = (key: string, val: any) => {
     setF({ ...f, settings: { ...s, [key]: val } });
+  };
+  const updatePaymentSecret = (key: keyof typeof paymentSecrets, val: string) => {
+    setPaymentSecrets((previous) => ({ ...previous, [key]: val }));
   };
 
   const txt = (k: "name" | "phone" | "email" | "address" | "city" | "country" | "currency" | "timezone" | "date_format", label: string) => (
@@ -284,34 +316,34 @@ function Settings() {
                   <Label className="text-xs">FedaPay Clé Secrète (Live)</Label>
                   <Input
                     type="password"
-                    placeholder="sk_live_..."
-                    value={String(s.direct_fedapay_secret_key ?? "")}
-                    onChange={(e) => updateSetting("direct_fedapay_secret_key", e.target.value)}
+                    placeholder="Laissez vide pour conserver la clé actuelle"
+                    value={paymentSecrets.fedapaySecretKey}
+                    onChange={(e) => updatePaymentSecret("fedapaySecretKey", e.target.value)}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">FedaPay Clé Publique (Live)</Label>
                   <Input
-                    placeholder="pk_live_..."
-                    value={String(s.direct_fedapay_public_key ?? "")}
-                    onChange={(e) => updateSetting("direct_fedapay_public_key", e.target.value)}
+                    placeholder="Laissez vide pour conserver la clé actuelle"
+                    value={paymentSecrets.fedapayPublicKey}
+                    onChange={(e) => updatePaymentSecret("fedapayPublicKey", e.target.value)}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Stripe Clé Secrète (Live)</Label>
                   <Input
                     type="password"
-                    placeholder="sk_live_..."
-                    value={String(s.direct_stripe_secret_key ?? "")}
-                    onChange={(e) => updateSetting("direct_stripe_secret_key", e.target.value)}
+                    placeholder="Laissez vide pour conserver la clé actuelle"
+                    value={paymentSecrets.stripeSecretKey}
+                    onChange={(e) => updatePaymentSecret("stripeSecretKey", e.target.value)}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Stripe Clé Publique (Live)</Label>
                   <Input
-                    placeholder="pk_live_..."
-                    value={String(s.direct_stripe_publishable_key ?? "")}
-                    onChange={(e) => updateSetting("direct_stripe_publishable_key", e.target.value)}
+                    placeholder="Laissez vide pour conserver la clé actuelle"
+                    value={paymentSecrets.stripePublishableKey}
+                    onChange={(e) => updatePaymentSecret("stripePublishableKey", e.target.value)}
                   />
                 </div>
               </div>

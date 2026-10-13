@@ -42,7 +42,13 @@ export const Route = createFileRoute("/s/$slug")({
       <Link to="/" className="text-primary">Créer le vôtre avec ElooGo</Link>
     </div>
   ),
-  errorComponent: () => <div className="p-10 text-center">Le site n'a pas pu se charger. Réessayez dans un instant.</div>,
+  errorComponent: () => (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 p-6 text-center">
+      <h1 className="text-xl font-semibold">Ce site ne peut pas se charger pour le moment</h1>
+      <p className="max-w-md text-sm text-muted-foreground">Une erreur temporaire empêche le chargement. Réessayez dans un instant.</p>
+      <button type="button" onClick={() => window.location.reload()} className="rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background">Réessayer</button>
+    </div>
+  ),
   component: PublicSitePage,
 });
 

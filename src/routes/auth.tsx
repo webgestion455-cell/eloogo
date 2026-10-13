@@ -151,11 +151,11 @@ function AuthPage() {
                 <Button type="submit" className="w-full" disabled={busy}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le lien" : "Se connecter"}</Button>
               </form>
               <div className="mt-6 flex flex-col gap-1 text-sm">
-                {mode === "signin" && <button className="text-left text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>Mot de passe oublié ?</button>}
+                {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>Mot de passe oublié ?</button>}
                 {mode !== "signup" ? (
-                  <button className="text-left font-medium text-primary" onClick={() => setMode("signup")}>Pas encore de compte ? Créer un espace</button>
+                  <button type="button" className="text-left font-medium text-primary" onClick={() => setMode("signup")}>Pas encore de compte ? Créer un espace</button>
                 ) : (
-                  <button className="text-left font-medium text-primary" onClick={() => setMode("signin")}>Déjà un compte ? Se connecter</button>
+                  <button type="button" className="text-left font-medium text-primary" onClick={() => setMode("signin")}>Déjà un compte ? Se connecter</button>
                 )}
               </div>
             </>

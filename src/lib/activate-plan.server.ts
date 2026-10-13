@@ -1,19 +1,114 @@
-/** Activates a plan for one paid period (or fulfils a domain order "dom:<id>") after a provider confirmed the payment (idempotent via payment_events). */
-export async function activatePaidPeriod(opts: { eventId: string; provider: string; ref: string; amount: number; currency: string; payload: unknown; priceUsd?: number | null }) {
+/** Activates a paid subscription period or fulfils a domain order after provider confirmation. */
+export async function activatePaidPeriod(opts: {
+  eventId: string;
+  provider: string;
+  ref: string;
+  amount: number;
+  currency: string;
+  payload: unknown;
+  priceUsd?: number | null;
+}) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-  const { error: dup } = await db.from("payment_events").insert({ id: opts.eventId, type: `${opts.provider}.paid`, payload: opts.payload as never });
-  if (dup) return false;
+
+  const alreadyApplied = async () => {
+    if (opts.ref.startsWith("dom:")) {
+      const [, domainId] = opts.ref.split(":");
+      const { data } = await db
+        .from("domains")
+        .select("status, payment_ref")
+        .eq("id", domainId ?? "")
+        .maybeSingle();
+      return Boolean(data && data.payment_ref === opts.eventId && ["pending_dns", "active"].includes(data.status));
+    }
+
+    const [tenant] = opts.ref.split(":");
+    if (!tenant) return false;
+    const { data } = await db
+      .from("subscriptions")
+      .select("id")
+      .eq("tenant_id", tenant)
+      .eq("provider_ref", opts.eventId)
+      .eq("status", "active")
+      .maybeSingle();
+    return Boolean(data);
+  };
+
+  const { error: eventError } = await db.from("payment_events").insert({
+    id: opts.eventId,
+    type: `${opts.provider}.paid`,
+    payload: opts.payload as never,
+  });
+
+  if (eventError) {
+    if (eventError.code === "23505") return alreadyApplied();
+    console.error("Payment event persistence failed:", eventError);
+    return false;
+  }
+
+  const retryableFailure = async (message: string) => {
+    console.error(message);
+    await db.from("payment_events").delete().eq("id", opts.eventId);
+    return false;
+  };
+
   if (opts.ref.startsWith("dom:")) {
     const { fulfillDomainOrder } = await import("./registrar.server");
     const paidUsd = opts.priceUsd ?? (opts.currency === "USD" ? opts.amount : null);
-    const [, domainId, y] = opts.ref.split(":");
-    return fulfillDomainOrder({ domainId: domainId ?? "", paymentRef: opts.eventId, paidUsd, years: Number(y) || 1 });
+    const [, domainId, years] = opts.ref.split(":");
+    try {
+      const fulfilled = await fulfillDomainOrder({
+        domainId: domainId ?? "",
+        paymentRef: opts.eventId,
+        paidUsd,
+        years: Number(years) || 1,
+      });
+      if (fulfilled) return true;
+      if (await alreadyApplied()) return true;
+      return retryableFailure("Domain payment fulfillment did not complete");
+    } catch (error) {
+      return retryableFailure(`Domain payment fulfillment threw: ${String(error)}`);
+    }
   }
+
   const [tenant, plan, cycle] = opts.ref.split(":");
-  if (!tenant || !plan) return false;
+  if (!tenant || !plan) return retryableFailure("Invalid paid-period reference");
+
   const end = new Date(Date.now() + (cycle === "yearly" ? 365 : 30) * 864e5).toISOString();
-  await db.from("subscriptions").update({ plan_code: plan, status: "active", provider: opts.provider, provider_ref: opts.eventId, billing_cycle: cycle ?? "monthly", current_period_end: end, cancel_at_period_end: true }).eq("tenant_id", tenant);
-  await db.from("tenants").update({ plan_code: plan }).eq("id", tenant);
-  await db.from("invoices").insert({ tenant_id: tenant, provider_ref: opts.eventId, amount: opts.amount, currency: opts.currency, status: "payée", period_end: end });
+  const { error: subscriptionError } = await db
+    .from("subscriptions")
+    .update({
+      plan_code: plan,
+      status: "active",
+      provider: opts.provider,
+      provider_ref: opts.eventId,
+      billing_cycle: cycle ?? "monthly",
+      current_period_end: end,
+      cancel_at_period_end: false,
+    })
+    .eq("tenant_id", tenant);
+  if (subscriptionError) return retryableFailure("Subscription activation failed");
+
+  const { error: tenantError } = await db.from("tenants").update({ plan_code: plan }).eq("id", tenant);
+  if (tenantError) return retryableFailure("Tenant plan update failed");
+
+  const { data: existingInvoice, error: invoiceLookupError } = await db
+    .from("invoices")
+    .select("id")
+    .eq("provider_ref", opts.eventId)
+    .maybeSingle();
+  if (invoiceLookupError) return retryableFailure("Invoice lookup failed");
+
+  if (!existingInvoice) {
+    const { error: invoiceError } = await db.from("invoices").insert({
+      tenant_id: tenant,
+      provider_ref: opts.eventId,
+      amount: opts.amount,
+      currency: opts.currency,
+      status: "payée",
+      period_end: end,
+    });
+    if (invoiceError) return retryableFailure("Invoice creation failed");
+  }
+
   return true;
 }

@@ -71,6 +71,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const s = (tenant.settings ?? {}) as Record<string, any>;
     const collectionMode = (s.payment_collection_mode as "platform" | "direct") ?? "platform";
+    const { data: paymentSecrets } = await db
+      .from("tenant_payment_secrets")
+      .select("fedapay_secret_key, stripe_secret_key")
+      .eq("tenant_id", tenant.id)
+      .maybeSingle();
 
     // Commissions ElooGo selon plan : Essentiel = 3%, Pro = 1.5%, Business = 0%
     const planCommission: Record<string, number> = { essentiel: 3, pro: 1.5, business: 0 };
@@ -98,13 +103,13 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const originUrl = new URL(data.origin).origin;
     // En cas d'annulation ou d'échec en ligne, on redirige vers le site public avec le paramètre d'annulation
-    const cancelUrl = `${originUrl}/${data.slug}?payment_cancelled=1&order_id=${order_id}`;
+    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&order_id=${encodeURIComponent(order_id)}`;
     const successUrl = `${originUrl}/track/${tracking_token}?paid=1`;
 
     // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
     if (data.paymentMethod === "mobile_money") {
       const isPlatform = collectionMode === "platform";
-      const key = isPlatform ? process.env["FEDAPAY_SECRET_KEY"] : s.direct_fedapay_secret_key;
+      const key = isPlatform ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
 
       if (!key) {
         console.warn("FedaPay key not configured for mode:", collectionMode);
@@ -182,7 +187,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     // CAS 3 : PAIEMENT EN LIGNE CARTE BANCAIRE (Stripe)
     if (data.paymentMethod === "card") {
       const isPlatform = collectionMode === "platform";
-      const key = isPlatform ? process.env["STRIPE_SECRET_KEY"] : s.direct_stripe_secret_key;
+      const key = isPlatform ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
 
       if (!key) {
         console.warn("Stripe key not configured");

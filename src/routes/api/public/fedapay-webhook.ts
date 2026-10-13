@@ -42,51 +42,91 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
         if (ev.name === "transaction.approved") {
           const meta = ev.entity.custom_metadata ?? {};
 
-          // CAS 1 : C'est le paiement d'une commande client !
+          // CAS 1 : C'est le paiement d'une commande client.
+          // Record the provider event first; on processing errors remove it so the
+          // provider retry can safely resume. Ledger references are checked too.
           if (meta.type === "order" && meta.order_id) {
-            const { data: order } = await db
+            const eventId = `fedapay_${ev.entity.id}`;
+            const { error: eventError } = await db.from("payment_events").insert({
+              id: eventId,
+              type: "fedapay.transaction.approved.order",
+              payload: ev as never,
+            });
+            if (eventError) {
+              if (eventError.code === "23505") return new Response("ok");
+              console.error("FedaPay event persistence failed:", eventError);
+              return new Response("retry", { status: 500 });
+            }
+
+            const retry = async (message: string) => {
+              console.error(message);
+              await db.from("payment_events").delete().eq("id", eventId);
+              return new Response("retry", { status: 500 });
+            };
+
+            const { data: order, error: orderError } = await db
               .from("orders")
               .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode")
               .eq("id", meta.order_id)
               .maybeSingle();
+            if (orderError || !order) return retry("FedaPay order lookup failed");
 
-            if (order) {
-              // 1. Marquer la commande comme payée
-              await db
-                .from("orders")
-                .update({
-                  payment_status: "paid",
-                  payment_reference: `fedapay_${ev.entity.id}`,
-                  updated_at: new Date().toISOString(),
-                })
-                .eq("id", order.id);
+            const { error: updateError } = await db
+              .from("orders")
+              .update({
+                payment_status: "paid",
+                payment_reference: eventId,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", order.id);
+            if (updateError) return retry("FedaPay order update failed");
 
-              // 2. Si encaissement par ElooGo (mode platform) -> Crédit automatique dans le portefeuille de l'entreprise
-              if (order.payment_mode === "platform") {
-                await db.from("ledger_entries").insert({
+            if (order.payment_mode === "platform") {
+              const incomeRef = eventId;
+              const { data: existingIncome, error: incomeLookupError } = await db
+                .from("ledger_entries")
+                .select("id")
+                .eq("reference", incomeRef)
+                .maybeSingle();
+              if (incomeLookupError) return retry("FedaPay ledger lookup failed");
+
+              if (!existingIncome) {
+                const { error: incomeError } = await db.from("ledger_entries").insert({
                   tenant_id: order.tenant_id,
                   kind: "income",
                   amount: order.net_amount || order.total,
                   currency: "XOF",
                   method: "mobile_money",
-                  reference: `fedapay_${ev.entity.id}`,
+                  reference: incomeRef,
                   label: `Encaissement commande #${order.number} (net commission)`,
                   reconciled: true,
                   occurred_at: new Date().toISOString(),
                 });
+                if (incomeError) return retry("FedaPay income ledger write failed");
+              }
 
-                if (Number(order.commission_amount) > 0) {
-                  await db.from("ledger_entries").insert({
+              if (Number(order.commission_amount) > 0) {
+                const feeRef = `${eventId}_fee`;
+                const { data: existingFee, error: feeLookupError } = await db
+                  .from("ledger_entries")
+                  .select("id")
+                  .eq("reference", feeRef)
+                  .maybeSingle();
+                if (feeLookupError) return retry("FedaPay fee lookup failed");
+
+                if (!existingFee) {
+                  const { error: feeError } = await db.from("ledger_entries").insert({
                     tenant_id: order.tenant_id,
                     kind: "fee",
                     amount: order.commission_amount,
                     currency: "XOF",
                     method: "mobile_money",
-                    reference: `fedapay_${ev.entity.id}_fee`,
+                    reference: feeRef,
                     label: `Commission ElooGo commande #${order.number} (${order.commission_rate}%)`,
                     reconciled: true,
                     occurred_at: new Date().toISOString(),
                   });
+                  if (feeError) return retry("FedaPay fee ledger write failed");
                 }
               }
             }
