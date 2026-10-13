@@ -65,18 +65,23 @@ export function printOfficialReceipt(data: OfficialReceiptData) {
   const currency = data.tenantCurrency || "XOF";
   const formattedTotal = formatMoneyFr(data.total, currency);
   const formattedPaid = formatMoneyFr(data.amountPaid, currency);
-  const formattedBalance = data.balanceDue != null ? formatMoneyFr(data.balanceDue, currency) : null;
+  const balanceDue = data.balanceDue ?? Math.max(0, data.total - data.amountPaid);
+  const formattedBalance = balanceDue > 0 ? formatMoneyFr(balanceDue, currency) : null;
+  const isPaid = data.amountPaid > 0 && balanceDue <= 0;
+  const isPartial = data.amountPaid > 0 && !isPaid;
+  const paymentLabel = isPaid ? "RÈGLEMENT CONFIRMÉ" : isPartial ? "PARTIELLEMENT RÉGLÉ" : "NON RÉGLÉ — DOCUMENT INFORMATIF";
+  const paymentColor = isPaid ? "#059669" : isPartial ? "#b45309" : "#b91c1c";
 
   const isSchool = data.type === "school";
   const title = isSchool
     ? "REÇU OFFICIEL DE SCOLARITÉ"
     : data.type === "purchase"
-    ? "REÇU D'ACHAT / FACTURETTE"
-    : "REÇU DE PAIEMENT";
+    ? isPaid ? "REÇU D'ACHAT / FACTURETTE" : "RÉCAPITULATIF DE COMMANDE"
+    : isPaid ? "REÇU DE PAIEMENT" : "RÉCAPITULATIF DE PAIEMENT";
 
   const subtitle = isSchool
     ? (data.academicYear ? `Année académique ${data.academicYear}` : "Frais de scolarité & formation")
-    : "Justificatif de règlement client";
+    : isPaid ? "Justificatif de règlement confirmé" : "Document informatif — ne constitue pas une preuve de paiement";
 
   const html = `<!DOCTYPE html>
 <html lang="fr">
@@ -151,7 +156,7 @@ export function printOfficialReceipt(data: OfficialReceiptData) {
         <div class="doc-title">${title}</div>
         <div class="doc-meta"><strong>N° :</strong> ${data.receiptNumber}</div>
         <div class="doc-meta"><strong>Date :</strong> ${data.date}</div>
-        <div class="status-stamp">✓ PAYÉ / ENCAISSÉ</div>
+        <div class="status-stamp" style="color: ${paymentColor}; border-color: ${paymentColor};">${paymentLabel}</div>
       </div>
     </div>
 
@@ -175,7 +180,7 @@ export function printOfficialReceipt(data: OfficialReceiptData) {
         <div class="meta-row"><span class="label">Mode de règlement :</span> <span class="value">${data.paymentMethod}</span></div>
         ${data.transactionRef ? `<div class="meta-row"><span class="label">Réf. transaction :</span> <span class="value">${data.transactionRef}</span></div>` : ""}
         <div class="meta-row"><span class="label">Devise :</span> <span class="value">${currency}</span></div>
-        <div class="meta-row"><span class="label">Statut :</span> <span class="value" style="color: #059669;">Règlement confirmé</span></div>
+        <div class="meta-row"><span class="label">Statut :</span> <span class="value" style="color: ${paymentColor};">${paymentLabel}</span></div>
       </div>
     </div>
 
@@ -213,10 +218,10 @@ export function printOfficialReceipt(data: OfficialReceiptData) {
           <span>${formattedTotal}</span>
         </div>
         <div class="summary-row paid">
-          <span>Montant Réglé :</span>
+          <span>Montant payé :</span>
           <span>${formattedPaid}</span>
         </div>
-        ${formattedBalance && data.balanceDue! > 0 ? `
+        ${formattedBalance && balanceDue > 0 ? `
           <div class="summary-row balance">
             <span>Reste à Payer :</span>
             <span>${formattedBalance}</span>
