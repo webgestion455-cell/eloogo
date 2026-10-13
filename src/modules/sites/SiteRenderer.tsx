@@ -543,7 +543,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
         </section>
       );
     }
-    return <section id={s.id} className={wrap}><H>{s.title}</H><RequestForm slug={site.tenant.slug} sector={site.tenant.sector} /></section>;
+    return <section id={s.id} className={wrap}><H>{s.title}</H><RequestForm slug={site.tenant.slug} sector={site.tenant.sector} rooms={(site.records ?? []).filter((record) => record.kind === "room").map((record) => ({ id: record.id, title: record.title, status: record.status, amount: record.amount }))} /></section>;
   }
   return null;
 }
@@ -761,19 +761,53 @@ function SchoolRegistrationForm({
 }
 
 
-function RequestForm({ slug, sector }: { slug: string; sector: string }) {
+function RequestForm({
+  slug,
+  sector,
+  rooms = [],
+}: {
+  slug: string;
+  sector: string;
+  rooms?: { id: string; title: string; status: string | null; amount: number | null }[];
+}) {
   const kind = sector === "clinic" ? "appointment" : sector === "hotel" ? "booking" : "lead";
   const withDate = kind !== "lead";
-  const [f, setF] = useState({ name: "", phone: "", email: "", message: "", date: "" });
+  const availableRooms = rooms.filter((room) => {
+    const status = (room.status ?? "").trim().toLowerCase();
+    return !status || ["disponible", "available"].includes(status);
+  });
+  const [f, setF] = useState({
+    name: "",
+    phone: "",
+    email: "",
+    message: "",
+    date: "",
+    room: "",
+    nights: "1",
+    doctor: "",
+    durationMinutes: "30",
+  });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) return toast.error("Nom et téléphone obligatoires.");
+    if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) {
+      return toast.error("Nom et téléphone obligatoires.");
+    }
     if (withDate && !f.date) return toast.error("Veuillez choisir une date.");
     const requestedDate = f.date ? new Date(f.date) : null;
     if (requestedDate && Number.isNaN(requestedDate.getTime())) return toast.error("La date choisie est invalide.");
-    if (requestedDate && requestedDate.getTime() < Date.now() - 60 * 60 * 1000) return toast.error("La date choisie doit être dans le futur.");
+    if (requestedDate && requestedDate.getTime() < Date.now()) return toast.error("La date choisie doit être dans le futur.");
+    if (kind === "booking") {
+      const nights = Number(f.nights);
+      if (!Number.isInteger(nights) || nights < 1 || nights > 365) {
+        return toast.error("Le nombre de nuits doit être compris entre 1 et 365.");
+      }
+      if (f.room && !availableRooms.some((room) => room.title === f.room)) {
+        return toast.error("Cette chambre n'est plus proposée. Actualisez la page et réessayez.");
+      }
+    }
 
     setBusy(true);
     try {
@@ -786,6 +820,11 @@ function RequestForm({ slug, sector }: { slug: string; sector: string }) {
           email: f.email.trim(),
           message: f.message.trim(),
           date: requestedDate?.toISOString() ?? null,
+          ...(kind === "booking"
+            ? { details: { room: f.room, nights: f.nights } }
+            : kind === "appointment"
+              ? { details: { doctor: f.doctor.trim(), durationMinutes: f.durationMinutes } }
+              : {}),
         },
       });
       setSent(true);
@@ -796,15 +835,98 @@ function RequestForm({ slug, sector }: { slug: string; sector: string }) {
       setBusy(false);
     }
   }
-  if (sent) return <p className="mt-6 rounded-2xl border bg-card p-6 font-medium">Merci ! Votre demande a bien été envoyée. Nous vous recontactons rapidement.</p>;
+
+  if (sent) {
+    return (
+      <div className="mt-6 rounded-2xl border bg-card p-6">
+        <p className="font-semibold">Merci ! Votre demande a bien été envoyée.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {kind === "booking"
+            ? "La réservation reste en attente jusqu'à la confirmation de l'établissement."
+            : kind === "appointment"
+              ? "Le rendez-vous sera confirmé par l'équipe médicale."
+              : "L'établissement vous recontactera rapidement."}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
-      <div className="space-y-1.5"><Label>Nom complet *</Label><Input maxLength={100} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label>Téléphone *</Label><Input type="tel" maxLength={30} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label>Email</Label><Input type="email" maxLength={200} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
-      {withDate && <div className="space-y-1.5"><Label>{kind === "booking" ? "Date d'arrivée" : "Date souhaitée"}</Label><Input type="datetime-local" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>}
-      <div className="space-y-1.5 sm:col-span-2"><Label>Message</Label><Textarea maxLength={2000} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></div>
-      <Button type="submit" disabled={busy} className="bg-site text-on-site sm:col-span-2 sm:w-fit">{busy ? "Envoi…" : "Envoyer la demande"}</Button>
+      <div className="space-y-1.5">
+        <Label>Nom complet *</Label>
+        <Input required maxLength={100} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      </div>
+      <div className="space-y-1.5">
+        <Label>Téléphone *</Label>
+        <Input required type="tel" maxLength={30} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+      </div>
+      <div className="space-y-1.5">
+        <Label>Email</Label>
+        <Input type="email" maxLength={200} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+      </div>
+      {withDate && (
+        <div className="space-y-1.5">
+          <Label>{kind === "booking" ? "Date et heure d'arrivée" : "Date et heure souhaitées"}</Label>
+          <Input required type="datetime-local" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+        </div>
+      )}
+      {kind === "booking" && (
+        <>
+          <div className="space-y-1.5">
+            <Label>Chambre souhaitée</Label>
+            <select
+              value={f.room}
+              onChange={(e) => setF({ ...f, room: e.target.value })}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">À attribuer par l'établissement</option>
+              {availableRooms.map((room) => (
+                <option key={room.id} value={room.title}>
+                  {room.title}{room.amount != null ? ` — ${Number(room.amount).toLocaleString("fr-FR")} / nuit` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Nombre de nuits *</Label>
+            <Input required type="number" min={1} max={365} step={1} value={f.nights} onChange={(e) => setF({ ...f, nights: e.target.value })} />
+          </div>
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            La disponibilité et le tarif final seront confirmés par l'établissement avant validation du séjour.
+          </p>
+        </>
+      )}
+      {kind === "appointment" && (
+        <>
+          <div className="space-y-1.5">
+            <Label>Praticien souhaité (facultatif)</Label>
+            <Input maxLength={100} value={f.doctor} onChange={(e) => setF({ ...f, doctor: e.target.value })} placeholder="Nom du médecin ou spécialiste" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Durée souhaitée</Label>
+            <select
+              value={f.durationMinutes}
+              onChange={(e) => setF({ ...f, durationMinutes: e.target.value })}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="45">45 minutes</option>
+              <option value="60">1 heure</option>
+              <option value="90">1 h 30</option>
+              <option value="120">2 heures</option>
+            </select>
+          </div>
+        </>
+      )}
+      <div className="space-y-1.5 sm:col-span-2">
+        <Label>{kind === "booking" ? "Demandes particulières" : kind === "appointment" ? "Motif de consultation" : "Message"}</Label>
+        <Textarea maxLength={2000} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
+      </div>
+      <Button type="submit" disabled={busy} className="bg-site text-on-site sm:col-span-2 sm:w-fit">
+        {busy ? "Envoi…" : kind === "booking" ? "Demander cette réservation" : kind === "appointment" ? "Demander un rendez-vous" : "Envoyer la demande"}
+      </Button>
     </form>
   );
 }
