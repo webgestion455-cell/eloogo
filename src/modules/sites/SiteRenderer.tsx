@@ -44,10 +44,13 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
 
   const { tenant } = site;
   const money = (n: number) => formatMoney(n, tenant.currency, tenant.locale);
+  const onPrimary = onColor(content.theme.primary);
+  const onAccent = onColor(content.theme.accent);
   const style = {
     "--site-primary": content.theme.primary,
     "--site-accent": content.theme.accent,
-    "--site-on-primary": onColor(content.theme.primary),
+    "--site-on-primary": onPrimary,
+    "--site-on-accent": onAccent,
     fontFamily: content.theme.font === "serif" ? "var(--font-sans)" : "var(--font-sans)",
   } as CSSProperties;
   const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
@@ -67,7 +70,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
   const primaryNav = pages.slice(0, 4);
   const moreNav = pages.slice(4);
-  const ctaHref = tenant.sector === "restaurant" ? (mainId ? href(mainId) : base) : requestId ? href(requestId) : base;
+  const ctaHref = mainId ? href(mainId) : (requestId ? href(requestId) : base);
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
@@ -163,9 +166,9 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
                 <p className="inline-flex max-w-full items-center gap-2 rounded-full border border-background/30 bg-background/10 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-background backdrop-blur animate-rise"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-site-accent" /><span className="truncate">{content.brand.tagline}</span></p>
                 <h1 className={`mt-5 break-words text-4xl leading-[1.05] text-background animate-rise sm:text-5xl md:text-7xl ${headingFont}`}>{content.hero.title}</h1>
                 <p className="mt-5 max-w-xl text-base text-background/85 animate-rise sm:text-lg">{content.hero.subtitle}</p>
-                {table && <p className="mt-4 inline-flex rounded-full bg-site-accent px-3 py-1 text-sm font-semibold text-foreground">Vous êtes à la table {table}</p>}
+                {table && <p style={{ backgroundColor: content.theme.accent, color: onAccent }} className="mt-4 inline-flex rounded-full px-3 py-1 text-sm font-semibold">Vous êtes à la table {table}</p>}
                 <div className="mt-8 flex flex-col gap-3 animate-rise sm:flex-row">
-                  <a href={ctaHref} className="inline-flex items-center justify-center gap-2 rounded-full bg-site-accent px-7 py-3.5 font-semibold text-foreground shadow-deep transition hover:-translate-y-0.5">{content.hero.ctaLabel}<ArrowRight className="h-4 w-4" /></a>
+                  <a href={ctaHref} style={{ backgroundColor: content.theme.accent, color: onAccent }} className="inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 font-semibold shadow-deep transition hover:-translate-y-0.5 hover:opacity-95">{content.hero.ctaLabel}<ArrowRight className="h-4 w-4" /></a>
                   {visible.some((s) => s.type === "reservation") ? <a href={href("reservation")} className="inline-flex justify-center rounded-full border border-background/60 px-7 py-3.5 font-semibold text-background backdrop-blur transition hover:bg-background/10">Réserver une table</a>
                     : visible.some((s) => s.type === "contact") && <a href={href("contact")} className="inline-flex justify-center rounded-full border border-background/60 px-7 py-3.5 font-semibold text-background backdrop-blur transition hover:bg-background/10">Nous contacter</a>}
                 </div>
@@ -444,9 +447,204 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
   if (s.type === "faq") { const list = recs("faq"); return list.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 divide-y border-y">{list.map((r) => <details key={r.id} className="py-4"><summary className="cursor-pointer font-medium">{r.title}</summary><p className="mt-2 text-muted-foreground">{r.data.answer}</p></details>)}</div></section> : null; }
   if (s.type === "testimonials") { const list = recs("testimonial"); return list.length ? <section id={s.id} className="bg-muted/50"><div className={wrap}><H>{s.title}</H><div className="mt-6 grid gap-4 md:grid-cols-3">{list.map((r) => <figure key={r.id} className="rounded-2xl border bg-card p-6"><blockquote className="text-muted-foreground">« {r.data.quote} »</blockquote><figcaption className="mt-4 text-sm font-semibold">{r.title}{r.data.role && <span className="font-normal text-muted-foreground"> · {r.data.role}</span>}</figcaption></figure>)}</div></div></section> : null; }
   if (s.type === "articles") { const list = recs("article").filter((r) => r.status === "publié"); return list.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 grid gap-4 md:grid-cols-2">{list.map((r) => <article key={r.id} className="rounded-2xl border bg-card p-6"><h3 className="text-xl font-semibold">{r.title}</h3><p className="mt-2 whitespace-pre-line text-muted-foreground">{r.data.body}</p></article>)}</div></section> : null; }
-  if (s.type === "request") return <section id={s.id} className={wrap}><H>{s.title}</H><RequestForm slug={site.tenant.slug} sector={site.tenant.sector} /></section>;
+  if (s.type === "request") {
+    if (site.tenant.sector === "school") {
+      return (
+        <section id={s.id} className={wrap}>
+          <H>{s.title || "Inscriptions & Admissions en ligne"}</H>
+          <SchoolRegistrationForm slug={site.tenant.slug} />
+        </section>
+      );
+    }
+    return <section id={s.id} className={wrap}><H>{s.title}</H><RequestForm slug={site.tenant.slug} sector={site.tenant.sector} /></section>;
+  }
   return null;
 }
+
+
+function SchoolRegistrationForm({ slug }: { slug: string }) {
+  const [f, setF] = useState({
+    cycle: "college",
+    targetClass: "6ème",
+    studentName: "",
+    birthDate: "",
+    gender: "M",
+    parentName: "",
+    parentPhone: "",
+    parentEmail: "",
+    address: "",
+    previousSchool: "",
+    notes: "",
+  });
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const cycles = [
+    { id: "maternelle", label: "Maternelle", classes: ["Petite Section", "Moyenne Section", "Grande Section"] },
+    { id: "primary", label: "Primaire", classes: ["CI", "CP", "CE1", "CE2", "CM1", "CM2"] },
+    { id: "college", label: "Collège", classes: ["6ème", "5ème", "4ème", "3ème"] },
+    { id: "lycee", label: "Lycée", classes: ["2nde Littéraire", "2nde Scientifique", "1ère A", "1ère C", "1ère D", "Terminale A", "Terminale C", "Terminale D"] },
+    { id: "university", label: "Université / Supérieur", classes: ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"] },
+    { id: "pro", label: "Formation Professionnelle", classes: ["Certificat Professionnel", "CAP", "Brevet Professionnel", "Spécialisation"] },
+  ];
+
+  const currentClasses = cycles.find((c) => c.id === f.cycle)?.classes || ["Générale"];
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (f.studentName.trim().length < 2) return toast.error("Le nom et prénom de l'élève sont requis.");
+    if (f.parentName.trim().length < 2) return toast.error("Le nom du parent ou tuteur est requis.");
+    if (f.parentPhone.replace(/\D/g, "").length < 6) return toast.error("Un numéro de téléphone valide est requis.");
+
+    setBusy(true);
+    const summary = `Demande d'inscription scolaire :
+• Cycle : ${cycles.find((c) => c.id === f.cycle)?.label}
+• Classe demandée : ${f.targetClass}
+• Élève : ${f.studentName} (Né(e) le : ${f.birthDate || "Non renseigné"}, Sexe : ${f.gender})
+• Parent / Tuteur : ${f.parentName}
+• Téléphone : ${f.parentPhone}
+• Email : ${f.parentEmail || "Non renseigné"}
+• Adresse : ${f.address || "Non renseigné"}
+• Établissement précédent : ${f.previousSchool || "Aucun"}
+• Remarques : ${f.notes || "Aucune"}`;
+
+    const { error } = await db.rpc("submit_request", {
+      p_slug: slug,
+      p_kind: "student",
+      p_name: `${f.studentName} (Parent: ${f.parentName})`,
+      p_phone: f.parentPhone.trim(),
+      p_email: f.parentEmail.trim() || `${slug}-admission@eloogo.app`,
+      p_message: summary,
+      p_date: null,
+    });
+
+    setBusy(false);
+    if (error) return toast.error(friendlyError(error));
+    setSent(true);
+  }
+
+  if (sent) {
+    return (
+      <div className="mt-8 rounded-3xl border border-primary/20 bg-primary/5 p-8 text-center max-w-2xl mx-auto shadow-sm">
+        <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
+          <GraduationCap className="w-8 h-8" />
+        </div>
+        <h3 className="text-xl font-bold text-foreground">Dossier de pré-inscription transmis !</h3>
+        <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+          Le dossier d'inscription pour <strong>{f.studentName}</strong> en classe de <strong>{f.targetClass}</strong> a été enregistré avec succès par l'administration.
+        </p>
+        <p className="mt-4 text-xs text-muted-foreground">
+          Un responsable pédagogique prendra contact avec <strong>{f.parentName}</strong> au <strong>{f.parentPhone}</strong> pour la confirmation de l'admission et le règlement de la scolarité.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-8 max-w-3xl mx-auto rounded-3xl border bg-card p-6 sm:p-8 shadow-soft space-y-6">
+      <div className="border-b pb-4">
+        <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+          <GraduationCap className="w-5 h-5 text-primary" />
+          Formulaire officiel de pré-inscription
+        </h3>
+        <p className="text-xs text-muted-foreground mt-1">
+          Complétez les informations requises pour inscrire votre enfant ou vous inscrire pour la rentrée académique.
+        </p>
+      </div>
+
+      {/* Choix du Cycle et de la classe */}
+      <div className="space-y-3">
+        <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">1. Niveau d'études</Label>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {cycles.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setF((p) => ({ ...p, cycle: c.id, targetClass: c.classes[0] }))}
+              className={`rounded-xl border p-3 text-left transition ${f.cycle === c.id ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-border"}`}
+            >
+              <p className="font-bold text-xs text-foreground">{c.label}</p>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-3">
+          <Label className="text-xs">Classe souhaitée</Label>
+          <select
+            value={f.targetClass}
+            onChange={(e) => setF((p) => ({ ...p, targetClass: e.target.value }))}
+            className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm focus:ring-2 focus:ring-primary focus:outline-none"
+          >
+            {currentClasses.map((cl) => (
+              <option key={cl} value={cl}>{cl}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Informations élève */}
+      <div className="space-y-3 border-t pt-4">
+        <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">2. Informations sur l'élève</Label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Nom et prénom complets de l'élève *</Label>
+            <Input required value={f.studentName} onChange={(e) => setF((p) => ({ ...p, studentName: e.target.value }))} placeholder="Ex: Jean Kossi" className="rounded-xl h-10" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Date de naissance</Label>
+            <Input type="date" value={f.birthDate} onChange={(e) => setF((p) => ({ ...p, birthDate: e.target.value }))} className="rounded-xl h-10" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Sexe</Label>
+            <select value={f.gender} onChange={(e) => setF((p) => ({ ...p, gender: e.target.value }))} className="h-10 w-full rounded-xl border bg-background px-3 text-sm">
+              <option value="M">Masculin (Garçon)</option>
+              <option value="F">Féminin (Fille)</option>
+            </select>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Établissement ou école de provenance</Label>
+            <Input value={f.previousSchool} onChange={(e) => setF((p) => ({ ...p, previousSchool: e.target.value }))} placeholder="Ex: Collège Sainte-Rita" className="rounded-xl h-10" />
+          </div>
+        </div>
+      </div>
+
+      {/* Informations Parents / Tuteur */}
+      <div className="space-y-3 border-t pt-4">
+        <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">3. Coordonnées du Parent ou Tuteur légal</Label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Nom complet du parent / tuteur *</Label>
+            <Input required value={f.parentName} onChange={(e) => setF((p) => ({ ...p, parentName: e.target.value }))} placeholder="Ex: Monsieur Pierre Kossi" className="rounded-xl h-10" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Téléphone joignable (WhatsApp recommandé) *</Label>
+            <Input required type="tel" value={f.parentPhone} onChange={(e) => setF((p) => ({ ...p, parentPhone: e.target.value }))} placeholder="+229 97 00 00 00" className="rounded-xl h-10" />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Adresse Email (pour recevoir les notifications)</Label>
+            <Input type="email" value={f.parentEmail} onChange={(e) => setF((p) => ({ ...p, parentEmail: e.target.value }))} placeholder="parent@exemple.com" className="rounded-xl h-10" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Adresse géographique / Ville de résidence</Label>
+            <Input value={f.address} onChange={(e) => setF((p) => ({ ...p, address: e.target.value }))} placeholder="Ex: Quartier Haie Vive, Cotonou" className="rounded-xl h-10" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Remarques particulières ou besoins spécifiques</Label>
+            <Textarea value={f.notes} onChange={(e) => setF((p) => ({ ...p, notes: e.target.value }))} placeholder="Allergies, régime particulier, transport scolaire souhaité..." className="rounded-xl" />
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t pt-4 flex items-center justify-end">
+        <Button type="submit" disabled={busy} className="h-11 px-8 rounded-full font-bold shadow-md bg-site text-on-site hover:opacity-90">
+          {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <GraduationCap className="w-4 h-4 mr-2" />}
+          Soumettre le dossier d'inscription
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 
 function RequestForm({ slug, sector }: { slug: string; sector: string }) {
   const kind = sector === "clinic" ? "appointment" : sector === "hotel" ? "booking" : "lead";
