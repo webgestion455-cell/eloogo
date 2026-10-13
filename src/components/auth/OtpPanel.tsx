@@ -5,7 +5,7 @@ import { StatusAnim } from "@/components/motion/Anim";
 type State = "idle" | "checking" | "error" | "success";
 
 /** 4-digit code entry with auto-advance, paste support, shake on error and success animation. */
-export function OtpPanel({ email, state, msg, onComplete, onResend, onBack }: { email: string; state: State; msg?: string; onComplete: (code: string) => void; onResend: () => void; onBack: () => void }) {
+export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, showBack = true }: { email: string; state: State; msg?: string; onComplete: (code: string) => void; onResend: () => void; onBack: () => void; showBack?: boolean }) {
   const [d, setD] = useState(["", "", "", ""]);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const [cool, setCool] = useState(30);
@@ -52,7 +52,7 @@ export function OtpPanel({ email, state, msg, onComplete, onResend, onBack }: { 
       </p>
       <div className="mt-4 flex flex-col gap-1">
         <Button variant="ghost" size="sm" disabled={cool > 0} onClick={() => { setCool(30); onResend(); }}>{cool > 0 ? `Renvoyer le code (${cool} s)` : "Renvoyer le code"}</Button>
-        <Button variant="link" size="sm" onClick={onBack}>Modifier l'adresse email</Button>
+        {showBack && <Button variant="link" size="sm" onClick={onBack}>Modifier l'adresse email</Button>}
       </div>
     </div>
   );
