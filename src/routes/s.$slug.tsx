@@ -5,6 +5,7 @@ import { getPublicSite } from "@/lib/public-site.functions";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
 import type { SiteContent } from "@/modules/sites/templates";
 import { db } from "@/lib/db";
+import { buildSectorStructuredData } from "@/modules/sites/seo-schema";
 
 export const Route = createFileRoute("/s/$slug")({
   validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional() }),
@@ -17,18 +18,14 @@ export const Route = createFileRoute("/s/$slug")({
     if (!loaderData) return { meta: [{ title: "Site introuvable" }, { name: "robots", content: "noindex" }] };
     const { content, tenant } = loaderData.site;
     const img = content.seo.ogImage?.startsWith("https://") ? content.seo.ogImage : undefined;
-    const jsonLd = {
-      "@context": "https://schema.org", "@type": "Restaurant", name: tenant.name, telephone: tenant.phone, email: tenant.email,
-      address: tenant.address ? { "@type": "PostalAddress", streetAddress: tenant.address, addressLocality: tenant.city, addressCountry: tenant.country } : undefined,
-      servesCuisine: "Cuisine", priceRange: "$$", acceptsReservations: true,
-    };
+    const jsonLd = buildSectorStructuredData(tenant);
     return {
       meta: [
         { title: content.seo.title },
         { name: "description", content: content.seo.description },
         { property: "og:title", content: content.seo.title },
         { property: "og:description", content: content.seo.description },
-        { property: "og:type", content: "restaurant" },
+        { property: "og:type", content: "website" },
         { name: "twitter:card", content: "summary_large_image" },
         ...(img ? [{ property: "og:image", content: img }, { name: "twitter:image", content: img }] : []),
       ],
