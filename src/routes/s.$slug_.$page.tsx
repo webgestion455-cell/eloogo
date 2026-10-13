@@ -8,12 +8,16 @@ export const Route = createFileRoute("/s/$slug_/$page")({
   loader: async ({ params }) => {
     const site = await getPublicSite({ data: { slug: params.slug } });
     if (!site) throw notFound();
-    const secs = site.content.sections;
+    const secs = Array.isArray(site.content?.sections) ? site.content.sections : [];
     const section = secs.find((s) => s.id === params.page && s.visible);
     if (!section) {
       // Hidden, renamed or legacy link: send visitors to the matching visible page, else home.
       const wanted = secs.find((s) => s.id === params.page)?.type ?? params.page;
-      const alt = secs.find((s) => s.visible && s.type === wanted);
+      const preferredType = params.page === "request" && ["school", "clinic", "construction"].includes(site.tenant.sector)
+        ? "request"
+        : wanted;
+      const alt = secs.find((s) => s.visible && s.type === preferredType)
+        ?? secs.find((s) => s.visible && (site.tenant.sector === "school" ? s.type === "request" : false));
       if (alt) throw redirect({ to: "/s/$slug/$page", params: { slug: params.slug, page: alt.id } });
       throw redirect({ to: "/s/$slug", params: { slug: params.slug } });
     }

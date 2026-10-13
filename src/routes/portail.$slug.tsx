@@ -30,11 +30,31 @@ function Portal() {
   const [data, setData] = useState<Data | null>(null);
 
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy(true);
-    const { data: d, error } = await (supabase.rpc as any)("get_student_portal", { p_slug: slug, p_matricule: mat.trim(), p_code: code.trim() });
-    setBusy(false);
-    if (error || !d) { setErr("Matricule ou code d'accès incorrect. Le code vous est remis par l'établissement."); return; }
-    setData(d as Data);
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try {
+      const { data: d, error } = await (supabase.rpc as any)("get_student_portal", {
+        p_slug: slug.trim().toLowerCase(),
+        p_matricule: mat.trim(),
+        p_code: code.trim(),
+      });
+      if (error) {
+        console.error("Erreur portail scolaire :", error);
+        setErr("Le portail est temporairement indisponible. Vérifiez votre connexion et réessayez.");
+        return;
+      }
+      if (!d) {
+        setErr("Matricule ou code d'accès incorrect. Le code vous est remis par l'établissement.");
+        return;
+      }
+      setData(d as Data);
+    } catch (error) {
+      console.error("Erreur de connexion au portail scolaire :", error);
+      setErr("Impossible de charger votre espace pour le moment. Réessayez dans un instant.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!data) return (

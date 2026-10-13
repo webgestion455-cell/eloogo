@@ -1,4 +1,5 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
+import { submitPublicRequest } from "@/lib/public-site.functions";
 import { cancelPendingOrder, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -110,7 +111,9 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   const add = (id: string, d = 1) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }));
-  const visible = content.sections.filter((s) => s.visible && !(s.type === "order" && content.sections.some((x) => x.type === "menu" && x.visible)));
+  // Public content can outlive an older template version; always normalize section data before rendering.
+  const sections = Array.isArray(content.sections) ? content.sections : [];
+  const visible = sections.filter((s) => s.visible && !(s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)));
   const base = `/s/${tenant.slug}`;
   const href = (id: string) => `${base}/${id}${table ? `?table=${encodeURIComponent(table)}` : ""}`;
   const pages = visible.filter((s) => s.type !== "about");
@@ -130,7 +133,10 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     : tenant.sector === "restaurant" ? (byType("menu", "order") ?? requestId)
     : tenant.sector === "hotel" ? (byType("rooms", "request", "reservation"))
     : (mainId ?? requestId);
-  const ctaHref = ctaId ? href(ctaId) : (tenant.sector === "school" ? `/portail/${tenant.slug}` : base);
+  // The primary action should target the intended workflow, even when a legacy section id changed.
+  const ctaHref = ["school", "clinic", "construction"].includes(tenant.sector)
+    ? href("request")
+    : ctaId ? href(ctaId) : (tenant.sector === "school" ? `/portail/${tenant.slug}` : base);
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
@@ -377,7 +383,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
   const wrap = "mx-auto max-w-6xl px-5 py-16";
   if (s.type === "about") return <section id={s.id} className={wrap}><H>{s.title}</H><p className="mt-4 max-w-2xl text-lg text-muted-foreground">{s.body}</p></section>;
   if (s.type === "menu" || s.type === "order") {
-    if (s.type === "order" && content.sections.some((x) => x.type === "menu" && x.visible)) return null;
+    if (s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)) return null;
     return (
       <section id="menu" className="bg-muted/50"><div className={wrap}>
         <H>{s.title}</H>
@@ -571,20 +577,27 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
 • Établissement précédent : ${f.previousSchool || "Aucun"}
 • Remarques : ${f.notes || "Aucune"}`;
 
-      const { error } = await db.rpc("submit_request", {
-        p_slug: slug,
-        p_kind: "student",
-        p_name: f.studentName.trim(),
-        p_phone: f.parentPhone.trim(),
-        p_email: f.parentEmail.trim() || `${slug}-admission@eloogo.app`,
-        p_message: summary.slice(0, 2000),
-        p_date: null,
+      await submitPublicRequest({
+        data: {
+          slug,
+          kind: "student",
+          name: f.studentName.trim(),
+          phone: f.parentPhone.trim(),
+          email: f.parentEmail.trim(),
+          message: summary.slice(0, 2000),
+          date: null,
+          details: {
+            cycle: cycles.find((item) => item.id === f.cycle)?.label ?? f.cycle,
+            targetClass: f.targetClass,
+            birthDate: f.birthDate,
+            gender: f.gender,
+            parentName: f.parentName.trim(),
+            address: f.address.trim(),
+            previousSchool: f.previousSchool.trim(),
+            notes: f.notes.trim(),
+          },
+        },
       });
-
-      if (error) {
-        toast.error(friendlyError(error));
-        return;
-      }
       setSent(true);
     } catch (error) {
       console.error("Erreur d'envoi du dossier scolaire :", error);
@@ -733,16 +746,17 @@ function RequestForm({ slug, sector }: { slug: string; sector: string }) {
 
     setBusy(true);
     try {
-      const { error } = await db.rpc("submit_request", {
-        p_slug: slug,
-        p_kind: kind,
-        p_name: f.name.trim(),
-        p_phone: f.phone.trim(),
-        p_email: f.email.trim(),
-        p_message: f.message.trim(),
-        p_date: requestedDate?.toISOString() ?? null,
+      await submitPublicRequest({
+        data: {
+          slug,
+          kind,
+          name: f.name.trim(),
+          phone: f.phone.trim(),
+          email: f.email.trim(),
+          message: f.message.trim(),
+          date: requestedDate?.toISOString() ?? null,
+        },
       });
-      if (error) return toast.error(friendlyError(error));
       setSent(true);
     } catch (error) {
       console.error("Erreur envoi de demande publique :", error);

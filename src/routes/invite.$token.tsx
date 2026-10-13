@@ -15,6 +15,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { OtpPanel } from "@/components/auth/OtpPanel";
+import { startInvitationSignup, resendInvitationSignupCode, verifySignup } from "@/lib/otp.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,6 +51,7 @@ export default function PublicInviteAcceptancePage() {
   const [mode, setMode] = useState<"register" | "login">("register");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
 
   // 1. Charger les détails de l'invitation et la session actuelle
   useEffect(() => {
@@ -104,53 +107,58 @@ export default function PublicInviteAcceptancePage() {
           ? "Cette invitation est invalide ou ne correspond pas à l'adresse e-mail connectée."
           : "Erreur lors de l'acceptation de l'invitation. Veuillez réessayer."
       );
+      setOtp(null);
       setSubmitting(false);
     }
   }
 
-  // 3. Inscription directe du membre invité
+
+  // Création du compte invité, vérification OTP Resend puis adhésion à l'entreprise.
   async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
     if (!invitation?.email) return;
-    if (password.length < 6) {
-      toast.error("Le mot de passe doit comporter au moins 6 caractères.");
-      return;
-    }
-
+    if (password.length < 8) { toast.error("Le mot de passe doit comporter au moins 8 caractères."); return; }
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: invitation.email.toLowerCase().trim(),
-        password,
-        options: {
-          // Après confirmation email, revenir sur cette invitation pour terminer l'adhésion.
-          emailRedirectTo: window.location.origin + "/invite/" + encodeURIComponent(token),
-          data: {
-            full_name: fullName.trim() || undefined,
-            name: fullName.trim() || undefined,
-          },
-        },
-      });
-
-      if (error) throw error;
-
-      if (data.session) {
-        // Utilisateur connecté immédiatement, on accepte l'invitation
-        await acceptInviteNow();
-      } else {
-        toast.success("Compte créé avec succès ! Veuillez vérifier votre boîte mail si la confirmation est requise.");
-        setSubmitting(false);
+      const result = await startInvitationSignup({ data: { token, password, name: fullName.trim() || invitation.email.split("@")[0] || "Collaborateur" } });
+      if (!result.ok) {
+        if (result.reason === "account_exists") { toast.info("Un compte existe déjà pour cette adresse. Connectez-vous avec votre mot de passe."); setMode("login"); }
+        else if (result.reason === "rate_limited") toast.error("Trop de demandes de code. Patientez avant de réessayer.");
+        else if (result.reason === "invalid_invitation") toast.error("Cette invitation a expiré ou a déjà été utilisée. Demandez un nouveau lien.");
+        else if (result.reason === "not_configured") toast.error("La vérification par e-mail est temporairement indisponible. Contactez l'administrateur.");
+        else toast.error("Impossible d'envoyer le code de vérification. Réessayez dans un instant.");
+        return;
       }
-    } catch (err: any) {
-      console.error("Erreur inscription invité:", err);
-      if (err.message?.includes("already registered")) {
-        toast.info("Un compte existe déjà avec cet e-mail. Veuillez saisir votre mot de passe pour vous connecter.");
-        setMode("login");
-      } else {
-        toast.error(err.message || "Erreur lors de la création du compte.");
+      setOtp({ code: "", state: "idle" });
+      toast.success("Code de vérification envoyé à votre adresse e-mail.");
+    } catch (err) { console.error("Erreur inscription OTP invité :", err); toast.error("Impossible de préparer votre compte. Vérifiez votre connexion puis réessayez."); }
+    finally { setSubmitting(false); }
+  }
+
+  async function checkInvitationCode(code: string) {
+    if (!invitation?.email) return;
+    setOtp({ code, state: "checking" });
+    try {
+      const verified = await verifySignup({ data: { email: invitation.email, code } });
+      if (!verified.ok) {
+        const msg = verified.reason === "invalid" ? "Code incorrect. " + (verified.left ?? 0) + " essai(s) restant(s)." : verified.reason === "too_many" ? "Trop d'essais. Renvoyez un nouveau code." : "Code expiré. Demandez un nouveau code.";
+        setOtp({ code: "", state: "error", msg }); return;
       }
-      setSubmitting(false);
-    }
+      setOtp({ code, state: "success" });
+      const { error } = await supabase.auth.signInWithPassword({ email: invitation.email.toLowerCase().trim(), password });
+      if (error) { console.error("Connexion après OTP invité :", error); toast.error("Adresse vérifiée. Connectez-vous avec le mot de passe choisi pour terminer."); setOtp(null); setMode("login"); return; }
+      await acceptInviteNow();
+    } catch (error) { console.error("Erreur vérification OTP invité :", error); setOtp({ code: "", state: "error", msg: "Vérification impossible. Réessayez." }); }
+  }
+
+  async function resendInvitationCode() {
+    try {
+      const result = await resendInvitationSignupCode({ data: { token } });
+      if (result.ok) { setOtp({ code: "", state: "idle" }); toast.success("Un nouveau code vient d'être envoyé."); }
+      else if (result.reason === "rate_limited") toast.error("Veuillez patienter avant de demander un autre code.");
+      else if (result.reason === "invalid_invitation") toast.error("Cette invitation n'est plus valide. Demandez un nouveau lien.");
+      else toast.error("Impossible de renvoyer le code. Recommencez la création du compte ou contactez l'administrateur.");
+    } catch (error) { console.error("Renvoi du code d'invitation :", error); toast.error("Le code n'a pas pu être renvoyé."); }
   }
 
   // 4. Connexion directe du membre invité
@@ -347,7 +355,11 @@ export default function PublicInviteAcceptancePage() {
                 </button>
               </div>
 
-              {mode === "register" ? (
+              {otp ? (
+                <OtpPanel email={invitation.email} state={otp.state} msg={otp.msg} showBack={false}
+                  onComplete={checkInvitationCode} onResend={resendInvitationCode}
+                  onBack={() => { setOtp(null); setMode("register"); }} />
+              ) : mode === "register" ? (
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs">Votre nom complet</Label>
@@ -391,7 +403,7 @@ export default function PublicInviteAcceptancePage() {
                         className="pl-9 rounded-xl"
                       />
                     </div>
-                    <p className="text-[11px] text-muted-foreground">Au moins 6 caractères.</p>
+                    <p className="text-[11px] text-muted-foreground">Au moins 8 caractères. Un code à 4 chiffres sera envoyé pour vérifier votre adresse.</p>
                   </div>
 
                   <Button
