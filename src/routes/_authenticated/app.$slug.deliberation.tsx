@@ -21,14 +21,20 @@ function Deliberation() {
   const { data } = useQuery({
     queryKey: ["delib", tenant.id],
     queryFn: async () => {
-      const [g, s] = await Promise.all([
+      const [g, s, cl] = await Promise.all([
         db.from("records").select("id, title, data").eq("tenant_id", tenant.id).eq("kind", "grade").limit(10000),
         db.from("records").select("id, title, data").eq("tenant_id", tenant.id).eq("kind", "student").limit(5000),
+        db.from("records").select("id, title").eq("tenant_id", tenant.id).eq("kind", "class").limit(2000),
       ]);
-      return { grades: (g.data ?? []) as Rec[], students: (s.data ?? []) as Rec[] };
+      return {
+        grades: (g.data ?? []) as Rec[],
+        students: (s.data ?? []) as Rec[],
+        classes: (cl.data ?? []) as { id: string; title: string }[],
+      };
     },
   });
-  const classes = useMemo(() => [...new Set((data?.students ?? []).map((s) => String(s.data.class ?? "")).filter(Boolean))].sort(), [data]);
+  const classById = useMemo(() => new Map((data?.classes ?? []).map((c) => [c.id, c.title])), [data]);
+  const classes = useMemo(() => [...new Set((data?.students ?? []).map((s) => String(s.data.class ?? "")).filter((id) => classById.has(id)))].sort((a, b) => (classById.get(a) ?? a).localeCompare(classById.get(b) ?? b, "fr")), [data, classById]);
   const terms = useMemo(() => [...new Set((data?.grades ?? []).map((g) => String(g.data.term ?? "")).filter(Boolean))].sort(), [data]);
   const [cls, setCls] = useState("");
   const [term, setTerm] = useState("");
@@ -71,11 +77,11 @@ function Deliberation() {
           <Button onClick={() => window.print()} disabled={!results.length}><Printer className="mr-2 h-4 w-4" />Imprimer le PV</Button>
         </div>} />
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 print:hidden">
-        <label className="grid gap-1 text-sm"><span className="text-muted-foreground">Classe</span><select className={sel} value={activeClass} onChange={(e) => setCls(e.target.value)}>{classes.length === 0 && <option value="">Toutes</option>}{classes.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label className="grid gap-1 text-sm"><span className="text-muted-foreground">Classe</span><select className={sel} value={activeClass} onChange={(e) => setCls(e.target.value)}>{classes.length === 0 && <option value="">Toutes</option>}{classes.map((c) => <option key={c} value={c}>{classById.get(c) ?? c}</option>)}</select></label>
         <label className="grid gap-1 text-sm"><span className="text-muted-foreground">Période</span><select className={sel} value={activeTerm} onChange={(e) => setTerm(e.target.value)}>{terms.map((t) => <option key={t}>{t}</option>)}<option>Année</option></select></label>
         <label className="grid gap-1 text-sm"><span className="text-muted-foreground">Moyenne d'admission (/20)</span><input type="number" min={0} max={20} step={0.5} className={sel} value={pass} onChange={(e) => setPass(Math.min(20, Math.max(0, Number(e.target.value) || 0)))} /></label>
       </div>
-      <div className="hidden print:block"><h1 className="text-xl font-bold">Procès-verbal de délibération — {tenant.name}</h1><p className="text-sm">Classe : {activeClass || "Toutes"} · Période : {activeTerm} · Moyenne d'admission : {pass}/20 · Édité le {new Date().toLocaleDateString("fr-FR")}</p></div>
+      <div className="hidden print:block"><h1 className="text-xl font-bold">Procès-verbal de délibération — {tenant.name}</h1><p className="text-sm">Classe : {(activeClass && classById.get(activeClass)) || "Toutes"} · Période : {activeTerm} · Moyenne d'admission : {pass}/20 · Édité le {new Date().toLocaleDateString("fr-FR")}</p></div>
       <div className="mb-4 grid grid-cols-3 gap-3">
         <div className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">Élèves classés</p><p className="text-2xl font-semibold">{results.length}</p></div>
         <div className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">Admis</p><p className="text-2xl font-semibold">{admitted}</p></div>
