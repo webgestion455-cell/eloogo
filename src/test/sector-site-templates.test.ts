@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultSiteContent, templatesFor } from "@/modules/sites/templates";
+import { defaultRestaurantContent, defaultSiteContent, fontFamilyFor, templatesFor } from "@/modules/sites/templates";
 
 describe("sector-specific public site setup", () => {
   it("offers dedicated premium templates for each non-restaurant sector", () => {
@@ -31,5 +31,20 @@ describe("sector-specific public site setup", () => {
       expect(site.hero.ctaLabel).toBe(cta);
       expect(site.seo.title).toContain("Entreprise test");
     }
+  });
+});
+
+
+describe("restaurant public website", () => {
+  it("includes menu, online ordering, table reservations and contact journeys", () => {
+    const site = defaultRestaurantContent({ name: "Restaurant test", template: "bistro" });
+    const types = site.sections.map((section) => section.type);
+    expect(types).toEqual(expect.arrayContaining(["about", "menu", "order", "reservation", "reviews", "contact"]));
+    expect(site.hero.ctaLabel).toBe("Commander");
+  });
+
+  it("honors serif and sans typography instead of rendering both as sans", () => {
+    expect(fontFamilyFor("serif")).toContain("Georgia");
+    expect(fontFamilyFor("sans")).toBe("var(--font-sans)");
   });
 });

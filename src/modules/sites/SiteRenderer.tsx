@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck, Loader2 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
-import { onColor, type SiteContent, type Section } from "./templates";
+import { fontFamilyFor, onColor, type SiteContent, type Section } from "./templates";
 import type { PublicSite } from "@/lib/public-site.functions";
 import { getProductAvailability } from "@/modules/sites/product-availability";
 import { Button } from "@/components/ui/button";
@@ -107,7 +107,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     "--site-accent": content.theme.accent,
     "--site-on-primary": onPrimary,
     "--site-on-accent": onAccent,
-    fontFamily: content.theme.font === "serif" ? "var(--font-sans)" : "var(--font-sans)",
+    fontFamily: fontFamilyFor(content.theme.font),
   } as CSSProperties;
   const headingFont = content.theme.font === "serif" ? "font-display" : "font-sans font-bold tracking-tight";
   const count = Object.values(cart).reduce((a, b) => a + b, 0);

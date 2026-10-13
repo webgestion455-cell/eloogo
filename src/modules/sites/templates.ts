@@ -110,6 +110,11 @@ export function defaultRestaurantContent(input: {
   };
 }
 
+/** Font stack applied to public websites. */
+export function fontFamilyFor(font: "serif" | "sans") {
+  return font === "serif" ? 'Georgia, "Times New Roman", serif' : "var(--font-sans)";
+}
+
 /** Readable text color for a hex background. */
 export function onColor(hex: string) {
   const h = hex.replace("#", "");
