@@ -130,19 +130,13 @@ BEGIN
 
     IF FOUND AND v_consumption.prepared_at IS NULL AND v_consumption.released_at IS NULL THEN
       FOR v_need IN
-        SELECT rl.ingredient_id,
-               sum(rl.quantity * greatest(1, least(50, coalesce((oi.value->>'qty')::numeric, 1))))::numeric(14,3) AS needed,
-               i.unit_cost
-          FROM jsonb_array_elements(coalesce(NEW.items, '[]'::jsonb)) AS oi(value)
-          JOIN public.restaurant_recipes r
-            ON r.tenant_id = NEW.tenant_id
-           AND r.menu_item_id = (oi.value->>'item_id')::uuid
-          JOIN public.restaurant_recipe_lines rl
-            ON rl.tenant_id = NEW.tenant_id AND rl.recipe_id = r.id
-          JOIN public.restaurant_ingredients i
-            ON i.tenant_id = NEW.tenant_id AND i.id = rl.ingredient_id
-         GROUP BY rl.ingredient_id, i.unit_cost
-      LOOP
+        SELECT ingredient_id, quantity AS needed, unit_cost
+          FROM public.restaurant_ingredient_movements
+         WHERE tenant_id = NEW.tenant_id
+           AND reference = NEW.id::text
+           AND direction = 'out'
+           AND reason = 'Réservation de stock pour commande #' || NEW.number
+            LOOP
         INSERT INTO public.restaurant_ingredient_movements(
           tenant_id, ingredient_id, direction, quantity, unit_cost, reason, reference
         )
