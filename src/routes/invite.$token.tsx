@@ -355,7 +355,7 @@ export default function PublicInviteAcceptancePage() {
               </div>
 
               {otp ? (
-                <OtpPanel email={invitation.email} state={otp.state} msg={otp.msg}
+                <OtpPanel email={invitation.email} state={otp.state} msg={otp.msg} showBack={false}
                   onComplete={checkInvitationCode} onResend={resendInvitationCode}
                   onBack={() => { setOtp(null); setMode("register"); }} />
               ) : mode === "register" ? (
