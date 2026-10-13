@@ -1,5 +1,5 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
-import { startOrderCheckout } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, startOrderCheckout } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,17 +24,37 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   useEffect(() => { try { const c = sessionStorage.getItem(cartKey); if (c) setCart(JSON.parse(c)); } catch { /* ignore */ } }, [cartKey]);
   useEffect(() => { try { sessionStorage.setItem(cartKey, JSON.stringify(cart)); } catch { /* ignore */ } }, [cart, cartKey]);
 
-  // Détection d'un paiement en ligne annulé ou abandonné
+  // Traiter le retour du prestataire sans confondre un retour navigateur avec un paiement confirmé.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("payment_cancelled") === "1") {
-      toast.error("Paiement en ligne interrompu. Vos articles ont été conservés dans votre panier afin que vous puissiez réessayer ou choisir un autre mode de paiement.");
-      const u = new URL(window.location.href);
-      u.searchParams.delete("payment_cancelled");
-      u.searchParams.delete("order_id");
-      window.history.replaceState({}, document.title, u.pathname + (u.search ? u.search : ""));
+    const orderId = params.get("order_id");
+    const trackingToken = params.get("tracking_token");
+    const providerStatus = (params.get("status") ?? "").toLowerCase();
+    const explicitlyCancelled = params.get("payment_cancelled") === "1";
+    const cancelled = explicitlyCancelled || ["canceled", "cancelled", "declined"].includes(providerStatus);
+    const returnedFromProvider = Boolean(orderId && trackingToken);
+
+    if (!cancelled && !(returnedFromProvider && ["approved", "pending", "processing"].includes(providerStatus))) return;
+
+    if (cancelled && orderId && trackingToken) {
+      void cancelPendingOrder({ data: { orderId, trackingToken } })
+        .then(() => toast.error("Paiement annulé. Vous pouvez réessayer ou choisir un autre moyen de paiement."))
+        .catch((error) => {
+          console.error("Impossible d'annuler la commande en attente :", error);
+          toast.error("Le paiement a été interrompu. Vérifiez le statut de la commande avant de réessayer.");
+        });
+    } else if (!cancelled && trackingToken) {
+      // Le webhook reste la source de vérité : la page de suivi affiche le statut réel.
+      window.location.replace("/track/" + encodeURIComponent(trackingToken) + "?payment_pending=1");
+      return;
+    } else {
+      toast.error("Paiement en ligne interrompu. Vous pouvez réessayer ou choisir un autre moyen de paiement.");
     }
+
+    const u = new URL(window.location.href);
+    ["payment_cancelled", "order_id", "tracking_token", "id", "status"].forEach((key) => u.searchParams.delete(key));
+    window.history.replaceState({}, document.title, u.pathname + (u.search ? u.search : ""));
   }, []);
 
   const [open, setOpen] = useState(false);
@@ -780,18 +800,21 @@ function Checkout({
   const [loc, setLoc] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Méthodes de paiement activées
-  const s = ((tenant as any).settings ?? {}) as Record<string, any>;
-  const rawMethods =
-    tenant.payment_methods && tenant.payment_methods.length > 0
-      ? tenant.payment_methods
-      : ((s.payment_methods as string[] | undefined) ?? ["cash", "mobile_money"]);
+  // La RPC publique renvoie la configuration effective. Un tableau vide signifie
+  // explicitement qu'aucun moyen n'est activé : ne jamais réactiver des moyens par défaut.
+  const rawMethods = Array.isArray(tenant.payment_methods) ? tenant.payment_methods : ["cash", "mobile_money"];
   const activeMethods = rawMethods.filter((m: string) =>
     ["cash", "mobile_money", "card", "transfer"].includes(m)
   );
+  const activeMethodsKey = activeMethods.join("|");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "mobile_money" | "card" | "transfer">(
-    (activeMethods[0] as any) ?? "cash"
+    (activeMethods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash"
   );
+  useEffect(() => {
+    if (!activeMethods.includes(paymentMethod)) {
+      setPaymentMethod((activeMethods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash");
+    }
+  }, [activeMethodsKey, paymentMethod]);
 
   // Catalogue unifié : Plats Restaurant (site.items) + Produits Boutique (records kind='product')
   const allCatalogItems = useMemo(() => {
@@ -1132,6 +1155,11 @@ function Checkout({
               {/* Sélection du mode de paiement */}
               <div className="space-y-2 pt-1">
                 <Label className="text-xs font-semibold text-foreground">Mode de règlement</Label>
+                {activeMethods.length === 0 ? (
+                  <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">
+                    Aucun moyen de paiement n'est actuellement activé par cet établissement. Veuillez le contacter avant de passer commande.
+                  </p>
+                ) : (
                 <div className="grid grid-cols-1 gap-2">
                   {activeMethods.map((m) => (
                     <label
@@ -1164,6 +1192,7 @@ function Checkout({
                     </label>
                   ))}
                 </div>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -1196,7 +1225,7 @@ function Checkout({
 
               <Button
                 type="submit"
-                disabled={busy}
+                disabled={busy || activeMethods.length === 0}
                 className="w-full h-11 rounded-xl bg-site text-on-site font-bold text-xs shadow-md hover:opacity-90"
               >
                 {busy ? "Traitement..." : paymentMethod === "cash" ? "Confirmer la commande" : "Payer en ligne & Valider"}
