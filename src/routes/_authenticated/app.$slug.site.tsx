@@ -6,7 +6,7 @@ import { ArrowUp, ArrowDown, Eye, EyeOff } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
-import { SECTION_LABELS, type SiteContent } from "@/modules/sites/templates";
+import { SECTION_LABELS, templatesFor, type SiteContent } from "@/modules/sites/templates";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,26 +30,32 @@ function SiteEditor() {
         db.from("sites").select("*").eq("tenant_id", tenant.id).single(),
         db.from("site_versions").select("id, created_at").eq("tenant_id", tenant.id).order("created_at", { ascending: false }).limit(10),
       ]);
-      return { site: s.data as { draft: SiteContent; published_at: string; draft_updated_at: string }, versions: v.data ?? [] };
+      return { site: s.data as { template: string; draft: SiteContent; published_at: string; draft_updated_at: string }, versions: v.data ?? [] };
     },
   });
   const [c, setC] = useState<SiteContent | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState("");
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
   const [frame, setFrame] = useState(0);
   const first = useRef(true);
 
-  useEffect(() => { if (data && !c) setC(data.site.draft); }, [data, c]);
+  useEffect(() => {
+    if (data && !c) {
+      setC(data.site.draft);
+      setSelectedTemplate(data.site.template);
+    }
+  }, [data, c]);
   // Autosave the draft with debounce. The public site only changes on explicit publish.
   useEffect(() => {
     if (!c) return;
     if (first.current) { first.current = false; return; }
     setSaving("saving");
     const t = setTimeout(async () => {
-      const { error } = await db.from("sites").update({ draft: c, draft_updated_at: new Date().toISOString() }).eq("tenant_id", tenant.id);
+      const { error } = await db.from("sites").update({ draft: c, template: selectedTemplate, draft_updated_at: new Date().toISOString() }).eq("tenant_id", tenant.id);
       if (error) { toast.error(friendlyError(error)); setSaving("idle"); } else setSaving("saved");
     }, 800);
     return () => clearTimeout(t);
-  }, [c, tenant.id]);
+  }, [c, selectedTemplate, tenant.id]);
 
   if (!can("site.edit")) return <Forbidden />;
   if (!c) return <p className="text-muted-foreground">Chargement…</p>;
@@ -112,6 +118,32 @@ function SiteEditor() {
               ))}
             </TabsContent>
             <TabsContent value="style" className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Modèles visuels professionnels</Label>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {templatesFor(tenant.sector).map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedTemplate(template.id);
+                        setC({ ...c, theme: { ...template.theme } });
+                      }}
+                      aria-pressed={selectedTemplate === template.id}
+                      className={`rounded-xl border p-3 text-left transition hover:border-primary/60 hover:shadow-sm ${selectedTemplate === template.id ? "border-primary bg-muted/50 ring-2 ring-primary/20" : "border-border"}`}
+                    >
+                      <span className="mb-3 flex items-center gap-2">
+                        <span className="h-5 w-5 rounded-full border" style={{ backgroundColor: template.theme.primary }} />
+                        <span className="h-5 w-5 rounded-full border" style={{ backgroundColor: template.theme.accent }} />
+                        <span className="ml-auto text-xs font-medium text-muted-foreground">{selectedTemplate === template.id ? "Sélectionné" : "Appliquer"}</span>
+                      </span>
+                      <span className="block text-sm font-semibold">{template.name}</span>
+                      <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{template.desc}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">Le changement reste dans le brouillon. Il devient public uniquement après avoir cliqué sur « Publier ».</p>
+              </div>
               <div className="space-y-1.5"><Label>Couleur principale</Label><Input type="color" className="h-10 p-1" value={c.theme.primary} onChange={(e) => up("theme", { primary: e.target.value })} /></div>
               <div className="space-y-1.5"><Label>Couleur d'accent</Label><Input type="color" className="h-10 p-1" value={c.theme.accent} onChange={(e) => up("theme", { accent: e.target.value })} /></div>
               <div className="space-y-1.5"><Label>Typographie</Label><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={c.theme.font} onChange={(e) => up("theme", { font: e.target.value as "serif" | "sans" })}><option value="serif">Élégante (serif)</option><option value="sans">Moderne (sans-serif)</option></select></div>
