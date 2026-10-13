@@ -1,4 +1,5 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
+import { submitPublicRequest } from "@/lib/public-site.functions";
 import { cancelPendingOrder, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -571,20 +572,17 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
 • Établissement précédent : ${f.previousSchool || "Aucun"}
 • Remarques : ${f.notes || "Aucune"}`;
 
-      const { error } = await db.rpc("submit_request", {
-        p_slug: slug,
-        p_kind: "student",
-        p_name: f.studentName.trim(),
-        p_phone: f.parentPhone.trim(),
-        p_email: f.parentEmail.trim() || `${slug}-admission@eloogo.app`,
-        p_message: summary.slice(0, 2000),
-        p_date: null,
+      await submitPublicRequest({
+        data: {
+          slug,
+          kind: "student",
+          name: f.studentName.trim(),
+          phone: f.parentPhone.trim(),
+          email: f.parentEmail.trim(),
+          message: summary.slice(0, 2000),
+          date: null,
+        },
       });
-
-      if (error) {
-        toast.error(friendlyError(error));
-        return;
-      }
       setSent(true);
     } catch (error) {
       console.error("Erreur d'envoi du dossier scolaire :", error);
@@ -733,16 +731,17 @@ function RequestForm({ slug, sector }: { slug: string; sector: string }) {
 
     setBusy(true);
     try {
-      const { error } = await db.rpc("submit_request", {
-        p_slug: slug,
-        p_kind: kind,
-        p_name: f.name.trim(),
-        p_phone: f.phone.trim(),
-        p_email: f.email.trim(),
-        p_message: f.message.trim(),
-        p_date: requestedDate?.toISOString() ?? null,
+      await submitPublicRequest({
+        data: {
+          slug,
+          kind,
+          name: f.name.trim(),
+          phone: f.phone.trim(),
+          email: f.email.trim(),
+          message: f.message.trim(),
+          date: requestedDate?.toISOString() ?? null,
+        },
       });
-      if (error) return toast.error(friendlyError(error));
       setSent(true);
     } catch (error) {
       console.error("Erreur envoi de demande publique :", error);
