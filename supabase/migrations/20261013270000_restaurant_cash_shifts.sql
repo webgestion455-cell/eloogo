@@ -132,7 +132,7 @@ DECLARE
   v_shift uuid;
 BEGIN
   IF NEW.payment_status IS DISTINCT FROM 'paid'
-     OR OLD.payment_status = 'paid'
+     OR OLD.payment_status IS NOT DISTINCT FROM 'paid'
      OR NEW.payment_mode IS DISTINCT FROM 'direct'
      OR NEW.source IS DISTINCT FROM 'pos' THEN
     RETURN NEW;
