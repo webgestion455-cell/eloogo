@@ -7,6 +7,7 @@ import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
+import { cancelPendingOrder } from "@/lib/order-checkout.functions";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +51,27 @@ function Orders() {
   async function update(o: Order, patch: Partial<Order>) {
     const { error } = await db.from("orders").update(patch).eq("id", o.id);
     if (error) toast.error(friendlyError(error));
+  }
+
+  async function cancelOrder(o: Order) {
+    const onlineUnpaid = ["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid";
+    if (onlineUnpaid) {
+      try {
+        const result = await cancelPendingOrder({ data: { orderId: o.id, trackingToken: o.tracking_token } });
+        if (!result.ok && result.paymentStatus !== "cancelled") {
+          toast.error(result.paymentStatus === "paid"
+            ? "Cette commande a déjà été payée et ne peut pas être annulée depuis la file des paiements en attente."
+            : "Impossible d'annuler ce paiement en attente.");
+          return;
+        }
+        toast.success("Commande en attente annulée.");
+        return;
+      } catch (error) {
+        toast.error(friendlyError(error));
+        return;
+      }
+    }
+    await update(o, { status: "cancelled" });
   }
 
   return (
@@ -97,7 +119,7 @@ function Orders() {
                         <option value="">Livreur…</option>{drivers?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                       </select>
                     )}
-                    {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => update(o, { status: "cancelled" })}>Annuler</Button>}
+                    {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => cancelOrder(o)}>Annuler</Button>}
                     {next && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? "Prête à expédier" : t(`status.${next}`)}</Button>}
                   </div>
                 )}
