@@ -71,7 +71,7 @@ function Reservations() {
               <li key={r.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
                 <div className="min-w-0 flex-1"><p className="font-medium text-foreground">{r.customer_name} · {r.party_size} pers.</p><p className="text-xs text-muted-foreground">{formatDateTime(r.starts_at)} · {r.phone}{r.notes ? ` · ${r.notes}` : ""}</p></div>
                 <select className="h-8 rounded-md border bg-background px-2 text-xs" value={r.table_id ?? ""} onChange={(e) => patch(r.id, { table_id: e.target.value || null })}>
-                  <option value="">Table…</option>{data.tables.map((tb) => <option key={tb.id} value={tb.id} disabled={["cleaning", "out_of_service", "occupied"].includes(tb.status)}>{tb.label} ({tb.seats}) · {TABLE_STATUSES.find((s) => s.value === tb.status)?.label ?? "Disponible"}</option>)
+                  <option value="">Table…</option>{data.tables.map((tb) => <option key={tb.id} value={tb.id} disabled={["cleaning", "out_of_service", "occupied"].includes(tb.status)}>{tb.label} ({tb.seats}) · {TABLE_STATUSES.find((s) => s.value === tb.status)?.label ?? "Disponible"}</option>)}
                 </select>
                 <select className="h-8 rounded-md border bg-background px-2 text-xs" value={r.status} onChange={(e) => patch(r.id, { status: e.target.value })}>
                   {STATUSES.map((s) => <option key={s} value={s}>{t(`res.${s}`)}</option>)}
