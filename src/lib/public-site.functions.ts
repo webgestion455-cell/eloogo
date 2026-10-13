@@ -96,6 +96,8 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       birthDate: z.string().max(20).optional(), gender: z.string().max(20).optional(),
       parentName: z.string().max(100).optional(), address: z.string().max(250).optional(),
       previousSchool: z.string().max(200).optional(), notes: z.string().max(1000).optional(),
+      room: z.string().max(100).optional(), nights: z.string().regex(/^\\d{1,3}$/).optional(),
+      doctor: z.string().max(100).optional(), durationMinutes: z.enum(["15", "30", "45", "60", "90", "120"]).optional(),
     }).optional(),
   }).parse(d))
   .handler(async ({ data }) => {
@@ -160,6 +162,10 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
         address: data.details.address ?? "",
         previous_school: data.details.previousSchool ?? "",
         notes: data.details.notes ?? "",
+        room: data.details.room ?? "",
+        nights: data.details.nights ?? "",
+        doctor: data.details.doctor ?? "",
+        duration_minutes: data.details.durationMinutes ?? "",
         pre_registration: data.kind === "student",
       } : {}),
     };
