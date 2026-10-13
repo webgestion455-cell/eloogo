@@ -103,17 +103,22 @@ function NewOrder({ onClose }: { onClose: () => void }) {
   const { data } = useQuery({
     queryKey: ["pos", tenant.id],
     queryFn: async () => {
-      const [items, tables] = await Promise.all([
+      const [items, tables, shift] = await Promise.all([
         db.from("menu_items").select("id, name, price").eq("tenant_id", tenant.id).eq("available", true).order("sort"),
         db.from("dining_tables").select("label").eq("tenant_id", tenant.id).order("label"),
+        db.from("restaurant_cash_shifts").select("id, opened_at").eq("tenant_id", tenant.id).eq("status", "open").maybeSingle(),
       ]);
-      return { items: items.data ?? [], tables: tables.data ?? [] };
+      if (items.error) throw items.error;
+      if (tables.error) throw tables.error;
+      if (shift.error) throw shift.error;
+      return { items: items.data ?? [], tables: tables.data ?? [], shift: shift.data };
     },
   });
   const total = (data?.items ?? []).reduce((s, i) => s + (cart[i.id] ?? 0) * Number(i.price), 0);
   async function submit() {
     const items = Object.entries(cart).filter(([, q]) => q > 0).map(([item_id, qty]) => ({ item_id, qty }));
     if (!items.length) return toast.error("Ajoutez au moins un article.");
+    if (!data?.shift) return toast.error("Ouvrez une session de caisse avant d'encaisser une commande en salle.");
     if (paymentMethod === "cash" && (!cashReceived.trim() || Number(cashReceived) < total)) {
       return toast.error("Le montant reçu doit être supérieur ou égal au total de la commande.");
     }
@@ -140,6 +145,7 @@ function NewOrder({ onClose }: { onClose: () => void }) {
       payment_status: "paid",
       payment_mode: "direct",
       payment_reference: paymentReference.trim() || null,
+      source: "pos",
     }).eq("id", orderId).eq("tenant_id", tenant.id);
     if (paymentError) return toast.error("Commande créée, mais encaissement non enregistré. Ouvrez la commande et vérifiez son paiement.");
     toast.success("Encaissement confirmé. La commande est envoyée en cuisine.");
@@ -173,7 +179,8 @@ function NewOrder({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
         <Input type="hidden" />
-        <Button onClick={submit} disabled={!data || total <= 0 || (paymentMethod === "cash" && (!cashReceived.trim() || Number(cashReceived) < total))}>Confirmer l'encaissement · {formatMoney(total, tenant.currency)}</Button>
+        {!data?.shift && <p className="rounded-lg bg-warning/10 p-3 text-sm text-warning">Aucune session ouverte. Ouvrez la caisse avant de valider une vente.</p>}
+        <Button onClick={submit} disabled={!data || !data.shift || total <= 0 || (paymentMethod === "cash" && (!cashReceived.trim() || Number(cashReceived) < total))}>Confirmer l'encaissement · {formatMoney(total, tenant.currency)}</Button>
       </DialogContent>
     </Dialog>
   );
