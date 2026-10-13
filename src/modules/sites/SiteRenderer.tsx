@@ -39,7 +39,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
 
     if (cancelled && orderId && trackingToken) {
       void cancelPendingOrder({ data: { orderId, trackingToken } })
-        .then(() => toast.error("Paiement annulé. Vous pouvez réessayer ou choisir un autre moyen de paiement."))
+        .then(() => toast.error("Paiement annulé. Cette commande ne sera pas traitée ; vous pouvez réessayer ou choisir un autre moyen de paiement."))
         .catch((error) => {
           console.error("Impossible d'annuler la commande en attente :", error);
           toast.error("Le paiement a été interrompu. Vérifiez le statut de la commande avant de réessayer.");
@@ -811,8 +811,9 @@ function Checkout({
     (activeMethods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash"
   );
   useEffect(() => {
-    if (!activeMethods.includes(paymentMethod)) {
-      setPaymentMethod((activeMethods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash");
+    const methods = activeMethodsKey ? activeMethodsKey.split("|") : [];
+    if (!methods.includes(paymentMethod)) {
+      setPaymentMethod((methods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash");
     }
   }, [activeMethodsKey, paymentMethod]);
 
