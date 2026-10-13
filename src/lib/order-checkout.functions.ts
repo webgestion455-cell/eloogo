@@ -98,7 +98,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const originUrl = new URL(data.origin).origin;
     // En cas d'annulation ou d'échec en ligne, on redirige vers le site public avec le paramètre d'annulation
-    const cancelUrl = `${originUrl}/${data.slug}?payment_cancelled=1&order_id=${order_id}`;
+    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&order_id=${encodeURIComponent(order_id)}`;
     const successUrl = `${originUrl}/track/${tracking_token}?paid=1`;
 
     // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
