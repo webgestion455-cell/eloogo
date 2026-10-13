@@ -24,7 +24,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
     const { data: site, error } = await publicClient().rpc("get_public_site", { p_slug: data.slug });
     if (error) {
       console.error("get_public_site", error);
-      return null;
+      throw new Error("public_site_unavailable");
     }
     return (site ?? null) as unknown as PublicSite | null;
   });
