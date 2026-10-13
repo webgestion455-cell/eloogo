@@ -528,8 +528,10 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (f.studentName.trim().length < 2) return toast.error("Le nom et prénom de l'élève sont requis.");
+    if (f.studentName.trim().length > 100) return toast.error("Le nom de l'élève ne doit pas dépasser 100 caractères.");
     if (f.parentName.trim().length < 2) return toast.error("Le nom du parent ou tuteur est requis.");
-    if (f.parentPhone.replace(/\D/g, "").length < 6) return toast.error("Un numéro de téléphone valide est requis.");
+    if (f.parentName.trim().length > 100) return toast.error("Le nom du parent ou tuteur ne doit pas dépasser 100 caractères.");
+    if (f.parentPhone.trim().length > 30 || f.parentPhone.replace(/\D/g, "").length < 6) return toast.error("Un numéro de téléphone valide (30 caractères maximum) est requis.");
 
     setBusy(true);
     try {
@@ -550,7 +552,7 @@ function SchoolRegistrationForm({ slug }: { slug: string }) {
         p_name: f.studentName.trim(),
         p_phone: f.parentPhone.trim(),
         p_email: f.parentEmail.trim() || `${slug}-admission@eloogo.app`,
-        p_message: summary,
+        p_message: summary.slice(0, 2000),
         p_date: null,
       });
 
