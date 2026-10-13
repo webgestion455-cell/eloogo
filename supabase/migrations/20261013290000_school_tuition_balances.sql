@@ -17,7 +17,7 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  SELECT id, name, status, sector
+  SELECT id, name, status, sector, settings
     INTO t
     FROM public.tenants
    WHERE slug = lower(trim(p_slug));
@@ -77,6 +77,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'school', t.name,
+    'currency', coalesce(nullif(t.settings->>'currency', ''), 'XOF'),
     'student', jsonb_build_object(
       'name', s.title,
       'matricule', s.data->>'matricule',
