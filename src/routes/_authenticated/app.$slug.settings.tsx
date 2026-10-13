@@ -1,7 +1,7 @@
 import { reopenGuide } from "@/components/onboarding/GettingStarted";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Check, ShieldCheck, Zap, Building2, Smartphone, CreditCard, Banknote, AlertCircle } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
@@ -52,6 +52,10 @@ function Settings() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
   const [f, setF] = useState({ ...tenant, settings: { ...tenant.settings } });
+  useEffect(() => {
+    // Quand on change d'espace sans démonter la route, ne pas réutiliser les paramètres de l'entreprise précédente.
+    setF({ ...tenant, settings: { ...tenant.settings } });
+  }, [tenant.id]);
   const [paymentSecrets, setPaymentSecrets] = useState({
     fedapaySecretKey: "",
     fedapayPublicKey: "",
@@ -65,7 +69,7 @@ function Settings() {
   const s = (f.settings ?? {}) as Record<string, any>;
   const collectionMode = (s.payment_collection_mode as "platform" | "direct") ?? "platform";
   const payoutMethod = (s.payout_method as "mobile_money" | "bank_transfer") ?? "mobile_money";
-  const pm = (s.payment_methods as string[] | undefined) ?? ["cash", "mobile_money"];
+  const pm = Array.isArray(s.payment_methods) ? (s.payment_methods as string[]) : [];
 
   async function save() {
     setSaving(true);
@@ -84,6 +88,9 @@ function Settings() {
       }
     }
     const safeSettings = { ...(f.settings ?? {}) } as Record<string, unknown>;
+    safeSettings["payment_methods"] = Array.isArray(safeSettings["payment_methods"])
+      ? safeSettings["payment_methods"]
+      : [];
     delete safeSettings["direct_fedapay_secret_key"];
     delete safeSettings["direct_fedapay_public_key"];
     delete safeSettings["direct_stripe_secret_key"];
@@ -111,12 +118,16 @@ function Settings() {
     if (hasPaymentSecrets) {
       setPaymentSecrets({ fedapaySecretKey: "", fedapayPublicKey: "", stripeSecretKey: "", stripePublishableKey: "" });
     }
+    setF((previous) => ({ ...previous, settings: safeSettings }));
     toast.success("Paramètres et coordonnées de paiement enregistrés !");
     qc.invalidateQueries({ queryKey: ["tenant", tenant.slug] });
   }
 
   const updateSetting = (key: string, val: any) => {
-    setF({ ...f, settings: { ...s, [key]: val } });
+    setF((previous) => ({
+      ...previous,
+      settings: { ...(previous.settings ?? {}), [key]: val },
+    }));
   };
   const updatePaymentSecret = (key: keyof typeof paymentSecrets, val: string) => {
     setPaymentSecrets((previous) => ({ ...previous, [key]: val }));
