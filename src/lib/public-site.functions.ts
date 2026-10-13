@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { buildPublicRequestNotification } from "@/lib/public-request-notifications";
 
 function publicClient() {
   const url = process.env["SUPABASE_URL"]!;
@@ -54,7 +55,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     const slug = data.slug.toLowerCase();
     const { data: tenant, error: tenantError } = await supabaseAdmin
       .from("tenants")
-      .select("id, sector, status")
+      .select("id, sector, status, email, name")
       .eq("slug", slug)
       .maybeSingle();
     if (tenantError) {
@@ -80,49 +81,107 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
 
     const { data: recentRequests, error: rateError } = await supabaseAdmin
       .from("records")
-      .select("data")
+.select("data, kind")
       .eq("tenant_id", tenant.id)
-      .eq("kind", data.kind)
       .gt("created_at", new Date(Date.now() - 60_000).toISOString())
       .limit(1000);
     if (rateError) {
       console.error("submitPublicRequest rate check:", rateError);
       throw new Error("Impossible de vérifier la demande. Réessayez.");
     }
-    const matchingPhoneRequests = (recentRequests ?? []).filter((row) => {
+    const recent = recentRequests ?? [];
+    if (recent.length >= 30) throw new Error("Cet établissement reçoit beaucoup de demandes. Réessayez dans une minute.");
+    const matchingPhoneRequests = recent.filter((row) => {
       const payload = row.data as Record<string, unknown> | null;
-      return String(payload?.phone ?? "") === data.phone;
+      return row.kind === data.kind && String(payload?.phone ?? "") === data.phone;
     }).length;
     if (matchingPhoneRequests >= 3) throw new Error("Trop de demandes en peu de temps. Réessayez dans une minute.");
 
-    const { error: insertError } = await supabaseAdmin.from("records").insert({
-      tenant_id: tenant.id,
-      kind: data.kind,
-      title: data.name,
-      status: data.kind === "student" ? "pré-inscrit" : "nouveau",
-      starts_at: data.date ?? null,
-      data: {
-        phone: data.phone,
-        email: data.email ?? "",
-        message: data.message ?? "",
-        source: "site",
-        ...(data.details ? {
-          cycle: data.details.cycle ?? "",
-          requested_class: data.details.targetClass ?? "",
-          birthdate: data.details.birthDate ?? "",
-          gender: data.details.gender ?? "",
-          parent: data.details.parentName ?? "",
-          address: data.details.address ?? "",
-          previous_school: data.details.previousSchool ?? "",
-          notes: data.details.notes ?? "",
-          pre_registration: data.kind === "student",
-        } : {}),
-      },
-    });
-    if (insertError) {
+    const requestData: Record<string, string | boolean> = {
+      phone: data.phone,
+      email: data.email ?? "",
+      message: data.message ?? "",
+      source: "site",
+      notification_status: "pending",
+      ...(data.details ? {
+        cycle: data.details.cycle ?? "",
+        requested_class: data.details.targetClass ?? "",
+        birthdate: data.details.birthDate ?? "",
+        gender: data.details.gender ?? "",
+        parent: data.details.parentName ?? "",
+        address: data.details.address ?? "",
+        previous_school: data.details.previousSchool ?? "",
+        notes: data.details.notes ?? "",
+        pre_registration: data.kind === "student",
+      } : {}),
+    };
+    const { data: created, error: insertError } = await supabaseAdmin
+      .from("records")
+      .insert({
+        tenant_id: tenant.id,
+        kind: data.kind,
+        title: data.name,
+        status: data.kind === "student" ? "pré-inscrit" : "nouveau",
+        starts_at: data.date ?? null,
+        data: requestData,
+      })
+      .select("id")
+      .single();
+    if (insertError || !created) {
       console.error("submitPublicRequest insert:", insertError);
       throw new Error("Le dossier n'a pas pu être enregistré. Veuillez réessayer.");
     }
+
+    let notificationStatus = "no_recipient";
+    const tenantEmail = String(tenant.email ?? "").trim();
+    const resendKey = process.env["RESEND_API_KEY"];
+    if (tenantEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail) && resendKey) {
+      const notification = buildPublicRequestNotification({
+        companyName: String(tenant.name ?? "ElooGo"),
+        slug,
+        kind: data.kind,
+        requestName: data.name,
+        phone: data.phone,
+        date: data.date ?? undefined,
+      });
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: `${notification.senderName} <${process.env["EMAIL_FROM"] || "no-reply@eloogo.app"}>`,
+            to: [tenantEmail],
+            subject: notification.subject,
+            html: notification.html,
+          }),
+          signal: AbortSignal.timeout(5000),
+        });
+        notificationStatus = response.ok ? "sent" : "failed";
+        if (!response.ok) console.error("Public request email failed with status", response.status);
+      } catch (error) {
+        notificationStatus = "failed";
+        console.error("Public request email could not be sent:", error);
+      }
+    } else if (!resendKey) {
+      notificationStatus = "not_configured";
+    }
+
+    const { error: notificationUpdateError } = await supabaseAdmin
+      .from("records")
+      .update({
+        data: {
+          ...requestData,
+          notification_status: notificationStatus,
+          ...(notificationStatus === "sent" ? { notification_sent_at: new Date().toISOString() } : {}),
+        },
+      })
+      .eq("id", created.id)
+      .eq("tenant_id", tenant.id);
+    if (notificationUpdateError) console.error("Could not store public request notification status:", notificationUpdateError);
+
     return { ok: true as const };
   });
 
