@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Search, Pencil, Trash2, Download, Globe, FileText, Printer } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, Download, Globe, FileText, Printer, Copy } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
@@ -51,6 +51,8 @@ function RecordsPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [edit, setEdit] = useState<Partial<Rec> | null>(null);
+  const [existingPortalCodeHash, setExistingPortalCodeHash] = useState<string | null>(null);
+  const [savedPortalCode, setSavedPortalCode] = useState<string | null>(null);
   const [receiptData, setReceiptData] = useState<OfficialReceiptData | null>(null);
 
   const key = ["records", tenant.id, kindId];
@@ -94,6 +96,30 @@ function RecordsPage() {
     return v == null ? "" : String(v);
   };
 
+  function openNewRecord() {
+    setExistingPortalCodeHash(null);
+    setEdit({ data: {}, status: statusField?.options?.[0] ?? null, is_public: Boolean(kind?.publicable) });
+  }
+
+  function openRecord(record: Rec) {
+    const storedCode = record.kind === "student" ? record.data?.portal_code ?? "" : "";
+    const isHash = storedCode.startsWith("$2a$") || storedCode.startsWith("$2b$") || storedCode.startsWith("$2y$");
+    setExistingPortalCodeHash(isHash ? storedCode : null);
+    setEdit(isHash ? { ...record, data: { ...record.data, portal_code: "" } } : record);
+  }
+
+  function closeEdit() {
+    setEdit(null);
+    setExistingPortalCodeHash(null);
+  }
+
+  function generatePortalCode() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint8Array(10);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+  }
+
   const show = (r: Rec, f: Field) => {
     const v = val(r, f);
     if (!v) return "—";
@@ -111,6 +137,24 @@ function RecordsPage() {
       const validationError = validateFieldValue(f, value);
       if (validationError) return toast.error(validationError);
     }
+    const recordData: Record<string, string> = { ...(edit.data ?? {}) };
+    let portalCodeToReveal: string | null = null;
+    if (kind.id === "student") {
+      const requestedCode = String(recordData.portal_code ?? "").trim();
+      if (requestedCode && (requestedCode.length < 6 || requestedCode.length > 40)) {
+        return toast.error("Le code d'accès doit contenir entre 6 et 40 caractères.");
+      }
+      if (requestedCode) {
+        portalCodeToReveal = requestedCode;
+        recordData.portal_code = requestedCode;
+      } else if (edit.id && existingPortalCodeHash) {
+        // A blank password field means keep the current hash, never erase or reveal it.
+        recordData.portal_code = existingPortalCodeHash;
+      } else {
+        portalCodeToReveal = generatePortalCode();
+        recordData.portal_code = portalCodeToReveal;
+      }
+    }
     const payload = {
       tenant_id: tenant.id,
       kind: kind.id,
@@ -122,7 +166,7 @@ function RecordsPage() {
           : Number(edit.amount),
       starts_at: edit.starts_at ? new Date(edit.starts_at).toISOString() : null,
       is_public: Boolean(edit.is_public),
-      data: edit.data ?? {},
+      data: recordData,
     };
     const { error } = edit.id
       ? await db.from("records").update(payload).eq("id", edit.id)
@@ -130,6 +174,8 @@ function RecordsPage() {
     if (error) return toast.error(friendlyError(error));
     toast.success("Enregistré");
     setEdit(null);
+    setExistingPortalCodeHash(null);
+    if (portalCodeToReveal) setSavedPortalCode(portalCodeToReveal);
     qc.invalidateQueries({ queryKey: key });
     qc.invalidateQueries({ queryKey: ["dash", tenant.id] });
   }
@@ -245,11 +291,7 @@ function RecordsPage() {
           <Button
             size="sm"
             onClick={() =>
-              setEdit({
-                data: {},
-                status: statusField?.options?.[0] ?? null,
-                is_public: Boolean(kind.publicable),
-              })
+              openNewRecord()
             }
             className="h-8 text-xs bg-primary text-primary-foreground font-semibold"
           >
@@ -299,7 +341,7 @@ function RecordsPage() {
               className="mt-4 h-8 text-xs"
               size="sm"
               onClick={() =>
-                setEdit({ data: {}, is_public: Boolean(kind.publicable) })
+                openNewRecord()
               }
             >
               <Plus className="mr-1.5 h-3.5 w-3.5" />
@@ -315,7 +357,7 @@ function RecordsPage() {
               >
                 <button
                   className="min-w-0 flex-1 text-left focus:outline-none"
-                  onClick={() => setEdit(r)}
+                  onClick={() => openRecord(r)}
                 >
                   <p className="flex items-center gap-2 truncate font-semibold text-sm sm:text-base text-foreground">
                     <span className="truncate">{r.title}</span>
@@ -367,7 +409,7 @@ function RecordsPage() {
                       variant="ghost"
                       className="h-8 w-8"
                       aria-label="Modifier"
-                      onClick={() => setEdit(r)}
+                      onClick={() => openRecord(r)}
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
@@ -389,7 +431,7 @@ function RecordsPage() {
       </div>
 
       {/* Dialogue d'édition ultra-responsive */}
-      <Dialog open={Boolean(edit)} onOpenChange={(o) => !o && setEdit(null)}>
+      <Dialog open={Boolean(edit)} onOpenChange={(o) => !o && closeEdit()}>
         <DialogContent className="w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
@@ -427,11 +469,46 @@ function RecordsPage() {
             </div>
           )}
           <DialogFooter className="flex-col sm:flex-row gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setEdit(null)} className="w-full sm:w-auto">
+            <Button variant="ghost" onClick={closeEdit} className="w-full sm:w-auto">
               Annuler
             </Button>
             <Button onClick={save} className="w-full sm:w-auto">
               Enregistrer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(savedPortalCode)} onOpenChange={(open) => !open && setSavedPortalCode(null)}>
+        <DialogContent className="w-[95vw] sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Code d’accès du portail scolaire</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Remettez ce code au parent ou à l’élève avec son matricule. Pour protéger le compte, ce code ne sera plus affiché après fermeture de cette fenêtre.
+            </p>
+            <div className="rounded-xl border bg-muted/40 px-4 py-4 text-center font-mono text-xl font-bold tracking-[0.18em] select-all">
+              {savedPortalCode}
+            </div>
+            <Button
+              className="w-full"
+              onClick={async () => {
+                if (!savedPortalCode) return;
+                try {
+                  await navigator.clipboard.writeText(savedPortalCode);
+                  toast.success("Code copié. Transmettez-le au parent de manière confidentielle.");
+                } catch {
+                  toast.error("La copie automatique n’est pas disponible. Sélectionnez le code pour le copier manuellement.");
+                }
+              }}
+            >
+              <Copy className="mr-2 h-4 w-4" /> Copier le code
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="w-full" onClick={() => setSavedPortalCode(null)}>
+              J’ai remis le code en lieu sûr
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -586,6 +663,7 @@ function FieldInput({
       date: "date",
       datetime: "datetime-local",
       email: "email",
+      password: "password",
       phone: "tel",
       text: "text",
     }[f.type] ?? "text";
@@ -600,7 +678,7 @@ function FieldInput({
         type={type}
         placeholder={ph}
         inputMode={f.type === "money" || f.type === "number" ? "decimal" : undefined}
-        maxLength={300}
+        maxLength={f.type === "password" ? 40 : 300}
         min={f.min}
         max={f.max}
         step={f.step}

@@ -10,7 +10,7 @@ import {
  * rendered by one shared CRUD screen and stored in the `records` table (perm = "rec.<kind>").
  * Field keys title/status/amount/starts_at map to columns; any other key lives in `data`.
  */
-export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "datetime" | "select" | "email" | "phone" | "ref" | "image";
+export type FieldType = "text" | "password" | "textarea" | "number" | "money" | "date" | "datetime" | "select" | "email" | "phone" | "ref" | "image";
 export type Field = { key: string; label: string; type: FieldType; options?: string[]; required?: boolean; list?: boolean; ref?: string; hint?: string; min?: number; max?: number; step?: number };
 export type Kind = {
   id: string; module: string; label: string; singular: string; icon: LucideIcon; fields: Field[];
@@ -56,7 +56,7 @@ export const KINDS: Kind[] = [
       PH,
       EM,
       { key: "birthdate", label: "Date de naissance", type: "date" },
-      { key: "portal_code", label: "Code d'accès portail parents / élève", type: "text", hint: "6 caractères minimum, à remettre au parent avec le matricule" },
+      { key: "portal_code", label: "Code d'accès portail parents / élève", type: "password", hint: "Laissez vide pour conserver le code actuel. Tout nouveau code est protégé en base et ne sera plus lisible après enregistrement." },
       S(["inscrit", "pré-inscrit", "sorti"]),
     ],
   },
