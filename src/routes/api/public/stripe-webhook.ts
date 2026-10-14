@@ -87,7 +87,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
           const { error: failureError } = await db.from("orders").update({
             payment_status: "failed",
             updated_at: new Date().toISOString(),
-          }).eq("id", meta["order_id"]).neq("payment_status", "paid").neq("status", "cancelled");
+          }).eq("id", meta["order_id"]).eq("payment_reference", String(o.id ?? "")).neq("payment_status", "paid").neq("status", "cancelled");
           if (failureError) {
             await db.from("payment_events").delete().eq("id", ev.id);
             console.error("Stripe order payment failure update failed:", failureError);
