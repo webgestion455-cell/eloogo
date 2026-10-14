@@ -161,7 +161,7 @@ function buildLuxuryTemplate({
               ${
                 safeLogoUrl
                   ? `<img src="${escapeHtml(safeLogoUrl)}" alt="${escapeHtml(companyName)}" style="max-height: 52px; max-width: 180px; object-fit: contain; display: block;" />`
-                  : `<table border="0" cellspacing="0" cellpadding="0"><tr><td align="center" style="background: #0f172a; color: #ffffff; font-weight: 800; font-size: 16px; width: 44px; height: 44px; border-radius: 12px; letter-spacing: 1px;">${initials}</td></tr></table>`
+                  : `<table border="0" cellspacing="0" cellpadding="0"><tr><td align="center" style="background: #0f172a; color: #ffffff; font-weight: 800; font-size: 16px; width: 44px; height: 44px; border-radius: 12px; letter-spacing: 1px;">${escapeHtml(initials)}</td></tr></table>`
               }
               <div style="margin-top: 14px; font-size: 17px; font-weight: 700; color: #0f172a; letter-spacing: -0.2px;">
                 ${escapeHtml(companyName)}
@@ -359,7 +359,9 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
       logoUrl: brand.logo,
       badgeText: `Commande #${o.number}`,
       title: "Merci pour votre commande !",
-      subtitle: `Votre commande a bien été reçue et est en cours de préparation.`,
+      subtitle: paymentPending
+        ? "Votre commande est enregistrée. Finalisez le paiement pour permettre sa prise en charge."
+        : "Votre commande a bien été reçue. Consultez son suivi pour connaître les prochaines étapes.",
       bodyHtml: `
         <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-bottom: 20px;">
           ${itemsRowsHtml}
