@@ -31,12 +31,12 @@ export function buildPublicRequestNotification(input: PublicRequestNotificationI
     senderName: companyName,
     subject: `${companyName} — ${label}`,
     html: `<!doctype html>
-<html lang="fr"><body style="margin:0;background:#f4f6f8;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#182230">
+<html lang="fr"><body style="margin:0;background:#f4f6fb;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#182230">
   <main style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4e8ee;border-radius:18px;overflow:hidden">
-    <header style="padding:26px 28px;background:#122c24;color:#fff">
-      <p style="margin:0 0 8px;color:#c7dfd2;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase">ElooGo · Nouvelle demande</p>
+    <header style="padding:26px 28px;background:#172554;border-top:4px solid #c6a15b;color:#fff">
+      <p style="margin:0 0 8px;color:#dbeafe;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase">ElooGo · Nouvelle demande</p>
       <h1 style="margin:0;font-size:22px;line-height:1.3;font-weight:700">${safeCompany}</h1>
-      <p style="margin:9px 0 0;color:#e4eee8;font-size:14px">${escapeHtml(label)}</p>
+      <p style="margin:9px 0 0;color:#eff6ff;font-size:14px">${escapeHtml(label)}</p>
     </header>
     <section style="padding:26px 28px">
       <p style="margin:0 0 18px;font-size:15px;line-height:1.6">Une nouvelle demande a été enregistrée depuis votre site public.</p>
@@ -49,7 +49,7 @@ export function buildPublicRequestNotification(input: PublicRequestNotificationI
         <p style="margin:0;font-size:15px;font-weight:600">${safeDate}</p>
       </div>
       <p style="margin:20px 0;color:#475467;font-size:13px;line-height:1.6">Pour protéger les informations personnelles, le dossier complet est consultable uniquement dans votre back-office ElooGo.</p>
-      <a href="${backOfficeUrl}" style="display:inline-block;padding:13px 18px;border-radius:10px;background:#1e5b45;color:#fff;text-decoration:none;font-size:14px;font-weight:700">Ouvrir mon back-office</a>
+      <a href="${backOfficeUrl}" style="display:inline-block;padding:13px 18px;border-radius:10px;background:#1d4ed8;color:#fff;text-decoration:none;font-size:14px;font-weight:700">Ouvrir mon back-office</a>
     </section>
     <footer style="padding:16px 28px;border-top:1px solid #eef0f3;color:#98a2b3;font-size:11px">Notification automatique · ElooGo</footer>
   </main>
