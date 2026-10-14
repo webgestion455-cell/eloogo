@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
+import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -98,14 +99,65 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     }
     const key = process.env["FEDAPAY_SECRET_KEY"];
     if (!key) return { status: "not_configured" as const };
-    const base = process.env["FEDAPAY_ENV"] === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
-    const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ description: `ElooGo ${data.plan} (${data.cycle})`, amount: Math.round(amount), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`, custom_metadata: { ref } }) });
-    const j = (await r.json()) as { "v1/transaction"?: { id: number } };
-    const tid = j["v1/transaction"]?.id;
-    if (!tid) throw new Error("payment_provider_error");
-    const t = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers: { Authorization: `Bearer ${key}` } });
-    const tj = (await t.json()) as { url?: string };
-    if (!tj.url) throw new Error("payment_provider_error");
-    return { status: "redirect" as const, url: tj.url };
+    const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
+    let transactionResponse: Response;
+    try {
+      transactionResponse = await fetch(`${base}/v1/transactions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          description: `ElooGo ${data.plan} (${data.cycle})`,
+          amount: Math.round(amount),
+          currency: { iso: "XOF" },
+          callback_url: `${origin}/paiement/attente`,
+          custom_metadata: { ref },
+        }),
+      });
+    } catch (error) {
+      console.error("FedaPay subscription transaction request failed", error instanceof Error ? error.name : "unknown");
+      throw new Error("payment_provider_unavailable");
+    }
+    const transactionJson = await transactionResponse.json().catch(() => null) as {
+      "v1/transaction"?: { id?: number };
+      message?: string;
+      errors?: unknown;
+    } | null;
+    const tid = transactionJson?.["v1/transaction"]?.id;
+    if (!transactionResponse.ok || !tid) {
+      console.error("FedaPay subscription transaction rejected", {
+        status: transactionResponse.status,
+        providerMessage: transactionJson?.message,
+        hasErrors: Boolean(transactionJson?.errors),
+      });
+      throw new Error("payment_provider_error");
+    }
+
+    let tokenResponse: Response;
+    try {
+      tokenResponse = await fetch(`${base}/v1/transactions/${tid}/token`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      console.error("FedaPay subscription token request failed", error instanceof Error ? error.name : "unknown");
+      throw new Error("payment_provider_unavailable");
+    }
+    const tokenJson = await tokenResponse.json().catch(() => null) as {
+      url?: string;
+      token?: { url?: string };
+      message?: string;
+      errors?: unknown;
+    } | null;
+    const paymentUrl = tokenJson?.url ?? tokenJson?.token?.url;
+    if (!tokenResponse.ok || !paymentUrl || !/^https:\/\//i.test(paymentUrl)) {
+      console.error("FedaPay subscription token rejected", {
+        status: tokenResponse.status,
+        providerMessage: tokenJson?.message,
+        hasErrors: Boolean(tokenJson?.errors),
+      });
+      throw new Error("payment_provider_error");
+    }
+    return { status: "redirect" as const, url: paymentUrl };
   });
