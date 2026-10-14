@@ -570,6 +570,18 @@ export const createPosOrder = createServerFn({ method: "POST" })
     if (tenantError || !tenant || tenant.slug !== data.slug || tenant.status !== "active" || tenant.sector !== "restaurant") {
       throw new Error("Établissement introuvable ou accès non autorisé.");
     }
+    const itemIds = [...new Set(data.items.map((item) => item.item_id))];
+    const { data: menuItems, error: menuError } = await db.from("menu_items")
+      .select("id, price, available").eq("tenant_id", tenant.id).in("id", itemIds);
+    if (menuError || !menuItems || menuItems.length !== itemIds.length || menuItems.some((item) => !item.available)) {
+      throw new Error("Un ou plusieurs articles ne sont plus disponibles. Actualisez la carte et réessayez.");
+    }
+    const prices = new Map(menuItems.map((item) => [item.id, Number(item.price)]));
+    const expectedTotal = data.items.reduce((sum, item) => sum + (prices.get(item.item_id) ?? 0) * item.qty, 0);
+    if (data.paymentMethod === "cash" && (!Number.isFinite(data.cashReceived) || Number(data.cashReceived) < expectedTotal)) {
+      throw new Error("Le montant reçu doit être supérieur ou égal au total de la commande.");
+    }
+
     const { data: placed, error: placeError } = await db.rpc("place_order", {
       p_slug: tenant.slug,
       p_type: "dine_in",
@@ -590,10 +602,6 @@ export const createPosOrder = createServerFn({ method: "POST" })
       throw new Error("Impossible d'enregistrer la commande en salle.");
     }
     const order = placed as { order_id: string; number: number; total: number };
-    if (data.paymentMethod === "cash" && (!Number.isFinite(data.cashReceived) || Number(data.cashReceived) < Number(order.total))) {
-      await db.from("orders").delete().eq("id", order.order_id).eq("payment_status", "unpaid");
-      throw new Error("Le montant reçu doit être supérieur ou égal au total de la commande.");
-    }
     const { error: paymentError } = await db.from("orders").update({
       payment_method: data.paymentMethod,
       payment_status: "paid",
