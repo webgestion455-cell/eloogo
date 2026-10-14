@@ -348,7 +348,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ trackingToken: z.string().regex(/^[a-f0-9]{32}$/i) }).parse(d))
   .handler(async ({ data }) => {
     const { data: order, error } = await db.from("orders")
-      .select("id,number,tenant_id,status,payment_status,payment_method,payment_mode,payment_reference,total,customer_name,customer_phone,customer_email,tenant:tenants(id,name,slug,currency,settings)")
+      .select("id,number,tenant_id,customer_id,status,payment_status,payment_method,payment_mode,payment_reference,total,customer_name,customer_phone,tenant:tenants(id,name,slug,currency,settings)")
       .eq("tracking_token", data.trackingToken)
       .maybeSingle();
     if (error || !order) throw new Error("Commande introuvable.");
@@ -361,6 +361,10 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     const tenant = Array.isArray(order.tenant) ? order.tenant[0] : order.tenant;
     if (!tenant?.id || !tenant.slug) throw new Error("Établissement introuvable.");
     const settings = (tenant.settings ?? {}) as Record<string, unknown>;
+    const { data: customer } = order.customer_id
+      ? await db.from("customers").select("email").eq("id", order.customer_id).maybeSingle()
+      : { data: null };
+    const customerEmail = customer?.email ?? "";
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
     if (!configured.includes(order.payment_method)) return { status: "provider_unavailable" as const };
     const collectionMode = (order.payment_mode ?? settings.payment_collection_mode ?? "platform") as "platform" | "direct";
@@ -420,7 +424,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
         amount: Math.round(Number(order.total)),
         currency: { iso: "XOF" },
         callback_url: `${origin}/s/${encodeURIComponent(tenant.slug)}?provider=fedapay&order_id=${encodeURIComponent(order.id)}&tracking_token=${encodeURIComponent(data.trackingToken)}`,
-        customer: { firstname: names[0] || "Client", lastname: names.slice(1).join(" ") || "Client", ...(order.customer_email ? { email: order.customer_email } : {}) },
+        customer: { firstname: names[0] || "Client", lastname: names.slice(1).join(" ") || "Client", ...(customerEmail ? { email: customerEmail } : {}) },
         custom_metadata: { type: "order", order_id: order.id, tenant_id: tenant.id, token: data.trackingToken, payment_mode: collectionMode, cancel_url: cancel },
       }),
     });
