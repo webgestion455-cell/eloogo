@@ -18,11 +18,21 @@ export const Route = createFileRoute("/api/public/media/$")({
         const { data, error } = await db.storage.from("media").download(path);
         if (error || !data) return new Response("Not found", { status: 404 });
 
+        const extension = path.split(".").pop()?.toLowerCase();
+        const imageTypes: Record<string, string> = {
+          jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
+          webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", avif: "image/avif",
+        };
+        const contentType = imageTypes[extension ?? ""];
+        if (!contentType) return new Response("Unsupported media type", { status: 415 });
+
         return new Response(data, {
           headers: {
-            "content-type": data.type || "application/octet-stream",
+            "content-type": contentType,
+            "content-disposition": "inline",
             "cache-control": "public, max-age=86400, immutable",
             "x-content-type-options": "nosniff",
+            "cross-origin-resource-policy": "cross-origin",
             "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
           },
         });

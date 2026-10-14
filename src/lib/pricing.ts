@@ -23,11 +23,20 @@ export function detectRegion(): Region {
 
 export function useRegion() {
   const [region, setRegion] = useState<Region>("world");
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const saved = localStorage.getItem("eg-region") as Region | null;
-    setRegion(saved ?? detectRegion());
+    let selected = detectRegion();
+    try {
+      const saved = localStorage.getItem("eg-region") as Region | null;
+      if (saved && REGIONS.some((item) => item.id === saved)) selected = saved;
+    } catch { /* Private browsing can disable local storage; use detected region. */ }
+    setRegion(selected);
+    setReady(true);
   }, []);
-  return [region, (r: Region) => { localStorage.setItem("eg-region", r); setRegion(r); }] as const;
+  return [region, (r: Region) => {
+    try { localStorage.setItem("eg-region", r); } catch { /* The choice still applies for this session. */ }
+    setRegion(r);
+  }, ready] as const;
 }
 
 export type PlanPrice = { plan_code: string; region: Region; currency: string; monthly: number; yearly: number };

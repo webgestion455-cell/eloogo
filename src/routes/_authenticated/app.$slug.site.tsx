@@ -6,12 +6,15 @@ import { ArrowUp, ArrowDown, Eye, EyeOff } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
-import { SECTION_LABELS, templatesFor, type SiteContent } from "@/modules/sites/templates";
+import { SECTION_LABELS, sectionDefaultBody, templatesFor, type SiteContent } from "@/modules/sites/templates";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ImageField } from "@/components/forms/ImageField";
+import { MultiImageField } from "@/components/forms/MultiImageField";
+import { createMediaPreviewUrls } from "@/lib/media.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -20,9 +23,17 @@ export const Route = createFileRoute("/_authenticated/app/$slug/site")({
   component: SiteEditor,
 });
 
+function mediaPath(value: string) {
+  const prefix = "/api/public/media/";
+  return value.startsWith(prefix) ? value.slice(prefix.length) : undefined;
+}
+
 function SiteEditor() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
+  const resolveGalleryPreviews = useServerFn(createMediaPreviewUrls);
+  const [galleryPreviews, setGalleryPreviews] = useState<Record<string, string>>({});
+
   const { data } = useQuery({
     queryKey: ["site", tenant.id],
     queryFn: async () => {
@@ -38,6 +49,22 @@ function SiteEditor() {
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
   const [frame, setFrame] = useState(0);
   const first = useRef(true);
+
+  useEffect(() => {
+    const paths = [...new Set((c?.gallery ?? []).map(mediaPath).filter((path): path is string => Boolean(path)))];
+    if (!paths.length) {
+      setGalleryPreviews({});
+      return;
+    }
+    let active = true;
+    void resolveGalleryPreviews({ data: { tenantId: tenant.id, paths } })
+      .then((result) => { if (active) setGalleryPreviews(result.urls); })
+      .catch((error) => {
+        console.error("Impossible de charger les aperçus de la galerie :", error);
+        if (active) setGalleryPreviews({});
+      });
+    return () => { active = false; };
+  }, [tenant.id, c?.gallery, resolveGalleryPreviews]);
 
   useEffect(() => {
     if (data && !c) {
@@ -97,8 +124,21 @@ function SiteEditor() {
               <F label="Sous-titre" v={c.hero.subtitle} on={(v) => up("hero", { subtitle: v })} area />
               <F label="Texte du bouton" v={c.hero.ctaLabel} on={(v) => up("hero", { ctaLabel: v })} />
               <ImageField label="Image principale" hint="Grande image en haut de votre site (format paysage)." tenantId={tenant.id} value={c.hero.image ?? ""} onChange={(v) => up("hero", { image: v })} />
-              <div className="space-y-2"><ImageField label="Galerie photos — ajouter une image" hint="Chaque image importée s'ajoute à la galerie de votre site." tenantId={tenant.id} value="" onChange={(v) => v && setC({ ...c, gallery: [...c.gallery, v] })} />
-                {c.gallery.length > 0 && <div className="grid grid-cols-4 gap-2">{c.gallery.map((g, i) => <div key={g + i} className="relative"><img src={g} alt="" className="aspect-square w-full rounded-lg object-cover" /><button type="button" aria-label="Retirer" onClick={() => setC({ ...c, gallery: c.gallery.filter((_, k) => k !== i) })} className="absolute right-1 top-1 rounded-full bg-background/90 px-1.5 text-xs">×</button></div>)}</div>}</div>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><Label>Galerie photos du site</Label><p className="mt-1 text-xs text-muted-foreground">{c.gallery.length}/100 images · les visiteurs pourront toutes les parcourir avec une pagination adaptée.</p></div>
+                </div>
+                {c.gallery.length < 100 ? <MultiImageField basePath={tenant.id} maxFiles={100 - c.gallery.length} label="Choisir plusieurs photos en une seule fois" onUploaded={(urls) => setC({ ...c, gallery: [...c.gallery, ...urls].slice(0, 100) })} /> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">La galerie contient déjà 100 images. Retirez-en une pour en ajouter d’autres.</p>}
+                {c.gallery.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{c.gallery.map((g, i) => <div key={g + i} className="relative overflow-hidden rounded-xl border">
+                  {(() => {
+                    const path = mediaPath(g);
+                    const preview = path ? galleryPreviews[path] : g;
+                    return preview ? <img src={preview} alt={`Photo ${i + 1}`} className="aspect-square w-full object-cover" /> : <div className="aspect-square w-full animate-pulse bg-muted" aria-label="Chargement de l’aperçu" />;
+                  })()}
+                  <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1.5 py-0.5 text-[10px]">{i + 1}</span>
+                  <button type="button" aria-label={`Retirer la photo ${i + 1}`} onClick={() => setC({ ...c, gallery: c.gallery.filter((_, k) => k !== i) })} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-background/95 text-sm shadow">×</button>
+                </div>)}</div>}
+              </div>
               <F label="Pied de page" v={c.footer.text} on={(v) => up("footer", { text: v })} />
             </TabsContent>
             <TabsContent value="sections" className="space-y-3">
@@ -112,8 +152,11 @@ function SiteEditor() {
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, visible: !x.visible } : x) })} aria-label="Afficher/masquer">{s.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}</Button>
                     </span>
                   </div>
-                  <Input className="mt-2" value={s.title} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, title: e.target.value } : x) })} />
-                  {s.type === "about" && <Textarea className="mt-2" value={s.body ?? ""} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, body: e.target.value } : x) })} />}
+                  <Label className="mt-2 block">Titre de la page / section</Label>
+                  <Input className="mt-1" value={s.title} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, title: e.target.value } : x) })} />
+                  <Label className="mt-3 block">Texte de présentation</Label>
+                  <Textarea className="mt-1 min-h-24" placeholder="Présentez cette page, vos engagements, vos offres ou les informations utiles aux visiteurs…" value={s.body ?? sectionDefaultBody(tenant.sector, s.type)} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, body: e.target.value } : x) })} />
+                  <div className="mt-3"><ImageField label="Image d’ambiance / de couverture de cette page" hint="Facultatif. L’image sera affichée en couverture derrière le titre de la section." tenantId={tenant.id} value={s.image ?? ""} onChange={(v) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, image: v } : x) })} /></div>
                 </div>
               ))}
             </TabsContent>

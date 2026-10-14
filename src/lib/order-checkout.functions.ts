@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
@@ -177,8 +178,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         throw new Error("Passerelle Mobile Money non configurée sur la plateforme. Utilisez le paiement en espèces.");
       }
 
-      const envMode = process.env["FEDAPAY_ENV"] ?? (key.startsWith("sk_live") ? "live" : "sandbox");
-      const base = envMode === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
+      const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
       const headers = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
 
       const nameParts = data.name.trim().split(/\s+/);
@@ -348,8 +348,7 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
       : secrets?.fedapay_secret_key;
     if (!key) throw new Error("Configuration FedaPay indisponible.");
 
-    const envMode = process.env["FEDAPAY_ENV"] ?? (key.startsWith("sk_live") ? "live" : "sandbox");
-    const base = envMode === "live" ? "https://api.fedapay.com" : "https://sandbox-api.fedapay.com";
+    const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
     const response = await fetch(`${base}/v1/transactions/${encodeURIComponent(data.transactionId)}`, {
       method: "GET",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

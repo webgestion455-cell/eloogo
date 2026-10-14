@@ -1,11 +1,13 @@
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getPublicSite } from "@/lib/public-site.functions";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
 import type { SiteContent } from "@/modules/sites/templates";
 import { db } from "@/lib/db";
 import { buildSectorStructuredData } from "@/modules/sites/seo-schema";
+import { createMediaPreviewUrls } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/s/$slug")({
   validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional() }),
@@ -49,15 +51,54 @@ export const Route = createFileRoute("/s/$slug")({
   component: PublicSitePage,
 });
 
+function mediaPath(value?: string) {
+  const prefix = "/api/public/media/";
+  return value?.startsWith(prefix) ? value.slice(prefix.length) : undefined;
+}
+
+function applyPreviewMedia(content: SiteContent, urls: Record<string, string>): SiteContent {
+  const replace = (value?: string) => {
+    if (!value) return value;
+    const path = mediaPath(value);
+    return path ? urls[path] ?? value : value;
+  };
+  return {
+    ...content,
+    brand: { ...content.brand, logoUrl: replace(content.brand.logoUrl) },
+    hero: { ...content.hero, image: replace(content.hero.image) },
+    gallery: content.gallery.map((image) => replace(image) ?? image),
+    seo: { ...content.seo, ogImage: replace(content.seo.ogImage) },
+    sections: content.sections.map((section) => ({ ...section, image: replace(section.image) })),
+  };
+}
+
 function PublicSitePage() {
   const { site } = Route.useLoaderData();
   const { table, preview } = Route.useSearch();
   const [draft, setDraft] = useState<SiteContent | null>(null);
+  const resolvePreview = useServerFn(createMediaPreviewUrls);
   useEffect(() => {
     if (preview !== "draft") return;
-    // Draft preview is only readable by members of this tenant (enforced by RLS).
-    db.from("sites").select("draft").eq("tenant_id", site.tenant.id).maybeSingle().then(({ data }) => data && setDraft(data.draft as SiteContent));
-  }, [preview, site.tenant.id]);
+    let active = true;
+    // The draft itself is protected by tenant RLS. Private media is served through
+    // short-lived signed URLs after a second server-side membership check.
+    void db.from("sites").select("draft").eq("tenant_id", site.tenant.id).maybeSingle().then(async ({ data }) => {
+      if (!data || !active) return;
+      const content = data.draft as SiteContent;
+      const values = [
+        content.brand.logoUrl, content.hero.image, content.seo.ogImage,
+        ...content.gallery, ...content.sections.map((section) => section.image),
+      ];
+      const paths = [...new Set(values.map(mediaPath).filter((path): path is string => Boolean(path)))];
+      let urls: Record<string, string> = {};
+      if (paths.length) {
+        try { urls = (await resolvePreview({ data: { tenantId: site.tenant.id, paths } })).urls; }
+        catch (error) { console.error("Impossible de charger les images du brouillon :", error); }
+      }
+      if (active) setDraft(applyPreviewMedia(content, urls));
+    }).catch((error) => console.error("Impossible de charger le brouillon du site :", error));
+    return () => { active = false; };
+  }, [preview, site.tenant.id, resolvePreview]);
   return (
     <>
       {draft && <div className="sticky top-0 z-50 bg-brass py-1 text-center text-xs font-semibold text-brass-foreground">Aperçu du brouillon — non publié</div>}

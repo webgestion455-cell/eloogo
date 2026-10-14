@@ -19,3 +19,33 @@ export const createMediaUpload = createServerFn({ method: "POST" })
     if (error || !signed) { console.error("signed upload", error); throw new Error("upload_unavailable"); }
     return { path, token: signed.token };
   });
+
+
+/**
+ * Resolve private media into short-lived preview URLs for an authenticated tenant member.
+ * These URLs are used only by the editor and draft preview; published pages keep using
+ * the publication-gated /api/public/media proxy.
+ */
+export const createMediaPreviewUrls = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    paths: z.array(z.string().min(1).max(160)).max(120),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: member } = await context.supabase.rpc("is_tenant_member", { _tenant: data.tenantId });
+    if (!member) throw new Error("forbidden");
+
+    const uniquePaths = [...new Set(data.paths)];
+    if (uniquePaths.some((path) => { const [folder, file, extra] = path.split("/"); return folder !== data.tenantId || Boolean(extra) || !/^[a-zA-Z0-9_.-]{1,120}$/.test(file ?? ""); })) {
+      throw new Error("invalid_media_path");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const urls: Record<string, string> = {};
+    await Promise.all(uniquePaths.map(async (path) => {
+      const { data: signed, error } = await supabaseAdmin.storage.from("media").createSignedUrl(path, 3600);
+      if (!error && signed?.signedUrl) urls[path] = signed.signedUrl;
+    }));
+    return { urls };
+  });
