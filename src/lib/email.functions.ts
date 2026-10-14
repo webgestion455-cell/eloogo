@@ -1,6 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
+
+function escapeEmailHtml(value: unknown): string {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
 
 type EmailPayload = {
   to: string;
@@ -113,7 +120,7 @@ function buildLuxuryTemplate({
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="x-apple-disable-message-reformatting">
-  <title>${title}</title>
+  <title>${escapeEmailHtml(title)}</title>
   <style type="text/css">
     body { margin:0 !important; padding:0 !important; width:100% !important; }
     table { border-collapse:collapse; }
@@ -141,7 +148,7 @@ function buildLuxuryTemplate({
             <td class="eg-luxury-header" align="center" style="padding:36px 32px 24px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
               ${
                 logoUrl
-                  ? `<img src="${logoUrl}" alt="${companyName}" style="max-height: 52px; max-width: 180px; object-fit: contain; display: block;" />`
+                  ? `<img src="${escapeEmailHtml(logoUrl)}" alt="${escapeEmailHtml(companyName)}" style="max-height: 52px; max-width: 180px; object-fit: contain; display: block;" />`
                   : `<table border="0" cellspacing="0" cellpadding="0"><tr><td align="center" style="background: #0f172a; color: #ffffff; font-weight: 800; font-size: 16px; width: 44px; height: 44px; border-radius: 12px; letter-spacing: 1px;">${initials}</td></tr></table>`
               }
               <div style="margin-top: 14px; font-size: 17px; font-weight: 700; color: #0f172a; letter-spacing: -0.2px;">
@@ -149,7 +156,7 @@ function buildLuxuryTemplate({
               </div>
               ${
                 badgeText
-                  ? `<div style="margin-top: 8px;"><span style="display: inline-block; background-color: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; padding: 4px 12px; border-radius: 20px;">${badgeText}</span></div>`
+                  ? `<div style="margin-top: 8px;"><span style="display: inline-block; background-color: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; padding: 4px 12px; border-radius: 20px;">${escapeEmailHtml(badgeText)}</span></div>`
                   : ""
               }
             </td>
@@ -159,11 +166,11 @@ function buildLuxuryTemplate({
           <tr>
             <td class="eg-luxury-content" style="padding:32px 32px 24px;">
               <h1 class="eg-luxury-title" style="margin:0 0 8px;font-size:22px;font-weight:800;color:#0f172a;line-height:1.3;overflow-wrap:anywhere;">
-                ${title}
+                ${escapeEmailHtml(title)}
               </h1>
               ${
                 subtitle
-                  ? `<p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; line-height: 1.5;">${subtitle}</p>`
+                  ? `<p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; line-height: 1.5;">${escapeEmailHtml(subtitle)}</p>`
                   : ""
               }
 
@@ -179,8 +186,8 @@ function buildLuxuryTemplate({
                 <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 28px; margin-bottom: 8px;">
                   <tr>
                     <td align="center">
-                      <a class="eg-luxury-cta" href="${ctaUrl}" target="_blank" style="display:inline-block;max-width:100%;box-sizing:border-box;background-color:#0f172a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:12px;overflow-wrap:anywhere;">
-                        ${ctaText} &rarr;
+                      <a class="eg-luxury-cta" href="${escapeEmailHtml(ctaUrl)}" target="_blank" style="display:inline-block;max-width:100%;box-sizing:border-box;background-color:#0f172a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:12px;overflow-wrap:anywhere;">
+                        ${escapeEmailHtml(ctaText)} &rarr;
                       </a>
                     </td>
                   </tr>
@@ -196,7 +203,7 @@ function buildLuxuryTemplate({
             <td class="eg-luxury-footer" style="padding:24px 32px;background-color:#f8fafc;border-top:1px solid #f1f5f9;text-align:center;">
               ${
                 footerNotes
-                  ? `<p style="margin: 0 0 10px 0; font-size: 12px; color: #64748b; line-height: 1.5;">${footerNotes}</p>`
+                  ? `<p style="margin: 0 0 10px 0; font-size: 12px; color: #64748b; line-height: 1.5;">${escapeEmailHtml(footerNotes)}</p>`
                   : ""
               }
               <p style="margin: 0; font-size: 11px; color: #94a3b8;">
@@ -219,6 +226,7 @@ function buildLuxuryTemplate({
 // =========================================================================
 
 export const sendTeamInvite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
     z
       .object({
@@ -231,10 +239,17 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
       })
       .parse(d)
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { data: invitation, error: inviteError } = await db.from("invitations")
+      .select("email, role, tenant_id, accepted_at, expires_at")
+      .eq("token", data.token).eq("tenant_id", data.tenantId).maybeSingle();
+    if (inviteError || !invitation || invitation.accepted_at || new Date(invitation.expires_at).getTime() <= Date.now()
+      || invitation.email.toLowerCase() !== data.email.toLowerCase()) throw new Error("invitation_invalid");
     const brand = await getCompanyBrand(data.tenantId);
-    const inviteUrl = `${data.origin}/invite/${data.token}`;
-    const displayRole = data.roleLabel || data.role;
+    const inviteUrl = trustedAppOrigin() + "/invite/" + encodeURIComponent(data.token);
+    const displayRole = data.roleLabel || invitation.role;
 
     const html = buildLuxuryTemplate({
       companyName: brand.name,
@@ -247,20 +262,20 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
           <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
               <td style="font-size: 13px; color: #64748b;">Rôle attribué :</td>
-              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a;">${displayRole}</td>
+              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a;">${escapeEmailHtml(displayRole)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Compte destinataire :</td>
-              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${data.email}</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${escapeEmailHtml(data.email)}</td>
             </tr>
           </table>
         </div>
         <p style="margin: 0 0 12px 0;">
-          En acceptant cette invitation, vous aurez accès aux modules opérationnels et outils de gestion de <strong>${brand.name}</strong> selon les permissions de votre fonction.
+          En acceptant cette invitation, vous aurez accès aux modules opérationnels et outils de gestion de <strong>${escapeEmailHtml(brand.name)}</strong> selon les permissions de votre fonction.
         </p>
         <p style="margin: 0; font-size: 12px; color: #64748b;">
           Si vous ne pouvez pas cliquer sur le bouton ci-dessous, copiez et collez ce lien direct dans votre navigateur :<br/>
-          <a href="${inviteUrl}" style="color: #2563eb; word-break: break-all;">${inviteUrl}</a>
+          <a href="${escapeEmailHtml(inviteUrl)}" style="color: #2563eb; word-break: break-all;">${escapeEmailHtml(inviteUrl)}</a>
         </p>
       `,
       ctaText: "Accepter l'invitation & Accéder à l'espace",
@@ -310,7 +325,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
     }
 
     const brand = await getCompanyBrand(o.tenant_id);
-    const trackUrl = `${data.origin}/track/${o.tracking_token}`;
+    const trackUrl = trustedAppOrigin() + "/track/" + encodeURIComponent(o.tracking_token);
     const items = (o.items ?? []) as { name: string; qty: number; price?: number }[];
 
     const itemsRowsHtml = items
@@ -318,7 +333,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
         (i) => `
         <tr>
           <td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #1e293b;">
-            <strong>${i.qty}×</strong> ${i.name}
+            <strong>${i.qty}×</strong> ${escapeEmailHtml(i.name)}
           </td>
           <td align="right" style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; font-weight: 600; color: #0f172a;">
             ${i.price ? `${(i.price * i.qty).toLocaleString("fr-FR")} ${brand.currency}` : "—"}
@@ -362,7 +377,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
           o.delivery_address
             ? `<div style="background-color: #f8fafc; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; margin-bottom: 20px; font-size: 13px;">
                 <span style="color: #64748b;">Adresse de livraison :</span><br/>
-                <strong style="color: #0f172a;">${o.delivery_address}</strong>
+                <strong style="color: #0f172a;">${escapeEmailHtml(o.delivery_address)}</strong>
                </div>`
             : ""
         }
@@ -415,7 +430,7 @@ export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
           <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
               <td style="font-size: 13px; color: #64748b;">N° Reçu officiel :</td>
-              <td align="right" style="font-size: 13px; font-family: monospace; font-weight: 700; color: #0f172a;">${data.receiptNo}</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; font-weight: 700; color: #0f172a;">${escapeEmailHtml(data.receiptNo)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Élève / Étudiant :</td>
@@ -423,7 +438,7 @@ export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Objet du règlement :</td>
-              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${data.termLabel}</td>
+              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${escapeEmailHtml(data.termLabel)}</td>
             </tr>
             <tr>
               <td style="font-size: 14px; font-weight: 700; color: #0f172a; padding-top: 12px; border-top: 1px solid #e2e8f0;">Montant encaissé :</td>
@@ -491,11 +506,11 @@ export const sendPayoutNotification = createServerFn({ method: "POST" })
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Moyen :</td>
-              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${data.method}</td>
+              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${escapeEmailHtml(data.method)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Destination :</td>
-              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${data.destination}</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${escapeEmailHtml(data.destination)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Statut :</td>
@@ -543,11 +558,11 @@ export const sendContactNotification = createServerFn({ method: "POST" })
       subtitle: `Reçu depuis le formulaire de contact de votre site internet.`,
       bodyHtml: `
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0; margin-bottom: 16px; font-size: 13px;">
-          ${data.senderPhone ? `<strong>Téléphone :</strong> ${data.senderPhone}<br/>` : ""}
-          ${data.senderEmail ? `<strong>Email :</strong> ${data.senderEmail}<br/>` : ""}
+          ${data.senderPhone ? `<strong>Téléphone :</strong> ${escapeEmailHtml(data.senderPhone)}<br/>` : ""}
+          ${data.senderEmail ? `<strong>Email :</strong> ${escapeEmailHtml(data.senderEmail)}<br/>` : ""}
         </div>
         <div style="background-color: #ffffff; border-radius: 12px; padding: 18px; border: 1px solid #e2e8f0; font-style: italic; color: #1e293b;">
-          "${data.message.replace(/\n/g, "<br/>")}"
+          "${escapeEmailHtml(data.message).replace(/\n/g, "<br/>")}"
         </div>
       `,
       senderName: brand.name,
