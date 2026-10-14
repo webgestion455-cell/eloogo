@@ -131,7 +131,24 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
               }
             }
           }
-          // CAS 2 : C'est un abonnement SaaS ElooGo
+          // CAS 2 : achat d'un domaine. La référence est créée côté serveur et le webhook signé
+          // constitue la seule preuve autorisant l'enregistrement chez le registrar.
+          else if (meta.ref?.startsWith("dom:")) {
+            const [, domainId, yearsText] = meta.ref.split(":");
+            const years = Number(yearsText);
+            if (!/^[0-9a-f-]{36}$/i.test(domainId ?? "") || !Number.isInteger(years) || years < 1 || years > 5) {
+              return new Response("invalid domain reference", { status: 400 });
+            }
+            const { fulfillDomainOrder } = await import("@/lib/registrar.server");
+            const ok = await fulfillDomainOrder({
+              domainId,
+              paymentRef: `fedapay_${ev.entity.id}`,
+              paidUsd: Number(meta.price_usd ?? 0) || null,
+              years,
+            });
+            if (!ok) console.error("FedaPay domain fulfillment could not be confirmed:", domainId);
+          }
+          // CAS 3 : abonnement SaaS ElooGo
           else if (meta.ref) {
             await activatePaidPeriod({
               eventId: `fedapay_${ev.entity.id}`,
@@ -142,6 +159,19 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
               payload: ev,
               priceUsd: meta.price_usd ?? null,
             });
+          }
+        } else if (
+          ["transaction.canceled", "transaction.cancelled", "transaction.declined", "transaction.failed"].includes(ev.name) &&
+          ev.entity.custom_metadata?.type === "order" && ev.entity.custom_metadata.order_id
+        ) {
+          // Échec de tentative uniquement : la commande reste visible et payable par une nouvelle tentative.
+          const { error } = await db.from("orders").update({
+            payment_status: "failed",
+            updated_at: new Date().toISOString(),
+          }).eq("id", ev.entity.custom_metadata.order_id).neq("payment_status", "paid").neq("status", "cancelled");
+          if (error) {
+            console.error("FedaPay order failure update failed:", error);
+            return new Response("retry", { status: 500 });
           }
         }
 
