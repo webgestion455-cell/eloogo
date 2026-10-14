@@ -1,6 +1,6 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest } from "@/lib/public-site.functions";
-import { cancelPendingOrder, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
+import { markOrderPaymentCancelled, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -52,7 +52,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     // la commande apparaître comme "paiement en attente" indéfiniment.
     if (cancelled && returnedFromProvider && (provider !== "fedapay" || !transactionId)) {
       cleanReturnParams();
-      void cancelPendingOrder({ data: { orderId: orderId!, trackingToken: trackingToken! } })
+      void markOrderPaymentCancelled({ data: { orderId: orderId!, trackingToken: trackingToken! } })
         .then((result) => {
           if (result.paymentStatus === "paid") {
             window.location.replace(trackingUrl());
