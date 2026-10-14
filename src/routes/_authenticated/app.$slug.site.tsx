@@ -6,7 +6,7 @@ import { ArrowUp, ArrowDown, Eye, EyeOff } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatDateTime } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
-import { SECTION_LABELS, templatesFor, type SiteContent } from "@/modules/sites/templates";
+import { SECTION_LABELS, sectionDefaultBody, templatesFor, type SiteContent } from "@/modules/sites/templates";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -126,7 +126,7 @@ function SiteEditor() {
                   <Label className="mt-2 block">Titre de la page / section</Label>
                   <Input className="mt-1" value={s.title} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, title: e.target.value } : x) })} />
                   <Label className="mt-3 block">Texte de présentation</Label>
-                  <Textarea className="mt-1 min-h-24" placeholder="Présentez cette page, vos engagements, vos offres ou les informations utiles aux visiteurs…" value={s.body ?? ""} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, body: e.target.value } : x) })} />
+                  <Textarea className="mt-1 min-h-24" placeholder="Présentez cette page, vos engagements, vos offres ou les informations utiles aux visiteurs…" value={s.body ?? sectionDefaultBody(tenant.sector, s.type)} onChange={(e) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, body: e.target.value } : x) })} />
                   <div className="mt-3"><ImageField label="Image d’ambiance / de couverture de cette page" hint="Facultatif. L’image sera affichée en couverture derrière le titre de la section." tenantId={tenant.id} value={s.image ?? ""} onChange={(v) => setC({ ...c, sections: c.sections.map((x) => x.id === s.id ? { ...x, image: v } : x) })} /></div>
                 </div>
               ))}
