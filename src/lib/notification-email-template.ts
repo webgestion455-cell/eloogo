@@ -41,21 +41,25 @@ export function buildNotificationEmail(input: NotificationEmailInput) {
     ? "Cet email confirme une action liée à votre demande ou commande. Conservez ce message pour retrouver facilement votre suivi."
     : "Vous recevez cette notification parce que les notifications correspondantes sont activées dans votre espace ElooGo.";
   const html = `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title></head>
-<body style="margin:0;padding:0;background:#f3f6f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#182b25">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f6f5;padding:28px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e3eae6;border-radius:20px;overflow:hidden">
-<tr><td style="padding:28px 30px;background:${color};color:#fff">
+<html lang="fr" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>${safeTitle}</title>
+<style type="text/css">
+body{margin:0!important;padding:0!important;width:100%!important}table{border-collapse:collapse}img{border:0;max-width:100%;height:auto}
+@media screen and (max-width:480px){.eg-email-outer{padding:12px 6px!important}.eg-email-card{border-radius:14px!important}.eg-email-pad{padding:20px 16px!important}.eg-email-header{padding:20px 16px!important}.eg-email-title{font-size:21px!important;line-height:1.3!important}.eg-email-body{padding:15px 14px!important;font-size:15px!important}.eg-email-cta{display:block!important;box-sizing:border-box!important;width:100%!important;text-align:center!important;padding:14px 12px!important}.eg-email-footer{padding:16px 14px!important}}
+</style></head>
+<body style="margin:0;padding:0;width:100%;background:#f3f6f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#182b25">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="eg-email-outer" style="width:100%;background:#f3f6f5;padding:28px 12px"><tr><td align="center" style="padding:0">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="eg-email-card" style="width:100%;max-width:600px;background:#fff;border:1px solid #e3eae6;border-radius:20px;overflow:hidden">
+<tr><td class="eg-email-header" style="padding:28px 30px;background:${color};color:#fff">
 <table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle;padding-right:12px">
 ${logoUrl ? `<img src="${escapeNotificationHtml(logoUrl)}" alt="${safeCompany}" style="display:block;max-width:54px;max-height:54px;border-radius:10px;background:#fff;padding:3px">` : `<div style="width:48px;height:48px;border-radius:13px;background:#fff;color:${color};font-size:16px;font-weight:800;text-align:center;line-height:48px">${escapeNotificationHtml(initials)}</div>`}
 </td><td style="vertical-align:middle"><p style="margin:0 0 4px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#d6e8df;font-weight:700">Notification officielle</p><p style="margin:0;font-size:19px;font-weight:750;line-height:1.3">${safeCompany}</p></td></tr></table>
 </td></tr>
-<tr><td style="padding:30px"><p style="margin:0 0 18px;color:#475a53;font-size:14px;line-height:1.6">${greeting}</p>
-<h1 style="margin:0 0 14px;color:#172b24;font-size:24px;line-height:1.3;letter-spacing:-.4px">${safeTitle}</h1>
-<div style="padding:18px 20px;background:#f7faf8;border:1px solid #e5ede8;border-radius:14px;color:#34473f;font-size:15px;line-height:1.75">${safeBody}</div>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:26px"><tr><td align="center"><a href="${url}" style="display:inline-block;padding:14px 24px;border-radius:11px;background:${color};color:#fff;text-decoration:none;font-size:14px;font-weight:700">${cta} &nbsp;→</a></td></tr></table>
+<tr><td class="eg-email-pad" style="padding:30px"><p style="margin:0 0 18px;color:#475a53;font-size:14px;line-height:1.6">${greeting}</p>
+<h1 class="eg-email-title" style="margin:0 0 14px;color:#172b24;font-size:24px;line-height:1.3;letter-spacing:-.4px;overflow-wrap:anywhere">${safeTitle}</h1>
+<div class="eg-email-body" style="padding:18px 20px;background:#f7faf8;border:1px solid #e5ede8;border-radius:14px;color:#34473f;font-size:15px;line-height:1.75;overflow-wrap:anywhere">${safeBody}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin-top:26px"><tr><td align="center"><a class="eg-email-cta" href="${url}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:14px 24px;border-radius:11px;background:${color};color:#fff;text-decoration:none;font-size:14px;font-weight:700;overflow-wrap:anywhere">${cta} &nbsp;→</a></td></tr></table>
 <p style="margin:22px 0 0;color:#687970;font-size:12px;line-height:1.65">${escapeNotificationHtml(footer)}</p></td></tr>
-<tr><td style="padding:18px 30px;background:#f8faf9;border-top:1px solid #e9efeb;text-align:center"><p style="margin:0;color:#84938c;font-size:11px;line-height:1.6">Message envoyé via l'infrastructure sécurisée ElooGo.<br>Si vous ne reconnaissez pas cette activité, vous pouvez ignorer ce message.</p><p style="margin:8px 0 0;color:#a3afa9;font-size:10px">© ElooGo · ${safeCompany}</p></td></tr>
+<tr><td class="eg-email-footer" style="padding:18px 30px;background:#f8faf9;border-top:1px solid #e9efeb;text-align:center"><p style="margin:0;color:#84938c;font-size:11px;line-height:1.6">Message envoyé via l'infrastructure sécurisée ElooGo.<br>Si vous ne reconnaissez pas cette activité, vous pouvez ignorer ce message.</p><p style="margin:8px 0 0;color:#a3afa9;font-size:10px">© ElooGo · ${safeCompany}</p></td></tr>
 </table></td></tr></table></body></html>`;
   const text = `${companyName}\n\n${input.title}\n\n${input.body}\n\n${cta} : ${url}\n\n${footer}\nElooGo`;
   return { html, text, url, cta, subject: `${companyName} · ${input.title.slice(0, 120)}` };

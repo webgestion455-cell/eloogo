@@ -272,3 +272,49 @@ img, video, svg, canvas { max-width: 100%; }
 /* Guide */
 .gs-ring { transition: stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1); }
 @media (prefers-reduced-motion: reduce) { .ck-in, .ck-spin, .ck-dot { animation: none; } }
+
+/* Responsive foundation — SaaS, public sites, forms, dialogs and data-heavy screens. */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { width: 100%; min-width: 0; scroll-padding-top: 5rem; text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
+  body { width: 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+  button, input, select, textarea { font: inherit; }
+  input, select, textarea { min-width: 0; }
+  img, video, iframe, canvas, svg { max-width: 100%; }
+  pre, code, kbd, samp { overflow-wrap: anywhere; }
+  :focus-visible { outline-offset: 3px; }
+}
+#root, [data-reactroot] { min-width: 0; max-width: 100%; }
+.app-main, .app-main > *, .app-main section, .app-main article, .app-main form, .app-main fieldset, .app-main [role="tabpanel"] { min-width: 0; max-width: 100%; }
+.app-main :where(p, h1, h2, h3, h4, label, a, li, dd, dt, td, th) { overflow-wrap: anywhere; }
+.app-main :where(input, select, textarea, button) { max-width: 100%; }
+.app-main :where(textarea) { resize: vertical; }
+.app-main :where(pre) { max-width: 100%; overflow-x: auto; }
+.app-main :where(iframe, video, canvas) { display: block; max-width: 100%; }
+.app-main :where([role="dialog"], [data-radix-dialog-content]) { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); overflow-y: auto; }
+.app-main :where([data-radix-popper-content-wrapper]) { max-width: calc(100vw - 1rem); }
+.app-main :where(.recharts-responsive-container) { min-width: 0; max-width: 100%; }
+@media (max-width: 767px) {
+  .app-main { padding-bottom: max(5.5rem, calc(4rem + env(safe-area-inset-bottom))); }
+  .app-main :where([role="tablist"]) { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .app-main :where([role="tab"]) { flex-shrink: 0; }
+  .app-main :where(.overflow-x-auto) { overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .app-main :where(table) { font-size: .8125rem; }
+  .app-main :where(th, td) { padding-left: .5rem; padding-right: .5rem; }
+  .app-main :where(.p-8) { padding: 1.25rem; }
+  .app-main :where(.p-6) { padding: 1rem; }
+  .app-main :where(.p-5) { padding: .875rem; }
+  .app-main :where(.gap-6) { gap: 1rem; }
+  .app-main :where(.mb-6) { margin-bottom: 1rem; }
+}
+@media (max-width: 380px) {
+  .app-main { padding-left: .625rem; padding-right: .625rem; }
+  .app-main :where(.grid.grid-cols-2) { grid-template-columns: minmax(0, 1fr); }
+  .app-main :where(.text-3xl) { font-size: 1.5rem; line-height: 1.25; }
+  .app-main :where(.text-2xl) { font-size: 1.25rem; line-height: 1.3; }
+  .app-main :where(.gap-4) { gap: .625rem; }
+  .app-main :where(.p-4) { padding: .75rem; }
+}
+@supports (padding: max(0px)) {
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+}
