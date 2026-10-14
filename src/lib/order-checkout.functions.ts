@@ -499,7 +499,15 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
         const tx = payload["v1/transaction"] ?? payload.transaction ?? payload;
         const status = String(tx.status ?? "").toLowerCase();
         if (status === "approved") return { status: "pending" as const };
-        if (!["canceled", "cancelled", "declined", "failed"].includes(status)) return { status: "pending" as const };
+        if (!["canceled", "cancelled", "declined", "failed"].includes(status)) {
+          const tokenResponse = await fetch(base + "/v1/transactions/" + encodeURIComponent(order.payment_reference) + "/token", {
+            method: "POST", headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
+          });
+          const tokenJson = await tokenResponse.json().catch(() => ({})) as { url?: string; token?: string };
+          const existingUrl = tokenJson.url ?? (tokenJson.token ? base.replace("api", "process") + "/" + tokenJson.token : null);
+          if (tokenResponse.ok && existingUrl) return { status: "redirect" as const, url: existingUrl };
+          return { status: "pending" as const };
+        }
       } else if (oldResponse.status !== 404) {
         return { status: "pending" as const };
       }
@@ -527,6 +535,14 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
       await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
       console.error("FedaPay order retry failed:", txJson.message ?? txJson.errors);
       throw new Error("Le prestataire n'a pas pu relancer le paiement Mobile Money.");
+    }
+    const { error: referenceError } = await db.from("orders").update({
+      payment_reference: String(transactionId), updated_at: new Date().toISOString(),
+    }).eq("id", order.id).eq("tracking_token", data.trackingToken).eq("payment_status", "processing");
+    if (referenceError) {
+      await db.from("orders").update({ payment_status: "review", updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
+      console.error("FedaPay transaction created but its reference could not be saved:", referenceError);
+      throw new Error("La transaction a été créée mais sa référence nécessite une vérification. Contactez le support avant de réessayer.");
     }
     const tokenResponse = await fetch(base + "/v1/transactions/" + transactionId + "/token", {
       method: "POST", headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
