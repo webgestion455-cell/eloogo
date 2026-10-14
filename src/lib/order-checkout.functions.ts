@@ -527,6 +527,57 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
   });
 
 /**
+ * Encaissement POS exécuté côté serveur. Les montants, l'appartenance et les droits
+ * sont relus en base ; une requête navigateur ne peut pas transformer une commande web
+ * payée en espèces ni marquer arbitrairement une transaction en ligne comme réglée.
+ */
+export const recordPosPayment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    orderId: z.string().uuid(),
+    paymentMethod: z.enum(["cash", "mobile_money", "card", "transfer"]),
+    paymentReference: z.string().trim().max(160).optional().default(""),
+    cashReceived: z.number().finite().min(0).optional().default(0),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
+      _tenant: data.tenantId, _perm: "orders.manage",
+    });
+    if (!allowed) throw new Error("forbidden");
+    const { data: order, error: lookupError } = await db.from("orders")
+      .select("id,tenant_id,number,total,status,payment_status,payment_method,payment_reference,source,customer_phone")
+      .eq("id", data.orderId).eq("tenant_id", data.tenantId).maybeSingle();
+    if (lookupError || !order) throw new Error("Commande introuvable.");
+    if (order.status === "cancelled") throw new Error("Une commande annulée ne peut pas être encaissée.");
+    if (order.payment_status === "paid") throw new Error("Cette commande est déjà réglée.");
+    if (!["pos", null, undefined].includes(order.source) && !String(order.customer_phone ?? "").startsWith("table-")) {
+      throw new Error("Seules les commandes créées au comptoir peuvent être encaissées depuis le POS.");
+    }
+    if (["card", "mobile_money"].includes(order.payment_method ?? "")) {
+      throw new Error("Une commande web avec paiement en ligne doit être confirmée par le prestataire.");
+    }
+    if (data.paymentMethod === "cash" && data.cashReceived < Number(order.total)) {
+      throw new Error("Le montant reçu doit couvrir le total de la commande.");
+    }
+    const { error: updateError } = await db.from("orders").update({
+      payment_method: data.paymentMethod,
+      payment_status: "paid",
+      payment_mode: "direct",
+      payment_reference: data.paymentReference || null,
+      source: "pos",
+      updated_at: new Date().toISOString(),
+    }).eq("id", order.id).eq("tenant_id", data.tenantId).neq("payment_status", "paid");
+    if (updateError) {
+      console.error("POS payment update failed:", updateError);
+      throw new Error(updateError.message === "restaurant_cash_shift_required"
+        ? "Ouvrez une session de caisse avant d'encaisser."
+        : "L'encaissement n'a pas pu être enregistré.");
+    }
+    return { ok: true as const };
+  });
+
+/**
  * Nettoyage immédiat d'une commande annulée lors du checkout en ligne
  */
 export const cancelPendingOrder = createServerFn({ method: "POST" })
