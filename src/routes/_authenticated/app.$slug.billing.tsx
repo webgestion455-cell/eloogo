@@ -102,7 +102,7 @@ function Billing() {
         <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
         <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
       </section>
-      <div className="mt-6 flex justify-center"><div className="inline-flex rounded-full border p-1 text-sm">
+      <div className="mt-6 flex min-w-0 justify-center px-1"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 text-[10px] text-pink-foreground">-17 %</span></button>
       </div></div>
@@ -113,11 +113,11 @@ function Billing() {
           <p className="mt-1 text-muted-foreground">Le paiement Mobile Money FedaPay est actuellement disponible en Afrique (FCFA). Sélectionnez cette région ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
         </div>
       )}
-      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+      <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
         {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
           <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
       </div>
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
+      <div className="mt-6 grid min-w-0 gap-4 md:grid-cols-3">
         {data && data.plans.map((p) => {
           const current = p.code === data.sub?.plan_code && data.sub?.status === "active";
           const trial = p.code === data.sub?.plan_code && data.sub?.status === "trialing";
@@ -125,9 +125,9 @@ function Billing() {
           const price = rp ? (yearly ? Number(rp.yearly) : Number(rp.monthly)) : yearly ? Number(p.price_yearly) : Number(p.price_monthly);
           const cur = rp?.currency ?? "EUR";
           return (
-            <div key={p.code} className={`flex flex-col rounded-2xl border bg-card p-6 ${current ? "ring-2 ring-pink" : ""}`}>
+            <div key={p.code} className={`flex min-w-0 flex-col break-words rounded-2xl border bg-card p-4 sm:p-6 ${current ? "ring-2 ring-pink" : ""}`}>
               <p className="font-semibold">{p.name}</p>
-              <p className="mt-2 text-4xl font-semibold tracking-tight">{formatPrice(price, cur)}<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
+              <p className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{formatPrice(price, cur)}<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
               <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted-foreground">
                 <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features.max_users} utilisateurs · {p.features.commission ?? 0} % de commission</li>
                 {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
@@ -139,7 +139,7 @@ function Billing() {
           );
         })}
       </div>
-      <section className="mt-8 rounded-xl border bg-card p-5 shadow-soft">
+      <section className="mt-8 min-w-0 rounded-xl border bg-card p-4 shadow-soft sm:p-5">
         <h2 className="font-semibold">Factures</h2>
         {data?.invoices.length ? <ul className="mt-3 divide-y text-sm">{data.invoices.map((i) => <li key={i.id} className="flex justify-between py-2"><span>{formatDateTime(i.created_at)} · {i.status}</span><span className="flex gap-3">{i.amount} {i.currency}{i.hosted_url && <a href={i.hosted_url} target="_blank" rel="noreferrer" className="underline">Voir</a>}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
       </section>

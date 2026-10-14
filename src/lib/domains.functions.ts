@@ -50,6 +50,12 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
+    const providerConfigured = data.provider === "stripe"
+      ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
+      : data.provider === "paypal"
+        ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
+        : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
+    if (!providerConfigured) return { status: "provider_not_configured" as const };
     const reg = await import("./registrar.server");
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
     const [q] = await reg.checkDomains([data.domain]);

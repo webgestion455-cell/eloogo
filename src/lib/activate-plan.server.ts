@@ -95,7 +95,8 @@ export async function activatePaidPeriod(opts: {
   const end = new Date(Date.now() + (cycle === "yearly" ? 365 : 30) * 864e5).toISOString();
   const { error: subscriptionError } = await db
     .from("subscriptions")
-    .update({
+    .upsert({
+      tenant_id: tenant,
       plan_code: plan,
       status: "active",
       provider: opts.provider,
@@ -103,8 +104,7 @@ export async function activatePaidPeriod(opts: {
       billing_cycle: cycle ?? "monthly",
       current_period_end: end,
       cancel_at_period_end: false,
-    })
-    .eq("tenant_id", tenant);
+    }, { onConflict: "tenant_id" });
   if (subscriptionError) return retryableFailure("Subscription activation failed");
 
   const { error: tenantError } = await db.from("tenants").update({ plan_code: plan }).eq("id", tenant);
