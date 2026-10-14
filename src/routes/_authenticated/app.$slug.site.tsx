@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { ImageField } from "@/components/forms/ImageField";
 import { MultiImageField } from "@/components/forms/MultiImageField";
 import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
+import { createMediaPreviewUrls } from "@/lib/media.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -22,9 +24,17 @@ export const Route = createFileRoute("/_authenticated/app/$slug/site")({
   component: SiteEditor,
 });
 
+function mediaPath(value: string) {
+  const prefix = "/api/public/media/";
+  return value.startsWith(prefix) ? value.slice(prefix.length) : undefined;
+}
+
 function SiteEditor() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
+  const resolveGalleryPreviews = useServerFn(createMediaPreviewUrls);
+  const [galleryPreviews, setGalleryPreviews] = useState<Record<string, string>>({});
+
   const { data } = useQuery({
     queryKey: ["site", tenant.id],
     queryFn: async () => {
@@ -40,6 +50,22 @@ function SiteEditor() {
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
   const [frame, setFrame] = useState(0);
   const first = useRef(true);
+
+  useEffect(() => {
+    const paths = [...new Set((c?.gallery ?? []).map(mediaPath).filter((path): path is string => Boolean(path)))];
+    if (!paths.length) {
+      setGalleryPreviews({});
+      return;
+    }
+    let active = true;
+    void resolveGalleryPreviews({ data: { tenantId: tenant.id, paths } })
+      .then((result) => { if (active) setGalleryPreviews(result.urls); })
+      .catch((error) => {
+        console.error("Impossible de charger les aperçus de la galerie :", error);
+        if (active) setGalleryPreviews({});
+      });
+    return () => { active = false; };
+  }, [tenant.id, c?.gallery, resolveGalleryPreviews]);
 
   useEffect(() => {
     if (data && !c) {
@@ -105,7 +131,11 @@ function SiteEditor() {
                 </div>
                 {c.gallery.length < 100 ? <MultiImageField basePath={tenant.id} maxFiles={100 - c.gallery.length} label="Choisir plusieurs photos en une seule fois" onUploaded={(urls) => setC({ ...c, gallery: [...c.gallery, ...urls].slice(0, 100) })} /> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">La galerie contient déjà 100 images. Retirez-en une pour en ajouter d’autres.</p>}
                 {c.gallery.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{c.gallery.map((g, i) => <div key={g + i} className="relative overflow-hidden rounded-xl border">
-                  <MediaPreviewImage src={g} tenantId={tenant.id} alt={`Photo ${i + 1}`} className="aspect-square w-full object-cover" />
+                  {(() => {
+                    const path = mediaPath(g);
+                    const preview = path ? galleryPreviews[path] : g;
+                    return preview ? <img src={preview} alt={`Photo ${i + 1}`} className="aspect-square w-full object-cover" /> : <div className="aspect-square w-full animate-pulse bg-muted" aria-label="Chargement de l’aperçu" />;
+                  })()}
                   <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1.5 py-0.5 text-[10px]">{i + 1}</span>
                   <button type="button" aria-label={`Retirer la photo ${i + 1}`} onClick={() => setC({ ...c, gallery: c.gallery.filter((_, k) => k !== i) })} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-background/95 text-sm shadow">×</button>
                 </div>)}</div>}
