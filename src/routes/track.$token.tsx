@@ -37,9 +37,6 @@ type Tracking = {
   payment_method?: string;
   payment_status?: string;
   payment_reference?: string;
-  payment_method?: string;
-  customer_name?: string;
-  customer_phone?: string;
   restaurant_phone?: string;
   dest_lat?: number;
   dest_lng?: number;
