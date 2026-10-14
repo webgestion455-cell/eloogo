@@ -14,7 +14,6 @@ export function escapeNotificationHtml(value: string): string {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-/** Only allow known same-origin ElooGo routes; never render a caller-provided external URL. */
 export function safeNotificationPath(value: string): string | null {
   if (/^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(value)) return value;
   if (/^\/s\/[a-z0-9-]+$/.test(value)) return value;
@@ -31,8 +30,7 @@ export function buildNotificationEmail(input: NotificationEmailInput) {
   const path = safeNotificationPath(input.actionUrl);
   const url = path ? `https://eloogo.app${path}` : "https://eloogo.app";
   const cta = path?.startsWith("/track/") ? "Suivre ma commande"
-    : path?.startsWith("/s/") ? "Visiter le site"
-    : "Ouvrir mon espace ElooGo";
+    : path?.startsWith("/s/") ? "Visiter le site" : "Ouvrir mon espace ElooGo";
   const rawLogo = input.logoUrl || "";
   const logoUrl = /^https:\/\//i.test(rawLogo) ? rawLogo.replace(/["<>\s]/g, "") : "";
   const color = /^#[0-9a-f]{6}$/i.test(input.primaryColor || "") ? input.primaryColor! : "#163c32";
@@ -51,20 +49,13 @@ export function buildNotificationEmail(input: NotificationEmailInput) {
 ${logoUrl ? `<img src="${escapeNotificationHtml(logoUrl)}" alt="${safeCompany}" style="display:block;max-width:54px;max-height:54px;border-radius:10px;background:#fff;padding:3px">` : `<div style="width:48px;height:48px;border-radius:13px;background:#fff;color:${color};font-size:16px;font-weight:800;text-align:center;line-height:48px">${escapeNotificationHtml(initials)}</div>`}
 </td><td style="vertical-align:middle"><p style="margin:0 0 4px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#d6e8df;font-weight:700">Notification officielle</p><p style="margin:0;font-size:19px;font-weight:750;line-height:1.3">${safeCompany}</p></td></tr></table>
 </td></tr>
-<tr><td style="padding:30px">
-<p style="margin:0 0 18px;color:#475a53;font-size:14px;line-height:1.6">${greeting}</p>
+<tr><td style="padding:30px"><p style="margin:0 0 18px;color:#475a53;font-size:14px;line-height:1.6">${greeting}</p>
 <h1 style="margin:0 0 14px;color:#172b24;font-size:24px;line-height:1.3;letter-spacing:-.4px">${safeTitle}</h1>
 <div style="padding:18px 20px;background:#f7faf8;border:1px solid #e5ede8;border-radius:14px;color:#34473f;font-size:15px;line-height:1.75">${safeBody}</div>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:26px"><tr><td align="center">
-<a href="${url}" style="display:inline-block;padding:14px 24px;border-radius:11px;background:${color};color:#fff;text-decoration:none;font-size:14px;font-weight:700">${cta} &nbsp;→</a>
-</td></tr></table>
-<p style="margin:22px 0 0;color:#687970;font-size:12px;line-height:1.65">${escapeNotificationHtml(footer)}</p>
-</td></tr>
-<tr><td style="padding:18px 30px;background:#f8faf9;border-top:1px solid #e9efeb;text-align:center">
-<p style="margin:0;color:#84938c;font-size:11px;line-height:1.6">Message envoyé via l'infrastructure sécurisée ElooGo.<br>Si vous ne reconnaissez pas cette activité, vous pouvez ignorer ce message.</p>
-<p style="margin:8px 0 0;color:#a3afa9;font-size:10px">© ElooGo · ${safeCompany}</p>
-</td></tr></table>
-</td></tr></table></body></html>`;
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:26px"><tr><td align="center"><a href="${url}" style="display:inline-block;padding:14px 24px;border-radius:11px;background:${color};color:#fff;text-decoration:none;font-size:14px;font-weight:700">${cta} &nbsp;→</a></td></tr></table>
+<p style="margin:22px 0 0;color:#687970;font-size:12px;line-height:1.65">${escapeNotificationHtml(footer)}</p></td></tr>
+<tr><td style="padding:18px 30px;background:#f8faf9;border-top:1px solid #e9efeb;text-align:center"><p style="margin:0;color:#84938c;font-size:11px;line-height:1.6">Message envoyé via l'infrastructure sécurisée ElooGo.<br>Si vous ne reconnaissez pas cette activité, vous pouvez ignorer ce message.</p><p style="margin:8px 0 0;color:#a3afa9;font-size:10px">© ElooGo · ${safeCompany}</p></td></tr>
+</table></td></tr></table></body></html>`;
   const text = `${companyName}\n\n${input.title}\n\n${input.body}\n\n${cta} : ${url}\n\n${footer}\nElooGo`;
   return { html, text, url, cta, subject: `${companyName} · ${input.title.slice(0, 120)}` };
 }
