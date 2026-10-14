@@ -16,6 +16,7 @@ export function escapeNotificationHtml(value: string): string {
 
 export function safeNotificationPath(value: string): string | null {
   if (/^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(value)) return value;
+  if (value === "/admin") return value;
   if (/^\/s\/[a-z0-9-]+$/.test(value)) return value;
   if (/^\/track\/[a-f0-9]{32}$/.test(value)) return value;
   return null;
