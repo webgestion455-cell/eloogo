@@ -10,7 +10,7 @@ const cors = {
 
 type NotificationRow = {
   id: string; tenant_id: string; user_id: string | null; title: string; body: string;
-  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null;
+  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null; email_sent_at?: string | null; push_sent_at?: string | null;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
