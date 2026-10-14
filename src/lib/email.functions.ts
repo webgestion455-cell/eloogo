@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
@@ -238,6 +239,7 @@ function buildLuxuryTemplate({
 // =========================================================================
 
 export const sendTeamInvite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
     z
       .object({
@@ -250,10 +252,27 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
       })
       .parse(d)
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { data: allowed, error: permissionError } = await context.supabase.rpc("has_tenant_permission", {
+      _tenant: data.tenantId,
+      _perm: "settings.manage",
+    });
+    if (permissionError || !allowed) throw new Error("forbidden");
+
+    const { data: invitation, error: inviteError } = await db.from("invitations")
+      .select("email, role, tenant_id, accepted_at, expires_at")
+      .eq("token", data.token)
+      .eq("tenant_id", data.tenantId)
+      .maybeSingle();
+    if (inviteError || !invitation || invitation.accepted_at || !invitation.expires_at
+      || new Date(invitation.expires_at).getTime() <= Date.now()
+      || invitation.email.toLowerCase() !== data.email.toLowerCase()) {
+      throw new Error("invitation_invalid");
+    }
+
     const brand = await getCompanyBrand(data.tenantId);
     const inviteUrl = `${trustedAppOrigin()}/invite/${encodeURIComponent(data.token)}`;
-    const displayRole = data.roleLabel || data.role;
+    const displayRole = invitation.role;
 
     const html = buildLuxuryTemplate({
       companyName: brand.name,
