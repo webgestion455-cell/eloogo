@@ -66,10 +66,27 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
 
             const { data: order, error: orderError } = await db
               .from("orders")
-              .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode")
+              .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode, payment_method, payment_status")
               .eq("id", meta.order_id)
               .maybeSingle();
             if (orderError || !order) return retry("FedaPay order lookup failed");
+            if (meta.tenant_id && meta.tenant_id !== order.tenant_id) return retry("FedaPay order tenant mismatch");
+            const { data: orderTenant, error: tenantError } = await db.from("tenants")
+              .select("currency,name")
+              .eq("id", order.tenant_id)
+              .maybeSingle();
+            if (tenantError || !orderTenant) return retry("FedaPay order currency lookup failed");
+            const expectedCurrency = String(orderTenant.currency ?? "XOF").toUpperCase();
+            const actualAmount = Number(ev.entity.amount);
+            if (expectedCurrency !== "XOF" || !Number.isFinite(actualAmount) || Math.round(actualAmount) !== Math.round(Number(order.total))) {
+              console.error("FedaPay order amount/currency mismatch:", { orderId: order.id, expectedCurrency, actualAmount, expectedAmount: order.total });
+              await db.rpc("notify_platform_admins", {
+                p_event_key: "platform.payment.order_amount_mismatch",
+                p_title: "Paiement Mobile Money à vérifier",
+                p_body: `Commande #${order.number} chez ${String(orderTenant.name ?? "établissement").slice(0, 100)} : montant ou devise FedaPay inattendu.`,
+              });
+              return new Response("payment amount mismatch");
+            }
 
             const { error: updateError } = await db
               .from("orders")
@@ -143,7 +160,8 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
             const ok = await fulfillDomainOrder({
               domainId,
               paymentRef: `fedapay_${ev.entity.id}`,
-              paidUsd: Number(meta.price_usd ?? 0) || null,
+              paidAmount: Number(ev.entity.amount),
+              currency: "XOF",
               years,
             });
             if (!ok) console.error("FedaPay domain fulfillment could not be confirmed:", domainId);
