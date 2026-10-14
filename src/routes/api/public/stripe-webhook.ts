@@ -48,6 +48,27 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             .maybeSingle();
           if (orderError || !order) return retry("Stripe order lookup failed");
 
+          const { data: orderTenant, error: orderTenantError } = await db.from("tenants")
+            .select("currency,name")
+            .eq("id", order.tenant_id)
+            .maybeSingle();
+          if (orderTenantError || !orderTenant) return retry("Stripe order currency lookup failed");
+          const expectedCurrency = String(orderTenant.currency ?? "XOF").toUpperCase();
+          const paidCurrency = String(o.currency ?? "").toUpperCase();
+          const paidMinor = Number(o.amount_total);
+          const expectedMinor = expectedCurrency === "XOF"
+            ? Math.round(Number(order.total))
+            : Math.round(Number(order.total) * 100);
+          if (paidCurrency !== expectedCurrency || !Number.isFinite(paidMinor) || Math.round(paidMinor) !== expectedMinor) {
+            console.error("Stripe order payment amount/currency mismatch:", { orderId: order.id, expectedCurrency, paidCurrency, expectedMinor, paidMinor });
+            await db.rpc("notify_platform_admins", {
+              p_event_key: "platform.payment.order_amount_mismatch",
+              p_title: "Paiement de commande à vérifier",
+              p_body: `Commande #${order.number} chez ${String(orderTenant.name ?? "établissement").slice(0, 100)} : montant ou devise Stripe inattendu.`,
+            });
+            return new Response("payment amount mismatch");
+          }
+
           const { error: orderUpdateError } = await db.from("orders").update({
             payment_status: "paid",
             payment_reference: `stripe_${o.id}`,
@@ -95,7 +116,13 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
           }
         } else if (ev.type === "checkout.session.completed" && meta["domain_id"] && o.payment_status === "paid") {
           const { fulfillDomainOrder } = await import("@/lib/registrar.server");
-          await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidUsd: Number(o.amount_total ?? 0) / 100, years: Number(meta["years"]) || 1 });
+          const domainCurrency = String(o.currency ?? "").toUpperCase();
+          if (domainCurrency !== "USD") {
+            console.error("Stripe domain payment rejected due to unexpected currency:", domainCurrency, meta["domain_id"]);
+            await db.rpc("notify_platform_admins", { p_event_key: "platform.payment.domain_currency_mismatch", p_title: "Paiement de domaine à vérifier", p_body: `Devise Stripe inattendue pour le domaine ${String(meta["domain_id"]).slice(0, 36)}.` });
+          } else {
+            await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidAmount: Number(o.amount_total ?? 0) / 100, currency: "USD", years: Number(meta["years"]) || 1 });
+          }
         } else if (ev.type === "checkout.session.completed" && tenant && meta["plan"] && o.payment_status === "paid") {
           const { error: subscriptionError } = await db.from("subscriptions").update({
             plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription,
@@ -110,6 +137,18 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         } else if (ev.type === "invoice.paid" || ev.type === "invoice.payment_failed") {
           const t = tenant ?? o.lines?.data?.[0]?.metadata?.tenant_id;
           if (t) {
+            const { data: existingInvoice, error: existingInvoiceError } = await db.from("invoices")
+              .select("status")
+              .eq("provider_ref", o.id)
+              .maybeSingle();
+            if (existingInvoiceError) {
+              await db.from("payment_events").delete().eq("id", ev.id);
+              return new Response("retry", { status: 500 });
+            }
+            // Stripe may deliver events out of order: a late failure must never downgrade a paid invoice.
+            if (ev.type === "invoice.payment_failed" && existingInvoice?.status === "payée") {
+              return new Response("ok");
+            }
             const { error: invoiceError } = await db.from("invoices").upsert({
               tenant_id: t, provider_ref: o.id,
               amount: fromStripeMinorUnits(Number(o.amount_paid ?? o.amount_due ?? 0), String(o.currency)),
