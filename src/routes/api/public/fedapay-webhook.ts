@@ -35,6 +35,9 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
               payment_mode?: string;
               ref?: string;
               price_usd?: number;
+              type?: string;
+              domain_id?: string;
+              years?: number;
             };
           };
         };
@@ -131,7 +134,45 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
               }
             }
           }
-          // CAS 2 : C'est un abonnement SaaS ElooGo
+          // CAS 2 : Achat de domaine. Le montant est vérifié avant tout enregistrement.
+          else if (meta.type === "domain" && meta.domain_id) {
+            const eventId = "fedapay_" + ev.entity.id;
+            const { error: eventError } = await db.from("payment_events").insert({
+              id: eventId,
+              type: "fedapay.transaction.approved.domain",
+              payload: ev as never,
+            });
+            if (eventError) {
+              if (eventError.code === "23505") return new Response("ok");
+              console.error("FedaPay domain event persistence failed:", eventError);
+              return new Response("retry", { status: 500 });
+            }
+            const { data: domain, error: domainError } = await db.from("domains")
+              .select("id, tenant_id, price, status")
+              .eq("id", meta.domain_id)
+              .maybeSingle();
+            if (domainError || !domain) {
+              await db.from("payment_events").delete().eq("id", eventId);
+              return new Response("retry", { status: 500 });
+            }
+            const registrar = await import("@/lib/registrar.server");
+            const expectedXof = registrar.toXof(Number(domain.price ?? meta.price_usd ?? 0));
+            if (domain.status !== "awaiting_payment" || !Number.isFinite(Number(ev.entity.amount)) || Math.abs(Number(ev.entity.amount) - expectedXof) > 0) {
+              console.error("FedaPay domain payment mismatch or invalid state:", { domainId: domain.id, expectedXof, receivedXof: ev.entity.amount, status: domain.status });
+              await db.from("domains").update({ status: "failed_refund", payment_ref: eventId }).eq("id", domain.id).eq("status", "awaiting_payment");
+              return new Response("ok");
+            }
+            const fulfilled = await registrar.fulfillDomainOrder({
+              domainId: domain.id,
+              paymentRef: eventId,
+              paidUsd: Number(domain.price),
+              years: Number(meta.years) || 1,
+            });
+            if (!fulfilled) {
+              console.error("FedaPay domain payment confirmed but fulfillment failed; manual refund/review required:", domain.id);
+            }
+          }
+          // CAS 3 : C'est un abonnement SaaS ElooGo
           else if (meta.ref) {
             await activatePaidPeriod({
               eventId: `fedapay_${ev.entity.id}`,
