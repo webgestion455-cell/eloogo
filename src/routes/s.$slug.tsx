@@ -52,7 +52,8 @@ export const Route = createFileRoute("/s/$slug")({
 });
 
 function mediaPath(value?: string) {
-  return value?.match(/^\\/api\\/public\\/media\\/(.+)$/)?.[1];
+  const prefix = "/api/public/media/";
+  return value?.startsWith(prefix) ? value.slice(prefix.length) : undefined;
 }
 
 function applyPreviewMedia(content: SiteContent, urls: Record<string, string>): SiteContent {
