@@ -41,6 +41,7 @@ export interface OfficialReceiptData {
   total: number;
   amountPaid: number;
   balanceDue?: number;
+  paymentStatus?: string;
   paymentMethod: string; // Mobile Money, Carte bancaire, Espèces, Virement
   transactionRef?: string;
   notes?: string;
@@ -69,18 +70,35 @@ export function printOfficialReceipt(data: OfficialReceiptData) {
   const formattedBalance = balanceDue > 0 ? formatMoneyFr(balanceDue, currency) : null;
   const isPaid = data.amountPaid > 0 && balanceDue <= 0;
   const isPartial = data.amountPaid > 0 && !isPaid;
-  const paymentLabel = isPaid ? "RÈGLEMENT CONFIRMÉ" : isPartial ? "PARTIELLEMENT RÉGLÉ" : "NON RÉGLÉ — DOCUMENT INFORMATIF";
-  const paymentColor = isPaid ? "#059669" : isPartial ? "#b45309" : "#b91c1c";
+  const isCancelled = data.paymentStatus === "cancelled";
+  const isFailed = data.paymentStatus === "failed";
+  const isOnlinePending = !isPaid && !isCancelled && !isFailed && /mobile money|carte bancaire/i.test(data.paymentMethod);
+  const paymentLabel = isPaid
+    ? "RÈGLEMENT CONFIRMÉ"
+    : isCancelled
+    ? "PAIEMENT ANNULÉ"
+    : isFailed
+    ? "PAIEMENT REFUSÉ"
+    : isPartial
+    ? "PARTIELLEMENT RÉGLÉ"
+    : isOnlinePending
+    ? "PAIEMENT EN ATTENTE"
+    : "NON RÉGLÉ — DOCUMENT INFORMATIF";
+  const paymentColor = isPaid ? "#059669" : isPartial || isOnlinePending ? "#b45309" : "#b91c1c";
 
   const isSchool = data.type === "school";
   const title = isSchool
     ? "REÇU OFFICIEL DE SCOLARITÉ"
+    : isCancelled
+    ? "COMMANDE ANNULÉE — RÉCAPITULATIF"
     : data.type === "purchase"
     ? isPaid ? "REÇU D'ACHAT / FACTURETTE" : "RÉCAPITULATIF DE COMMANDE"
     : isPaid ? "REÇU DE PAIEMENT" : "RÉCAPITULATIF DE PAIEMENT";
 
   const subtitle = isSchool
     ? (data.academicYear ? `Année académique ${data.academicYear}` : "Frais de scolarité & formation")
+    : isCancelled
+    ? "Commande annulée — aucun paiement confirmé"
     : isPaid ? "Justificatif de règlement confirmé" : "Document informatif — ne constitue pas une preuve de paiement";
 
   const html = `<!DOCTYPE html>
