@@ -73,7 +73,7 @@ export function NotificationCenter({ tenantId, slug }: Props) {
       if (!alive || !auth.user) return;
       setUserId(auth.user.id);
       await refresh();
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission !== "denied") {
         try {
           const promptKey = `eloogo:push-prompt:${tenantId}:${auth.user.id}`;
           if (!sessionStorage.getItem(promptKey)) {
