@@ -37,7 +37,9 @@ grant select, insert, update, delete on public.notification_preferences to authe
 create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
+  recipient_email text,
+  recipient_name text,
   event_key text not null,
   title text not null,
   body text not null,
@@ -49,7 +51,8 @@ create table if not exists public.notifications (
   dispatch_error text,
   constraint notifications_title_length check (char_length(title) between 1 and 140),
   constraint notifications_body_length check (char_length(body) between 1 and 400),
-  constraint notifications_action_url_local check (action_url like '/app/%')
+  constraint notifications_action_url_local check (action_url like '/app/%' or action_url like '/s/%'),
+  constraint notifications_recipient_present check (user_id is not null or recipient_email is not null)
 );
 create index if not exists notifications_user_created_idx on public.notifications (user_id, created_at desc);
 create index if not exists notifications_unread_idx on public.notifications (user_id, created_at desc) where read_at is null;
@@ -65,11 +68,12 @@ create table if not exists public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   tenant_id uuid not null references public.tenants(id) on delete cascade,
-  endpoint text not null unique,
+  endpoint text not null,
   subscription jsonb not null,
   created_at timestamptz not null default now(),
   last_used_at timestamptz,
-  constraint push_subscription_endpoint_https check (endpoint like 'https://%')
+  constraint push_subscription_endpoint_https check (endpoint like 'https://%'),
+  constraint push_subscription_identity_unique unique (user_id, tenant_id, endpoint)
 );
 create index if not exists push_subscriptions_user_idx on public.push_subscriptions(user_id, tenant_id);
 alter table public.push_subscriptions enable row level security;
@@ -185,6 +189,703 @@ begin
   v_body := left(coalesce(nullif(NEW.title, ''), v_label) || case when coalesce(NEW.status, '') <> '' then ' · ' || NEW.status else '' end, 400);
   v_action := '/app/' || v_slug || '/m/' || NEW.kind;
   perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, 'record.' || NEW.kind || '.' || lower(TG_OP), v_title, v_body, v_action);
+  if TG_OP = 'INSERT' and NEW.kind in ('lead', 'appointment', 'booking', 'student') then
+    if coalesce(NEW.data->>'email', '') ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}
+end;
+$$;
+drop trigger if exists notifications_for_record_activity on public.records;
+create trigger notifications_for_record_activity after insert or update of status on public.records
+for each row execute function public.notify_record_activity();
+
+create or replace function public.notify_order_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_event text;
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_event := 'order.created';
+    v_title := 'Nouvelle commande reçue';
+    v_body := 'Commande #' || NEW.number || ' · ' || coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(coalesce(NEW.total, 0), 'FM999G999G990D00');
+  elsif NEW.status is distinct from OLD.status then
+    v_event := 'order.status.' || NEW.status;
+    v_title := 'Commande #' || NEW.number || ' : ' || replace(NEW.status, '_', ' ');
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · le statut de la commande a changé';
+  elsif NEW.payment_status is distinct from OLD.payment_status then
+    v_event := 'order.payment.' || coalesce(NEW.payment_status, 'updated');
+    v_title := 'Paiement de la commande #' || NEW.number;
+    v_body := 'Statut du paiement : ' || coalesce(NEW.payment_status, 'mis à jour');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, v_event, v_title, v_body, '/app/' || v_slug || '/orders');
+  if (TG_OP = 'INSERT' or NEW.status is distinct from OLD.status or NEW.payment_status is distinct from OLD.payment_status) then
+    insert into public.notifications (tenant_id, user_id, recipient_email, recipient_name, event_key, title, body, action_url)
+    select NEW.tenant_id, null, c.email, c.name, 'customer.' || v_event,
+      case when TG_OP = 'INSERT' then 'Votre commande a bien été reçue' when NEW.payment_status is distinct from OLD.payment_status and NEW.payment_status = 'paid' then 'Paiement confirmé' else 'Mise à jour de votre commande' end,
+      case when TG_OP = 'INSERT' then 'Votre commande #' || NEW.number || ' auprès de ' || coalesce((select name from public.tenants where id = NEW.tenant_id), 'notre établissement') || ' a bien été enregistrée.'
+        when NEW.payment_status is distinct from OLD.payment_status and NEW.payment_status = 'paid' then 'Le paiement de votre commande #' || NEW.number || ' a été confirmé.'
+        else 'Le statut de votre commande #' || NEW.number || ' est désormais : ' || replace(NEW.status, '_', ' ') || '.' end,
+      '/s/' || v_slug
+    from public.customers c
+    where c.id = NEW.customer_id and c.tenant_id = NEW.tenant_id and coalesce(c.email, '') ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}
+end;
+$$;
+drop trigger if exists notifications_for_order_activity on public.orders;
+create trigger notifications_for_order_activity after insert or update of status, payment_status on public.orders
+for each row execute function public.notify_order_activity();
+
+create or replace function public.notify_reservation_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_title := 'Nouvelle réservation';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(NEW.starts_at at time zone 'UTC', 'DD/MM/YYYY HH24:MI') || ' UTC · ' || NEW.party_size || ' personne(s)';
+  elsif NEW.status is distinct from OLD.status then
+    v_title := 'Réservation mise à jour';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || coalesce(NEW.status, 'statut modifié');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, 'reservation.' || lower(TG_OP) || '.' || coalesce(NEW.status, ''), v_title, v_body, '/app/' || v_slug || '/reservations');
+  if coalesce(NEW.email, '') ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}
+end;
+$$;
+drop trigger if exists notifications_for_reservation_activity on public.reservations;
+create trigger notifications_for_reservation_activity after insert or update of status on public.reservations
+for each row execute function public.notify_reservation_activity();
+
+create or replace function public.dispatch_notification_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select dispatch_token into v_token from public.notification_system_config where id = true;
+  if v_token is null then return NEW; end if;
+  perform net.http_post(
+    url := 'https://oibvuplacrxpycqcfwmy.supabase.co/functions/v1/eloogo-notification-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-eloogo-dispatch-token', v_token),
+    body := jsonb_build_object('notification_id', NEW.id)
+  );
+  return NEW;
+exception when others then
+  -- Inbox persistence must never fail because the asynchronous push/email dispatcher is unavailable.
+  raise warning 'ElooGo notification dispatch could not be queued: %', SQLERRM;
+  return NEW;
+end;
+$$;
+drop trigger if exists dispatch_notification_after_insert on public.notifications;
+create trigger dispatch_notification_after_insert after insert on public.notifications
+for each row execute function public.dispatch_notification_after_insert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+ then
+      insert into public.notifications (tenant_id, user_id, recipient_email, recipient_name, event_key, title, body, action_url)
+      values (
+        NEW.tenant_id, null, left(NEW.data->>'email', 320), left(coalesce(NEW.data->>'name', NEW.title, ''), 120),
+        'public_request.received.' || NEW.kind,
+        case NEW.kind when 'appointment' then 'Votre demande de rendez-vous a été reçue' when 'booking' then 'Votre demande de réservation a été reçue' when 'student' then 'Votre demande de préinscription a été reçue' else 'Votre demande a été reçue' end,
+        'Merci. Votre demande a bien été transmise à ' || coalesce((select name from public.tenants where id = NEW.tenant_id), 'cet établissement') || '. Son équipe reviendra vers vous.',
+        '/s/' || v_slug
+      );
+    end if;
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_record_activity on public.records;
+create trigger notifications_for_record_activity after insert or update of status on public.records
+for each row execute function public.notify_record_activity();
+
+create or replace function public.notify_order_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_event text;
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_event := 'order.created';
+    v_title := 'Nouvelle commande reçue';
+    v_body := 'Commande #' || NEW.number || ' · ' || coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(coalesce(NEW.total, 0), 'FM999G999G990D00');
+  elsif NEW.status is distinct from OLD.status then
+    v_event := 'order.status.' || NEW.status;
+    v_title := 'Commande #' || NEW.number || ' : ' || replace(NEW.status, '_', ' ');
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · le statut de la commande a changé';
+  elsif NEW.payment_status is distinct from OLD.payment_status then
+    v_event := 'order.payment.' || coalesce(NEW.payment_status, 'updated');
+    v_title := 'Paiement de la commande #' || NEW.number;
+    v_body := 'Statut du paiement : ' || coalesce(NEW.payment_status, 'mis à jour');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, v_event, v_title, v_body, '/app/' || v_slug || '/orders');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_order_activity on public.orders;
+create trigger notifications_for_order_activity after insert or update of status, payment_status on public.orders
+for each row execute function public.notify_order_activity();
+
+create or replace function public.notify_reservation_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_title := 'Nouvelle réservation';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(NEW.starts_at at time zone 'UTC', 'DD/MM/YYYY HH24:MI') || ' UTC · ' || NEW.party_size || ' personne(s)';
+  elsif NEW.status is distinct from OLD.status then
+    v_title := 'Réservation mise à jour';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || coalesce(NEW.status, 'statut modifié');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, 'reservation.' || lower(TG_OP) || '.' || coalesce(NEW.status, ''), v_title, v_body, '/app/' || v_slug || '/reservations');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_reservation_activity on public.reservations;
+create trigger notifications_for_reservation_activity after insert or update of status on public.reservations
+for each row execute function public.notify_reservation_activity();
+
+create or replace function public.dispatch_notification_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select dispatch_token into v_token from public.notification_system_config where id = true;
+  if v_token is null then return NEW; end if;
+  perform net.http_post(
+    url := 'https://oibvuplacrxpycqcfwmy.supabase.co/functions/v1/eloogo-notification-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-eloogo-dispatch-token', v_token),
+    body := jsonb_build_object('notification_id', NEW.id)
+  );
+  return NEW;
+exception when others then
+  -- Inbox persistence must never fail because the asynchronous push/email dispatcher is unavailable.
+  raise warning 'ElooGo notification dispatch could not be queued: %', SQLERRM;
+  return NEW;
+end;
+$$;
+drop trigger if exists dispatch_notification_after_insert on public.notifications;
+create trigger dispatch_notification_after_insert after insert on public.notifications
+for each row execute function public.dispatch_notification_after_insert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+;
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_order_activity on public.orders;
+create trigger notifications_for_order_activity after insert or update of status, payment_status on public.orders
+for each row execute function public.notify_order_activity();
+
+create or replace function public.notify_reservation_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_title := 'Nouvelle réservation';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(NEW.starts_at at time zone 'UTC', 'DD/MM/YYYY HH24:MI') || ' UTC · ' || NEW.party_size || ' personne(s)';
+  elsif NEW.status is distinct from OLD.status then
+    v_title := 'Réservation mise à jour';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || coalesce(NEW.status, 'statut modifié');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, 'reservation.' || lower(TG_OP) || '.' || coalesce(NEW.status, ''), v_title, v_body, '/app/' || v_slug || '/reservations');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_reservation_activity on public.reservations;
+create trigger notifications_for_reservation_activity after insert or update of status on public.reservations
+for each row execute function public.notify_reservation_activity();
+
+create or replace function public.dispatch_notification_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select dispatch_token into v_token from public.notification_system_config where id = true;
+  if v_token is null then return NEW; end if;
+  perform net.http_post(
+    url := 'https://oibvuplacrxpycqcfwmy.supabase.co/functions/v1/eloogo-notification-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-eloogo-dispatch-token', v_token),
+    body := jsonb_build_object('notification_id', NEW.id)
+  );
+  return NEW;
+exception when others then
+  -- Inbox persistence must never fail because the asynchronous push/email dispatcher is unavailable.
+  raise warning 'ElooGo notification dispatch could not be queued: %', SQLERRM;
+  return NEW;
+end;
+$$;
+drop trigger if exists dispatch_notification_after_insert on public.notifications;
+create trigger dispatch_notification_after_insert after insert on public.notifications
+for each row execute function public.dispatch_notification_after_insert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+ then
+      insert into public.notifications (tenant_id, user_id, recipient_email, recipient_name, event_key, title, body, action_url)
+      values (
+        NEW.tenant_id, null, left(NEW.data->>'email', 320), left(coalesce(NEW.data->>'name', NEW.title, ''), 120),
+        'public_request.received.' || NEW.kind,
+        case NEW.kind when 'appointment' then 'Votre demande de rendez-vous a été reçue' when 'booking' then 'Votre demande de réservation a été reçue' when 'student' then 'Votre demande de préinscription a été reçue' else 'Votre demande a été reçue' end,
+        'Merci. Votre demande a bien été transmise à ' || coalesce((select name from public.tenants where id = NEW.tenant_id), 'cet établissement') || '. Son équipe reviendra vers vous.',
+        '/s/' || v_slug
+      );
+    end if;
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_record_activity on public.records;
+create trigger notifications_for_record_activity after insert or update of status on public.records
+for each row execute function public.notify_record_activity();
+
+create or replace function public.notify_order_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_event text;
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_event := 'order.created';
+    v_title := 'Nouvelle commande reçue';
+    v_body := 'Commande #' || NEW.number || ' · ' || coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(coalesce(NEW.total, 0), 'FM999G999G990D00');
+  elsif NEW.status is distinct from OLD.status then
+    v_event := 'order.status.' || NEW.status;
+    v_title := 'Commande #' || NEW.number || ' : ' || replace(NEW.status, '_', ' ');
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · le statut de la commande a changé';
+  elsif NEW.payment_status is distinct from OLD.payment_status then
+    v_event := 'order.payment.' || coalesce(NEW.payment_status, 'updated');
+    v_title := 'Paiement de la commande #' || NEW.number;
+    v_body := 'Statut du paiement : ' || coalesce(NEW.payment_status, 'mis à jour');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, v_event, v_title, v_body, '/app/' || v_slug || '/orders');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_order_activity on public.orders;
+create trigger notifications_for_order_activity after insert or update of status, payment_status on public.orders
+for each row execute function public.notify_order_activity();
+
+create or replace function public.notify_reservation_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_title := 'Nouvelle réservation';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(NEW.starts_at at time zone 'UTC', 'DD/MM/YYYY HH24:MI') || ' UTC · ' || NEW.party_size || ' personne(s)';
+  elsif NEW.status is distinct from OLD.status then
+    v_title := 'Réservation mise à jour';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || coalesce(NEW.status, 'statut modifié');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, 'reservation.' || lower(TG_OP) || '.' || coalesce(NEW.status, ''), v_title, v_body, '/app/' || v_slug || '/reservations');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_reservation_activity on public.reservations;
+create trigger notifications_for_reservation_activity after insert or update of status on public.reservations
+for each row execute function public.notify_reservation_activity();
+
+create or replace function public.dispatch_notification_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select dispatch_token into v_token from public.notification_system_config where id = true;
+  if v_token is null then return NEW; end if;
+  perform net.http_post(
+    url := 'https://oibvuplacrxpycqcfwmy.supabase.co/functions/v1/eloogo-notification-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-eloogo-dispatch-token', v_token),
+    body := jsonb_build_object('notification_id', NEW.id)
+  );
+  return NEW;
+exception when others then
+  -- Inbox persistence must never fail because the asynchronous push/email dispatcher is unavailable.
+  raise warning 'ElooGo notification dispatch could not be queued: %', SQLERRM;
+  return NEW;
+end;
+$$;
+drop trigger if exists dispatch_notification_after_insert on public.notifications;
+create trigger dispatch_notification_after_insert after insert on public.notifications
+for each row execute function public.dispatch_notification_after_insert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+ then
+    insert into public.notifications (tenant_id, user_id, recipient_email, recipient_name, event_key, title, body, action_url)
+    values (NEW.tenant_id, null, NEW.email, NEW.customer_name,
+      'customer.reservation.' || lower(TG_OP) || '.' || coalesce(NEW.status, ''),
+      case when TG_OP = 'INSERT' then 'Votre demande de réservation a été reçue' else 'Mise à jour de votre réservation' end,
+      case when TG_OP = 'INSERT' then 'Votre demande pour le ' || to_char(NEW.starts_at, 'DD/MM/YYYY HH24:MI') || ' a été transmise à ' || coalesce((select name from public.tenants where id = NEW.tenant_id), 'cet établissement') || '.'
+        else 'Votre réservation est désormais : ' || coalesce(NEW.status, 'mise à jour') || '.' end,
+      '/s/' || v_slug
+    );
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_reservation_activity on public.reservations;
+create trigger notifications_for_reservation_activity after insert or update of status on public.reservations
+for each row execute function public.notify_reservation_activity();
+
+create or replace function public.dispatch_notification_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select dispatch_token into v_token from public.notification_system_config where id = true;
+  if v_token is null then return NEW; end if;
+  perform net.http_post(
+    url := 'https://oibvuplacrxpycqcfwmy.supabase.co/functions/v1/eloogo-notification-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-eloogo-dispatch-token', v_token),
+    body := jsonb_build_object('notification_id', NEW.id)
+  );
+  return NEW;
+exception when others then
+  -- Inbox persistence must never fail because the asynchronous push/email dispatcher is unavailable.
+  raise warning 'ElooGo notification dispatch could not be queued: %', SQLERRM;
+  return NEW;
+end;
+$$;
+drop trigger if exists dispatch_notification_after_insert on public.notifications;
+create trigger dispatch_notification_after_insert after insert on public.notifications
+for each row execute function public.dispatch_notification_after_insert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+ then
+      insert into public.notifications (tenant_id, user_id, recipient_email, recipient_name, event_key, title, body, action_url)
+      values (
+        NEW.tenant_id, null, left(NEW.data->>'email', 320), left(coalesce(NEW.data->>'name', NEW.title, ''), 120),
+        'public_request.received.' || NEW.kind,
+        case NEW.kind when 'appointment' then 'Votre demande de rendez-vous a été reçue' when 'booking' then 'Votre demande de réservation a été reçue' when 'student' then 'Votre demande de préinscription a été reçue' else 'Votre demande a été reçue' end,
+        'Merci. Votre demande a bien été transmise à ' || coalesce((select name from public.tenants where id = NEW.tenant_id), 'cet établissement') || '. Son équipe reviendra vers vous.',
+        '/s/' || v_slug
+      );
+    end if;
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_record_activity on public.records;
+create trigger notifications_for_record_activity after insert or update of status on public.records
+for each row execute function public.notify_record_activity();
+
+create or replace function public.notify_order_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_event text;
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_event := 'order.created';
+    v_title := 'Nouvelle commande reçue';
+    v_body := 'Commande #' || NEW.number || ' · ' || coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(coalesce(NEW.total, 0), 'FM999G999G990D00');
+  elsif NEW.status is distinct from OLD.status then
+    v_event := 'order.status.' || NEW.status;
+    v_title := 'Commande #' || NEW.number || ' : ' || replace(NEW.status, '_', ' ');
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · le statut de la commande a changé';
+  elsif NEW.payment_status is distinct from OLD.payment_status then
+    v_event := 'order.payment.' || coalesce(NEW.payment_status, 'updated');
+    v_title := 'Paiement de la commande #' || NEW.number;
+    v_body := 'Statut du paiement : ' || coalesce(NEW.payment_status, 'mis à jour');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, v_event, v_title, v_body, '/app/' || v_slug || '/orders');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_order_activity on public.orders;
+create trigger notifications_for_order_activity after insert or update of status, payment_status on public.orders
+for each row execute function public.notify_order_activity();
+
+create or replace function public.notify_reservation_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_title := 'Nouvelle réservation';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(NEW.starts_at at time zone 'UTC', 'DD/MM/YYYY HH24:MI') || ' UTC · ' || NEW.party_size || ' personne(s)';
+  elsif NEW.status is distinct from OLD.status then
+    v_title := 'Réservation mise à jour';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || coalesce(NEW.status, 'statut modifié');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, 'reservation.' || lower(TG_OP) || '.' || coalesce(NEW.status, ''), v_title, v_body, '/app/' || v_slug || '/reservations');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_reservation_activity on public.reservations;
+create trigger notifications_for_reservation_activity after insert or update of status on public.reservations
+for each row execute function public.notify_reservation_activity();
+
+create or replace function public.dispatch_notification_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select dispatch_token into v_token from public.notification_system_config where id = true;
+  if v_token is null then return NEW; end if;
+  perform net.http_post(
+    url := 'https://oibvuplacrxpycqcfwmy.supabase.co/functions/v1/eloogo-notification-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-eloogo-dispatch-token', v_token),
+    body := jsonb_build_object('notification_id', NEW.id)
+  );
+  return NEW;
+exception when others then
+  -- Inbox persistence must never fail because the asynchronous push/email dispatcher is unavailable.
+  raise warning 'ElooGo notification dispatch could not be queued: %', SQLERRM;
+  return NEW;
+end;
+$$;
+drop trigger if exists dispatch_notification_after_insert on public.notifications;
+create trigger dispatch_notification_after_insert after insert on public.notifications
+for each row execute function public.dispatch_notification_after_insert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+;
+  end if;
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_order_activity on public.orders;
+create trigger notifications_for_order_activity after insert or update of status, payment_status on public.orders
+for each row execute function public.notify_order_activity();
+
+create or replace function public.notify_reservation_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_slug text;
+  v_actor uuid := auth.uid();
+  v_title text;
+  v_body text;
+begin
+  select slug into v_slug from public.tenants where id = NEW.tenant_id;
+  if TG_OP = 'INSERT' then
+    v_title := 'Nouvelle réservation';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || to_char(NEW.starts_at at time zone 'UTC', 'DD/MM/YYYY HH24:MI') || ' UTC · ' || NEW.party_size || ' personne(s)';
+  elsif NEW.status is distinct from OLD.status then
+    v_title := 'Réservation mise à jour';
+    v_body := coalesce(NEW.customer_name, 'Client') || ' · ' || coalesce(NEW.status, 'statut modifié');
+  else
+    return NEW;
+  end if;
+  perform public.enqueue_tenant_notification(NEW.tenant_id, v_actor, 'reservation.' || lower(TG_OP) || '.' || coalesce(NEW.status, ''), v_title, v_body, '/app/' || v_slug || '/reservations');
+  return NEW;
+end;
+$$;
+drop trigger if exists notifications_for_reservation_activity on public.reservations;
+create trigger notifications_for_reservation_activity after insert or update of status on public.reservations
+for each row execute function public.notify_reservation_activity();
+
+create or replace function public.dispatch_notification_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_token text;
+begin
+  select dispatch_token into v_token from public.notification_system_config where id = true;
+  if v_token is null then return NEW; end if;
+  perform net.http_post(
+    url := 'https://oibvuplacrxpycqcfwmy.supabase.co/functions/v1/eloogo-notification-dispatch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-eloogo-dispatch-token', v_token),
+    body := jsonb_build_object('notification_id', NEW.id)
+  );
+  return NEW;
+exception when others then
+  -- Inbox persistence must never fail because the asynchronous push/email dispatcher is unavailable.
+  raise warning 'ElooGo notification dispatch could not be queued: %', SQLERRM;
+  return NEW;
+end;
+$$;
+drop trigger if exists dispatch_notification_after_insert on public.notifications;
+create trigger dispatch_notification_after_insert after insert on public.notifications
+for each row execute function public.dispatch_notification_after_insert();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end $$;
+ then
+      insert into public.notifications (tenant_id, user_id, recipient_email, recipient_name, event_key, title, body, action_url)
+      values (
+        NEW.tenant_id, null, left(NEW.data->>'email', 320), left(coalesce(NEW.data->>'name', NEW.title, ''), 120),
+        'public_request.received.' || NEW.kind,
+        case NEW.kind when 'appointment' then 'Votre demande de rendez-vous a été reçue' when 'booking' then 'Votre demande de réservation a été reçue' when 'student' then 'Votre demande de préinscription a été reçue' else 'Votre demande a été reçue' end,
+        'Merci. Votre demande a bien été transmise à ' || coalesce((select name from public.tenants where id = NEW.tenant_id), 'cet établissement') || '. Son équipe reviendra vers vous.',
+        '/s/' || v_slug
+      );
+    end if;
+  end if;
   return NEW;
 end;
 $$;
