@@ -30,10 +30,11 @@ export function MultiImageField({
 
   const handleFiles = async (files: FileList | File[]) => {
     const selected = Array.from(files);
-    const list = selected.filter((file) => file.type.startsWith("image/") && file.size <= 5 * 1024 * 1024);
+    const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"]);
+    const list = selected.filter((file) => allowedTypes.has(file.type) && file.size <= 5 * 1024 * 1024);
     const rejected = selected.length - list.length;
     if (list.length === 0) {
-      setErrorMsg(selected.length ? "Choisissez des images de 5 Mo maximum dans un format pris en charge." : null);
+      setErrorMsg(selected.length ? "Choisissez des images JPG, PNG, WebP, GIF, AVIF ou SVG de 5 Mo maximum." : null);
       return;
     }
 
@@ -47,19 +48,16 @@ export function MultiImageField({
     setProgress(0);
     setErrorMsg(rejected ? `${rejected} fichier(s) ignoré(s) : format non pris en charge ou taille supérieure à 5 Mo.` : null);
 
-    const uploadedUrls: string[] = [];
+    const uploadedUrls: (string | undefined)[] = new Array(list.length);
     let completedCount = 0;
+    let failedCount = 0;
 
-    try {
-      for (let i = 0; i < list.length; i++) {
-        const file = list[i];
+    const uploadOne = async (file: File, index: number) => {
+      try {
         if (bucket === "media") {
-          // The media bucket is private: use a server-issued signed upload URL
-          // and the public-site media proxy instead of getPublicUrl().
+          // Private media uses a server-issued signed upload URL and stays private until publication.
           const tenantId = basePath.split("/")[0] ?? "";
-          if (!/^[0-9a-f-]{36}$/i.test(tenantId)) {
-            throw new Error("Identifiant d'entreprise invalide pour le téléversement.");
-          }
+          if (!/^[0-9a-f-]{36}$/i.test(tenantId)) throw new Error("Identifiant d'entreprise invalide pour le téléversement.");
           const fromName = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
           const fromType = file.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "jpg";
           const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
@@ -68,49 +66,55 @@ export function MultiImageField({
             contentType: file.type,
             cacheControl: "31536000",
           });
-          if (error) {
-            console.error("Upload error for file", file.name, error);
-          } else {
-            uploadedUrls.push(`/api/public/media/${path}`);
-          }
-        } else {
-          const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-          const filePath = `${basePath}/${Date.now()}_${i}_${cleanName}`;
-          const { data, error } = await supabase.storage.from(bucket).upload(filePath, file, {
-            cacheControl: "3600",
-            upsert: false,
-          });
-          if (error) {
-            console.error("Upload error for file", file.name, error);
-          } else if (data?.path) {
-            const { data: pubData } = supabase.storage.from(bucket).getPublicUrl(data.path);
-            if (pubData?.publicUrl) uploadedUrls.push(pubData.publicUrl);
-          }
+          if (error) throw error;
+          return `/api/public/media/${path}`;
         }
 
-        completedCount++;
-        setProgress(Math.round((completedCount / list.length) * 100));
+        const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+        const filePath = `${basePath}/${Date.now()}_${index}_${cleanName}`;
+        const { data, error } = await supabase.storage.from(bucket).upload(filePath, file, {
+          cacheControl: "3600",
+          upsert: false,
+        });
+        if (error) throw error;
+        const { data: pubData } = supabase.storage.from(bucket).getPublicUrl(data.path);
+        if (!pubData?.publicUrl) throw new Error("URL d'image indisponible");
+        return pubData.publicUrl;
+      } catch (error) {
+        failedCount++;
+        console.error("Upload error for file", file.name, error);
+        return undefined;
       }
+    };
 
-      if (uploadedUrls.length > 0) {
-        onUploaded(uploadedUrls);
-        if (uploadedUrls.length < list.length) {
-          setErrorMsg(`${uploadedUrls.length} image(s) importée(s), ${list.length - uploadedUrls.length} échec(s). Réessayez les fichiers manquants.`);
-        } else if (rejected > 0) {
-          setErrorMsg(`${uploadedUrls.length} image(s) importée(s). ${rejected} fichier(s) ignoré(s) : format ou taille non pris en charge.`);
+    try {
+      // A small worker pool keeps large galleries responsive without flooding storage.
+      let nextIndex = 0;
+      const worker = async () => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= list.length) return;
+          uploadedUrls[index] = await uploadOne(list[index]!, index);
+          completedCount++;
+          setProgress(Math.round((completedCount / list.length) * 100));
         }
-      } else {
-        setErrorMsg("Aucune image n'a pu être téléchargée. Vérifiez vos permissions de stockage et réessayez.");
-      }
-    } catch (err: any) {
+      };
+      await Promise.all(Array.from({ length: Math.min(4, list.length) }, () => worker()));
+      const successful = uploadedUrls.filter((url): url is string => Boolean(url));
+      if (successful.length > 0) onUploaded(successful);
+
+      const messages = [];
+      if (failedCount > 0) messages.push(`${failedCount} image(s) n’ont pas pu être importées ; vous pouvez réessayer.`);
+      if (rejected > 0) messages.push(`${rejected} fichier(s) ignoré(s) : format non pris en charge ou taille supérieure à 5 Mo.`);
+      if (successful.length === 0 && messages.length === 0) messages.push("Aucune image n'a pu être téléchargée. Réessayez.");
+      setErrorMsg(messages.length ? messages.join(" ") : null);
+    } catch (err) {
       console.error("Multi upload error:", err);
-      setErrorMsg(err.message || "Erreur lors du téléchargement des images.");
+      setErrorMsg(err instanceof Error ? err.message : "Erreur lors du téléchargement des images.");
     } finally {
       setUploading(false);
       setProgress(0);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
