@@ -414,3 +414,79 @@ export const cancelPendingOrder = createServerFn({ method: "POST" })
       paymentStatus: normalized.paymentStatus ?? "not_found",
     };
   });
+
+/**
+ * Localise une commande de livraison existante dont l'adresse n'a pas de coordonnées
+ * (commandes créées avant l'activation du géocodage au checkout). Le token de suivi
+ * est requis et seules les coordonnées calculées à partir de l'adresse enregistrée sont écrites.
+ */
+export const resolveOrderDestination = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({
+      orderId: z.string().uuid(),
+      trackingToken: z.string().min(16).max(200),
+    }).parse(d)
+  )
+  .handler(async ({ data }) => {
+    const { data: order, error: orderError } = await db
+      .from("orders")
+      .select("id, tenant_id, type, delivery_address, dest_lat, dest_lng")
+      .eq("id", data.orderId)
+      .eq("tracking_token", data.trackingToken)
+      .maybeSingle();
+
+    if (orderError) throw new Error("Impossible de vérifier la destination de livraison.");
+    if (!order || order.type !== "delivery") return { ok: false as const };
+    if (order.dest_lat != null && order.dest_lng != null) {
+      return { ok: true as const, lat: order.dest_lat, lng: order.dest_lng };
+    }
+    if (!order.delivery_address?.trim()) return { ok: false as const };
+
+    const { data: tenant, error: tenantError } = await db
+      .from("tenants")
+      .select("settings")
+      .eq("id", order.tenant_id)
+      .maybeSingle();
+    if (tenantError) throw new Error("Impossible de lire les informations de localisation.");
+
+    const settings = (tenant?.settings ?? {}) as Record<string, unknown>;
+    const query = [order.delivery_address, settings["city"], settings["country"]]
+      .filter((part) => typeof part === "string" && part.trim())
+      .join(", ");
+    try {
+      const url = new URL("https://nominatim.openstreetmap.org/search");
+      url.searchParams.set("format", "jsonv2");
+      url.searchParams.set("limit", "1");
+      url.searchParams.set("q", query);
+      const response = await fetch(url, {
+        headers: { "Accept-Language": "fr", "User-Agent": "ElooGo delivery routing (https://eloogo.app)" },
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!response.ok) return { ok: false as const };
+      const results = await response.json() as { lat?: string; lon?: string }[];
+      const candidate = results[0];
+      const lat = Number(candidate?.lat);
+      const lng = Number(candidate?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return { ok: false as const };
+      }
+
+      const { data: updated, error: updateError } = await db
+        .from("orders")
+        .update({ dest_lat: lat, dest_lng: lng, updated_at: new Date().toISOString() })
+        .eq("id", order.id)
+        .eq("tracking_token", data.trackingToken)
+        .or("dest_lat.is.null,dest_lng.is.null")
+        .select("dest_lat, dest_lng")
+        .maybeSingle();
+      if (updateError) throw new Error("Impossible d'enregistrer les coordonnées de livraison.");
+      return {
+        ok: true as const,
+        lat: updated?.dest_lat ?? lat,
+        lng: updated?.dest_lng ?? lng,
+      };
+    } catch (error) {
+      console.warn("Destination de livraison non géocodée :", error);
+      return { ok: false as const };
+    }
+  });
