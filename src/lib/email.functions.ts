@@ -358,10 +358,12 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
       companyName: brand.name,
       logoUrl: brand.logo,
       badgeText: `Commande #${o.number}`,
-      title: "Merci pour votre commande !",
+      title: o.payment_status === "paid" ? "Votre paiement est confirmé" : "Merci pour votre commande !",
       subtitle: paymentPending
         ? "Votre commande est enregistrée. Finalisez le paiement pour permettre sa prise en charge."
-        : "Votre commande a bien été reçue. Consultez son suivi pour connaître les prochaines étapes.",
+        : o.payment_status === "paid"
+          ? "Le règlement de votre commande est confirmé. Conservez cet e-mail comme justificatif."
+          : "Votre commande a bien été reçue. Consultez son suivi pour connaître les prochaines étapes.",
       bodyHtml: `
         <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-bottom: 20px;">
           ${itemsRowsHtml}
@@ -399,7 +401,9 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
 
     return sendEmail({
       to: customerEmail,
-      subject: `${brand.name} — Confirmation de votre commande #${o.number}`,
+      subject: o.payment_status === "paid"
+        ? `${brand.name} — Paiement confirmé / reçu de la commande #${o.number}`
+        : `${brand.name} — Confirmation de votre commande #${o.number}`,
       html,
       senderName: brand.name,
     });
