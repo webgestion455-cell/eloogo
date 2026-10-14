@@ -421,6 +421,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
       .eq("tracking_token", data.trackingToken).maybeSingle();
     if (orderError || !order) throw new Error("Commande introuvable.");
     if (order.payment_status === "paid") return { status: "paid" as const };
+    if (order.payment_status === "review") return { status: "review" as const };
     if (order.status === "cancelled") return { status: "cancelled" as const };
     if (order.payment_method !== "card" && order.payment_method !== "mobile_money") return { status: "unavailable" as const };
 
@@ -445,8 +446,15 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
         if (previousResponse.ok && previous.metadata?.["order_id"] === order.id) {
           if (previous.payment_status === "paid") return { status: "pending" as const };
           if (previous.status === "open" && previous.url) return { status: "redirect" as const, url: previous.url };
+        } else if (previousResponse.status !== 404) {
+          return { status: "pending" as const };
         }
       }
+      const { data: claimed, error: claimError } = await db.from("orders").update({ payment_status: "processing", updated_at: new Date().toISOString() })
+        .eq("id", order.id).eq("tracking_token", data.trackingToken).in("payment_status", ["unpaid", "pending", "failed", "cancelled"])
+        .neq("status", "cancelled").select("id").maybeSingle();
+      if (claimError) throw new Error("Impossible de sécuriser une nouvelle tentative de paiement.");
+      if (!claimed) return { status: "pending" as const };
       const currency = String(tenant.currency || "XOF").toLowerCase();
       const amount = currency === "xof" ? Math.round(Number(order.total)) : Math.round(Number(order.total) * 100);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error("Montant de commande invalide.");
@@ -468,13 +476,15 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
       });
       const session = await response.json().catch(() => ({})) as { id?: string; url?: string; error?: { message?: string } };
       if (!response.ok || !session.id || !session.url) {
+        await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
         console.error("Stripe order retry failed:", session.error?.message);
         throw new Error("Le prestataire n'a pas pu relancer le paiement. Réessayez dans un instant.");
       }
-      const { error: updateError } = await db.from("orders").update({
+      const { data: saved, error: updateError } = await db.from("orders").update({
         payment_status: "unpaid", payment_reference: session.id, updated_at: new Date().toISOString(),
-      }).eq("id", order.id).eq("tracking_token", data.trackingToken).neq("payment_status", "paid");
+      }).eq("id", order.id).eq("tracking_token", data.trackingToken).eq("payment_status", "processing").select("id").maybeSingle();
       if (updateError) throw new Error("La session est prête mais la commande n'a pas pu être actualisée. Contactez le support.");
+      if (!saved) return { status: "pending" as const };
       return { status: "redirect" as const, url: session.url };
     }
 
@@ -490,8 +500,15 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
         const status = String(tx.status ?? "").toLowerCase();
         if (status === "approved") return { status: "pending" as const };
         if (!["canceled", "cancelled", "declined", "failed"].includes(status)) return { status: "pending" as const };
+      } else if (oldResponse.status !== 404) {
+        return { status: "pending" as const };
       }
     }
+    const { data: claimed, error: claimError } = await db.from("orders").update({ payment_status: "processing", updated_at: new Date().toISOString() })
+      .eq("id", order.id).eq("tracking_token", data.trackingToken).in("payment_status", ["unpaid", "pending", "failed", "cancelled"])
+      .neq("status", "cancelled").select("id").maybeSingle();
+    if (claimError) throw new Error("Impossible de sécuriser une nouvelle tentative de paiement.");
+    if (!claimed) return { status: "pending" as const };
     const names = String(order.customer_name ?? "Client").trim().split(/\s+/);
     const callback = origin + "/s/" + encodeURIComponent(tenant.slug) + "?provider=fedapay&order_id=" + encodeURIComponent(order.id) + "&tracking_token=" + encodeURIComponent(data.trackingToken);
     const txResponse = await fetch(base + "/v1/transactions", {
@@ -507,6 +524,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     const txJson = await txResponse.json().catch(() => ({})) as Record<string, any>;
     const transactionId = txJson["v1/transaction"]?.id ?? txJson.transaction?.id ?? txJson.id;
     if (!txResponse.ok || !transactionId) {
+      await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
       console.error("FedaPay order retry failed:", txJson.message ?? txJson.errors);
       throw new Error("Le prestataire n'a pas pu relancer le paiement Mobile Money.");
     }
@@ -515,11 +533,15 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     });
     const tokenJson = await tokenResponse.json().catch(() => ({})) as { url?: string; token?: string };
     const checkoutUrl = tokenJson.url ?? (tokenJson.token ? base.replace("api", "process") + "/" + tokenJson.token : null);
-    if (!tokenResponse.ok || !checkoutUrl) throw new Error("Lien de paiement Mobile Money indisponible.");
-    const { error: updateError } = await db.from("orders").update({
+    if (!tokenResponse.ok || !checkoutUrl) {
+      await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
+      throw new Error("Lien de paiement Mobile Money indisponible.");
+    }
+    const { data: saved, error: updateError } = await db.from("orders").update({
       payment_status: "unpaid", payment_reference: String(transactionId), updated_at: new Date().toISOString(),
-    }).eq("id", order.id).eq("tracking_token", data.trackingToken).neq("payment_status", "paid");
+    }).eq("id", order.id).eq("tracking_token", data.trackingToken).eq("payment_status", "processing").select("id").maybeSingle();
     if (updateError) throw new Error("La commande n'a pas pu être actualisée après la création du paiement.");
+    if (!saved) return { status: "pending" as const };
     return { status: "redirect" as const, url: checkoutUrl };
   });
 
