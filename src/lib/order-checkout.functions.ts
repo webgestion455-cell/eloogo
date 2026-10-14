@@ -469,11 +469,18 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
         success_url: origin + "/track/" + encodeURIComponent(data.trackingToken) + "?payment_pending=1",
         cancel_url: origin + "/s/" + encodeURIComponent(tenant.slug) + "?payment_cancelled=1&provider=stripe&order_id=" + encodeURIComponent(order.id) + "&tracking_token=" + encodeURIComponent(data.trackingToken),
       });
-      const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + stripeKey, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": "retry-" + order.id + "-" + Math.floor(Date.now() / 60000) },
-        body: params,
-      });
+      let response: Response;
+      try {
+        response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + stripeKey, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": "retry-" + order.id + "-" + Math.floor(Date.now() / 60000) },
+          body: params,
+        });
+      } catch (error) {
+        await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
+        console.error("Stripe order retry network failure:", error);
+        throw new Error("Connexion au prestataire indisponible. Vous pouvez réessayer sans risque de double commande.");
+      }
       const session = await response.json().catch(() => ({})) as { id?: string; url?: string; error?: { message?: string } };
       if (!response.ok || !session.id || !session.url) {
         await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
@@ -519,16 +526,23 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (!claimed) return { status: "pending" as const };
     const names = String(order.customer_name ?? "Client").trim().split(/\s+/);
     const callback = origin + "/s/" + encodeURIComponent(tenant.slug) + "?provider=fedapay&order_id=" + encodeURIComponent(order.id) + "&tracking_token=" + encodeURIComponent(data.trackingToken);
-    const txResponse = await fetch(base + "/v1/transactions", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        description: ("Commande #" + order.number + " — " + tenant.name).slice(0, 100),
-        amount: Math.round(Number(order.total)), currency: { iso: "XOF" }, callback_url: callback,
-        customer: { firstname: names[0] || "Client", lastname: names.slice(1).join(" ") || "Client", phone_number: String(order.customer_phone ?? "") },
-        custom_metadata: { type: "order", order_id: order.id, tenant_id: tenant.id, token: data.trackingToken, payment_mode: mode },
-      }),
-    });
+    let txResponse: Response;
+    try {
+      txResponse = await fetch(base + "/v1/transactions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: ("Commande #" + order.number + " — " + tenant.name).slice(0, 100),
+          amount: Math.round(Number(order.total)), currency: { iso: "XOF" }, callback_url: callback,
+          customer: { firstname: names[0] || "Client", lastname: names.slice(1).join(" ") || "Client", phone_number: String(order.customer_phone ?? "") },
+          custom_metadata: { type: "order", order_id: order.id, tenant_id: tenant.id, token: data.trackingToken, payment_mode: mode },
+        }),
+      });
+    } catch (error) {
+      await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
+      console.error("FedaPay order retry network failure:", error);
+      throw new Error("Connexion au prestataire indisponible. Réessayez sans créer une nouvelle commande.");
+    }
     const txJson = await txResponse.json().catch(() => ({})) as Record<string, any>;
     const transactionId = txJson["v1/transaction"]?.id ?? txJson.transaction?.id ?? txJson.id;
     if (!txResponse.ok || !transactionId) {
@@ -544,9 +558,16 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
       console.error("FedaPay transaction created but its reference could not be saved:", referenceError);
       throw new Error("La transaction a été créée mais sa référence nécessite une vérification. Contactez le support avant de réessayer.");
     }
-    const tokenResponse = await fetch(base + "/v1/transactions/" + transactionId + "/token", {
-      method: "POST", headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
-    });
+    let tokenResponse: Response;
+    try {
+      tokenResponse = await fetch(base + "/v1/transactions/" + transactionId + "/token", {
+        method: "POST", headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
+      });
+    } catch (error) {
+      await db.from("orders").update({ payment_status: order.payment_status, updated_at: new Date().toISOString() }).eq("id", order.id).eq("payment_status", "processing");
+      console.error("FedaPay token network failure:", error);
+      throw new Error("Lien de paiement temporairement indisponible. Réessayez depuis cette page.");
+    }
     const tokenJson = await tokenResponse.json().catch(() => ({})) as { url?: string; token?: string };
     const checkoutUrl = tokenJson.url ?? (tokenJson.token ? base.replace("api", "process") + "/" + tokenJson.token : null);
     if (!tokenResponse.ok || !checkoutUrl) {
