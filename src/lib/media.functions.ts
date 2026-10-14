@@ -38,7 +38,7 @@ export const createMediaPreviewUrls = createServerFn({ method: "POST" })
 
     const prefix = `${data.tenantId}/`;
     const uniquePaths = [...new Set(data.paths)];
-    if (uniquePaths.some((path) => !path.startsWith(prefix) || !/^[0-9a-f-]{36}\\/[\\w.-]{1,120}$/i.test(path))) {
+    if (uniquePaths.some((path) => { const [folder, file, extra] = path.split("/"); return folder !== data.tenantId || Boolean(extra) || !/^[a-zA-Z0-9_.-]{1,120}$/.test(file ?? ""); })) {
       throw new Error("invalid_media_path");
     }
 
