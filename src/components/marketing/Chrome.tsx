@@ -37,7 +37,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("scroll", on);
   }, []);
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
       <header className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? "border-b bg-background/80 backdrop-blur-xl" : "bg-transparent"}`}>
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
           <Logo />

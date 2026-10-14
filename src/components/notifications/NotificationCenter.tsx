@@ -77,13 +77,23 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
       const isVisibleInstance = variant === "desktop" ? isDesktopViewport : !isDesktopViewport;
       if (isVisibleInstance && typeof window !== "undefined" && "Notification" in window && Notification.permission !== "denied") {
         try {
-          // Persist the reminder across logins and refreshes. If push is still not enabled,
-          // offer the opt-in again at most once every 30 days, never on every dashboard visit.
+          // Browser permission must be requested from a user gesture. We may show our own
+          // opt-in panel on first visit, then remind at most every 30 days until push is active.
+          let pushIsActive = false;
+          if (Notification.permission === "granted" && "serviceWorker" in navigator && "PushManager" in window) {
+            const registration = await navigator.serviceWorker.getRegistration("/");
+            const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+            const [{ data: saved }, { data: prefs }] = await Promise.all([
+              db.from("push_subscriptions").select("id").eq("user_id", auth.user.id).eq("tenant_id", tenantId).limit(1),
+              db.from("notification_preferences").select("push_enabled").eq("user_id", auth.user.id).eq("tenant_id", tenantId).maybeSingle(),
+            ]);
+            pushIsActive = Boolean(subscription && saved?.length && (prefs?.push_enabled ?? true));
+          }
           const promptKey = `eloogo:push-prompt-at:${tenantId}:${auth.user.id}`;
           const lastPrompt = Number(window.localStorage.getItem(promptKey) ?? 0);
           const reminderInterval = 30 * 24 * 60 * 60 * 1000;
           const due = !lastPrompt || Date.now() - lastPrompt >= reminderInterval;
-          if (due && Notification.permission !== "denied") {
+          if (!pushIsActive && due && Notification.permission !== "denied") {
             window.localStorage.setItem(promptKey, String(Date.now()));
             setOpen(true);
           }
