@@ -2,12 +2,17 @@ export const FEDAPAY_LIVE_API = "https://api.fedapay.com";
 export const FEDAPAY_SANDBOX_API = "https://sandbox-api.fedapay.com";
 
 /**
- * Prefer an explicit valid mode; if it is missing/blank, infer the mode from the
- * API key prefix. This keeps subscription checkout consistent with order checkout.
+ * FedaPay keys are environment-bound. Prefer the mode encoded in a recognizable
+ * key prefix so a stale FEDAPAY_ENV setting cannot send a sandbox key to live
+ * (or a live key to sandbox). Use the explicit setting only for legacy key formats.
  */
 export function resolveFedaPayBase(configuredMode: string | undefined, secretKey: string): string {
+  const keyPrefix = secretKey.trim().match(/^sk_(live|sandbox|test)(?:_|$)/i)?.[1]?.toLowerCase();
+  if (keyPrefix === "live") return FEDAPAY_LIVE_API;
+  if (keyPrefix === "sandbox" || keyPrefix === "test") return FEDAPAY_SANDBOX_API;
+
   const mode = configuredMode?.trim().toLowerCase();
-  if (mode === "live") return FEDAPAY_LIVE_API;
-  if (mode === "sandbox") return FEDAPAY_SANDBOX_API;
-  return secretKey.startsWith("sk_live") ? FEDAPAY_LIVE_API : FEDAPAY_SANDBOX_API;
+  if (["live", "production", "prod"].includes(mode ?? "")) return FEDAPAY_LIVE_API;
+  if (["sandbox", "test", "staging"].includes(mode ?? "")) return FEDAPAY_SANDBOX_API;
+  return FEDAPAY_SANDBOX_API;
 }

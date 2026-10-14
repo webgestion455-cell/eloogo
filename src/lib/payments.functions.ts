@@ -112,7 +112,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
           amount: Math.round(amount),
           currency: { iso: "XOF" },
           callback_url: `${origin}/paiement/attente`,
-          customer: context.claims?.email ? { email: context.claims.email } : undefined,
+          customer: context.claims?.email ? { email: context.claims.email, firstname: "Client", lastname: "ElooGo" } : undefined,
           custom_metadata: { ref, plan: data.plan, cycle: data.cycle, region: data.region, amount: Math.round(amount), currency: "XOF" },
         }),
       });

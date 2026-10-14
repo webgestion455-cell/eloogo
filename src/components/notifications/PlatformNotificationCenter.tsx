@@ -92,6 +92,11 @@ export function PlatformNotificationCenter() {
       const { error } = await db.from("platform_notifications").update({ read_at: readAt }).eq("id", item.id).eq("user_id", userId);
       if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
     }
+    setOpen(false);
+    const target = item.action_url;
+    if (typeof target === "string" && (
+      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target) || target === "/admin"
+    )) window.location.assign(target);
   }
 
   async function savePreference(channel: "email_enabled" | "push_enabled", enabled: boolean) {

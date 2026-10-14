@@ -123,7 +123,7 @@ function Driver() {
             <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-4 w-4" />{o.delivery_address}</p>
             <p className="text-sm text-muted-foreground">À encaisser : <b className="text-foreground">{formatMoney(Number(o.total), tenant.currency)}</b></p>
             {o.status === "out_for_delivery" && (
-              <div className="mt-3 overflow-hidden rounded-xl border">
+              <div className="isolate mt-3 overflow-hidden rounded-xl border">
                 <LiveMap
                   className="h-64 w-full"
                   driver={pos ?? (o.driver_lat != null && o.driver_lng != null ? [o.driver_lat, o.driver_lng] : null)}

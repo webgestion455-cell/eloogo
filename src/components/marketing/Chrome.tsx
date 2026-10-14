@@ -38,7 +38,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div className="min-h-screen overflow-x-clip bg-background text-foreground">
-      <header className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? "border-b bg-background/80 backdrop-blur-xl" : "bg-transparent"}`}>
+      <header className={`fixed inset-x-0 top-0 z-[1000] transition-all duration-300 ${scrolled ? "border-b bg-background/80 backdrop-blur-xl" : "bg-transparent"}`}>
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
           <Logo />
           <nav className="hidden items-center gap-1 md:flex">
@@ -68,7 +68,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           </div>
         )}
       </header>
-      <main>{children}</main>
+      <main className="pt-16">{children}</main>
       <CtaBand />
       <footer className="border-t">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 lg:grid-cols-[1.2fr_2fr]">
@@ -89,7 +89,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         </div>
       </footer>
       <div className="h-16 md:hidden" />
-      <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
         {[{ to: "/", label: "Accueil" }, { to: "/fonctionnalites", label: "Produit" }, { to: "/secteurs", label: "Secteurs" }, { to: "/tarifs", label: "Tarifs" }, { to: "/auth", label: "Compte" }].map((l) => (
           <Link key={l.to} to={l.to} activeOptions={{ exact: l.to === "/" }} className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
             <span className="h-1.5 w-1.5 rounded-full bg-primary opacity-0 transition [[aria-current=page]_&]:opacity-100" />{l.label}

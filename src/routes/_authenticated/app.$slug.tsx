@@ -2,11 +2,12 @@ import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tan
 import { Lock, Ban } from "lucide-react";
 import { PAGE_FEATURE, FEATURE_LABELS, minPlanFor, useTenantFeatures } from "@/lib/plan-features";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Menu, X, ExternalLink, LogOut, ArrowLeftRight, MoreHorizontal, ShieldCheck } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Forbidden } from "@/components/PageHeader";
 import { Logo } from "@/components/Logo";
 import { MfaGate } from "@/components/security/MfaGate";
 import { ThemeToggle } from "@/lib/theme";
@@ -41,6 +42,11 @@ function TenantLayout() {
   });
 
   const featsQ = useTenantFeatures(data?.tenant.id);
+  useEffect(() => {
+    if (data && pathname === `/app/${slug}` && !data.can("dashboard.view") && data.can("delivery.drive")) {
+      navigate({ to: "/app/$slug/driver", params: { slug }, replace: true });
+    }
+  }, [data, pathname, slug, navigate]);
   if (isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
   if (isError && !data) return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
@@ -63,8 +69,21 @@ function TenantLayout() {
   const seg = pathname.split("/")[3] ?? "";
   const lockedFeature = PAGE_FEATURE[seg] && locked(seg) ? PAGE_FEATURE[seg] : null;
   const suspended = (data.tenant as Tenant & { status?: string }).status === "suspended";
-  const items = navFor(data.tenant.sector, data.tenant.enabled_modules).filter((n) => data.can(n.perm));
+  const allItems = navFor(data.tenant.sector, data.tenant.enabled_modules);
+  const items = allItems.filter((n) => data.can(n.perm));
   const bottom = items.slice(0, 4);
+  const routePerms: Record<string, string> = {
+    "": "dashboard.view", orders: "orders.view", cash: "cash.manage", attendance: "rec.attendance",
+    kitchen: "kitchen.view", menu: "menu.manage", ingredients: "inventory.manage", reservations: "reservations.manage",
+    delivery: "delivery.manage", driver: "delivery.drive", deliberation: "rec.deliberation", site: "site.edit",
+    marketing: "marketing.manage", team: "team.manage", finance: "billing.manage", domains: "settings.manage",
+    domains_: "settings.manage", billing: "billing.manage", audit: "audit.view", settings: "settings.manage",
+    customers: "customers.view",
+  };
+  const routeKind = pathname.split("/")[4];
+  const requiredPermission = seg === "m" && routeKind ? `rec.${routeKind}` : routePerms[seg];
+  const routeDenied = Boolean(requiredPermission && !data.can(requiredPermission) &&
+    !(seg === "" && data.can("delivery.drive")));
 
   async function signOut() {
     await qc.cancelQueries();
@@ -123,9 +142,9 @@ function TenantLayout() {
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
             ) : lockedFeature ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink/10 text-pink"><Lock className="h-6 w-6" /></span><h1 className="mt-4 text-2xl font-semibold">{FEATURE_LABELS[lockedFeature]}</h1><p className="mt-2 text-muted-foreground">Cette fonctionnalité est incluse dans le plan {minPlanFor(lockedFeature)}. Passez au plan supérieur pour la débloquer immédiatement.</p><Button asChild className="mt-6 rounded-full"><Link to="/app/$slug/billing" params={{ slug }}>Voir les plans</Link></Button></div>
-            ) : <Outlet />}
+            ) : routeDenied ? <Forbidden /> : <Outlet />}
           </main>
-          <nav className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
+          {!open && <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
             {bottom.map((n) => (
               <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
                 className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
@@ -133,7 +152,7 @@ function TenantLayout() {
               </Link>
             ))}
             <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
-          </nav>
+          </nav>}
         </div>
       </div>
     </TenantProvider>

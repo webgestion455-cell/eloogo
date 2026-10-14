@@ -54,7 +54,7 @@ function Spaces() {
           </Link>
         ))}
         {data && data.length === 0 && <p className="text-muted-foreground">Vous n'avez pas encore d'espace.</p>}
-        <Button asChild size="lg" className="mt-4 w-full sm:w-auto"><Link to="/onboarding"><Plus className="mr-2 h-4 w-4" />Créer un nouvel espace</Link></Button>
+        {data && (data.length === 0 || admin.data === true) && <Button asChild size="lg" className="mt-4 w-full sm:w-auto"><Link to="/onboarding"><Plus className="mr-2 h-4 w-4" />Créer un nouvel espace</Link></Button>
       </div>
     </div>
   );
