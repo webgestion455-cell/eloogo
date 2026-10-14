@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Phone, MapPin, Navigation, Clock, Route as RouteIcon } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
+import { resolveOrderDestination } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import type { Order } from "@/modules/restaurant/useOrders";
@@ -49,6 +50,20 @@ function Driver() {
         }),
       );
       const ll: [number, number] = [first.coords.latitude, first.coords.longitude];
+      if (o.dest_lat == null || o.dest_lng == null) {
+        try {
+          const destination = await resolveOrderDestination({
+            data: { orderId: o.id, trackingToken: o.tracking_token },
+          });
+          if (destination.ok) {
+            // Rafraîchit la commande pour afficher la destination géocodée sur la carte.
+            await qc.invalidateQueries({ queryKey: ["my-deliveries", tenant.id] });
+          }
+        } catch (error) {
+          // Le GPS et Google Maps restent utilisables même si le géocodeur est indisponible.
+          console.warn("La destination n'a pas pu être localisée automatiquement :", error);
+        }
+      }
       if (o.status !== "out_for_delivery") {
         const { error } = await db.rpc("driver_set_status", { p_order: o.id, p_status: "out_for_delivery" });
         if (error) throw error;
