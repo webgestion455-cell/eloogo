@@ -12,10 +12,10 @@ self.addEventListener("push", (event) => {
     requireInteraction: Boolean(payload.requireInteraction),
     vibrate: [180, 90, 180],
     data: { url: typeof payload.url === "string" && (
-      /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(payload.url)
-      || /^\\/track\\/[a-f0-9]{32}$/.test(payload.url)
+      /^\/app\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(payload.url)
+      || /^\/track\/[a-f0-9]{32}$/.test(payload.url)
       || payload.url === "/admin"
-      || /^\\/s\\/[a-z0-9-]+$/.test(payload.url)
+      || /^\/s\/[a-z0-9-]+$/.test(payload.url)
     ) ? payload.url : "/app" },
   };
   event.waitUntil(self.registration.showNotification(title, options));
