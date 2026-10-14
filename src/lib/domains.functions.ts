@@ -74,7 +74,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
       const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
         "line_items[0][price_data][unit_amount]": String(Math.round(total * 100)), "line_items[0][price_data][product_data][name]": label,
-        client_reference_id: data.tenantId, "metadata[domain_id]": String(id), "metadata[price_usd]": String(total), "metadata[years]": String(data.years),
+        client_reference_id: data.tenantId, "metadata[type]": "domain", "metadata[domain_id]": String(id), "metadata[tenant_id]": data.tenantId, "metadata[price_usd]": String(total), "metadata[years]": String(data.years),
         ...(email ? { customer_email: email } : {}),
         success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/paiement/annule` });
       const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${ref}-${total}-${Math.floor(Date.now() / 60000)}` }, body });
@@ -102,7 +102,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: h,
       body: JSON.stringify({ description: label.slice(0, 100), amount: reg.toXof(total), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`,
         ...(email ? { customer: { email, firstname: "Client", lastname: "ElooGo" } } : {}),
-        custom_metadata: { ref, price_usd: total } }) });
+        custom_metadata: { type: "domain", domain_id: String(id), tenant_id: data.tenantId, years: data.years, ref, price_usd: total } }) });
     const j = (await r.json().catch(() => ({}))) as Record<string, any>;
     const tid = j["v1/transaction"]?.id ?? j["transaction"]?.id ?? j["id"];
     if (!r.ok || !tid) return fail("fedapay transaction", r.status, j);
