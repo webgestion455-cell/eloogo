@@ -3,6 +3,7 @@ import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const ItemSchema = z.object({
   item_id: z.string().uuid(),
@@ -373,7 +374,7 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
     }
 
     if (actualStatus === "canceled" || actualStatus === "declined" || actualStatus === "failed") {
-      const { data: cancelled, error: cancelError } = await db.rpc("cancel_pending_restaurant_order", {
+      const { data: cancelled, error: cancelError } = await db.rpc("mark_order_payment_cancelled", {
         p_order: order.id,
         p_tracking_token: data.trackingToken,
       });
@@ -387,6 +388,165 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
     }
 
     return { ok: true, paymentStatus: order.payment_status, providerStatus: actualStatus || "pending" };
+  });
+
+/**
+ * Mark a provider cancellation without deleting the order. A later verified webhook
+ * may still reconcile a delayed success, and the customer can retry from order tracking.
+ */
+export const markOrderPaymentCancelled = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({
+    orderId: z.string().uuid(),
+    trackingToken: z.string().regex(/^[a-f0-9]{32}$/),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    const { data: result, error } = await db.rpc("mark_order_payment_cancelled", {
+      p_order: data.orderId,
+      p_tracking_token: data.trackingToken,
+    });
+    if (error) {
+      console.error("Échec de mise à jour du paiement annulé :", error);
+      throw new Error("Impossible de mettre à jour le statut du paiement.");
+    }
+    const value = (result ?? {}) as { ok?: boolean; paymentStatus?: string };
+    return { ok: value.ok === true, paymentStatus: value.paymentStatus ?? "not_found" };
+  });
+
+/** Secure retry endpoint. Reuses open Stripe sessions and never duplicates an active FedaPay transaction. */
+export const resumeOrderPayment = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ trackingToken: z.string().regex(/^[a-f0-9]{32}$/) }).parse(d))
+  .handler(async ({ data }) => {
+    const { data: order, error: orderError } = await db.from("orders")
+      .select("id, tenant_id, number, total, status, payment_status, payment_method, payment_mode, payment_reference, tracking_token, customer_name, customer_phone")
+      .eq("tracking_token", data.trackingToken).maybeSingle();
+    if (orderError || !order) throw new Error("Commande introuvable.");
+    if (order.payment_status === "paid") return { status: "paid" as const };
+    if (order.status === "cancelled") return { status: "cancelled" as const };
+    if (order.payment_method !== "card" && order.payment_method !== "mobile_money") return { status: "unavailable" as const };
+
+    const { data: tenant, error: tenantError } = await db.from("tenants")
+      .select("id, slug, name, currency, settings").eq("id", order.tenant_id).maybeSingle();
+    if (tenantError || !tenant) throw new Error("Établissement introuvable.");
+    const settings = (tenant.settings ?? {}) as Record<string, unknown>;
+    const mode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
+    const { data: secrets } = await db.from("tenant_payment_secrets")
+      .select("stripe_secret_key, fedapay_secret_key").eq("tenant_id", tenant.id).maybeSingle();
+    const stripeKey = mode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
+    const fedapayKey = mode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
+    const origin = trustedAppOrigin();
+
+    if (order.payment_method === "card") {
+      if (!stripeKey) return { status: "unavailable" as const };
+      if (order.payment_reference) {
+        const previousResponse = await fetch("https://api.stripe.com/v1/checkout/sessions/" + encodeURIComponent(order.payment_reference), {
+          headers: { Authorization: "Bearer " + stripeKey },
+        });
+        const previous = await previousResponse.json().catch(() => ({})) as { status?: string; payment_status?: string; url?: string; metadata?: Record<string, string> };
+        if (previousResponse.ok && previous.metadata?.["order_id"] === order.id) {
+          if (previous.payment_status === "paid") return { status: "pending" as const };
+          if (previous.status === "open" && previous.url) return { status: "redirect" as const, url: previous.url };
+        }
+      }
+      const currency = String(tenant.currency || "XOF").toLowerCase();
+      const amount = currency === "xof" ? Math.round(Number(order.total)) : Math.round(Number(order.total) * 100);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error("Montant de commande invalide.");
+      const params = new URLSearchParams({
+        mode: "payment",
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": currency,
+        "line_items[0][price_data][unit_amount]": String(amount),
+        "line_items[0][price_data][product_data][name]": "Commande #" + order.number + " — " + tenant.name,
+        "metadata[type]": "order", "metadata[order_id]": order.id, "metadata[tenant_id]": tenant.id,
+        "metadata[token]": data.trackingToken, "metadata[payment_mode]": mode,
+        success_url: origin + "/track/" + encodeURIComponent(data.trackingToken) + "?payment_pending=1",
+        cancel_url: origin + "/s/" + encodeURIComponent(tenant.slug) + "?payment_cancelled=1&provider=stripe&order_id=" + encodeURIComponent(order.id) + "&tracking_token=" + encodeURIComponent(data.trackingToken),
+      });
+      const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + stripeKey, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": "retry-" + order.id + "-" + Math.floor(Date.now() / 60000) },
+        body: params,
+      });
+      const session = await response.json().catch(() => ({})) as { id?: string; url?: string; error?: { message?: string } };
+      if (!response.ok || !session.id || !session.url) {
+        console.error("Stripe order retry failed:", session.error?.message);
+        throw new Error("Le prestataire n'a pas pu relancer le paiement. Réessayez dans un instant.");
+      }
+      const { error: updateError } = await db.from("orders").update({
+        payment_status: "unpaid", payment_reference: session.id, updated_at: new Date().toISOString(),
+      }).eq("id", order.id).eq("tracking_token", data.trackingToken).neq("payment_status", "paid");
+      if (updateError) throw new Error("La session est prête mais la commande n'a pas pu être actualisée. Contactez le support.");
+      return { status: "redirect" as const, url: session.url };
+    }
+
+    if (!fedapayKey) return { status: "unavailable" as const };
+    const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], fedapayKey);
+    if (order.payment_reference) {
+      const oldResponse = await fetch(base + "/v1/transactions/" + encodeURIComponent(order.payment_reference), {
+        headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
+      });
+      if (oldResponse.ok) {
+        const payload = await oldResponse.json().catch(() => ({})) as Record<string, any>;
+        const tx = payload["v1/transaction"] ?? payload.transaction ?? payload;
+        const status = String(tx.status ?? "").toLowerCase();
+        if (status === "approved") return { status: "pending" as const };
+        if (!["canceled", "cancelled", "declined", "failed"].includes(status)) return { status: "pending" as const };
+      }
+    }
+    const names = String(order.customer_name ?? "Client").trim().split(/\s+/);
+    const callback = origin + "/s/" + encodeURIComponent(tenant.slug) + "?provider=fedapay&order_id=" + encodeURIComponent(order.id) + "&tracking_token=" + encodeURIComponent(data.trackingToken);
+    const txResponse = await fetch(base + "/v1/transactions", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        description: ("Commande #" + order.number + " — " + tenant.name).slice(0, 100),
+        amount: Math.round(Number(order.total)), currency: { iso: "XOF" }, callback_url: callback,
+        customer: { firstname: names[0] || "Client", lastname: names.slice(1).join(" ") || "Client", phone_number: String(order.customer_phone ?? "") },
+        custom_metadata: { type: "order", order_id: order.id, tenant_id: tenant.id, token: data.trackingToken, payment_mode: mode },
+      }),
+    });
+    const txJson = await txResponse.json().catch(() => ({})) as Record<string, any>;
+    const transactionId = txJson["v1/transaction"]?.id ?? txJson.transaction?.id ?? txJson.id;
+    if (!txResponse.ok || !transactionId) {
+      console.error("FedaPay order retry failed:", txJson.message ?? txJson.errors);
+      throw new Error("Le prestataire n'a pas pu relancer le paiement Mobile Money.");
+    }
+    const tokenResponse = await fetch(base + "/v1/transactions/" + transactionId + "/token", {
+      method: "POST", headers: { Authorization: "Bearer " + fedapayKey, "Content-Type": "application/json" },
+    });
+    const tokenJson = await tokenResponse.json().catch(() => ({})) as { url?: string; token?: string };
+    const checkoutUrl = tokenJson.url ?? (tokenJson.token ? base.replace("api", "process") + "/" + tokenJson.token : null);
+    if (!tokenResponse.ok || !checkoutUrl) throw new Error("Lien de paiement Mobile Money indisponible.");
+    const { error: updateError } = await db.from("orders").update({
+      payment_status: "unpaid", payment_reference: String(transactionId), updated_at: new Date().toISOString(),
+    }).eq("id", order.id).eq("tracking_token", data.trackingToken).neq("payment_status", "paid");
+    if (updateError) throw new Error("La commande n'a pas pu être actualisée après la création du paiement.");
+    return { status: "redirect" as const, url: checkoutUrl };
+  });
+
+/**
+ * Confirm an offline payment only for a member who can manage orders in this tenant.
+ * The tracking token alone can never mark a cash payment as received.
+ */
+export const markOrderPaymentReceived = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(), orderId: z.string().uuid(), reference: z.string().trim().max(120).optional().default(""),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "orders.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { data: order, error: orderError } = await db.from("orders")
+      .select("id, tenant_id, number, payment_method, payment_status, status")
+      .eq("id", data.orderId).eq("tenant_id", data.tenantId).maybeSingle();
+    if (orderError || !order) throw new Error("Commande introuvable.");
+    if (order.status === "cancelled") throw new Error("Une commande annulée ne peut pas être encaissée.");
+    if (order.payment_status === "paid") return { status: "paid" as const };
+    if (!["cash", "transfer"].includes(order.payment_method ?? "")) throw new Error("Seuls les paiements en espèces ou par virement peuvent être confirmés manuellement.");
+    const { error } = await db.from("orders").update({
+      payment_status: "paid", payment_reference: data.reference.trim() || ("offline_" + order.id), updated_at: new Date().toISOString(),
+    }).eq("id", order.id).eq("tenant_id", data.tenantId).neq("payment_status", "paid");
+    if (error) { console.error("Confirmation de paiement comptoir échouée:", error); throw new Error("L'encaissement n'a pas pu être enregistré."); }
+    return { status: "paid" as const };
   });
 
 /**
