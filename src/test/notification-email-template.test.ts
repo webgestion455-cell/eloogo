@@ -16,7 +16,7 @@ describe("notification email template", () => {
     expect(email.html).toContain("Suivre ma commande");
     expect(email.url).toBe("https://eloogo.app/track/0123456789abcdef0123456789abcdef");
     expect(email.subject).toContain("Votre commande");
-    expect(email.html).toContain("#26354a");
+    expect(email.html).toContain("background:#f4f6fa");
   });
 
   it("escapes user-controlled HTML in email content", () => {
