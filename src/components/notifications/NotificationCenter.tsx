@@ -73,6 +73,15 @@ export function NotificationCenter({ tenantId, slug }: Props) {
       if (!alive || !auth.user) return;
       setUserId(auth.user.id);
       await refresh();
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission !== "denied") {
+        try {
+          const promptKey = `eloogo:push-prompt:${tenantId}:${auth.user.id}`;
+          if (!sessionStorage.getItem(promptKey)) {
+            sessionStorage.setItem(promptKey, "1");
+            setOpen(true);
+          }
+        } catch { /* Storage may be disabled; the opt-in remains available in the notification menu. */ }
+      }
       channel = supabase.channel(`eloogo-notifications-${auth.user.id}-${tenantId}`)
         .on("postgres_changes", {
           event: "INSERT", schema: "public", table: "notifications",
@@ -219,7 +228,7 @@ export function NotificationCenter({ tenantId, slug }: Props) {
         {unread > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread > 99 ? "99+" : unread}</span>}
       </Button>
       {open && (
-        <div className="absolute right-0 top-12 z-[100] w-[min(92vw,390px)] overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl">
+        <div className="fixed right-2 top-16 z-[100] flex max-h-[calc(100dvh-5.5rem)] w-[min(96vw,390px)] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:right-4">
           <div className="flex items-center justify-between gap-3 border-b p-4">
             <div><h2 className="font-semibold">Notifications</h2><p className="mt-0.5 text-xs text-muted-foreground">{unread ? `${unread} non lue(s)` : "Vous êtes à jour"}</p></div>
             <div className="flex items-center gap-1">
@@ -238,7 +247,7 @@ export function NotificationCenter({ tenantId, slug }: Props) {
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">Les notifications e-mail, push et dans l’espace sont activées par défaut. Pour recevoir les alertes sur ce téléphone, le navigateur exige une autorisation explicite une seule fois ; ElooGo ne peut pas contourner ce réglage de sécurité. Vous pourrez ensuite désactiver les alertes ici.</p>
             {message && <p role="status" className="mt-2 text-xs text-muted-foreground">{message}</p>}
           </div>
-          <div className="max-h-[min(60vh,480px)] overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {loading && <div className="p-5 text-center text-sm text-muted-foreground">Chargement…</div>}
             {!loading && items.length === 0 && <div className="p-8 text-center"><Bell className="mx-auto h-8 w-8 text-muted-foreground/50" /><p className="mt-3 text-sm font-medium">Aucune notification pour le moment</p><p className="mt-1 text-xs text-muted-foreground">Les nouvelles commandes, demandes et changements importants apparaîtront ici.</p></div>}
             {items.map((item) => (

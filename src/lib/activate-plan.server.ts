@@ -33,6 +33,25 @@ export async function activatePaidPeriod(opts: {
     return Boolean(data);
   };
 
+  if (opts.provider === "fedapay" && !opts.ref.startsWith("dom:")) {
+    const [tenantId, planCode, cycle] = opts.ref.split(":");
+    const { data: price, error: priceError } = await db.from("plan_prices")
+      .select("currency, monthly, yearly").eq("plan_code", planCode ?? "").eq("region", "africa").maybeSingle();
+    const expected = Number(cycle === "yearly" ? price?.yearly : price?.monthly);
+    const actual = Number(opts.amount);
+    if (priceError || !price || String(price.currency).toUpperCase() !== "XOF"
+      || String(opts.currency).toUpperCase() !== "XOF" || !Number.isFinite(actual)
+      || Math.round(actual) !== Math.round(expected) || !tenantId || !["pro", "business"].includes(planCode ?? "")) {
+      console.error("FedaPay subscription amount/plan mismatch", { eventId: opts.eventId, planCode, cycle,
+        expectedCurrency: price?.currency ?? null, actualCurrency: opts.currency,
+        expectedAmount: Number.isFinite(expected) ? expected : null, actualAmount: Number.isFinite(actual) ? actual : null });
+      await db.rpc("notify_platform_admins", { p_event_key: "platform.payment.subscription_amount_mismatch",
+        p_title: "Abonnement FedaPay à vérifier",
+        p_body: "Une transaction d’abonnement présente un montant, une devise ou une référence incohérente. Aucune activation automatique n’a été effectuée." });
+      return false;
+    }
+  }
+
   const { error: eventError } = await db.from("payment_events").insert({
     id: opts.eventId,
     type: `${opts.provider}.paid`,

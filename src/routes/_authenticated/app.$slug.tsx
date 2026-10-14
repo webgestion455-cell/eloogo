@@ -24,7 +24,7 @@ function TenantLayout() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["tenant", slug],
     queryFn: async () => {
       const { data: tenant, error } = await db.from("tenants").select("*").eq("slug", slug).maybeSingle();
@@ -36,10 +36,20 @@ function TenantLayout() {
       ]);
       return makeCtx(tenant as Tenant, (role as string) ?? "viewer", (perms as string[]) ?? []);
     },
+    retry: 2,
+    retryDelay: (attempt) => Math.min(400 * 2 ** attempt, 2000),
   });
 
   const featsQ = useTenantFeatures(data?.tenant.id);
   if (isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
+  if (isError && !data) return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 className="text-2xl font-semibold text-foreground">Connexion momentanément indisponible</h1>
+      <p className="max-w-md text-muted-foreground">ElooGo n’a pas pu vérifier votre espace. Vos données ne sont pas perdues ; réessayez dans un instant.</p>
+      <Button onClick={() => void refetch()}>Réessayer</Button>
+      <Button variant="ghost" asChild><Link to="/app">Mes espaces</Link></Button>
+    </div>
+  );
   if (!data) return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
       <h1 className="text-2xl font-semibold text-foreground">Espace introuvable</h1>

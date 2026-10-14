@@ -2,7 +2,7 @@ import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest } from "@/lib/public-site.functions";
 import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -634,6 +634,8 @@ function SchoolRegistrationForm({
   });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const successRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (sent) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [sent]);
 
   const currentClasses = cycles.find((c) => c.id === f.cycle)?.classes || ["Générale"];
 
@@ -690,7 +692,7 @@ function SchoolRegistrationForm({
 
   if (sent) {
     return (
-      <div className="mt-8 rounded-3xl border border-primary/20 bg-primary/5 p-8 text-center max-w-2xl mx-auto shadow-sm">
+      <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-8 scroll-mt-24 rounded-3xl border border-primary/20 bg-primary/5 p-4 text-center shadow-sm sm:mx-auto sm:max-w-2xl sm:p-8">
         <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
           <GraduationCap className="w-8 h-8" />
         </div>
@@ -839,6 +841,8 @@ function RequestForm({
   });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const successRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (sent) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [sent]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -888,7 +892,7 @@ function RequestForm({
 
   if (sent) {
     return (
-      <div className="mt-6 rounded-2xl border bg-card p-6">
+      <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-6 scroll-mt-24 rounded-2xl border bg-card p-4 sm:p-6">
         <p className="font-semibold">Merci ! Votre demande a bien été envoyée.</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {kind === "booking"
@@ -985,6 +989,8 @@ function ReservationForm({ slug }: { slug: string }) {
   const [f, setF] = useState({ name: "", phone: "", email: "", party: 2, date: "", notes: "" });
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const successRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ok) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [ok]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) return toast.error("Nom et téléphone valides obligatoires.");
@@ -1019,7 +1025,7 @@ function ReservationForm({ slug }: { slug: string }) {
       setBusy(false);
     }
   }
-  if (ok) return <p className="mt-6 rounded-xl border bg-card p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</p>;
+  if (ok) return <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-6 scroll-mt-24 rounded-xl border bg-card p-4 sm:p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</div>;
   return (
     <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
       <div className="space-y-1.5"><Label htmlFor="reservation-name">Nom complet *</Label><Input id="reservation-name" required maxLength={100} autoComplete="name" placeholder="Votre nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>

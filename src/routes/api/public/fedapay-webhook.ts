@@ -111,7 +111,7 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
                 const { error: incomeError } = await db.from("ledger_entries").insert({
                   tenant_id: order.tenant_id,
                   kind: "income",
-                  amount: order.net_amount || order.total,
+                  amount: order.net_amount ?? order.total,
                   currency: "XOF",
                   method: "mobile_money",
                   reference: incomeRef,

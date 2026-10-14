@@ -111,7 +111,8 @@ export const createAltCheckout = createServerFn({ method: "POST" })
           amount: Math.round(amount),
           currency: { iso: "XOF" },
           callback_url: `${origin}/paiement/attente`,
-          custom_metadata: { ref },
+          customer: context.claims?.email ? { email: context.claims.email } : undefined,
+          custom_metadata: { ref, plan: data.plan, cycle: data.cycle, region: data.region, amount: Math.round(amount), currency: "XOF" },
         }),
       });
     } catch (error) {
@@ -147,10 +148,12 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const tokenJson = await tokenResponse.json().catch(() => null) as {
       url?: string;
       token?: { url?: string };
+      "v1/token"?: { url?: string };
       message?: string;
       errors?: unknown;
     } | null;
-    const paymentUrl = tokenJson?.url ?? tokenJson?.token?.url;
+    const tokenRoot = tokenJson?.["v1/token"] ?? tokenJson?.token;
+    const paymentUrl = tokenJson?.url ?? tokenRoot?.url;
     if (!tokenResponse.ok || !paymentUrl || !/^https:\/\//i.test(paymentUrl)) {
       console.error("FedaPay subscription token rejected", {
         status: tokenResponse.status,

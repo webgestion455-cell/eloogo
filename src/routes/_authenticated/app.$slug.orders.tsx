@@ -108,7 +108,7 @@ function Orders() {
                 <Pill tone={["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled" ? "pending" : o.status}>
                   {["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled"
                     ? "Paiement en attente"
-                    : tenant.sector === "commerce" && o.status === "ready" ? "Prête à expédier" : t(`status.${o.status}`)}
+                    : tenant.sector === "commerce" && o.status === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${o.status}`, tenant.locale)}
                 </Pill>
               </div>
               <ul className="mt-3 space-y-0.5 text-sm">{o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty} × {i.name}</span><span className="text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span></li>)}</ul>
@@ -146,7 +146,7 @@ function Orders() {
                       </Button>
                     )}
                     {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => cancelOrder(o)}>Annuler</Button>}
-                    {next && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? "Prête à expédier" : t(`status.${next}`)}</Button>}
+                    {next && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${next}`, tenant.locale)}</Button>}
                   </div>
                 )}
               </div>

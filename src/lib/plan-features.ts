@@ -18,7 +18,7 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
 };
 
 export const PLAN_MATRIX: { code: string; name: string; tagline: string; features: Features }[] = [
-  { code: "essentiel", name: "Essentiel", tagline: "Pour démarrer", features: { max_users: 2, commission: 3 } },
+  { code: "essentiel", name: "Essentiel", tagline: "Pour démarrer", features: { max_users: 2, commission: 0 } },
   { code: "pro", name: "Pro", tagline: "Pour grandir", features: { max_users: 5, commission: 1.5, custom_domain: true, delivery_tracking: true, online_payments: true, marketing: true, audit: true, finance: true } },
   { code: "business", name: "Business", tagline: "Pour les équipes", features: { max_users: 25, commission: 0, custom_domain: true, delivery_tracking: true, online_payments: true, marketing: true, audit: true, finance: true, remove_branding: true, multi_site: true, priority_support: true } },
 ];

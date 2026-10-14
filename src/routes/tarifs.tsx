@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check } from "lucide-react";
+import { Check, X, Building2, ArrowRight } from "lucide-react";
+import { FEATURE_LABELS, PLAN_MATRIX, type FeatureKey } from "@/lib/plan-features";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
@@ -25,6 +26,7 @@ const FAQ = [
   ["Le paiement en ligne est-il disponible ?", "Carte bancaire, PayPal et Mobile Money selon votre pays. Vos informations bancaires ne transitent jamais par ElooGo."],
   ["Puis-je utiliser mon propre domaine ?", "Oui, avec Pro et Business : connectez un domaine existant ou achetez-en un directement depuis votre dashboard."],
   ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée au niveau de la base de données."],
+  ["Vous êtes un grand groupe ?", "Nous étudions vos volumes, vos sites et vos besoins d’intégration afin de proposer une offre sur devis."],
 ];
 
 function Page() {
@@ -56,6 +58,30 @@ function Page() {
             <Button asChild className="mt-8 rounded-full" variant={p.featured ? "secondary" : "default"}><Link to="/auth" search={{ mode: "signup" }} onClick={() => localStorage.setItem("eg-plan", code(p.name))}>{p.monthly === 0 ? "Commencer gratuitement" : `Essayer ${p.name} 14 jours`}</Link></Button>
           </Reveal>
         ))}
+      </section>
+      <section className="mx-auto mt-6 max-w-6xl px-5">
+        <div className="grid gap-5 rounded-3xl border bg-card p-6 shadow-soft sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-8">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary/10"><Building2 className="h-5 w-5" /></span><div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Offre personnalisée</p><h2 className="text-2xl font-semibold">Entreprise — sur devis</h2></div></div>
+            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-muted-foreground">Pour les groupes, réseaux multi-sites et organisations ayant des besoins spécifiques : étude de votre organisation, volumes d’utilisateurs, configuration métier et accompagnement au déploiement. Le périmètre et le tarif sont validés avec vous avant tout engagement.</p>
+          </div>
+          <Button asChild className="w-full rounded-full sm:w-auto"><Link to="/contact">Contacter notre équipe <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+        </div>
+      </section>
+      <section className="mx-auto max-w-6xl px-5 py-20">
+        <h2 className="text-3xl font-semibold">Comparer les fonctionnalités</h2>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Les droits affichés correspondent aux fonctionnalités configurées pour chaque abonnement. Les moyens de paiement dépendent aussi de leur activation et de leur disponibilité dans votre région.</p>
+        <div className="mt-6 overflow-x-auto rounded-2xl border bg-background">
+          <table className="w-full min-w-[680px] border-collapse text-sm">
+            <thead className="bg-muted/60 text-left"><tr><th className="sticky left-0 bg-muted/90 px-4 py-3 font-semibold">Fonctionnalité</th>{PLAN_MATRIX.map((p) => <th key={p.code} className="px-4 py-3 font-semibold">{p.name}</th>)}</tr></thead>
+            <tbody>
+              <tr className="border-t"><th className="sticky left-0 bg-background px-4 py-3 text-left font-medium">Utilisateurs inclus</th>{PLAN_MATRIX.map((p) => <td key={p.code} className="px-4 py-3">{p.features.max_users ?? "À définir"}</td>)}</tr>
+              <tr className="border-t"><th className="sticky left-0 bg-background px-4 py-3 text-left font-medium">Commission ElooGo sur ventes en ligne</th>{PLAN_MATRIX.map((p) => <td key={p.code} className="px-4 py-3">{p.features.online_payments ? `${p.features.commission ?? 0}%` : "Paiement en ligne non inclus"}</td>)}</tr>
+              {(["custom_domain", "online_payments", "delivery_tracking", "finance", "marketing", "audit", "remove_branding", "multi_site", "priority_support"] as FeatureKey[]).map((key) => <tr key={key} className="border-t"><th className="sticky left-0 bg-background px-4 py-3 text-left font-medium">{FEATURE_LABELS[key]}</th>{PLAN_MATRIX.map((p) => <td key={p.code} className="px-4 py-3">{p.features[key] ? <span className="inline-flex items-center gap-1 text-success"><Check className="h-4 w-4" /><span className="sr-only">Inclus</span></span> : <span className="inline-flex items-center gap-1 text-muted-foreground"><X className="h-4 w-4" /><span className="sr-only">Non inclus</span></span>}</td>)}</tr>)}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">La commission dépend du plan et du mode d’encaissement. Une commande encaissée directement par l’entreprise via ses propres moyens de paiement n’est pas un encaissement réalisé par ElooGo. Les tarifs des domaines sont affichés séparément avant paiement.</p>
       </section>
       <section className="mx-auto max-w-3xl px-5 py-24">
         <h2 className="text-3xl font-semibold">Questions fréquentes</h2>

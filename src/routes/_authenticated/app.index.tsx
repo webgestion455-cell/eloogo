@@ -36,8 +36,8 @@ function Spaces() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-3xl px-5 py-8">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 py-5 sm:px-5 sm:py-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Logo />
         <div className="flex gap-1">{admin.data && <Button asChild size="sm" variant="outline"><Link to="/admin"><Crown className="mr-2 h-4 w-4" />Super Admin</Link></Button>}<Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button></div>
       </div>
@@ -54,7 +54,7 @@ function Spaces() {
           </Link>
         ))}
         {data && data.length === 0 && <p className="text-muted-foreground">Vous n'avez pas encore d'espace.</p>}
-        <Button asChild size="lg" className="mt-4"><Link to="/onboarding"><Plus className="mr-2 h-4 w-4" />Créer un nouvel espace</Link></Button>
+        <Button asChild size="lg" className="mt-4 w-full sm:w-auto"><Link to="/onboarding"><Plus className="mr-2 h-4 w-4" />Créer un nouvel espace</Link></Button>
       </div>
     </div>
   );

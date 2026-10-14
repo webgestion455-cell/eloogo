@@ -177,7 +177,7 @@ export function PlatformNotificationCenter() {
         <Bell className="h-4 w-4" />
         {unread > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread > 99 ? "99+" : unread}</span>}
       </Button>
-      {open && <div className="absolute right-0 top-12 z-[100] w-[min(92vw,410px)] overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl">
+      {open && <div className="fixed right-2 top-16 z-[100] flex max-h-[calc(100dvh-5.5rem)] w-[min(96vw,410px)] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:right-4">
         <div className="flex items-center justify-between gap-3 border-b p-4">
           <div><h2 className="font-semibold">Alertes de la plateforme</h2><p className="mt-0.5 text-xs text-muted-foreground">{unread ? `${unread} non lue(s)` : "Vous êtes à jour"}</p></div>
           <div className="flex items-center gap-1">
@@ -192,7 +192,7 @@ export function PlatformNotificationCenter() {
           <Button type="button" size="sm" variant="outline" onClick={() => void toggleEmail()}><Mail className="mr-2 h-4 w-4" />Email : {emailEnabled ? "activé" : "désactivé"}</Button>
         </div><p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">Les alertes téléphone nécessitent l'autorisation explicite du navigateur.</p>
         {message && <p role="status" className="mt-2 text-xs text-muted-foreground">{message}</p>}</div>
-        <div className="max-h-[min(60vh,480px)] overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {loading && <div className="p-5 text-center text-sm text-muted-foreground">Chargement…</div>}
           {!loading && items.length === 0 && <div className="p-8 text-center"><Bell className="mx-auto h-8 w-8 text-muted-foreground/50" /><p className="mt-3 text-sm font-medium">Aucune alerte pour le moment</p><p className="mt-1 text-xs text-muted-foreground">Les nouvelles entreprises et les abonnements nécessitant une vérification apparaîtront ici.</p></div>}
           {items.map((item) => <button key={item.id} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b p-4 text-left transition hover:bg-muted/60 ${item.read_at ? "" : "bg-primary/[0.045]"}`}>
