@@ -112,11 +112,11 @@ function TenantLayout() {
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} /></div>
+          <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} variant="desktop" /></div>
           <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
             <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
-            <div className="ml-auto"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} /></div>
+            <div className="ml-auto"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} variant="mobile" /></div>
           </header>
           <main className="app-main mx-auto max-w-6xl p-3 pb-28 sm:p-4 md:p-8">
             {suspended ? (
