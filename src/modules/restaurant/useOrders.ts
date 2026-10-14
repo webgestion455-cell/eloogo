@@ -30,6 +30,7 @@ export type Order = {
   payment_method?: string;
   payment_status?: string;
   payment_mode?: string;
+  payment_reference?: string;
 };
 
 /** Live orders for a tenant: realtime changes (RLS-filtered) refresh the cache. */
