@@ -7,6 +7,7 @@ import { createMediaUpload } from "@/lib/media.functions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
 
 /** Upload a file into the tenant's media folder, or paste a link — both supported. */
 export function ImageField({ label, hint, value, onChange, tenantId }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string }) {
@@ -42,7 +43,7 @@ export function ImageField({ label, hint, value, onChange, tenantId }: { label: 
       </div>
       <div className="flex items-center gap-3">
         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">
-          {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
+          {value ? <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" /> : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
