@@ -149,12 +149,16 @@ function MonitoringView({ maintenance, go }: { maintenance: boolean; go: (s: Sec
     refetchInterval: 60_000,
     queryFn: async () => {
       const read = async (request: PromiseLike<{ data: unknown; error: unknown }>): Promise<MonitorRows> => {
-        const result = await request;
-        const data = result.data;
-        return {
-          rows: Array.isArray(data) ? data as Record<string, unknown>[] : data && typeof data === "object" ? [data as Record<string, unknown>] : [],
-          error: result.error ? friendlyError(result.error) : null,
-        };
+        try {
+          const result = await request;
+          const data = result.data;
+          return {
+            rows: Array.isArray(data) ? data as Record<string, unknown>[] : data && typeof data === "object" ? [data as Record<string, unknown>] : [],
+            error: result.error ? friendlyError(result.error) : null,
+          };
+        } catch (error) {
+          return { rows: [], error: friendlyError(error) };
+        }
       };
       const [payouts, invoices, paymentEvents, orders, domains, subscriptions, logs, settings] = await Promise.all([
         read(db.from("payout_requests").select("id,tenant_id,amount,currency,status,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
