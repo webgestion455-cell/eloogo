@@ -112,7 +112,7 @@ function Wizard() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-3xl px-5 py-8">
+    <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 py-4 sm:px-5 sm:py-8">
       <Logo />
       <ol className="mt-8 flex gap-2 overflow-x-auto text-xs">
         {STEPS.map((s, i) => (
@@ -120,7 +120,7 @@ function Wizard() {
         ))}
       </ol>
 
-      <div className="mt-8 rounded-2xl border bg-card p-6 shadow-soft">
+      <div className="mt-5 rounded-2xl border bg-card p-3 shadow-soft sm:mt-8 sm:p-6">
         {step === 0 && (
           <>
             <h1 className="text-2xl font-semibold text-foreground">Quel est votre domaine d'activité ?</h1>
@@ -271,9 +271,9 @@ function Wizard() {
             </dl>
           </>
         )}
-        <div className="mt-8 flex justify-between gap-3">
-          <Button variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>Retour</Button>
-          {step < 4 ? <Button disabled={!canNext} onClick={() => setStep(step + 1)}>Continuer</Button> : <Button onClick={create}>Créer mon espace</Button>}
+        <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+          <Button className="w-full sm:w-auto" variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>Retour</Button>
+          {step < 4 ? <Button className="w-full sm:w-auto" disabled={!canNext} onClick={() => setStep(step + 1)}>Continuer</Button> : <Button className="w-full sm:w-auto" onClick={create}>Créer mon espace</Button>}
         </div>
       </div>
     </div>
