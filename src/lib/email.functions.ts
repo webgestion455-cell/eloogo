@@ -246,6 +246,7 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
       .select("email, role, tenant_id, accepted_at, expires_at")
       .eq("token", data.token).eq("tenant_id", data.tenantId).maybeSingle();
     if (inviteError || !invitation || invitation.accepted_at || new Date(invitation.expires_at).getTime() <= Date.now()
+      || !invitation.expires_at || new Date(invitation.expires_at).getTime() <= Date.now()
       || invitation.email.toLowerCase() !== data.email.toLowerCase()) throw new Error("invitation_invalid");
     const brand = await getCompanyBrand(data.tenantId);
     const inviteUrl = trustedAppOrigin() + "/invite/" + encodeURIComponent(data.token);
