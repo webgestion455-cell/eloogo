@@ -3,7 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification-email-template";
 
-const payloadSchema = z.object({ notificationId: z.string().uuid() });
+const payloadSchema = z.object({ notificationId: z.string().uuid(), platform: z.boolean().optional().default(false) });
 
 export const Route = createFileRoute("/api/internal/notification-email")({
   server: {
@@ -15,43 +15,65 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         if (authError || valid !== true) return new Response("unauthorized", { status: 401 });
         const parsed = payloadSchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return new Response("invalid_payload", { status: 400 });
-        const { data: n, error } = await db.from("notifications")
-          .select("id,tenant_id,user_id,recipient_email,recipient_name,event_key,title,body,action_url,email_sent_at")
-          .eq("id", parsed.data.notificationId).maybeSingle();
-        if (error || !n) return new Response("notification_not_found", { status: 404 });
+
+        const platform = parsed.data.platform;
+        let n: Record<string, unknown> | null = null;
+        if (platform) {
+          const result = await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,email_sent_at")
+            .eq("id", parsed.data.notificationId).maybeSingle();
+          if (result.error) return new Response("notification_read_failed", { status: 502 });
+          n = result.data as unknown as Record<string, unknown> | null;
+        } else {
+          const result = await db.from("notifications").select("id,tenant_id,user_id,recipient_email,recipient_name,event_key,title,body,action_url,email_sent_at")
+            .eq("id", parsed.data.notificationId).maybeSingle();
+          if (result.error) return new Response("notification_read_failed", { status: 502 });
+          n = result.data as unknown as Record<string, unknown> | null;
+        }
+        if (!n) return new Response("notification_not_found", { status: 404 });
         if (n.email_sent_at) return Response.json({ ok: true, sent: false, skipped: true });
-        const path = safeNotificationPath(n.action_url);
+        const path = safeNotificationPath(String(n.action_url || ""));
         if (!path) return new Response("unsafe_action_url", { status: 400 });
-        let to = n.recipient_email || "";
-        if (n.user_id) {
-          const { data: prefs } = await db.from("notification_preferences").select("email_enabled")
-            .eq("tenant_id", n.tenant_id).eq("user_id", n.user_id).maybeSingle();
-          if (prefs?.email_enabled === false) return Response.json({ ok: true, sent: false, skipped: true });
-          const { data: authUser, error: authUserError } = await db.auth.admin.getUserById(n.user_id);
+
+        const userId = typeof n.user_id === "string" ? n.user_id : "";
+        let to = !platform && typeof n.recipient_email === "string" ? n.recipient_email : "";
+        if (userId) {
+          const prefs = platform
+            ? await db.from("platform_notification_preferences").select("email_enabled").eq("user_id", userId).maybeSingle()
+            : await db.from("notification_preferences").select("email_enabled").eq("tenant_id", String(n.tenant_id)).eq("user_id", userId).maybeSingle();
+          if (prefs.data?.email_enabled === false) return Response.json({ ok: true, sent: false, skipped: true });
+          const { data: authUser, error: authUserError } = await db.auth.admin.getUserById(userId);
           if (authUserError || !authUser.user?.email) return new Response("recipient_unavailable", { status: 422 });
           to = authUser.user.email;
         }
         if (!to || to.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
           return Response.json({ ok: true, sent: false, skipped: true });
         }
-        const { data: tenant } = await db.from("tenants").select("id,name").eq("id", n.tenant_id).maybeSingle();
-        if (!tenant) return new Response("tenant_not_found", { status: 404 });
-        const { data: site } = await db.from("sites").select("published").eq("tenant_id", n.tenant_id).maybeSingle();
-        const published = (site?.published || {}) as Record<string, unknown>;
-        const hero = (published.hero || {}) as Record<string, unknown>;
-        const theme = (published.theme || {}) as Record<string, unknown>;
+
+        let companyName = "ElooGo";
+        let logoUrl: string | null = null;
+        let primaryColor: string | null = null;
+        if (!platform) {
+          const { data: tenant } = await db.from("tenants").select("id,name").eq("id", String(n.tenant_id)).maybeSingle();
+          if (!tenant) return new Response("tenant_not_found", { status: 404 });
+          companyName = tenant.name || "ElooGo";
+          const { data: site } = await db.from("sites").select("published").eq("tenant_id", tenant.id).maybeSingle();
+          const published = (site?.published || {}) as Record<string, unknown>;
+          const hero = (published.hero || {}) as Record<string, unknown>;
+          const theme = (published.theme || {}) as Record<string, unknown>;
+          logoUrl = typeof hero.image === "string" ? hero.image : null;
+          primaryColor = typeof theme.primary === "string" ? theme.primary : null;
+        }
         const email = buildNotificationEmail({
-          companyName: tenant.name || "ElooGo", recipientName: n.recipient_name, title: n.title, body: n.body,
-          actionUrl: path, eventKey: n.event_key,
-          logoUrl: typeof hero.image === "string" ? hero.image : null,
-          primaryColor: typeof theme.primary === "string" ? theme.primary : null,
+          companyName, recipientName: typeof n.recipient_name === "string" ? n.recipient_name : null,
+          title: String(n.title || "Notification ElooGo"), body: String(n.body || ""),
+          actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor,
         });
         const key = process.env["RESEND_API_KEY"];
         const fromAddress = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();
         if (!key || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
           return new Response("email_not_configured", { status: 503 });
         }
-        const fromName = (tenant.name || "ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
+        const fromName = companyName.replace(/[<>\r\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
         const sent = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `eloogo-notification-${n.id}` },
@@ -59,8 +81,11 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         });
         if (!sent.ok) return new Response("email_delivery_failed", { status: 502 });
         const now = new Date().toISOString();
-        await db.from("notifications").update({ email_sent_at: now, email_attempts: 1, last_dispatch_at: now, dispatch_error: null })
-          .eq("id", n.id).is("email_sent_at", null);
+        if (platform) {
+          await db.from("platform_notifications").update({ email_sent_at: now, dispatch_error: null }).eq("id", String(n.id)).is("email_sent_at", null);
+        } else {
+          await db.from("notifications").update({ email_sent_at: now, dispatch_error: null }).eq("id", String(n.id)).is("email_sent_at", null);
+        }
         return Response.json({ ok: true, sent: true });
       },
     },
