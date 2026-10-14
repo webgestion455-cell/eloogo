@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
+import { resolveFedaPayPhone } from "@/lib/fedapay-customer";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -105,10 +106,15 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     // FedaPay (Mobile Money: MTN MoMo, Moov, Orange, Wave…)
     const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
+    const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
+    const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
+    const phoneNumber = resolveFedaPayPhone(claimPhone || tenantContact?.phone, tenantContact?.country);
+    if (!email) throw new Error("payment_email_required");
+    if (!phoneNumber) throw new Error("payment_phone_required");
     const h = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
     const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: h, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ description: label.slice(0, 100), items: 1, amount: reg.toXof(total), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`,
-        ...(email ? { customer: { email, firstname: "Client", lastname: "ElooGo" } } : {}),
+        customer: { email, firstname: "Client", lastname: "ElooGo", phone_number: phoneNumber },
         custom_metadata: { type: "domain", domain_id: String(id), tenant_id: data.tenantId, years: data.years, ref, price_usd: total } }) });
     const j = (await r.json().catch(() => ({}))) as Record<string, any>;
     const tid = j["v1/transaction"]?.id ?? j["transaction"]?.id ?? j["id"];
