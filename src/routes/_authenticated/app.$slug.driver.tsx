@@ -21,7 +21,7 @@ function Driver() {
   const qc = useQueryClient();
   const [sharing, setSharing] = useState<string | null>(null);
   const [pos, setPos] = useState<[number, number] | null>(null);
-  const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
+  const [routeInfo, setRouteInfo] = useState<Record<string, RouteInfo | null>>({});
   const watch = useRef<number | null>(null);
   const last = useRef(0);
   const { data } = useQuery({
@@ -58,7 +58,7 @@ function Driver() {
 
       setPos(ll);
       setSharing(o.id);
-      setRouteInfo(null);
+      setRouteInfo((current) => ({ ...current, [o.id]: null }));
       last.current = Date.now();
       qc.invalidateQueries({ queryKey: ["my-deliveries", tenant.id] });
       qc.invalidateQueries({ queryKey: ["orders", tenant.id] });
@@ -114,11 +114,11 @@ function Driver() {
                   driver={pos ?? (o.driver_lat != null && o.driver_lng != null ? [o.driver_lat, o.driver_lng] : null)}
                   dest={o.dest_lat != null && o.dest_lng != null ? [o.dest_lat, o.dest_lng] : null}
                   path={o.driver_path}
-                  onRoute={setRouteInfo}
+                  onRoute={(info) => setRouteInfo((current) => ({ ...current, [o.id]: info }))}
                 />
                 <div className="flex flex-wrap items-center gap-3 bg-muted/30 px-3 py-2 text-sm">
-                  {routeInfo && <span className="inline-flex items-center gap-1.5"><RouteIcon className="h-4 w-4" />{routeInfo.km.toFixed(1)} km</span>}
-                  {routeInfo && <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4" />Environ {routeInfo.minutes} min</span>}
+                  {routeInfo[o.id] && <span className="inline-flex items-center gap-1.5"><RouteIcon className="h-4 w-4" />{routeInfo[o.id]!.km.toFixed(1)} km</span>}
+                  {routeInfo[o.id] && <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4" />Environ {routeInfo[o.id]!.minutes} min</span>}
                   <span className="ml-auto text-xs text-muted-foreground">{sharing === o.id ? "GPS actif" : o.driver_updated_at ? "Dernière position enregistrée" : "GPS à reprendre"}</span>
                 </div>
               </div>
