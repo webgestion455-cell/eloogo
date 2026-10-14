@@ -8,6 +8,7 @@ import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
 import { cancelPendingOrder, confirmManualOrderPayment, recordPosPayment } from "@/lib/order-checkout.functions";
+import { sendOrderConfirmation } from "@/lib/email.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -132,6 +133,8 @@ function Orders() {
                           try {
                             await confirmPayment({ data: { tenantId: tenant.id, orderId: o.id } });
                             toast.success("Règlement confirmé. Le reçu officiel est maintenant disponible.");
+                            void sendOrderConfirmation({ data: { token: o.tracking_token, origin: window.location.origin } })
+                              .catch((emailError) => console.error("Payment receipt email could not be sent:", emailError));
                           } catch (error) {
                             toast.error(error instanceof Error ? error.message : "Impossible de confirmer le règlement.");
                           } finally {
