@@ -3,7 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { createMediaPreviewUrls } from "@/lib/media.functions";
 
 function mediaPath(src: string) {
-  return src.match(/^\/api\/public\/media\/(.+)$/)?.[1];
+  const prefix = "/api/public/media/";
+  return src.startsWith(prefix) ? src.slice(prefix.length) : undefined;
 }
 
 /** Shows private uploaded media in the authenticated editor without making draft assets public. */
