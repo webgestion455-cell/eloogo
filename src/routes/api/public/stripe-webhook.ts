@@ -96,14 +96,42 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         } else if (ev.type === "checkout.session.completed" && meta["domain_id"] && o.payment_status === "paid") {
           const { fulfillDomainOrder } = await import("@/lib/registrar.server");
           await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidUsd: Number(o.amount_total ?? 0) / 100, years: Number(meta["years"]) || 1 });
-        } else if (ev.type === "checkout.session.completed" && tenant && meta["plan"]) {
-          await db.from("subscriptions").update({ plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription, billing_cycle: meta["cycle"] ?? "monthly", cancel_at_period_end: false }).eq("tenant_id", tenant);
-          await db.from("tenants").update({ plan_code: meta["plan"] }).eq("id", tenant);
+        } else if (ev.type === "checkout.session.completed" && tenant && meta["plan"] && o.payment_status === "paid") {
+          const { error: subscriptionError } = await db.from("subscriptions").update({
+            plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription,
+            billing_cycle: meta["cycle"] ?? "monthly", cancel_at_period_end: false,
+          }).eq("tenant_id", tenant);
+          const { error: tenantError } = await db.from("tenants").update({ plan_code: meta["plan"] }).eq("id", tenant);
+          if (subscriptionError || tenantError) {
+            console.error("Stripe subscription activation failed:", subscriptionError ?? tenantError);
+            await db.from("payment_events").delete().eq("id", ev.id);
+            return new Response("retry", { status: 500 });
+          }
         } else if (ev.type === "invoice.paid" || ev.type === "invoice.payment_failed") {
           const t = tenant ?? o.lines?.data?.[0]?.metadata?.tenant_id;
           if (t) {
-            await db.from("invoices").upsert({ tenant_id: t, provider_ref: o.id, amount: fromStripeMinorUnits(Number(o.amount_paid ?? o.amount_due ?? 0), String(o.currency)), currency: String(o.currency).toUpperCase(), status: ev.type === "invoice.paid" ? "payée" : "échouée", hosted_url: o.hosted_invoice_url, period_end: o.period_end ? new Date(o.period_end * 1000).toISOString() : null }, { onConflict: "provider_ref" });
-            await db.from("subscriptions").update({ status: ev.type === "invoice.paid" ? "active" : "past_due", ...(o.period_end ? { current_period_end: new Date(o.lines?.data?.[0]?.period?.end * 1000 || o.period_end * 1000).toISOString() } : {}) }).eq("tenant_id", t);
+            const { error: invoiceError } = await db.from("invoices").upsert({
+              tenant_id: t, provider_ref: o.id,
+              amount: fromStripeMinorUnits(Number(o.amount_paid ?? o.amount_due ?? 0), String(o.currency)),
+              currency: String(o.currency).toUpperCase(),
+              status: ev.type === "invoice.paid" ? "payée" : "échouée",
+              hosted_url: o.hosted_invoice_url,
+              period_end: o.period_end ? new Date(o.period_end * 1000).toISOString() : null,
+            }, { onConflict: "provider_ref" });
+            if (invoiceError) {
+              console.error("Stripe invoice upsert failed:", invoiceError);
+              await db.from("payment_events").delete().eq("id", ev.id);
+              return new Response("retry", { status: 500 });
+            }
+            const { error: subscriptionError } = await db.from("subscriptions").update({
+              status: ev.type === "invoice.paid" ? "active" : "past_due",
+              ...(o.period_end ? { current_period_end: new Date(o.lines?.data?.[0]?.period?.end * 1000 || o.period_end * 1000).toISOString() } : {}),
+            }).eq("tenant_id", t);
+            if (subscriptionError) {
+              console.error("Stripe subscription invoice status update failed:", subscriptionError);
+              await db.from("payment_events").delete().eq("id", ev.id);
+              return new Response("retry", { status: 500 });
+            }
           }
         }
         return new Response("ok");
