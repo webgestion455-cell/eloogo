@@ -576,7 +576,7 @@ export const createPosOrder = createServerFn({ method: "POST" })
     if (menuError || !menuItems || menuItems.length !== itemIds.length || menuItems.some((item) => !item.available)) {
       throw new Error("Un ou plusieurs articles ne sont plus disponibles. Actualisez la carte et réessayez.");
     }
-    const prices = new Map(menuItems.map((item) => [item.id, Number(item.price)]));
+    const prices = new Map<string, number>(menuItems.map((item) => [item.id, Number(item.price)] as const));
     const expectedTotal = data.items.reduce((sum, item) => sum + (prices.get(item.item_id) ?? 0) * item.qty, 0);
     if (data.paymentMethod === "cash" && (!Number.isFinite(data.cashReceived) || Number(data.cashReceived) < expectedTotal)) {
       throw new Error("Le montant reçu doit être supérieur ou égal au total de la commande.");
