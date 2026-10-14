@@ -60,6 +60,9 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
 
+    if (data.paymentMethod === "mobile_money" && String(tenant.currency ?? "XOF").toUpperCase() !== "XOF") {
+      throw new Error("FedaPay Mobile Money accepte actuellement les commandes en XOF. Choisissez la carte bancaire ou un paiement hors ligne pour cette devise.");
+    }
     if (data.paymentMethod === "mobile_money" && !fedapayKey) {
       throw new Error("Le paiement Mobile Money n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
     }
