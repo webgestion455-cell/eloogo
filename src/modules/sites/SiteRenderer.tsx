@@ -1,6 +1,6 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest } from "@/lib/public-site.functions";
-import { cancelPendingOrder, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -52,17 +52,13 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     // la commande apparaître comme "paiement en attente" indéfiniment.
     if (cancelled && returnedFromProvider && (provider !== "fedapay" || !transactionId)) {
       cleanReturnParams();
-      void cancelPendingOrder({ data: { orderId: orderId!, trackingToken: trackingToken! } })
-        .then((result) => {
-          if (result.paymentStatus === "paid") {
-            window.location.replace(trackingUrl());
-            return;
-          }
-          window.location.replace(trackingUrl());
+      void markOrderPaymentFailed({ data: { orderId: orderId!, trackingToken: trackingToken! } })
+        .then(() => {
+          window.location.replace(trackingUrl() + "?payment_interrupted=1");
         })
         .catch((error) => {
-          console.error("Impossible d'annuler la commande après l'interruption du paiement :", error);
-          toast.error("Le paiement a été interrompu. Le statut sera visible dans le suivi de commande.");
+          console.error("Impossible de mettre à jour la tentative de paiement interrompue :", error);
+          toast.error("Le paiement a été interrompu. Son statut sera vérifié dans le suivi de commande.");
           window.location.replace(trackingUrl());
         });
       return;
