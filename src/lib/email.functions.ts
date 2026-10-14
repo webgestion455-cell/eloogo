@@ -430,7 +430,7 @@ export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
       logoUrl: brand.logo,
       badgeText: "Reçu de versement officiel",
       title: "Attestation de paiement de scolarité",
-      subtitle: `Le versement pour l'élève ${escapeHtml(data.studentName)} a été enregistré avec succès.`,
+      subtitle: `Le versement pour l'élève ${data.studentName} a été enregistré avec succès.`,
       bodyHtml: `
         <div style="background-color: #f8fafc; border-radius: 14px; padding: 20px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
           <table width="100%" border="0" cellspacing="0" cellpadding="0">
@@ -560,7 +560,7 @@ export const sendContactNotification = createServerFn({ method: "POST" })
       companyName: brand.name,
       logoUrl: brand.logo,
       badgeText: "Nouveau message client",
-      title: `Message de ${escapeHtml(data.senderName)}`,
+      title: `Message de ${data.senderName}`,
       subtitle: `Reçu depuis le formulaire de contact de votre site internet.`,
       bodyHtml: `
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0; margin-bottom: 16px; font-size: 13px;">
