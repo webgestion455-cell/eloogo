@@ -151,6 +151,29 @@ export function NotificationCenter({ tenantId, slug }: Props) {
     }
   }
 
+  async function disablePush() {
+    setMessage("");
+    setPushBusy(true);
+    try {
+      const registration = await navigator.serviceWorker.getRegistration("/");
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) {
+        const { error } = await db.from("push_subscriptions").delete()
+          .eq("user_id", userId).eq("tenant_id", tenantId).eq("endpoint", subscription.endpoint);
+        if (error) throw error;
+        const { data: remaining, error: remainingError } = await db.from("push_subscriptions").select("id")
+          .eq("user_id", userId).limit(1);
+        if (!remainingError && !remaining?.length) await subscription.unsubscribe();
+      }
+      setPushEnabled(false);
+      setMessage("Les notifications téléphone sont désactivées pour cet espace.");
+    } catch {
+      setMessage("Impossible de désactiver les notifications. Réessayez.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function toggleEmail() {
     const next = !emailEnabled;
     const { error } = await db.from("notification_preferences").upsert({
@@ -177,9 +200,9 @@ export function NotificationCenter({ tenantId, slug }: Props) {
           </div>
           <div className="border-b p-3">
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant={pushEnabled ? "secondary" : "default"} disabled={pushBusy || pushEnabled} onClick={() => void enablePush()}>
+              <Button type="button" size="sm" variant={pushEnabled ? "outline" : "default"} disabled={pushBusy} onClick={() => void (pushEnabled ? disablePush() : enablePush())}>
                 {pushBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}
-                {pushEnabled ? "Téléphone activé" : "Activer sur le téléphone"}
+                {pushEnabled ? "Désactiver sur le téléphone" : "Activer sur le téléphone"}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => void toggleEmail()}><Mail className="mr-2 h-4 w-4" />Email : {emailEnabled ? "activé" : "désactivé"}</Button>
             </div>
