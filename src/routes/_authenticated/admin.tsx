@@ -8,10 +8,12 @@ import { toast } from "sonner";
 import {
   Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
+  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { setUserBan } from "@/lib/admin.functions";
+import { isDomainAtRisk, isFailedInvoiceStatus, isPaymentFailureEvent, isSensitivePlatformAction, isStalePending } from "@/lib/superadmin-monitoring";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/Logo";
@@ -33,6 +35,7 @@ type Flag = { id: string; key: string; scope: string; scope_value: string | null
 
 const SECTIONS = [
   { id: "overview", label: "Vue d'ensemble", icon: LayoutDashboard, group: "Pilotage" },
+  { id: "monitoring", label: "Surveillance", icon: Activity, group: "Pilotage" },
   { id: "tenants", label: "Entreprises", icon: Building2, group: "Pilotage" },
   { id: "users", label: "Utilisateurs", icon: Users, group: "Pilotage" },
   { id: "payouts", label: "Reversements (Payouts)", icon: Send, group: "Business" },
@@ -116,6 +119,7 @@ function Admin() {
         <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
           {(ov.isError || ps.isError) && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><span>Une partie des données de la plateforme n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</span><Button size="sm" variant="outline" onClick={() => { void ov.refetch(); void ps.refetch(); }}>Réessayer</Button></div>}
           {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} />)}
+          {tab === "monitoring" && <MonitoringView maintenance={Boolean(ps.data?.maintenance)} go={setTab} />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
           {tab === "payouts" && <AdminPayoutsView />}
@@ -133,6 +137,148 @@ function Admin() {
           <button onClick={() => setDrawer(true)} className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
         </nav>
       </div>
+    </div>
+  );
+}
+
+type MonitorRows = { rows: Record<string, unknown>[]; error: string | null };
+
+function MonitoringView({ maintenance, go }: { maintenance: boolean; go: (s: SectionId) => void }) {
+  const snapshot = useQuery({
+    queryKey: ["admin-monitoring"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const read = async (request: PromiseLike<{ data: unknown; error: unknown }>): Promise<MonitorRows> => {
+        try {
+          const result = await request;
+          const data = result.data;
+          return {
+            rows: Array.isArray(data) ? data as Record<string, unknown>[] : data && typeof data === "object" ? [data as Record<string, unknown>] : [],
+            error: result.error ? friendlyError(result.error) : null,
+          };
+        } catch (error) {
+          return { rows: [], error: friendlyError(error) };
+        }
+      };
+      const [payouts, invoices, paymentEvents, orders, domains, subscriptions, logs, settings] = await Promise.all([
+        read(db.from("payout_requests").select("id,tenant_id,amount,currency,status,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
+        read(db.from("invoices").select("id,tenant_id,amount,currency,status,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
+        read(db.rpc("admin_monitoring_payment_events")),
+        read(db.from("orders").select("id,tenant_id,status,payment_status,total,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
+        read(db.from("domains").select("id,tenant_id,hostname,status,expires_at,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(300)),
+        read(db.from("subscriptions").select("id,tenant_id,plan_code,status,current_period_end,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
+        read(db.from("platform_audit_logs").select("id,actor_id,action,details,created_at").order("created_at", { ascending: false }).limit(300)),
+        read(db.from("platform_settings").select("maintenance,updated_at").eq("id", 1).single()),
+      ]);
+      return { checkedAt: new Date().toISOString(), payouts, invoices, paymentEvents, orders, domains, subscriptions, logs, settings };
+    },
+  });
+
+  const d = snapshot.data;
+  const sources = d ? [d.payouts, d.invoices, d.paymentEvents, d.orders, d.domains, d.subscriptions, d.logs, d.settings] : [];
+  const failedSources = sources.filter((s) => s.error);
+  const rows = (source?: MonitorRows) => source?.rows ?? [];
+  const payoutRows = rows(d?.payouts);
+  const invoiceRows = rows(d?.invoices);
+  const eventRows = rows(d?.paymentEvents);
+  const orderRows = rows(d?.orders);
+  const domainRows = rows(d?.domains);
+  const subscriptionRows = rows(d?.subscriptions);
+  const auditRows = rows(d?.logs);
+  const failedInvoices = invoiceRows.filter((r) => isFailedInvoiceStatus(r.status));
+  const paymentFailures = eventRows.filter((r) => isPaymentFailureEvent(r.type));
+  const pendingPayouts = payoutRows.filter((r) => ["pending", "approved", "processing"].includes(String(r.status)));
+  const stalePayouts = pendingPayouts.filter((r) => isStalePending(r.created_at));
+  const overduePayments = orderRows.filter((r) => /pending|unpaid|échou/i.test(String(r.payment_status ?? "")) && isStalePending(r.created_at));
+  const riskyDomains = domainRows.filter((r) => isDomainAtRisk(r.status, r.expires_at));
+  const pastDue = subscriptionRows.filter((r) => r.status === "past_due");
+  const sensitiveLogs = auditRows.filter((r) => isSensitivePlatformAction(r.action)).slice(0, 12);
+  const sourceCount = sources.length;
+  const healthyCount = sourceCount - failedSources.length;
+  const statusLabel = snapshot.isLoading ? "Vérification…" : failedSources.length ? "Vérification partielle" : "Sources accessibles";
+  const StatusIcon = failedSources.length ? CircleX : CircleCheck;
+  const alerts: { level: "critical" | "warning"; title: string; detail: string; action: string; tab: SectionId }[] = [];
+
+  if (failedSources.length) alerts.push({ level: "critical", title: "Surveillance incomplète", detail: String(failedSources.length) + " source(s) de données n'ont pas répondu correctement. Vérifiez les permissions et la connexion.", action: "Réessayer", tab: "monitoring" });
+  if (maintenance) alerts.push({ level: "warning", title: "Mode maintenance actif", detail: "L'accès public et les espaces clients peuvent être affectés.", action: "Contrôler la maintenance", tab: "maintenance" });
+  if (pastDue.length) alerts.push({ level: "warning", title: pastDue.length + " abonnement(s) en impayé", detail: "Vérifiez les paiements échoués et la période de grâce.", action: "Voir les abonnements", tab: "billing" });
+  if (stalePayouts.length) alerts.push({ level: "critical", title: stalePayouts.length + " reversement(s) en attente depuis 24 h ou plus", detail: "Les demandes anciennes doivent être examinées avant validation ou rejet.", action: "Traiter les reversements", tab: "payouts" });
+  if (failedInvoices.length || paymentFailures.length) alerts.push({ level: "warning", title: (failedInvoices.length + paymentFailures.length) + " signal(aux) de paiement échoué", detail: "Factures et événements de paiement en échec sont regroupés ici ; vérifiez les éventuels doublons entre sources.", action: "Examiner la facturation", tab: "billing" });
+  if (overduePayments.length) alerts.push({ level: "warning", title: overduePayments.length + " commande(s) avec paiement en attente depuis 24 h", detail: "Vérifiez les paiements abandonnés avant toute relance ou annulation.", action: "Voir les entreprises", tab: "tenants" });
+  if (riskyDomains.length) alerts.push({ level: "warning", title: riskyDomains.length + " domaine(s) à vérifier", detail: "Domaine en attente, en erreur, non vérifié ou expirant dans les 30 jours.", action: "Examiner les domaines", tab: "tenants" });
+
+  const sourceNames = [
+    ["Reversements", d?.payouts], ["Factures", d?.invoices], ["Événements paiement", d?.paymentEvents], ["Commandes", d?.orders],
+    ["Domaines", d?.domains], ["Abonnements", d?.subscriptions], ["Journal d'audit", d?.logs], ["Paramètres", d?.settings],
+  ] as const;
+  const fmtMoney = (amount: unknown, currency: unknown) => Number(amount ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " " + String(currency ?? "");
+  const tenantName = (row: Record<string, unknown>) => {
+    const tenant = row.tenants && typeof row.tenants === "object" ? row.tenants as Record<string, unknown> : null;
+    return String(tenant?.name ?? row.tenant_id ?? "Espace inconnu");
+  };
+  const fmtTime = (value: unknown) => typeof value === "string" && value ? new Date(value).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
+
+  if (snapshot.isLoading) return <div className="grid min-h-64 place-items-center rounded-2xl border bg-background text-sm text-muted-foreground"><span className="flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />Vérification des indicateurs opérationnels…</span></div>;
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl border bg-background p-5 shadow-soft sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Radar className="h-6 w-6" /></div><div><p className="font-semibold">Centre de surveillance opérationnelle</p><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Suivi des signaux de facturation, reversements, commandes, domaines et actions sensibles. Actualisation automatique chaque minute.</p></div></div>
+          <Button variant="outline" size="sm" onClick={() => void snapshot.refetch()} disabled={snapshot.isFetching}><RefreshCw className={"mr-2 h-4 w-4 " + (snapshot.isFetching ? "animate-spin" : "")} />Actualiser</Button>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-4 text-sm">
+          <span className={"inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold " + (failedSources.length ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success")}><StatusIcon className="h-4 w-4" />{statusLabel}</span>
+          <span className="text-muted-foreground">{healthyCount}/{sourceCount} sources consultées avec succès</span>
+          <span className="inline-flex items-center gap-1 text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />Dernier contrôle : {fmtTime(d?.checkedAt)}</span>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">Ce contrôle vérifie l'accès aux données de l'application ; il ne remplace pas une sonde externe de disponibilité Cloudflare, des API fournisseurs ou des emails.</p>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Kpi icon={ShieldAlert} label="Abonnements en impayé" value={pastDue.length} hint="Statut remonté par la facturation" />
+        <Kpi icon={Banknote} label="Reversements ouverts" value={pendingPayouts.length} hint={stalePayouts.length + " en attente depuis 24 h+"} />
+        <Kpi icon={AlertTriangle} label="Signaux de paiement" value={failedInvoices.length + paymentFailures.length} hint="Factures et événements en échec" />
+        <Kpi icon={Timer} label="Paiements de commandes en attente" value={overduePayments.length} hint="Anciennes demandes à examiner" />
+      </div>
+
+      <section className="rounded-2xl border bg-background shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4 sm:p-5"><div><h2 className="font-semibold">Alertes et actions recommandées</h2><p className="mt-1 text-xs text-muted-foreground">Alertes calculées à partir des données disponibles, sans modifier automatiquement les comptes ni les paiements.</p></div><span className="rounded-full bg-muted px-2.5 py-1 text-xs">{alerts.length} signal(aux)</span></div>
+        <div className="divide-y">
+          {alerts.map((alert, i) => <div key={String(alert.title) + "-" + i} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+            <span className={"grid h-10 w-10 shrink-0 place-items-center rounded-xl " + (alert.level === "critical" ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning")}>{alert.level === "critical" ? <ShieldAlert className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}</span>
+            <div className="min-w-0 flex-1"><p className="font-medium">{alert.title}</p><p className="mt-1 text-sm text-muted-foreground">{alert.detail}</p></div>
+            <Button size="sm" variant="outline" onClick={() => alert.tab === "monitoring" ? void snapshot.refetch() : go(alert.tab)}>{alert.action}</Button>
+          </div>)}
+          {!alerts.length && <div className="p-8 text-center"><CircleCheck className="mx-auto h-8 w-8 text-success" /><p className="mt-3 font-semibold">Aucune alerte détectée dans les données consultées</p><p className="mt-1 text-sm text-muted-foreground">Les indicateurs sont recalculés automatiquement chaque minute.</p></div>}
+        </div>
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section className="rounded-2xl border bg-background shadow-soft"><div className="border-b p-4"><h2 className="font-semibold">État des sources de données</h2><p className="mt-1 text-xs text-muted-foreground">Résultat des lectures utilisées par le centre de surveillance.</p></div>
+          <ul className="divide-y">{sourceNames.map(([name, source]) => <li key={name} className="flex items-center justify-between gap-3 p-3.5 text-sm"><span className="min-w-0"><span className="block font-medium">{name}</span>{source?.error && <span className="text-xs text-destructive">{source.error}</span>}</span><span className={"inline-flex shrink-0 items-center gap-1 text-xs " + (source?.error ? "text-destructive" : "text-success")}>{source?.error ? <CircleX className="h-4 w-4" /> : <CircleCheck className="h-4 w-4" />}{source?.error ? "Erreur" : "Accessible"}</span></li>)}</ul>
+        </section>
+
+        <section className="rounded-2xl border bg-background shadow-soft"><div className="border-b p-4"><h2 className="font-semibold">Activité administrative sensible</h2><p className="mt-1 text-xs text-muted-foreground">Dernières actions sensibles déjà inscrites au journal plateforme.</p></div>
+          <ul className="divide-y">{sensitiveLogs.map((log, i) => <li key={String(log.id ?? i)} className="p-3.5 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs font-semibold">{String(log.action ?? "Action")}</span><span className="text-xs text-muted-foreground">{fmtTime(log.created_at)}</span></div><p className="mt-1 break-words text-xs text-muted-foreground">{JSON.stringify(log.details ?? {})}</p></li>)}
+            {!sensitiveLogs.length && <li className="p-6 text-center text-sm text-muted-foreground">Aucune action sensible dans les 300 dernières entrées consultées.</li>}</ul>
+        </section>
+      </div>
+
+      <section className="rounded-2xl border bg-background shadow-soft"><div className="border-b p-4"><h2 className="font-semibold">Éléments à examiner</h2><p className="mt-1 text-xs text-muted-foreground">Extraits récents limités ; ce tableau n'annule ni ne relance aucun paiement.</p></div>
+        <div className="grid gap-0 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+          <div className="p-4"><p className="mb-3 flex items-center gap-2 text-sm font-semibold"><Receipt className="h-4 w-4" />Factures échouées</p>
+            {failedInvoices.slice(0, 8).map((row, i) => <div key={String(row.id ?? i)} className="flex items-center justify-between gap-3 border-b py-2 text-sm last:border-0"><div className="min-w-0"><p className="truncate font-medium">{tenantName(row)}</p><p className="text-xs text-muted-foreground">{String(row.status)} · {fmtTime(row.created_at)}</p></div><span className="shrink-0 font-semibold">{fmtMoney(row.amount, row.currency)}</span></div>)}
+            {!failedInvoices.length && <p className="text-sm text-muted-foreground">Aucune facture échouée dans les 500 dernières factures consultées.</p>}
+          </div>
+          <div className="p-4"><p className="mb-3 flex items-center gap-2 text-sm font-semibold"><Activity className="h-4 w-4" />Événements de paiement en échec</p>
+            {paymentFailures.slice(0, 8).map((row, i) => <div key={String(row.id ?? i)} className="flex items-center justify-between gap-3 border-b py-2 text-sm last:border-0"><div className="min-w-0"><p className="truncate font-medium">{String(row.type ?? "Événement")}</p><p className="text-xs text-muted-foreground">{fmtTime(row.created_at)}</p></div><span className="shrink-0 text-xs text-warning">À vérifier</span></div>)}
+            {!paymentFailures.length && <p className="text-sm text-muted-foreground">Aucun événement de paiement en échec dans les 500 derniers événements consultés.</p>}
+          </div>
+        </div>
+      </section>
+
+      {riskyDomains.length > 0 && <section className="rounded-2xl border bg-background shadow-soft"><div className="border-b p-4"><h2 className="font-semibold">Domaines à surveiller</h2></div><ul className="divide-y">{riskyDomains.slice(0, 10).map((row, i) => <li key={String(row.id ?? i)} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"><div><p className="font-medium">{String(row.hostname ?? "Domaine inconnu")}</p><p className="text-xs text-muted-foreground">{tenantName(row)} · {String(row.status ?? "statut inconnu")}</p></div><span className="text-xs text-muted-foreground">Expiration : {fmtTime(row.expires_at)}</span></li>)}</ul></section>}
     </div>
   );
 }
