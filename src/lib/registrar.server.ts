@@ -71,6 +71,11 @@ export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: s
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const { data: row } = await db.from("domains").select("*").eq("id", opts.domainId).maybeSingle();
   if (!row || row.status !== "awaiting_payment") return false;
+  if (opts.paidUsd != null && Math.abs(Number(row.price) - opts.paidUsd) > 0.01) {
+    await db.from("domains").update({ status: "failed_refund", payment_ref: opts.paymentRef }).eq("id", row.id).eq("status", "awaiting_payment");
+    console.error("Domain payment amount mismatch; manual refund/review required:", { domainId: row.id, expected: row.price, received: opts.paidUsd });
+    return false;
+  }
   const { error: lock } = await db.from("domains").update({ status: "registering", payment_ref: opts.paymentRef }).eq("id", row.id).eq("status", "awaiting_payment");
   if (lock) return false;
   try {
