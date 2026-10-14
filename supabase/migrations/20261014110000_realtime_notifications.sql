@@ -116,7 +116,9 @@ declare
   v_slug text; v_label text; v_title text; v_body text; v_actor uuid := auth.uid();
   v_is_insert boolean := (TG_OP = 'INSERT');
 begin
-  if not v_is_insert and coalesce(NEW.status,'') is not distinct from coalesce(OLD.status,'') then return NEW; end if;
+  if TG_OP = 'UPDATE' then
+    if coalesce(NEW.status,'') is not distinct from coalesce(OLD.status,'') then return NEW; end if;
+  end if;
   if NEW.kind in ('audit','notification','material_movement','cash_shift') then return NEW; end if;
   select slug into v_slug from public.tenants where id = NEW.tenant_id;
   v_label := case NEW.kind
@@ -149,29 +151,33 @@ create or replace function public.notify_order_activity()
 returns trigger language plpgsql security definer set search_path = public
 as $$
 declare
-  v_slug text; v_actor uuid := auth.uid(); v_event text; v_title text; v_body text; v_customer_email text; v_customer_name text;
+  v_slug text; v_actor uuid := auth.uid(); v_event text; v_title text; v_body text;
+  v_customer_email text; v_customer_name text; v_customer_notify boolean := false; v_paid_changed boolean := false;
 begin
   select slug into v_slug from public.tenants where id=NEW.tenant_id;
   if TG_OP = 'INSERT' then
     v_event := 'order.created'; v_title := 'Nouvelle commande reçue';
     v_body := 'Commande #'||NEW.number||' · '||coalesce(NEW.customer_name,'Client')||' · '||to_char(coalesce(NEW.total,0),'FM999G999G990D00');
+    v_customer_notify := true;
   elsif NEW.status is distinct from OLD.status then
     v_event := 'order.status.'||coalesce(NEW.status,'updated'); v_title := 'Commande #'||NEW.number||' : '||replace(coalesce(NEW.status,'updated'),'_',' ');
     v_body := coalesce(NEW.customer_name,'Client')||' · le statut de la commande a changé';
+    v_customer_notify := true;
   elsif NEW.payment_status is distinct from OLD.payment_status then
     v_event := 'order.payment.'||coalesce(NEW.payment_status,'updated'); v_title := 'Paiement de la commande #'||NEW.number;
     v_body := 'Statut du paiement : '||coalesce(NEW.payment_status,'mis à jour');
+    v_paid_changed := (NEW.payment_status = 'paid'); v_customer_notify := v_paid_changed;
   else return NEW;
   end if;
   perform public.enqueue_tenant_notification(NEW.tenant_id,v_actor,v_event,v_title,v_body,'/app/'||v_slug||'/orders');
-  if TG_OP = 'INSERT' or (TG_OP = 'UPDATE' and (NEW.status is distinct from OLD.status or (NEW.payment_status is distinct from OLD.payment_status and NEW.payment_status='paid'))) then
+  if v_customer_notify then
     select email,name into v_customer_email,v_customer_name from public.customers where id=NEW.customer_id and tenant_id=NEW.tenant_id;
     if coalesce(v_customer_email,'') ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}$' then
       insert into public.notifications(tenant_id,user_id,recipient_email,recipient_name,event_key,title,body,action_url)
       values(NEW.tenant_id,null,v_customer_email,v_customer_name,'customer.'||v_event,
-        case when TG_OP='INSERT' then 'Votre commande a bien été reçue' when NEW.payment_status='paid' and NEW.payment_status is distinct from OLD.payment_status then 'Paiement confirmé' else 'Mise à jour de votre commande' end,
+        case when TG_OP='INSERT' then 'Votre commande a bien été reçue' when v_paid_changed then 'Paiement confirmé' else 'Mise à jour de votre commande' end,
         case when TG_OP='INSERT' then 'Votre commande #'||NEW.number||' auprès de '||coalesce((select name from public.tenants where id=NEW.tenant_id),'notre établissement')||' a bien été enregistrée.'
-          when NEW.payment_status='paid' and NEW.payment_status is distinct from OLD.payment_status then 'Le paiement de votre commande #'||NEW.number||' a été confirmé.'
+          when v_paid_changed then 'Le paiement de votre commande #'||NEW.number||' a été confirmé.'
           else 'Le statut de votre commande #'||NEW.number||' est désormais : '||replace(coalesce(NEW.status,'mis à jour'),'_',' ')||'.' end,
         '/s/'||v_slug);
     end if;
