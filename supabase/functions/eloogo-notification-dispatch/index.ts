@@ -120,7 +120,7 @@ Deno.serve(async (request) => {
       if (subsResponse.ok) subscriptions = await subsResponse.json();
       else failures.push("subscriptions");
     } else if (!notification.user_id && notification.event_key.startsWith("customer.order.") && !notification.push_sent_at) {
-      const tokenMatch = notification.action_url.match(/^\\/track\\/([a-f0-9]{32})$/);
+      const tokenMatch = notification.action_url.match(/^\/track\/([a-f0-9]{32})$/);
       if (tokenMatch) {
         const orderResponse = await rest(`orders?select=id,tenant_id&tenant_id=eq.${notification.tenant_id}&tracking_token=eq.${tokenMatch[1]}`);
         if (orderResponse.ok) {
