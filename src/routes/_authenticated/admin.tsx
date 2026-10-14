@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench,
-  ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut,
+  ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -62,9 +62,9 @@ function Admin() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<SectionId>("overview");
   const [drawer, setDrawer] = useState(false);
-  const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
+  const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => { const { data, error } = await db.rpc("admin_overview"); if (error) throw error; return data as Overview; } });
-  const ps = useQuery({ enabled: isAdmin.data === true, queryKey: ["platform"], queryFn: async () => (await db.from("platform_settings").select("*").eq("id", 1).single()).data as { maintenance: boolean; maintenance_message: string | null } });
+  const ps = useQuery({ enabled: isAdmin.data === true, queryKey: ["platform"], queryFn: async () => { const { data, error } = await db.from("platform_settings").select("*").eq("id", 1).single(); if (error) throw error; return data as { maintenance: boolean; maintenance_message: string | null }; } });
 
   if (isAdmin.isLoading) return <div className="grid min-h-screen place-items-center text-muted-foreground"><span className="h-6 w-6 rounded-full border-2 border-pink border-t-transparent svg-spin-fast" /></div>;
   if (!isAdmin.data) return (
@@ -111,9 +111,11 @@ function Admin() {
           <button className="md:hidden" onClick={() => setDrawer(true)} aria-label="Menu"><Menu className="h-5 w-5" /></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
+          <Button size="sm" variant="outline" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="mr-2 h-4 w-4" />Actualiser</Button>
         </header>
         <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
-          {tab === "overview" && <OverviewView o={ov.data} go={setTab} />}
+          {(ov.isError || ps.isError) && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><span>Une partie des données de la plateforme n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</span><Button size="sm" variant="outline" onClick={() => { void ov.refetch(); void ps.refetch(); }}>Réessayer</Button></div>}
+          {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} />)}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
           {tab === "payouts" && <AdminPayoutsView />}
@@ -373,7 +375,7 @@ function MaintenanceView({ ps }: { ps?: { maintenance: boolean; maintenance_mess
 /* ===== GESTION DES REVERSEMENTS / PAYOUTS SUPER ADMIN ===== */
 function AdminPayoutsView() {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<"all" | "pending" | "completed" | "rejected">("pending");
+  const [filter, setFilter] = useState<"all" | "pending" | "processing" | "completed" | "rejected">("pending");
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [refInput, setRefInput] = useState("");
@@ -387,57 +389,42 @@ function AdminPayoutsView() {
         .from("payout_requests")
         .select("*, tenants(name, slug, currency)")
         .order("created_at", { ascending: false });
-      if (error) {
-        console.error("payouts fetch error:", error);
-        return [];
-      }
+      if (error) throw error;
       return data ?? [];
     },
   });
 
   const list = (payouts.data ?? []).filter((p: any) => {
     if (filter === "all") return true;
+    if (filter === "processing") return p.status === "approved" || p.status === "processing";
     return p.status === filter;
   });
 
   const pendingCount = (payouts.data ?? []).filter((p: any) => p.status === "pending").length;
-  const completedTotal = (payouts.data ?? [])
+  const completedByCurrency = Object.entries((payouts.data ?? [])
     .filter((p: any) => p.status === "completed")
-    .reduce((s: number, p: any) => s + Number(p.amount), 0);
+    .reduce((totals: Record<string, number>, p: any) => {
+      const currency = String(p.currency || "—");
+      totals[currency] = (totals[currency] ?? 0) + Number(p.amount);
+      return totals;
+    }, {}))
+    .map(([currency, amount]) => `${Number(amount).toLocaleString("fr-FR")} ${currency}`)
+    .join(" · ") || "0";
 
   async function completePayout(p: any) {
     if (!refInput.trim()) return toast.error("Veuillez renseigner la référence de transaction bancaire ou Mobile Money.");
     setSaving(true);
     try {
-      // 1. Marquer comme completed
-      const { error: pErr } = await db
-        .from("payout_requests")
-        .update({
-          status: "completed",
-          reference: refInput.trim(),
-          processed_at: new Date().toISOString(),
-        })
-        .eq("id", p.id);
-
-      if (pErr) throw pErr;
-
-      // 2. Débiter le grand livre de l'entreprise
-      await db.from("ledger_entries").insert({
-        tenant_id: p.tenant_id,
-        kind: "payout",
-        amount: Number(p.amount),
-        currency: p.currency,
-        method: p.method,
-        reference: refInput.trim(),
-        label: `Retrait validé · ${p.method === "mobile_money" ? p.recipient_operator : "Virement bancaire"}`,
-        reconciled: true,
-        occurred_at: new Date().toISOString(),
-      });
-
+      const { error } = await db.rpc("admin_complete_payout", { p_payout: p.id, p_reference: refInput.trim() });
+      if (error) throw error;
       toast.success("Demande marquée comme virée avec succès !");
       setProcessingId(null);
       setRefInput("");
-      qc.invalidateQueries({ queryKey: ["admin-payouts"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["admin-payouts"] }),
+        qc.invalidateQueries({ queryKey: ["admin-overview"] }),
+        qc.invalidateQueries({ queryKey: ["platform-logs"] }),
+      ]);
     } catch (e: any) {
       toast.error(friendlyError(e));
     } finally {
@@ -449,20 +436,16 @@ function AdminPayoutsView() {
     if (!reasonInput.trim()) return toast.error("Veuillez renseigner le motif du refus.");
     setSaving(true);
     try {
-      const { error } = await db
-        .from("payout_requests")
-        .update({
-          status: "rejected",
-          rejection_reason: reasonInput.trim(),
-          processed_at: new Date().toISOString(),
-        })
-        .eq("id", p.id);
-
+      const { error } = await db.rpc("admin_reject_payout", { p_payout: p.id, p_reason: reasonInput.trim() });
       if (error) throw error;
       toast.success("Demande rejetée.");
       setRejectingId(null);
       setReasonInput("");
-      qc.invalidateQueries({ queryKey: ["admin-payouts"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["admin-payouts"] }),
+        qc.invalidateQueries({ queryKey: ["admin-overview"] }),
+        qc.invalidateQueries({ queryKey: ["platform-logs"] }),
+      ]);
     } catch (e: any) {
       toast.error(friendlyError(e));
     } finally {
@@ -500,8 +483,8 @@ function AdminPayoutsView() {
         </div>
         <div className="rounded-2xl border bg-card p-5">
           <p className="text-xs uppercase tracking-wider text-muted-foreground">Total déjà viré</p>
-          <p className="mt-1 text-3xl font-bold tabular-nums text-emerald-600">{completedTotal.toLocaleString("fr-FR")} FCFA</p>
-          <p className="mt-1 text-xs text-muted-foreground">Reversements marchands honorés</p>
+          <p className="mt-1 break-words text-xl font-bold tabular-nums text-emerald-600">{completedByCurrency}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Reversements marchands honorés, ventilés par devise</p>
         </div>
         <div className="rounded-2xl border bg-card p-5">
           <p className="text-xs uppercase tracking-wider text-muted-foreground">Total des demandes</p>
@@ -513,7 +496,7 @@ function AdminPayoutsView() {
       {/* Barre d'outils et filtres */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4">
         <div className="flex gap-2">
-          {(["pending", "completed", "rejected", "all"] as const).map((s) => (
+          {(["pending", "processing", "completed", "rejected", "all"] as const).map((s) => (
             <Button
               key={s}
               size="sm"
@@ -521,7 +504,7 @@ function AdminPayoutsView() {
               onClick={() => setFilter(s)}
               className="text-xs"
             >
-              {{ pending: "En attente", completed: "Virés", rejected: "Rejetés", all: "Tous" }[s]}
+              {{ pending: "En attente", processing: "En cours", completed: "Virés", rejected: "Rejetés", all: "Tous" }[s]}
             </Button>
           ))}
         </div>
@@ -623,7 +606,7 @@ function AdminPayoutsView() {
               )}
             </div>
 
-            {p.status === "pending" && !processingId && !rejectingId && (
+            {["pending", "approved", "processing"].includes(p.status) && !processingId && !rejectingId && (
               <div className="flex items-center gap-2 shrink-0">
                 <Button
                   size="sm"
@@ -648,7 +631,7 @@ function AdminPayoutsView() {
 
         {list.length === 0 && (
           <div className="p-10 text-center text-sm text-muted-foreground">
-            Aucune demande de retrait dans cette vue.
+            {payouts.isError ? <><p className="font-medium text-destructive">Impossible de charger les demandes de reversement.</p><Button className="mt-3" size="sm" variant="outline" onClick={() => void payouts.refetch()}>Réessayer</Button></> : payouts.isLoading ? "Chargement des demandes…" : "Aucune demande de retrait dans cette vue."}
           </div>
         )}
       </div>
