@@ -238,7 +238,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
         const { error: referenceError } = await db
           .from("orders")
-          .update({ payment_reference: String(tid) })
+          .update({ payment_reference: String(tid), payment_status: "pending", updated_at: new Date().toISOString() })
           .eq("id", order_id);
         if (referenceError) {
           await db.from("orders").delete().eq("id", order_id).eq("payment_status", "unpaid");
@@ -296,7 +296,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
           throw new Error(sJson.error?.message || "Erreur lors de la création de la session de paiement par carte.");
         }
 
-        await db.from("orders").update({ payment_reference: sJson.id }).eq("id", order_id);
+        await db.from("orders").update({ payment_reference: sJson.id, payment_status: "pending", updated_at: new Date().toISOString() }).eq("id", order_id);
         return { status: "redirect" as const, url: sJson.url, token: tracking_token, order_id };
       } catch (err: any) {
         await db.from("orders").delete().eq("id", order_id);
