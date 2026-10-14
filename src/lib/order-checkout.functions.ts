@@ -455,7 +455,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
         .neq("status", "cancelled").select("id").maybeSingle();
       if (claimError) throw new Error("Impossible de sécuriser une nouvelle tentative de paiement.");
       if (!claimed) return { status: "pending" as const };
-      const currency = String(tenant.currency || "XOF").toLowerCase();
+      const currency = String(tenant.currency || "EUR").toLowerCase();
       const amount = currency === "xof" ? Math.round(Number(order.total)) : Math.round(Number(order.total) * 100);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error("Montant de commande invalide.");
       const params = new URLSearchParams({
