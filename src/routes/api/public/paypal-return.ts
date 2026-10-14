@@ -70,7 +70,8 @@ export const Route = createFileRoute("/api/public/paypal-return")({
             activated = await fulfillDomainOrder({
               domainId,
               paymentRef: `paypal_${order}`,
-              paidUsd: amount,
+              paidAmount: amount,
+              currency: "USD",
               years,
             });
           } else {
