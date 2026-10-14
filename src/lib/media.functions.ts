@@ -36,7 +36,6 @@ export const createMediaPreviewUrls = createServerFn({ method: "POST" })
     const { data: member } = await context.supabase.rpc("is_tenant_member", { _tenant: data.tenantId });
     if (!member) throw new Error("forbidden");
 
-    const prefix = `${data.tenantId}/`;
     const uniquePaths = [...new Set(data.paths)];
     if (uniquePaths.some((path) => { const [folder, file, extra] = path.split("/"); return folder !== data.tenantId || Boolean(extra) || !/^[a-zA-Z0-9_.-]{1,120}$/.test(file ?? ""); })) {
       throw new Error("invalid_media_path");
