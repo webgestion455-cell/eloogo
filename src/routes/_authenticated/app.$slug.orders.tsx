@@ -7,7 +7,7 @@ import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
-import { cancelPendingOrder, confirmManualOrderPayment, recordPosPayment } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, confirmManualOrderPayment, createPosOrder, recordPosPayment } from "@/lib/order-checkout.functions";
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
@@ -161,6 +161,7 @@ function Orders() {
 
 function NewOrder({ onClose }: { onClose: () => void }) {
   const { tenant } = useTenant();
+  const createOrder = useServerFn(createPosOrder);
   const recordPayment = useServerFn(recordPosPayment);
   const qc = useQueryClient();
   const [table, setTable] = useState("");
@@ -190,23 +191,13 @@ function NewOrder({ onClose }: { onClose: () => void }) {
     if (paymentMethod === "cash" && (!cashReceived.trim() || Number(cashReceived) < total)) {
       return toast.error("Le montant reçu doit être supérieur ou égal au total de la commande.");
     }
-    const { data: created, error } = await db.rpc("place_order", {
-      p_slug: tenant.slug,
-      p_type: "dine_in",
-      p_name: table ? `Table ${table}` : "Salle",
-      p_phone: `table-${table || "salle"}`,
-      p_email: "",
-      p_address: "",
-      p_lat: null,
-      p_lng: null,
-      p_zone: null,
-      p_table: table,
-      p_notes: "",
-      p_items: items,
-      p_promo: "",
-    });
-    if (error) return toast.error(friendlyError(error));
-    const orderId = (created as { order_id?: string } | null)?.order_id;
+    let created: { order_id?: string } | null = null;
+    try {
+      created = await createOrder({ data: { tenantId: tenant.id, slug: tenant.slug, table, items } });
+    } catch (error) {
+      return toast.error(error instanceof Error ? error.message : "Impossible de créer la commande.");
+    }
+    const orderId = created?.order_id;
     if (!orderId) return toast.error("La commande a été créée sans référence d'encaissement. Vérifiez la liste des commandes.");
     try {
       await recordPayment({ data: {

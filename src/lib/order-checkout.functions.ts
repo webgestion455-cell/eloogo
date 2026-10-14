@@ -572,6 +572,61 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
   });
 
 /**
+ * POS order creation is server-authorized so public/authenticated clients cannot call
+ * the SECURITY DEFINER place_order RPC directly to bypass checkout policy.
+ */
+export const createPosOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    slug: z.string().trim().min(1).max(100),
+    table: z.string().trim().max(80).optional().default(""),
+    items: z.array(ItemSchema).min(1),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
+      _tenant: data.tenantId, _perm: "orders.manage",
+    });
+    if (!allowed) throw new Error("forbidden");
+
+    const { data: tenant, error: tenantError } = await db.from("tenants")
+      .select("id,slug,sector,status")
+      .eq("id", data.tenantId)
+      .maybeSingle();
+    if (tenantError || !tenant || tenant.slug !== data.slug || tenant.status !== "active" || tenant.sector !== "restaurant") {
+      throw new Error("L'espace restaurant est introuvable ou indisponible.");
+    }
+    const { data: shift, error: shiftError } = await db.from("restaurant_cash_shifts")
+      .select("id")
+      .eq("tenant_id", data.tenantId)
+      .eq("status", "open")
+      .maybeSingle();
+    if (shiftError || !shift) throw new Error("Ouvrez une session de caisse avant de créer une commande en salle.");
+
+    const table = data.table;
+    const { data: created, error } = await db.rpc("place_order", {
+      p_slug: tenant.slug,
+      p_type: "dine_in",
+      p_name: table ? `Table ${table}` : "Salle",
+      p_phone: `table-${table || "salle"}`,
+      p_email: "",
+      p_address: "",
+      p_lat: null,
+      p_lng: null,
+      p_zone: null,
+      p_table: table,
+      p_notes: "",
+      p_items: data.items,
+      p_promo: "",
+    });
+    if (error || !created) {
+      console.error("POS order creation failed:", error);
+      throw new Error(error?.message || "Impossible de créer la commande en salle.");
+    }
+    return created as { order_id: string; number: number; tracking_token: string; total: number };
+  });
+
+/**
  * Confirmation manuelle d'un règlement hors ligne (espèces/virement) par un membre
  * autorisé de l'établissement. Les paiements carte/Mobile Money ne passent jamais ici.
  */
