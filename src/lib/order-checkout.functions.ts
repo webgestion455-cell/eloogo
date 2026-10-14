@@ -48,10 +48,12 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     ]);
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
+    const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
+    const onlinePaymentsAllowed = !featureError && (features as Record<string, unknown> | null)?.["online_payments"] === true;
     return {
       methods: resolveAvailableOrderPaymentMethods(configured, String(tenant.currency ?? "XOF"), {
-        card: Boolean(stripeKey) && visible.card,
-        mobile_money: Boolean(fedapayKey) && visible.mobile_money,
+        card: onlinePaymentsAllowed && Boolean(stripeKey) && visible.card,
+        mobile_money: onlinePaymentsAllowed && Boolean(fedapayKey) && visible.mobile_money,
       }),
     };
   });
@@ -78,6 +80,12 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     if (!allowedMethods.includes(data.paymentMethod)) {
       throw new Error("Ce moyen de paiement n'est pas activé par l'établissement. Actualisez la page et choisissez un moyen disponible.");
+    }
+    if (data.paymentMethod === "mobile_money" || data.paymentMethod === "card") {
+      const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
+      if (featureError || (features as Record<string, unknown> | null)?.["online_payments"] !== true) {
+        throw new Error("plan_requires_online_payments");
+      }
     }
     const { visibleMethods } = await import("@/lib/payment-visibility.server");
     const visibility = await visibleMethods();
@@ -175,8 +183,13 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     // Commissions ElooGo selon plan : Essentiel = 3%, Pro = 1.5%, Business = 0%
     const planCommission: Record<string, number> = { essentiel: 3, pro: 1.5, business: 0 };
     const commissionRate = collectionMode === "platform" ? (planCommission[tenant.plan_code] ?? 3) : 0;
-    const commissionAmount = collectionMode === "platform" ? Math.round((total * commissionRate) / 100) : 0;
-    const netAmount = total - commissionAmount;
+    const currencyCode = String(tenant.currency ?? "XOF").toUpperCase();
+    const decimalPlaces = ["XOF", "XAF", "JPY", "KRW"].includes(currencyCode) ? 0 : 2;
+    const moneyFactor = 10 ** decimalPlaces;
+    const commissionAmount = collectionMode === "platform"
+      ? Math.round(((total * commissionRate) / 100) * moneyFactor) / moneyFactor
+      : 0;
+    const netAmount = Math.max(0, Math.round((total - commissionAmount) * moneyFactor) / moneyFactor);
 
     // Mise à jour de la commande avec le mode et les montants
     const { error: paymentConfigError } = await db
@@ -268,11 +281,19 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
           throw new Error(errorMsg);
         }
 
-        const tokRes = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers });
-        const tokJson = (await tokRes.json().catch(() => ({}))) as { url?: string; token?: string };
-        const checkoutUrl = tokJson.url ?? (tokJson.token ? `${base.replace("api", "process")}/${tokJson.token}` : null);
+        const tokRes = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers, signal: AbortSignal.timeout(15000) });
+        const tokJson = (await tokRes.json().catch(() => ({}))) as {
+          url?: string;
+          token?: string | { url?: string; token?: string };
+          "v1/token"?: { url?: string; token?: string };
+          data?: { url?: string; token?: { url?: string } };
+        };
+        const tokenObject = tokJson["v1/token"] ?? (typeof tokJson.token === "object" ? tokJson.token : undefined) ?? tokJson.data?.token;
+        const tokenValue = typeof tokJson.token === "string" ? tokJson.token : tokenObject?.token;
+        const checkoutUrl = tokJson.url ?? tokenObject?.url ?? tokJson.data?.url
+          ?? (tokenValue ? `${base.replace("api", "process")}/${tokenValue}` : null);
 
-        if (!checkoutUrl) {
+        if (!tokRes.ok || !checkoutUrl || !/^https:\/\//i.test(checkoutUrl)) {
           await db.from("orders").delete().eq("id", order_id);
           throw new Error("Lien de paiement Mobile Money indisponible.");
         }
