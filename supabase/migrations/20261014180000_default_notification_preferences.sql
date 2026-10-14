@@ -3,6 +3,7 @@
 INSERT INTO public.notification_preferences (user_id, tenant_id, email_enabled, push_enabled, in_app_enabled)
 SELECT tm.user_id, tm.tenant_id, true, true, true
 FROM public.tenant_members tm
+JOIN auth.users au ON au.id = tm.user_id
 ON CONFLICT (user_id, tenant_id) DO NOTHING;
 
 CREATE OR REPLACE FUNCTION public.seed_default_notification_preferences()
@@ -12,9 +13,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  INSERT INTO public.notification_preferences (user_id, tenant_id, email_enabled, push_enabled, in_app_enabled)
-  VALUES (NEW.user_id, NEW.tenant_id, true, true, true)
-  ON CONFLICT (user_id, tenant_id) DO NOTHING;
+  IF EXISTS (SELECT 1 FROM auth.users au WHERE au.id = NEW.user_id) THEN
+    INSERT INTO public.notification_preferences (user_id, tenant_id, email_enabled, push_enabled, in_app_enabled)
+    VALUES (NEW.user_id, NEW.tenant_id, true, true, true)
+    ON CONFLICT (user_id, tenant_id) DO NOTHING;
+  END IF;
   RETURN NEW;
 END;
 $$;
