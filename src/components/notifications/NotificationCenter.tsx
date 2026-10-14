@@ -15,7 +15,7 @@ type NotificationItem = {
   read_at: string | null;
 };
 
-type Props = { tenantId: string; slug: string };
+type Props = { tenantId: string; slug: string; variant?: "desktop" | "mobile" };
 
 function base64UrlToBytes(value: string) {
   const padded = value + "=".repeat((4 - value.length % 4) % 4);
@@ -30,7 +30,7 @@ function timeLabel(value: string) {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-export function NotificationCenter({ tenantId, slug }: Props) {
+export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Props) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -73,7 +73,9 @@ export function NotificationCenter({ tenantId, slug }: Props) {
       if (!alive || !auth.user) return;
       setUserId(auth.user.id);
       await refresh();
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission !== "denied") {
+      const isDesktopViewport = typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+      const isVisibleInstance = variant === "desktop" ? isDesktopViewport : !isDesktopViewport;
+      if (isVisibleInstance && typeof window !== "undefined" && "Notification" in window && Notification.permission !== "denied") {
         try {
           const promptKey = `eloogo:push-prompt:${tenantId}:${auth.user.id}`;
           if (!sessionStorage.getItem(promptKey)) {
@@ -105,7 +107,7 @@ export function NotificationCenter({ tenantId, slug }: Props) {
       alive = false;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [tenantId]);
+  }, [tenantId, variant]);
 
   const unread = items.filter((item) => !item.read_at).length;
 
