@@ -108,22 +108,37 @@ function buildLuxuryTemplate({
 
   return `
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="x-apple-disable-message-reformatting">
   <title>${title}</title>
+  <style type="text/css">
+    body { margin:0 !important; padding:0 !important; width:100% !important; }
+    table { border-collapse:collapse; }
+    img { max-width:100%; height:auto; }
+    @media screen and (max-width:480px) {
+      .eg-luxury-outer { padding:12px 6px !important; }
+      .eg-luxury-card { border-radius:14px !important; }
+      .eg-luxury-header { padding:22px 16px !important; }
+      .eg-luxury-content { padding:22px 16px 18px !important; }
+      .eg-luxury-footer { padding:18px 14px !important; }
+      .eg-luxury-title { font-size:21px !important; }
+      .eg-luxury-cta { display:block !important; width:100% !important; box-sizing:border-box !important; text-align:center !important; padding:14px 12px !important; }
+    }
+  </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; -webkit-font-smoothing: antialiased;">
-  <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 32px 16px;">
+<body style="margin:0;padding:0;width:100%;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;">
+  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="eg-luxury-outer" style="width:100%;background-color:#f8fafc;padding:32px 16px;">
     <tr>
-      <td align="center">
+      <td align="center" style="padding:0">
         <!-- Container Principal -->
-        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 580px; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01); border: 1px solid #f1f5f9;">
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="eg-luxury-card" style="width:100%;max-width:580px;background-color:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 10px 25px -5px rgba(0,0,0,.05),0 8px 10px -6px rgba(0,0,0,.01);border:1px solid #f1f5f9;">
           
           <!-- En-tête Marque & Logo -->
           <tr>
-            <td align="center" style="padding: 36px 32px 24px 32px; background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%); border-bottom: 1px solid #f1f5f9;">
+            <td class="eg-luxury-header" align="center" style="padding:36px 32px 24px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
               ${
                 logoUrl
                   ? `<img src="${logoUrl}" alt="${companyName}" style="max-height: 52px; max-width: 180px; object-fit: contain; display: block;" />`
@@ -142,8 +157,8 @@ function buildLuxuryTemplate({
 
           <!-- Contenu Principal -->
           <tr>
-            <td style="padding: 32px 32px 24px 32px;">
-              <h1 style="margin: 0 0 8px 0; font-size: 22px; font-weight: 800; color: #0f172a; line-height: 1.3;">
+            <td class="eg-luxury-content" style="padding:32px 32px 24px;">
+              <h1 class="eg-luxury-title" style="margin:0 0 8px;font-size:22px;font-weight:800;color:#0f172a;line-height:1.3;overflow-wrap:anywhere;">
                 ${title}
               </h1>
               ${
@@ -164,7 +179,7 @@ function buildLuxuryTemplate({
                 <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 28px; margin-bottom: 8px;">
                   <tr>
                     <td align="center">
-                      <a href="${ctaUrl}" target="_blank" style="display: inline-block; background-color: #0f172a; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 14px 32px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.15);">
+                      <a class="eg-luxury-cta" href="${ctaUrl}" target="_blank" style="display:inline-block;max-width:100%;box-sizing:border-box;background-color:#0f172a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:12px;overflow-wrap:anywhere;">
                         ${ctaText} &rarr;
                       </a>
                     </td>
@@ -178,7 +193,7 @@ function buildLuxuryTemplate({
 
           <!-- Footer Réassurance & Signature -->
           <tr>
-            <td style="padding: 24px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+            <td class="eg-luxury-footer" style="padding:24px 32px;background-color:#f8fafc;border-top:1px solid #f1f5f9;text-align:center;">
               ${
                 footerNotes
                   ? `<p style="margin: 0 0 10px 0; font-size: 12px; color: #64748b; line-height: 1.5;">${footerNotes}</p>`

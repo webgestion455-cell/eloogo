@@ -30,6 +30,21 @@ describe("notification email template", () => {
     expect(email.html).toContain("&lt;b&gt;hello&lt;/b&gt;");
   });
 
+  it("renders responsive, mobile-first email markup with safe fallbacks", () => {
+    const email = buildNotificationEmail({
+      companyName: "École Les Palmiers",
+      title: "Votre demande a été reçue",
+      body: "Merci pour votre demande.",
+      actionUrl: "/s/ecole",
+    });
+    expect(email.html).toContain('name="viewport"');
+    expect(email.html).toContain('role="presentation"');
+    expect(email.html).toContain('max-width:600px');
+    expect(email.html).toContain("@media screen and (max-width:480px)");
+    expect(email.html).toContain("eg-email-cta");
+    expect(email.html).toContain("width:100%");
+  });
+
   it("rejects external URLs and unknown tracking tokens", () => {
     expect(safeNotificationPath("https://evil.example/")).toBeNull();
     expect(safeNotificationPath("//evil.example")).toBeNull();
