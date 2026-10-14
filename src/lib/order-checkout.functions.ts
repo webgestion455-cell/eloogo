@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { toStripeMinorUnits } from "@/lib/stripe-money";
+import { resolveAvailableOrderPaymentMethods } from "@/lib/order-payment-methods";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -27,6 +28,33 @@ const CheckoutInput = z.object({
   promo: z.string().optional().default(""),
   paymentMethod: z.enum(["cash", "mobile_money", "card", "transfer"]),
 });
+
+/** Public-safe list of payment methods that are enabled AND actually configured on the server. */
+export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ slug: z.string().trim().min(1).max(100) }).parse(d))
+  .handler(async ({ data }) => {
+    const { data: tenant, error } = await db.from("tenants")
+      .select("id,currency,settings,status")
+      .eq("slug", data.slug.toLowerCase())
+      .maybeSingle();
+    if (error || !tenant || tenant.status !== "active") return { methods: [] as string[] };
+
+    const settings = (tenant.settings ?? {}) as Record<string, unknown>;
+    const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
+    const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
+    const [{ data: secrets }, visible] = await Promise.all([
+      db.from("tenant_payment_secrets").select("fedapay_secret_key,stripe_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
+      import("@/lib/payment-visibility.server").then((m) => m.visibleMethods()),
+    ]);
+    const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
+    const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
+    return {
+      methods: resolveAvailableOrderPaymentMethods(configured, String(tenant.currency ?? "XOF"), {
+        card: Boolean(stripeKey) && visible.card,
+        mobile_money: Boolean(fedapayKey) && visible.mobile_money,
+      }),
+    };
+  });
 
 export const startOrderCheckout = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => CheckoutInput.parse(d))
