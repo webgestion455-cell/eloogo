@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fromStripeMinorUnits } from "@/lib/stripe-money";
+import { fromStripeMinorUnits, toStripeMinorUnits } from "@/lib/stripe-money";
 
 async function verify(body: string, header: string, secret: string) {
   const parts = Object.fromEntries(header.split(",").map((p) => p.split("=") as [string, string]));
@@ -56,9 +56,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
           const expectedCurrency = String(orderTenant.currency ?? "XOF").toUpperCase();
           const paidCurrency = String(o.currency ?? "").toUpperCase();
           const paidMinor = Number(o.amount_total);
-          const expectedMinor = expectedCurrency === "XOF"
-            ? Math.round(Number(order.total))
-            : Math.round(Number(order.total) * 100);
+          const expectedMinor = toStripeMinorUnits(Number(order.total), expectedCurrency);
           if (paidCurrency !== expectedCurrency || !Number.isFinite(paidMinor) || Math.round(paidMinor) !== expectedMinor) {
             console.error("Stripe order payment amount/currency mismatch:", { orderId: order.id, expectedCurrency, paidCurrency, expectedMinor, paidMinor });
             await db.rpc("notify_platform_admins", {
