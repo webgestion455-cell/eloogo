@@ -100,17 +100,25 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
     const h = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
-    const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: h,
-      body: JSON.stringify({ description: label.slice(0, 100), amount: reg.toXof(total), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`,
+    const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: h, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ description: label.slice(0, 100), items: 1, amount: reg.toXof(total), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`,
         ...(email ? { customer: { email, firstname: "Client", lastname: "ElooGo" } } : {}),
-        custom_metadata: { ref, price_usd: total } }) });
+        custom_metadata: { type: "domain", domain_id: String(id), tenant_id: data.tenantId, years: data.years, ref, price_usd: total } }) });
     const j = (await r.json().catch(() => ({}))) as Record<string, any>;
     const tid = j["v1/transaction"]?.id ?? j["transaction"]?.id ?? j["id"];
     if (!r.ok || !tid) return fail("fedapay transaction", r.status, j);
-    const t = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers: h });
-    const tj = (await t.json().catch(() => ({}))) as { url?: string; token?: string };
-    const url = tj.url ?? (tj.token ? `${base.replace("api", "process")}/${tj.token}` : null);
-    if (!url) return fail("fedapay token", t.status, tj);
+    const t = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers: h, signal: AbortSignal.timeout(15000) });
+    const tj = (await t.json().catch(() => ({}))) as {
+      url?: string;
+      token?: string | { url?: string; token?: string };
+      "v1/token"?: { url?: string; token?: string };
+      data?: { url?: string; token?: { url?: string } };
+    };
+    const tokenObject = tj["v1/token"] ?? (typeof tj.token === "object" ? tj.token : undefined) ?? tj.data?.token;
+    const tokenValue = typeof tj.token === "string" ? tj.token : tokenObject?.token;
+    const url = tj.url ?? tokenObject?.url ?? tj.data?.url
+      ?? (tokenValue ? `${base.replace("api", "process")}/${tokenValue}` : null);
+    if (!t.ok || !url || !/^https:\/\//i.test(url)) return fail("fedapay token", t.status, { hasUrl: Boolean(url), hasToken: Boolean(tokenValue) });
     return { status: "redirect" as const, url };
   });
 
