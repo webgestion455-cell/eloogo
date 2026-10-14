@@ -117,6 +117,7 @@ function Track() {
     total: Number(data.total),
     amountPaid: data.payment_status === "paid" ? Number(data.total) : 0,
     balanceDue: Math.max(0, Number(data.total) - (data.payment_status === "paid" ? Number(data.total) : 0)),
+    paymentStatus: data.payment_status,
     paymentMethod: data.payment_status === "paid"
       ? ({ cash: "Espèces", mobile_money: "Mobile Money", card: "Carte bancaire", transfer: "Virement" }[data.payment_method ?? ""] ?? "Paiement confirmé")
       : ({ cash: "Espèces — à régler", mobile_money: "Mobile Money — non confirmé", card: "Carte bancaire — non confirmé", transfer: "Virement — à confirmer" }[data.payment_method ?? ""] ?? "Paiement non confirmé"),
