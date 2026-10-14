@@ -10,7 +10,7 @@ const cors = {
 
 type NotificationRow = {
   id: string; tenant_id?: string | null; user_id: string | null; title: string; body: string;
-  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null; email_sent_at?: string | null; push_sent_at?: string | null;
+  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null; email_sent_at?: string | null; push_sent_at?: string | null; email_attempts?: number; push_attempts?: number;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
@@ -48,14 +48,26 @@ async function ensureVapidKeys() {
 }
 async function sendEmail(notification: NotificationRow, _email: string, token: string, platform: boolean) {
   const base = env("ELOOGO_PUBLIC_URL") || "https://eloogo.app";
-  const response = await fetch(`${base}/api/internal/notification-email`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-eloogo-dispatch-token": token },
-    body: JSON.stringify({ notificationId: notification.id, platform }),
-  });
-  if (!response.ok) return { sent: false, skipped: false };
-  const result = await response.json().catch(() => ({})) as { sent?: boolean; skipped?: boolean };
-  return { sent: result.sent === true, skipped: result.skipped === true };
+  let attempts = 0;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    attempts++;
+    try {
+      const response = await fetch(`${base}/api/internal/notification-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-eloogo-dispatch-token": token },
+        body: JSON.stringify({ notificationId: notification.id, platform }),
+      });
+      if (response.ok) {
+        const result = await response.json().catch(() => ({})) as { sent?: boolean; skipped?: boolean };
+        return { sent: result.sent === true, skipped: result.skipped === true, attempts };
+      }
+      if (response.status < 500 && response.status !== 429) return { sent: false, skipped: false, attempts };
+    } catch {
+      // Retry transient network errors; the internal email endpoint uses a Resend idempotency key.
+    }
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (2 ** attempt)));
+  }
+  return { sent: false, skipped: false, attempts };
 }
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -82,7 +94,7 @@ Deno.serve(async (request) => {
 
     const table = platform ? "platform_notifications" : "notifications";
     const fields = platform
-      ? "id,user_id,title,body,action_url,event_key,email_sent_at,push_sent_at"
+      ? "id,user_id,title,body,action_url,event_key,email_sent_at,push_sent_at,email_attempts,push_attempts"
       : "id,tenant_id,user_id,title,body,action_url,event_key,recipient_email,recipient_name,email_sent_at,push_sent_at";
     const nr = await rest(`${table}?select=${fields}&id=eq.${encodeURIComponent(notificationId)}`);
     if (!nr.ok) return json({ error: "notification_read_failed" }, 502);
@@ -93,6 +105,8 @@ Deno.serve(async (request) => {
     let emailSent = Boolean(notification.email_sent_at);
     let pushSent = Boolean(notification.push_sent_at);
     const failures: string[] = [];
+    let emailAttemptDelta = 0;
+    let pushAttemptDelta = 0;
     let emailEnabled = true;
     let pushEnabled = Boolean(notification.user_id);
 
@@ -117,7 +131,8 @@ Deno.serve(async (request) => {
       } catch { /* Email is optional; push and inbox delivery must continue. */ }
     }
     if (!notification.email_sent_at && emailEnabled && email.includes("@")) {
-      const outcome = await sendEmail(notification, email, token, platform).catch(() => ({ sent: false, skipped: false }));
+      const outcome = await sendEmail(notification, email, token, platform).catch(() => ({ sent: false, skipped: false, attempts: 1 }));
+      emailAttemptDelta = outcome.attempts;
       emailSent = outcome.sent;
       if (!emailSent && !outcome.skipped) failures.push("email");
     }
@@ -147,26 +162,32 @@ Deno.serve(async (request) => {
     if (!notification.push_sent_at && subscriptions.length) {
       const keys = await ensureVapidKeys();
       webpush.setVapidDetails("mailto:support@eloogo.app", keys.vapid_public_key, keys.vapid_private_key);
+      pushAttemptDelta = 1;
       const outcomes = await Promise.allSettled(subscriptions.map(async (item) => {
-        try {
-          await webpush.sendNotification(item.subscription, JSON.stringify({
-            notification_id: notification.id,
-            title: notification.title,
-            body: notification.body,
-            url: notification.action_url,
-            tag: notification.event_key,
-          }), { TTL: 86400, urgency: "high" });
-          const table = platform ? "platform_push_subscriptions" : notification.user_id ? "push_subscriptions" : "order_push_subscriptions";
-          await rest(`${table}?id=eq.${item.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: new Date().toISOString() }) });
-          return true;
-        } catch (error) {
-          const status = Number((error as { statusCode?: number })?.statusCode || 0);
-          if (status === 404 || status === 410) {
-            const table = notification.user_id ? "push_subscriptions" : "order_push_subscriptions";
-            await rest(`${table}?id=eq.${item.id}`, { method: "DELETE" });
+        const subscriptionTable = platform ? "platform_push_subscriptions" : notification.user_id ? "push_subscriptions" : "order_push_subscriptions";
+        let lastError: unknown;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            await webpush.sendNotification(item.subscription, JSON.stringify({
+              notification_id: notification.id,
+              title: notification.title,
+              body: notification.body,
+              url: notification.action_url,
+              tag: notification.event_key,
+            }), { TTL: 86400, urgency: "high" });
+            await rest(`${subscriptionTable}?id=eq.${item.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: new Date().toISOString() }) });
+            return true;
+          } catch (error) {
+            lastError = error;
+            const status = Number((error as { statusCode?: number })?.statusCode || 0);
+            if (status === 404 || status === 410) {
+              await rest(`${subscriptionTable}?id=eq.${item.id}`, { method: "DELETE" });
+              throw error;
+            }
+            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (2 ** attempt)));
           }
-          throw error;
         }
+        throw lastError || new Error("push_delivery_failed");
       }));
       pushSent = outcomes.some((x) => x.status === "fulfilled");
       if (outcomes.some((x) => x.status === "rejected")) failures.push("push");
@@ -177,8 +198,8 @@ Deno.serve(async (request) => {
       body: JSON.stringify({
         ...(emailSent ? { email_sent_at: new Date().toISOString() } : {}),
         ...(pushSent ? { push_sent_at: new Date().toISOString() } : {}),
-        email_attempts: emailSent ? 1 : 0,
-        push_attempts: pushSent ? 1 : 0,
+        email_attempts: Number(notification.email_attempts || 0) + emailAttemptDelta,
+        push_attempts: Number(notification.push_attempts || 0) + pushAttemptDelta,
         last_dispatch_at: new Date().toISOString(),
         ...(failures.length ? { dispatch_error: failures.join(",").slice(0, 120) } : { dispatch_error: null }),
       }),
