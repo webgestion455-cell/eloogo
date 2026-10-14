@@ -41,6 +41,8 @@ export function NotificationCenter({ tenantId, slug }: Props) {
   const [message, setMessage] = useState("");
 
   async function refresh() {
+    setLoading(true);
+    try {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return;
     setUserId(auth.user.id);
@@ -52,7 +54,14 @@ export function NotificationCenter({ tenantId, slug }: Props) {
     setEmailEnabled(prefs?.email_enabled ?? true);
     if ("serviceWorker" in navigator && "PushManager" in window && Notification.permission === "granted") {
       const registration = await navigator.serviceWorker.getRegistration("/").catch(() => undefined);
-      setPushEnabled(Boolean(await registration?.pushManager.getSubscription().catch(() => null)));
+      const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+      const saved = auth.user ? await db.from("push_subscriptions").select("id").eq("user_id", auth.user.id).eq("tenant_id", tenantId).limit(1) : { data: [] };
+      setPushEnabled(Boolean(subscription && saved.data?.length));
+    } else {
+      setPushEnabled(false);
+    }
+    } finally {
+      setLoading(false);
     }
   }
 
