@@ -54,17 +54,37 @@ export const Route = createFileRoute("/api/public/paypal-return")({
 
           const purchaseUnit = capture.purchase_units?.[0];
           const paymentCapture = purchaseUnit?.payments?.captures?.[0];
-          const activated = await activatePaidPeriod({
-            eventId: `paypal_${order}`,
-            provider: "paypal",
-            ref: purchaseUnit?.custom_id ?? "",
-            amount: Number(paymentCapture?.amount?.value ?? 0),
-            currency: paymentCapture?.amount?.currency_code ?? "EUR",
-            payload: capture,
-          });
+          const reference = purchaseUnit?.custom_id ?? "";
+          const amount = Number(paymentCapture?.amount?.value ?? 0);
+          const currency = String(paymentCapture?.amount?.currency_code ?? "").toUpperCase();
+          if (!Number.isFinite(amount) || amount <= 0) return go("echec");
 
-          // Never tell a customer their plan is active if activation failed or
-          // could not be confirmed. The webhook/retry can complete asynchronously.
+          let activated = false;
+          if (reference.startsWith("dom:")) {
+            const [, domainId, yearsText] = reference.split(":");
+            const years = Number(yearsText);
+            if (!/^[0-9a-f-]{36}$/i.test(domainId ?? "") || !Number.isInteger(years) || years < 1 || years > 5 || currency !== "USD") {
+              return go("echec");
+            }
+            const { fulfillDomainOrder } = await import("@/lib/registrar.server");
+            activated = await fulfillDomainOrder({
+              domainId,
+              paymentRef: `paypal_${order}`,
+              paidUsd: amount,
+              years,
+            });
+          } else {
+            activated = await activatePaidPeriod({
+              eventId: `paypal_${order}`,
+              provider: "paypal",
+              ref: reference,
+              amount,
+              currency,
+              payload: capture,
+            });
+          }
+
+          // Never report success unless server-side fulfillment/activation completed.
           return go(activated ? "succes" : "attente");
         } catch (error) {
           console.error("PayPal return processing failed:", error);
