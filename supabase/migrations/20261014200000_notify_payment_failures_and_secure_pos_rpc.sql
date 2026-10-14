@@ -106,3 +106,29 @@ begin
   return NEW;
 end;
 $$;
+
+
+-- These tables are backend-only. RLS remains enabled; removing direct grants adds defense in depth.
+REVOKE ALL ON TABLE public.email_otps FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.notification_system_config FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.order_push_subscriptions FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.payment_events FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.restaurant_order_consumptions FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.restaurant_reservation_rate_limits FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.student_portal_attempts FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.tenant_payment_secrets FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.email_otps TO service_role;
+GRANT ALL ON TABLE public.notification_system_config TO service_role;
+GRANT ALL ON TABLE public.order_push_subscriptions TO service_role;
+GRANT ALL ON TABLE public.payment_events TO service_role;
+GRANT ALL ON TABLE public.restaurant_order_consumptions TO service_role;
+GRANT ALL ON TABLE public.restaurant_reservation_rate_limits TO service_role;
+GRANT ALL ON TABLE public.student_portal_attempts TO service_role;
+GRANT ALL ON TABLE public.tenant_payment_secrets TO service_role;
+
+-- Public checkout is now mediated by server functions that validate configured methods.
+-- POS order creation also runs server-side after orders.manage permission checks.
+REVOKE ALL ON FUNCTION public.place_order(text,text,text,text,text,text,double precision,double precision,uuid,text,text,jsonb,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.place_order(text,text,text,text,text,text,double precision,double precision,uuid,text,text,jsonb,text) TO service_role;
+REVOKE ALL ON FUNCTION public.submit_request(text,text,text,text,text,text,timestamp with time zone) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_request(text,text,text,text,text,text,timestamp with time zone) TO service_role;
