@@ -145,10 +145,10 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidAmount: Number(o.amount_total ?? 0) / 100, currency: "USD", years: Number(meta["years"]) || 1 });
           }
         } else if (ev.type === "checkout.session.completed" && tenant && meta["plan"] && o.payment_status === "paid") {
-          const { error: subscriptionError } = await db.from("subscriptions").update({
-            plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription,
+          const { error: subscriptionError } = await db.from("subscriptions").upsert({
+            tenant_id: tenant, plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription,
             billing_cycle: meta["cycle"] ?? "monthly", cancel_at_period_end: false,
-          }).eq("tenant_id", tenant);
+          }, { onConflict: "tenant_id" });
           const { error: tenantError } = await db.from("tenants").update({ plan_code: meta["plan"] }).eq("id", tenant);
           if (subscriptionError || tenantError) {
             console.error("Stripe subscription activation failed:", subscriptionError ?? tenantError);

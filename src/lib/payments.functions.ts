@@ -17,7 +17,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     if (!allowed) throw new Error("forbidden");
     const key = process.env["STRIPE_SECRET_KEY"];
     const { visibleMethods } = await import("./payment-visibility.server");
-    if (!key || !(await visibleMethods()).card) return { status: "not_configured" as const };
+    if (!key || !process.env["STRIPE_WEBHOOK_SECRET"] || !(await visibleMethods()).card) return { status: "not_configured" as const };
     const [{ data: plan }, { data: regionalPrice }] = await Promise.all([
       context.supabase.from("plans").select("name").eq("code", data.plan).single(),
       context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
@@ -53,9 +53,9 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   const { visibleMethods } = await import("./payment-visibility.server");
   const visible = await visibleMethods();
   return {
-    stripe: Boolean(process.env["STRIPE_SECRET_KEY"]) && visible.card,
+    stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]) && visible.mobile_money,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
     visible,
   };
 });
@@ -80,6 +80,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
+    if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
       if (!id || !secret) return { status: "not_configured" as const };

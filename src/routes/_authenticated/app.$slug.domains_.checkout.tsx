@@ -67,9 +67,11 @@ function Checkout() {
 
       {q.isLoading ? <div className="mt-10 grid place-items-center py-16"><Loader2 className="h-8 w-8 animate-spin text-pink" /><p className="mt-3 text-sm text-muted-foreground">Vérification de la disponibilité en temps réel…</p></div>
       : q.data?.status !== "ok" ? <div className="mt-8 rounded-2xl border bg-card p-8 text-center"><p className="font-semibold">{ERR[q.data?.status ?? "unavailable"] ?? "Domaine indisponible."}</p><Button asChild className="mt-4 rounded-full"><Link to="/app/$slug/domains" params={{ slug: tenant.slug }}>Chercher un autre domaine</Link></Button></div>
+      : pay.isLoading ? <div className="mt-8 rounded-2xl border bg-card p-6 text-sm text-muted-foreground">Vérification des moyens de paiement sécurisés…</div>
       : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-6">
+            {methods.every((m) => !m.on) && <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm"><p className="font-semibold">Aucun prestataire de paiement opérationnel.</p><p className="mt-1 text-muted-foreground">L’achat ne peut pas démarrer tant qu’un moyen de paiement actif et son traitement de confirmation ne sont pas configurés. Contactez l’administrateur ElooGo.</p></div>}
             <section className="rounded-2xl border bg-card p-5 shadow-soft">
               <p className="text-xs font-semibold uppercase tracking-wider text-pink">Étape 1</p>
               <h2 className="mt-1 font-semibold">Durée d'enregistrement</h2>
