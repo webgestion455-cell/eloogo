@@ -1,9 +1,10 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest } from "@/lib/public-site.functions";
-import { cancelPendingOrder, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck, Loader2 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
@@ -1107,12 +1108,22 @@ function Checkout({
   const [loc, setLoc] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // La RPC publique renvoie la configuration effective. Un tableau vide signifie
-  // explicitement qu'aucun moyen n'est activé : ne jamais réactiver des moyens par défaut.
+  // Ne proposer que les méthodes configurées par l'établissement ET disponibles côté serveur.
+  const getAvailableMethods = useServerFn(getAvailableOrderPaymentMethods);
+  const [serverMethods, setServerMethods] = useState<string[] | null>(null);
+  const [methodsLoading, setMethodsLoading] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    setMethodsLoading(true);
+    setServerMethods(null);
+    void getAvailableMethods({ data: { slug: tenant.slug } })
+      .then((result) => { if (alive) setServerMethods(result.methods); })
+      .catch(() => { if (alive) setServerMethods([]); })
+      .finally(() => { if (alive) setMethodsLoading(false); });
+    return () => { alive = false; };
+  }, [tenant.slug]);
   const rawMethods = Array.isArray(tenant.payment_methods) ? tenant.payment_methods : [];
-  const activeMethods = rawMethods.filter((m: string) =>
-    ["cash", "mobile_money", "card", "transfer"].includes(m)
-  );
+  const activeMethods = (serverMethods ?? []).filter((m) => rawMethods.includes(m));
   const activeMethodsKey = activeMethods.join("|");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "mobile_money" | "card" | "transfer">(
     (activeMethods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash"
@@ -1465,9 +1476,11 @@ function Checkout({
               {/* Sélection du mode de paiement */}
               <div className="space-y-2 pt-1">
                 <Label className="text-xs font-semibold text-foreground">Mode de règlement</Label>
-                {activeMethods.length === 0 ? (
+                {methodsLoading ? (
+                  <p className="rounded-xl border bg-muted/30 p-3 text-xs text-muted-foreground">Vérification des moyens de paiement sécurisés…</p>
+                ) : activeMethods.length === 0 ? (
                   <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">
-                    Aucun moyen de paiement n'est actuellement activé par cet établissement. Veuillez le contacter avant de passer commande.
+                    Aucun moyen de paiement configuré et disponible actuellement. Veuillez contacter l'établissement avant de passer commande.
                   </p>
                 ) : (
                 <div className="grid grid-cols-1 gap-2">
@@ -1535,7 +1548,7 @@ function Checkout({
 
               <Button
                 type="submit"
-                disabled={busy || activeMethods.length === 0}
+                disabled={busy || methodsLoading || activeMethods.length === 0}
                 className="w-full h-11 rounded-xl bg-site text-on-site font-bold text-xs shadow-md hover:opacity-90"
               >
                 {busy ? "Traitement..." : paymentMethod === "cash" ? "Confirmer la commande" : "Payer en ligne & Valider"}
