@@ -9,7 +9,7 @@ const cors = {
 };
 
 type NotificationRow = {
-  id: string; tenant_id: string; user_id: string | null; title: string; body: string;
+  id: string; tenant_id?: string | null; user_id: string | null; title: string; body: string;
   action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null; email_sent_at?: string | null; push_sent_at?: string | null;
 };
 
@@ -46,12 +46,12 @@ async function ensureVapidKeys() {
   const saved = await updated.json();
   return saved[0] || generated;
 }
-async function sendEmail(notification: NotificationRow, _email: string, token: string) {
+async function sendEmail(notification: NotificationRow, _email: string, token: string, platform: boolean) {
   const base = env("ELOOGO_PUBLIC_URL") || "https://eloogo.app";
   const response = await fetch(`${base}/api/internal/notification-email`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-eloogo-dispatch-token": token },
-    body: JSON.stringify({ notificationId: notification.id }),
+    body: JSON.stringify({ notificationId: notification.id, platform }),
   });
   if (!response.ok) return { sent: false, skipped: false };
   const result = await response.json().catch(() => ({})) as { sent?: boolean; skipped?: boolean };
@@ -77,9 +77,14 @@ Deno.serve(async (request) => {
       return json({ error: "unauthorized" }, 401);
     }
     const notificationId = typeof payload?.notification_id === "string" ? payload.notification_id : "";
+    const platform = payload?.platform === true;
     if (!notificationId) return json({ error: "notification_id_required" }, 400);
 
-    const nr = await rest(`notifications?select=id,tenant_id,user_id,title,body,action_url,event_key,recipient_email,recipient_name,email_sent_at,push_sent_at&id=eq.${encodeURIComponent(notificationId)}`);
+    const table = platform ? "platform_notifications" : "notifications";
+    const fields = platform
+      ? "id,user_id,title,body,action_url,event_key,email_sent_at,push_sent_at"
+      : "id,tenant_id,user_id,title,body,action_url,event_key,recipient_email,recipient_name,email_sent_at,push_sent_at";
+    const nr = await rest(`${table}?select=${fields}&id=eq.${encodeURIComponent(notificationId)}`);
     if (!nr.ok) return json({ error: "notification_read_failed" }, 502);
     const notifications = await nr.json() as NotificationRow[];
     const notification = notifications[0];
@@ -92,7 +97,10 @@ Deno.serve(async (request) => {
     let pushEnabled = Boolean(notification.user_id);
 
     if (notification.user_id) {
-      const prefsResponse = await rest(`notification_preferences?select=email_enabled,push_enabled&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
+      const prefsPath = platform
+        ? `platform_notification_preferences?select=email_enabled,push_enabled&user_id=eq.${notification.user_id}`
+        : `notification_preferences?select=email_enabled,push_enabled&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`;
+      const prefsResponse = await rest(prefsPath);
       const prefsRows = prefsResponse.ok ? await prefsResponse.json() : [];
       const preferences = prefsRows[0] || { email_enabled: true, push_enabled: true };
       emailEnabled = Boolean(preferences.email_enabled);
@@ -109,17 +117,20 @@ Deno.serve(async (request) => {
       } catch { /* Email is optional; push and inbox delivery must continue. */ }
     }
     if (!notification.email_sent_at && emailEnabled && email.includes("@")) {
-      const outcome = await sendEmail(notification, email, token).catch(() => ({ sent: false, skipped: false }));
+      const outcome = await sendEmail(notification, email, token, platform).catch(() => ({ sent: false, skipped: false }));
       emailSent = outcome.sent;
       if (!emailSent && !outcome.skipped) failures.push("email");
     }
 
     let subscriptions: { id: string; endpoint: string; subscription: unknown }[] = [];
     if (notification.user_id && pushEnabled) {
-      const subsResponse = await rest(`push_subscriptions?select=id,endpoint,subscription&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
+      const subsPath = platform
+        ? `platform_push_subscriptions?select=id,endpoint,subscription&user_id=eq.${notification.user_id}`
+        : `push_subscriptions?select=id,endpoint,subscription&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`;
+      const subsResponse = await rest(subsPath);
       if (subsResponse.ok) subscriptions = await subsResponse.json();
       else failures.push("subscriptions");
-    } else if (!notification.user_id && notification.event_key.startsWith("customer.order.") && !notification.push_sent_at) {
+    } else if (!platform && !notification.user_id && notification.event_key.startsWith("customer.order.") && !notification.push_sent_at) {
       const tokenMatch = notification.action_url.match(/^\/track\/([a-f0-9]{32})$/);
       if (tokenMatch) {
         const orderResponse = await rest(`orders?select=id,tenant_id&tenant_id=eq.${notification.tenant_id}&tracking_token=eq.${tokenMatch[1]}`);
@@ -145,7 +156,7 @@ Deno.serve(async (request) => {
             url: notification.action_url,
             tag: notification.event_key,
           }), { TTL: 86400, urgency: "high" });
-          const table = notification.user_id ? "push_subscriptions" : "order_push_subscriptions";
+          const table = platform ? "platform_push_subscriptions" : notification.user_id ? "push_subscriptions" : "order_push_subscriptions";
           await rest(`${table}?id=eq.${item.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: new Date().toISOString() }) });
           return true;
         } catch (error) {
@@ -161,7 +172,7 @@ Deno.serve(async (request) => {
       if (outcomes.some((x) => x.status === "rejected")) failures.push("push");
     }
 
-    await rest(`notifications?id=eq.${notification.id}`, {
+    await rest(`${table}?id=eq.${notification.id}`, {
       method: "PATCH",
       body: JSON.stringify({
         ...(emailSent ? { email_sent_at: new Date().toISOString() } : {}),
