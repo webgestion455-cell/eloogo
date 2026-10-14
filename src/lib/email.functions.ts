@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
 type EmailPayload = {
   to: string;
@@ -8,6 +9,22 @@ type EmailPayload = {
   html: string;
   senderName?: string;
 };
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[ch]!);
+}
+
+function safeHttpsUrl(value?: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Envoi d'emails transactionnels luxueux via Resend.
@@ -21,7 +38,7 @@ async function sendEmail({ to, subject, html, senderName }: EmailPayload) {
     return { ok: false, reason: "no_api_key" };
   }
 
-  const fromName = senderName ? senderName.trim() : "ElooGo";
+  const fromName = (senderName ? senderName.trim() : "ElooGo").replace(/[\r\n<>"]/g, "").slice(0, 120);
   const fromAddress = process.env["EMAIL_FROM"] || "no-reply@eloogo.app";
   const from = `${fromName} <${fromAddress}>`;
 
@@ -34,7 +51,7 @@ async function sendEmail({ to, subject, html, senderName }: EmailPayload) {
     body: JSON.stringify({
       from,
       to: [to],
-      subject,
+      subject: subject.replace(/[\r\n]/g, " ").slice(0, 250),
       html,
     }),
   });
@@ -106,6 +123,8 @@ function buildLuxuryTemplate({
     .join("")
     .toUpperCase();
 
+  const safeLogoUrl = safeHttpsUrl(logoUrl);
+  const safeCtaUrl = safeHttpsUrl(ctaUrl);
   return `
 <!DOCTYPE html>
 <html lang="fr" dir="ltr">
@@ -113,7 +132,7 @@ function buildLuxuryTemplate({
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="x-apple-disable-message-reformatting">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
   <style type="text/css">
     body { margin:0 !important; padding:0 !important; width:100% !important; }
     table { border-collapse:collapse; }
@@ -140,16 +159,16 @@ function buildLuxuryTemplate({
           <tr>
             <td class="eg-luxury-header" align="center" style="padding:36px 32px 24px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
               ${
-                logoUrl
-                  ? `<img src="${logoUrl}" alt="${companyName}" style="max-height: 52px; max-width: 180px; object-fit: contain; display: block;" />`
+                safeLogoUrl
+                  ? `<img src="${escapeHtml(safeLogoUrl)}" alt="${escapeHtml(companyName)}" style="max-height: 52px; max-width: 180px; object-fit: contain; display: block;" />`
                   : `<table border="0" cellspacing="0" cellpadding="0"><tr><td align="center" style="background: #0f172a; color: #ffffff; font-weight: 800; font-size: 16px; width: 44px; height: 44px; border-radius: 12px; letter-spacing: 1px;">${initials}</td></tr></table>`
               }
               <div style="margin-top: 14px; font-size: 17px; font-weight: 700; color: #0f172a; letter-spacing: -0.2px;">
-                ${companyName}
+                ${escapeHtml(companyName)}
               </div>
               ${
                 badgeText
-                  ? `<div style="margin-top: 8px;"><span style="display: inline-block; background-color: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; padding: 4px 12px; border-radius: 20px;">${badgeText}</span></div>`
+                  ? `<div style="margin-top: 8px;"><span style="display: inline-block; background-color: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; padding: 4px 12px; border-radius: 20px;">${escapeHtml(badgeText)}</span></div>`
                   : ""
               }
             </td>
@@ -159,11 +178,11 @@ function buildLuxuryTemplate({
           <tr>
             <td class="eg-luxury-content" style="padding:32px 32px 24px;">
               <h1 class="eg-luxury-title" style="margin:0 0 8px;font-size:22px;font-weight:800;color:#0f172a;line-height:1.3;overflow-wrap:anywhere;">
-                ${title}
+                ${escapeHtml(title)}
               </h1>
               ${
                 subtitle
-                  ? `<p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; line-height: 1.5;">${subtitle}</p>`
+                  ? `<p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; line-height: 1.5;">${escapeHtml(subtitle)}</p>`
                   : ""
               }
 
@@ -174,13 +193,13 @@ function buildLuxuryTemplate({
 
               <!-- Bouton d'action CTA (si présent) -->
               ${
-                ctaText && ctaUrl
+                ctaText && safeCtaUrl
                   ? `
                 <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 28px; margin-bottom: 8px;">
                   <tr>
                     <td align="center">
-                      <a class="eg-luxury-cta" href="${ctaUrl}" target="_blank" style="display:inline-block;max-width:100%;box-sizing:border-box;background-color:#0f172a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:12px;overflow-wrap:anywhere;">
-                        ${ctaText} &rarr;
+                      <a class="eg-luxury-cta" href="${escapeHtml(safeCtaUrl)}" target="_blank" style="display:inline-block;max-width:100%;box-sizing:border-box;background-color:#0f172a;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:14px 32px;border-radius:12px;overflow-wrap:anywhere;">
+                        ${escapeHtml(ctaText)} &rarr;
                       </a>
                     </td>
                   </tr>
@@ -196,11 +215,11 @@ function buildLuxuryTemplate({
             <td class="eg-luxury-footer" style="padding:24px 32px;background-color:#f8fafc;border-top:1px solid #f1f5f9;text-align:center;">
               ${
                 footerNotes
-                  ? `<p style="margin: 0 0 10px 0; font-size: 12px; color: #64748b; line-height: 1.5;">${footerNotes}</p>`
+                  ? `<p style="margin: 0 0 10px 0; font-size: 12px; color: #64748b; line-height: 1.5;">${escapeHtml(footerNotes)}</p>`
                   : ""
               }
               <p style="margin: 0; font-size: 11px; color: #94a3b8;">
-                Message officiel envoyé par <strong>${companyName}</strong> via l'infrastructure sécurisée ElooGo.
+                Message officiel envoyé par <strong>${escapeHtml(companyName)}</strong> via l'infrastructure sécurisée ElooGo.
               </p>
             </td>
           </tr>
@@ -310,7 +329,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
     }
 
     const brand = await getCompanyBrand(o.tenant_id);
-    const trackUrl = `${data.origin}/track/${o.tracking_token}`;
+    const trackUrl = `${trustedAppOrigin()}/track/${encodeURIComponent(o.tracking_token)}`;
     const items = (o.items ?? []) as { name: string; qty: number; price?: number }[];
 
     const itemsRowsHtml = items
@@ -318,7 +337,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
         (i) => `
         <tr>
           <td style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #1e293b;">
-            <strong>${i.qty}×</strong> ${i.name}
+            <strong>${i.qty}×</strong> ${escapeHtml(i.name)}
           </td>
           <td align="right" style="padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; font-weight: 600; color: #0f172a;">
             ${i.price ? `${(i.price * i.qty).toLocaleString("fr-FR")} ${brand.currency}` : "—"}
@@ -328,12 +347,12 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
       )
       .join("");
 
-    const paymentLabel =
-      o.payment_method === "mobile_money"
-        ? "Mobile Money (Payé en ligne)"
-        : o.payment_method === "card"
-        ? "Carte bancaire (Payé en ligne)"
-        : "Paiement à la livraison / au comptoir";
+    const paymentPending = o.payment_status !== "paid" && ["card", "mobile_money"].includes(o.payment_method ?? "");
+    const paymentLabel = paymentPending
+      ? (o.payment_method === "mobile_money" ? "Mobile Money — paiement à finaliser" : "Carte bancaire — paiement à finaliser")
+      : o.payment_status === "paid"
+        ? (o.payment_method === "mobile_money" ? "Mobile Money — confirmé" : o.payment_method === "card" ? "Carte bancaire — confirmé" : "Règlement confirmé")
+        : "À régler à la livraison / au comptoir";
 
     const html = buildLuxuryTemplate({
       companyName: brand.name,
@@ -345,7 +364,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
         <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-bottom: 20px;">
           ${itemsRowsHtml}
           <tr>
-            <td style="padding: 12px 0 4px 0; font-size: 14px; font-weight: 700; color: #0f172a;">Total réglé / dû :</td>
+            <td style="padding: 12px 0 4px 0; font-size: 14px; font-weight: 700; color: #0f172a;">${paymentPending ? "Total à régler" : o.payment_status === "paid" ? "Total réglé" : "Total à régler"} :</td>
             <td align="right" style="padding: 12px 0 4px 0; font-size: 16px; font-weight: 800; color: #0f172a;">
               ${Number(o.total).toLocaleString("fr-FR")} ${brand.currency}
             </td>
@@ -362,7 +381,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
           o.delivery_address
             ? `<div style="background-color: #f8fafc; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; margin-bottom: 20px; font-size: 13px;">
                 <span style="color: #64748b;">Adresse de livraison :</span><br/>
-                <strong style="color: #0f172a;">${o.delivery_address}</strong>
+                <strong style="color: #0f172a;">${escapeHtml(o.delivery_address)}</strong>
                </div>`
             : ""
         }
@@ -371,7 +390,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
           Vous pouvez suivre la préparation et la position du livreur en temps réel sur votre page de suivi dédiée.
         </p>
       `,
-      ctaText: "Suivre ma commande en direct",
+      ctaText: paymentPending ? "Reprendre mon paiement" : "Suivre ma commande en direct",
       ctaUrl: trackUrl,
       footerNotes: `Pour toute question concernant votre commande, contactez directement ${brand.name}${brand.phone ? ` au ${brand.phone}` : ""}.`,
     });
