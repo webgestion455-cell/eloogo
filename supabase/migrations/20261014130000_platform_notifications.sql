@@ -169,3 +169,21 @@ do $$ begin
     alter publication supabase_realtime add table public.platform_notifications;
   end if;
 end $$;
+
+
+create or replace function public.notify_platform_contact_message()
+returns trigger language plpgsql security definer set search_path = public
+as $$
+begin
+  perform public.notify_platform_admins(
+    'platform.contact.new',
+    'Nouveau message de contact',
+    left(coalesce(nullif(NEW.topic,''),'Message reçu depuis le site ElooGo'), 400)
+  );
+  return NEW;
+end;
+$$;
+drop trigger if exists platform_contact_message_notification on public.contact_messages;
+create trigger platform_contact_message_notification
+  after insert on public.contact_messages
+  for each row execute function public.notify_platform_contact_message();
