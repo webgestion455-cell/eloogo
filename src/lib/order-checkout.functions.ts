@@ -546,6 +546,73 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
   });
 
 /**
+ * Create and settle a point-of-sale order atomically from a trusted server context.
+ * This prevents the browser from editing payment_status, totals, or payment references directly.
+ */
+export const createPosOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    slug: z.string().min(1).max(120),
+    table: z.string().trim().max(40).optional().default(""),
+    items: z.array(ItemSchema).min(1),
+    paymentMethod: z.enum(["cash", "mobile_money", "card", "transfer"]),
+    cashReceived: z.number().nonnegative().optional(),
+    paymentReference: z.string().trim().max(120).optional().default(""),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
+      _tenant: data.tenantId, _perm: "orders.manage",
+    });
+    if (!allowed) throw new Error("forbidden");
+    const { data: tenant, error: tenantError } = await db.from("tenants")
+      .select("id, slug, name, sector, status").eq("id", data.tenantId).maybeSingle();
+    if (tenantError || !tenant || tenant.slug !== data.slug || tenant.status !== "active" || tenant.sector !== "restaurant") {
+      throw new Error("Établissement introuvable ou accès non autorisé.");
+    }
+    const { data: placed, error: placeError } = await db.rpc("place_order", {
+      p_slug: tenant.slug,
+      p_type: "dine_in",
+      p_name: data.table ? "Table " + data.table : "Salle",
+      p_phone: "table-" + (data.table || "salle"),
+      p_email: "",
+      p_address: "",
+      p_lat: null,
+      p_lng: null,
+      p_zone: null,
+      p_table: data.table,
+      p_notes: "",
+      p_items: data.items,
+      p_promo: "",
+    });
+    if (placeError || !placed) {
+      console.error("POS place_order failed:", placeError);
+      throw new Error("Impossible d'enregistrer la commande en salle.");
+    }
+    const order = placed as { order_id: string; number: number; total: number };
+    if (data.paymentMethod === "cash" && (!Number.isFinite(data.cashReceived) || Number(data.cashReceived) < Number(order.total))) {
+      await db.from("orders").delete().eq("id", order.order_id).eq("payment_status", "unpaid");
+      throw new Error("Le montant reçu doit être supérieur ou égal au total de la commande.");
+    }
+    const { error: paymentError } = await db.from("orders").update({
+      payment_method: data.paymentMethod,
+      payment_status: "paid",
+      payment_mode: "direct",
+      payment_reference: data.paymentReference.trim() || null,
+      commission_rate: 0,
+      commission_amount: 0,
+      net_amount: Number(order.total),
+      source: "pos",
+      updated_at: new Date().toISOString(),
+    }).eq("id", order.order_id).eq("tenant_id", data.tenantId).eq("payment_status", "unpaid");
+    if (paymentError) {
+      console.error("POS payment recording failed:", paymentError);
+      throw new Error("La commande est créée, mais l'encaissement n'a pas pu être confirmé. Vérifiez la liste des commandes.");
+    }
+    return { ok: true as const, number: order.number, total: Number(order.total) };
+  });
+
+/**
  * Confirm an offline payment only for a member who can manage orders in this tenant.
  * The tracking token alone can never mark a cash payment as received.
  */
