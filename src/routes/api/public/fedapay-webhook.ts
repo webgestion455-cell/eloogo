@@ -35,7 +35,6 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
               payment_mode?: string;
               ref?: string;
               price_usd?: number;
-              type?: string;
               domain_id?: string;
               years?: number;
             };
