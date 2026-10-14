@@ -8,7 +8,7 @@ import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
-import { cancelPendingOrder, markOrderPaymentReceived } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, createPosOrder, markOrderPaymentReceived } from "@/lib/order-checkout.functions";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -153,6 +153,7 @@ function Orders() {
 function NewOrder({ onClose }: { onClose: () => void }) {
   const { tenant } = useTenant();
   const qc = useQueryClient();
+  const createPos = useServerFn(createPosOrder);
   const [table, setTable] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [paymentMethod, setPaymentMethod] = useState("cash");
@@ -180,35 +181,22 @@ function NewOrder({ onClose }: { onClose: () => void }) {
     if (paymentMethod === "cash" && (!cashReceived.trim() || Number(cashReceived) < total)) {
       return toast.error("Le montant reçu doit être supérieur ou égal au total de la commande.");
     }
-    const { data: created, error } = await db.rpc("place_order", {
-      p_slug: tenant.slug,
-      p_type: "dine_in",
-      p_name: table ? `Table ${table}` : "Salle",
-      p_phone: `table-${table || "salle"}`,
-      p_email: "",
-      p_address: "",
-      p_lat: null,
-      p_lng: null,
-      p_zone: null,
-      p_table: table,
-      p_notes: "",
-      p_items: items,
-      p_promo: "",
-    });
-    if (error) return toast.error(friendlyError(error));
-    const orderId = (created as { order_id?: string } | null)?.order_id;
-    if (!orderId) return toast.error("La commande a été créée sans référence d'encaissement. Vérifiez la liste des commandes.");
-    const { error: paymentError } = await db.from("orders").update({
-      payment_method: paymentMethod,
-      payment_status: "paid",
-      payment_mode: "direct",
-      payment_reference: paymentReference.trim() || null,
-      source: "pos",
-    }).eq("id", orderId).eq("tenant_id", tenant.id);
-    if (paymentError) return toast.error("Commande créée, mais encaissement non enregistré. Ouvrez la commande et vérifiez son paiement.");
-    toast.success("Encaissement confirmé. La commande est envoyée en cuisine.");
-    qc.invalidateQueries({ queryKey: ["orders", tenant.id] });
-    onClose();
+    try {
+      await createPos({ data: {
+        tenantId: tenant.id,
+        slug: tenant.slug,
+        table,
+        items,
+        paymentMethod: paymentMethod as "cash" | "mobile_money" | "card" | "transfer",
+        cashReceived: paymentMethod === "cash" ? Number(cashReceived) : undefined,
+        paymentReference: paymentReference.trim(),
+      } });
+      toast.success("Encaissement confirmé. La commande est envoyée en cuisine.");
+      await qc.invalidateQueries({ queryKey: ["orders", tenant.id] });
+      onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d'enregistrer la commande.");
+    }
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
