@@ -168,7 +168,7 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
           const { error } = await db.from("orders").update({
             payment_status: "failed",
             updated_at: new Date().toISOString(),
-          }).eq("id", ev.entity.custom_metadata.order_id).neq("payment_status", "paid").neq("status", "cancelled");
+          }).eq("id", ev.entity.custom_metadata.order_id).eq("payment_reference", String(ev.entity.id)).neq("payment_status", "paid").neq("status", "cancelled");
           if (error) {
             console.error("FedaPay order failure update failed:", error);
             return new Response("retry", { status: 500 });
