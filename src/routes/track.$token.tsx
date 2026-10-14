@@ -36,6 +36,7 @@ type Tracking = {
   customer_phone?: string;
   payment_method?: string;
   payment_status?: string;
+  payment_reference?: string;
   restaurant_phone?: string;
   dest_lat?: number;
   dest_lng?: number;
@@ -87,8 +88,8 @@ function Track() {
 
   const flow = FLOW[data.type] ?? FLOW.takeaway;
   const idx = flow.indexOf(data.status);
-  const driver: [number, number] | null = data.driver_lat ? [data.driver_lat, data.driver_lng!] : null;
-  const dest: [number, number] | null = data.dest_lat ? [data.dest_lat, data.dest_lng!] : null;
+  const driver: [number, number] | null = data.driver_lat != null && data.driver_lng != null ? [data.driver_lat, data.driver_lng] : null;
+  const dest: [number, number] | null = data.dest_lat != null && data.dest_lng != null ? [data.dest_lat, data.dest_lng] : null;
   const eta =
     info?.minutes ?? (driver && dest ? Math.max(1, Math.round((distanceKm(driver, dest) / 25) * 60)) : null);
   const km = info?.km ?? (driver && dest ? distanceKm(driver, dest) : null);
@@ -115,8 +116,11 @@ function Track() {
     })),
     total: Number(data.total),
     amountPaid: data.payment_status === "paid" ? Number(data.total) : 0,
-    paymentMethod: data.payment_method || "Paiement en ligne / Espèces",
-    transactionRef: token.slice(0, 10).toUpperCase(),
+    balanceDue: Math.max(0, Number(data.total) - (data.payment_status === "paid" ? Number(data.total) : 0)),
+    paymentMethod: data.payment_status === "paid"
+      ? ({ cash: "Espèces", mobile_money: "Mobile Money", card: "Carte bancaire", transfer: "Virement" }[data.payment_method ?? ""] ?? "Paiement confirmé")
+      : ({ cash: "Espèces — à régler", mobile_money: "Mobile Money — non confirmé", card: "Carte bancaire — non confirmé", transfer: "Virement — à confirmer" }[data.payment_method ?? ""] ?? "Paiement non confirmé"),
+    transactionRef: data.payment_status === "paid" ? data.payment_reference ?? undefined : undefined,
     notes: data.delivery_address ? `Livraison à : ${data.delivery_address}` : undefined,
   };
 
@@ -239,6 +243,18 @@ function Track() {
             </div>
 
             {/* Infos Livreur */}
+            {data.delivery_address && (
+              <div className="border-t bg-card px-3 pt-3 sm:px-4">
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.delivery_address)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"
+                >
+                  <MapPin className="h-3.5 w-3.5" />Ouvrir l'adresse dans Google Maps
+                </a>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-3 border-t bg-card p-3 sm:p-4">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary font-bold text-sm">

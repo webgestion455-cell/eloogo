@@ -65,6 +65,40 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       throw new Error("Le paiement par carte n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
     }
 
+    // Si le client a saisi une adresse sans partager le GPS, tenter une géolocalisation
+    // serveur pour que le livreur et le client disposent quand même d'une destination cartographique.
+    let deliveryLat = data.lat ?? null;
+    let deliveryLng = data.lng ?? null;
+    if (data.type === "delivery" && (deliveryLat == null || deliveryLng == null) && data.address.trim()) {
+      try {
+        const settings = (tenant.settings ?? {}) as Record<string, unknown>;
+        const addressQuery = [data.address, settings["city"], settings["country"]]
+          .filter((part) => typeof part === "string" && part.trim())
+          .join(", ");
+        const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
+        geoUrl.searchParams.set("format", "jsonv2");
+        geoUrl.searchParams.set("limit", "1");
+        geoUrl.searchParams.set("q", addressQuery);
+        const geoResponse = await fetch(geoUrl, {
+          headers: { "Accept-Language": "fr", "User-Agent": "ElooGo delivery routing (https://eloogo.app)" },
+          signal: AbortSignal.timeout(2500),
+        });
+        if (geoResponse.ok) {
+          const results = await geoResponse.json() as { lat?: string; lon?: string }[];
+          const candidate = results[0];
+          const lat = Number(candidate?.lat);
+          const lng = Number(candidate?.lon);
+          if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+            deliveryLat = lat;
+            deliveryLng = lng;
+          }
+        }
+      } catch (error) {
+        // Une indisponibilité du géocodeur ne doit pas empêcher la commande.
+        console.warn("Adresse de livraison non géocodée ; le livreur pourra utiliser Google Maps :", error);
+      }
+    }
+
     // Créer la commande seulement après validation des méthodes et des passerelles.
     const { data: placed, error: placeErr } = await db.rpc("place_order", {
       p_slug: data.slug,
@@ -73,8 +107,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       p_phone: data.phone,
       p_email: data.email || "",
       p_address: data.type === "delivery" ? data.address : "",
-      p_lat: (data.lat ?? null) as number,
-      p_lng: (data.lng ?? null) as number,
+      p_lat: deliveryLat as number,
+      p_lng: deliveryLng as number,
       p_zone: (data.type === "delivery" ? data.zone ?? null : null) as string,
       p_table: data.type === "dine_in" ? data.table : "",
       p_notes: data.notes,
@@ -339,19 +373,18 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
       return { ok: true, paymentStatus: order.payment_status, providerStatus: "approved" as const };
     }
 
-    if (actualStatus === "canceled" || actualStatus === "declined") {
-      const { data: updated, error: updateError } = await db
-        .from("orders")
-        .update({ status: "cancelled", payment_status: "cancelled", updated_at: new Date().toISOString() })
-        .eq("id", order.id)
-        .eq("tracking_token", data.trackingToken)
-        .eq("payment_status", "unpaid")
-        .select("payment_status")
-        .maybeSingle();
-      if (updateError) throw new Error("Impossible d'annuler la commande non payée.");
-      if (updated) return { ok: true, paymentStatus: "cancelled" as const, providerStatus: actualStatus as "canceled" | "declined" };
-      const { data: latest } = await db.from("orders").select("payment_status").eq("id", order.id).maybeSingle();
-      return { ok: false, paymentStatus: latest?.payment_status ?? "not_found" };
+    if (actualStatus === "canceled" || actualStatus === "declined" || actualStatus === "failed") {
+      const { data: cancelled, error: cancelError } = await db.rpc("cancel_pending_restaurant_order", {
+        p_order: order.id,
+        p_tracking_token: data.trackingToken,
+      });
+      if (cancelError) throw new Error("Impossible d'annuler la commande non payée.");
+      const result = (cancelled ?? {}) as { ok?: boolean; paymentStatus?: string };
+      return {
+        ok: result.ok === true,
+        paymentStatus: (result.paymentStatus ?? "not_found") as "cancelled" | "paid" | "not_found",
+        providerStatus: actualStatus as "canceled" | "declined" | "failed",
+      };
     }
 
     return { ok: true, paymentStatus: order.payment_status, providerStatus: actualStatus || "pending" };
@@ -365,36 +398,19 @@ export const cancelPendingOrder = createServerFn({ method: "POST" })
     z.object({ orderId: z.string().uuid(), trackingToken: z.string().min(16).max(200) }).parse(d)
   )
   .handler(async ({ data }) => {
-    // Le jeton de suivi lie l'annulation à la commande concernée. Un retour navigateur ne peut
-    // jamais annuler une commande dont le webhook a déjà confirmé le paiement.
-    const { data: order, error } = await db
-      .from("orders")
-      .select("id, status, payment_status")
-      .eq("id", data.orderId)
-      .eq("tracking_token", data.trackingToken)
-      .maybeSingle();
-
-    if (error) throw new Error("Impossible de vérifier le statut de la commande.");
-    if (!order) return { ok: false, paymentStatus: "not_found" as const };
-    if (order.payment_status !== "unpaid") return { ok: false, paymentStatus: order.payment_status };
-
-    const { data: updatedOrder, error: updateError } = await db
-      .from("orders")
-      .update({ status: "cancelled", payment_status: "cancelled", updated_at: new Date().toISOString() })
-      .eq("id", order.id)
-      .eq("payment_status", "unpaid")
-      .select("payment_status")
-      .maybeSingle();
-
-    if (updateError) throw new Error("Impossible d'annuler la commande en attente.");
-    if (!updatedOrder) {
-      const { data: latestOrder } = await db
-        .from("orders")
-        .select("payment_status")
-        .eq("id", order.id)
-        .eq("tracking_token", data.trackingToken)
-        .maybeSingle();
-      return { ok: false, paymentStatus: latestOrder?.payment_status ?? "not_found" };
+    // L'annulation est atomique en base : un webhook de paiement concurrent ne doit
+    // ni laisser une commande active ni produire un reçu payé à tort.
+    const { data: result, error } = await db.rpc("cancel_pending_restaurant_order", {
+      p_order: data.orderId,
+      p_tracking_token: data.trackingToken,
+    });
+    if (error) {
+      console.error("Échec d'annulation de commande en attente :", error);
+      throw new Error("Impossible de vérifier ou d'annuler le paiement en attente.");
     }
-    return { ok: true, paymentStatus: "cancelled" as const };
+    const normalized = (result ?? {}) as { ok?: boolean; paymentStatus?: string };
+    return {
+      ok: normalized.ok === true,
+      paymentStatus: normalized.paymentStatus ?? "not_found",
+    };
   });
