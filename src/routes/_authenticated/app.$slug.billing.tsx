@@ -33,7 +33,7 @@ function Billing() {
   const checkout = useServerFn(createSubscriptionCheckout);
   const cfg = useServerFn(paymentsConfigured);
   const alt = useServerFn(createAltCheckout);
-  const [region, setRegion] = useRegion();
+  const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
   const [method, setMethod] = useState<string>("card");
   
@@ -47,10 +47,21 @@ function Billing() {
 
   const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : data.cfg.fedapay)) : [];
 
+  const methodsKey = methods.join(",");
   useEffect(() => {
-    if (!auto.current && search.plan && data && !(search.plan === data.sub?.plan_code && data.sub?.status === "active")) { auto.current = true; choose(search.plan); }
+    if (!methods.length || methods.includes(method)) return;
+    setMethod(methods[0]!);
+  }, [methodsKey, method]);
+
+  useEffect(() => {
+    // Wait for region detection and provider configuration before auto-opening checkout.
+    // Otherwise a fast cached query can attempt checkout using the temporary "world" region.
+    if (!auto.current && search.plan && data && regionReady && methods.length) {
+      auto.current = true;
+      if (!(search.plan === data.sub?.plan_code && data.sub?.status === "active")) void choose(search.plan);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, search.plan]);
+  }, [data, search.plan, regionReady, region, methodsKey]);
 
   
   if (!can("billing.manage")) return <Forbidden />;
@@ -66,7 +77,19 @@ function Billing() {
       const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
       if (r.status === "redirect") window.location.href = r.url;
       else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
-    } catch { toast.error("Impossible d'ouvrir le paiement. Réessayez."); }
+    } catch (error) {
+      console.error("Subscription checkout failed", error);
+      const detail = error instanceof Error ? error.message : "";
+      if (detail.includes("invalid_plan") || detail.includes("invalid_payment_region")) {
+        toast.error("Le tarif ou le moyen de paiement de cette région n’est pas disponible. Vérifiez la région sélectionnée.");
+      } else if (detail.includes("payment_provider")) {
+        toast.error("Le prestataire de paiement ne répond pas correctement. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
+      } else if (detail.includes("forbidden")) {
+        toast.error("Votre compte ne dispose pas de l’autorisation de gérer cet abonnement.");
+      } else {
+        toast.error("Impossible d’ouvrir le paiement pour le moment. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
+      }
+    }
     setBusy(null);
   }
   return (
