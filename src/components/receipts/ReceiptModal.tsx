@@ -18,10 +18,23 @@ export function ReceiptModal({ open, onOpenChange, data }: ReceiptModalProps) {
   const balanceDue = data.balanceDue ?? Math.max(0, data.total - data.amountPaid);
   const isPaid = data.amountPaid > 0 && balanceDue <= 0;
   const isPartial = data.amountPaid > 0 && !isPaid;
-  const paymentLabel = isPaid ? "Réglé" : isPartial ? "Partiellement réglé" : "À régler";
+  const isCancelled = data.paymentStatus === "cancelled";
+  const isFailed = data.paymentStatus === "failed";
+  const isOnlinePending = !isPaid && !isCancelled && !isFailed && /mobile money|carte bancaire/i.test(data.paymentMethod);
+  const paymentLabel = isPaid
+    ? "Réglé"
+    : isCancelled
+    ? "Paiement annulé"
+    : isFailed
+    ? "Paiement refusé"
+    : isPartial
+    ? "Partiellement réglé"
+    : isOnlinePending
+    ? "Paiement en attente"
+    : "À régler";
   const paymentBadge = isPaid
     ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-    : isPartial
+    : isPartial || isOnlinePending
     ? "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
     : "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300";
 
@@ -42,7 +55,7 @@ export function ReceiptModal({ open, onOpenChange, data }: ReceiptModalProps) {
               )}
               <div>
                 <DialogTitle className="text-lg font-bold">
-                  {isSchool ? "Reçu Officiel de Scolarité" : isPaid ? "Reçu de Paiement" : "Récapitulatif de paiement"}
+                  {isSchool ? "Reçu Officiel de Scolarité" : isPaid ? "Reçu de Paiement" : isCancelled ? "Commande annulée" : "Récapitulatif de paiement"}
                 </DialogTitle>
                 <p className="text-xs text-muted-foreground">
                   Réf : {data.receiptNumber} · {data.date}
@@ -102,7 +115,7 @@ export function ReceiptModal({ open, onOpenChange, data }: ReceiptModalProps) {
               <p className="text-muted-foreground">Date : <span className="text-foreground">{data.date}</span></p>
               <div className={`flex items-center gap-1 text-[11px] font-medium pt-1 ${isPaid ? "text-emerald-600" : "text-amber-700 dark:text-amber-300"}`}>
                 {isPaid ? <ShieldCheck className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
-                {isPaid ? "Paiement confirmé" : "Document informatif — paiement non confirmé"}
+                {isPaid ? "Paiement confirmé" : isCancelled ? "Commande annulée — aucun paiement confirmé" : isFailed ? "Paiement refusé — aucun paiement confirmé" : "Document informatif — paiement non confirmé"}
               </div>
             </div>
           </div>
