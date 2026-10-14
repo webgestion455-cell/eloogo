@@ -21,6 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { ThemeToggle } from "@/lib/theme";
 import { SECTORS } from "@/modules/registry";
+import { PlatformNotificationCenter } from "@/components/notifications/PlatformNotificationCenter";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -114,6 +115,7 @@ function Admin() {
           <button className="md:hidden" onClick={() => setDrawer(true)} aria-label="Menu"><Menu className="h-5 w-5" /></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
+          <PlatformNotificationCenter />
           <Button size="sm" variant="outline" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="mr-2 h-4 w-4" />Actualiser</Button>
         </header>
         <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
