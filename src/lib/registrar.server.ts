@@ -95,7 +95,16 @@ export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: s
       registered_at: new Date().toISOString(), cost: q.cost * years,
       expires_at: exp ?? new Date(Date.now() + years * 365 * 864e5).toISOString(),
     }).eq("id", row.id);
-    await db.from("audit_logs").insert({ tenant_id: row.tenant_id, action: "domain.registered", entity: row.hostname, details: { cost: q.cost, price: row.price } as never });
+    await db.from("audit_logs").insert({ tenant_id: row.tenant_id, action: "domain.registered", entity: row.hostname, details: { cost: q.cost * years, price: row.price } as never });
+    const grossUsd = Number(row.price ?? q.price * years);
+    const registrarCostUsd = q.cost * years;
+    const marginUsd = Math.max(0, Math.round((grossUsd - registrarCostUsd) * 100) / 100);
+    const { error: marginLogError } = await db.from("platform_audit_logs").insert({
+      action: "domain.margin.realized",
+      details: { tenant_id: row.tenant_id, domain_id: row.id, hostname: row.hostname, payment_ref: opts.paymentRef,
+        gross_usd: grossUsd, registrar_cost_usd: registrarCostUsd, platform_margin_usd: marginUsd, years, currency: "USD" },
+    });
+    if (marginLogError) console.error("Platform domain margin audit write failed:", marginLogError.message);
     return true;
   } catch (e) {
     console.error("domain fulfillment failed", row.hostname, (e as Error).message);
