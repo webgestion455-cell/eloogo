@@ -18,7 +18,7 @@ export function MultiImageField({
   bucket = "media",
   basePath,
   onUploaded,
-  maxFiles = 20,
+  maxFiles = 100,
   label = "Sélectionner ou glisser plusieurs photos",
 }: MultiImageFieldProps) {
   const [uploading, setUploading] = useState(false);
@@ -29,17 +29,23 @@ export function MultiImageField({
   const signMediaUpload = useServerFn(createMediaUpload);
 
   const handleFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
-    if (list.length === 0) return;
+    const selected = Array.from(files);
+    const list = selected.filter((file) => file.type.startsWith("image/") && file.size <= 5 * 1024 * 1024);
+    const rejected = selected.length - list.length;
+    if (list.length === 0) {
+      setErrorMsg(selected.length ? "Choisissez des images de 5 Mo maximum dans un format pris en charge." : null);
+      return;
+    }
 
     if (list.length > maxFiles) {
-      setErrorMsg(`Vous ne pouvez pas envoyer plus de ${maxFiles} images à la fois.`);
+      setErrorMsg(`Vous pouvez ajouter au maximum ${maxFiles} image(s) supplémentaire(s) à votre galerie.`);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
     setUploading(true);
     setProgress(0);
-    setErrorMsg(null);
+    setErrorMsg(rejected ? `${rejected} fichier(s) ignoré(s) : format non pris en charge ou taille supérieure à 5 Mo.` : null);
 
     const uploadedUrls: string[] = [];
     let completedCount = 0;
@@ -88,8 +94,13 @@ export function MultiImageField({
 
       if (uploadedUrls.length > 0) {
         onUploaded(uploadedUrls);
+        if (uploadedUrls.length < list.length) {
+          setErrorMsg(`${uploadedUrls.length} image(s) importée(s), ${list.length - uploadedUrls.length} échec(s). Réessayez les fichiers manquants.`);
+        } else if (rejected > 0) {
+          setErrorMsg(`${uploadedUrls.length} image(s) importée(s). ${rejected} fichier(s) ignoré(s) : format ou taille non pris en charge.`);
+        }
       } else {
-        setErrorMsg("Aucune image n'a pu être téléchargée. Vérifiez vos permissions de stockage.");
+        setErrorMsg("Aucune image n'a pu être téléchargée. Vérifiez vos permissions de stockage et réessayez.");
       }
     } catch (err: any) {
       console.error("Multi upload error:", err);
@@ -144,7 +155,7 @@ export function MultiImageField({
           </div>
           <div className="text-sm font-bold text-slate-900">{label}</div>
           <p className="text-xs text-slate-500">
-            JPG, PNG, WebP acceptés. Vous pouvez sélectionner plusieurs images simultanément.
+            JPG, PNG, WebP, GIF, AVIF ou SVG · 5 Mo maximum par image · sélection multiple.
           </p>
         </div>
       </div>
@@ -152,7 +163,7 @@ export function MultiImageField({
       {uploading && (
         <div className="space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-100">
           <div className="flex justify-between text-xs font-semibold text-slate-700">
-            <span>Téléchargement groupé en cours...</span>
+            <span>Import groupé en cours…</span>
             <span>{progress}%</span>
           </div>
           <Progress value={progress} className="h-2 rounded-full" />
