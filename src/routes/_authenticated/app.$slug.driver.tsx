@@ -81,7 +81,8 @@ function Driver() {
       toast.success(o.status === "out_for_delivery" ? "Suivi GPS repris." : "Course démarrée. Le client voit maintenant votre position.");
     } catch (error) {
       console.error("Impossible de démarrer la course :", error);
-      toast.error(error instanceof GeolocationPositionError
+      const geolocationError = typeof error === "object" && error !== null && "code" in error;
+      toast.error(geolocationError
         ? "Autorisez la localisation précise dans les réglages de votre téléphone pour démarrer le suivi."
         : friendlyError(error));
     }
