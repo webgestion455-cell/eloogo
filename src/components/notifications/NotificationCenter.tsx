@@ -145,6 +145,9 @@ export function NotificationCenter({ tenantId, slug }: Props) {
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
         throw new Error("Les notifications push ne sont pas prises en charge par ce navigateur.");
       }
+      if (Notification.permission === "denied") {
+        throw new Error("Les notifications sont bloquées par le navigateur. Autorisez-les dans les réglages du site, puis réessayez.");
+      }
       const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
       if (permission !== "granted") throw new Error("Autorisez les notifications dans les réglages du navigateur.");
       const registration = await navigator.serviceWorker.register("/eloogo-sw.js");
@@ -228,11 +231,11 @@ export function NotificationCenter({ tenantId, slug }: Props) {
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant={pushEnabled ? "outline" : "default"} disabled={pushBusy} onClick={() => void (pushEnabled ? disablePush() : enablePush())}>
                 {pushBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}
-                {pushEnabled ? "Désactiver sur le téléphone" : "Activer sur le téléphone"}
+                {pushEnabled ? "Désactiver sur le téléphone" : "Autoriser sur cet appareil"}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => void toggleEmail()}><Mail className="mr-2 h-4 w-4" />Email : {emailEnabled ? "activé" : "désactivé"}</Button>
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">Les alertes système et leur son dépendent aussi des réglages de notification de votre téléphone et navigateur.</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">Les notifications e-mail, push et dans l’espace sont activées par défaut. Pour recevoir les alertes sur ce téléphone, le navigateur exige une autorisation explicite une seule fois ; ElooGo ne peut pas contourner ce réglage de sécurité. Vous pourrez ensuite désactiver les alertes ici.</p>
             {message && <p role="status" className="mt-2 text-xs text-muted-foreground">{message}</p>}
           </div>
           <div className="max-h-[min(60vh,480px)] overflow-y-auto">
