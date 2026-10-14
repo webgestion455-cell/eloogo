@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultRestaurantContent, defaultSiteContent, fontFamilyFor, templatesFor } from "@/modules/sites/templates";
+import { defaultRestaurantContent, defaultSiteContent, fontFamilyFor, sectionDefaultBody, templatesFor } from "@/modules/sites/templates";
 
 describe("sector-specific public site setup", () => {
   it("offers dedicated premium templates for each non-restaurant sector", () => {
@@ -7,6 +7,31 @@ describe("sector-specific public site setup", () => {
       const templates = templatesFor(sector);
       expect(templates.length).toBeGreaterThanOrEqual(5);
       expect(templates.some((template) => template.sector === sector)).toBe(true);
+    }
+  });
+
+
+  it("provides detailed copy for every default public page in every sector", () => {
+    const cases = [
+      ["school", ["about", "services", "testimonials", "faq", "articles", "request", "contact"]],
+      ["clinic", ["about", "services", "testimonials", "faq", "articles", "request", "contact"]],
+      ["hotel", ["about", "rooms", "reviews", "faq", "request", "contact"]],
+      ["construction", ["about", "services", "testimonials", "articles", "request", "faq", "contact"]],
+      ["commerce", ["about", "products", "reviews", "faq", "articles", "request", "contact"]],
+      ["restaurant", ["about", "menu", "order", "reservation", "reviews", "contact"]],
+    ] as const;
+    for (const [sector, types] of cases) {
+      for (const type of types) {
+        expect(sectionDefaultBody(sector, type as never).length, `${sector}/${type}`).toBeGreaterThan(40);
+      }
+    }
+  });
+
+  it("creates a detailed, editable copy for new non-restaurant sector sites", () => {
+    for (const sector of ["school", "clinic", "hotel", "construction", "commerce"]) {
+      const site = defaultSiteContent(sector, { name: "Entreprise test", template: "classique" });
+      expect(site.sections.every((section) => Boolean(section.body && section.body.length > 40))).toBe(true);
+      expect(site.sections.every((section) => section.image === undefined)).toBe(true);
     }
   });
 
