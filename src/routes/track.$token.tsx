@@ -243,6 +243,18 @@ function Track() {
             </div>
 
             {/* Infos Livreur */}
+            {data.delivery_address && (
+              <div className="border-t bg-card px-3 pt-3 sm:px-4">
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.delivery_address)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"
+                >
+                  <MapPin className="h-3.5 w-3.5" />Ouvrir l'adresse dans Google Maps
+                </a>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-3 border-t bg-card p-3 sm:p-4">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary font-bold text-sm">
