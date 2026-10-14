@@ -441,11 +441,9 @@ const PAGE_INTRO: Partial<Record<string, string>> = {
 };
 
 function SectionView({ s, site, content, headingFont, add, cart, money }: { s: Section; site: PublicSite; content: SiteContent; headingFont: string; add: (id: string, d?: number) => void; cart: Cart; money: (n: number) => string }) {
-  const H = ({ children }: { children: React.ReactNode }) => <h2 className={`text-3xl md:text-4xl ${headingFont}`}>{children}</h2>;
   const wrap = "mx-auto max-w-6xl px-5 py-16";
   if (s.type === "about") return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /></section>;
   if (s.type === "menu" || s.type === "order") {
-    if (s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)) return null;
     return (
       <section id="menu" className="bg-muted/50"><div className={wrap}>
         <SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
@@ -480,11 +478,11 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
       </div></section>
     );
   }
-  if (s.type === "reservation") return <section id={s.id} className={wrap}><H>{s.title}</H><ReservationForm slug={site.tenant.slug} /></section>;
-  if (s.type === "reviews") return <section id={s.id} className="bg-muted/50"><div className={wrap}><H>{s.title}</H><Reviews site={site} /></div></section>;
+  if (s.type === "reservation") return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><ReservationForm slug={site.tenant.slug} /></section>;
+  if (s.type === "reviews") return <section id={s.id} className="bg-muted/50"><div className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><Reviews site={site} /></div></section>;
 if (s.type === "gallery") return content.gallery.length ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={content.gallery} /></section> : null;
   if (s.type === "contact") return (
-    <section id={s.id} className={wrap}><H>{s.title}</H>
+    <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
       <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
         {content.contact.phone && <a href={`tel:${content.contact.phone}`} className="flex items-center gap-3"><Phone className="h-5 w-5 text-site" />{content.contact.phone}</a>}
         {content.contact.email && <a href={`mailto:${content.contact.email}`} className="flex items-center gap-3"><Mail className="h-5 w-5 text-site" />{content.contact.email}</a>}
@@ -500,8 +498,8 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
     const isProduct = s.type === "products";
     return (
       <section id={s.id} className={wrap}>
-        <H>{s.title}</H>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
+        {list.length ? <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((r) => (
             <div key={r.id} className="group overflow-hidden rounded-2xl border bg-card flex flex-col justify-between shadow-soft hover:shadow-md transition">
               <div className="relative overflow-hidden">
@@ -579,13 +577,13 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
               </div>
             </div>
           ))}
-        </div>
+        </div> : <div className="rounded-2xl border border-dashed p-5 text-sm text-muted-foreground">Pour obtenir une proposition adaptée à vos besoins, contactez notre équipe ou utilisez le formulaire de demande de ce site.</div>}
       </section>
     );
   }
-  if (s.type === "faq") { const list = recs("faq"); return list.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 divide-y border-y">{list.map((r) => <details key={r.id} className="py-4"><summary className="cursor-pointer font-medium">{r.title}</summary><p className="mt-2 text-muted-foreground">{r.data.answer}</p></details>)}</div></section> : null; }
-  if (s.type === "testimonials") { const list = recs("testimonial"); return list.length ? <section id={s.id} className="bg-muted/50"><div className={wrap}><H>{s.title}</H><div className="mt-6 grid gap-4 md:grid-cols-3">{list.map((r) => <figure key={r.id} className="rounded-2xl border bg-card p-6"><blockquote className="text-muted-foreground">« {r.data.quote} »</blockquote><figcaption className="mt-4 text-sm font-semibold">{r.title}{r.data.role && <span className="font-normal text-muted-foreground"> · {r.data.role}</span>}</figcaption></figure>)}</div></div></section> : null; }
-  if (s.type === "articles") { const list = recs("article").filter((r) => r.status === "publié"); return list.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 grid gap-4 md:grid-cols-2">{list.map((r) => <article key={r.id} className="rounded-2xl border bg-card p-6"><h3 className="text-xl font-semibold">{r.title}</h3><p className="mt-2 whitespace-pre-line text-muted-foreground">{r.data.body}</p></article>)}</div></section> : null; }
+  if (s.type === "faq") { const list = recs("faq"); return list.length || s.body || s.image ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />{list.length ? <div className="mt-6 divide-y border-y">{list.map((r) => <details key={r.id} className="py-4"><summary className="cursor-pointer font-medium">{r.title}</summary><p className="mt-2 text-muted-foreground">{r.data.answer}</p></details>)}</div> : <p className="text-sm text-muted-foreground">Pour une question spécifique, contactez notre équipe à partir des coordonnées de ce site.</p>}</section> : null; }
+  if (s.type === "testimonials") { const list = recs("testimonial"); return list.length || s.body || s.image ? <section id={s.id} className="bg-muted/50"><div className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />{list.length ? <div className="mt-6 grid gap-4 md:grid-cols-3">{list.map((r) => <figure key={r.id} className="rounded-2xl border bg-card p-6"><blockquote className="text-muted-foreground">« {r.data.quote} »</blockquote><figcaption className="mt-4 text-sm font-semibold">{r.title}{r.data.role && <span className="font-normal text-muted-foreground"> · {r.data.role}</span>}</figcaption></figure>)}</div> : <p className="text-sm text-muted-foreground">Les témoignages publiés apparaîtront ici après validation.</p>}</div></section> : null; }
+  if (s.type === "articles") { const list = recs("article").filter((r) => r.status === "publié"); return list.length || s.body || s.image ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />{list.length ? <div className="mt-6 grid gap-4 md:grid-cols-2">{list.map((r) => <article key={r.id} className="rounded-2xl border bg-card p-6"><h3 className="text-xl font-semibold">{r.title}</h3><p className="mt-2 whitespace-pre-line text-muted-foreground">{r.data.body}</p></article>)}</div> : <p className="text-sm text-muted-foreground">Les actualités et publications seront présentées ici lorsqu’elles seront ajoutées au back-office.</p>}</section> : null; }
   if (s.type === "request") {
     if (site.tenant.sector === "school") {
       return (
