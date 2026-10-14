@@ -159,7 +159,7 @@ function MonitoringView({ maintenance, go }: { maintenance: boolean; go: (s: Sec
       const [payouts, invoices, paymentEvents, orders, domains, subscriptions, logs, settings] = await Promise.all([
         read(db.from("payout_requests").select("id,tenant_id,amount,currency,status,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
         read(db.from("invoices").select("id,tenant_id,amount,currency,status,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
-        read(db.from("payment_events").select("id,type,created_at").order("created_at", { ascending: false }).limit(500)),
+        read(db.rpc("admin_monitoring_payment_events")),
         read(db.from("orders").select("id,tenant_id,status,payment_status,total,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
         read(db.from("domains").select("id,tenant_id,hostname,status,expires_at,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(300)),
         read(db.from("subscriptions").select("id,tenant_id,plan_code,status,current_period_end,created_at,tenants(name,slug)").order("created_at", { ascending: false }).limit(500)),
