@@ -41,6 +41,30 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
           };
         };
 
+        const eventMeta = ev.entity.custom_metadata ?? {};
+        const eventName = String(ev.name ?? "").toLowerCase();
+        if (["transaction.canceled", "transaction.cancelled", "transaction.declined", "transaction.failed"].includes(eventName)
+          && eventMeta.type === "order" && eventMeta.order_id && eventMeta.token) {
+          const eventId = "fedapay_" + ev.entity.id + "_" + eventName.replace(/[^a-z.]/g, "");
+          const { error: eventError } = await db.from("payment_events").insert({
+            id: eventId, type: eventName, payload: ev as never,
+          });
+          if (eventError) {
+            if (eventError.code === "23505") return new Response("ok");
+            console.error("FedaPay cancellation event persistence failed:", eventError);
+            return new Response("retry", { status: 500 });
+          }
+          const { error: cancelError } = await db.rpc("mark_order_payment_cancelled", {
+            p_order: eventMeta.order_id, p_tracking_token: eventMeta.token,
+          });
+          if (cancelError) {
+            await db.from("payment_events").delete().eq("id", eventId);
+            console.error("FedaPay cancelled payment reconciliation failed:", cancelError);
+            return new Response("retry", { status: 500 });
+          }
+          return new Response("ok");
+        }
+
         if (ev.name === "transaction.approved") {
           const meta = ev.entity.custom_metadata ?? {};
 
@@ -68,10 +92,22 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
 
             const { data: order, error: orderError } = await db
               .from("orders")
-              .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode")
+              .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode, tracking_token, payment_status, status")
               .eq("id", meta.order_id)
               .maybeSingle();
             if (orderError || !order) return retry("FedaPay order lookup failed");
+            if (meta.tenant_id !== order.tenant_id || meta.token !== order.tracking_token
+              || String(ev.entity.status ?? "").toLowerCase() !== "approved"
+              || Math.round(Number(ev.entity.amount)) !== Math.round(Number(order.total))) {
+              console.error("FedaPay order payment mismatch; manual review required:", {
+                orderId: order.id, expected: order.total, received: ev.entity.amount, tenantId: meta.tenant_id,
+              });
+              const { error: reviewError } = await db.from("orders").update({
+                payment_status: "review", payment_reference: eventId, updated_at: new Date().toISOString(),
+              }).eq("id", order.id).neq("payment_status", "paid");
+              if (reviewError) return retry("FedaPay order mismatch review update failed");
+              return new Response("ok");
+            }
 
             const { error: updateError } = await db
               .from("orders")
@@ -156,7 +192,8 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
             }
             const registrar = await import("@/lib/registrar.server");
             const expectedXof = registrar.toXof(Number(domain.price ?? meta.price_usd ?? 0));
-            if (domain.status !== "awaiting_payment" || !Number.isFinite(Number(ev.entity.amount)) || Math.abs(Number(ev.entity.amount) - expectedXof) > 0) {
+            if ((meta.tenant_id && meta.tenant_id !== domain.tenant_id) || domain.status !== "awaiting_payment"
+              || !Number.isFinite(Number(ev.entity.amount)) || Math.abs(Number(ev.entity.amount) - expectedXof) > 0) {
               console.error("FedaPay domain payment mismatch or invalid state:", { domainId: domain.id, expectedXof, receivedXof: ev.entity.amount, status: domain.status });
               await db.from("domains").update({ status: "failed_refund", payment_ref: eventId }).eq("id", domain.id).eq("status", "awaiting_payment");
               return new Response("ok");
