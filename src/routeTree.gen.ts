@@ -31,19 +31,24 @@ import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
+import { Route as ApiInternalNotificationEmailRouteImport } from './routes/api/internal/notification-email'
+import { Route as ApiInternalPaymentSmokeRouteImport } from './routes/api.internal.payment-smoke'
 import { Route as ApiPublicFedapayWebhookRouteImport } from './routes/api/public/fedapay-webhook'
 import { Route as ApiPublicPaypalReturnRouteImport } from './routes/api/public/paypal-return'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
 import { Route as SSlugPageRouteImport } from './routes/s.$slug_.$page'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
+import { Route as AuthenticatedAppSlugAttendanceRouteImport } from './routes/_authenticated/app.$slug.attendance'
 import { Route as AuthenticatedAppSlugAuditRouteImport } from './routes/_authenticated/app.$slug.audit'
 import { Route as AuthenticatedAppSlugBillingRouteImport } from './routes/_authenticated/app.$slug.billing'
+import { Route as AuthenticatedAppSlugCashRouteImport } from './routes/_authenticated/app.$slug.cash'
 import { Route as AuthenticatedAppSlugCustomersRouteImport } from './routes/_authenticated/app.$slug.customers'
 import { Route as AuthenticatedAppSlugDeliberationRouteImport } from './routes/_authenticated/app.$slug.deliberation'
 import { Route as AuthenticatedAppSlugDeliveryRouteImport } from './routes/_authenticated/app.$slug.delivery'
 import { Route as AuthenticatedAppSlugDomainsRouteImport } from './routes/_authenticated/app.$slug.domains'
 import { Route as AuthenticatedAppSlugDriverRouteImport } from './routes/_authenticated/app.$slug.driver'
 import { Route as AuthenticatedAppSlugFinanceRouteImport } from './routes/_authenticated/app.$slug.finance'
+import { Route as AuthenticatedAppSlugIngredientsRouteImport } from './routes/_authenticated/app.$slug.ingredients'
 import { Route as AuthenticatedAppSlugKitchenRouteImport } from './routes/_authenticated/app.$slug.kitchen'
 import { Route as AuthenticatedAppSlugMarketingRouteImport } from './routes/_authenticated/app.$slug.marketing'
 import { Route as AuthenticatedAppSlugMenuRouteImport } from './routes/_authenticated/app.$slug.menu'
@@ -165,6 +170,17 @@ const AuthenticatedAppSlugRoute = AuthenticatedAppSlugRouteImport.update({
   path: '/app/$slug',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiInternalNotificationEmailRoute =
+  ApiInternalNotificationEmailRouteImport.update({
+    id: '/api/internal/notification-email',
+    path: '/api/internal/notification-email',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiInternalPaymentSmokeRoute = ApiInternalPaymentSmokeRouteImport.update({
+  id: '/api/internal/payment-smoke',
+  path: '/api/internal/payment-smoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFedapayWebhookRoute = ApiPublicFedapayWebhookRouteImport.update({
   id: '/api/public/fedapay-webhook',
   path: '/api/public/fedapay-webhook',
@@ -191,6 +207,12 @@ const AuthenticatedAppSlugIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugAttendanceRoute =
+  AuthenticatedAppSlugAttendanceRouteImport.update({
+    id: '/attendance',
+    path: '/attendance',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 const AuthenticatedAppSlugAuditRoute =
   AuthenticatedAppSlugAuditRouteImport.update({
     id: '/audit',
@@ -201,6 +223,12 @@ const AuthenticatedAppSlugBillingRoute =
   AuthenticatedAppSlugBillingRouteImport.update({
     id: '/billing',
     path: '/billing',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
+const AuthenticatedAppSlugCashRoute =
+  AuthenticatedAppSlugCashRouteImport.update({
+    id: '/cash',
+    path: '/cash',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
 const AuthenticatedAppSlugCustomersRoute =
@@ -237,6 +265,12 @@ const AuthenticatedAppSlugFinanceRoute =
   AuthenticatedAppSlugFinanceRouteImport.update({
     id: '/finance',
     path: '/finance',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
+const AuthenticatedAppSlugIngredientsRoute =
+  AuthenticatedAppSlugIngredientsRouteImport.update({
+    id: '/ingredients',
+    path: '/ingredients',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
 const AuthenticatedAppSlugKitchenRoute =
@@ -326,19 +360,24 @@ export interface FileRoutesByFullPath {
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
+  '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
+  '/api/internal/payment-smoke': typeof ApiInternalPaymentSmokeRoute
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
+  '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
+  '/app/$slug/cash': typeof AuthenticatedAppSlugCashRoute
   '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
   '/app/$slug/deliberation': typeof AuthenticatedAppSlugDeliberationRoute
   '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
   '/app/$slug/finance': typeof AuthenticatedAppSlugFinanceRoute
+  '/app/$slug/ingredients': typeof AuthenticatedAppSlugIngredientsRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/app/$slug/marketing': typeof AuthenticatedAppSlugMarketingRoute
   '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
@@ -372,19 +411,24 @@ export interface FileRoutesByTo {
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
+  '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
+  '/api/internal/payment-smoke': typeof ApiInternalPaymentSmokeRoute
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app': typeof AuthenticatedAppIndexRoute
+  '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
   '/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
+  '/app/$slug/cash': typeof AuthenticatedAppSlugCashRoute
   '/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
   '/app/$slug/deliberation': typeof AuthenticatedAppSlugDeliberationRoute
   '/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
   '/app/$slug/finance': typeof AuthenticatedAppSlugFinanceRoute
+  '/app/$slug/ingredients': typeof AuthenticatedAppSlugIngredientsRoute
   '/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/app/$slug/marketing': typeof AuthenticatedAppSlugMarketingRoute
   '/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
@@ -421,19 +465,24 @@ export interface FileRoutesById {
   '/s/$slug': typeof SSlugRoute
   '/track/$token': typeof TrackTokenRoute
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
+  '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
+  '/api/internal/payment-smoke': typeof ApiInternalPaymentSmokeRoute
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/s/$slug_/$page': typeof SSlugPageRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
+  '/_authenticated/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
   '/_authenticated/app/$slug/audit': typeof AuthenticatedAppSlugAuditRoute
   '/_authenticated/app/$slug/billing': typeof AuthenticatedAppSlugBillingRoute
+  '/_authenticated/app/$slug/cash': typeof AuthenticatedAppSlugCashRoute
   '/_authenticated/app/$slug/customers': typeof AuthenticatedAppSlugCustomersRoute
   '/_authenticated/app/$slug/deliberation': typeof AuthenticatedAppSlugDeliberationRoute
   '/_authenticated/app/$slug/delivery': typeof AuthenticatedAppSlugDeliveryRoute
   '/_authenticated/app/$slug/domains': typeof AuthenticatedAppSlugDomainsRoute
   '/_authenticated/app/$slug/driver': typeof AuthenticatedAppSlugDriverRoute
   '/_authenticated/app/$slug/finance': typeof AuthenticatedAppSlugFinanceRoute
+  '/_authenticated/app/$slug/ingredients': typeof AuthenticatedAppSlugIngredientsRoute
   '/_authenticated/app/$slug/kitchen': typeof AuthenticatedAppSlugKitchenRoute
   '/_authenticated/app/$slug/marketing': typeof AuthenticatedAppSlugMarketingRoute
   '/_authenticated/app/$slug/menu': typeof AuthenticatedAppSlugMenuRoute
@@ -470,19 +519,24 @@ export interface FileRouteTypes {
     | '/s/$slug'
     | '/track/$token'
     | '/app/$slug'
+    | '/api/internal/notification-email'
+    | '/api/internal/payment-smoke'
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
     | '/s/$slug/$page'
     | '/app/'
+    | '/app/$slug/attendance'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
+    | '/app/$slug/cash'
     | '/app/$slug/customers'
     | '/app/$slug/deliberation'
     | '/app/$slug/delivery'
     | '/app/$slug/domains'
     | '/app/$slug/driver'
     | '/app/$slug/finance'
+    | '/app/$slug/ingredients'
     | '/app/$slug/kitchen'
     | '/app/$slug/marketing'
     | '/app/$slug/menu'
@@ -516,19 +570,24 @@ export interface FileRouteTypes {
     | '/portail/$slug'
     | '/s/$slug'
     | '/track/$token'
+    | '/api/internal/notification-email'
+    | '/api/internal/payment-smoke'
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
     | '/s/$slug/$page'
     | '/app'
+    | '/app/$slug/attendance'
     | '/app/$slug/audit'
     | '/app/$slug/billing'
+    | '/app/$slug/cash'
     | '/app/$slug/customers'
     | '/app/$slug/deliberation'
     | '/app/$slug/delivery'
     | '/app/$slug/domains'
     | '/app/$slug/driver'
     | '/app/$slug/finance'
+    | '/app/$slug/ingredients'
     | '/app/$slug/kitchen'
     | '/app/$slug/marketing'
     | '/app/$slug/menu'
@@ -564,19 +623,24 @@ export interface FileRouteTypes {
     | '/s/$slug'
     | '/track/$token'
     | '/_authenticated/app/$slug'
+    | '/api/internal/notification-email'
+    | '/api/internal/payment-smoke'
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
     | '/s/$slug_/$page'
     | '/_authenticated/app/'
+    | '/_authenticated/app/$slug/attendance'
     | '/_authenticated/app/$slug/audit'
     | '/_authenticated/app/$slug/billing'
+    | '/_authenticated/app/$slug/cash'
     | '/_authenticated/app/$slug/customers'
     | '/_authenticated/app/$slug/deliberation'
     | '/_authenticated/app/$slug/delivery'
     | '/_authenticated/app/$slug/domains'
     | '/_authenticated/app/$slug/driver'
     | '/_authenticated/app/$slug/finance'
+    | '/_authenticated/app/$slug/ingredients'
     | '/_authenticated/app/$slug/kitchen'
     | '/_authenticated/app/$slug/marketing'
     | '/_authenticated/app/$slug/menu'
@@ -609,6 +673,8 @@ export interface RootRouteChildren {
   PortailSlugRoute: typeof PortailSlugRoute
   SSlugRoute: typeof SSlugRoute
   TrackTokenRoute: typeof TrackTokenRoute
+  ApiInternalNotificationEmailRoute: typeof ApiInternalNotificationEmailRoute
+  ApiInternalPaymentSmokeRoute: typeof ApiInternalPaymentSmokeRoute
   ApiPublicFedapayWebhookRoute: typeof ApiPublicFedapayWebhookRoute
   ApiPublicPaypalReturnRoute: typeof ApiPublicPaypalReturnRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
@@ -772,6 +838,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/internal/notification-email': {
+      id: '/api/internal/notification-email'
+      path: '/api/internal/notification-email'
+      fullPath: '/api/internal/notification-email'
+      preLoaderRoute: typeof ApiInternalNotificationEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/payment-smoke': {
+      id: '/api/internal/payment-smoke'
+      path: '/api/internal/payment-smoke'
+      fullPath: '/api/internal/payment-smoke'
+      preLoaderRoute: typeof ApiInternalPaymentSmokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fedapay-webhook': {
       id: '/api/public/fedapay-webhook'
       path: '/api/public/fedapay-webhook'
@@ -807,6 +887,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppSlugIndexRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
+    '/_authenticated/app/$slug/attendance': {
+      id: '/_authenticated/app/$slug/attendance'
+      path: '/attendance'
+      fullPath: '/app/$slug/attendance'
+      preLoaderRoute: typeof AuthenticatedAppSlugAttendanceRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
     '/_authenticated/app/$slug/audit': {
       id: '/_authenticated/app/$slug/audit'
       path: '/audit'
@@ -819,6 +906,13 @@ declare module '@tanstack/react-router' {
       path: '/billing'
       fullPath: '/app/$slug/billing'
       preLoaderRoute: typeof AuthenticatedAppSlugBillingRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
+    '/_authenticated/app/$slug/cash': {
+      id: '/_authenticated/app/$slug/cash'
+      path: '/cash'
+      fullPath: '/app/$slug/cash'
+      preLoaderRoute: typeof AuthenticatedAppSlugCashRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
     '/_authenticated/app/$slug/customers': {
@@ -861,6 +955,13 @@ declare module '@tanstack/react-router' {
       path: '/finance'
       fullPath: '/app/$slug/finance'
       preLoaderRoute: typeof AuthenticatedAppSlugFinanceRouteImport
+      parentRoute: typeof AuthenticatedAppSlugRoute
+    }
+    '/_authenticated/app/$slug/ingredients': {
+      id: '/_authenticated/app/$slug/ingredients'
+      path: '/ingredients'
+      fullPath: '/app/$slug/ingredients'
+      preLoaderRoute: typeof AuthenticatedAppSlugIngredientsRouteImport
       parentRoute: typeof AuthenticatedAppSlugRoute
     }
     '/_authenticated/app/$slug/kitchen': {
@@ -944,14 +1045,17 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedAppSlugRouteChildren {
+  AuthenticatedAppSlugAttendanceRoute: typeof AuthenticatedAppSlugAttendanceRoute
   AuthenticatedAppSlugAuditRoute: typeof AuthenticatedAppSlugAuditRoute
   AuthenticatedAppSlugBillingRoute: typeof AuthenticatedAppSlugBillingRoute
+  AuthenticatedAppSlugCashRoute: typeof AuthenticatedAppSlugCashRoute
   AuthenticatedAppSlugCustomersRoute: typeof AuthenticatedAppSlugCustomersRoute
   AuthenticatedAppSlugDeliberationRoute: typeof AuthenticatedAppSlugDeliberationRoute
   AuthenticatedAppSlugDeliveryRoute: typeof AuthenticatedAppSlugDeliveryRoute
   AuthenticatedAppSlugDomainsRoute: typeof AuthenticatedAppSlugDomainsRoute
   AuthenticatedAppSlugDriverRoute: typeof AuthenticatedAppSlugDriverRoute
   AuthenticatedAppSlugFinanceRoute: typeof AuthenticatedAppSlugFinanceRoute
+  AuthenticatedAppSlugIngredientsRoute: typeof AuthenticatedAppSlugIngredientsRoute
   AuthenticatedAppSlugKitchenRoute: typeof AuthenticatedAppSlugKitchenRoute
   AuthenticatedAppSlugMarketingRoute: typeof AuthenticatedAppSlugMarketingRoute
   AuthenticatedAppSlugMenuRoute: typeof AuthenticatedAppSlugMenuRoute
@@ -966,14 +1070,17 @@ interface AuthenticatedAppSlugRouteChildren {
 }
 
 const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
+  AuthenticatedAppSlugAttendanceRoute: AuthenticatedAppSlugAttendanceRoute,
   AuthenticatedAppSlugAuditRoute: AuthenticatedAppSlugAuditRoute,
   AuthenticatedAppSlugBillingRoute: AuthenticatedAppSlugBillingRoute,
+  AuthenticatedAppSlugCashRoute: AuthenticatedAppSlugCashRoute,
   AuthenticatedAppSlugCustomersRoute: AuthenticatedAppSlugCustomersRoute,
   AuthenticatedAppSlugDeliberationRoute: AuthenticatedAppSlugDeliberationRoute,
   AuthenticatedAppSlugDeliveryRoute: AuthenticatedAppSlugDeliveryRoute,
   AuthenticatedAppSlugDomainsRoute: AuthenticatedAppSlugDomainsRoute,
   AuthenticatedAppSlugDriverRoute: AuthenticatedAppSlugDriverRoute,
   AuthenticatedAppSlugFinanceRoute: AuthenticatedAppSlugFinanceRoute,
+  AuthenticatedAppSlugIngredientsRoute: AuthenticatedAppSlugIngredientsRoute,
   AuthenticatedAppSlugKitchenRoute: AuthenticatedAppSlugKitchenRoute,
   AuthenticatedAppSlugMarketingRoute: AuthenticatedAppSlugMarketingRoute,
   AuthenticatedAppSlugMenuRoute: AuthenticatedAppSlugMenuRoute,
@@ -1028,6 +1135,8 @@ const rootRouteChildren: RootRouteChildren = {
   PortailSlugRoute: PortailSlugRoute,
   SSlugRoute: SSlugRoute,
   TrackTokenRoute: TrackTokenRoute,
+  ApiInternalNotificationEmailRoute: ApiInternalNotificationEmailRoute,
+  ApiInternalPaymentSmokeRoute: ApiInternalPaymentSmokeRoute,
   ApiPublicFedapayWebhookRoute: ApiPublicFedapayWebhookRoute,
   ApiPublicPaypalReturnRoute: ApiPublicPaypalReturnRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
