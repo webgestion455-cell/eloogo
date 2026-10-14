@@ -1,0 +1,204 @@
+import { useEffect, useState } from "react";
+import { Bell, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-react";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+
+type NotificationItem = {
+  id: string;
+  tenant_id: string;
+  user_id: string;
+  title: string;
+  body: string;
+  action_url: string;
+  created_at: string;
+  read_at: string | null;
+};
+
+type Props = { tenantId: string; slug: string };
+
+function base64UrlToBytes(value: string) {
+  const padded = value + "=".repeat((4 - value.length % 4) % 4);
+  const base64 = padded.replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
+
+function timeLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
+}
+
+export function NotificationCenter({ tenantId, slug }: Props) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [userId, setUserId] = useState("");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [emailEnabled, setEmailEnabled] = useState(true);
+  const [message, setMessage] = useState("");
+
+  async function refresh() {
+    setLoading(true);
+    try {
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return;
+    setUserId(auth.user.id);
+    const { data, error } = await db.from("notifications").select("id,tenant_id,user_id,title,body,action_url,created_at,read_at")
+      .eq("tenant_id", tenantId).eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(30);
+    if (!error) setItems((data || []) as NotificationItem[]);
+    const { data: prefs } = await db.from("notification_preferences").select("email_enabled")
+      .eq("tenant_id", tenantId).eq("user_id", auth.user.id).maybeSingle();
+    setEmailEnabled(prefs?.email_enabled ?? true);
+    if ("serviceWorker" in navigator && "PushManager" in window && Notification.permission === "granted") {
+      const registration = await navigator.serviceWorker.getRegistration("/").catch(() => undefined);
+      const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+      const saved = auth.user ? await db.from("push_subscriptions").select("id").eq("user_id", auth.user.id).eq("tenant_id", tenantId).limit(1) : { data: [] };
+      setPushEnabled(Boolean(subscription && saved.data?.length));
+    } else {
+      setPushEnabled(false);
+    }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+    let alive = true;
+    void (async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!alive || !auth.user) return;
+      setUserId(auth.user.id);
+      await refresh();
+      channel = supabase.channel(`eloogo-notifications-${auth.user.id}-${tenantId}`)
+        .on("postgres_changes", {
+          event: "INSERT", schema: "public", table: "notifications",
+          filter: `user_id=eq.${auth.user.id}`,
+        }, (payload) => {
+          const item = payload.new as NotificationItem;
+          if (item.tenant_id !== tenantId) return;
+          setItems((previous) => [item, ...previous.filter((x) => x.id !== item.id)].slice(0, 30));
+        })
+        .on("postgres_changes", {
+          event: "UPDATE", schema: "public", table: "notifications",
+          filter: `user_id=eq.${auth.user.id}`,
+        }, (payload) => {
+          const item = payload.new as NotificationItem;
+          if (item.tenant_id !== tenantId) return;
+          setItems((previous) => previous.map((x) => x.id === item.id ? item : x));
+        })
+        .subscribe();
+    })();
+    return () => {
+      alive = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [tenantId]);
+
+  const unread = items.filter((item) => !item.read_at).length;
+
+  async function markRead(item: NotificationItem) {
+    if (!item.read_at) {
+      const readAt = new Date().toISOString();
+      const { error } = await db.from("notifications").update({ read_at: readAt }).eq("id", item.id).eq("user_id", userId);
+      if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
+    }
+    setOpen(false);
+    if (item.action_url.startsWith("/app/")) window.location.assign(item.action_url);
+  }
+
+  async function markAllRead() {
+    const { error } = await db.from("notifications").update({ read_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId).eq("user_id", userId).is("read_at", null);
+    if (!error) setItems((previous) => previous.map((x) => x.read_at ? x : { ...x, read_at: new Date().toISOString() }));
+  }
+
+  async function enablePush() {
+    setMessage("");
+    setPushBusy(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("Les notifications push ne sont pas prises en charge par ce navigateur.");
+      }
+      const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Autorisez les notifications dans les réglages du navigateur.");
+      const registration = await navigator.serviceWorker.register("/eloogo-sw.js");
+      const current = await registration.pushManager.getSubscription();
+      let subscription = current;
+      if (!subscription) {
+        const supabaseUrl = import.meta.env["VITE_SUPABASE_URL"] || "";
+        const publicKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "";
+        if (!supabaseUrl || !publicKey) throw new Error("Configuration push indisponible. Réessayez plus tard.");
+        const response = await fetch(`${supabaseUrl}/functions/v1/eloogo-notification-dispatch?publicKey=1`, { headers: { apikey: publicKey } });
+        if (!response.ok) throw new Error("Impossible de préparer les notifications. Réessayez plus tard.");
+        const result = await response.json() as { publicKey?: string };
+        if (!result.publicKey) throw new Error("La clé de notification est indisponible.");
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(result.publicKey) });
+      }
+      const { error } = await db.from("push_subscriptions").upsert({
+        user_id: userId, tenant_id: tenantId, endpoint: subscription.endpoint, subscription: subscription.toJSON(),
+      }, { onConflict: "user_id,tenant_id,endpoint" });
+      if (error) throw error;
+      setPushEnabled(true);
+      setMessage("Notifications téléphone activées pour cet espace.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Impossible d'activer les notifications.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function toggleEmail() {
+    const next = !emailEnabled;
+    const { error } = await db.from("notification_preferences").upsert({
+      user_id: userId, tenant_id: tenantId, email_enabled: next, push_enabled: true, in_app_enabled: true, updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id,tenant_id" });
+    if (!error) setEmailEnabled(next);
+    else setMessage("Impossible d'enregistrer vos préférences.");
+  }
+
+  return (
+    <div className="relative">
+      <Button type="button" variant="outline" size="icon" className="relative rounded-full" aria-label={`Notifications ${unread ? `(${unread} non lues)` : ""}`} onClick={() => { setOpen((value) => !value); if (!open) void refresh(); }}>
+        <Bell className="h-4 w-4" />
+        {unread > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread > 99 ? "99+" : unread}</span>}
+      </Button>
+      {open && (
+        <div className="absolute right-0 top-12 z-[100] w-[min(92vw,390px)] overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl">
+          <div className="flex items-center justify-between gap-3 border-b p-4">
+            <div><h2 className="font-semibold">Notifications</h2><p className="mt-0.5 text-xs text-muted-foreground">{unread ? `${unread} non lue(s)` : "Vous êtes à jour"}</p></div>
+            <div className="flex items-center gap-1">
+              {unread > 0 && <Button type="button" variant="ghost" size="icon" aria-label="Tout marquer comme lu" title="Tout marquer comme lu" onClick={() => void markAllRead()}><CheckCheck className="h-4 w-4" /></Button>}
+              <Button type="button" variant="ghost" size="icon" aria-label="Fermer les notifications" onClick={() => setOpen(false)}><X className="h-4 w-4" /></Button>
+            </div>
+          </div>
+          <div className="border-b p-3">
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant={pushEnabled ? "secondary" : "default"} disabled={pushBusy || pushEnabled} onClick={() => void enablePush()}>
+                {pushBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}
+                {pushEnabled ? "Téléphone activé" : "Activer sur le téléphone"}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void toggleEmail()}><Mail className="mr-2 h-4 w-4" />Email : {emailEnabled ? "activé" : "désactivé"}</Button>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">Les alertes système et leur son dépendent aussi des réglages de notification de votre téléphone et navigateur.</p>
+            {message && <p role="status" className="mt-2 text-xs text-muted-foreground">{message}</p>}
+          </div>
+          <div className="max-h-[min(60vh,480px)] overflow-y-auto">
+            {loading && <div className="p-5 text-center text-sm text-muted-foreground">Chargement…</div>}
+            {!loading && items.length === 0 && <div className="p-8 text-center"><Bell className="mx-auto h-8 w-8 text-muted-foreground/50" /><p className="mt-3 text-sm font-medium">Aucune notification pour le moment</p><p className="mt-1 text-xs text-muted-foreground">Les nouvelles commandes, demandes et changements importants apparaîtront ici.</p></div>}
+            {items.map((item) => (
+              <button key={item.id} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b p-4 text-left transition hover:bg-muted/60 ${item.read_at ? "" : "bg-primary/[0.045]"}`}>
+                <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.read_at ? "bg-muted" : "bg-primary"}`} />
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.body}</span><span className="mt-2 block text-[10px] text-muted-foreground">{timeLabel(item.created_at)}</span></span>
+              </button>
+            ))}
+          </div>
+          <div className="border-t p-3 text-center"><span className="text-[10px] text-muted-foreground">Espace {slug} · notifications protégées par votre compte</span></div>
+        </div>
+      )}
+    </div>
+  );
+}

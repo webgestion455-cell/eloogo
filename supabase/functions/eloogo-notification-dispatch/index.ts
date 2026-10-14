@@ -1,0 +1,163 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import webpush from "npm:web-push@3.6.7";
+
+const cors = {
+  "Access-Control-Allow-Origin": "https://eloogo.app",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-eloogo-dispatch-token",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+
+type NotificationRow = {
+  id: string; tenant_id: string; user_id: string | null; title: string; body: string;
+  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null;
+};
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
+const env = (key: string) => Deno.env.get(key) || "";
+
+async function rest(path: string, init: RequestInit = {}) {
+  const url = env("SUPABASE_URL");
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) throw new Error("notification_backend_not_configured");
+  const headers = new Headers(init.headers);
+  headers.set("apikey", key);
+  headers.set("Authorization", `Bearer ${key}`);
+  headers.set("Content-Type", "application/json");
+  return fetch(`${url}/rest/v1/${path}`, { ...init, headers });
+}
+async function rpc(name: string, body: unknown) {
+  const response = await rest(`rpc/${name}`, { method: "POST", body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(`rpc_${name}_failed_${response.status}`);
+  return response.json();
+}
+async function ensureVapidKeys() {
+  const response = await rest("notification_system_config?select=vapid_public_key,vapid_private_key&id=eq.true");
+  if (!response.ok) throw new Error("vapid_config_read_failed");
+  const rows = await response.json();
+  if (rows[0]?.vapid_public_key && rows[0]?.vapid_private_key) return rows[0];
+  const generated = webpush.generateVAPIDKeys();
+  const updated = await rest("notification_system_config?id=eq.true", {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ vapid_public_key: generated.publicKey, vapid_private_key: generated.privateKey, updated_at: new Date().toISOString() }),
+  });
+  if (!updated.ok) throw new Error("vapid_config_write_failed");
+  const saved = await updated.json();
+  return saved[0] || generated;
+}
+async function sendEmail(notification: NotificationRow, email: string, token: string) {
+  const base = env("ELOOGO_PUBLIC_URL") || "https://eloogo.app";
+  const response = await fetch(`${base}/api/internal/notification-email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-eloogo-dispatch-token": token },
+    body: JSON.stringify({
+      to: email,
+      title: notification.title,
+      body: notification.body,
+      actionUrl: notification.action_url,
+      notificationId: notification.id,
+    }),
+  });
+  return response.ok;
+}
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    if (request.method === "GET" && new URL(request.url).searchParams.get("publicKey") === "1") {
+      const keys = await ensureVapidKeys();
+      return json({ publicKey: keys.vapid_public_key });
+    }
+    if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+
+    const payload = await request.json().catch(() => ({}));
+    if (payload?.action === "public_key") {
+      const keys = await ensureVapidKeys();
+      return json({ publicKey: keys.vapid_public_key });
+    }
+
+    const token = request.headers.get("x-eloogo-dispatch-token") || "";
+    if (!token || !(await rpc("verify_notification_dispatch_token", { p_token: token }))) {
+      return json({ error: "unauthorized" }, 401);
+    }
+    const notificationId = typeof payload?.notification_id === "string" ? payload.notification_id : "";
+    if (!notificationId) return json({ error: "notification_id_required" }, 400);
+
+    const nr = await rest(`notifications?select=id,tenant_id,user_id,title,body,action_url,event_key,recipient_email,recipient_name&id=eq.${encodeURIComponent(notificationId)}`);
+    if (!nr.ok) return json({ error: "notification_read_failed" }, 502);
+    const notifications = await nr.json() as NotificationRow[];
+    const notification = notifications[0];
+    if (!notification) return json({ ok: true, skipped: "not_found" });
+
+    let emailSent = false;
+    let pushSent = false;
+    const failures: string[] = [];
+    let emailEnabled = true;
+    let pushEnabled = Boolean(notification.user_id);
+
+    if (notification.user_id) {
+      const prefsResponse = await rest(`notification_preferences?select=email_enabled,push_enabled&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
+      const prefsRows = prefsResponse.ok ? await prefsResponse.json() : [];
+      const preferences = prefsRows[0] || { email_enabled: true, push_enabled: true };
+      emailEnabled = Boolean(preferences.email_enabled);
+      pushEnabled = Boolean(preferences.push_enabled);
+    }
+
+    let email = String(notification.recipient_email || "");
+    if (notification.user_id && emailEnabled) {
+      try {
+        const authResponse = await fetch(`${env("SUPABASE_URL")}/auth/v1/admin/users/${notification.user_id}`, {
+          headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}` },
+        });
+        if (authResponse.ok) email = String((await authResponse.json()).email || "");
+      } catch { /* Email is optional; push and inbox delivery must continue. */ }
+    }
+    if (emailEnabled && email.includes("@")) {
+      emailSent = await sendEmail(notification, email, token).catch(() => false);
+      if (!emailSent) failures.push("email");
+    }
+
+    if (notification.user_id && pushEnabled) {
+      const subsResponse = await rest(`push_subscriptions?select=id,endpoint,subscription&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
+      if (subsResponse.ok) {
+        const subscriptions = await subsResponse.json();
+        if (subscriptions.length) {
+          const keys = await ensureVapidKeys();
+          webpush.setVapidDetails("mailto:support@eloogo.app", keys.vapid_public_key, keys.vapid_private_key);
+          const outcomes = await Promise.allSettled(subscriptions.map(async (item: { id: string; endpoint: string; subscription: unknown }) => {
+            try {
+              await webpush.sendNotification(item.subscription, JSON.stringify({
+                notification_id: notification.id,
+                title: notification.title,
+                body: notification.body,
+                url: notification.action_url,
+                tag: notification.event_key,
+              }), { TTL: 86400, urgency: "high" });
+              await rest(`push_subscriptions?id=eq.${item.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: new Date().toISOString() }) });
+              return true;
+            } catch (error) {
+              const status = Number((error as { statusCode?: number })?.statusCode || 0);
+              if (status === 404 || status === 410) await rest(`push_subscriptions?id=eq.${item.id}`, { method: "DELETE" });
+              throw error;
+            }
+          }));
+          pushSent = outcomes.some((x) => x.status === "fulfilled");
+          if (outcomes.some((x) => x.status === "rejected")) failures.push("push");
+        }
+      } else failures.push("subscriptions");
+    }
+
+    await rest(`notifications?id=eq.${notification.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        ...(emailSent ? { email_sent_at: new Date().toISOString() } : {}),
+        ...(pushSent ? { push_sent_at: new Date().toISOString() } : {}),
+        ...(failures.length ? { dispatch_error: failures.join(",").slice(0, 120) } : { dispatch_error: null }),
+      }),
+    });
+    return json({ ok: true, emailSent, pushSent, failures });
+  } catch (error) {
+    console.error("ElooGo notification dispatch error", error);
+    return json({ error: "dispatch_failed" }, 500);
+  }
+});
