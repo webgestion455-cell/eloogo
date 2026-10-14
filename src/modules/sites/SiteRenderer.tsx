@@ -5,10 +5,10 @@ import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLo
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck, Loader2 } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck, Loader2 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
-import { fontFamilyFor, onColor, type SiteContent, type Section } from "./templates";
+import { fontFamilyFor, onColor, sectionDefaultBody, type SiteContent, type Section } from "./templates";
 import type { PublicSite } from "@/lib/public-site.functions";
 import { getProductAvailability } from "@/modules/sites/product-availability";
 import { Button } from "@/components/ui/button";
@@ -98,7 +98,6 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const [open, setOpen] = useState(false);
 
   const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
-  const [galleryLimit, setGalleryLimit] = useState(8);
 
   const { tenant } = site;
   const money = (n: number) => formatMoney(n, tenant.currency, tenant.locale);
@@ -293,8 +292,11 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
 
         {visible.filter((s) => s.type !== "about" && HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
 
-        {content.gallery.length > 1 && (
-          <section className="mx-auto max-w-6xl px-5 py-16"><div className="grid auto-rows-[140px] grid-cols-2 gap-3 sm:auto-rows-[180px] md:grid-cols-4">{content.gallery.slice(0, 6).map((g, i) => <Reveal key={g} delay={i * 60} className={`overflow-hidden rounded-2xl ${i === 0 ? "col-span-2 row-span-2" : ""}`}><img src={g} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 hover:scale-105" /></Reveal>)}</div></section>
+        {content.gallery.length > 0 && (
+          <section className="mx-auto max-w-6xl px-5 py-16">
+            <div className="mb-2"><p className="text-xs font-semibold uppercase tracking-widest text-site">En images</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>Notre galerie</h2></div>
+            <PaginatedGallery images={content.gallery} />
+          </section>
         )}
 
         {pages.filter((s) => !HOME_TYPES.includes(s.type)).length > 0 && (
@@ -358,6 +360,57 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   );
 }
 
+function PaginatedGallery({ images }: { images: string[] }) {
+  const [page, setPage] = useState(1);
+  const perPage = 12;
+  const pageCount = Math.max(1, Math.ceil(images.length / perPage));
+  useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
+  if (!images.length) return null;
+  const start = (page - 1) * perPage;
+  const visibleImages = images.slice(start, start + perPage);
+  return (
+    <div className="mt-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {visibleImages.map((src, index) => (
+          <div key={`${src}-${start + index}`} className="group aspect-square overflow-hidden rounded-2xl bg-muted">
+            <img src={src} alt={`Photo ${start + index + 1}`} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+          </div>
+        ))}
+      </div>
+      {pageCount > 1 && (
+        <nav aria-label="Pagination de la galerie" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-3">
+          <p className="text-xs text-muted-foreground">Photos {start + 1}–{Math.min(start + perPage, images.length)} sur {images.length}</p>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="inline-flex items-center gap-1 rounded-full border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="h-4 w-4" /> Précédent</button>
+            <span aria-live="polite" className="min-w-20 text-center text-xs font-medium">Page {page} / {pageCount}</span>
+            <button type="button" disabled={page === pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))} className="inline-flex items-center gap-1 rounded-full border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40">Suivant <ChevronRight className="h-4 w-4" /></button>
+          </div>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function SectionIntro({ s, sector, headingFont }: { s: Section; sector: string; headingFont: string }) {
+  const body = s.body !== undefined ? s.body : sectionDefaultBody(sector, s.type);
+  if (s.image) return (
+    <div className="relative mb-8 flex min-h-56 items-end overflow-hidden rounded-3xl bg-site sm:min-h-64">
+      <img src={s.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10" />
+      <div className="relative z-10 max-w-4xl p-6 text-white sm:p-9">
+        <h2 className={`text-3xl md:text-4xl ${headingFont}`}>{s.title}</h2>
+        {body && <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-white/90 sm:text-base">{body}</p>}
+      </div>
+    </div>
+  );
+  return (
+    <div className="mb-6">
+      <h2 className={`text-3xl md:text-4xl ${headingFont}`}>{s.title}</h2>
+      {body && <p className="mt-3 max-w-3xl whitespace-pre-line text-base leading-relaxed text-muted-foreground md:text-lg">{body}</p>}
+    </div>
+  );
+}
+
 function Reveal({ children, className = "", delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [inView, setIn] = useState(false);
@@ -390,12 +443,12 @@ const PAGE_INTRO: Partial<Record<string, string>> = {
 function SectionView({ s, site, content, headingFont, add, cart, money }: { s: Section; site: PublicSite; content: SiteContent; headingFont: string; add: (id: string, d?: number) => void; cart: Cart; money: (n: number) => string }) {
   const H = ({ children }: { children: React.ReactNode }) => <h2 className={`text-3xl md:text-4xl ${headingFont}`}>{children}</h2>;
   const wrap = "mx-auto max-w-6xl px-5 py-16";
-  if (s.type === "about") return <section id={s.id} className={wrap}><H>{s.title}</H><p className="mt-4 max-w-2xl text-lg text-muted-foreground">{s.body}</p></section>;
+  if (s.type === "about") return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /></section>;
   if (s.type === "menu" || s.type === "order") {
     if (s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)) return null;
     return (
       <section id="menu" className="bg-muted/50"><div className={wrap}>
-        <H>{s.title}</H>
+        <SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
         {[...site.categories, { id: null as unknown as string, name: "Autres" }].map((c) => {
           const items = site.items.filter((i) => i.category_id === c.id);
           if (!items.length) return null;
@@ -429,7 +482,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
   }
   if (s.type === "reservation") return <section id={s.id} className={wrap}><H>{s.title}</H><ReservationForm slug={site.tenant.slug} /></section>;
   if (s.type === "reviews") return <section id={s.id} className="bg-muted/50"><div className={wrap}><H>{s.title}</H><Reviews site={site} /></div></section>;
-  if (s.type === "gallery") return content.gallery.length ? <section id={s.id} className={wrap}><H>{s.title}</H><div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3">{content.gallery.map((g) => <img key={g} src={g} alt="" loading="lazy" className="aspect-square w-full rounded-xl object-cover" />)}</div></section> : null;
+if (s.type === "gallery") return content.gallery.length ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={content.gallery} /></section> : null;
   if (s.type === "contact") return (
     <section id={s.id} className={wrap}><H>{s.title}</H>
       <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
@@ -443,7 +496,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
   const recs = (k: string) => (site.records ?? []).filter((r) => r.kind === k);
   if (s.type === "services" || s.type === "rooms" || s.type === "products") {
     const list = recs(s.type === "services" ? "service" : s.type === "rooms" ? "room" : "product");
-    if (!list.length) return null;
+    if (!list.length && !(s.body ?? sectionDefaultBody(site.tenant.sector, s.type)) && !s.image) return null;
     const isProduct = s.type === "products";
     return (
       <section id={s.id} className={wrap}>
@@ -537,7 +590,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
     if (site.tenant.sector === "school") {
       return (
         <section id={s.id} className={wrap}>
-          <H>{s.title || "Inscriptions & Admissions en ligne"}</H>
+          <SectionIntro s={{ ...s, title: s.title || "Inscriptions & Admissions en ligne" }} sector={site.tenant.sector} headingFont={headingFont} />
           <SchoolRegistrationForm
             slug={site.tenant.slug}
             schoolConfig={(content as SiteContent & { schoolConfig?: { cycles?: string[]; type?: string } }).schoolConfig}
@@ -545,7 +598,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
         </section>
       );
     }
-    return <section id={s.id} className={wrap}><H>{s.title}</H><RequestForm slug={site.tenant.slug} sector={site.tenant.sector} rooms={(site.records ?? []).filter((record) => record.kind === "room").map((record) => ({ id: record.id, title: record.title, status: record.status, amount: record.amount }))} /></section>;
+    return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><RequestForm slug={site.tenant.slug} sector={site.tenant.sector} rooms={(site.records ?? []).filter((record) => record.kind === "room").map((record) => ({ id: record.id, title: record.title, status: record.status, amount: record.amount }))} /></section>;
   }
   return null;
 }
