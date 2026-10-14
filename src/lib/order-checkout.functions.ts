@@ -532,6 +532,45 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
   });
 
 /**
+ * Confirmation manuelle d'un règlement hors ligne (espèces/virement) par un membre
+ * autorisé de l'établissement. Les paiements carte/Mobile Money ne passent jamais ici.
+ */
+export const confirmManualOrderPayment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    orderId: z.string().uuid(),
+    reference: z.string().trim().max(160).optional().default(""),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
+      _tenant: data.tenantId, _perm: "orders.manage",
+    });
+    if (!allowed) throw new Error("forbidden");
+    const { data: order, error: lookupError } = await db.from("orders")
+      .select("id,tenant_id,status,payment_status,payment_method")
+      .eq("id", data.orderId).eq("tenant_id", data.tenantId).maybeSingle();
+    if (lookupError || !order) throw new Error("Commande introuvable.");
+    if (order.status === "cancelled") throw new Error("Une commande annulée ne peut pas être encaissée.");
+    if (order.payment_status === "paid") return { ok: true as const, alreadyPaid: true as const };
+    if (!["cash", "transfer"].includes(order.payment_method ?? "")) {
+      throw new Error("Seuls les règlements en espèces ou par virement peuvent être confirmés manuellement.");
+    }
+    const { data: updated, error } = await db.from("orders").update({
+      payment_status: "paid",
+      payment_reference: data.reference || `manual_${order.id}`,
+      updated_at: new Date().toISOString(),
+    }).eq("id", order.id).eq("tenant_id", data.tenantId)
+      .in("payment_status", ["unpaid", "pending", "failed", "cancelled"])
+      .in("payment_method", ["cash", "transfer"])
+      .neq("status", "cancelled")
+      .select("id").maybeSingle();
+    if (error) throw new Error("Impossible d'enregistrer le règlement.");
+    if (!updated) throw new Error("Le statut de la commande a changé. Actualisez la page.");
+    return { ok: true as const, alreadyPaid: false as const };
+  });
+
+/**
  * Encaissement POS exécuté côté serveur. Les montants, l'appartenance et les droits
  * sont relus en base ; une requête navigateur ne peut pas transformer une commande web
  * payée en espèces ni marquer arbitrairement une transaction en ligne comme réglée.
