@@ -10,7 +10,7 @@ const cors = {
 
 type NotificationRow = {
   id: string; tenant_id: string; user_id: string; title: string; body: string;
-  action_url: string; event_key: string;
+  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
@@ -83,38 +83,41 @@ Deno.serve(async (request) => {
     const notificationId = typeof payload?.notification_id === "string" ? payload.notification_id : "";
     if (!notificationId) return json({ error: "notification_id_required" }, 400);
 
-    const nr = await rest(`notifications?select=id,tenant_id,user_id,title,body,action_url,event_key&id=eq.${encodeURIComponent(notificationId)}`);
+    const nr = await rest(`notifications?select=id,tenant_id,user_id,title,body,action_url,event_key,recipient_email,recipient_name&id=eq.${encodeURIComponent(notificationId)}`);
     if (!nr.ok) return json({ error: "notification_read_failed" }, 502);
     const notifications = await nr.json() as NotificationRow[];
     const notification = notifications[0];
     if (!notification) return json({ ok: true, skipped: "not_found" });
 
-    const prefsResponse = await rest(`notification_preferences?select=email_enabled,push_enabled&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
-    const prefsRows = prefsResponse.ok ? await prefsResponse.json() : [];
-    const preferences = prefsRows[0] || { email_enabled: true, push_enabled: true };
-    const tasks: Promise<unknown>[] = [];
     let emailSent = false;
     let pushSent = false;
     const failures: string[] = [];
+    let emailEnabled = true;
+    let pushEnabled = Boolean(notification.user_id);
 
-    if (preferences.email_enabled) {
-      const userResponse = await rest(`/../auth/v1/admin/users/${notification.user_id}`).catch(() => null);
-      // The Auth Admin API is separate from PostgREST.
-      let email = "";
+    if (notification.user_id) {
+      const prefsResponse = await rest(`notification_preferences?select=email_enabled,push_enabled&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
+      const prefsRows = prefsResponse.ok ? await prefsResponse.json() : [];
+      const preferences = prefsRows[0] || { email_enabled: true, push_enabled: true };
+      emailEnabled = Boolean(preferences.email_enabled);
+      pushEnabled = Boolean(preferences.push_enabled);
+    }
+
+    let email = String(notification.recipient_email || "");
+    if (notification.user_id && emailEnabled) {
       try {
         const authResponse = await fetch(`${env("SUPABASE_URL")}/auth/v1/admin/users/${notification.user_id}`, {
           headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}` },
         });
         if (authResponse.ok) email = String((await authResponse.json()).email || "");
       } catch { /* Email is optional; push and inbox delivery must continue. */ }
-      if (email) {
-        const ok = await sendEmail(notification, email, token).catch(() => false);
-        emailSent = ok;
-        if (!ok) failures.push("email");
-      }
+    }
+    if (emailEnabled && email.includes("@")) {
+      emailSent = await sendEmail(notification, email, token).catch(() => false);
+      if (!emailSent) failures.push("email");
     }
 
-    if (preferences.push_enabled) {
+    if (notification.user_id && pushEnabled) {
       const subsResponse = await rest(`push_subscriptions?select=id,endpoint,subscription&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
       if (subsResponse.ok) {
         const subscriptions = await subsResponse.json();
@@ -134,9 +137,7 @@ Deno.serve(async (request) => {
               return true;
             } catch (error) {
               const status = Number((error as { statusCode?: number })?.statusCode || 0);
-              if (status === 404 || status === 410) {
-                await rest(`push_subscriptions?id=eq.${item.id}`, { method: "DELETE" });
-              }
+              if (status === 404 || status === 410) await rest(`push_subscriptions?id=eq.${item.id}`, { method: "DELETE" });
               throw error;
             }
           }));
