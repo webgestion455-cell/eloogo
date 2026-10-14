@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { FEDAPAY_LIVE_API, FEDAPAY_SANDBOX_API, resolveFedaPayBase } from "./fedapay-environment";
+
+describe("FedaPay environment resolution", () => {
+  it("honors an explicit live or sandbox mode", () => {
+    expect(resolveFedaPayBase("live", "sk_test_example")).toBe(FEDAPAY_LIVE_API);
+    expect(resolveFedaPayBase("sandbox", "sk_live_example")).toBe(FEDAPAY_SANDBOX_API);
+  });
+
+  it("infers the live endpoint when the mode is missing or blank and the key is live", () => {
+    expect(resolveFedaPayBase(undefined, "sk_live_example")).toBe(FEDAPAY_LIVE_API);
+    expect(resolveFedaPayBase("  ", "sk_live_example")).toBe(FEDAPAY_LIVE_API);
+  });
+
+  it("defaults unknown modes to sandbox unless the key identifies a live account", () => {
+    expect(resolveFedaPayBase(undefined, "sk_test_example")).toBe(FEDAPAY_SANDBOX_API);
+    expect(resolveFedaPayBase("unknown", "sk_test_example")).toBe(FEDAPAY_SANDBOX_API);
+  });
+});
