@@ -252,7 +252,7 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const brand = await getCompanyBrand(data.tenantId);
-    const inviteUrl = `${data.origin}/invite/${data.token}`;
+    const inviteUrl = `${trustedAppOrigin()}/invite/${encodeURIComponent(data.token)}`;
     const displayRole = data.roleLabel || data.role;
 
     const html = buildLuxuryTemplate({
@@ -266,20 +266,20 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
           <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
               <td style="font-size: 13px; color: #64748b;">Rôle attribué :</td>
-              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a;">${displayRole}</td>
+              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a;">${escapeHtml(displayRole)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Compte destinataire :</td>
-              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${data.email}</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${escapeHtml(data.email)}</td>
             </tr>
           </table>
         </div>
         <p style="margin: 0 0 12px 0;">
-          En acceptant cette invitation, vous aurez accès aux modules opérationnels et outils de gestion de <strong>${brand.name}</strong> selon les permissions de votre fonction.
+          En acceptant cette invitation, vous aurez accès aux modules opérationnels et outils de gestion de <strong>${escapeHtml(brand.name)}</strong> selon les permissions de votre fonction.
         </p>
         <p style="margin: 0; font-size: 12px; color: #64748b;">
           Si vous ne pouvez pas cliquer sur le bouton ci-dessous, copiez et collez ce lien direct dans votre navigateur :<br/>
-          <a href="${inviteUrl}" style="color: #2563eb; word-break: break-all;">${inviteUrl}</a>
+          <a href="${escapeHtml(inviteUrl)}" style="color: #2563eb; word-break: break-all;">${escapeHtml(inviteUrl)}</a>
         </p>
       `,
       ctaText: "Accepter l'invitation & Accéder à l'espace",
@@ -430,21 +430,21 @@ export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
       logoUrl: brand.logo,
       badgeText: "Reçu de versement officiel",
       title: "Attestation de paiement de scolarité",
-      subtitle: `Le versement pour l'élève ${data.studentName} a été enregistré avec succès.`,
+      subtitle: `Le versement pour l'élève ${escapeHtml(data.studentName)} a été enregistré avec succès.`,
       bodyHtml: `
         <div style="background-color: #f8fafc; border-radius: 14px; padding: 20px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
           <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
               <td style="font-size: 13px; color: #64748b;">N° Reçu officiel :</td>
-              <td align="right" style="font-size: 13px; font-family: monospace; font-weight: 700; color: #0f172a;">${data.receiptNo}</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; font-weight: 700; color: #0f172a;">${escapeHtml(data.receiptNo)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Élève / Étudiant :</td>
-              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a; padding-top: 8px;">${data.studentName}</td>
+              <td align="right" style="font-size: 14px; font-weight: 700; color: #0f172a; padding-top: 8px;">${escapeHtml(data.studentName)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Objet du règlement :</td>
-              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${data.termLabel}</td>
+              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${escapeHtml(data.termLabel)}</td>
             </tr>
             <tr>
               <td style="font-size: 14px; font-weight: 700; color: #0f172a; padding-top: 12px; border-top: 1px solid #e2e8f0;">Montant encaissé :</td>
@@ -455,7 +455,7 @@ export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
           </table>
         </div>
         <p style="margin: 0; font-size: 13px; color: #475569;">
-          Ce reçu numérique certifié atteste du bon règlement des frais scolaires auprès de la comptabilité de <strong>${brand.name}</strong>. Il est valable pour toutes les démarches administratives de l'année scolaire en cours.
+          Ce reçu numérique certifié atteste du bon règlement des frais scolaires auprès de la comptabilité de <strong>${escapeHtml(brand.name)}</strong>. Il est valable pour toutes les démarches administratives de l'année scolaire en cours.
         </p>
       `,
       footerNotes: `Service comptabilité & scolarité de ${brand.name}. Conservez cet email comme justificatif officiel.`,
@@ -512,15 +512,15 @@ export const sendPayoutNotification = createServerFn({ method: "POST" })
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Moyen :</td>
-              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${data.method}</td>
+              <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a; padding-top: 8px;">${escapeHtml(data.method)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Destination :</td>
-              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${data.destination}</td>
+              <td align="right" style="font-size: 13px; font-family: monospace; color: #0f172a; padding-top: 8px;">${escapeHtml(data.destination)}</td>
             </tr>
             <tr>
               <td style="font-size: 13px; color: #64748b; padding-top: 8px;">Statut :</td>
-              <td align="right" style="font-size: 13px; font-weight: 700; color: #059669; padding-top: 8px;">${statusLabel}</td>
+              <td align="right" style="font-size: 13px; font-weight: 700; color: #059669; padding-top: 8px;">${escapeHtml(statusLabel)}</td>
             </tr>
           </table>
         </div>
@@ -560,15 +560,15 @@ export const sendContactNotification = createServerFn({ method: "POST" })
       companyName: brand.name,
       logoUrl: brand.logo,
       badgeText: "Nouveau message client",
-      title: `Message de ${data.senderName}`,
+      title: `Message de ${escapeHtml(data.senderName)}`,
       subtitle: `Reçu depuis le formulaire de contact de votre site internet.`,
       bodyHtml: `
         <div style="background-color: #f8fafc; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0; margin-bottom: 16px; font-size: 13px;">
-          ${data.senderPhone ? `<strong>Téléphone :</strong> ${data.senderPhone}<br/>` : ""}
-          ${data.senderEmail ? `<strong>Email :</strong> ${data.senderEmail}<br/>` : ""}
+          ${data.senderPhone ? `<strong>Téléphone :</strong> ${escapeHtml(data.senderPhone)}<br/>` : ""}
+          ${data.senderEmail ? `<strong>Email :</strong> ${escapeHtml(data.senderEmail)}<br/>` : ""}
         </div>
         <div style="background-color: #ffffff; border-radius: 12px; padding: 18px; border: 1px solid #e2e8f0; font-style: italic; color: #1e293b;">
-          "${data.message.replace(/\n/g, "<br/>")}"
+          "${escapeHtml(data.message).replace(/\n/g, "<br/>")}"
         </div>
       `,
       senderName: brand.name,
