@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Plus, Minus } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
-import { cancelPendingOrder } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, markOrderPaymentReceived } from "@/lib/order-checkout.functions";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,8 @@ function Orders() {
   const { tenant, can } = useTenant();
   const [filter, setFilter] = useState("active");
   const [creating, setCreating] = useState(false);
+  const markReceived = useServerFn(markOrderPaymentReceived);
+  const qc = useQueryClient();
   const { data: queriedOrders } = useOrders(
     tenant.id,
     FILTERS.find((f) => f.id === filter)!.statuses,
@@ -118,6 +121,20 @@ function Orders() {
                       <select className="h-8 rounded-md border bg-background px-2 text-xs" value={o.driver_id ?? ""} onChange={(e) => update(o, { driver_id: e.target.value || undefined } as Partial<Order>)}>
                         <option value="">Livreur…</option>{drivers?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                       </select>
+                    )}
+                    {o.payment_status !== "paid" && ["cash", "transfer"].includes(o.payment_method ?? "") && !["cancelled", "completed", "delivered"].includes(o.status) && (
+                      <Button size="sm" variant="outline" onClick={async () => {
+                        try {
+                          await markReceived({ data: { tenantId: tenant.id, orderId: o.id } });
+                          toast.success("Encaissement confirmé. Le reçu est maintenant à jour.");
+                          await Promise.all([
+                            qc.invalidateQueries({ queryKey: ["orders", tenant.id] }),
+                            qc.invalidateQueries({ queryKey: ["track"] }),
+                          ]);
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Impossible de confirmer l'encaissement.");
+                        }
+                      }}>Confirmer l'encaissement</Button>
                     )}
                     {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => cancelOrder(o)}>Annuler</Button>}
                     {next && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? "Prête à expédier" : t(`status.${next}`)}</Button>}
