@@ -41,7 +41,7 @@ function TenantLayout() {
   });
 
   const featsQ = useTenantFeatures(data?.tenant.id);
-  if (isLoading || (isError && !data && !refetch)) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
+  if (isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
   if (isError && !data) return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
       <h1 className="text-2xl font-semibold text-foreground">Connexion momentanément indisponible</h1>
