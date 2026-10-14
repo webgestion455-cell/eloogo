@@ -103,7 +103,7 @@ function TenantLayout() {
 
   return (
     <TenantProvider value={data}>
-      <div className="min-h-screen md:flex">
+      <div className="min-h-screen min-w-0 overflow-x-clip md:flex">
         <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>
         {open && (
           <div className="fixed inset-0 z-50 md:hidden">
@@ -111,21 +111,21 @@ function TenantLayout() {
             <aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar">{nav}</aside>
           </div>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-x-clip">
           <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} variant="desktop" /></div>
           <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
             <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
             <div className="ml-auto"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} variant="mobile" /></div>
           </header>
-          <main className="app-main mx-auto max-w-6xl p-3 pb-28 sm:p-4 md:p-8">
+          <main className="app-main mx-auto w-full min-w-0 max-w-6xl overflow-x-clip p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-4 md:p-8">
             {suspended ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
             ) : lockedFeature ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink/10 text-pink"><Lock className="h-6 w-6" /></span><h1 className="mt-4 text-2xl font-semibold">{FEATURE_LABELS[lockedFeature]}</h1><p className="mt-2 text-muted-foreground">Cette fonctionnalité est incluse dans le plan {minPlanFor(lockedFeature)}. Passez au plan supérieur pour la débloquer immédiatement.</p><Button asChild className="mt-6 rounded-full"><Link to="/app/$slug/billing" params={{ slug }}>Voir les plans</Link></Button></div>
             ) : <Outlet />}
           </main>
-          <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
+          <nav className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
             {bottom.map((n) => (
               <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
                 className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>

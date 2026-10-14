@@ -38,19 +38,19 @@ function Page() {
   return (
     <MarketingLayout>
       <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix adaptés à votre région. Essai Pro gratuit 14 jours, sans carte." />
-      <div className="mb-10 flex justify-center"><div className="inline-flex rounded-full border p-1 text-sm">
+      <div className="mb-10 flex justify-center px-4"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 transition ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 transition ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 py-0.5 text-[10px] font-semibold text-pink-foreground">2 mois offerts</span></button>
       </div></div>
       <div className="-mt-6 mb-10 flex flex-wrap justify-center gap-2 px-5 text-xs">
         {REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 transition ${region === r.id ? "border-pink bg-pink/10 font-semibold text-foreground" : "text-muted-foreground"}`}>{r.label}</button>)}
       </div>
-      <section className="mx-auto grid max-w-6xl gap-5 px-5 md:grid-cols-3">
+      <section className="mx-auto grid w-full min-w-0 max-w-6xl gap-5 px-4 sm:px-5 md:grid-cols-3">
         {PLANS.map((p, i) => (
-          <Reveal key={p.name} delay={i * 100} className={`flex flex-col rounded-3xl p-8 ${p.featured ? "bg-primary text-primary-foreground shadow-deep md:-translate-y-3" : "border"}`}>
+          <Reveal key={p.name} delay={i * 100} className={`flex min-w-0 flex-col rounded-3xl p-5 sm:p-8 ${p.featured ? "bg-primary text-primary-foreground shadow-deep md:-translate-y-3" : "border"}`}>
             <p className="text-sm opacity-70">{p.tagline}</p>
             <p className="mt-1 text-xl font-semibold">{p.name}</p>
-            <p className="mt-6 text-5xl font-semibold tracking-tight">{(() => { const pr = priceOf(p.name); if (!pr) return `${yearly ? Math.round(p.yearly / 12 * 10) / 10 : p.monthly} €`; return formatPrice(yearly ? Math.round(pr.yearly / 12) : pr.monthly, pr.currency); })()}<span className="text-base font-normal opacity-60">/mois</span></p>
+            <p className="mt-6 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{(() => { const pr = priceOf(p.name); if (!pr) return `${yearly ? Math.round(p.yearly / 12 * 10) / 10 : p.monthly} €`; return formatPrice(yearly ? Math.round(pr.yearly / 12) : pr.monthly, pr.currency); })()}<span className="text-base font-normal opacity-60">/mois</span></p>
             <p className="mt-1 text-xs opacity-60">{p.monthly === 0 ? "Gratuit pour toujours" : yearly ? `Facturé ${priceOf(p.name) ? formatPrice(priceOf(p.name)!.yearly, priceOf(p.name)!.currency) : p.yearly + " €"} par an` : "Facturé chaque mois, résiliable à tout moment"}</p>
             <ul className="mt-8 flex-1 space-y-3 text-sm">
               {p.items.map((it) => <li key={it} className="flex gap-2"><Check className="h-4 w-4 shrink-0" />{it}</li>)}
@@ -59,7 +59,7 @@ function Page() {
           </Reveal>
         ))}
       </section>
-      <section className="mx-auto mt-6 max-w-6xl px-5">
+      <section className="mx-auto mt-6 w-full min-w-0 max-w-6xl px-4 sm:px-5">
         <div className="grid gap-5 rounded-3xl border bg-card p-6 shadow-soft sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-8">
           <div className="min-w-0">
             <div className="flex items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary/10"><Building2 className="h-5 w-5" /></span><div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Offre personnalisée</p><h2 className="text-2xl font-semibold">Entreprise — sur devis</h2></div></div>
@@ -68,8 +68,8 @@ function Page() {
           <Button asChild className="w-full rounded-full sm:w-auto"><Link to="/contact">Contacter notre équipe <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
         </div>
       </section>
-      <section className="mx-auto max-w-6xl px-5 py-20">
-        <h2 className="text-3xl font-semibold">Comparer les fonctionnalités</h2>
+      <section className="mx-auto w-full min-w-0 max-w-6xl px-4 py-16 sm:px-5 sm:py-20">
+        <h2 className="break-words text-2xl font-semibold sm:text-3xl">Comparer les fonctionnalités</h2>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Les droits affichés correspondent aux fonctionnalités configurées pour chaque abonnement. Les moyens de paiement dépendent aussi de leur activation et de leur disponibilité dans votre région.</p>
         <div className="mt-6 overflow-x-auto rounded-2xl border bg-background">
           <table className="w-full min-w-[680px] border-collapse text-sm">
@@ -83,8 +83,8 @@ function Page() {
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">La commission dépend du plan et du mode d’encaissement. Une commande encaissée directement par l’entreprise via ses propres moyens de paiement n’est pas un encaissement réalisé par ElooGo. Les tarifs des domaines sont affichés séparément avant paiement.</p>
       </section>
-      <section className="mx-auto max-w-3xl px-5 py-24">
-        <h2 className="text-3xl font-semibold">Questions fréquentes</h2>
+      <section className="mx-auto w-full min-w-0 max-w-3xl px-4 py-16 sm:px-5 sm:py-24">
+        <h2 className="break-words text-2xl font-semibold sm:text-3xl">Questions fréquentes</h2>
         <div className="mt-8 divide-y border-y">
           {FAQ.map(([q, a]) => (
             <details key={q} className="group py-5">

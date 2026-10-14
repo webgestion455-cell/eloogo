@@ -77,12 +77,17 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
       const isVisibleInstance = variant === "desktop" ? isDesktopViewport : !isDesktopViewport;
       if (isVisibleInstance && typeof window !== "undefined" && "Notification" in window && Notification.permission !== "denied") {
         try {
-          const promptKey = `eloogo:push-prompt:${tenantId}:${auth.user.id}`;
-          if (!sessionStorage.getItem(promptKey)) {
-            sessionStorage.setItem(promptKey, "1");
+          // Persist the reminder across logins and refreshes. If push is still not enabled,
+          // offer the opt-in again at most once every 30 days, never on every dashboard visit.
+          const promptKey = `eloogo:push-prompt-at:${tenantId}:${auth.user.id}`;
+          const lastPrompt = Number(window.localStorage.getItem(promptKey) ?? 0);
+          const reminderInterval = 30 * 24 * 60 * 60 * 1000;
+          const due = !lastPrompt || Date.now() - lastPrompt >= reminderInterval;
+          if (due && Notification.permission !== "denied") {
+            window.localStorage.setItem(promptKey, String(Date.now()));
             setOpen(true);
           }
-        } catch { /* Storage may be disabled; the opt-in remains available in the notification menu. */ }
+        } catch { /* Storage may be disabled; notification settings remain available from the bell. */ }
       }
       channel = supabase.channel(`eloogo-notifications-${auth.user.id}-${tenantId}`)
         .on("postgres_changes", {
