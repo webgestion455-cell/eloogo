@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fromStripeMinorUnits } from "@/lib/stripe-money";
+import { fromStripeMinorUnits, toStripeMinorUnits } from "@/lib/stripe-money";
 
 async function verify(body: string, header: string, secret: string) {
   const parts = Object.fromEntries(header.split(",").map((p) => p.split("=") as [string, string]));
@@ -33,20 +33,35 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
         const meta = (o.metadata ?? o.subscription_details?.metadata ?? {}) as Record<string, string>;
         const tenant = meta["tenant_id"];
 
-        // CAS COMMANDE CLIENT
-        if (ev.type === "checkout.session.completed" && meta["type"] === "order" && meta["order_id"] && o.payment_status === "paid") {
-          const retry = async (message: string) => {
-            console.error(message);
-            await db.from("payment_events").delete().eq("id", ev.id);
-            return new Response("retry", { status: 500 });
-          };
+        const retry = async (message: string) => {
+          console.error(message);
+          await db.from("payment_events").delete().eq("id", ev.id);
+          return new Response("retry", { status: 500 });
+        };
 
+        // CAS COMMANDE CLIENT
+        if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && meta["type"] === "order" && meta["order_id"] && o.payment_status === "paid") {
           const { data: order, error: orderError } = await db
             .from("orders")
-            .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode")
+            .select("id, number, tenant_id, total, commission_amount, net_amount, commission_rate, payment_mode, tracking_token, tenant:tenants(currency)")
             .eq("id", meta["order_id"])
             .maybeSingle();
           if (orderError || !order) return retry("Stripe order lookup failed");
+          const orderTenant = order.tenant as { currency?: string } | null;
+          const expectedCurrency = String(orderTenant?.currency || "XOF").toUpperCase();
+          const receivedCurrency = String(o.currency || "").toUpperCase();
+          const expectedAmount = toStripeMinorUnits(Number(order.total), expectedCurrency);
+          if (meta["tenant_id"] !== order.tenant_id || meta["token"] !== order.tracking_token
+            || receivedCurrency !== expectedCurrency || Number(o.amount_total) !== expectedAmount) {
+            console.error("Stripe order payment mismatch; manual review required:", {
+              orderId: order.id, expectedCurrency, receivedCurrency, expectedAmount, receivedAmount: o.amount_total,
+            });
+            const { error: reviewError } = await db.from("orders").update({
+              payment_status: "review", payment_reference: "stripe_" + String(o.id), updated_at: new Date().toISOString(),
+            }).eq("id", order.id).neq("payment_status", "paid");
+            if (reviewError) return retry("Stripe order mismatch review update failed");
+            return new Response("ok");
+          }
 
           const { error: orderUpdateError } = await db.from("orders").update({
             payment_status: "paid",
@@ -79,17 +94,47 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
               if (incomeError) return retry("Stripe income ledger write failed");
             }
           }
-        } else if (ev.type === "checkout.session.completed" && meta["domain_id"] && o.payment_status === "paid") {
+        } else if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && meta["domain_id"] && o.payment_status === "paid") {
+          const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+          const { data: domain, error: domainError } = await db.from("domains").select("id, tenant_id, price, status").eq("id", meta["domain_id"]).maybeSingle();
+          if (domainError || !domain) return retry("Stripe domain lookup failed");
+          const paidUsd = Number(o.amount_total ?? 0) / 100;
+          if ((meta["tenant_id"] && meta["tenant_id"] !== domain.tenant_id)
+            || String(o.currency ?? "").toUpperCase() !== "USD"
+            || Math.abs(Number(domain.price) - paidUsd) > 0.01) {
+            console.error("Stripe domain payment mismatch; manual refund/review required:", { domainId: domain.id, expected: domain.price, paidUsd, currency: o.currency });
+            await db.from("domains").update({ status: "failed_refund", payment_ref: ev.id }).eq("id", domain.id).eq("status", "awaiting_payment");
+            return new Response("ok");
+          }
           const { fulfillDomainOrder } = await import("@/lib/registrar.server");
-          await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidUsd: Number(o.amount_total ?? 0) / 100, years: Number(meta["years"]) || 1 });
-        } else if (ev.type === "checkout.session.completed" && tenant && meta["plan"]) {
-          await db.from("subscriptions").update({ plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription, billing_cycle: meta["cycle"] ?? "monthly", cancel_at_period_end: false }).eq("tenant_id", tenant);
-          await db.from("tenants").update({ plan_code: meta["plan"] }).eq("id", tenant);
+          await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidUsd, years: Number(meta["years"]) || 1 });
+        } else if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && tenant && meta["plan"]) {
+          const { error: subError } = await db.from("subscriptions").update({ plan_code: meta["plan"], status: "active", provider: "stripe", provider_ref: o.subscription, billing_cycle: meta["cycle"] ?? "monthly", cancel_at_period_end: false }).eq("tenant_id", tenant);
+          if (subError) return retry("Stripe subscription update failed");
+          const { error: tenantError } = await db.from("tenants").update({ plan_code: meta["plan"] }).eq("id", tenant);
+          if (tenantError) return retry("Stripe tenant plan update failed");
+        } else if ((ev.type === "checkout.session.async_payment_failed" || ev.type === "checkout.session.expired") && meta["type"] === "order" && meta["order_id"]) {
+          const status = ev.type === "checkout.session.expired" ? "cancelled" : "failed";
+          const { error: statusError } = await db.from("orders").update({ payment_status: status, updated_at: new Date().toISOString() })
+            .eq("id", meta["order_id"]).eq("tracking_token", meta["token"]).neq("payment_status", "paid");
+          if (statusError) return retry("Stripe failed/expired payment status update failed");
         } else if (ev.type === "invoice.paid" || ev.type === "invoice.payment_failed") {
-          const t = tenant ?? o.lines?.data?.[0]?.metadata?.tenant_id;
+          const t = tenant ?? o.lines?.data?.[0]?.metadata?.tenant_id ?? o.parent?.subscription_details?.metadata?.tenant_id;
           if (t) {
-            await db.from("invoices").upsert({ tenant_id: t, provider_ref: o.id, amount: fromStripeMinorUnits(Number(o.amount_paid ?? o.amount_due ?? 0), String(o.currency)), currency: String(o.currency).toUpperCase(), status: ev.type === "invoice.paid" ? "payée" : "échouée", hosted_url: o.hosted_invoice_url, period_end: o.period_end ? new Date(o.period_end * 1000).toISOString() : null }, { onConflict: "provider_ref" });
-            await db.from("subscriptions").update({ status: ev.type === "invoice.paid" ? "active" : "past_due", ...(o.period_end ? { current_period_end: new Date(o.lines?.data?.[0]?.period?.end * 1000 || o.period_end * 1000).toISOString() } : {}) }).eq("tenant_id", t);
+            const { error: invoiceError } = await db.from("invoices").upsert({
+              tenant_id: t, provider_ref: o.id,
+              amount: fromStripeMinorUnits(Number(o.amount_paid ?? o.amount_due ?? 0), String(o.currency)),
+              currency: String(o.currency).toUpperCase(),
+              status: ev.type === "invoice.paid" ? "payée" : "échouée",
+              hosted_url: o.hosted_invoice_url,
+              period_end: o.period_end ? new Date(o.period_end * 1000).toISOString() : null,
+            }, { onConflict: "provider_ref" });
+            if (invoiceError) return retry("Stripe invoice status reconciliation failed");
+            const { error: subscriptionError } = await db.from("subscriptions").update({
+              status: ev.type === "invoice.paid" ? "active" : "past_due",
+              ...(o.period_end ? { current_period_end: new Date((o.lines?.data?.[0]?.period?.end || o.period_end) * 1000).toISOString() } : {}),
+            }).eq("tenant_id", t);
+            if (subscriptionError) return retry("Stripe subscription invoice status reconciliation failed");
           }
         }
         return new Response("ok");
