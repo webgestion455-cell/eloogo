@@ -71,7 +71,7 @@ begin
 
   select * into v from public.payout_requests where id = p_payout for update;
   if not found then raise exception 'payout_not_found'; end if;
-  if v.status <> 'pending' then raise exception 'payout_not_pending'; end if;
+  if v.status not in ('pending', 'approved', 'processing') then raise exception 'payout_not_pending'; end if;
 
   update public.payout_requests
   set status = 'completed', reference = v_reference, processed_at = now(), updated_at = now()
@@ -104,7 +104,7 @@ begin
 
   select * into v from public.payout_requests where id = p_payout for update;
   if not found then raise exception 'payout_not_found'; end if;
-  if v.status <> 'pending' then raise exception 'payout_not_pending'; end if;
+  if v.status not in ('pending', 'approved', 'processing') then raise exception 'payout_not_pending'; end if;
 
   update public.payout_requests
   set status = 'rejected', rejection_reason = v_reason, processed_at = now(), updated_at = now()
