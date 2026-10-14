@@ -33,6 +33,7 @@ type Tracking = {
   items: { name: string; qty: number; price?: number }[];
   total: number;
   currency: string;
+  locale?: string;
   restaurant: string;
   slug: string;
   customer_name?: string;
@@ -222,7 +223,7 @@ function Track() {
             <span>{t(`type.${data.type}`)}</span>
             <span>·</span>
             <span className="font-semibold text-foreground">
-              {data.status === "cancelled" ? "Annulée" : t(`status.${data.status}`)}
+              {data.status === "cancelled" ? (data.locale === "en" ? "Cancelled" : "Annulée") : t(`status.${data.status}`, data.locale ?? "fr")}
             </span>
           </p>
         </div>
@@ -298,7 +299,7 @@ function Track() {
                   {isDone ? <Check className="h-4 w-4" /> : i + 1}
                 </span>
                 <span className="text-xs sm:text-xs font-semibold text-foreground truncate">
-                  {t(`status.${s}`)}
+                  {t(`status.${s}`, data.locale ?? "fr")}
                 </span>
               </li>
             );
