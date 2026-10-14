@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ImageField } from "@/components/forms/ImageField";
 import { MultiImageField } from "@/components/forms/MultiImageField";
-import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
 import { createMediaPreviewUrls } from "@/lib/media.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { Textarea } from "@/components/ui/textarea";
