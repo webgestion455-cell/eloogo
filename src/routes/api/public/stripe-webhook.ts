@@ -87,7 +87,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
               const { error: incomeError } = await db.from("ledger_entries").insert({
                 tenant_id: order.tenant_id,
                 kind: "income",
-                amount: order.net_amount || order.total,
+                amount: order.net_amount ?? order.total,
                 currency: String(o.currency || "EUR").toUpperCase(),
                 method: "card",
                 reference: incomeRef,
@@ -96,6 +96,29 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
                 occurred_at: new Date().toISOString(),
               });
               if (incomeError) return retry("Stripe income ledger write failed");
+            }
+
+            // ElooGo commission is accounted separately from the tenant net proceeds.
+            const feeAmount = Number(order.commission_amount ?? 0);
+            if (Number.isFinite(feeAmount) && feeAmount > 0) {
+              const feeRef = incomeRef + "_fee";
+              const { data: existingFee, error: feeLookupError } = await db.from("ledger_entries")
+                .select("id").eq("reference", feeRef).maybeSingle();
+              if (feeLookupError) return retry("Stripe commission ledger lookup failed");
+              if (!existingFee) {
+                const { error: feeError } = await db.from("ledger_entries").insert({
+                  tenant_id: order.tenant_id,
+                  kind: "fee",
+                  amount: feeAmount,
+                  currency: paidCurrency,
+                  method: "card",
+                  reference: feeRef,
+                  label: "Commission ElooGo commande #" + order.number + " (" + order.commission_rate + "%)",
+                  reconciled: true,
+                  occurred_at: new Date().toISOString(),
+                });
+                if (feeError) return retry("Stripe commission ledger write failed");
+              }
             }
           }
         } else if (
