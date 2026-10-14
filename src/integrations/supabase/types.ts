@@ -1551,10 +1551,6 @@ export type Database = {
         Args: { _action: string; _details: Json }
         Returns: undefined
       }
-      save_school_attendance: {
-        Args: { p_class: string; p_date: string; p_entries: Json; p_tenant: string }
-        Returns: Json
-      }
       publish_site: { Args: { p_tenant: string }; Returns: string }
       restore_site_version: { Args: { p_version: string }; Returns: undefined }
       slug_available: { Args: { p_slug: string }; Returns: boolean }
