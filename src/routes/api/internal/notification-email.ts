@@ -1,18 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification-email-template";
 
-const payloadSchema = z.object({
-  to: z.string().email().max(320),
-  title: z.string().min(1).max(140),
-  body: z.string().min(1).max(400),
-  actionUrl: z.string().regex(/^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/).max(300),
-  notificationId: z.string().uuid(),
-});
-
-function escapeHtml(value: string) {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
+const payloadSchema = z.object({ notificationId: z.string().uuid() });
 
 export const Route = createFileRoute("/api/internal/notification-email")({
   server: {
@@ -22,28 +13,55 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         if (!token || token.length > 256) return new Response("unauthorized", { status: 401 });
         const { data: valid, error: authError } = await db.rpc("verify_notification_dispatch_token", { p_token: token });
         if (authError || valid !== true) return new Response("unauthorized", { status: 401 });
-
         const parsed = payloadSchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return new Response("invalid_payload", { status: 400 });
-        const apiKey = process.env["RESEND_API_KEY"];
-        if (!apiKey) return new Response("email_not_configured", { status: 503 });
-
-        const { to, title, body, actionUrl } = parsed.data;
-        const base = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();
-        const safeTitle = escapeHtml(title);
-        const safeBody = escapeHtml(body);
-        const safeUrl = `https://eloogo.app${actionUrl}`;
-        const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#f4f6f8;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#182230"><main style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4e8ee;border-radius:18px;overflow:hidden"><header style="padding:24px 28px;background:#122c24;color:#fff"><p style="margin:0;color:#c7dfd2;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase">ElooGo · Notification</p><h1 style="margin:10px 0 0;font-size:22px;line-height:1.3">${safeTitle}</h1></header><section style="padding:26px 28px"><p style="font-size:15px;line-height:1.65;color:#344054">${safeBody}</p><a href="${safeUrl}" style="display:inline-block;margin-top:14px;padding:13px 18px;border-radius:10px;background:#1e5b45;color:#fff;text-decoration:none;font-size:14px;font-weight:700">Ouvrir ElooGo</a><p style="margin-top:24px;color:#98a2b3;font-size:11px">Vous recevez cet email parce que les notifications email sont activées dans votre espace ElooGo.</p></section></main></body></html>`;
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ from: `ElooGo <${base}>`, to: [to], subject: title, html }),
-        });
-        if (!response.ok) {
-          console.error("Resend notification delivery failed:", response.status);
-          return new Response("email_delivery_failed", { status: 502 });
+        const { data: n, error } = await db.from("notifications")
+          .select("id,tenant_id,user_id,recipient_email,recipient_name,event_key,title,body,action_url,email_sent_at")
+          .eq("id", parsed.data.notificationId).maybeSingle();
+        if (error || !n) return new Response("notification_not_found", { status: 404 });
+        if (n.email_sent_at) return Response.json({ ok: true, sent: false, skipped: true });
+        const path = safeNotificationPath(n.action_url);
+        if (!path) return new Response("unsafe_action_url", { status: 400 });
+        let to = n.recipient_email || "";
+        if (n.user_id) {
+          const { data: prefs } = await db.from("notification_preferences").select("email_enabled")
+            .eq("tenant_id", n.tenant_id).eq("user_id", n.user_id).maybeSingle();
+          if (prefs?.email_enabled === false) return Response.json({ ok: true, sent: false, skipped: true });
+          const { data: authUser, error: authUserError } = await db.auth.admin.getUserById(n.user_id);
+          if (authUserError || !authUser.user?.email) return new Response("recipient_unavailable", { status: 422 });
+          to = authUser.user.email;
         }
-        return Response.json({ ok: true });
+        if (!to || to.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+          return Response.json({ ok: true, sent: false, skipped: true });
+        }
+        const { data: tenant } = await db.from("tenants").select("id,name").eq("id", n.tenant_id).maybeSingle();
+        if (!tenant) return new Response("tenant_not_found", { status: 404 });
+        const { data: site } = await db.from("sites").select("published").eq("tenant_id", n.tenant_id).maybeSingle();
+        const published = (site?.published || {}) as Record<string, unknown>;
+        const hero = (published.hero || {}) as Record<string, unknown>;
+        const theme = (published.theme || {}) as Record<string, unknown>;
+        const email = buildNotificationEmail({
+          companyName: tenant.name || "ElooGo", recipientName: n.recipient_name, title: n.title, body: n.body,
+          actionUrl: path, eventKey: n.event_key,
+          logoUrl: typeof hero.image === "string" ? hero.image : null,
+          primaryColor: typeof theme.primary === "string" ? theme.primary : null,
+        });
+        const key = process.env["RESEND_API_KEY"];
+        const fromAddress = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();
+        if (!key || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
+          return new Response("email_not_configured", { status: 503 });
+        }
+        const fromName = (tenant.name || "ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
+        const sent = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `eloogo-notification-${n.id}` },
+          body: JSON.stringify({ from: `${fromName} <${fromAddress}>`, to: [to], subject: email.subject, html: email.html, text: email.text }),
+        });
+        if (!sent.ok) return new Response("email_delivery_failed", { status: 502 });
+        const now = new Date().toISOString();
+        await db.from("notifications").update({ email_sent_at: now, email_attempts: 1, last_dispatch_at: now, dispatch_error: null })
+          .eq("id", n.id).is("email_sent_at", null);
+        return Response.json({ ok: true, sent: true });
       },
     },
   },

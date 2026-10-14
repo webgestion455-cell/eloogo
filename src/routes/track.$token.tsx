@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle } from "lucide-react";
 import { db } from "@/lib/db";
+import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,9 @@ function Track() {
   const { token } = Route.useParams();
   const [info, setInfo] = useState<RouteInfo | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
 
   const { data, isLoading } = useQuery({
     queryKey: ["track", token],
@@ -67,6 +71,67 @@ function Track() {
     refetchInterval: (q) =>
       ["delivered", "completed", "cancelled"].includes(q.state.data?.status ?? "") ? false : 5000,
   });
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        if (!( "serviceWorker" in navigator) || !( "PushManager" in window)) return;
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (!subscription || !alive) return;
+        const status = await orderPushSubscriptionStatus({ data: { trackingToken: token, endpoint: subscription.endpoint } });
+        if (alive) setPushEnabled(status.enabled);
+      } catch {
+        // Push enrollment is optional and must not block order tracking.
+      }
+    })();
+    return () => { alive = false; };
+  }, [token]);
+
+  async function toggleOrderPush() {
+    setPushBusy(true);
+    setPushMessage("");
+    try {
+      if (pushEnabled) {
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) await unsubscribeOrderPush({ data: { trackingToken: token, endpoint: subscription.endpoint } });
+        setPushEnabled(false);
+        setPushMessage("Les alertes de cette commande sont désactivées sur cet appareil.");
+        return;
+      }
+      if (!( "serviceWorker" in navigator) || !( "PushManager" in window) || !( "Notification" in window)) {
+        throw new Error("Les notifications ne sont pas prises en charge par ce navigateur.");
+      }
+      const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Autorisez les notifications dans les réglages du navigateur.");
+      const registration = await navigator.serviceWorker.register("/eloogo-sw.js");
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        const supabaseUrl = import.meta.env["VITE_SUPABASE_URL"] || "";
+        const publicKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "";
+        if (!supabaseUrl || !publicKey) throw new Error("Configuration des notifications indisponible.");
+        const response = await fetch(`${supabaseUrl}/functions/v1/eloogo-notification-dispatch?publicKey=1`, { headers: { apikey: publicKey } });
+        if (!response.ok) throw new Error("Impossible de préparer les notifications. Réessayez.");
+        const result = await response.json() as { publicKey?: string };
+        if (!result.publicKey) throw new Error("La clé de notification est indisponible.");
+        const padded = result.publicKey + "=".repeat((4 - result.publicKey.length % 4) % 4);
+        const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+        const applicationServerKey = Uint8Array.from(raw, (char) => char.charCodeAt(0));
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      }
+      const json = subscription.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) throw new Error("L'appareil a retourné une inscription de notification invalide.");
+      await subscribeOrderPush({ data: { trackingToken: token, subscription: { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } } } });
+      setPushEnabled(true);
+      setPushMessage("Les alertes de cette commande sont activées sur cet appareil.");
+    } catch (error) {
+      setPushMessage(error instanceof Error ? error.message : "Impossible de modifier les notifications.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
 
   if (isLoading)
     return (
@@ -205,6 +270,23 @@ function Track() {
           })}
         </ol>
       </div>
+
+      {!["delivered", "completed", "cancelled"].includes(data.status) && (
+        <section className="mt-5 flex flex-col gap-3 rounded-2xl border border-primary/20 bg-primary/[0.035] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Smartphone className="h-5 w-5" /></span>
+            <div>
+              <h3 className="font-semibold text-foreground">Recevoir les mises à jour sur ce téléphone</h3>
+              <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted-foreground">Soyez averti lorsque votre commande change de statut, même lorsque cette page n'est pas ouverte. L'autorisation du navigateur est nécessaire.</p>
+              {pushMessage && <p role="status" className="mt-2 text-xs text-muted-foreground">{pushMessage}</p>}
+            </div>
+          </div>
+          <Button type="button" onClick={() => void toggleOrderPush()} disabled={pushBusy} variant={pushEnabled ? "outline" : "default"} className="shrink-0">
+            {pushBusy ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}
+            {pushEnabled ? "Désactiver les alertes" : "Activer les alertes"}
+          </Button>
+        </section>
+      )}
 
       {/* Section Carte & Livreur (si livraison) */}
       {data.type === "delivery" && (

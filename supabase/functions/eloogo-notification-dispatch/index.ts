@@ -10,7 +10,7 @@ const cors = {
 
 type NotificationRow = {
   id: string; tenant_id: string; user_id: string | null; title: string; body: string;
-  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null;
+  action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null; email_sent_at?: string | null; push_sent_at?: string | null;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
@@ -46,20 +46,16 @@ async function ensureVapidKeys() {
   const saved = await updated.json();
   return saved[0] || generated;
 }
-async function sendEmail(notification: NotificationRow, email: string, token: string) {
+async function sendEmail(notification: NotificationRow, _email: string, token: string) {
   const base = env("ELOOGO_PUBLIC_URL") || "https://eloogo.app";
   const response = await fetch(`${base}/api/internal/notification-email`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-eloogo-dispatch-token": token },
-    body: JSON.stringify({
-      to: email,
-      title: notification.title,
-      body: notification.body,
-      actionUrl: notification.action_url,
-      notificationId: notification.id,
-    }),
+    body: JSON.stringify({ notificationId: notification.id }),
   });
-  return response.ok;
+  if (!response.ok) return { sent: false, skipped: false };
+  const result = await response.json().catch(() => ({})) as { sent?: boolean; skipped?: boolean };
+  return { sent: result.sent === true, skipped: result.skipped === true };
 }
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -83,14 +79,14 @@ Deno.serve(async (request) => {
     const notificationId = typeof payload?.notification_id === "string" ? payload.notification_id : "";
     if (!notificationId) return json({ error: "notification_id_required" }, 400);
 
-    const nr = await rest(`notifications?select=id,tenant_id,user_id,title,body,action_url,event_key,recipient_email,recipient_name&id=eq.${encodeURIComponent(notificationId)}`);
+    const nr = await rest(`notifications?select=id,tenant_id,user_id,title,body,action_url,event_key,recipient_email,recipient_name,email_sent_at,push_sent_at&id=eq.${encodeURIComponent(notificationId)}`);
     if (!nr.ok) return json({ error: "notification_read_failed" }, 502);
     const notifications = await nr.json() as NotificationRow[];
     const notification = notifications[0];
     if (!notification) return json({ ok: true, skipped: "not_found" });
 
-    let emailSent = false;
-    let pushSent = false;
+    let emailSent = Boolean(notification.email_sent_at);
+    let pushSent = Boolean(notification.push_sent_at);
     const failures: string[] = [];
     let emailEnabled = true;
     let pushEnabled = Boolean(notification.user_id);
@@ -112,39 +108,57 @@ Deno.serve(async (request) => {
         if (authResponse.ok) email = String((await authResponse.json()).email || "");
       } catch { /* Email is optional; push and inbox delivery must continue. */ }
     }
-    if (emailEnabled && email.includes("@")) {
-      emailSent = await sendEmail(notification, email, token).catch(() => false);
-      if (!emailSent) failures.push("email");
+    if (!notification.email_sent_at && emailEnabled && email.includes("@")) {
+      const outcome = await sendEmail(notification, email, token).catch(() => ({ sent: false, skipped: false }));
+      emailSent = outcome.sent;
+      if (!emailSent && !outcome.skipped) failures.push("email");
     }
 
+    let subscriptions: { id: string; endpoint: string; subscription: unknown }[] = [];
     if (notification.user_id && pushEnabled) {
       const subsResponse = await rest(`push_subscriptions?select=id,endpoint,subscription&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`);
-      if (subsResponse.ok) {
-        const subscriptions = await subsResponse.json();
-        if (subscriptions.length) {
-          const keys = await ensureVapidKeys();
-          webpush.setVapidDetails("mailto:support@eloogo.app", keys.vapid_public_key, keys.vapid_private_key);
-          const outcomes = await Promise.allSettled(subscriptions.map(async (item: { id: string; endpoint: string; subscription: unknown }) => {
-            try {
-              await webpush.sendNotification(item.subscription, JSON.stringify({
-                notification_id: notification.id,
-                title: notification.title,
-                body: notification.body,
-                url: notification.action_url,
-                tag: notification.event_key,
-              }), { TTL: 86400, urgency: "high" });
-              await rest(`push_subscriptions?id=eq.${item.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: new Date().toISOString() }) });
-              return true;
-            } catch (error) {
-              const status = Number((error as { statusCode?: number })?.statusCode || 0);
-              if (status === 404 || status === 410) await rest(`push_subscriptions?id=eq.${item.id}`, { method: "DELETE" });
-              throw error;
-            }
-          }));
-          pushSent = outcomes.some((x) => x.status === "fulfilled");
-          if (outcomes.some((x) => x.status === "rejected")) failures.push("push");
+      if (subsResponse.ok) subscriptions = await subsResponse.json();
+      else failures.push("subscriptions");
+    } else if (!notification.user_id && notification.event_key.startsWith("customer.order.") && !notification.push_sent_at) {
+      const tokenMatch = notification.action_url.match(/^\/track\/([a-f0-9]{32})$/);
+      if (tokenMatch) {
+        const orderResponse = await rest(`orders?select=id,tenant_id&tenant_id=eq.${notification.tenant_id}&tracking_token=eq.${tokenMatch[1]}`);
+        if (orderResponse.ok) {
+          const orders = await orderResponse.json() as { id: string; tenant_id: string }[];
+          if (orders[0]) {
+            const customerSubs = await rest(`order_push_subscriptions?select=id,endpoint,subscription&order_id=eq.${orders[0].id}&tenant_id=eq.${notification.tenant_id}`);
+            if (customerSubs.ok) subscriptions = await customerSubs.json();
+            else failures.push("customer_subscriptions");
+          }
         }
-      } else failures.push("subscriptions");
+      }
+    }
+    if (!notification.push_sent_at && subscriptions.length) {
+      const keys = await ensureVapidKeys();
+      webpush.setVapidDetails("mailto:support@eloogo.app", keys.vapid_public_key, keys.vapid_private_key);
+      const outcomes = await Promise.allSettled(subscriptions.map(async (item) => {
+        try {
+          await webpush.sendNotification(item.subscription, JSON.stringify({
+            notification_id: notification.id,
+            title: notification.title,
+            body: notification.body,
+            url: notification.action_url,
+            tag: notification.event_key,
+          }), { TTL: 86400, urgency: "high" });
+          const table = notification.user_id ? "push_subscriptions" : "order_push_subscriptions";
+          await rest(`${table}?id=eq.${item.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: new Date().toISOString() }) });
+          return true;
+        } catch (error) {
+          const status = Number((error as { statusCode?: number })?.statusCode || 0);
+          if (status === 404 || status === 410) {
+            const table = notification.user_id ? "push_subscriptions" : "order_push_subscriptions";
+            await rest(`${table}?id=eq.${item.id}`, { method: "DELETE" });
+          }
+          throw error;
+        }
+      }));
+      pushSent = outcomes.some((x) => x.status === "fulfilled");
+      if (outcomes.some((x) => x.status === "rejected")) failures.push("push");
     }
 
     await rest(`notifications?id=eq.${notification.id}`, {
@@ -152,6 +166,9 @@ Deno.serve(async (request) => {
       body: JSON.stringify({
         ...(emailSent ? { email_sent_at: new Date().toISOString() } : {}),
         ...(pushSent ? { push_sent_at: new Date().toISOString() } : {}),
+        email_attempts: emailSent ? 1 : 0,
+        push_attempts: pushSent ? 1 : 0,
+        last_dispatch_at: new Date().toISOString(),
         ...(failures.length ? { dispatch_error: failures.join(",").slice(0, 120) } : { dispatch_error: null }),
       }),
     });

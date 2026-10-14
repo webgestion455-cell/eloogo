@@ -489,3 +489,85 @@ export const resolveOrderDestination = createServerFn({ method: "POST" })
       return { ok: false as const };
     }
   });
+
+
+const OrderPushInput = z.object({
+  trackingToken: z.string().regex(/^[a-f0-9]{32}$/),
+  subscription: z.object({
+    endpoint: z.string().url().max(2048),
+    keys: z.object({ p256dh: z.string().min(16).max(256), auth: z.string().min(8).max(256) }),
+  }).passthrough(),
+});
+const OrderPushEndpointInput = z.object({
+  trackingToken: z.string().regex(/^[a-f0-9]{32}$/),
+  endpoint: z.string().url().max(2048),
+});
+
+function isTrustedPushEndpoint(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+    const host = url.hostname.toLowerCase();
+    return host === "fcm.googleapis.com"
+      || host === "updates.push.services.mozilla.com"
+      || host === "push.services.mozilla.com"
+      || host === "web.push.apple.com"
+      || host.endsWith(".notify.windows.com");
+  } catch {
+    return false;
+  }
+}
+
+/** Public order tracking token is a bearer credential; it is verified on the server before linking a device. */
+export const subscribeOrderPush = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => OrderPushInput.parse(d))
+  .handler(async ({ data }) => {
+    if (data.subscription.endpoint !== data.subscription.endpoint.trim() || !isTrustedPushEndpoint(data.subscription.endpoint)) {
+      throw new Error("Fournisseur de notifications non reconnu.");
+    }
+    const { data: order, error } = await db.from("orders")
+      .select("id,tenant_id,status").eq("tracking_token", data.trackingToken).maybeSingle();
+    if (error || !order) throw new Error("Lien de suivi invalide.");
+    if (["delivered", "completed", "cancelled"].includes(order.status)) {
+      throw new Error("Cette commande est terminée ; les notifications de suivi ne sont plus nécessaires.");
+    }
+    const { data: existing, error: listError } = await db.from("order_push_subscriptions")
+      .select("id,endpoint").eq("order_id", order.id);
+    if (listError) throw new Error("Impossible de vérifier les appareils déjà inscrits.");
+    if ((existing || []).length >= 5 && !(existing || []).some((item: { endpoint: string }) => item.endpoint === data.subscription.endpoint)) {
+      throw new Error("Le nombre maximum d'appareils pour cette commande est atteint.");
+    }
+    const { error: saveError } = await db.from("order_push_subscriptions").upsert({
+      tenant_id: order.tenant_id,
+      order_id: order.id,
+      endpoint: data.subscription.endpoint,
+      subscription: data.subscription,
+    }, { onConflict: "order_id,endpoint" });
+    if (saveError) throw new Error("Impossible d'activer les notifications sur cet appareil.");
+    return { ok: true };
+  });
+
+export const orderPushSubscriptionStatus = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => OrderPushEndpointInput.parse(d))
+  .handler(async ({ data }) => {
+    if (!isTrustedPushEndpoint(data.endpoint)) return { enabled: false };
+    const { data: order } = await db.from("orders").select("id")
+      .eq("tracking_token", data.trackingToken).maybeSingle();
+    if (!order) return { enabled: false };
+    const { data: subscription } = await db.from("order_push_subscriptions").select("id")
+      .eq("order_id", order.id).eq("endpoint", data.endpoint).maybeSingle();
+    return { enabled: Boolean(subscription) };
+  });
+
+export const unsubscribeOrderPush = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => OrderPushEndpointInput.parse(d))
+  .handler(async ({ data }) => {
+    if (!isTrustedPushEndpoint(data.endpoint)) return { ok: false };
+    const { data: order } = await db.from("orders").select("id")
+      .eq("tracking_token", data.trackingToken).maybeSingle();
+    if (!order) return { ok: false };
+    const { error } = await db.from("order_push_subscriptions").delete()
+      .eq("order_id", order.id).eq("endpoint", data.endpoint);
+    if (error) throw new Error("Impossible de désactiver les notifications.");
+    return { ok: true };
+  });

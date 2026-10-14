@@ -49,14 +49,14 @@ export function NotificationCenter({ tenantId, slug }: Props) {
     const { data, error } = await db.from("notifications").select("id,tenant_id,user_id,title,body,action_url,created_at,read_at")
       .eq("tenant_id", tenantId).eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(30);
     if (!error) setItems((data || []) as NotificationItem[]);
-    const { data: prefs } = await db.from("notification_preferences").select("email_enabled")
+    const { data: prefs } = await db.from("notification_preferences").select("email_enabled,push_enabled,in_app_enabled")
       .eq("tenant_id", tenantId).eq("user_id", auth.user.id).maybeSingle();
     setEmailEnabled(prefs?.email_enabled ?? true);
     if ("serviceWorker" in navigator && "PushManager" in window && Notification.permission === "granted") {
       const registration = await navigator.serviceWorker.getRegistration("/").catch(() => undefined);
       const subscription = await registration?.pushManager.getSubscription().catch(() => null);
       const saved = auth.user ? await db.from("push_subscriptions").select("id").eq("user_id", auth.user.id).eq("tenant_id", tenantId).limit(1) : { data: [] };
-      setPushEnabled(Boolean(subscription && saved.data?.length));
+      setPushEnabled(Boolean(subscription && saved.data?.length && (prefs?.push_enabled ?? true)));
     } else {
       setPushEnabled(false);
     }
@@ -116,6 +116,28 @@ export function NotificationCenter({ tenantId, slug }: Props) {
     if (!error) setItems((previous) => previous.map((x) => x.read_at ? x : { ...x, read_at: new Date().toISOString() }));
   }
 
+  async function saveChannelPreference(channel: "email_enabled" | "push_enabled", enabled: boolean) {
+    const { data: existing, error: readError } = await db.from("notification_preferences").select("user_id")
+      .eq("tenant_id", tenantId).eq("user_id", userId).maybeSingle();
+    if (readError) throw readError;
+    if (existing) {
+      const { error } = await db.from("notification_preferences")
+        .update({ [channel]: enabled, updated_at: new Date().toISOString() })
+        .eq("tenant_id", tenantId).eq("user_id", userId);
+      if (error) throw error;
+    } else {
+      const { error } = await db.from("notification_preferences").insert({
+        user_id: userId,
+        tenant_id: tenantId,
+        email_enabled: channel === "email_enabled" ? enabled : true,
+        push_enabled: channel === "push_enabled" ? enabled : true,
+        in_app_enabled: true,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+    }
+  }
+
   async function enablePush() {
     setMessage("");
     setPushBusy(true);
@@ -142,6 +164,7 @@ export function NotificationCenter({ tenantId, slug }: Props) {
         user_id: userId, tenant_id: tenantId, endpoint: subscription.endpoint, subscription: subscription.toJSON(),
       }, { onConflict: "user_id,tenant_id,endpoint" });
       if (error) throw error;
+      await saveChannelPreference("push_enabled", true);
       setPushEnabled(true);
       setMessage("Notifications téléphone activées pour cet espace.");
     } catch (error) {
@@ -165,6 +188,7 @@ export function NotificationCenter({ tenantId, slug }: Props) {
           .eq("user_id", userId).limit(1);
         if (!remainingError && !remaining?.length) await subscription.unsubscribe();
       }
+      await saveChannelPreference("push_enabled", false);
       setPushEnabled(false);
       setMessage("Les notifications téléphone sont désactivées pour cet espace.");
     } catch {
@@ -176,11 +200,13 @@ export function NotificationCenter({ tenantId, slug }: Props) {
 
   async function toggleEmail() {
     const next = !emailEnabled;
-    const { error } = await db.from("notification_preferences").upsert({
-      user_id: userId, tenant_id: tenantId, email_enabled: next, push_enabled: true, in_app_enabled: true, updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id,tenant_id" });
-    if (!error) setEmailEnabled(next);
-    else setMessage("Impossible d'enregistrer vos préférences.");
+    try {
+      await saveChannelPreference("email_enabled", next);
+      setEmailEnabled(next);
+      setMessage(next ? "Les emails de notification sont activés." : "Les emails de notification sont désactivés.");
+    } catch {
+      setMessage("Impossible d'enregistrer vos préférences.");
+    }
   }
 
   return (
