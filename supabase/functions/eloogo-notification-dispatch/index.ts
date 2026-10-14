@@ -9,7 +9,7 @@ const cors = {
 };
 
 type NotificationRow = {
-  id: string; tenant_id: string; user_id: string; title: string; body: string;
+  id: string; tenant_id: string; user_id: string | null; title: string; body: string;
   action_url: string; event_key: string; recipient_email?: string | null; recipient_name?: string | null;
 };
 
