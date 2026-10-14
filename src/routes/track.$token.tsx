@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle } from "lucide-react";
 import { db } from "@/lib/db";
-import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus } from "@/lib/order-checkout.functions";
+import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
@@ -64,6 +66,7 @@ function Track() {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
+  const resumePayment = useServerFn(resumeOrderPayment);
 
   const { data, isLoading } = useQuery({
     queryKey: ["track", token],
@@ -130,6 +133,25 @@ function Track() {
       setPushMessage(error instanceof Error ? error.message : "Impossible de modifier les notifications.");
     } finally {
       setPushBusy(false);
+    }
+  }
+
+  async function continuePayment() {
+    try {
+      const result = await resumePayment({ data: { trackingToken: token } });
+      if (result.status === "redirect") {
+        window.location.assign(result.url);
+      } else if (result.status === "paid") {
+        toast.success("Le paiement est déjà confirmé. Actualisez le suivi de commande.");
+      } else if (result.status === "pending") {
+        toast.info("Le prestataire traite encore la tentative précédente. Le statut sera actualisé automatiquement.");
+      } else if (result.status === "cancelled") {
+        toast.error("Cette commande a été annulée par l'établissement. Contactez-le pour la reprendre.");
+      } else {
+        toast.error("La reprise du paiement n'est pas disponible. Contactez l'établissement.");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de reprendre le paiement.");
     }
   }
 
@@ -207,6 +229,16 @@ function Track() {
           {data.payment_status === "paid" ? "Paiement confirmé" : data.payment_status === "cancelled" ? "Paiement annulé" : data.payment_method === "cash" || data.payment_method === "transfer" ? "Paiement à régler" : "Paiement en attente de confirmation"}
         </span>
       </div>
+
+      {data.payment_status !== "paid" && data.status !== "cancelled" && ["card", "mobile_money"].includes(data.payment_method ?? "") && (
+        <section className="mt-5 flex flex-col gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-amber-950/20">
+          <div>
+            <h2 className="font-semibold text-foreground">Finaliser le paiement</h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Si vous avez quitté la page du prestataire, vous pouvez reprendre la tentative. Une transaction encore active ne sera pas dupliquée.</p>
+          </div>
+          <Button onClick={() => void continuePayment()} className="shrink-0">Reprendre le paiement</Button>
+        </section>
+      )}
 
       {/* Titre et statut */}
       <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
