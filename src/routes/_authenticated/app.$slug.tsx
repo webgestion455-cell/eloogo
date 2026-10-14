@@ -82,8 +82,7 @@ function TenantLayout() {
   };
   const routeKind = pathname.split("/")[4];
   const requiredPermission = seg === "m" && routeKind ? `rec.${routeKind}` : routePerms[seg];
-  const routeDenied = Boolean(requiredPermission && !data.can(requiredPermission) &&
-    !(seg === "" && data.can("delivery.drive")));
+  const routeDenied = Boolean(requiredPermission && !data.can(requiredPermission));
 
   async function signOut() {
     await qc.cancelQueries();

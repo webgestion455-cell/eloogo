@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { FEDAPAY_LIVE_API, FEDAPAY_SANDBOX_API, resolveFedaPayBase } from "./fedapay-environment";
 
 describe("FedaPay environment resolution", () => {
-  it("honors an explicit live or sandbox mode", () => {
-    expect(resolveFedaPayBase("live", "sk_test_example")).toBe(FEDAPAY_LIVE_API);
-    expect(resolveFedaPayBase("sandbox", "sk_live_example")).toBe(FEDAPAY_SANDBOX_API);
+  it("uses the key prefix over a stale explicit mode", () => {
+    expect(resolveFedaPayBase("live", "sk_test_example")).toBe(FEDAPAY_SANDBOX_API);
+    expect(resolveFedaPayBase("sandbox", "sk_live_example")).toBe(FEDAPAY_LIVE_API);
   });
 
   it("infers the live endpoint when the mode is missing or blank and the key is live", () => {
