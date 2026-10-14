@@ -79,6 +79,20 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
               if (incomeError) return retry("Stripe income ledger write failed");
             }
           }
+        } else if (
+          (ev.type === "checkout.session.expired" || ev.type === "checkout.session.async_payment_failed") &&
+          meta["type"] === "order" && meta["order_id"]
+        ) {
+          // Expiration/échec de la session = tentative échouée, pas commande payée ni commande supprimée.
+          const { error: failureError } = await db.from("orders").update({
+            payment_status: "failed",
+            updated_at: new Date().toISOString(),
+          }).eq("id", meta["order_id"]).neq("payment_status", "paid").neq("status", "cancelled");
+          if (failureError) {
+            await db.from("payment_events").delete().eq("id", ev.id);
+            console.error("Stripe order payment failure update failed:", failureError);
+            return new Response("retry", { status: 500 });
+          }
         } else if (ev.type === "checkout.session.completed" && meta["domain_id"] && o.payment_status === "paid") {
           const { fulfillDomainOrder } = await import("@/lib/registrar.server");
           await fulfillDomainOrder({ domainId: meta["domain_id"], paymentRef: ev.id, paidUsd: Number(o.amount_total ?? 0) / 100, years: Number(meta["years"]) || 1 });
