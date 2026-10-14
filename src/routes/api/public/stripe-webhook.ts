@@ -48,7 +48,7 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             .maybeSingle();
           if (orderError || !order) return retry("Stripe order lookup failed");
           const orderTenant = order.tenant as { currency?: string } | null;
-          const expectedCurrency = String(orderTenant?.currency || "XOF").toUpperCase();
+          const expectedCurrency = String(orderTenant?.currency || "EUR").toUpperCase();
           const receivedCurrency = String(o.currency || "").toUpperCase();
           const expectedAmount = toStripeMinorUnits(Number(order.total), expectedCurrency);
           if (meta["tenant_id"] !== order.tenant_id || meta["token"] !== order.tracking_token
