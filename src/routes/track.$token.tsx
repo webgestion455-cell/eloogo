@@ -36,6 +36,10 @@ type Tracking = {
   customer_phone?: string;
   payment_method?: string;
   payment_status?: string;
+  payment_reference?: string;
+  payment_method?: string;
+  customer_name?: string;
+  customer_phone?: string;
   restaurant_phone?: string;
   dest_lat?: number;
   dest_lng?: number;
@@ -87,8 +91,8 @@ function Track() {
 
   const flow = FLOW[data.type] ?? FLOW.takeaway;
   const idx = flow.indexOf(data.status);
-  const driver: [number, number] | null = data.driver_lat ? [data.driver_lat, data.driver_lng!] : null;
-  const dest: [number, number] | null = data.dest_lat ? [data.dest_lat, data.dest_lng!] : null;
+  const driver: [number, number] | null = data.driver_lat != null && data.driver_lng != null ? [data.driver_lat, data.driver_lng] : null;
+  const dest: [number, number] | null = data.dest_lat != null && data.dest_lng != null ? [data.dest_lat, data.dest_lng] : null;
   const eta =
     info?.minutes ?? (driver && dest ? Math.max(1, Math.round((distanceKm(driver, dest) / 25) * 60)) : null);
   const km = info?.km ?? (driver && dest ? distanceKm(driver, dest) : null);
@@ -115,8 +119,11 @@ function Track() {
     })),
     total: Number(data.total),
     amountPaid: data.payment_status === "paid" ? Number(data.total) : 0,
-    paymentMethod: data.payment_method || "Paiement en ligne / Espèces",
-    transactionRef: token.slice(0, 10).toUpperCase(),
+    balanceDue: Math.max(0, Number(data.total) - (data.payment_status === "paid" ? Number(data.total) : 0)),
+    paymentMethod: data.payment_status === "paid"
+      ? ({ cash: "Espèces", mobile_money: "Mobile Money", card: "Carte bancaire", transfer: "Virement" }[data.payment_method ?? ""] ?? "Paiement confirmé")
+      : ({ cash: "Espèces — à régler", mobile_money: "Mobile Money — non confirmé", card: "Carte bancaire — non confirmé", transfer: "Virement — à confirmer" }[data.payment_method ?? ""] ?? "Paiement non confirmé"),
+    transactionRef: data.payment_status === "paid" ? data.payment_reference ?? undefined : undefined,
     notes: data.delivery_address ? `Livraison à : ${data.delivery_address}` : undefined,
   };
 
