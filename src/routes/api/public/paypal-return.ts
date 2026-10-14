@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
+import { fulfillDomainOrder } from "@/lib/registrar.server";
 
 // PayPal redirects the buyer here after approval; only a successful server-side
 // capture AND successful activation may show the success screen.
@@ -54,6 +55,17 @@ export const Route = createFileRoute("/api/public/paypal-return")({
 
           const purchaseUnit = capture.purchase_units?.[0];
           const paymentCapture = purchaseUnit?.payments?.captures?.[0];
+          const customId = purchaseUnit?.custom_id ?? "";
+          const domainMatch = /^dom:([0-9a-f-]{36}):(\d{1,2})$/i.exec(customId);
+          if (domainMatch) {
+            const fulfilled = await fulfillDomainOrder({
+              domainId: domainMatch[1]!,
+              paymentRef: "paypal_" + order,
+              paidUsd: Number(paymentCapture?.amount?.value ?? 0),
+              years: Number(domainMatch[2]) || 1,
+            });
+            return go(fulfilled ? "succes" : "attente");
+          }
           const activated = await activatePaidPeriod({
             eventId: `paypal_${order}`,
             provider: "paypal",
