@@ -53,7 +53,10 @@ function Checkout() {
       const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen } });
       if (r.status === "redirect") { window.location.href = r.url; return; }
       toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
-    } catch { toast.error("Le paiement n'a pas pu démarrer. Vérifiez votre connexion et réessayez."); }
+    } catch (error) {
+      console.error("Domain checkout failed:", error);
+      toast.error(error instanceof Error ? error.message : "Le paiement n'a pas pu démarrer. Vérifiez votre connexion et réessayez.");
+    }
     setBusy(false);
   }
 
