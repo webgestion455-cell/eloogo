@@ -16,7 +16,7 @@ export function ImageField({ label, hint, value, onChange, tenantId }: { label: 
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const sign = useServerFn(createMediaUpload);
   async function upload(file: File) {
-    if (!file.type.startsWith("image/")) return toast.error("Choisissez une image (JPG, PNG, WebP, SVG).");
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"].includes(file.type)) return toast.error("Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     if (file.size > 5 * 1024 * 1024) return toast.error("Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
