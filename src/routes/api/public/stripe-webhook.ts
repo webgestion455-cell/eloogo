@@ -95,7 +95,6 @@ export const Route = createFileRoute("/api/public/stripe-webhook")({
             }
           }
         } else if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && meta["domain_id"] && o.payment_status === "paid") {
-          const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
           const { data: domain, error: domainError } = await db.from("domains").select("id, tenant_id, price, status").eq("id", meta["domain_id"]).maybeSingle();
           if (domainError || !domain) return retry("Stripe domain lookup failed");
           const paidUsd = Number(o.amount_total ?? 0) / 100;
