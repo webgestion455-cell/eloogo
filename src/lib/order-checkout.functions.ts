@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
+import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -266,7 +267,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       }
 
       const currency = (tenant.currency || "EUR").toLowerCase();
-      const unitAmount = currency === "xof" ? Math.round(total) : Math.round(total * 100);
+      const unitAmount = toStripeMinorUnits(total, currency);
 
       const params = new URLSearchParams({
         mode: "payment",
@@ -383,7 +384,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (order.payment_method === "card") {
       if (!stripeKey) return { status: "provider_unavailable" as const };
       const currency = String(tenant.currency ?? "XOF").toLowerCase();
-      const amount = currency === "xof" ? Math.round(Number(order.total)) : Math.round(Number(order.total) * 100);
+      const amount = toStripeMinorUnits(Number(order.total), currency);
       if (!Number.isFinite(amount) || amount <= 0) throw new Error("Montant de commande invalide.");
       const params = new URLSearchParams({
         mode: "payment",
