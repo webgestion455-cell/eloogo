@@ -145,6 +145,8 @@ function Track() {
         toast.success("Le paiement est déjà confirmé. Actualisez le suivi de commande.");
       } else if (result.status === "pending") {
         toast.info("Le prestataire traite encore la tentative précédente. Le statut sera actualisé automatiquement.");
+      } else if (result.status === "review") {
+        toast.error("Votre paiement nécessite une vérification par l’établissement. Ne relancez pas le paiement.");
       } else if (result.status === "cancelled") {
         toast.error("Cette commande a été annulée par l'établissement. Contactez-le pour la reprendre.");
       } else {
@@ -226,11 +228,11 @@ function Track() {
         </Link>
         <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${data.payment_status === "paid" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : data.payment_status === "cancelled" ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200"}`}>
           <ShieldCheck className="h-3.5 w-3.5" />
-          {data.payment_status === "paid" ? "Paiement confirmé" : data.payment_status === "cancelled" ? "Paiement annulé" : data.payment_method === "cash" || data.payment_method === "transfer" ? "Paiement à régler" : "Paiement en attente de confirmation"}
+          {data.payment_status === "paid" ? "Paiement confirmé" : data.payment_status === "cancelled" ? "Paiement annulé — vous pouvez réessayer" : data.payment_status === "review" ? "Paiement à vérifier manuellement" : data.payment_method === "cash" || data.payment_method === "transfer" ? "Paiement à régler" : "Paiement en attente de confirmation"}
         </span>
       </div>
 
-      {data.payment_status !== "paid" && data.status !== "cancelled" && ["card", "mobile_money"].includes(data.payment_method ?? "") && (
+      {data.payment_status !== "paid" && data.payment_status !== "review" && data.status !== "cancelled" && ["card", "mobile_money"].includes(data.payment_method ?? "") && (
         <section className="mt-5 flex flex-col gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-amber-950/20">
           <div>
             <h2 className="font-semibold text-foreground">Finaliser le paiement</h2>
