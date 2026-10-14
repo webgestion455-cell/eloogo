@@ -66,8 +66,16 @@ export async function registerDomain(domain: string, years = 1) {
 
 export const toXof = (usd: number) => Math.ceil((usd * USD_XOF) / 100) * 100;
 
+/** Compares the actual captured amount in the provider's currency to the live server-side quote. */
+export function isDomainPaymentSufficient(expectedUsdPerYear: number, years: number, paidAmount: number | null, currency: "USD" | "XOF"): boolean {
+  if (!Number.isFinite(expectedUsdPerYear) || expectedUsdPerYear <= 0 || !Number.isInteger(years) || years < 1 || years > 5) return false;
+  if (paidAmount == null || !Number.isFinite(paidAmount) || paidAmount <= 0) return false;
+  const expectedUsd = expectedUsdPerYear * years;
+  return currency === "USD" ? paidAmount + 0.01 >= expectedUsd : paidAmount >= toXof(expectedUsd);
+}
+
 /** Called once a payment for a domain order is confirmed. Idempotent via payment_ref + status. */
-export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: string; paidUsd: number | null; years?: number }) {
+export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: string; paidAmount: number | null; currency: "USD" | "XOF"; years?: number }) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const { data: row } = await db.from("domains").select("*").eq("id", opts.domainId).maybeSingle();
   if (!row || row.status !== "awaiting_payment") return false;
@@ -76,8 +84,10 @@ export async function fulfillDomainOrder(opts: { domainId: string; paymentRef: s
   try {
     const [q] = await checkDomains([row.hostname]);
     if (!q?.available || q.cost == null) throw new Error("unavailable");
-    const years = Math.min(10, Math.max(1, opts.years ?? 1));
-    if (q.price != null && opts.paidUsd != null && q.price * years > opts.paidUsd + 0.01) throw new Error("price_changed");
+    const years = Math.min(5, Math.max(1, opts.years ?? 1));
+    if (q.price == null || !isDomainPaymentSufficient(q.price, years, opts.paidAmount, opts.currency)) {
+      throw new Error("payment_amount_mismatch");
+    }
     const reg = await registerDomain(row.hostname, years);
     const exp = reg?.expires_at ?? reg?.expiration_date ?? null;
     await db.from("domains").update({

@@ -1,13 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle } from "lucide-react";
 import { db } from "@/lib/db";
-import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus } from "@/lib/order-checkout.functions";
+import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
 import { ReceiptModal } from "@/components/receipts/ReceiptModal";
+import { useServerFn } from "@tanstack/react-start";
 import type { OfficialReceiptData } from "@/lib/pdf-export";
 
 export const Route = createFileRoute("/track/$token")({
@@ -64,8 +66,10 @@ function Track() {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const resumePayment = useServerFn(resumeOrderPayment);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ["track", token],
     queryFn: async () => (await db.rpc("get_order_tracking", { p_token: token })).data as Tracking | null,
     refetchInterval: (q) =>
@@ -223,16 +227,47 @@ function Track() {
           </p>
         </div>
 
-        {/* Bouton Télécharger Reçu */}
-        <Button
-          onClick={() => setReceiptOpen(true)}
-          variant="outline"
-          size="sm"
-          className="h-9 gap-2 text-xs font-semibold border-primary/20 hover:bg-primary/5 text-primary self-start sm:self-auto"
-        >
-          <Printer className="h-4 w-4" />
-          {data.payment_status === "paid" ? "Reçu officiel (PDF)" : "Récapitulatif (PDF)"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button onClick={() => setReceiptOpen(true)} variant="outline" size="sm" className="h-9 gap-2 text-xs font-semibold border-primary/20 hover:bg-primary/5 text-primary">
+            <Printer className="h-4 w-4" />
+            {data.payment_status === "paid" ? "Reçu officiel (PDF)" : "Récapitulatif (PDF)"}
+          </Button>
+          {["card", "mobile_money"].includes(data.payment_method ?? "") &&
+            ["failed", "cancelled"].includes(data.payment_status ?? "") &&
+            data.status !== "cancelled" && (
+              <Button
+                disabled={paymentBusy}
+                size="sm"
+                className="h-9 gap-2 text-xs font-semibold"
+                onClick={async () => {
+                  setPaymentBusy(true);
+                  try {
+                    const result = await resumePayment({ data: { trackingToken: token } });
+                    if (result.status === "redirect") {
+                      window.location.href = result.url;
+                      return;
+                    }
+                    if (result.status === "paid") {
+                      await refetch();
+                      return;
+                    }
+                    toast.error(result.status === "provider_unavailable"
+                      ? "Ce moyen de paiement est temporairement indisponible. Contactez l'établissement pour choisir une autre solution."
+                      : result.status === "cancelled"
+                        ? "Cette commande a été annulée par l'établissement."
+                        : "Le paiement ne peut pas être repris pour cette commande.");
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Impossible de relancer le paiement.");
+                  } finally {
+                    setPaymentBusy(false);
+                  }
+                }}
+              >
+                {paymentBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                Reprendre le paiement
+              </Button>
+            )}
+        </div>
       </div>
 
       {/* Stepper horizontal / vertical responsive */}

@@ -41,7 +41,9 @@ function Checkout() {
   if (!can("settings.manage")) return <Forbidden />;
 
   const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : pay.data?.fedapay }));
-  const chosen = method ?? methods.find((m) => m.on)?.id ?? null;
+  const chosen = method && methods.some((m) => m.id === method && m.on)
+    ? method
+    : methods.find((m) => m.on)?.id ?? null;
   const price = q.data?.status === "ok" ? q.data.price : null;
   const total = price != null ? price * years : null;
   const xof = q.data?.status === "ok" && total != null ? Math.ceil((total * q.data.xofRate) / 100) * 100 : null;

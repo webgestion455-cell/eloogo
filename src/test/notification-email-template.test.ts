@@ -13,6 +13,9 @@ describe("notification email template", () => {
       primaryColor: "#123456",
     });
     expect(email.html).toContain("Le Gourmet");
+    expect(email.html).toContain("background:#172554");
+    expect(email.html).toContain("border-top:4px solid #c6a15b");
+    expect(email.html).not.toContain("#163c32");
     expect(email.html).toContain("Suivre ma commande");
     expect(email.url).toBe("https://eloogo.app/track/0123456789abcdef0123456789abcdef");
     expect(email.subject).toContain("Votre commande");

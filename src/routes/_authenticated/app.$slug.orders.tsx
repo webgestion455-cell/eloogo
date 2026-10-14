@@ -7,7 +7,9 @@ import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
-import { cancelPendingOrder } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, confirmManualOrderPayment, recordPosPayment } from "@/lib/order-checkout.functions";
+import { sendOrderConfirmation } from "@/lib/email.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +32,8 @@ const FILTERS = [
 
 function Orders() {
   const { tenant, can } = useTenant();
+  const confirmPayment = useServerFn(confirmManualOrderPayment);
+  const [paymentUpdating, setPaymentUpdating] = useState<string | null>(null);
   const [filter, setFilter] = useState("active");
   const [creating, setCreating] = useState(false);
   const { data: queriedOrders } = useOrders(
@@ -119,6 +123,28 @@ function Orders() {
                         <option value="">Livreur…</option>{drivers?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                       </select>
                     )}
+                    {["cash", "transfer"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={paymentUpdating === o.id}
+                        onClick={async () => {
+                          setPaymentUpdating(o.id);
+                          try {
+                            await confirmPayment({ data: { tenantId: tenant.id, orderId: o.id } });
+                            toast.success("Règlement confirmé. Le reçu officiel est maintenant disponible.");
+                            void sendOrderConfirmation({ data: { token: o.tracking_token, origin: window.location.origin } })
+                              .catch((emailError) => console.error("Payment receipt email could not be sent:", emailError));
+                          } catch (error) {
+                            toast.error(error instanceof Error ? error.message : "Impossible de confirmer le règlement.");
+                          } finally {
+                            setPaymentUpdating(null);
+                          }
+                        }}
+                      >
+                        {paymentUpdating === o.id ? "Enregistrement…" : "Confirmer l'encaissement"}
+                      </Button>
+                    )}
                     {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => cancelOrder(o)}>Annuler</Button>}
                     {next && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? "Prête à expédier" : t(`status.${next}`)}</Button>}
                   </div>
@@ -135,6 +161,7 @@ function Orders() {
 
 function NewOrder({ onClose }: { onClose: () => void }) {
   const { tenant } = useTenant();
+  const recordPayment = useServerFn(recordPosPayment);
   const qc = useQueryClient();
   const [table, setTable] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -181,14 +208,18 @@ function NewOrder({ onClose }: { onClose: () => void }) {
     if (error) return toast.error(friendlyError(error));
     const orderId = (created as { order_id?: string } | null)?.order_id;
     if (!orderId) return toast.error("La commande a été créée sans référence d'encaissement. Vérifiez la liste des commandes.");
-    const { error: paymentError } = await db.from("orders").update({
-      payment_method: paymentMethod,
-      payment_status: "paid",
-      payment_mode: "direct",
-      payment_reference: paymentReference.trim() || null,
-      source: "pos",
-    }).eq("id", orderId).eq("tenant_id", tenant.id);
-    if (paymentError) return toast.error("Commande créée, mais encaissement non enregistré. Ouvrez la commande et vérifiez son paiement.");
+    try {
+      await recordPayment({ data: {
+        tenantId: tenant.id,
+        orderId,
+        paymentMethod: paymentMethod as "cash" | "mobile_money" | "card" | "transfer",
+        paymentReference: paymentReference.trim(),
+        cashReceived: Number(cashReceived) || 0,
+      } });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Commande créée, mais encaissement non enregistré. Vérifiez son statut avant de recommencer.");
+      return;
+    }
     toast.success("Encaissement confirmé. La commande est envoyée en cuisine.");
     qc.invalidateQueries({ queryKey: ["orders", tenant.id] });
     onClose();
