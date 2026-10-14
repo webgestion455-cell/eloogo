@@ -79,6 +79,14 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     if (!allowedMethods.includes(data.paymentMethod)) {
       throw new Error("Ce moyen de paiement n'est pas activé par l'établissement. Actualisez la page et choisissez un moyen disponible.");
     }
+    const { visibleMethods } = await import("@/lib/payment-visibility.server");
+    const visibility = await visibleMethods();
+    if (data.paymentMethod === "card" && !visibility.card) {
+      throw new Error("Le paiement par carte est temporairement indisponible. Choisissez un autre moyen.");
+    }
+    if (data.paymentMethod === "mobile_money" && !visibility.mobile_money) {
+      throw new Error("Le paiement Mobile Money est temporairement indisponible. Choisissez un autre moyen.");
+    }
 
     const { data: paymentSecrets } = await db
       .from("tenant_payment_secrets")
