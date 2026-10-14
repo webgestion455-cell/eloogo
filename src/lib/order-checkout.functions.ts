@@ -180,9 +180,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     // Les paramètres validés ci-dessus sont réutilisés pour calculer les commissions.
 
-    // Commissions ElooGo selon plan : Essentiel = 3%, Pro = 1.5%, Business = 0%
-    const planCommission: Record<string, number> = { essentiel: 3, pro: 1.5, business: 0 };
-    const commissionRate = collectionMode === "platform" ? (planCommission[tenant.plan_code] ?? 3) : 0;
+    // Une commission ne peut être retenue que si ElooGo encaisse réellement le paiement en ligne.
+    // Les espèces et virements sont encaissés par l’établissement, même si le site utilise la plateforme.
+    const planCommission: Record<string, number> = { essentiel: 0, pro: 1.5, business: 0 };
+    const usesPlatformCollection = collectionMode === "platform" && ["mobile_money", "card"].includes(data.paymentMethod);
+    const commissionRate = usesPlatformCollection ? (planCommission[tenant.plan_code] ?? 0) : 0;
     const currencyCode = String(tenant.currency ?? "XOF").toUpperCase();
     const decimalPlaces = ["XOF", "XAF", "JPY", "KRW"].includes(currencyCode) ? 0 : 2;
     const moneyFactor = 10 ** decimalPlaces;
@@ -196,7 +198,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       .from("orders")
       .update({
         payment_method: data.paymentMethod,
-        payment_mode: collectionMode,
+        payment_mode: usesPlatformCollection ? "platform" : "direct",
         payment_status: "unpaid",
         commission_rate: commissionRate,
         commission_amount: commissionAmount,
