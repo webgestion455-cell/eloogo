@@ -32,8 +32,19 @@ const fr = {
   "res.no_show": "Absent",
 } as const;
 
+const en: Partial<Record<keyof typeof fr, string>> = {
+  "nav.dashboard": "Dashboard", "nav.orders": "Orders", "nav.kitchen": "Kitchen display", "nav.menu": "Menu",
+  "nav.reservations": "Reservations", "nav.customers": "Customers", "nav.delivery": "Delivery", "nav.driver": "My deliveries",
+  "nav.site": "Public website", "nav.marketing": "Promotions & reviews", "nav.team": "Team", "nav.billing": "Subscription",
+  "nav.audit": "Audit log", "nav.settings": "Settings",
+  "status.received": "Received", "status.preparing": "Preparing", "status.ready": "Ready",
+  "status.out_for_delivery": "Out for delivery", "status.delivered": "Delivered", "status.completed": "Completed", "status.cancelled": "Cancelled",
+  "type.dine_in": "Dine-in", "type.takeaway": "Takeaway", "type.delivery": "Delivery",
+  "res.pending": "Pending", "res.confirmed": "Confirmed", "res.seated": "Seated", "res.completed": "Completed", "res.cancelled": "Cancelled", "res.no_show": "No-show",
+};
+
 export type TKey = keyof typeof fr;
-const DICTS: Record<string, Partial<Record<TKey, string>>> = { fr };
+const DICTS: Record<string, Partial<Record<TKey, string>>> = { fr, en };
 
 export function t(key: TKey | string, locale = "fr"): string {
   return (DICTS[locale] as Record<string, string>)?.[key] ?? (fr as Record<string, string>)[key] ?? key;
