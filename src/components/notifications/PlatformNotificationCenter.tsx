@@ -49,7 +49,7 @@ export function PlatformNotificationCenter() {
       ]);
       if (!error) setItems((data || []) as PlatformNotification[]);
       setEmailEnabled(prefs?.email_enabled ?? true);
-      const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration("/") : undefined;
+      const registration = "serviceWorker" in navigator && "PushManager" in window ? await navigator.serviceWorker.getRegistration("/") : undefined;
       const subscription = await registration?.pushManager.getSubscription().catch(() => null);
       if (subscription && (prefs?.push_enabled ?? true)) {
         const { data: saved } = await db.from("platform_push_subscriptions").select("id")
@@ -126,6 +126,9 @@ export function PlatformNotificationCenter() {
     setBusy(true);
     setMessage("");
     try {
+      if (!( "serviceWorker" in navigator) || !( "PushManager" in window) || !( "Notification" in window)) {
+        throw new Error("Les notifications ne sont pas prises en charge par ce navigateur.");
+      }
       const registration = await navigator.serviceWorker.register("/eloogo-sw.js");
       let subscription = await registration.pushManager.getSubscription();
       if (pushActive) {
