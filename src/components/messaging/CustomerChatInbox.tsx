@@ -133,7 +133,7 @@ export function CustomerChatInbox() {
   if (!can("messages.manage")) return <Forbidden />;
 
   return <div className="space-y-5">
-    <PageHeader title="Chat avec les clients" description="Répondez aux visiteurs de votre site public, attribuez les conversations et suivez leur résolution." />
+    <PageHeader title="Chat avec les clients" desc="Répondez aux visiteurs de votre site public, attribuez les conversations et suivez leur résolution." />
     <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
       <div className="grid min-h-[68dvh] md:grid-cols-[320px_minmax(0,1fr)]">
         <aside className={`min-w-0 border-r ${selectedId ? "hidden md:block" : "block"}`}>
