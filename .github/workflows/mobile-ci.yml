@@ -53,8 +53,8 @@ jobs:
       - name: Build Android debug APK
         run: |
           flutter build apk --debug \
-            --dart-define=SUPABASE_URL=https://example.supabase.co \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
+            --dart-define=SUPABASE_URL=https://oibvuplacrxpycqcfwmy.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
