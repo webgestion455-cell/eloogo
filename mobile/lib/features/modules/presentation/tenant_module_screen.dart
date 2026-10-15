@@ -36,21 +36,37 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
 
   Future<List<Map<String, dynamic>>> _fetchRows() async {
     final client = Supabase.instance.client;
-    final query = switch (widget.module) {
-      TenantModule.orders => client.from('orders').select(
-          'id, number, status, type, customer_name, total, payment_status, payment_method, payment_reference, payment_mode, payment_flow, created_at',
-        ),
-      TenantModule.reservations => client.from('reservations').select(
-          'id, customer_name, party_size, starts_at, status, created_at',
-        ),
-      TenantModule.menu => client.from('menu_items').select(
-          'id, name, description, price, available, created_at',
-        ),
-    };
-    final rows = await query
-        .eq('tenant_id', widget.workspace.id)
-        .order('created_at', ascending: false)
-        .limit(200);
+    final List<Map<String, dynamic>> rows;
+
+    switch (widget.module) {
+      case TenantModule.orders:
+        rows = await client
+            .from('orders')
+            .select(
+              'id, number, status, type, customer_name, total, payment_status, payment_method, payment_reference, payment_mode, payment_flow, created_at',
+            )
+            .eq('tenant_id', widget.workspace.id)
+            .order('created_at', ascending: false)
+            .limit(200);
+      case TenantModule.reservations:
+        final now = DateTime.now();
+        final from = DateTime(now.year, now.month, now.day).toUtc();
+        rows = await client
+            .from('reservations')
+            .select('id, customer_name, party_size, starts_at, status, created_at')
+            .eq('tenant_id', widget.workspace.id)
+            .gte('starts_at', from.toIso8601String())
+            .order('starts_at')
+            .limit(50);
+      case TenantModule.menu:
+        rows = await client
+            .from('menu_items')
+            .select('id, name, description, price, available, created_at, sort')
+            .eq('tenant_id', widget.workspace.id)
+            .order('sort')
+            .limit(50);
+    }
+
     final mapped = rows.map((row) => Map<String, dynamic>.from(row)).toList();
     if (widget.module != TenantModule.orders) {
       return mapped.take(50).toList(growable: false);
