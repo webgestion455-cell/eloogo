@@ -15,7 +15,7 @@ class WorkspaceRepository {
       .from('tenant_members')
       .select(
         'tenant_id, role, display_name, created_at, '
-        'tenants!inner(id, name, sector, slug, status, enabled_modules)',
+        'tenants!inner(id, name, sector, slug, status, currency, enabled_modules)',
       )
       .eq('user_id', user.id)
       .order('created_at');
