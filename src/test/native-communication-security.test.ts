@@ -35,6 +35,6 @@ describe("native communications security contract", () => {
     expect(teamMessenger).toContain('supabase.channel(');
     expect(teamMessenger).toContain('table: "tenant_messages"');
     expect(teamMessenger).toContain('db.rpc("create_internal_conversation"');
-    expect(teamMessenger).toContain('["messages.view"]');
+    expect(teamMessenger).toContain('can("messages.view")');
   });
 });
