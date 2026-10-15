@@ -6,7 +6,7 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 export const Route = createFileRoute("/api/public/media/$")({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
         const path = params._splat ?? "";
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[\w.-]{1,120}$/i.test(path)) {
           return new Response("Not found", { status: 404 });
@@ -15,22 +15,47 @@ export const Route = createFileRoute("/api/public/media/$")({
         const { data: published, error: visibilityError } = await db.rpc("is_published_media", { p_path: path });
         if (visibilityError || !published) return new Response("Not found", { status: 404 });
 
-        const { data, error } = await db.storage.from("media").download(path);
-        if (error || !data) return new Response("Not found", { status: 404 });
-
         const extension = path.split(".").pop()?.toLowerCase();
         const imageTypes: Record<string, string> = {
           jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
           webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", avif: "image/avif",
         };
-        const contentType = imageTypes[extension ?? ""];
-        if (!contentType) return new Response("Unsupported media type", { status: 415 });
+        if (!imageTypes[extension ?? ""]) return new Response("Unsupported media type", { status: 415 });
 
+        const requestUrl = new URL(request.url);
+        const requestedWidth = Number(requestUrl.searchParams.get("w") ?? 960);
+        const width = Number.isFinite(requestedWidth) ? Math.max(96, Math.min(2000, Math.round(requestedWidth))) : 960;
+        const requestedQuality = Number(requestUrl.searchParams.get("q") ?? 78);
+        const quality = Number.isFinite(requestedQuality) ? Math.max(45, Math.min(88, Math.round(requestedQuality))) : 78;
+        const transformable = ["jpg", "jpeg", "png", "webp", "avif"].includes(extension ?? "");
+        let data: Blob | null = null;
+        let transformed = false;
+
+        if (transformable) {
+          const optimized = await db.storage.from("media").download(path, {
+            transform: { width, quality, resize: "contain" },
+          });
+          if (!optimized.error && optimized.data) {
+            data = optimized.data;
+            transformed = true;
+          }
+        }
+
+        // Transformations are optional on some Supabase plans. Never break a public page if unavailable.
+        if (!data) {
+          const original = await db.storage.from("media").download(path);
+          if (original.error || !original.data) return new Response("Not found", { status: 404 });
+          data = original.data;
+        }
+
+        const contentType = transformed && data.type.startsWith("image/")
+          ? data.type
+          : imageTypes[extension ?? ""]!;
         return new Response(data, {
           headers: {
             "content-type": contentType,
             "content-disposition": "inline",
-            "cache-control": "public, max-age=86400, immutable",
+            "cache-control": "public, max-age=31536000, s-maxage=31536000, immutable",
             "x-content-type-options": "nosniff",
             "cross-origin-resource-policy": "cross-origin",
             "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",

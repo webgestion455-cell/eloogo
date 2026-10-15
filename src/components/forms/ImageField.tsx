@@ -9,6 +9,30 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
 
+async function optimizeImage(file: File): Promise<File> {
+  if (["image/svg+xml", "image/gif"].includes(file.type) || !file.type.startsWith("image/")) return file;
+  if (typeof createImageBitmap !== "function") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) { bitmap.close(); return file; }
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+    if (!blob || blob.size >= file.size || blob.type !== "image/webp") return file;
+    const base = file.name.replace(/\.[^.]+$/, "") || "image";
+    return new File([blob], `${base}.webp`, { type: "image/webp", lastModified: Date.now() });
+  } catch {
+    return file;
+  }
+}
+
 /** Upload a file into the tenant's media folder, or paste a link — both supported. */
 export function ImageField({ label, hint, value, onChange, tenantId }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -20,14 +44,15 @@ export function ImageField({ label, hint, value, onChange, tenantId }: { label: 
     if (file.size > 5 * 1024 * 1024) return toast.error("Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
-      const fromName = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
-      const fromType = file.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "jpg";
+      const optimized = await optimizeImage(file);
+      const fromName = optimized.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+      const fromType = optimized.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "jpg";
       const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
       const { path, token } = await sign({ data: { tenantId, ext } });
-      const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, file, { contentType: file.type, cacheControl: "31536000" });
+      const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, optimized, { contentType: optimized.type, cacheControl: "31536000" });
       if (error) throw error;
       onChange(`/api/public/media/${path}`);
-      toast.success("Image envoyée");
+      toast.success(optimized !== file ? "Image optimisée et envoyée" : "Image envoyée");
     } catch (e) {
       console.error("upload", e);
       toast.error("Envoi impossible. Vérifiez le format (JPG, PNG, WebP, SVG) et réessayez.");
@@ -57,7 +82,7 @@ export function ImageField({ label, hint, value, onChange, tenantId }: { label: 
           <div className="relative flex-1"><Link2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="https://exemple.com/image.jpg" value={value} onChange={(e) => onChange(e.target.value)} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? "JPG, PNG, WebP ou SVG — 5 Mo maximum."}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum."}</p>
     </div>
   );
 }

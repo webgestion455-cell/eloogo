@@ -42,7 +42,7 @@ export const SECTOR_ROLES: Record<string, { id: string; label: string }[]> = {
   ],
   commerce: [
     { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Manager" }, { id: "seller", label: "Vendeur" },
-    { id: "stock", label: "Magasinier" }, { id: "accountant", label: "Comptable" },
+    { id: "stock", label: "Magasinier" }, { id: "driver", label: "Livreur" }, { id: "accountant", label: "Comptable" },
   ],
 };
 
@@ -79,7 +79,7 @@ export const NAV: NavItem[] = [
 
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
-  const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module));
+  const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module) || (sector === "commerce" && n.module === "delivery"));
   const head = fixed.filter((n) => !["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
   const tail = fixed.filter((n) => ["site", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
   const kinds = kindsFor(sector, modules).filter((k) => !k.dedicatedRoute).map((k) => ({
