@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const migration = readFileSync(new URL("../../supabase/migrations/20261015170000_native_communication_foundation.sql", import.meta.url), "utf8");
-const publicChat = readFileSync(new URL("../lib/customer-chat.functions.ts", import.meta.url), "utf8");
-const teamMessenger = readFileSync(new URL("../components/messaging/TeamMessenger.tsx", import.meta.url), "utf8");
+const migration = readFileSync("supabase/migrations/20261015170000_native_communication_foundation.sql", "utf8");
+const publicChat = readFileSync("src/lib/customer-chat.functions.ts", "utf8");
+const teamMessenger = readFileSync("src/components/messaging/TeamMessenger.tsx", "utf8");
 
 describe("native communications security contract", () => {
   it("removes dangerous client table privileges and limits support writes", () => {
