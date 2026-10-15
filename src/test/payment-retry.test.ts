@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { safePaymentRetryPath } from "@/lib/payment-retry";
+
+describe("payment retry destinations", () => {
+  it("accepts tenant-scoped subscription retries", () => {
+    expect(safePaymentRetryPath("/app/my-school/billing?plan=business&cycle=monthly")).toBe("/app/my-school/billing?plan=business&cycle=monthly");
+  });
+
+  it("accepts a domain checkout retry for a valid domain", () => {
+    expect(safePaymentRetryPath("/app/my-shop/domains_/checkout?domain=example.com")).toBe("/app/my-shop/domains_/checkout?domain=example.com");
+  });
+
+  it("rejects external URLs, protocol-relative URLs and unknown destinations", () => {
+    expect(safePaymentRetryPath("https://evil.example")).toBeNull();
+    expect(safePaymentRetryPath("//evil.example")).toBeNull();
+    expect(safePaymentRetryPath("/admin")).toBeNull();
+    expect(safePaymentRetryPath("/app/my-shop/billing?redirect=https://evil.example")).toBeNull();
+  });
+});
