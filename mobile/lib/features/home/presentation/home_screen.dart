@@ -108,7 +108,7 @@ class _WorkspacesPage extends StatelessWidget {
     final fullName = user?.userMetadata?['full_name']?.toString().trim();
     final greeting = fullName == null || fullName.isEmpty
       ? (user?.email?.split('@').first ?? 'vous')
-      : fullName.split(RegExp(r'\\s+')).first;
+      : fullName.split(RegExp(r'\s+')).first;
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -336,7 +336,7 @@ class _ProfilePage extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Row(children: [
           CircleAvatar(radius: 28, child: Text(
-            displayName.characters.first.toUpperCase(),
+            displayName.isEmpty ? 'E' : displayName.substring(0, 1).toUpperCase(),
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
           )),
           const SizedBox(width: 14),
