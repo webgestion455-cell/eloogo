@@ -48,6 +48,7 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
             .eq('tenant_id', widget.workspace.id)
             .order('created_at', ascending: false)
             .limit(200);
+        break;
       case TenantModule.reservations:
         final now = DateTime.now();
         final from = DateTime(now.year, now.month, now.day).toUtc();
@@ -58,6 +59,7 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
             .gte('starts_at', from.toIso8601String())
             .order('starts_at')
             .limit(50);
+        break;
       case TenantModule.menu:
         rows = await client
             .from('menu_items')
@@ -65,6 +67,7 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
             .eq('tenant_id', widget.workspace.id)
             .order('sort')
             .limit(50);
+        break;
     }
 
     final mapped = rows.map((row) => Map<String, dynamic>.from(row)).toList();
