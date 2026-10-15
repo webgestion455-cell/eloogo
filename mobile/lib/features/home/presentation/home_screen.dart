@@ -1,0 +1,455 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../../workspaces/data/workspace_repository.dart';
+import '../../workspaces/domain/workspace.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _tab = 0;
+  late Future<List<Workspace>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  void _reload() {
+    _future = WorkspaceRepository(
+      Supabase.instance.client,
+    ).getMyWorkspaces();
+  }
+
+  Future<void> _refresh() async {
+    setState(_reload);
+    await _future;
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Row(children: [
+        Container(
+          width: 34, height: 34,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppTheme.primary, AppTheme.accent],
+            ),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          alignment: Alignment.center,
+          child: const Text('E', style: TextStyle(
+            color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900,
+          )),
+        ),
+        const SizedBox(width: 10),
+        const Text('ElooGo', style: TextStyle(fontWeight: FontWeight.w900)),
+      ]),
+      actions: [
+        IconButton(
+          tooltip: 'Actualiser',
+          onPressed: _refresh,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: IndexedStack(
+      index: _tab,
+      children: [
+        _WorkspacesPage(future: _future, onRefresh: _refresh, overview: true),
+        _WorkspacesPage(future: _future, onRefresh: _refresh, overview: false),
+        const _ProfilePage(),
+      ],
+    ),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: _tab,
+      onDestinationSelected: (index) => setState(() => _tab = index),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.grid_view_outlined),
+          selectedIcon: Icon(Icons.grid_view_rounded),
+          label: 'Accueil',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.business_outlined),
+          selectedIcon: Icon(Icons.business),
+          label: 'Mes espaces',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person),
+          label: 'Profil',
+        ),
+      ],
+    ),
+  );
+}
+
+class _WorkspacesPage extends StatelessWidget {
+  const _WorkspacesPage({
+    required this.future,
+    required this.onRefresh,
+    required this.overview,
+  });
+  final Future<List<Workspace>> future;
+  final Future<void> Function() onRefresh;
+  final bool overview;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = Supabase.instance.client.auth.currentUser;
+    final fullName = user?.userMetadata?['full_name']?.toString().trim();
+    final greeting = fullName == null || fullName.isEmpty
+      ? (user?.email?.split('@').first ?? 'vous')
+      : fullName.split(RegExp(r'\\s+')).first;
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        children: [
+          Text(
+            overview ? 'Bonjour, $greeting 👋' : 'Mes espaces',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w900, letterSpacing: -0.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            overview
+              ? 'Retrouvez vos activités professionnelles depuis un seul endroit.'
+              : 'Les entreprises et équipes auxquelles votre compte a accès.',
+            style: TextStyle(color: Colors.blueGrey.shade600, height: 1.45),
+          ),
+          if (overview) ...[
+            const SizedBox(height: 22),
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppTheme.ink, AppTheme.primary],
+                  begin: Alignment.topLeft, end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.auto_awesome, color: Color(0xFF8DE9DB), size: 26),
+                  SizedBox(height: 18),
+                  Text('Votre activité.\\nEn mouvement.',
+                    style: TextStyle(
+                      color: Colors.white, fontSize: 25, height: 1.15,
+                      fontWeight: FontWeight.w900, letterSpacing: -0.5,
+                    ),
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    'Une expérience mobile conçue pour gérer vos espaces ElooGo.',
+                    style: TextStyle(color: Color(0xFFDCE7FF), height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 24),
+          Text(overview ? 'Vos espaces' : 'Espaces associés au compte',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 14),
+          FutureBuilder<List<Workspace>>(
+            future: future,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.all(36),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snapshot.hasError) {
+                return _InfoCard(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Espaces indisponibles',
+                  message: 'Impossible de charger vos espaces. Vérifiez le réseau puis réessayez.',
+                  action: onRefresh,
+                );
+              }
+              final all = snapshot.data ?? const <Workspace>[];
+              final items = overview ? all.take(3).toList() : all;
+              if (items.isEmpty) {
+                return const _InfoCard(
+                  icon: Icons.business_outlined,
+                  title: 'Aucun espace pour le moment',
+                  message: 'Quand votre compte sera rattaché à une entreprise ElooGo, elle apparaîtra ici.',
+                );
+              }
+              return Column(children: [
+                for (final workspace in items) ...[
+                  _WorkspaceCard(workspace: workspace),
+                  const SizedBox(height: 12),
+                ],
+                if (overview && all.length > 3)
+                  Text('+ ${all.length - 3} autre(s) espace(s)'),
+              ]);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceCard extends StatelessWidget {
+  const _WorkspaceCard({required this.workspace});
+  final Workspace workspace;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => _WorkspaceDetailPage(workspace: workspace),
+      )),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(children: [
+          Container(
+            width: 52, height: 52,
+            decoration: BoxDecoration(
+              color: AppTheme.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.center,
+            child: Icon(_sectorIcon(workspace.sector),
+              color: AppTheme.primary, size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(workspace.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+              const SizedBox(height: 5),
+              Text('${_sectorLabel(workspace.sector)} · ${_roleLabel(workspace.role)}',
+                style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF168568).withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(_statusLabel(workspace.status),
+                  style: const TextStyle(
+                    color: Color(0xFF168568), fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          )),
+          const Icon(Icons.chevron_right, color: Colors.blueGrey),
+        ]),
+      ),
+    ),
+  );
+}
+
+class _WorkspaceDetailPage extends StatelessWidget {
+  const _WorkspaceDetailPage({required this.workspace});
+  final Workspace workspace;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Espace professionnel')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [AppTheme.ink, AppTheme.primary]),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.business, color: Colors.white, size: 30),
+          const SizedBox(height: 18),
+          Text(workspace.name, style: const TextStyle(
+            color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900,
+          )),
+          const SizedBox(height: 8),
+          Text('${_sectorLabel(workspace.sector)} · ${_roleLabel(workspace.role)}',
+            style: const TextStyle(color: Color(0xFFDCE7FF)),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 22),
+      Text('Modules activés', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w800,
+      )),
+      const SizedBox(height: 12),
+      if (workspace.enabledModules.isEmpty)
+        const _InfoCard(
+          icon: Icons.widgets_outlined, title: 'Aucun module déclaré',
+          message: 'Les modules disponibles dépendent de la configuration de cet espace.',
+        )
+      else
+        Wrap(spacing: 8, runSpacing: 8, children: workspace.enabledModules.map(
+          (module) => Chip(
+            avatar: const Icon(Icons.check_circle_outline, size: 18),
+            label: Text(_moduleLabel(module)),
+          ),
+        ).toList()),
+      const SizedBox(height: 18),
+      const _InfoCard(
+        icon: Icons.security_outlined, title: 'Accès protégé',
+        message: 'Les données restent soumises aux règles de sécurité du serveur. Les écrans métier seront raccordés aux contrats existants de chaque module.',
+      ),
+    ]),
+  );
+}
+
+class _ProfilePage extends StatelessWidget {
+  const _ProfilePage();
+
+  @override
+  Widget build(BuildContext context) {
+    final user = Supabase.instance.client.auth.currentUser;
+    final email = user?.email ?? 'Compte ElooGo';
+    final name = user?.userMetadata?['full_name']?.toString();
+    final displayName = name == null || name.trim().isEmpty ? email : name;
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Text('Mon profil', style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w900,
+      )),
+      const SizedBox(height: 20),
+      Card(child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Row(children: [
+          CircleAvatar(radius: 28, child: Text(
+            displayName.characters.first.toUpperCase(),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          )),
+          const SizedBox(width: 14),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(displayName, style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(email, style: TextStyle(color: Colors.blueGrey.shade600)),
+            ],
+          )),
+        ]),
+      )),
+      const SizedBox(height: 12),
+      const Card(child: ListTile(
+        leading: Icon(Icons.verified_user_outlined),
+        title: Text('Compte sécurisé'),
+        subtitle: Text('Authentification gérée par Supabase Auth'),
+      )),
+      const SizedBox(height: 24),
+      OutlinedButton.icon(
+        onPressed: () async {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Se déconnecter ?'),
+              content: const Text('Vous devrez vous reconnecter pour accéder à vos espaces.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Annuler')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Déconnexion')),
+              ],
+            ),
+          );
+          if (ok == true) await Supabase.instance.client.auth.signOut();
+        },
+        icon: const Icon(Icons.logout),
+        label: const Text('Se déconnecter'),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+      ),
+    ]);
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon, required this.title, required this.message, this.action,
+  });
+  final IconData icon;
+  final String title;
+  final String message;
+  final Future<void> Function()? action;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(22),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: AppTheme.primary, size: 28),
+        const SizedBox(height: 14),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Text(message, style: TextStyle(color: Colors.blueGrey.shade600)),
+        if (action != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: action, child: const Text('Réessayer')),
+        ],
+      ]),
+    ),
+  );
+}
+
+String _sectorLabel(String s) => switch (s.toLowerCase()) {
+  'restaurant' || 'restaurants' => 'Restaurant',
+  'school' || 'education' => 'École',
+  'clinic' || 'health' || 'healthcare' => 'Clinique',
+  'hotel' || 'hospitality' => 'Hôtel',
+  'construction' || 'building' => 'Construction',
+  'commerce' || 'retail' || 'shop' => 'Commerce',
+  _ => s.isEmpty ? 'Activité professionnelle' : s,
+};
+
+IconData _sectorIcon(String s) => switch (s.toLowerCase()) {
+  'restaurant' || 'restaurants' => Icons.restaurant_outlined,
+  'school' || 'education' => Icons.school_outlined,
+  'clinic' || 'health' || 'healthcare' => Icons.medical_services_outlined,
+  'hotel' || 'hospitality' => Icons.hotel_outlined,
+  'construction' || 'building' => Icons.construction_outlined,
+  'commerce' || 'retail' || 'shop' => Icons.storefront_outlined,
+  _ => Icons.business_center_outlined,
+};
+
+String _roleLabel(String r) => switch (r.toLowerCase()) {
+  'owner' => 'Propriétaire',
+  'admin' || 'administrator' => 'Administrateur',
+  'manager' => 'Gestionnaire',
+  'staff' => 'Équipe',
+  'viewer' => 'Consultation',
+  _ => r,
+};
+
+String _statusLabel(String s) => switch (s.toLowerCase()) {
+  'active' => 'Actif',
+  'pending' => 'En attente',
+  'suspended' => 'Suspendu',
+  _ => s,
+};
+
+String _moduleLabel(String s) => s
+  .replaceAll('_', ' ')
+  .replaceAll('-', ' ')
+  .split(' ')
+  .where((p) => p.isNotEmpty)
+  .map((p) => p[0].toUpperCase() + p.substring(1))
+  .join(' ');
