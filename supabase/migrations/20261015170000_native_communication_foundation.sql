@@ -6,6 +6,66 @@
 revoke execute on function public.driver_confirm_cash_payment(uuid) from public, anon;
 grant execute on function public.driver_confirm_cash_payment(uuid) to authenticated, service_role;
 
+
+-- Platform support agents are separate from platform administrators.
+create or replace function public.admin_set_support(p_user uuid, p_on boolean)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $function$
+begin
+  if not public.has_role(auth.uid(), 'admin') then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if not exists (select 1 from auth.users where id = p_user) then
+    raise exception 'user_not_found' using errcode = 'P0002';
+  end if;
+
+  if p_on then
+    insert into public.user_roles(user_id, role)
+    values (p_user, 'support')
+    on conflict do nothing;
+  else
+    delete from public.user_roles where user_id = p_user and role = 'support';
+  end if;
+
+  perform public.platform_log(
+    case when p_on then 'support.granted' else 'support.revoked' end,
+    jsonb_build_object('user', p_user)
+  );
+end;
+$function$;
+revoke all on function public.admin_set_support(uuid, boolean) from public, anon;
+grant execute on function public.admin_set_support(uuid, boolean) to authenticated;
+
+create or replace function public.admin_users()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $function$
+begin
+  if not public.has_role(auth.uid(), 'admin') then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(u order by u.created_at desc)
+    from (
+      select au.id, au.email, au.created_at, au.last_sign_in_at, au.email_confirmed_at, au.banned_until,
+        p.full_name,
+        public.has_role(au.id, 'admin') as is_admin,
+        public.has_role(au.id, 'support') as is_support,
+        (select count(*) from public.tenant_members m where m.user_id = au.id) as tenants
+      from auth.users au
+      left join public.profiles p on p.id = au.id
+      limit 1000
+    ) u
+  ), '[]'::jsonb);
+end;
+$function$;
+
 -- Client API roles must never be able to truncate application tables or create triggers.
 revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
 alter default privileges for role postgres in schema public
