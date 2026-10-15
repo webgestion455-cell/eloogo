@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { PublicCustomerChatWidget } from "@/components/sites/PublicCustomerChatWidget";
 
 type Cart = Record<string, number>;
 
@@ -378,6 +379,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
         />
       )}
       {open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}
+      <PublicCustomerChatWidget slug={site.tenant.slug} />
     </div>
   );
 }
