@@ -10,7 +10,7 @@ Future<void> main() async {
   if (config.isConfigured) {
     await Supabase.initialize(
       url: config.supabaseUrl,
-      anonKey: config.supabasePublishableKey,
+      publishableKey: config.supabasePublishableKey,
     );
   }
   runApp(ElooGoApp(isConfigured: config.isConfigured));
