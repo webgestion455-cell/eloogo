@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/widgets/eloogo_brand_mark.dart';
 import '../features/auth/presentation/auth_screen.dart';
 import '../features/auth/presentation/reset_password_screen.dart';
 import '../features/home/presentation/home_screen.dart';
@@ -86,21 +87,7 @@ class _ConfigurationRequiredScreen extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 68,
-                      height: 68,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AppTheme.primary, AppTheme.accent],
-                        ),
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text('E', style: TextStyle(
-                        color: Colors.white, fontSize: 38,
-                        fontWeight: FontWeight.w900,
-                      )),
-                    ),
+                    const ElooGoBrandMark(size: 68, animate: true),
                     const SizedBox(height: 28),
                     Text('Configuration requise',
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(
