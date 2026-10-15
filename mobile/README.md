@@ -64,3 +64,8 @@ Le workflow manuel `.github/workflows/mobile-release.yml` produit un APK release
 - `ANDROID_KEY_PASSWORD`.
 
 Ne commitez jamais le keystore, son mot de passe, une clé service_role ou une clé sb_secret. Conservez une sauvegarde hors ligne du keystore de publication. Sans ces secrets, la publication signée doit rester bloquée.
+
+
+## Réinitialisation du mot de passe sur mobile
+
+L’application utilise le lien natif `app.eloogo://reset-password`. Avant de tester ce parcours sur le projet Supabase de production, ajoute exactement cette URL à la liste des URL de redirection autorisées dans **Authentication → URL Configuration → Redirect URLs**. Cette configuration Auth n’est pas modifiée automatiquement par cette branche. Le workflow configure le schéma natif Android/iOS lors de la génération des projets de plateforme.
