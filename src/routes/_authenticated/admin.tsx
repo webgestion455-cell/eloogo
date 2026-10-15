@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench,
+  Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, MessageSquareText, Flag, Wrench,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
   Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar,
 } from "lucide-react";
@@ -45,7 +45,8 @@ const SECTIONS = [
   { id: "plans", label: "Tarifs par région", icon: Tags, group: "Business" },
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
   { id: "flags", label: "Feature flags", icon: Flag, group: "Produit" },
-  { id: "messages", label: "Messages", icon: Inbox, group: "Support" },
+  { id: "messages", label: "Formulaires de contact", icon: Inbox, group: "Support" },
+  { id: "support", label: "Support entreprises", icon: MessageSquareText, group: "Support" },
   { id: "logs", label: "Journal plateforme", icon: ScrollText, group: "Support" },
   { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Business" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Support" },
@@ -131,6 +132,7 @@ function Admin() {
           {tab === "templates" && <TemplateEditor />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
+          {tab === "support" && <ElooGoSupportInbox />}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
@@ -464,7 +466,6 @@ function MessagesView({ onChange }: { onChange: () => void }) {
   const list = (msgs.data ?? []).filter((m) => !only || !m.handled);
   return (
     <div className="space-y-6">
-      <ElooGoSupportInbox />
       <section className="space-y-3">
       <div className="flex items-center gap-2 text-sm"><Switch checked={only} onCheckedChange={setOnly} id="only" /><label htmlFor="only">Seulement les messages de contact à traiter</label></div>
       <ul className="divide-y rounded-2xl border bg-background">{list.map((m) => (
