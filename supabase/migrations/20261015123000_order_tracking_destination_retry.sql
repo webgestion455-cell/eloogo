@@ -41,3 +41,5 @@ AS $function$
   LEFT JOIN public.drivers d ON d.id = o.driver_id
   WHERE o.tracking_token = p_token;
 $function$;
+
+NOTIFY pgrst, 'reload schema';
