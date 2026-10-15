@@ -58,7 +58,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
     const onlinePaymentsAllowed = !featureError && (features as Record<string, unknown> | null)?.["online_payments"] === true;
     const methods = resolveAvailableOrderPaymentMethods(configured, String(tenant.currency ?? "XOF"), {
-      card: onlinePaymentsAllowed && Boolean(stripeKey) && visible.card,
+      card: onlinePaymentsAllowed && Boolean(stripeKey) && (collectionMode === "direct" || visible.card),
       mobile_money: manualMobileMoneyConfigured || (onlinePaymentsAllowed && Boolean(fedapayKey) && (collectionMode === "direct" || visible.mobile_money)),
     }).filter((method) => method !== "transfer" || manualBankConfigured);
     return {
