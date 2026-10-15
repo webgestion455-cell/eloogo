@@ -65,3 +65,45 @@ $function$;
 
 revoke all on function public.driver_confirm_cash_payment(uuid) from public;
 grant execute on function public.driver_confirm_cash_payment(uuid) to authenticated;
+
+-- Enforce cash collection at the database boundary, not only in the UI.
+create or replace function public.driver_set_status(p_order uuid, p_status text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_order record;
+begin
+  select o.id, o.tenant_id, o.type, o.status, o.payment_method, o.payment_status, d.user_id as driver_user
+    into v_order
+    from public.orders o
+    left join public.drivers d on d.id = o.driver_id
+   where o.id = p_order;
+
+  if not found then raise exception 'not_found'; end if;
+  if not (
+    v_order.driver_user = auth.uid()
+    or public.has_tenant_permission(v_order.tenant_id, 'delivery.manage')
+  ) then raise exception 'forbidden'; end if;
+  if v_order.type <> 'delivery' then raise exception 'not_delivery_order'; end if;
+
+  if p_status = 'out_for_delivery' then
+    if v_order.status not in ('ready', 'out_for_delivery') then raise exception 'invalid_transition'; end if;
+  elsif p_status = 'delivered' then
+    if v_order.status not in ('out_for_delivery', 'delivered') then raise exception 'invalid_transition'; end if;
+    if lower(coalesce(v_order.payment_method, '')) in ('cash', 'espèces', 'especes')
+       and v_order.payment_status <> 'paid' then
+      raise exception 'cash_payment_required';
+    end if;
+  else
+    raise exception 'invalid_status';
+  end if;
+
+  update public.orders set status = p_status, updated_at = now() where id = p_order;
+end;
+$function$;
+
+revoke all on function public.driver_set_status(uuid, text) from public;
+grant execute on function public.driver_set_status(uuid, text) to authenticated;
