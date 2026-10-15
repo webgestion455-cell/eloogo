@@ -9,8 +9,8 @@ alter default privileges for role postgres in schema public
 -- Keep the existing ElooGo support module least-privileged.
 revoke all on table public.eloogo_support_conversations from anon;
 revoke all on table public.eloogo_support_messages from anon;
-revoke delete, truncate, references, trigger on table public.eloogo_support_conversations from authenticated;
-revoke delete, truncate, references, trigger on table public.eloogo_support_messages from authenticated;
+revoke delete, update, truncate, references, trigger on table public.eloogo_support_conversations from authenticated;
+revoke delete, update, truncate, references, trigger on table public.eloogo_support_messages from authenticated;
 grant select, insert on table public.eloogo_support_conversations to authenticated;
 grant update (status, updated_at) on table public.eloogo_support_conversations to authenticated;
 grant select, insert on table public.eloogo_support_messages to authenticated;
@@ -103,8 +103,10 @@ on public.tenant_chat_settings for all to authenticated
 using (public.has_tenant_permission(tenant_id, 'settings.manage'))
 with check (public.has_tenant_permission(tenant_id, 'settings.manage'));
 revoke all on table public.tenant_chat_settings from public, anon;
-revoke delete on table public.tenant_chat_settings from authenticated;
-grant select, insert, update on table public.tenant_chat_settings to authenticated;
+revoke update, delete on table public.tenant_chat_settings from authenticated;
+grant select, insert on table public.tenant_chat_settings to authenticated;
+grant update (widget_enabled, welcome_message, accent_color, require_name, updated_at)
+  on table public.tenant_chat_settings to authenticated;
 
 -- Visitor session secrets are represented only by a one-way hash in the database.
 -- No anon/authenticated table grants or RLS policies are provided; server code uses service_role.
@@ -619,13 +621,13 @@ grant execute on function public.create_internal_conversation(uuid, text, text, 
 revoke all on table public.tenant_chat_settings from anon;
 revoke all on table public.tenant_chat_visitors from public, anon, authenticated;
 revoke all on table public.tenant_conversations from public, anon;
-revoke delete on table public.tenant_conversations from authenticated;
+revoke insert, update, delete on table public.tenant_conversations from authenticated;
 revoke all on table public.tenant_conversation_participants from public, anon;
-revoke delete on table public.tenant_conversation_participants from authenticated;
+revoke update, delete on table public.tenant_conversation_participants from authenticated;
 revoke all on table public.tenant_messages from public, anon;
-revoke delete on table public.tenant_messages from authenticated;
+revoke update, delete on table public.tenant_messages from authenticated;
 revoke all on table public.tenant_message_reads from public, anon;
-revoke delete on table public.tenant_message_reads from authenticated;
+revoke update, delete on table public.tenant_message_reads from authenticated;
 
 grant select on table public.tenant_conversations to authenticated;
 grant update (status, title, assigned_to, updated_at) on table public.tenant_conversations to authenticated;
