@@ -40,4 +40,4 @@ AS $function$
   JOIN public.tenants t ON t.id = o.tenant_id
   LEFT JOIN public.drivers d ON d.id = o.driver_id
   WHERE o.tracking_token = p_token;
-$function$
+$function$;
