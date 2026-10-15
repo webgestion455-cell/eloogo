@@ -553,8 +553,7 @@ insert into public.role_permissions(sector, role, permission)
 select distinct rp.sector, rp.role, perm.permission
 from public.role_permissions rp
 cross join (values ('messages.view'), ('messages.send')) as perm(permission)
-where rp.permission = 'dashboard.view'
-  and rp.role <> 'driver'
+where rp.role <> 'driver'
   and not exists (
     select 1 from public.role_permissions existing
     where existing.sector = rp.sector and existing.role = rp.role
