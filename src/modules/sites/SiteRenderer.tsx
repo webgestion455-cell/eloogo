@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PublicCustomerChatWidget } from "@/components/sites/PublicCustomerChatWidget";
+import { safeExternalUrl } from "./safe-external-url";
 
 type Cart = Record<string, number>;
 
@@ -154,6 +155,8 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
     : tenant.sector === "school"
       ? `/portail/${tenant.slug}`
       : `${base}#contact`;
+  const instagramUrl = safeExternalUrl(content.social.instagram);
+  const facebookUrl = safeExternalUrl(content.social.facebook);
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
@@ -172,8 +175,8 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
               {content.contact.address && <span className="hidden min-w-0 items-center gap-1.5 truncate opacity-90 lg:flex"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{content.contact.address}</span></span>}
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              {content.social.instagram && <a href={content.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram className="h-3.5 w-3.5" /></a>}
-              {content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook className="h-3.5 w-3.5" /></a>}
+              {instagramUrl && <a href={instagramUrl} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram className="h-3.5 w-3.5" /></a>}
+              {facebookUrl && <a href={facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook className="h-3.5 w-3.5" /></a>}
             </div>
           </div>
         </div>
@@ -337,7 +340,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
       <footer className="border-t bg-muted/60">
         <div className="mx-auto grid max-w-6xl grid-cols-3 gap-x-4 gap-y-10 px-4 py-12 sm:gap-x-8 sm:px-5 sm:py-14 lg:grid-cols-4 [&>div]:min-w-0 [&>div]:break-words">
           <div className="col-span-3 min-w-0 lg:col-span-1"><div className="flex items-center gap-2.5">{content.brand.logoUrl ? <SiteImage src={content.brand.logoUrl} alt="" sizes="36px" className="h-9 w-9 rounded-xl object-cover" priority /> : <span className="grid h-9 w-9 place-items-center rounded-xl bg-site font-bold text-on-site">{content.brand.name.charAt(0)}</span>}<span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span></div><p className="mt-3 text-sm text-muted-foreground">{content.brand.tagline}</p>
-            <div className="mt-4 flex gap-2">{content.social.instagram && <a href={content.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram" className="grid h-9 w-9 place-items-center rounded-full border"><Instagram className="h-4 w-4" /></a>}{content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook" className="grid h-9 w-9 place-items-center rounded-full border"><Facebook className="h-4 w-4" /></a>}{content.social.whatsapp && <a href={`https://wa.me/${content.social.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="grid h-9 w-9 place-items-center rounded-full border"><MessageCircle className="h-4 w-4" /></a>}</div></div>
+            <div className="mt-4 flex gap-2">{instagramUrl && <a href={instagramUrl} target="_blank" rel="noreferrer" aria-label="Instagram" className="grid h-9 w-9 place-items-center rounded-full border"><Instagram className="h-4 w-4" /></a>}{facebookUrl && <a href={facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook" className="grid h-9 w-9 place-items-center rounded-full border"><Facebook className="h-4 w-4" /></a>}{content.social.whatsapp && <a href={`https://wa.me/${content.social.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="grid h-9 w-9 place-items-center rounded-full border"><MessageCircle className="h-4 w-4" /></a>}</div></div>
           <div><p className="text-sm font-semibold">Pages</p><ul className="mt-3 space-y-2 text-sm text-muted-foreground"><li><a href={base} className="hover:text-foreground">Accueil</a></li>{pages.map((s) => <li key={s.id}><a href={href(s.id)} className="hover:text-foreground">{s.title}</a></li>)}</ul></div>
           <div className="min-w-0"><p className="text-sm font-semibold">Contact</p><ul className="mt-3 space-y-2 text-sm text-muted-foreground">{content.contact.phone && <li><a href={`tel:${content.contact.phone}`} className="hover:text-foreground">{content.contact.phone}</a></li>}{content.contact.email && <li className="break-all"><a href={`mailto:${content.contact.email}`} className="hover:text-foreground">{content.contact.email}</a></li>}{content.contact.address && <li>{content.contact.address}</li>}</ul></div>
           <div><p className="text-sm font-semibold">Horaires</p><p className="mt-3 text-sm text-muted-foreground">{content.contact.hours ?? "Sur rendez-vous"}</p><a href={ctaHref} className="mt-4 inline-flex rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site">{content.hero.ctaLabel}</a></div>
