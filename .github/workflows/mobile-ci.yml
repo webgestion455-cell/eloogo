@@ -1,0 +1,67 @@
+name: Mobile CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  push:
+    branches:
+      - "feat/flutter-mobile-app"
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter:
+    name: Analyze, test and build Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate native platform projects when absent
+        run: |
+          if [ ! -d android ] || [ ! -d ios ]; then
+            flutter create --platforms=android,ios --project-name=eloogo_mobile --org=app.eloogo .
+          fi
+      - name: Configure native deep links and network permission
+        run: python3 tool/configure_mobile_platforms.py
+
+      - name: Install packages
+        run: flutter pub get
+      - name: Format Dart sources
+        run: dart format lib test
+      - name: Static analysis
+        run: flutter analyze --no-pub
+      - name: Unit tests
+        run: flutter test --no-pub
+      - name: Build Android debug APK
+        run: |
+          flutter build apk --debug \
+            --dart-define=SUPABASE_URL=https://oibvuplacrxpycqcfwmy.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: eloogo-mobile-android-debug
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

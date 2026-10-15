@@ -1,0 +1,138 @@
+name: Mobile Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+jobs:
+  android-release:
+    name: Build signed Android APK and AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate release signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name. Configure the persistent release keystore before requesting a production build."
+              exit 1
+            fi
+          done
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate native platform projects when absent
+        run: |
+          if [ ! -d android ] || [ ! -d ios ]; then
+            flutter create --platforms=android,ios --project-name=eloogo_mobile --org=app.eloogo .
+          fi
+
+      - name: Configure Android release signing and network permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tool/configure_mobile_platforms.py
+          KEYSTORE_PATH="$RUNNER_TEMP/eloogo-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle.kts")
+          if not gradle.exists():
+              raise SystemExit("Android Kotlin Gradle file is missing; refusing an unverified signing configuration.")
+          source = gradle.read_text()
+          debug_line = 'signingConfig = signingConfigs.getByName("debug")'
+          if debug_line not in source:
+              raise SystemExit("Expected Flutter debug-signing line not found; review the generated Gradle template before building.")
+          signing = '''
+              signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          '''
+          if 'create("release")' not in source:
+              source = source.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+          source = source.replace(debug_line, 'signingConfig = signingConfigs.getByName("release")', 1)
+          gradle.write_text(source)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          if "android.permission.INTERNET" not in text:
+              text = text.replace(
+                  "<manifest ",
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android" ',
+                  1
+              ) if 'xmlns:android=' not in text else text
+              text = text.replace(
+                  "<application",
+                  '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+                  1
+              )
+          text = text.replace('android:label="eloogo_mobile"', 'android:label="ElooGo"')
+          manifest.write_text(text)
+          PY
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Format and analyze
+        run: |
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze --no-pub
+
+      - name: Run tests
+        run: flutter test --no-pub
+
+      - name: Build signed release APK and AAB
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL=https://oibvuplacrxpycqcfwmy.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo
+          flutter build appbundle --release \
+            --dart-define=SUPABASE_URL=https://oibvuplacrxpycqcfwmy.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo
+
+      - name: Verify artifacts exist
+        run: |
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          test -s build/app/outputs/bundle/release/app-release.aab
+          sha256sum build/app/outputs/flutter-apk/app-release.apk build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload signed release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: eloogo-mobile-android-release
+          path: |
+            mobile/build/app/outputs/flutter-apk/app-release.apk
+            mobile/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
