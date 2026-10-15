@@ -91,14 +91,14 @@ class _TenantSupportScreenState extends State<TenantSupportScreen> {
             ),
           ),
         );
-        if (mounted) setState(_reload);
+        if (mounted) { setState(_reload); }
       }
     } on AuthException {
-      if (mounted) _showMessage('Votre session a expiré. Reconnectez-vous.');
+      if (mounted) { _showMessage('Votre session a expiré. Reconnectez-vous.'); }
     } catch (_) {
-      if (mounted) _showMessage('Impossible de créer le ticket. Vérifiez votre connexion et réessayez.');
+      if (mounted) { _showMessage('Impossible de créer le ticket. Vérifiez votre connexion et réessayez.'); }
     } finally {
-      if (mounted) setState(() => _creating = false);
+      if (mounted) { setState(() => _creating = false); }
     }
   }
 
@@ -296,9 +296,9 @@ class _SupportThreadScreenState extends State<_SupportThreadScreen> {
       _controller.clear();
       if (mounted) setState(_reload);
     } on AuthException {
-      if (mounted) _showError('Votre session a expiré. Reconnectez-vous.');
+      if (mounted) { _showError('Votre session a expiré. Reconnectez-vous.'); }
     } catch (_) {
-      if (mounted) _showError('Message non envoyé. Vérifiez le statut du ticket et réessayez.');
+      if (mounted) { _showError('Message non envoyé. Vérifiez le statut du ticket et réessayez.'); }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -474,7 +474,7 @@ class _NewTicketDialogState extends State<_NewTicketDialog> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _category,
+                  initialValue: _category,
                   decoration: const InputDecoration(labelText: 'Catégorie'),
                   items: const [
                     DropdownMenuItem(value: 'general', child: Text('Général')),
@@ -483,12 +483,12 @@ class _NewTicketDialogState extends State<_NewTicketDialog> {
                     DropdownMenuItem(value: 'account', child: Text('Compte')),
                   ],
                   onChanged: (value) {
-                    if (value != null) setState(() => _category = value);
+                    if (value != null) { setState(() => _category = value); }
                   },
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _priority,
+                  initialValue: _priority,
                   decoration: const InputDecoration(labelText: 'Priorité'),
                   items: const [
                     DropdownMenuItem(value: 'low', child: Text('Faible')),
@@ -496,7 +496,7 @@ class _NewTicketDialogState extends State<_NewTicketDialog> {
                     DropdownMenuItem(value: 'high', child: Text('Élevée')),
                   ],
                   onChanged: (value) {
-                    if (value != null) setState(() => _priority = value);
+                    if (value != null) { setState(() => _priority = value); }
                   },
                 ),
                 const SizedBox(height: 12),
