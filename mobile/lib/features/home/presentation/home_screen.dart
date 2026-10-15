@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../workspaces/data/workspace_repository.dart';
 import '../../workspaces/domain/workspace.dart';
+import '../../modules/presentation/tenant_module_screen.dart';
+import '../../notifications/presentation/notifications_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -310,9 +312,11 @@ class _WorkspaceDetailPage extends StatelessWidget {
           ),
         ).toList()),
       const SizedBox(height: 18),
+      _WorkspaceQuickActions(workspace: workspace),
+      const SizedBox(height: 18),
       const _InfoCard(
         icon: Icons.security_outlined, title: 'Accès protégé',
-        message: 'Les données restent soumises aux règles de sécurité du serveur. Les écrans métier seront raccordés aux contrats existants de chaque module.',
+        message: 'Les données sont lues depuis le backend ElooGo et restent protégées par les règles d’accès du serveur.',
       ),
     ]),
   );
@@ -453,3 +457,84 @@ String _moduleLabel(String s) => s
   .where((p) => p.isNotEmpty)
   .map((p) => p[0].toUpperCase() + p.substring(1))
   .join(' ');
+
+
+class _WorkspaceQuickActions extends StatelessWidget {
+  const _WorkspaceQuickActions({required this.workspace});
+  final Workspace workspace;
+
+  @override
+  Widget build(BuildContext context) {
+    final modules = workspace.enabledModules.map((m) => m.toLowerCase()).toSet();
+    final showOrders = modules.any((m) => ['orders', 'restaurant', 'delivery'].contains(m));
+    final showReservations = modules.any((m) => ['reservations', 'restaurant'].contains(m));
+    final showMenu = modules.any((m) => ['menu', 'restaurant'].contains(m));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Accès rapides', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w800,
+        )),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined),
+                title: const Text('Notifications'),
+                subtitle: const Text('Voir les alertes adressées à votre compte'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => NotificationsScreen(workspace: workspace),
+                )),
+              ),
+              if (showOrders) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: const Text('Commandes'),
+                  subtitle: const Text('Consulter les commandes récentes'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => TenantModuleScreen(
+                      workspace: workspace, module: TenantModule.orders,
+                    ),
+                  )),
+                ),
+              ],
+              if (showReservations) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.event_available_outlined),
+                  title: const Text('Réservations'),
+                  subtitle: const Text('Consulter les réservations'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => TenantModuleScreen(
+                      workspace: workspace, module: TenantModule.reservations,
+                    ),
+                  )),
+                ),
+              ],
+              if (showMenu) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.restaurant_menu_outlined),
+                  title: const Text('Carte & produits'),
+                  subtitle: const Text('Consulter les articles et leur disponibilité'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => TenantModuleScreen(
+                      workspace: workspace, module: TenantModule.menu,
+                    ),
+                  )),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
