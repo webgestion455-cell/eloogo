@@ -14,6 +14,7 @@ import { ThemeToggle } from "@/lib/theme";
 import { bottomNavFor, navFor, roleLabel } from "@/modules/registry";
 import { TenantProvider, makeCtx, type Tenant } from "@/modules/tenant-context";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
+import { ElooGoSupportChat } from "@/components/support/ElooGoSupportChat";
 
 export const Route = createFileRoute("/_authenticated/app/$slug")({
   component: () => <MfaGate><TenantLayout /></MfaGate>,
@@ -159,6 +160,7 @@ function TenantLayout() {
           <button onClick={() => setOpen(true)} className="min-w-0 flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
         </nav>}
       </div>
+      <ElooGoSupportChat />
     </TenantProvider>
   );
 }
