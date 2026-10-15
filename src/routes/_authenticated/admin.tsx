@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
 type TenantRow = { id: string; name: string; slug: string; sector: string; plan_code: string; country: string | null; created_at: string; members: number; orders: number; status: string; suspended_reason: string | null; email: string | null; phone: string | null; sub_status: string | null; current_period_end: string | null; billing_cycle: string | null };
 type Overview = { tenants: number; suspended: number; users: number; members: number; orders: number; records: number; domains: number; paid: number; trialing: number; past_due: number; open_messages: number;
   revenue: Record<string, number>; signups: { d: string; n: number }[]; by_plan: Record<string, number>; by_sector: Record<string, number>; by_country: Record<string, number>; list: TenantRow[] };
-type UserRow = { id: string; email: string; created_at: string; last_sign_in_at: string | null; email_confirmed_at: string | null; banned_until: string | null; full_name: string | null; is_admin: boolean; tenants: number };
+type UserRow = { id: string; email: string; created_at: string; last_sign_in_at: string | null; email_confirmed_at: string | null; banned_until: string | null; full_name: string | null; is_admin: boolean; is_support?: boolean; tenants: number };
 type Flag = { id: string; key: string; scope: string; scope_value: string | null; enabled: boolean };
 
 const SECTIONS = [
@@ -403,16 +403,17 @@ function UsersView() {
   const rows = (users.data ?? []).filter((u) => (u.email + (u.full_name ?? "")).toLowerCase().includes(q.toLowerCase()));
   const banned = (u: UserRow) => Boolean(u.banned_until && new Date(u.banned_until) > new Date());
   async function toggleBan(u: UserRow) { try { await ban({ data: { userId: u.id, banned: !banned(u) } }); toast.success(banned(u) ? "Compte réactivé" : "Compte suspendu"); qc.invalidateQueries({ queryKey: ["admin-users"] }); } catch { toast.error("Action impossible."); } }
-  async function toggleAdmin(u: UserRow) { const { error } = await db.rpc("admin_set_admin", { p_user: u.id, p_on: !u.is_admin }); if (error) toast.error(friendlyError(error)); else { toast.success("Rôle mis à jour"); qc.invalidateQueries({ queryKey: ["admin-users"] }); } }
+  async function toggleAdmin(u: UserRow) { const { error } = await db.rpc("admin_set_admin", { p_user: u.id, p_on: !u.is_admin }); if (error) toast.error(friendlyError(error)); else { toast.success("Rôle admin mis à jour"); qc.invalidateQueries({ queryKey: ["admin-users"] }); } }
+  async function toggleSupport(u: UserRow) { const { error } = await db.rpc("admin_set_support", { p_user: u.id, p_on: !u.is_support }); if (error) toast.error(friendlyError(error)); else { toast.success("Rôle support mis à jour"); qc.invalidateQueries({ queryKey: ["admin-users"] }); } }
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row"><div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Rechercher" placeholder="Email ou nom…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} /></div><Button variant="outline" onClick={() => csv("utilisateurs.csv", rows)}><Download className="mr-2 h-4 w-4" />CSV</Button></div>
       <ul className="divide-y rounded-2xl border bg-background">
         {rows.map((u) => (
           <li key={u.id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-medium"><span className="truncate">{u.email}</span>{u.is_admin && <span className="rounded-full bg-pink/15 px-2 text-[11px] font-semibold text-pink">Admin</span>}{banned(u) && <span className="rounded-full bg-destructive/15 px-2 text-[11px] font-semibold text-destructive">Suspendu</span>}{!u.email_confirmed_at && <span className="rounded-full bg-muted px-2 text-[11px]">Non vérifié</span>}</p>
+            <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-medium"><span className="truncate">{u.email}</span>{u.is_admin && <span className="rounded-full bg-pink/15 px-2 text-[11px] font-semibold text-pink">Admin</span>}{u.is_support && <span className="rounded-full bg-sky-500/10 px-2 text-[11px] font-semibold text-sky-700">Support</span>}{banned(u) && <span className="rounded-full bg-destructive/15 px-2 text-[11px] font-semibold text-destructive">Suspendu</span>}{!u.email_confirmed_at && <span className="rounded-full bg-muted px-2 text-[11px]">Non vérifié</span>}</p>
               <p className="text-xs text-muted-foreground">{u.full_name ?? "—"} · {u.tenants} espace(s) · inscrit le {fmtDate(u.created_at)} · dernière connexion {fmtDate(u.last_sign_in_at)}</p></div>
-            <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => toggleAdmin(u)}>{u.is_admin ? "Retirer admin" : "Nommer admin"}</Button><Button size="sm" variant={banned(u) ? "default" : "outline"} className={banned(u) ? "" : "text-destructive"} onClick={() => toggleBan(u)}>{banned(u) ? "Réactiver" : "Suspendre"}</Button></div>
+            <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => toggleAdmin(u)}>{u.is_admin ? "Retirer admin" : "Nommer admin"}</Button><Button size="sm" variant="outline" onClick={() => toggleSupport(u)}>{u.is_support ? "Retirer support" : "Nommer support"}</Button><Button size="sm" variant={banned(u) ? "default" : "outline"} className={banned(u) ? "" : "text-destructive"} onClick={() => toggleBan(u)}>{banned(u) ? "Réactiver" : "Suspendre"}</Button></div>
           </li>
         ))}
         {!rows.length && <li className="p-10 text-center text-muted-foreground">{users.isLoading ? "Chargement…" : "Aucun utilisateur."}</li>}
