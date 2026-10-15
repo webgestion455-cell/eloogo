@@ -124,6 +124,12 @@ create index if not exists tenant_chat_visitors_tenant_idx
   on public.tenant_chat_visitors(tenant_id, expires_at desc);
 alter table public.tenant_chat_visitors enable row level security;
 revoke all on table public.tenant_chat_visitors from public, anon, authenticated;
+grant select (id, tenant_id, display_name, contact_email, created_at, last_seen_at, expires_at, revoked_at)
+  on table public.tenant_chat_visitors to authenticated;
+drop policy if exists "chat managers read visitor details" on public.tenant_chat_visitors;
+create policy "chat managers read visitor details"
+on public.tenant_chat_visitors for select to authenticated
+using (public.has_tenant_permission(tenant_id, 'messages.manage'));
 grant select, insert, update, delete on table public.tenant_chat_visitors to service_role;
 
 create table if not exists public.tenant_chat_rate_limits (
