@@ -28,7 +28,7 @@ describe("native communications security contract", () => {
     expect(migration).toContain("create_internal_conversation");
     expect(migration).toContain("c.type = 'internal_group'");
     expect(migration).toContain("revoke update, delete on table public.tenant_messages from authenticated");
-    expect(migration).toContain("grant update (body, edited_at, deleted_at) on table public.tenant_messages to authenticated");
+    expect(migration).toContain("grant select, insert, update (body, edited_at, deleted_at) on table public.tenant_messages to authenticated");
   });
 
   it("uses the existing in-app database and Supabase Realtime for team messages", () => {
