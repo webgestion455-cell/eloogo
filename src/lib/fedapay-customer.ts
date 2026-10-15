@@ -18,6 +18,8 @@ export function resolveFedaPayPhone(rawPhone: string | null | undefined, country
   );
   const international = raw.startsWith("+") || raw.startsWith("00");
   const phoneDigits = raw.startsWith("00") ? digits.slice(2) : digits;
+  // Do not label an international number with a different tenant country; the provider rejects this mismatch.
+  if (international && namedCountry && !phoneDigits.startsWith(namedCountry.dial)) return null;
   let country = namedCountry ?? [...COUNTRIES]
     .filter((candidate) => phoneDigits.startsWith(candidate.dial))
     .sort((a, b) => b.dial.length - a.dial.length)[0];
@@ -46,4 +48,13 @@ export function resolveFedaPayPhone(rawPhone: string | null | undefined, country
   const minimumDigits = country.dial === "1" ? 11 : country.dial.length + 7;
   if (normalizedDigits.length < minimumDigits || normalizedDigits.length > 15) return null;
   return { number: e164, country: country.code.toLowerCase() };
+}
+
+/** Prefer the workspace billing contact; use the authenticated user's international phone only as a fallback. */
+export function resolveFedaPayCustomerPhone(
+  tenantPhone: string | null | undefined,
+  tenantCountry: string | null | undefined,
+  userPhone: string | null | undefined,
+): FedaPayPhone | null {
+  return resolveFedaPayPhone(tenantPhone, tenantCountry) ?? resolveFedaPayPhone(userPhone, null);
 }

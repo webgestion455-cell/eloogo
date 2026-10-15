@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { resolveFedaPayPhone } from "@/lib/fedapay-customer";
+import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -107,7 +107,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
     const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
     const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
-    const phoneNumber = resolveFedaPayPhone(claimPhone || tenantContact?.phone, tenantContact?.country);
+    const phoneNumber = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
     const email = context.claims?.email ?? "";
     if (!email) throw new Error("payment_email_required");
     if (!phoneNumber) throw new Error("payment_phone_required");
