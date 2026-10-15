@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, X, Send, Headset, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,7 +59,7 @@ export function ElooGoSupportChat() {
     try {
       let conversation = thread.data;
       if (!conversation) {
-        const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
+        const { data: userData } = await supabase.auth.getUser();
         if (!userData.user) throw new Error("Reconnectez-vous pour écrire à ElooGo.");
         const { data, error } = await dbAny.from("eloogo_support_conversations")
           .insert({ tenant_id: tenant.id, created_by: userData.user.id, subject: "Assistance ElooGo" })
