@@ -15,7 +15,8 @@ async function hashToken(token: string) {
 }
 
 async function loadPublicChat(slug: string) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin: rawAdmin } = await import("@/integrations/supabase/client.server");
+  const supabaseAdmin = rawAdmin as any;
   const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants")
     .select("id,status").eq("slug", slug).maybeSingle();
   if (tenantError || !tenant || tenant.status !== "active") return null;
