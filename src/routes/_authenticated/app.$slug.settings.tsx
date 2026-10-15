@@ -358,6 +358,30 @@ function Settings() {
                   />
                 </div>
               </div>
+              <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+                <section className="space-y-3 rounded-xl border bg-background p-4 sm:col-span-2">
+                  <div>
+                    <h4 className="text-sm font-semibold">Paiement Mobile Money manuel</h4>
+                    <p className="mt-1 text-xs text-muted-foreground">Facultatif. Sans clé API FedaPay, ces coordonnées seront affichées au client lorsqu'il choisit Mobile Money.</p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1.5"><Label className="text-xs">Opérateur</Label><Input placeholder="MTN, Moov, Celtiis…" value={String(s.direct_mobile_money_operator ?? "")} onChange={(e) => updateSetting("direct_mobile_money_operator", e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label className="text-xs">Numéro Mobile Money</Label><Input type="tel" placeholder="+229…" value={String(s.direct_mobile_money_phone ?? "")} onChange={(e) => updateSetting("direct_mobile_money_phone", e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label className="text-xs">Nom du titulaire</Label><Input placeholder="Nom enregistré sur le compte" value={String(s.direct_mobile_money_holder ?? "")} onChange={(e) => updateSetting("direct_mobile_money_holder", e.target.value)} /></div>
+                  </div>
+                </section>
+                <section className="space-y-3 rounded-xl border bg-background p-4 sm:col-span-2">
+                  <div>
+                    <h4 className="text-sm font-semibold">Virement bancaire manuel</h4>
+                    <p className="mt-1 text-xs text-muted-foreground">Facultatif. Les coordonnées seront présentées au client s'il choisit le virement bancaire.</p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1.5"><Label className="text-xs">Banque</Label><Input placeholder="Nom de la banque" value={String(s.direct_bank_name ?? "")} onChange={(e) => updateSetting("direct_bank_name", e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label className="text-xs">IBAN / RIB / numéro de compte</Label><Input placeholder="Coordonnées bancaires" value={String(s.direct_bank_account ?? "")} onChange={(e) => updateSetting("direct_bank_account", e.target.value)} /></div>
+                    <div className="space-y-1.5"><Label className="text-xs">Nom du titulaire</Label><Input placeholder="Nom complet ou raison sociale" value={String(s.direct_bank_holder ?? "")} onChange={(e) => updateSetting("direct_bank_holder", e.target.value)} /></div>
+                  </div>
+                </section>
+              </div>
             </div>
           )}
 
