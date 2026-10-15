@@ -41,15 +41,20 @@ export function CustomerChatSettings() {
   async function save() {
     setSaving(true);
     try {
-      const { error } = await db.from("tenant_chat_settings").upsert({
-        tenant_id: tenant.id,
+      const payload = {
         widget_enabled: form.widget_enabled,
         welcome_message: form.welcome_message.trim(),
         accent_color: form.accent_color,
         require_name: form.require_name,
         updated_at: new Date().toISOString(),
-      }, { onConflict: "tenant_id" });
-      if (error) throw error;
+      };
+      const { data: existing, error: readError } = await db.from("tenant_chat_settings")
+        .select("tenant_id").eq("tenant_id", tenant.id).maybeSingle();
+      if (readError) throw readError;
+      const result = existing
+        ? await db.from("tenant_chat_settings").update(payload).eq("tenant_id", tenant.id)
+        : await db.from("tenant_chat_settings").insert({ tenant_id: tenant.id, ...payload });
+      if (result.error) throw result.error;
       await qc.invalidateQueries({ queryKey: ["customer-chat-settings", tenant.id] });
       toast.success(form.widget_enabled ? "Le chat client est activé sur votre site public." : "Le chat client est désactivé.");
     } catch (error) {
