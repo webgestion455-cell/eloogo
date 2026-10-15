@@ -1151,6 +1151,8 @@ function Checkout({
   const sub = lines.reduce((acc, i) => acc + i.price * (cart[i.id] ?? 0), 0);
   const zone = site.zones.find((z) => z.id === f.zone);
   const fee = type === "delivery" ? Number(zone?.fee ?? 0) : 0;
+  const deliveryFeeUnconfigured = type === "delivery" && site.zones.length === 0;
+  const checkoutNotes = [f.notes.trim(), deliveryFeeUnconfigured ? "Frais de livraison à confirmer par l'établissement avant expédition." : ""].filter(Boolean).join("\n");
   const total = sub + fee;
 
   // Géolocalisation haute précision & reverse geocoding
@@ -1267,7 +1269,7 @@ function Checkout({
           lng: loc ? loc[1] : undefined,
           zone: type === "delivery" ? f.zone || undefined : undefined,
           table: type === "dine_in" ? table || undefined : undefined,
-          notes: f.notes.trim() || undefined,
+          notes: checkoutNotes || undefined,
           items: payloadItems,
           promo: f.promo.trim() || undefined,
           paymentMethod,
@@ -1453,6 +1455,11 @@ function Checkout({
                       : "Partager ma position GPS"}
                   </Button>
 
+                  {deliveryFeeUnconfigured && (
+                    <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
+                      Les tarifs de livraison ne sont pas encore définis pour cette boutique. Le total affiché couvre les articles ; l'établissement confirmera les frais de livraison avant l'expédition.
+                    </p>
+                  )}
                   <div className="space-y-1">
                     <Label className="text-xs">Précisions de livraison *</Label>
                     <Input
