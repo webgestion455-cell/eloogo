@@ -377,7 +377,7 @@ with check (
     select 1 from public.tenant_conversations c
     where c.id = tenant_conversation_participants.conversation_id
       and c.tenant_id = tenant_conversation_participants.tenant_id
-      and c.type in ('internal_direct', 'internal_group')
+      and c.type = 'internal_group'
       and (
         c.created_by = auth.uid()
         or public.has_tenant_permission(c.tenant_id, 'team.manage')
@@ -394,6 +394,7 @@ using (
     select 1 from public.tenant_conversations c
     where c.id = tenant_conversation_participants.conversation_id
       and c.tenant_id = tenant_conversation_participants.tenant_id
+      and c.type = 'internal_group'
       and c.created_by = auth.uid()
   )
 )
@@ -405,6 +406,7 @@ with check (
       select 1 from public.tenant_conversations c
       where c.id = tenant_conversation_participants.conversation_id
         and c.tenant_id = tenant_conversation_participants.tenant_id
+        and c.type = 'internal_group'
         and c.created_by = auth.uid()
     ))
 );
