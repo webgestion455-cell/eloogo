@@ -46,6 +46,9 @@ export const purchaseDomain = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
+    if (!tenantInfo?.slug) throw new Error("forbidden");
+    const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;
     const { data: feats } = await context.supabase.rpc("tenant_features", { _tenant: data.tenantId });
     if (!(feats as Record<string, unknown> | null)?.["custom_domain"]) return { status: "plan_required" as const };
     const { visibleMethods } = await import("./payment-visibility.server");
@@ -76,7 +79,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const ref = `dom:${id}:${data.years}`;
     const label = `Domaine ${data.domain} (${data.years} an${data.years > 1 ? "s" : ""})`;
     const email = (context.claims as { email?: string } | undefined)?.email;
-    const fail = (where: string, status: number, body: unknown) => { console.error(`${where} [${status}]`, JSON.stringify(body)); return { status: "provider_error" as const }; };
+    const fail = (where: string, status: number, body: unknown) => { const b = body && typeof body === "object" ? body as Record<string, any> : {}; const message = String(b.message ?? b.errors?.[0]?.message ?? "unknown").slice(0, 160); console.error(`${where} [${status}]`, { providerMessage: message }); return { status: "provider_error" as const }; };
 
     if (data.provider === "stripe") {
       const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
@@ -84,7 +87,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
         "line_items[0][price_data][unit_amount]": String(Math.round(total * 100)), "line_items[0][price_data][product_data][name]": label,
         client_reference_id: data.tenantId, "metadata[type]": "domain", "metadata[tenant_id]": data.tenantId, "metadata[domain_id]": String(id), "metadata[price_usd]": String(total), "metadata[years]": String(data.years),
         ...(email ? { customer_email: email } : {}),
-        success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/paiement/annule` });
+        success_url: `${origin}/paiement/attente?session_id={CHECKOUT_SESSION_ID}&retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}` });
       const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${ref}-${total}-${Math.floor(Date.now() / 60000)}` }, body });
       const j = (await r.json().catch(() => ({}))) as { url?: string };
       if (!r.ok || !j.url) return fail("stripe domain", r.status, j);
@@ -97,7 +100,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       const { access_token } = (await tr.json().catch(() => ({}))) as { access_token?: string };
       if (!access_token) return fail("paypal token", tr.status, {});
       const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
-        body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: label, amount: { currency_code: "USD", value: total.toFixed(2) } }], application_context: { return_url: `${origin}/api/public/paypal-return`, cancel_url: `${origin}/paiement/annule`, brand_name: "ElooGo" } }) });
+        body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: label, amount: { currency_code: "USD", value: total.toFixed(2) } }], application_context: { return_url: `${origin}/api/public/paypal-return?retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}`, brand_name: "ElooGo" } }) });
       const j = (await r.json().catch(() => ({}))) as { links?: { rel: string; href: string }[] };
       const url = j.links?.find((l) => l.rel === "approve" || l.rel === "payer-action")?.href;
       if (!url) return fail("paypal order", r.status, j);
@@ -113,7 +116,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!phoneNumber) throw new Error("payment_phone_required");
     const h = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
     const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: h, signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ description: label.slice(0, 100), items: 1, amount: reg.toXof(total), currency: { iso: "XOF" }, callback_url: `${origin}/paiement/attente`,
+      body: JSON.stringify({ description: label.slice(0, 100), items: 1, amount: reg.toXof(total), currency: { iso: "XOF" }, callback_url: `${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent(retryTo)}`,
         customer: { email, firstname: "Client", lastname: "ElooGo", phone_number: phoneNumber },
         custom_metadata: { type: "domain", domain_id: String(id), tenant_id: data.tenantId, years: data.years, ref, price_usd: total } }) });
     const j = (await r.json().catch(() => ({}))) as Record<string, any>;
