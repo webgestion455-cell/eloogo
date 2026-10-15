@@ -83,7 +83,7 @@ function TenantLayout() {
     delivery: "delivery.manage", driver: "delivery.drive", deliberation: "rec.deliberation", site: "site.edit",
     reviews: "site.edit", marketing: "marketing.manage", team: "team.manage", finance: "billing.manage", domains: "settings.manage",
     domains_: "settings.manage", billing: "billing.manage", audit: "audit.view", settings: "settings.manage",
-    customers: "customers.view",
+    customers: "customers.view", messages: "messages.view",
   };
   const routeKind = pathname.split("/")[4];
   const requiredPermission = seg === "m" && routeKind ? `rec.${routeKind}` : routePerms[seg];
