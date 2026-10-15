@@ -1,0 +1,308 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Check, Edit2, Loader2, MessageCircle, Plus, Search, Send, Users, X } from "lucide-react";
+import { toast } from "sonner";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { useTenant } from "@/modules/tenant-context";
+import { PageHeader, Forbidden } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type Member = { user_id: string; display_name: string | null; role: string };
+type Conversation = {
+  id: string; tenant_id: string; type: "internal_direct" | "internal_group";
+  title: string | null; status: "open" | "pending" | "resolved";
+  created_by: string; last_message_at: string; created_at: string;
+};
+type Participant = { conversation_id: string; user_id: string; left_at: string | null };
+type Message = {
+  id: string; conversation_id: string; tenant_id: string; sender_type: "member" | "visitor";
+  sender_id: string | null; body: string; created_at: string; edited_at: string | null; deleted_at: string | null;
+};
+
+export function TeamMessenger() {
+  const { tenant, can } = useTenant();
+  const qc = useQueryClient();
+  const [userId, setUserId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [showGroup, setShowGroup] = useState(false);
+  const [groupTitle, setGroupTitle] = useState("");
+  const [groupMembers, setGroupMembers] = useState<string[]>([]);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void supabase.auth.getUser().then(({ data }) => { if (alive) setUserId(data.user?.id ?? null); });
+    return () => { alive = false; };
+  }, []);
+
+  const membersQ = useQuery({
+    queryKey: ["messenger-members", tenant.id],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_members")
+        .select("user_id,display_name,role").eq("tenant_id", tenant.id).order("display_name");
+      if (error) throw error;
+      return (data ?? []) as Member[];
+    },
+  });
+
+  const conversationsQ = useQuery({
+    queryKey: ["messenger-conversations", tenant.id],
+    enabled: Boolean(userId),
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_conversations")
+        .select("id,tenant_id,type,title,status,created_by,last_message_at,created_at")
+        .eq("tenant_id", tenant.id).in("type", ["internal_direct", "internal_group"])
+        .order("last_message_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return (data ?? []) as Conversation[];
+    },
+  });
+
+  const participantsQ = useQuery({
+    queryKey: ["messenger-participants", tenant.id],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_conversation_participants")
+        .select("conversation_id,user_id,left_at").eq("tenant_id", tenant.id).is("left_at", null);
+      if (error) throw error;
+      return (data ?? []) as Participant[];
+    },
+  });
+
+  const selected = (conversationsQ.data ?? []).find((conversation) => conversation.id === selectedId) ?? null;
+  const messagesQ = useQuery({
+    queryKey: ["messenger-messages", tenant.id, selectedId],
+    enabled: Boolean(selectedId && userId),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_messages")
+        .select("id,conversation_id,tenant_id,sender_type,sender_id,body,created_at,edited_at,deleted_at")
+        .eq("tenant_id", tenant.id).eq("conversation_id", selectedId!)
+        .order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return ((data ?? []) as Message[]).reverse();
+    },
+  });
+
+  const memberById = useMemo(() => new Map((membersQ.data ?? []).map((member) => [member.user_id, member])), [membersQ.data]);
+  const participantsByConversation = useMemo(() => {
+    const map = new Map<string, Participant[]>();
+    for (const participant of participantsQ.data ?? []) {
+      const list = map.get(participant.conversation_id) ?? [];
+      list.push(participant);
+      map.set(participant.conversation_id, list);
+    }
+    return map;
+  }, [participantsQ.data]);
+
+  function conversationTitle(conversation: Conversation) {
+    if (conversation.type === "internal_group") return conversation.title || "Groupe sans nom";
+    const others = (participantsByConversation.get(conversation.id) ?? [])
+      .filter((participant) => participant.user_id !== userId)
+      .map((participant) => memberById.get(participant.user_id)?.display_name || "Membre");
+    return others.join(", ") || "Conversation privée";
+  }
+
+  const visibleConversations = (conversationsQ.data ?? []).filter((conversation) =>
+    conversationTitle(conversation).toLocaleLowerCase().includes(search.toLocaleLowerCase()),
+  );
+
+  useEffect(() => {
+    if (!selectedId || !userId) return;
+    const channel = supabase.channel(`tenant-messages-${tenant.id}-${selectedId}`)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "tenant_messages",
+        filter: `conversation_id=eq.${selectedId}`,
+      }, () => {
+        void qc.invalidateQueries({ queryKey: ["messenger-messages", tenant.id, selectedId] });
+        void qc.invalidateQueries({ queryKey: ["messenger-conversations", tenant.id] });
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [tenant.id, selectedId, userId, qc]);
+
+  useEffect(() => {
+    const messages = messagesQ.data ?? [];
+    if (!selectedId || !userId || !messages.length) return;
+    const unseen = messages.filter((message) => message.sender_id !== userId && !message.deleted_at).map((message) => message.id);
+    if (!unseen.length) return;
+    let cancelled = false;
+    void (async () => {
+      const { data: existing, error: readError } = await db.from("tenant_message_reads")
+        .select("message_id").eq("tenant_id", tenant.id).eq("user_id", userId).in("message_id", unseen);
+      if (readError || cancelled) return;
+      const readSet = new Set((existing ?? []).map((row: { message_id: string }) => row.message_id));
+      const rows = unseen.filter((id) => !readSet.has(id)).map((message_id) => ({
+        message_id, conversation_id: selectedId, tenant_id: tenant.id, user_id: userId,
+      }));
+      if (rows.length) await db.from("tenant_message_reads").insert(rows);
+    })();
+    return () => { cancelled = true; };
+  }, [messagesQ.data, selectedId, tenant.id, userId]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messagesQ.data?.length, selectedId]);
+
+  async function startConversation(type: "internal_direct" | "internal_group", participantIds: string[], title: string | null) {
+    if (!userId) return toast.error("Votre session a expiré. Reconnectez-vous.");
+    try {
+      const { data, error } = await db.rpc("create_internal_conversation", {
+        p_tenant_id: tenant.id, p_type: type, p_title: title, p_participant_ids: participantIds,
+      });
+      if (error) throw error;
+      const id = String(data);
+      setSelectedId(id);
+      setShowGroup(false);
+      setGroupTitle("");
+      setGroupMembers([]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["messenger-conversations", tenant.id] }),
+        qc.invalidateQueries({ queryKey: ["messenger-participants", tenant.id] }),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de créer la conversation.");
+    }
+  }
+
+  async function sendMessage(event: React.FormEvent) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!selected || !userId || !text || sending) return;
+    if (text.length > 4000) return toast.error("Le message ne peut pas dépasser 4 000 caractères.");
+    setSending(true);
+    try {
+      if (editingId) {
+        const { error } = await db.from("tenant_messages")
+          .update({ body: text, edited_at: new Date().toISOString() })
+          .eq("id", editingId).eq("conversation_id", selected.id).eq("tenant_id", tenant.id);
+        if (error) throw error;
+        setEditingId(null);
+      } else {
+        const { error } = await db.from("tenant_messages").insert({
+          conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: text,
+        });
+        if (error) throw error;
+      }
+      setDraft("");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["messenger-messages", tenant.id, selected.id] }),
+        qc.invalidateQueries({ queryKey: ["messenger-conversations", tenant.id] }),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d'envoyer le message.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function removeMessage(message: Message) {
+    if (!selected || message.sender_id !== userId) return;
+    try {
+      const { error } = await db.from("tenant_messages")
+        .update({ body: "Message supprimé", deleted_at: new Date().toISOString(), edited_at: new Date().toISOString() })
+        .eq("id", message.id).eq("conversation_id", selected.id).eq("tenant_id", tenant.id);
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["messenger-messages", tenant.id, selected.id] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de supprimer ce message.");
+    }
+  }
+
+  if (!can("messages.view")) return <Forbidden />;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Messagerie" description="Échangez en privé avec les membres autorisés de votre entreprise." />
+      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <div className="grid min-h-[68dvh] md:grid-cols-[300px_minmax(0,1fr)]">
+          <aside className={`min-w-0 border-r ${selectedId ? "hidden md:block" : "block"}`}>
+            <div className="space-y-3 border-b p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div><h2 className="font-semibold">Conversations</h2><p className="text-xs text-muted-foreground">Privées et groupes</p></div>
+                <Button size="icon" variant="outline" onClick={() => setShowGroup((value) => !value)} aria-label="Créer un groupe"><Users className="h-4 w-4" /></Button>
+              </div>
+              <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation" /></div>
+              {showGroup && <div className="space-y-3 rounded-xl border bg-muted/20 p-3">
+                <Input value={groupTitle} onChange={(event) => setGroupTitle(event.target.value)} placeholder="Nom du groupe" maxLength={160} />
+                <p className="text-xs font-medium text-muted-foreground">Ajouter au groupe</p>
+                <div className="max-h-36 space-y-2 overflow-y-auto">
+                  {(membersQ.data ?? []).filter((member) => member.user_id !== userId).map((member) => (
+                    <label key={member.user_id} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={groupMembers.includes(member.user_id)} onChange={(event) => setGroupMembers((ids) => event.target.checked ? [...ids, member.user_id] : ids.filter((id) => id !== member.user_id))} />
+                      <span className="truncate">{member.display_name || member.role}</span>
+                    </label>
+                  ))}
+                </div>
+                <Button className="w-full" size="sm" disabled={!groupTitle.trim() || groupMembers.length < 2} onClick={() => void startConversation("internal_group", groupMembers, groupTitle.trim())}>Créer le groupe</Button>
+              </div>}
+              <div className="flex flex-wrap gap-1.5">
+                {(membersQ.data ?? []).filter((member) => member.user_id !== userId).slice(0, 8).map((member) => (
+                  <Button key={member.user_id} size="sm" variant="outline" className="max-w-full" onClick={() => void startConversation("internal_direct", [member.user_id], null)}>
+                    <Plus className="mr-1 h-3 w-3" />{member.display_name || member.role}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="max-h-[56dvh] overflow-y-auto">
+              {conversationsQ.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>}
+              {visibleConversations.map((conversation) => (
+                <button key={conversation.id} onClick={() => { setSelectedId(conversation.id); setEditingId(null); setDraft(""); }}
+                  className={`block w-full border-b px-4 py-3 text-left transition hover:bg-muted/60 ${selectedId === conversation.id ? "bg-muted" : ""}`}>
+                  <div className="flex items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><MessageCircle className="h-4 w-4" /></span>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{conversationTitle(conversation)}</p><p className="text-[11px] text-muted-foreground">{conversation.type === "internal_group" ? "Groupe" : "Conversation privée"} · {new Date(conversation.last_message_at).toLocaleDateString("fr-FR")}</p></div>
+                  </div>
+                </button>
+              ))}
+              {!conversationsQ.isLoading && !visibleConversations.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation. Choisissez un membre pour démarrer.</p>}
+            </div>
+          </aside>
+          <main className={`min-w-0 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
+            {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground">
+              <MessageCircle className="h-10 w-10 opacity-50" /><h3 className="mt-3 font-semibold text-foreground">Votre messagerie d'équipe</h3><p className="mt-1 max-w-sm text-sm">Sélectionnez une conversation ou démarrez un échange privé avec un membre.</p>
+            </div> : <>
+              <header className="flex items-center gap-3 border-b p-4">
+                <Button size="icon" variant="ghost" className="md:hidden" onClick={() => setSelectedId(null)} aria-label="Retour aux conversations"><ArrowLeft className="h-4 w-4" /></Button>
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{conversationTitle(selected)}</h2><p className="text-xs text-muted-foreground">{selected.type === "internal_group" ? "Messagerie de groupe" : "Conversation privée"}</p></div>
+              </header>
+              <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-4">
+                {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
+                {messagesQ.isError && <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Les messages ne peuvent pas être chargés. Réessayez.</div>}
+                {(messagesQ.data ?? []).map((message) => {
+                  const mine = message.sender_id === userId;
+                  const deleted = Boolean(message.deleted_at);
+                  return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                    <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
+                      <p className={`whitespace-pre-wrap break-words ${deleted ? "italic opacity-70" : ""}`}>{message.body}</p>
+                      <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-70">
+                        {message.edited_at && !deleted && <span>modifié</span>}
+                        <span>{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
+                        {mine && !deleted && Date.now() - new Date(message.created_at).getTime() < 15 * 60 * 1000 && <>
+                          <button title="Modifier" aria-label="Modifier le message" onClick={() => { setEditingId(message.id); setDraft(message.body); }}><Edit2 className="h-3 w-3" /></button>
+                          <button title="Supprimer" aria-label="Supprimer le message" onClick={() => void removeMessage(message)}><X className="h-3 w-3" /></button>
+                        </>}
+                      </div>
+                    </div>
+                  </div>;
+                })}
+                <div ref={bottomRef} />
+              </div>
+              <form onSubmit={(event) => void sendMessage(event)} className="border-t bg-background p-3">
+                {editingId && <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Modification du message</span><button type="button" onClick={() => { setEditingId(null); setDraft(""); }}><X className="h-3.5 w-3.5" /></button></div>}
+                <div className="flex items-end gap-2"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} rows={2} placeholder="Écrire un message…" className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                  <Button type="submit" size="icon" disabled={!draft.trim() || sending} aria-label={editingId ? "Enregistrer la modification" : "Envoyer le message"}>{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}</Button>
+                </div>
+                <p className="mt-1 text-right text-[10px] text-muted-foreground">{draft.length}/4000</p>
+              </form>
+            </>}
+          </main>
+        </div>
+      </section>
+    </div>
+  );
+}
