@@ -346,6 +346,14 @@ using (
 with check (
   type = 'customer_chat'
   and public.has_tenant_permission(tenant_id, 'messages.manage')
+  and (
+    assigned_to is null
+    or exists (
+      select 1 from public.tenant_members m
+      where m.tenant_id = tenant_conversations.tenant_id
+        and m.user_id = tenant_conversations.assigned_to
+    )
+  )
 );
 
 drop policy if exists "conversation participants read membership" on public.tenant_conversation_participants;
