@@ -301,7 +301,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
           </div></section>
         )}
 
-        {visible.filter((s) => s.type !== "about" && HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+        {visible.filter((s) => s.type !== "about" && HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} productSearch={productSearch} setProductSearch={setProductSearch} productCategory={productCategory} setProductCategory={setProductCategory} productSort={productSort} setProductSort={setProductSort} setSelectedProduct={setSelectedProduct} setOpen={setOpen} />)}
 
         {content.gallery.length > 0 && (
           <section className="mx-auto max-w-6xl px-5 py-16">
@@ -322,7 +322,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             <a href={ctaHref} className="inline-flex shrink-0 items-center gap-2 rounded-full bg-background px-7 py-3.5 font-semibold text-foreground shadow-deep transition hover:-translate-y-0.5">{content.hero.ctaLabel}<ArrowRight className="h-4 w-4" /></a></div></div></section>
       </>}
 
-      {current && [current].map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} />)}
+      {current && [current].map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} productSearch={productSearch} setProductSearch={setProductSearch} productCategory={productCategory} setProductCategory={setProductCategory} productSort={productSort} setProductSort={setProductSort} setSelectedProduct={setSelectedProduct} setOpen={setOpen} />)}
 
       <footer className="border-t bg-muted/60">
         <div className="mx-auto grid max-w-6xl grid-cols-3 gap-x-4 gap-y-10 px-4 py-12 sm:gap-x-8 sm:px-5 sm:py-14 lg:grid-cols-4 [&>div]:min-w-0 [&>div]:break-words">
@@ -467,7 +467,7 @@ const PAGE_INTRO: Partial<Record<string, string>> = {
   articles: "Nos dernières actualités.", request: "Remplissez le formulaire, nous vous répondons rapidement.",
 };
 
-function SectionView({ s, site, content, headingFont, add, cart, money }: { s: Section; site: PublicSite; content: SiteContent; headingFont: string; add: (id: string, d?: number) => void; cart: Cart; money: (n: number) => string }) {
+function SectionView({ s, site, content, headingFont, add, cart, money, productSearch, setProductSearch, productCategory, setProductCategory, productSort, setProductSort, setSelectedProduct, setOpen }: { s: Section; site: PublicSite; content: SiteContent; headingFont: string; add: (id: string, d?: number, max?: number) => void; cart: Cart; money: (n: number) => string; productSearch: string; setProductSearch: React.Dispatch<React.SetStateAction<string>>; productCategory: string; setProductCategory: React.Dispatch<React.SetStateAction<string>>; productSort: CatalogSort; setProductSort: React.Dispatch<React.SetStateAction<CatalogSort>>; setSelectedProduct: React.Dispatch<React.SetStateAction<any | null>>; setOpen: React.Dispatch<React.SetStateAction<boolean>> }) {
   const wrap = "mx-auto max-w-6xl px-5 py-16";
   if (s.type === "about") return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /></section>;
   if (s.type === "menu" || s.type === "order") {
