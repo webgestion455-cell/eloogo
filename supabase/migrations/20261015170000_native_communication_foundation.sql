@@ -160,7 +160,7 @@ create table if not exists public.tenant_conversations (
   updated_at timestamptz not null default now(),
   unique (id, tenant_id),
   foreign key (visitor_id, tenant_id)
-    references public.tenant_chat_visitors(id, tenant_id),
+    references public.tenant_chat_visitors(id, tenant_id) on delete cascade,
   check ((type = 'customer_chat') = (visitor_id is not null))
 );
 create index if not exists tenant_conversations_tenant_recent_idx
@@ -196,7 +196,7 @@ create table if not exists public.tenant_messages (
   foreign key (conversation_id, tenant_id)
     references public.tenant_conversations(id, tenant_id) on delete cascade,
   foreign key (visitor_id, tenant_id)
-    references public.tenant_chat_visitors(id, tenant_id) on delete set null (visitor_id),
+    references public.tenant_chat_visitors(id, tenant_id) on delete cascade,
   check (
     (sender_type = 'member' and visitor_id is null)
     or (sender_type = 'visitor' and sender_id is null and visitor_id is not null)
