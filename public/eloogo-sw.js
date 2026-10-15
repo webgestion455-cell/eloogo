@@ -15,6 +15,7 @@ self.addEventListener("push", (event) => {
       /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(payload.url)
       || /^\/track\/[a-f0-9]{32}$/.test(payload.url)
       || payload.url === "/admin"
+      || payload.url === "/support"
       || /^\/s\/[a-z0-9-]+$/.test(payload.url)
     ) ? payload.url : "/app" },
   };
