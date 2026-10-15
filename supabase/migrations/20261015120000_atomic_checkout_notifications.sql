@@ -227,7 +227,7 @@ begin
     'total', tot
   );
 end;
-$function$
+$function$;
 
 revoke all on function public.place_order(text,text,text,text,text,text,double precision,double precision,uuid,text,text,jsonb,text,text,text) from public, anon, authenticated;
 grant execute on function public.place_order(text,text,text,text,text,text,double precision,double precision,uuid,text,text,jsonb,text,text,text) to service_role;
