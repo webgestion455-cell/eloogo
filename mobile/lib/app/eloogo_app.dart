@@ -62,9 +62,7 @@ class _AuthGateState extends State<_AuthGate> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             auth.currentSession == null) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const _BrandLoadingScreen();
         }
         final session = snapshot.data?.session ?? auth.currentSession;
         return session == null ? const AuthScreen() : const HomeScreen();
@@ -103,6 +101,66 @@ class _ConfigurationRequiredScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _BrandLoadingScreen extends StatelessWidget {
+  const _BrandLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFFF8FB), Color(0xFFF8F7FA), Color(0xFFF1F0F5)],
+            ),
+          ),
+          child: SafeArea(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ElooGoBrandMark(size: 78, animate: true),
+                  const SizedBox(height: 20),
+                  RichText(
+                    text: const TextSpan(
+                      style: TextStyle(
+                        color: AppTheme.ink,
+                        fontSize: 29,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -1.1,
+                      ),
+                      children: [
+                        TextSpan(text: 'Eloo'),
+                        TextSpan(
+                          text: 'Go',
+                          style: TextStyle(color: AppTheme.accent),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  const Text(
+                    'Votre activité, en mouvement.',
+                    style: TextStyle(color: AppTheme.muted, fontSize: 14),
+                  ),
+                  const SizedBox(height: 28),
+                  const SizedBox(
+                    width: 23,
+                    height: 23,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppTheme.accent,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
