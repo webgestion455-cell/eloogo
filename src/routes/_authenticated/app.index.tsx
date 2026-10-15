@@ -1,7 +1,7 @@
 import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ArrowRight, LogOut, Crown } from "lucide-react";
+import { Plus, ArrowRight, LogOut, Crown, Headset } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ function Spaces() {
   });
 
   const admin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
+  const support = useQuery({ queryKey: ["is-platform-support"], queryFn: async () => Boolean((await db.rpc("claim_platform_support")).data) });
 
   async function signOut() {
     await qc.cancelQueries();
@@ -41,7 +42,7 @@ function Spaces() {
     <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 py-5 sm:px-5 sm:py-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Logo />
-        <div className="flex gap-1">{admin.data && <Button asChild size="sm" variant="outline"><Link to="/admin"><Crown className="mr-2 h-4 w-4" />Super Admin</Link></Button>}<Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button></div>
+        <div className="flex flex-wrap gap-1">{support.data && <Button asChild size="sm" variant="outline"><Link to="/support"><Headset className="mr-2 h-4 w-4" />Support ElooGo</Link></Button>}{admin.data && <Button asChild size="sm" variant="outline"><Link to="/admin"><Crown className="mr-2 h-4 w-4" />Super Admin</Link></Button>}<Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button></div>
       </div>
       <h1 className="mt-10 text-3xl font-semibold text-foreground">Mes espaces</h1>
       <div className="mt-6 space-y-3">
