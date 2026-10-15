@@ -316,7 +316,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           autofillHints: const [AutofillHints.name],
                                           decoration: const InputDecoration(
                                             labelText: 'Nom complet',
-                                            prefixIcon: const Icon(Icons.person_outline_rounded),
+                                            prefixIcon: Icon(Icons.person_outline_rounded),
                                           ),
                                           validator: (v) => (v ?? '').trim().length < 2
                                               ? 'Entrez votre nom complet.'
@@ -333,7 +333,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         decoration: const InputDecoration(
                                           labelText: 'Adresse e-mail',
                                           hintText: 'vous@entreprise.com',
-                                          prefixIcon: const Icon(Icons.alternate_email_rounded),
+                                          prefixIcon: Icon(Icons.alternate_email_rounded),
                                         ),
                                         validator: (v) {
                                           final value = (v ?? '').trim();
@@ -640,11 +640,13 @@ class _GlowOrb extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: second
-                  ? const [Color(0x35F05B9B), Color(0x00F05B9B)]
-                  : const [Color(0x30CBA6F7), Color(0x00CBA6F7)],
-            ),
+            gradient: second
+                ? const RadialGradient(
+                    colors: [Color(0x35F05B9B), Color(0x00F05B9B)],
+                  )
+                : const RadialGradient(
+                    colors: [Color(0x30CBA6F7), Color(0x00CBA6F7)],
+                  ),
           ),
         ),
       );
