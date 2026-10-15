@@ -24,6 +24,8 @@ void main() {
       expect(workspace.currency, 'XOF');
       expect(workspace.role, 'manager');
       expect(workspace.enabledModules, ['orders', 'menu']);
+      expect(workspace.permissions, isEmpty);
+      expect(workspace.can('orders.view'), isFalse);
     });
 
     test('rejects malformed tenant relations rather than inventing an ID', () {
