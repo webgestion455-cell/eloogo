@@ -104,20 +104,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && typeof s.direct_mobile_money_phone === "string"
       && s.direct_mobile_money_phone.trim().length >= 6;
-    if (data.paymentMethod === "card" || (data.paymentMethod === "mobile_money" && !(manualMobileMoneyConfigured && !s.direct_fedapay_secret_key))) {
-      const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
-      if (featureError || (features as Record<string, unknown> | null)?.["online_payments"] !== true) {
-        throw new Error("plan_requires_online_payments");
-      }
-    }
     const { visibleMethods } = await import("@/lib/payment-visibility.server");
     const visibility = await visibleMethods();
-    if (data.paymentMethod === "card" && !visibility.card) {
-      throw new Error("Le paiement par carte est temporairement indisponible. Choisissez un autre moyen.");
-    }
-    if (data.paymentMethod === "mobile_money" && !manualMobileMoneyConfigured && !visibility.mobile_money) {
-      throw new Error("Le paiement Mobile Money est temporairement indisponible. Choisissez un autre moyen.");
-    }
 
     const { data: paymentSecrets } = await db
       .from("tenant_payment_secrets")
@@ -127,11 +115,25 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
+    const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
 
-    if (data.paymentMethod === "mobile_money" && String(tenant.currency ?? "XOF").toUpperCase() !== "XOF") {
+    if (data.paymentMethod === "card" || (data.paymentMethod === "mobile_money" && !manualMobileMoney)) {
+      const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
+      if (featureError || (features as Record<string, unknown> | null)?.["online_payments"] !== true) {
+        throw new Error("plan_requires_online_payments");
+      }
+    }
+    if (data.paymentMethod === "card" && collectionMode === "platform" && !visibility.card) {
+      throw new Error("Le paiement par carte est temporairement indisponible. Choisissez un autre moyen.");
+    }
+    if (data.paymentMethod === "mobile_money" && !manualMobileMoney && collectionMode === "platform" && !visibility.mobile_money) {
+      throw new Error("Le paiement Mobile Money est temporairement indisponible. Choisissez un autre moyen.");
+    }
+
+    if (data.paymentMethod === "mobile_money" && fedapayKey && String(tenant.currency ?? "XOF").toUpperCase() !== "XOF") {
       throw new Error("FedaPay Mobile Money accepte actuellement les commandes en XOF. Choisissez la carte bancaire ou un paiement hors ligne pour cette devise.");
     }
-    if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoneyConfigured) {
+    if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoney) {
       throw new Error("Le paiement Mobile Money n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
     }
     if (data.paymentMethod === "card" && !stripeKey) {
@@ -238,7 +240,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     }
 
     // CAS 1 : ESPÈCES, COMPTOIR OU PAIEMENT À LA LIVRAISON -> VALIDATION IMMÉDIATE
-    if (data.paymentMethod === "cash" || data.paymentMethod === "transfer" || (data.paymentMethod === "mobile_money" && !fedapayKey && manualMobileMoneyConfigured)) {
+    if (data.paymentMethod === "cash" || data.paymentMethod === "transfer" || (data.paymentMethod === "mobile_money" && manualMobileMoney)) {
       return { status: "ok" as const, token: tracking_token, number };
     }
 
