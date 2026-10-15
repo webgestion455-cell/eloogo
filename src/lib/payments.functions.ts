@@ -74,6 +74,9 @@ export const createAltCheckout = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
+    if (!tenantInfo?.slug) throw new Error("forbidden");
+    const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
     if (!pr) throw new Error("invalid_plan");
     const amount = Number(data.cycle === "yearly" ? pr.yearly : pr.monthly);
@@ -119,6 +122,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
         signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
           description: `ElooGo ${data.plan} (${data.cycle})`,
+          items: 1,
           amount: Math.round(amount),
           currency: { iso: "XOF" },
           callback_url: `${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent(retryTo)}`,
@@ -130,12 +134,13 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       console.error("FedaPay subscription transaction request failed", error instanceof Error ? error.name : "unknown");
       throw new Error("payment_provider_unavailable");
     }
-    const transactionJson = await transactionResponse.json().catch(() => null) as {
-      "v1/transaction"?: { id?: number };
-      message?: string;
-      errors?: unknown;
-    } | null;
-    const tid = transactionJson?.["v1/transaction"]?.id;
+    const transactionJson = await transactionResponse.json().catch(() => null) as Record<string, any> | null;
+    const transaction = transactionJson?.["v1/transaction"]
+      ?? transactionJson?.transaction
+      ?? transactionJson?.data?.transaction
+      ?? transactionJson?.data
+      ?? transactionJson;
+    const tid = transaction?.id;
     if (!transactionResponse.ok || !tid) {
       console.error("FedaPay subscription transaction rejected", {
         status: transactionResponse.status,
@@ -156,15 +161,13 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       console.error("FedaPay subscription token request failed", error instanceof Error ? error.name : "unknown");
       throw new Error("payment_provider_unavailable");
     }
-    const tokenJson = await tokenResponse.json().catch(() => null) as {
-      url?: string;
-      token?: { url?: string };
-      "v1/token"?: { url?: string };
-      message?: string;
-      errors?: unknown;
-    } | null;
-    const tokenRoot = tokenJson?.["v1/token"] ?? tokenJson?.token;
-    const paymentUrl = tokenJson?.url ?? tokenRoot?.url;
+    const tokenJson = await tokenResponse.json().catch(() => null) as Record<string, any> | null;
+    const tokenRoot = tokenJson?.["v1/token"]
+      ?? (typeof tokenJson?.token === "object" ? tokenJson.token : undefined)
+      ?? tokenJson?.data?.token;
+    const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
+    const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url
+      ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
     if (!tokenResponse.ok || !paymentUrl || !/^https:\/\//i.test(paymentUrl)) {
       console.error("FedaPay subscription token rejected", {
         status: tokenResponse.status,
