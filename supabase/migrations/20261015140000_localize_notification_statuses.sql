@@ -102,6 +102,25 @@ create trigger notifications_localize_status_before_insert
 before insert on public.notifications
 for each row execute function public.localize_notification_before_insert();
 
+-- Also repair existing unread/read inbox items so users stop seeing raw English status tokens.
+update public.notifications n
+   set title = left(public.localize_notification_status_text(
+         n.title,
+         coalesce(
+           (select p.locale from public.profiles p where p.id = n.user_id),
+           (select t.locale from public.tenants t where t.id = n.tenant_id),
+           'fr'
+         )
+       ), 140),
+       body = left(public.localize_notification_status_text(
+         n.body,
+         coalesce(
+           (select p.locale from public.profiles p where p.id = n.user_id),
+           (select t.locale from public.tenants t where t.id = n.tenant_id),
+           'fr'
+         )
+       ), 400);
+
 revoke all on function public.localize_notification_status_text(text, text) from public, anon, authenticated;
 revoke all on function public.localize_notification_before_insert() from public, anon, authenticated;
 grant execute on function public.localize_notification_status_text(text, text) to service_role;
