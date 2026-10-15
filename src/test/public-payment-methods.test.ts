@@ -40,6 +40,17 @@ describe("resolvePublicPaymentMethods", () => {
     })).toEqual(["cash", "mobile_money", "transfer"]);
   });
 
+  it("allows a configured manual Mobile Money number in direct mode without a gateway key", () => {
+    expect(resolvePublicPaymentMethods({
+      ...fullyConfigured,
+      collectionMode: "direct",
+      platformVisible: { card: false, mobile_money: false },
+      platformConfigured: { card: false, mobile_money: false },
+      tenantConfigured: { card: false, mobile_money: true },
+      hasBankDetails: false,
+    })).toEqual(["cash", "mobile_money"]);
+  });
+
   it("hides bank transfer when no public bank details exist", () => {
     expect(resolvePublicPaymentMethods({
       ...fullyConfigured,

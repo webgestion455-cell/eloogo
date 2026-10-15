@@ -63,7 +63,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
           card: Boolean(secrets?.stripe_secret_key),
           mobile_money: Boolean(secrets?.fedapay_secret_key) || manualMobileMoneyConfigured,
         },
-        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()) || manualBankConfigured,
+        hasBankDetails: manualBankConfigured,
       });
     } catch (paymentConfigError) {
       console.error("Unable to resolve public payment methods:", paymentConfigError);

@@ -1516,7 +1516,7 @@ function Checkout({
                               ? "Espèces à la livraison"
                               : "Espèces au comptoir"
                             : m === "mobile_money"
-                            ? "Mobile Money en ligne (MTN, Moov, Wave, Orange)"
+                            ? serverPaymentDetails?.mobileMoney ? "Mobile Money direct (transfert manuel)" : "Mobile Money en ligne (MTN, Moov, Wave, Orange)"
                             : m === "card"
                             ? "Carte bancaire (Visa / Mastercard)"
                             : "Virement bancaire direct"}
