@@ -1,0 +1,453 @@
+-- Native ElooGo communications foundation.
+-- This migration is additive and keeps visitor sessions server-only.
+
+-- Client API roles must never be able to truncate application tables or create triggers.
+revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke truncate, references, trigger on tables from anon, authenticated;
+
+-- Keep the existing ElooGo support module least-privileged.
+revoke all on table public.eloogo_support_conversations from anon;
+revoke all on table public.eloogo_support_messages from anon;
+revoke delete, truncate, references, trigger on table public.eloogo_support_conversations from authenticated;
+revoke delete, truncate, references, trigger on table public.eloogo_support_messages from authenticated;
+grant select, insert on table public.eloogo_support_conversations to authenticated;
+grant update (status, updated_at) on table public.eloogo_support_conversations to authenticated;
+grant select, insert on table public.eloogo_support_messages to authenticated;
+
+-- The existing platform role "support" can work on ElooGo support without becoming a platform admin.
+create or replace function public.claim_platform_support()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $function$
+  select public.has_role(auth.uid(), 'admin')
+      or public.has_role(auth.uid(), 'support');
+$function$;
+
+revoke all on function public.claim_platform_support() from public, anon;
+grant execute on function public.claim_platform_support() to authenticated;
+
+drop policy if exists "support conversation participants can read" on public.eloogo_support_conversations;
+create policy "support conversation participants can read"
+on public.eloogo_support_conversations for select to authenticated
+using (
+  public.claim_platform_support()
+  or exists (
+    select 1 from public.tenant_members m
+    where m.tenant_id = eloogo_support_conversations.tenant_id
+      and m.user_id = auth.uid()
+  )
+);
+
+drop policy if exists "platform admins can update support conversations" on public.eloogo_support_conversations;
+create policy "platform support can update support conversations"
+on public.eloogo_support_conversations for update to authenticated
+using (public.claim_platform_support())
+with check (public.claim_platform_support());
+
+drop policy if exists "support message participants can read" on public.eloogo_support_messages;
+create policy "support message participants can read"
+on public.eloogo_support_messages for select to authenticated
+using (
+  public.claim_platform_support()
+  or exists (
+    select 1 from public.tenant_members m
+    where m.tenant_id = eloogo_support_messages.tenant_id
+      and m.user_id = auth.uid()
+  )
+);
+
+drop policy if exists "participants can send support messages" on public.eloogo_support_messages;
+create policy "participants can send support messages"
+on public.eloogo_support_messages for insert to authenticated
+with check (
+  sender_id = auth.uid()
+  and exists (
+    select 1 from public.eloogo_support_conversations c
+    where c.id = eloogo_support_messages.conversation_id
+      and c.tenant_id = eloogo_support_messages.tenant_id
+      and c.status = 'open'
+      and (
+        (eloogo_support_messages.sender_type = 'business' and exists (
+          select 1 from public.tenant_members m
+          where m.tenant_id = c.tenant_id and m.user_id = auth.uid()
+        ))
+        or (eloogo_support_messages.sender_type = 'eloogo' and public.claim_platform_support())
+      )
+  )
+);
+
+-- Per-tenant settings for the public-site chat widget. Public reads go through a server function.
+create table if not exists public.tenant_chat_settings (
+  tenant_id uuid primary key references public.tenants(id) on delete cascade,
+  widget_enabled boolean not null default false,
+  welcome_message text not null default 'Bonjour ! Comment pouvons-nous vous aider ?'
+    check (char_length(welcome_message) between 1 and 500),
+  accent_color text not null default '#2563eb'
+    check (accent_color ~ '^#[0-9A-Fa-f]{6}$'),
+  require_name boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.tenant_chat_settings enable row level security;
+drop policy if exists "tenant members read chat settings" on public.tenant_chat_settings;
+create policy "tenant members read chat settings"
+on public.tenant_chat_settings for select to authenticated
+using (public.is_tenant_member(tenant_id));
+drop policy if exists "tenant admins manage chat settings" on public.tenant_chat_settings;
+create policy "tenant admins manage chat settings"
+on public.tenant_chat_settings for all to authenticated
+using (public.has_tenant_permission(tenant_id, 'settings.manage'))
+with check (public.has_tenant_permission(tenant_id, 'settings.manage'));
+revoke all on table public.tenant_chat_settings from anon;
+grant select, insert, update on table public.tenant_chat_settings to authenticated;
+
+-- Visitor session secrets are represented only by a one-way hash in the database.
+-- No anon/authenticated table grants or RLS policies are provided; server code uses service_role.
+create table if not exists public.tenant_chat_visitors (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  display_name text check (display_name is null or char_length(display_name) <= 100),
+  contact_email text check (contact_email is null or char_length(contact_email) <= 254),
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 days'),
+  revoked_at timestamptz
+);
+create index if not exists tenant_chat_visitors_tenant_idx
+  on public.tenant_chat_visitors(tenant_id, expires_at desc);
+alter table public.tenant_chat_visitors enable row level security;
+revoke all on table public.tenant_chat_visitors from public, anon, authenticated;
+grant select, insert, update, delete on table public.tenant_chat_visitors to service_role;
+
+create table if not exists public.tenant_conversations (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  type text not null check (type in ('internal_direct', 'internal_group', 'customer_chat')),
+  title text check (title is null or char_length(title) <= 160),
+  status text not null default 'open' check (status in ('open', 'pending', 'resolved')),
+  created_by uuid references auth.users(id) on delete set null,
+  visitor_id uuid references public.tenant_chat_visitors(id) on delete set null,
+  assigned_to uuid references auth.users(id) on delete set null,
+  last_message_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (id, tenant_id),
+  check ((type = 'customer_chat') = (visitor_id is not null)),
+  check (type = 'customer_chat' or created_by is not null)
+);
+create index if not exists tenant_conversations_tenant_recent_idx
+  on public.tenant_conversations(tenant_id, last_message_at desc, id desc);
+create index if not exists tenant_conversations_assigned_idx
+  on public.tenant_conversations(tenant_id, assigned_to, status, last_message_at desc);
+
+create table if not exists public.tenant_conversation_participants (
+  conversation_id uuid not null,
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  added_by uuid references auth.users(id) on delete set null,
+  joined_at timestamptz not null default now(),
+  left_at timestamptz,
+  primary key (conversation_id, user_id),
+  foreign key (conversation_id, tenant_id)
+    references public.tenant_conversations(id, tenant_id) on delete cascade
+);
+create index if not exists tenant_conversation_participants_user_idx
+  on public.tenant_conversation_participants(tenant_id, user_id, left_at, conversation_id);
+
+create table if not exists public.tenant_messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null,
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  sender_type text not null check (sender_type in ('member', 'visitor')),
+  sender_id uuid references auth.users(id) on delete set null,
+  visitor_id uuid references public.tenant_chat_visitors(id) on delete set null,
+  body text not null check (char_length(trim(body)) between 1 and 4000),
+  created_at timestamptz not null default now(),
+  edited_at timestamptz,
+  deleted_at timestamptz,
+  foreign key (conversation_id, tenant_id)
+    references public.tenant_conversations(id, tenant_id) on delete cascade,
+  check (
+    (sender_type = 'member' and sender_id is not null and visitor_id is null)
+    or (sender_type = 'visitor' and sender_id is null and visitor_id is not null)
+  ),
+  unique (id, conversation_id, tenant_id)
+);
+create index if not exists tenant_messages_thread_idx
+  on public.tenant_messages(conversation_id, tenant_id, created_at desc, id desc);
+create index if not exists tenant_messages_tenant_recent_idx
+  on public.tenant_messages(tenant_id, created_at desc);
+
+create table if not exists public.tenant_message_reads (
+  message_id uuid not null,
+  conversation_id uuid not null,
+  tenant_id uuid not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  read_at timestamptz not null default now(),
+  primary key (message_id, user_id),
+  foreign key (message_id, conversation_id, tenant_id)
+    references public.tenant_messages(id, conversation_id, tenant_id) on delete cascade,
+  foreign key (conversation_id, tenant_id)
+    references public.tenant_conversations(id, tenant_id) on delete cascade
+);
+create index if not exists tenant_message_reads_user_idx
+  on public.tenant_message_reads(tenant_id, user_id, read_at desc);
+
+alter table public.tenant_conversations enable row level security;
+alter table public.tenant_conversation_participants enable row level security;
+alter table public.tenant_messages enable row level security;
+alter table public.tenant_message_reads enable row level security;
+
+-- Conversation metadata is visible only to active participants for internal threads.
+-- Customer-chat queues require the explicit messages.manage permission.
+drop policy if exists "conversation participants read" on public.tenant_conversations;
+create policy "conversation participants read"
+on public.tenant_conversations for select to authenticated
+using (
+  public.is_tenant_member(tenant_id)
+  and (
+    (type = 'customer_chat' and public.has_tenant_permission(tenant_id, 'messages.manage'))
+    or (type <> 'customer_chat' and exists (
+      select 1 from public.tenant_conversation_participants p
+      where p.conversation_id = tenant_conversations.id
+        and p.tenant_id = tenant_conversations.tenant_id
+        and p.user_id = auth.uid()
+        and p.left_at is null
+    ))
+  )
+);
+drop policy if exists "members create internal conversations" on public.tenant_conversations;
+create policy "members create internal conversations"
+on public.tenant_conversations for insert to authenticated
+with check (
+  type in ('internal_direct', 'internal_group')
+  and visitor_id is null
+  and created_by = auth.uid()
+  and public.is_tenant_member(tenant_id)
+);
+drop policy if exists "conversation managers update customer chat" on public.tenant_conversations;
+create policy "conversation managers update customer chat"
+on public.tenant_conversations for update to authenticated
+using (
+  type = 'customer_chat'
+  and public.has_tenant_permission(tenant_id, 'messages.manage')
+)
+with check (
+  type = 'customer_chat'
+  and public.has_tenant_permission(tenant_id, 'messages.manage')
+);
+
+drop policy if exists "conversation participants read membership" on public.tenant_conversation_participants;
+create policy "conversation participants read membership"
+on public.tenant_conversation_participants for select to authenticated
+using (
+  public.is_tenant_member(tenant_id)
+  and exists (
+    select 1 from public.tenant_conversation_participants self
+    where self.conversation_id = tenant_conversation_participants.conversation_id
+      and self.tenant_id = tenant_conversation_participants.tenant_id
+      and self.user_id = auth.uid()
+      and self.left_at is null
+  )
+);
+drop policy if exists "conversation creators add tenant participants" on public.tenant_conversation_participants;
+create policy "conversation creators add tenant participants"
+on public.tenant_conversation_participants for insert to authenticated
+with check (
+  public.is_tenant_member(tenant_id)
+  and exists (
+    select 1 from public.tenant_members target
+    where target.tenant_id = tenant_conversation_participants.tenant_id
+      and target.user_id = tenant_conversation_participants.user_id
+  )
+  and exists (
+    select 1 from public.tenant_conversations c
+    where c.id = tenant_conversation_participants.conversation_id
+      and c.tenant_id = tenant_conversation_participants.tenant_id
+      and c.type in ('internal_direct', 'internal_group')
+      and (
+        c.created_by = auth.uid()
+        or public.has_tenant_permission(c.tenant_id, 'team.manage')
+      )
+  )
+);
+drop policy if exists "participants leave or managers remove" on public.tenant_conversation_participants;
+create policy "participants leave or managers remove"
+on public.tenant_conversation_participants for update to authenticated
+using (
+  user_id = auth.uid()
+  or public.has_tenant_permission(tenant_id, 'team.manage')
+  or exists (
+    select 1 from public.tenant_conversations c
+    where c.id = tenant_conversation_participants.conversation_id
+      and c.tenant_id = tenant_conversation_participants.tenant_id
+      and c.created_by = auth.uid()
+  )
+)
+with check (
+  public.is_tenant_member(tenant_id)
+  and (left_at is null or user_id = auth.uid()
+    or public.has_tenant_permission(tenant_id, 'team.manage')
+    or exists (
+      select 1 from public.tenant_conversations c
+      where c.id = tenant_conversation_participants.conversation_id
+        and c.tenant_id = tenant_conversation_participants.tenant_id
+        and c.created_by = auth.uid()
+    ))
+);
+
+drop policy if exists "message participants read" on public.tenant_messages;
+create policy "message participants read"
+on public.tenant_messages for select to authenticated
+using (
+  public.is_tenant_member(tenant_id)
+  and exists (
+    select 1 from public.tenant_conversations c
+    where c.id = tenant_messages.conversation_id
+      and c.tenant_id = tenant_messages.tenant_id
+      and (
+        (c.type = 'customer_chat' and public.has_tenant_permission(c.tenant_id, 'messages.manage'))
+        or (c.type <> 'customer_chat' and exists (
+          select 1 from public.tenant_conversation_participants p
+          where p.conversation_id = c.id and p.tenant_id = c.tenant_id
+            and p.user_id = auth.uid() and p.left_at is null
+        ))
+      )
+  )
+);
+drop policy if exists "members send authorized messages" on public.tenant_messages;
+create policy "members send authorized messages"
+on public.tenant_messages for insert to authenticated
+with check (
+  sender_type = 'member'
+  and sender_id = auth.uid()
+  and visitor_id is null
+  and public.is_tenant_member(tenant_id)
+  and exists (
+    select 1 from public.tenant_conversations c
+    where c.id = tenant_messages.conversation_id
+      and c.tenant_id = tenant_messages.tenant_id
+      and c.status <> 'resolved'
+      and (
+        (c.type = 'customer_chat' and public.has_tenant_permission(c.tenant_id, 'messages.manage'))
+        or (c.type <> 'customer_chat' and exists (
+          select 1 from public.tenant_conversation_participants p
+          where p.conversation_id = c.id and p.tenant_id = c.tenant_id
+            and p.user_id = auth.uid() and p.left_at is null
+        ))
+      )
+  )
+);
+drop policy if exists "members edit own recent messages" on public.tenant_messages;
+create policy "members edit own recent messages"
+on public.tenant_messages for update to authenticated
+using (
+  sender_type = 'member' and sender_id = auth.uid()
+  and created_at > now() - interval '15 minutes'
+  and exists (
+    select 1 from public.tenant_conversation_participants p
+    where p.conversation_id = tenant_messages.conversation_id
+      and p.tenant_id = tenant_messages.tenant_id
+      and p.user_id = auth.uid() and p.left_at is null
+  )
+)
+with check (
+  sender_type = 'member' and sender_id = auth.uid()
+  and created_at > now() - interval '15 minutes'
+);
+
+drop policy if exists "message reads self" on public.tenant_message_reads;
+create policy "message reads self"
+on public.tenant_message_reads for select to authenticated
+using (
+  user_id = auth.uid()
+  and public.is_tenant_member(tenant_id)
+  and exists (
+    select 1 from public.tenant_conversation_participants p
+    where p.conversation_id = tenant_message_reads.conversation_id
+      and p.tenant_id = tenant_message_reads.tenant_id
+      and p.user_id = auth.uid() and p.left_at is null
+  )
+);
+drop policy if exists "members mark messages read" on public.tenant_message_reads;
+create policy "members mark messages read"
+on public.tenant_message_reads for insert to authenticated
+with check (
+  user_id = auth.uid()
+  and public.is_tenant_member(tenant_id)
+  and exists (
+    select 1 from public.tenant_conversation_participants p
+    where p.conversation_id = tenant_message_reads.conversation_id
+      and p.tenant_id = tenant_message_reads.tenant_id
+      and p.user_id = auth.uid() and p.left_at is null
+  )
+);
+
+-- Only tenant members who already have relevant business access receive messaging permissions.
+insert into public.role_permissions(sector, role, permission)
+select distinct rp.sector, rp.role, perm.permission
+from public.role_permissions rp
+cross join (values ('messages.view'), ('messages.send')) as perm(permission)
+where rp.permission = 'dashboard.view'
+  and rp.role <> 'driver'
+  and not exists (
+    select 1 from public.role_permissions existing
+    where existing.sector = rp.sector and existing.role = rp.role
+      and existing.permission = perm.permission
+  );
+
+insert into public.role_permissions(sector, role, permission)
+select distinct rp.sector, rp.role, 'messages.manage'
+from public.role_permissions rp
+where rp.permission in ('settings.manage', 'team.manage', 'customers.view', 'rec.client', 'rec.lead', 'rec.booking', 'rec.appointment', 'rec.patient')
+  and not exists (
+    select 1 from public.role_permissions existing
+    where existing.sector = rp.sector and existing.role = rp.role
+      and existing.permission = 'messages.manage'
+  );
+
+-- Least privilege: clients may not delete, truncate, or trigger on native message tables.
+revoke all on table public.tenant_chat_settings from anon;
+revoke all on table public.tenant_chat_visitors from public, anon, authenticated;
+revoke all on table public.tenant_conversations from anon;
+revoke all on table public.tenant_conversation_participants from anon;
+revoke all on table public.tenant_messages from anon;
+revoke all on table public.tenant_message_reads from anon;
+
+grant select, insert on table public.tenant_conversations to authenticated;
+grant update (status, title, assigned_to, updated_at) on table public.tenant_conversations to authenticated;
+grant select, insert, update (left_at) on table public.tenant_conversation_participants to authenticated;
+grant select, insert, update (body, edited_at, deleted_at) on table public.tenant_messages to authenticated;
+grant select, insert, update (read_at) on table public.tenant_message_reads to authenticated;
+grant select, insert, update, delete on table public.tenant_chat_visitors to service_role;
+
+-- Publish message tables to Supabase Realtime only if not already registered.
+do $block$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tenant_conversations'
+    ) then
+      alter publication supabase_realtime add table public.tenant_conversations;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tenant_messages'
+    ) then
+      alter publication supabase_realtime add table public.tenant_messages;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tenant_message_reads'
+    ) then
+      alter publication supabase_realtime add table public.tenant_message_reads;
+    end if;
+  end if;
+end
+$block$;
