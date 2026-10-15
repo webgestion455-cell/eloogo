@@ -13,6 +13,7 @@ void main() {
           'sector': 'restaurant',
           'slug': 'restaurant-demo',
           'status': 'active',
+          'currency': 'XOF',
           'enabled_modules': ['orders', 'menu'],
         },
       });
@@ -20,6 +21,7 @@ void main() {
       expect(workspace.id, 'tenant-1');
       expect(workspace.name, 'Restaurant Démo');
       expect(workspace.sector, 'restaurant');
+      expect(workspace.currency, 'XOF');
       expect(workspace.role, 'manager');
       expect(workspace.enabledModules, ['orders', 'menu']);
     });
