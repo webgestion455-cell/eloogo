@@ -45,6 +45,12 @@ jobs:
         working-directory: mobile
         run: flutter pub get
 
+      - name: Generate branded native icons and splash
+        working-directory: mobile
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+
       - name: Static analysis and tests
         working-directory: mobile
         run: |
