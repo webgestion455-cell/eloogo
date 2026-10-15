@@ -362,13 +362,15 @@ class _ProfilePageState extends State<_ProfilePage> {
         );
       }
     } on AuthException {
-      if (mounted) _showProfileError('Votre session a expiré. Reconnectez-vous.');
+      if (mounted) { _showProfileError('Votre session a expiré. Reconnectez-vous.'); }
     } catch (_) {
-      if (mounted) _showProfileError(
-        'Impossible d’enregistrer le profil. Vérifiez la connexion et vos droits.',
-      );
+      if (mounted) {
+        _showProfileError(
+          'Impossible d’enregistrer le profil. Vérifiez la connexion et vos droits.',
+        );
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) { setState(() => _saving = false); }
     }
   }
 
@@ -443,7 +445,7 @@ class _ProfilePageState extends State<_ProfilePage> {
             try {
               await Supabase.instance.client.auth.signOut();
             } catch (_) {
-              if (mounted) _showProfileError('La déconnexion a échoué. Réessayez.');
+              if (mounted) { _showProfileError('La déconnexion a échoué. Réessayez.'); }
             }
           }
         },
