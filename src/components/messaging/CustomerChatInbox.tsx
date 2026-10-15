@@ -1,0 +1,174 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { CheckCircle2, Loader2, MessageCircle, Send, UserRound, UserCheck } from "lucide-react";
+import { toast } from "sonner";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { useTenant } from "@/modules/tenant-context";
+import { PageHeader, Forbidden } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type Thread = { id: string; tenant_id: string; title: string | null; status: "open" | "pending" | "resolved"; visitor_id: string; assigned_to: string | null; last_message_at: string; created_at: string };
+type Visitor = { id: string; tenant_id: string; display_name: string | null; contact_email: string | null; last_seen_at: string };
+type Message = { id: string; conversation_id: string; tenant_id: string; sender_type: "member" | "visitor"; sender_id: string | null; body: string; created_at: string; edited_at: string | null; deleted_at: string | null };
+
+export function CustomerChatInbox() {
+  const { tenant, can } = useTenant();
+  const qc = useQueryClient();
+  const [userId, setUserId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { let active = true; void supabase.auth.getUser().then(({ data }) => { if (active) setUserId(data.user?.id ?? null); }); return () => { active = false; }; }, []);
+
+  const threadsQ = useQuery({
+    queryKey: ["customer-chat-threads", tenant.id],
+    enabled: can("messages.manage"),
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_conversations")
+        .select("id,tenant_id,title,status,visitor_id,assigned_to,last_message_at,created_at")
+        .eq("tenant_id", tenant.id).eq("type", "customer_chat")
+        .order("last_message_at", { ascending: false }).limit(200);
+      if (error) throw error;
+      return (data ?? []) as Thread[];
+    },
+  });
+
+  const visitorsQ = useQuery({
+    queryKey: ["customer-chat-visitors", tenant.id],
+    enabled: can("messages.manage"),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_chat_visitors")
+        .select("id,tenant_id,display_name,contact_email,last_seen_at").eq("tenant_id", tenant.id)
+        .order("last_seen_at", { ascending: false }).limit(500);
+      if (error) throw error;
+      return (data ?? []) as Visitor[];
+    },
+  });
+
+  const visitorById = useMemo(() => new Map((visitorsQ.data ?? []).map((visitor) => [visitor.id, visitor])), [visitorsQ.data]);
+  const filteredThreads = (threadsQ.data ?? []).filter((thread) => {
+    const visitor = visitorById.get(thread.visitor_id);
+    const label = `${visitor?.display_name ?? thread.title ?? ""} ${visitor?.contact_email ?? ""}`.toLocaleLowerCase();
+    return label.includes(search.toLocaleLowerCase());
+  });
+  const selected = (threadsQ.data ?? []).find((thread) => thread.id === selectedId) ?? null;
+  const visitor = selected ? visitorById.get(selected.visitor_id) : null;
+
+  const messagesQ = useQuery({
+    queryKey: ["customer-chat-messages", tenant.id, selectedId],
+    enabled: Boolean(selectedId && can("messages.manage")),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_messages")
+        .select("id,conversation_id,tenant_id,sender_type,sender_id,body,created_at,edited_at,deleted_at")
+        .eq("tenant_id", tenant.id).eq("conversation_id", selectedId!)
+        .order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return ((data ?? []) as Message[]).reverse();
+    },
+  });
+
+  useEffect(() => {
+    if (!selectedId || !can("messages.manage")) return;
+    const channel = supabase.channel(`customer-chat-${tenant.id}-${selectedId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tenant_messages", filter: `conversation_id=eq.${selectedId}` }, () => {
+        void qc.invalidateQueries({ queryKey: ["customer-chat-messages", tenant.id, selectedId] });
+        void qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] });
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [tenant.id, selectedId, qc, can]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messagesQ.data?.length, selectedId]);
+
+  useEffect(() => {
+    if (!selected || !userId || !messagesQ.data?.length) return;
+    let cancelled = false;
+    void (async () => {
+      const unread = messagesQ.data!.filter((message) => message.sender_type === "visitor").map((message) => message.id);
+      if (!unread.length) return;
+      const { data: existing, error } = await db.from("tenant_message_reads").select("message_id")
+        .eq("tenant_id", tenant.id).eq("user_id", userId).in("message_id", unread);
+      if (error || cancelled) return;
+      const seen = new Set((existing ?? []).map((row: { message_id: string }) => row.message_id));
+      const rows = unread.filter((id) => !seen.has(id)).map((message_id) => ({ message_id, conversation_id: selected.id, tenant_id: tenant.id, user_id: userId }));
+      if (rows.length) await db.from("tenant_message_reads").insert(rows);
+    })();
+    return () => { cancelled = true; };
+  }, [selected?.id, messagesQ.data, tenant.id, userId]);
+
+  async function sendReply(event: React.FormEvent) {
+    event.preventDefault();
+    const text = body.trim();
+    if (!selected || !userId || !text || sending) return;
+    setSending(true);
+    try {
+      const { error } = await db.from("tenant_messages").insert({
+        conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: text,
+      });
+      if (error) throw error;
+      setBody("");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["customer-chat-messages", tenant.id, selected.id] }),
+        qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] }),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d'envoyer la réponse.");
+    } finally { setSending(false); }
+  }
+
+  async function updateThread(patch: Partial<Pick<Thread, "status" | "assigned_to">>) {
+    if (!selected) return;
+    const { error } = await db.from("tenant_conversations").update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("id", selected.id).eq("tenant_id", tenant.id);
+    if (error) return toast.error("Impossible de modifier cette conversation.");
+    await qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] });
+    toast.success("Conversation mise à jour.");
+  }
+
+  if (!can("messages.manage")) return <Forbidden />;
+
+  return <div className="space-y-5">
+    <PageHeader title="Chat avec les clients" description="Répondez aux visiteurs de votre site public, attribuez les conversations et suivez leur résolution." />
+    <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+      <div className="grid min-h-[68dvh] md:grid-cols-[320px_minmax(0,1fr)]">
+        <aside className={`min-w-0 border-r ${selectedId ? "hidden md:block" : "block"}`}>
+          <div className="space-y-3 border-b p-4"><div><h2 className="font-semibold">Conversations clients</h2><p className="text-xs text-muted-foreground">{filteredThreads.length} demande(s)</p></div>
+            <div className="relative"><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un visiteur ou un e-mail" /></div></div>
+          <div className="max-h-[60dvh] overflow-y-auto">
+            {threadsQ.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>}
+            {filteredThreads.map((thread) => {
+              const item = visitorById.get(thread.visitor_id);
+              return <button key={thread.id} onClick={() => setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
+                <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><UserRound className="h-4 w-4" /></span><span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{item?.display_name || thread.title || "Visiteur"}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${thread.status === "open" ? "bg-emerald-500/10 text-emerald-700" : thread.status === "pending" ? "bg-amber-500/10 text-amber-700" : "bg-muted text-muted-foreground"}`}>{thread.status === "open" ? "Ouverte" : thread.status === "pending" ? "En attente" : "Résolue"}</span></span>
+                  <span className="mt-1 block truncate text-xs text-muted-foreground">{item?.contact_email || "Visiteur du site"}</span><span className="mt-1 block text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</span>
+                </span></div>
+              </button>;
+            })}
+            {!threadsQ.isLoading && !filteredThreads.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation client. Activez le widget dans Paramètres.</p>}
+          </div>
+        </aside>
+        <main className={`min-w-0 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
+          {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageCircle className="h-10 w-10 opacity-50" /><h3 className="mt-3 font-semibold text-foreground">Chat client ElooGo</h3><p className="mt-1 max-w-sm text-sm">Sélectionnez une conversation pour répondre au visiteur.</p></div> : <>
+            <header className="flex flex-wrap items-center gap-3 border-b p-4"><div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{visitor?.display_name || selected.title || "Visiteur du site"}</h2><p className="truncate text-xs text-muted-foreground">{visitor?.contact_email || "Aucune adresse e-mail fournie"}</p></div>
+              <Button size="sm" variant="outline" onClick={() => void updateThread({ assigned_to: userId })} disabled={!userId}><UserCheck className="mr-1 h-4 w-4" />M'attribuer</Button>
+              <Button size="sm" variant="outline" onClick={() => void updateThread({ status: selected.status === "resolved" ? "open" : "resolved" })}><CheckCircle2 className="mr-1 h-4 w-4" />{selected.status === "resolved" ? "Réouvrir" : "Résoudre"}</Button>
+            </header>
+            <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-4">
+              {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
+              {(messagesQ.data ?? []).map((message) => { const mine = message.sender_type === "member"; return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}><p className={`whitespace-pre-wrap break-words ${message.deleted_at ? "italic opacity-70" : ""}`}>{message.body}</p><p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p></div></div>; })}
+              <div ref={bottomRef} />
+            </div>
+            <form onSubmit={(event) => void sendReply(event)} className="border-t p-3"><div className="flex items-end gap-2"><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Répondre au client…" className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /><Button type="submit" size="icon" disabled={!body.trim() || sending || selected.status === "resolved"} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></div></form>
+          </>}
+        </main>
+      </div>
+    </section>
+  </div>;
+}
