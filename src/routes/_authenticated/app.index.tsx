@@ -35,6 +35,8 @@ function Spaces() {
     navigate({ to: "/auth", replace: true });
   }
 
+  const canCreateWorkspace = Boolean(admin.data) || Boolean(data?.some((m) => ["owner", "admin"].includes(m.role)));
+
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 py-5 sm:px-5 sm:py-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -54,7 +56,7 @@ function Spaces() {
           </Link>
         ))}
         {data && data.length === 0 && <p className="text-muted-foreground">Vous n'avez pas encore d'espace.</p>}
-        {data && (data.length === 0 || admin.data === true) && <Button asChild size="lg" className="mt-4 w-full sm:w-auto"><Link to="/onboarding"><Plus className="mr-2 h-4 w-4" />Créer un nouvel espace</Link></Button>}
+        {data && (data.length === 0 || canCreateWorkspace) && <Button asChild size="lg" className="mt-4 w-full sm:w-auto"><Link to="/onboarding"><Plus className="mr-2 h-4 w-4" />Créer un nouvel espace</Link></Button>}
       </div>
     </div>
   );
