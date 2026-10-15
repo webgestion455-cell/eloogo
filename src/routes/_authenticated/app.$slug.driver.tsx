@@ -28,6 +28,7 @@ function Driver() {
   const [pos, setPos] = useState<[number, number] | null>(null);
   const [routeInfo, setRouteInfo] = useState<Record<string, RouteInfo | null>>({});
   const watch = useRef<number | null>(null);
+  const startingRef = useRef<string | null>(null);
   const last = useRef(0);
   const { data } = useQuery({
     queryKey: ["my-deliveries", tenant.id],
@@ -39,11 +40,12 @@ function Driver() {
   if (!can("delivery.drive") && !can("delivery.manage")) return <Forbidden />;
 
   async function start(o: Order) {
-    if (starting === o.id) return;
+    if (startingRef.current === o.id) return;
     if (!("geolocation" in navigator)) {
       toast.error("La géolocalisation n'est pas disponible sur cet appareil.");
       return;
     }
+    startingRef.current = o.id;
     setStarting(o.id);
     if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
     try {
@@ -107,6 +109,7 @@ function Driver() {
         ? "Autorisez la localisation précise dans les réglages de votre téléphone pour démarrer le suivi."
         : friendlyError(error));
     } finally {
+      startingRef.current = null;
       setStarting(null);
     }
   }
