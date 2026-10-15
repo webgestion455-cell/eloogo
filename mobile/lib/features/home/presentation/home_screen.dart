@@ -6,6 +6,7 @@ import '../../workspaces/data/workspace_repository.dart';
 import '../../workspaces/domain/workspace.dart';
 import '../../modules/presentation/tenant_module_screen.dart';
 import '../../notifications/presentation/notifications_screen.dart';
+import '../../records/presentation/tenant_records_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -480,6 +481,16 @@ class _WorkspaceQuickActions extends StatelessWidget {
         Card(
           child: Column(
             children: [
+              ListTile(
+                leading: const Icon(Icons.folder_open_outlined),
+                title: const Text('Dossiers & activités'),
+                subtitle: const Text('Consulter les dossiers autorisés pour cet espace'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => TenantRecordsScreen(workspace: workspace),
+                )),
+              ),
+              const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.notifications_outlined),
                 title: const Text('Notifications'),
