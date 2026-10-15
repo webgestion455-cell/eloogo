@@ -316,7 +316,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           autofillHints: const [AutofillHints.name],
                                           decoration: const InputDecoration(
                                             labelText: 'Nom complet',
-                                            prefixIcon: Icon(Icons.person_outline_rounded),
+                                            prefixIcon: const Icon(Icons.person_outline_rounded),
                                           ),
                                           validator: (v) => (v ?? '').trim().length < 2
                                               ? 'Entrez votre nom complet.'
@@ -333,7 +333,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         decoration: const InputDecoration(
                                           labelText: 'Adresse e-mail',
                                           hintText: 'vous@entreprise.com',
-                                          prefixIcon: Icon(Icons.alternate_email_rounded),
+                                          prefixIcon: const Icon(Icons.alternate_email_rounded),
                                         ),
                                         validator: (v) {
                                           final value = (v ?? '').trim();
