@@ -29,7 +29,7 @@ class _TenantSupportScreenState extends State<TenantSupportScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
-    if (!_isOwner) throw StateError('Seul le propriétaire peut contacter le support.');
+    if (!_isOwner) { throw StateError('Seul le propriétaire peut contacter le support.'); }
     final rows = await Supabase.instance.client
         .from('eloogo_support_conversations')
         .select('id, subject, status, category, priority, last_message_at, last_message_preview, created_at')
