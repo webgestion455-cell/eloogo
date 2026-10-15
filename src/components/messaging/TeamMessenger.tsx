@@ -23,6 +23,7 @@ type Message = {
 
 export function TeamMessenger() {
   const { tenant, can } = useTenant();
+  const canSend = can("messages.send");
   const qc = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -224,10 +225,10 @@ export function TeamMessenger() {
             <div className="space-y-3 border-b p-4">
               <div className="flex items-center justify-between gap-2">
                 <div><h2 className="font-semibold">Conversations</h2><p className="text-xs text-muted-foreground">Privées et groupes</p></div>
-                <Button size="icon" variant="outline" onClick={() => setShowGroup((value) => !value)} aria-label="Créer un groupe"><Users className="h-4 w-4" /></Button>
+                <Button size="icon" variant="outline" disabled={!canSend} onClick={() => setShowGroup((value) => !value)} aria-label="Créer un groupe"><Users className="h-4 w-4" /></Button>
               </div>
               <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation" /></div>
-              {showGroup && <div className="space-y-3 rounded-xl border bg-muted/20 p-3">
+              {canSend && showGroup && <div className="space-y-3 rounded-xl border bg-muted/20 p-3">
                 <Input value={groupTitle} onChange={(event) => setGroupTitle(event.target.value)} placeholder="Nom du groupe" maxLength={160} />
                 <p className="text-xs font-medium text-muted-foreground">Ajouter au groupe</p>
                 <div className="max-h-36 space-y-2 overflow-y-auto">
@@ -242,7 +243,7 @@ export function TeamMessenger() {
               </div>}
               <div className="flex flex-wrap gap-1.5">
                 {(membersQ.data ?? []).filter((member) => member.user_id !== userId).slice(0, 8).map((member) => (
-                  <Button key={member.user_id} size="sm" variant="outline" className="max-w-full" onClick={() => void startConversation("internal_direct", [member.user_id], null)}>
+                  <Button key={member.user_id} size="sm" variant="outline" disabled={!canSend} className="max-w-full" onClick={() => void startConversation("internal_direct", [member.user_id], null)}>
                     <Plus className="mr-1 h-3 w-3" />{member.display_name || member.role}
                   </Button>
                 ))}
@@ -294,8 +295,8 @@ export function TeamMessenger() {
               </div>
               <form onSubmit={(event) => void sendMessage(event)} className="border-t bg-background p-3">
                 {editingId && <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Modification du message</span><button type="button" onClick={() => { setEditingId(null); setDraft(""); }}><X className="h-3.5 w-3.5" /></button></div>}
-                <div className="flex items-end gap-2"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} rows={2} placeholder="Écrire un message…" className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-                  <Button type="submit" size="icon" disabled={!draft.trim() || sending} aria-label={editingId ? "Enregistrer la modification" : "Envoyer le message"}>{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}</Button>
+                <div className="flex items-end gap-2"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} disabled={!canSend} maxLength={4000} rows={2} placeholder={canSend ? "Écrire un message…" : "Messagerie en lecture seule"} className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                  <Button type="submit" size="icon" disabled={!canSend || !draft.trim() || sending} aria-label={editingId ? "Enregistrer la modification" : "Envoyer le message"}>{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}</Button>
                 </div>
                 <p className="mt-1 text-right text-[10px] text-muted-foreground">{draft.length}/4000</p>
               </form>
