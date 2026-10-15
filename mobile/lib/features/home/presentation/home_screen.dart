@@ -323,8 +323,58 @@ class _WorkspaceDetailPage extends StatelessWidget {
   );
 }
 
-class _ProfilePage extends StatelessWidget {
+class _ProfilePage extends StatefulWidget {
   const _ProfilePage();
+
+  @override
+  State<_ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<_ProfilePage> {
+  bool _saving = false;
+
+  Future<void> _editProfile() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) return;
+    final currentName = user.userMetadata?['full_name']?.toString() ?? '';
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditProfileDialog(initialName: currentName),
+    );
+    if (name == null || name.trim().isEmpty) return;
+
+    setState(() => _saving = true);
+    try {
+      await client.from('profiles').upsert({
+        'id': user.id,
+        'full_name': name.trim(),
+      }, onConflict: 'id');
+      await client.auth.updateUser(
+        UserAttributes(data: {'full_name': name.trim()}),
+      );
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profil mis à jour.')),
+        );
+      }
+    } on AuthException {
+      if (mounted) _showProfileError('Votre session a expiré. Reconnectez-vous.');
+    } catch (_) {
+      if (mounted) _showProfileError(
+        'Impossible d’enregistrer le profil. Vérifiez la connexion et vos droits.',
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _showProfileError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -356,10 +406,20 @@ class _ProfilePage extends StatelessWidget {
         ]),
       )),
       const SizedBox(height: 12),
+      OutlinedButton.icon(
+        onPressed: _saving ? null : _editProfile,
+        icon: _saving
+            ? const SizedBox(width: 18, height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.edit_outlined),
+        label: Text(_saving ? 'Enregistrement…' : 'Modifier mon profil'),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+      ),
+      const SizedBox(height: 12),
       const Card(child: ListTile(
         leading: Icon(Icons.verified_user_outlined),
         title: Text('Compte sécurisé'),
-        subtitle: Text('Authentification gérée par Supabase Auth'),
+        subtitle: Text('Authentification et sessions gérées par Supabase Auth'),
       )),
       const SizedBox(height: 24),
       OutlinedButton.icon(
@@ -377,7 +437,13 @@ class _ProfilePage extends StatelessWidget {
               ],
             ),
           );
-          if (ok == true) await Supabase.instance.client.auth.signOut();
+          if (ok == true) {
+            try {
+              await Supabase.instance.client.auth.signOut();
+            } catch (_) {
+              if (mounted) _showProfileError('La déconnexion a échoué. Réessayez.');
+            }
+          }
         },
         icon: const Icon(Icons.logout),
         label: const Text('Se déconnecter'),
@@ -385,6 +451,50 @@ class _ProfilePage extends StatelessWidget {
       ),
     ]);
   }
+}
+
+class _EditProfileDialog extends StatefulWidget {
+  const _EditProfileDialog({required this.initialName});
+  final String initialName;
+
+  @override
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends State<_EditProfileDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Modifier mon profil'),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      textCapitalization: TextCapitalization.words,
+      decoration: const InputDecoration(labelText: 'Nom complet'),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Annuler'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final name = _controller.text.trim();
+          if (name.length < 2) return;
+          Navigator.pop(context, name);
+        },
+        child: const Text('Enregistrer'),
+      ),
+    ],
+  );
 }
 
 class _InfoCard extends StatelessWidget {
