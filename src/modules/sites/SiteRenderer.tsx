@@ -383,8 +383,10 @@ function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: {
   useEffect(() => { setFallback(false); setHidden(false); }, [src]);
   if (!src || hidden) return <div className={`${className ?? ""} bg-muted`} role="img" aria-label={alt || "Image indisponible"} />;
   const managed = src.startsWith("/api/public/media/");
-  const srcSet = managed && !fallback ? [480, 960, 1600].map((width) => `${mediaVariantUrl(src, width, width > 1000 ? 82 : 78)} ${width}w`).join(", ") : undefined;
-  return <img src={fallback ? src : mediaVariantUrl(src, priority ? 1600 : 960, priority ? 82 : 78)} srcSet={srcSet} sizes={sizes} alt={alt} className={className} loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => { if (!fallback) setFallback(true); else setHidden(true); }} />;
+  const srcSet = managed && !fallback ? [480, 768, 1280].map((width) => `${mediaVariantUrl(src, width, width > 960 ? 78 : 74)} ${width}w`).join(", ") : undefined;
+  // Logos need only a small rendition; hero images get a capped, compressed rendition while srcSet adapts to the viewport.
+  const preferredWidth = priority ? (sizes === "100vw" ? 1280 : 480) : 960;
+  return <img src={fallback ? src : mediaVariantUrl(src, preferredWidth, priority ? 78 : 74)} srcSet={srcSet} sizes={sizes} alt={alt} className={className} loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => { if (!fallback) setFallback(true); else setHidden(true); }} />;
 }
 
 function PaginatedGallery({ images }: { images: string[] }) {
@@ -1104,13 +1106,22 @@ function Checkout({
   // Ne proposer que les méthodes configurées par l'établissement ET disponibles côté serveur.
   const getAvailableMethods = useServerFn(getAvailableOrderPaymentMethods);
   const [serverMethods, setServerMethods] = useState<string[] | null>(null);
+  const [serverPaymentDetails, setServerPaymentDetails] = useState<{
+    mobileMoney: { operator: string; phone: string; holder: string } | null;
+    bank: { name: string; account: string; holder: string } | null;
+  } | null>(null);
   const [methodsLoading, setMethodsLoading] = useState(true);
   useEffect(() => {
     let alive = true;
     setMethodsLoading(true);
     setServerMethods(null);
+    setServerPaymentDetails(null);
     void getAvailableMethods({ data: { slug: tenant.slug } })
-      .then((result) => { if (alive) setServerMethods(result.methods); })
+      .then((result) => {
+        if (!alive) return;
+        setServerMethods(result.methods);
+        setServerPaymentDetails(result.paymentDetails ?? null);
+      })
       .catch(() => { if (alive) setServerMethods([]); })
       .finally(() => { if (alive) setMethodsLoading(false); });
     return () => { alive = false; };
@@ -1505,7 +1516,7 @@ function Checkout({
                               ? "Espèces à la livraison"
                               : "Espèces au comptoir"
                             : m === "mobile_money"
-                            ? "Mobile Money en ligne (MTN, Moov, Wave, Orange)"
+                            ? serverPaymentDetails?.mobileMoney ? "Mobile Money direct (transfert manuel)" : "Mobile Money en ligne (MTN, Moov, Wave, Orange)"
                             : m === "card"
                             ? "Carte bancaire (Visa / Mastercard)"
                             : "Virement bancaire direct"}
@@ -1516,6 +1527,24 @@ function Checkout({
                   ))}
                 </div>
                 )}
+                {paymentMethod === "mobile_money" && serverPaymentDetails?.mobileMoney && (
+                  <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed">
+                    <p className="font-semibold">Paiement Mobile Money direct</p>
+                    {serverPaymentDetails.mobileMoney.operator && <p>Opérateur : {serverPaymentDetails.mobileMoney.operator}</p>}
+                    <p>Numéro : <strong>{serverPaymentDetails.mobileMoney.phone}</strong></p>
+                    {serverPaymentDetails.mobileMoney.holder && <p>Titulaire : <strong>{serverPaymentDetails.mobileMoney.holder}</strong></p>}
+                    <p className="mt-1 text-muted-foreground">Effectuez le transfert puis conservez la référence. L'établissement confirmera le paiement.</p>
+                  </div>
+                )}
+                {paymentMethod === "transfer" && serverPaymentDetails?.bank && (
+                  <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed">
+                    <p className="font-semibold">Coordonnées bancaires</p>
+                    {serverPaymentDetails.bank.name && <p>Banque : {serverPaymentDetails.bank.name}</p>}
+                    <p>Compte / IBAN : <strong className="break-all">{serverPaymentDetails.bank.account}</strong></p>
+                    {serverPaymentDetails.bank.holder && <p>Titulaire : <strong>{serverPaymentDetails.bank.holder}</strong></p>}
+                    <p className="mt-1 text-muted-foreground">L'établissement confirmera la réception du virement.</p>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -1523,7 +1552,7 @@ function Checkout({
                 <Textarea
                   value={f.notes}
                   onChange={(e) => setF({ ...f, notes: e.target.value })}
-                  placeholder="Ex: Sonner à la grille, sans piment..."
+                  placeholder={site.tenant.sector === "commerce" ? "Ex. Couleur, taille ou référence souhaitée…" : site.tenant.sector === "restaurant" ? "Ex. Sans piment, allergie alimentaire ou cuisson souhaitée…" : "Ex. Instructions particulières pour votre commande…"}
                   className="text-xs rounded-lg resize-none h-16"
                 />
               </div>

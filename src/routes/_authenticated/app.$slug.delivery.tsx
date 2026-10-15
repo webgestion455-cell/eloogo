@@ -55,7 +55,7 @@ function Delivery() {
   return (
     <>
       <PageHeader title="Livraison" desc="Suivez vos livreurs en direct et gérez vos zones." />
-      <section className="rounded-xl border bg-card p-5 shadow-soft">
+      <section className="min-w-0 rounded-xl border bg-card p-5 shadow-soft">
         <h2 className="text-lg font-semibold text-foreground">Livraisons en cours ({deliveries.length})</h2>
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
           <ul className="space-y-2 lg:col-span-1">
@@ -87,7 +87,7 @@ function Delivery() {
               <li key={z.id} className="flex items-center justify-between py-2"><span>{z.name}</span><span className="flex items-center gap-3 text-muted-foreground">{formatMoney(Number(z.fee), tenant.currency)} · min {formatMoney(Number(z.min_order), tenant.currency)}<button onClick={async () => { await db.from("delivery_zones").delete().eq("id", z.id); refresh(); }} aria-label="Supprimer"><Trash2 className="h-4 w-4" /></button></span></li>
             ))}
           </ul>
-          <div className="mt-3 grid grid-cols-[1fr_90px_90px_auto] gap-2">
+          <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_90px_90px_auto]">
             <Input placeholder="Nom de zone" value={zone.name} onChange={(e) => setZone({ ...zone, name: e.target.value })} />
             <Input type="number" title="Frais" value={zone.fee} onChange={(e) => setZone({ ...zone, fee: Number(e.target.value) })} />
             <Input type="number" title="Minimum" value={zone.min_order} onChange={(e) => setZone({ ...zone, min_order: Number(e.target.value) })} />
@@ -102,7 +102,7 @@ function Delivery() {
               <li key={d.id} className="flex items-center justify-between py-2"><span>{d.name} <span className="text-muted-foreground">· {d.vehicle ?? ""} {d.phone ?? ""}</span></span><span className="flex items-center gap-3 text-xs text-muted-foreground">{d.user_id ? "Appli connectée" : "Sans compte"}<button onClick={async () => { await db.from("drivers").delete().eq("id", d.id); refresh(); }} aria-label="Supprimer"><Trash2 className="h-4 w-4" /></button></span></li>
             ))}
           </ul>
-          <div className="mt-3 grid grid-cols-[1fr_1fr_auto] gap-2">
+          <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <Input placeholder="Nom" value={drv.name} onChange={(e) => setDrv({ ...drv, name: e.target.value })} />
             <Input placeholder="Téléphone" value={drv.phone} onChange={(e) => setDrv({ ...drv, phone: e.target.value })} />
             <Button onClick={addDriver}>+</Button>

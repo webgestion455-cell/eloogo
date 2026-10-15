@@ -35,8 +35,10 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         if (!path) return new Response("unsafe_action_url", { status: 400 });
 
         const userId = typeof n.user_id === "string" ? n.user_id : "";
-        let to = !platform && typeof n.recipient_email === "string" ? n.recipient_email : "";
+        let locale = "fr";
         if (userId) {
+          const { data: profile } = await db.from("profiles").select("locale").eq("id", userId).maybeSingle();
+          if (typeof profile?.locale === "string" && profile.locale.trim()) locale = profile.locale.trim();
           const prefs = platform
             ? await db.from("platform_notification_preferences").select("email_enabled").eq("user_id", userId).maybeSingle()
             : await db.from("notification_preferences").select("email_enabled").eq("tenant_id", String(n.tenant_id)).eq("user_id", userId).maybeSingle();
@@ -53,9 +55,10 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         let logoUrl: string | null = null;
         let primaryColor: string | null = null;
         if (!platform) {
-          const { data: tenant } = await db.from("tenants").select("id,name").eq("id", String(n.tenant_id)).maybeSingle();
+          const { data: tenant } = await db.from("tenants").select("id,name,locale").eq("id", String(n.tenant_id)).maybeSingle();
           if (!tenant) return new Response("tenant_not_found", { status: 404 });
           companyName = tenant.name || "ElooGo";
+          if (!userId && typeof tenant.locale === "string" && tenant.locale.trim()) locale = tenant.locale.trim();
           const { data: site } = await db.from("sites").select("published").eq("tenant_id", tenant.id).maybeSingle();
           const published = (site?.published || {}) as Record<string, unknown>;
           const hero = (published.hero || {}) as Record<string, unknown>;
@@ -66,7 +69,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         const email = buildNotificationEmail({
           companyName, recipientName: typeof n.recipient_name === "string" ? n.recipient_name : null,
           title: String(n.title || "Notification ElooGo"), body: String(n.body || ""),
-          actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor,
+          actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor, locale,
         });
         const key = process.env["RESEND_API_KEY"];
         const fromAddress = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();

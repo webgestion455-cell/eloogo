@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle } from "lucide-react";
 import { db } from "@/lib/db";
-import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination } from "@/lib/order-checkout.functions";
+import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
@@ -78,6 +78,13 @@ function Track() {
     queryFn: async () => (await db.rpc("get_order_tracking", { p_token: token })).data as Tracking | null,
     refetchInterval: (q) =>
       ["delivered", "completed", "cancelled"].includes(q.state.data?.status ?? "") ? false : 5000,
+  });
+  const getManualInstructions = useServerFn(getManualOrderPaymentInstructions);
+  const { data: manualPaymentInstructions } = useQuery({
+    queryKey: ["track-manual-payment-instructions", token],
+    queryFn: () => getManualInstructions({ data: { trackingToken: token } }),
+    enabled: Boolean(data && data.payment_status === "unpaid" && ["mobile_money", "transfer"].includes(data.payment_method ?? "")),
+    staleTime: 60_000,
   });
 
   useEffect(() => {
@@ -287,6 +294,32 @@ function Track() {
             )}
         </div>
       </div>
+
+      {manualPaymentInstructions && data.payment_status === "unpaid" && (
+        <section className="mt-5 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 sm:p-5">
+          <div className="flex items-start gap-3">
+            <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
+            <div className="min-w-0 flex-1">
+              <h2 className="font-bold text-foreground">Coordonnées pour régler la commande</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Montant à régler : <strong className="text-foreground">{formatMoney(Number(data.total), data.currency, data.locale ?? "fr")}</strong></p>
+              {manualPaymentInstructions.method === "mobile_money" ? (
+                <div className="mt-3 space-y-1 text-sm">
+                  {manualPaymentInstructions.operator && <p>Opérateur : {manualPaymentInstructions.operator}</p>}
+                  <p>Numéro : <strong className="break-all">{manualPaymentInstructions.phone}</strong></p>
+                  {manualPaymentInstructions.holder && <p>Titulaire : <strong>{manualPaymentInstructions.holder}</strong></p>}
+                </div>
+              ) : (
+                <div className="mt-3 space-y-1 text-sm">
+                  {manualPaymentInstructions.bankName && <p>Banque : {manualPaymentInstructions.bankName}</p>}
+                  <p>Compte / IBAN : <strong className="break-all">{manualPaymentInstructions.account}</strong></p>
+                  {manualPaymentInstructions.holder && <p>Titulaire : <strong>{manualPaymentInstructions.holder}</strong></p>}
+                </div>
+              )}
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Indiquez la commande #{data.number} en référence du paiement. Votre commande sera confirmée dès que l'établissement aura vérifié la réception des fonds.</p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Stepper horizontal / vertical responsive */}
       <div className="mt-6 rounded-2xl border bg-card p-4 sm:p-5 shadow-sm">
