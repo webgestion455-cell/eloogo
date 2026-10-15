@@ -95,7 +95,7 @@ export function PlatformNotificationCenter() {
     setOpen(false);
     const target = item.action_url;
     if (typeof target === "string" && (
-      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target) || target === "/admin"
+      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target) || target === "/admin" || target === "/support"
     )) window.location.assign(target);
   }
 

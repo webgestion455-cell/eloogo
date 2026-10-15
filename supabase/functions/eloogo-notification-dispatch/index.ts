@@ -110,6 +110,8 @@ Deno.serve(async (request) => {
     let pushAttemptDelta = 0;
     let emailEnabled = true;
     let pushEnabled = Boolean(notification.user_id);
+    // Conversation alerts are intentionally push + in-app only; never email message content.
+    const emailAllowed = !/^(message|chat|support)\./i.test(notification.event_key);
 
     if (notification.user_id) {
       const prefsPath = platform
@@ -118,9 +120,11 @@ Deno.serve(async (request) => {
       const prefsResponse = await rest(prefsPath);
       const prefsRows = prefsResponse.ok ? await prefsResponse.json() : [];
       const preferences = prefsRows[0] || { email_enabled: true, push_enabled: true };
-      emailEnabled = Boolean(preferences.email_enabled);
+      emailEnabled = Boolean(preferences.email_enabled) && emailAllowed;
       pushEnabled = Boolean(preferences.push_enabled);
     }
+
+    if (!emailAllowed) emailEnabled = false;
 
     let email = String(notification.recipient_email || "");
     if (notification.user_id && emailEnabled) {
