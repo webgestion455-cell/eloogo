@@ -120,7 +120,8 @@ export const purchaseDomain = createServerFn({ method: "POST" })
         customer: { email, firstname: "Client", lastname: "ElooGo", phone_number: phoneNumber },
         custom_metadata: { type: "domain", domain_id: String(id), tenant_id: data.tenantId, years: data.years, ref, price_usd: total } }) });
     const j = (await r.json().catch(() => ({}))) as Record<string, any>;
-    const tid = j["v1/transaction"]?.id ?? j["transaction"]?.id ?? j["id"];
+    const transaction = j["v1/transaction"] ?? j["transaction"] ?? j["data"]?.transaction ?? j["data"] ?? j;
+    const tid = transaction?.id;
     if (!r.ok || !tid) return fail("fedapay transaction", r.status, j);
     const t = await fetch(`${base}/v1/transactions/${tid}/token`, { method: "POST", headers: h, signal: AbortSignal.timeout(15000) });
     const tj = (await t.json().catch(() => ({}))) as {
