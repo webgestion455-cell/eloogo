@@ -1,0 +1,76 @@
+name: Mobile Test Download
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-test-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-test-download
+  cancel-in-progress: false
+
+jobs:
+  build-test-apk:
+    name: Build and publish public Android test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate native platform projects when absent
+        working-directory: mobile
+        run: |
+          if [ ! -d android ] || [ ! -d ios ]; then
+            flutter create --platforms=android,ios --project-name=eloogo_mobile --org=app.eloogo .
+          fi
+
+      - name: Configure native deep links and network permission
+        working-directory: mobile
+        run: python3 tool/configure_mobile_platforms.py
+
+      - name: Install packages
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Static analysis and tests
+        working-directory: mobile
+        run: |
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze --no-pub
+          flutter test --no-pub
+
+      - name: Build Android debug APK for testing
+        working-directory: mobile
+        run: |
+          flutter build apk --debug \
+            --dart-define=SUPABASE_URL=https://oibvuplacrxpycqcfwmy.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo
+
+      - name: Publish latest public test APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mobile-test-latest
+          target_commitish: main
+          name: ElooGo Mobile — version de test
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          body: |
+            Version Android de test d'ElooGo, générée automatiquement après validation du code.
+            APK debug destiné aux essais uniquement — ce n'est pas une version de production ni une publication Play Store.
+            Vérifiez les parcours de connexion, changement d'espace, droits d'accès, dossiers et support.
+          files: mobile/build/app/outputs/flutter-apk/app-debug.apk
