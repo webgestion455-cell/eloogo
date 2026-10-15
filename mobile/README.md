@@ -43,3 +43,24 @@ Le workflow GitHub Actions Mobile CI génère les projets de plateforme natifs m
 ## Sécurité multi-tenant
 
 Le filtre user_id est une restriction supplémentaire côté client, jamais un remplacement des politiques RLS. Les données métier doivent rester autorisées par les politiques et contrôles du backend existant. Aucun secret privilégié n'est inclus.
+
+
+## État des modules mobiles
+
+Les écrans actuels sont raccordés au backend réel et en lecture seule :
+- Espaces et rôles déclarés via `tenant_members` et `tenants`.
+- Dossiers/activités via `records`. Le filtrage de ces enregistrements est effectué par les politiques RLS et la permission `rec.<kind>`.
+- Notifications personnelles d’un espace via `notifications`, avec marquage comme lu protégé par RLS.
+- Commandes, réservations et articles du menu quand les modules correspondants sont activés. Ces écrans sont volontairement en lecture seule : les mutations métier doivent être reliées aux permissions et workflows serveur avant d’être exposées.
+
+Le workflow Mobile CI compile désormais l’APK debug contre l’URL et la clé publique du projet ElooGo pour les tests internes. Cette clé est une clé publishable, pas un secret privilégié. L’APK debug n’est pas une version de publication.
+
+## Build Android release signé
+
+Le workflow manuel `.github/workflows/mobile-release.yml` produit un APK release et un AAB signés lorsque les secrets de signature sont configurés dans GitHub Actions :
+- `ANDROID_KEYSTORE_BASE64` : keystore encodé en Base64 ;
+- `ANDROID_KEYSTORE_PASSWORD` ;
+- `ANDROID_KEY_ALIAS` ;
+- `ANDROID_KEY_PASSWORD`.
+
+Ne commitez jamais le keystore, son mot de passe, une clé service_role ou une clé sb_secret. Conservez une sauvegarde hors ligne du keystore de publication. Sans ces secrets, la publication signée doit rester bloquée.
