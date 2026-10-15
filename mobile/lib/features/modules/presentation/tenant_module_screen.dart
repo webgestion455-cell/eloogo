@@ -198,6 +198,35 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
       );
   }
 
+  Future<void> _updateReservationStatus(
+    Map<String, dynamic> reservation,
+    String status,
+  ) async {
+    if (!widget.workspace.can('reservations.manage')) return;
+    final id = reservation['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    try {
+      await Supabase.instance.client
+          .from('reservations')
+          .update({'status': status})
+          .eq('id', id)
+          .eq('tenant_id', widget.workspace.id);
+      if (mounted) setState(_reload);
+    } on AuthException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Votre session a expiré. Reconnectez-vous.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible de modifier la réservation. Réessayez.')),
+        );
+      }
+    }
+  }
+
   Future<void> _toggleMenuAvailability(Map<String, dynamic> item) async {
     if (!widget.workspace.can('menu.manage')) return;
     final id = item['id']?.toString();
@@ -342,7 +371,27 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
     final amount = row['total'] ?? row['price'];
     final trailing = widget.module == TenantModule.orders
         ? _orderTrailing(row, amount)
-        : widget.module == TenantModule.menu
+        : widget.module == TenantModule.reservations
+            ? DropdownButton<String>(
+                value: const [
+                  'pending', 'confirmed', 'seated', 'completed', 'cancelled', 'no_show',
+                ].contains(row['status'])
+                    ? row['status'].toString()
+                    : null,
+                hint: const Text('État'),
+                items: const [
+                  DropdownMenuItem(value: 'pending', child: Text('En attente')),
+                  DropdownMenuItem(value: 'confirmed', child: Text('Confirmée')),
+                  DropdownMenuItem(value: 'seated', child: Text('Installée')),
+                  DropdownMenuItem(value: 'completed', child: Text('Terminée')),
+                  DropdownMenuItem(value: 'cancelled', child: Text('Annulée')),
+                  DropdownMenuItem(value: 'no_show', child: Text('Absent')),
+                ],
+                onChanged: (value) {
+                  if (value != null) _updateReservationStatus(row, value);
+                },
+              )
+            : widget.module == TenantModule.menu
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
