@@ -1,6 +1,11 @@
 -- Native ElooGo communications foundation.
 -- This migration is additive and keeps visitor sessions server-only.
 
+-- A cash-collection confirmation must never be callable with an anonymous JWT.
+-- The function still verifies that the caller is the assigned driver or an authorized manager.
+revoke execute on function public.driver_confirm_cash_payment(uuid) from public, anon;
+grant execute on function public.driver_confirm_cash_payment(uuid) to authenticated, service_role;
+
 -- Client API roles must never be able to truncate application tables or create triggers.
 revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
 alter default privileges for role postgres in schema public
