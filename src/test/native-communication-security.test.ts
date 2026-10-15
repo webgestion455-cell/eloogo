@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const migration = readFileSync("supabase/migrations/20261015170000_native_communication_foundation.sql", "utf8");
+const migration = readFileSync("supabase/migrations/20261015151903_native_communication_foundation.sql", "utf8");
 const publicChat = readFileSync("src/lib/customer-chat.functions.ts", "utf8");
 const teamMessenger = readFileSync("src/components/messaging/TeamMessenger.tsx", "utf8");
 
