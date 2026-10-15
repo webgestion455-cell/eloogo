@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { safePaymentRetryPath } from "@/lib/payment-retry";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
 export const Route = createFileRoute("/api/public/fedapay-return")({
   server: {
@@ -8,8 +9,9 @@ export const Route = createFileRoute("/api/public/fedapay-return")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const retryTo = safePaymentRetryPath(url.searchParams.get("retry_to")) ?? "/app";
+        const origin = trustedAppOrigin();
         const go = (status: "attente" | "echec") => Response.redirect(
-          `${url.origin}/paiement/${status}?retry_to=${encodeURIComponent(retryTo)}`, 302,
+          `${origin}/paiement/${status}?retry_to=${encodeURIComponent(retryTo)}`, 302,
         );
         const callbackStatus = (url.searchParams.get("status") ?? "").toLowerCase();
         if (["canceled", "cancelled", "declined", "failed", "rejected"].includes(callbackStatus)) return go("echec");
