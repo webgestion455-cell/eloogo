@@ -126,6 +126,18 @@ alter table public.tenant_chat_visitors enable row level security;
 revoke all on table public.tenant_chat_visitors from public, anon, authenticated;
 grant select, insert, update, delete on table public.tenant_chat_visitors to service_role;
 
+create table if not exists public.tenant_chat_rate_limits (
+  visitor_id uuid primary key,
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  window_started_at timestamptz not null default now(),
+  message_count integer not null default 0 check (message_count >= 0),
+  foreign key (visitor_id, tenant_id)
+    references public.tenant_chat_visitors(id, tenant_id) on delete cascade
+);
+alter table public.tenant_chat_rate_limits enable row level security;
+revoke all on table public.tenant_chat_rate_limits from public, anon, authenticated;
+grant select, insert, update, delete on table public.tenant_chat_rate_limits to service_role;
+
 create table if not exists public.tenant_conversations (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
@@ -475,6 +487,52 @@ where rp.permission in ('settings.manage', 'team.manage', 'customers.view', 'rec
     where existing.sector = rp.sector and existing.role = rp.role
       and existing.permission = 'messages.manage'
   );
+
+-- Atomic per-visitor rate limit: eight messages per rolling minute.
+create or replace function public.consume_tenant_chat_rate_limit(
+  p_visitor_id uuid,
+  p_tenant_id uuid,
+  p_limit integer default 8
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_count integer;
+begin
+  if p_limit < 1 or p_limit > 20 then
+    raise exception 'invalid_rate_limit' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1 from public.tenant_chat_visitors v
+    where v.id = p_visitor_id and v.tenant_id = p_tenant_id
+      and v.expires_at > now() and v.revoked_at is null
+  ) then
+    return false;
+  end if;
+
+  insert into public.tenant_chat_rate_limits(visitor_id, tenant_id, window_started_at, message_count)
+  values (p_visitor_id, p_tenant_id, now(), 1)
+  on conflict (visitor_id) do update
+    set tenant_id = excluded.tenant_id,
+        window_started_at = case
+          when public.tenant_chat_rate_limits.window_started_at <= now() - interval '1 minute' then now()
+          else public.tenant_chat_rate_limits.window_started_at
+        end,
+        message_count = case
+          when public.tenant_chat_rate_limits.window_started_at <= now() - interval '1 minute' then 1
+          else public.tenant_chat_rate_limits.message_count + 1
+        end
+  returning message_count into v_count;
+
+  return v_count <= p_limit;
+end;
+$function$;
+revoke all on function public.consume_tenant_chat_rate_limit(uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.consume_tenant_chat_rate_limit(uuid, uuid, integer) to service_role;
 
 -- Create a conversation and its initial participant set atomically.
 create or replace function public.create_internal_conversation(
