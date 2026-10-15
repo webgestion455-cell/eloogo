@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { CheckCircle2, Loader2, MessageCircle, Send, UserRound, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
