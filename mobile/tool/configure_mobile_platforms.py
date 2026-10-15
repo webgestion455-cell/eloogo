@@ -19,18 +19,21 @@ def configure_android() -> None:
     source = source.replace('android:label="eloogo_mobile"', 'android:label="ElooGo"')
     source = source.replace('android:label="Flutter Demo"', 'android:label="ElooGo"')
 
-    if f'android:scheme="{SCHEME}"' not in source:
-        activity_end = source.find("</activity>")
-        if activity_end < 0:
-            raise SystemExit("No Android activity found; refusing to add an unverified deep link.")
-        intent_filter = f'''        <intent-filter>
+    # Supabase OAuth and password recovery return to separate app routes.
+    for host in ("login-callback", "reset-password"):
+        marker = f'android:scheme="{SCHEME}" android:host="{host}"'
+        if marker not in source:
+            activity_end = source.find("</activity>")
+            if activity_end < 0:
+                raise SystemExit("No Android activity found; refusing to add an unverified deep link.")
+            intent_filter = f'''        <intent-filter>
             <action android:name="android.intent.action.VIEW"/>
             <category android:name="android.intent.category.DEFAULT"/>
             <category android:name="android.intent.category.BROWSABLE"/>
-            <data android:scheme="{SCHEME}" android:host="reset-password"/>
+            <data android:scheme="{SCHEME}" android:host="{host}"/>
         </intent-filter>
 '''
-        source = source[:activity_end] + intent_filter + source[activity_end:]
+            source = source[:activity_end] + intent_filter + source[activity_end:]
 
     ANDROID_MANIFEST.write_text(source, encoding="utf-8")
 
