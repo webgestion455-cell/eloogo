@@ -51,6 +51,16 @@ describe("resolvePublicPaymentMethods", () => {
     })).toEqual(["cash", "mobile_money"]);
   });
 
+  it("does not tie direct merchant gateways to ElooGo platform visibility switches", () => {
+    expect(resolvePublicPaymentMethods({
+      ...fullyConfigured,
+      collectionMode: "direct",
+      platformVisible: { card: false, mobile_money: false },
+      platformConfigured: { card: false, mobile_money: false },
+      tenantConfigured: { card: true, mobile_money: true },
+    })).toEqual(["cash", "mobile_money", "card", "transfer"]);
+  });
+
   it("hides bank transfer when no public bank details exist", () => {
     expect(resolvePublicPaymentMethods({
       ...fullyConfigured,

@@ -25,8 +25,12 @@ export function resolvePublicPaymentMethods(config: PublicPaymentConfiguration):
     if (method === "cash") return true;
     if (method === "transfer") return config.hasBankDetails;
     if (method === "card") {
-      return config.platformVisible.card && (direct ? config.tenantConfigured.card : config.platformConfigured.card);
+      return direct
+        ? config.tenantConfigured.card
+        : config.platformVisible.card && config.platformConfigured.card;
     }
-    return config.platformVisible.mobile_money && (direct ? config.tenantConfigured.mobile_money : config.platformConfigured.mobile_money);
+    return direct
+      ? config.tenantConfigured.mobile_money
+      : config.platformVisible.mobile_money && config.platformConfigured.mobile_money;
   });
 }
