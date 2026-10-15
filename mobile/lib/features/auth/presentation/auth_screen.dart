@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/eloogo_brand_mark.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -209,7 +210,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                               curve: Curves.elasticOut,
                               builder: (context, scale, child) =>
                                   Transform.scale(scale: scale, child: child),
-                              child: const _BrandMark(size: 74),
+                              child: const ElooGoBrandMark(size: 74, animate: true),
                             ),
                           ),
                           const SizedBox(height: 18),
@@ -649,56 +650,3 @@ class _GlowOrb extends StatelessWidget {
       );
 }
 
-class _BrandMark extends StatelessWidget {
-  const _BrandMark({required this.size});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: AppTheme.ink,
-          borderRadius: BorderRadius.circular(size * .29),
-          boxShadow: const [
-            BoxShadow(color: Color(0x26E94088), blurRadius: 28, offset: Offset(0, 12)),
-          ],
-        ),
-        child: CustomPaint(
-          painter: _OrbitMarkPainter(),
-        ),
-      );
-}
-
-class _OrbitMarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .075
-      ..strokeCap = StrokeCap.round
-      ..shader = const LinearGradient(
-        colors: [Color(0xFFF47BB0), Color(0xFFFFFFFF), Color(0xFFE94088)],
-      ).createShader(rect);
-    final path = Path()
-      ..moveTo(size.width * .20, size.height * .50)
-      ..cubicTo(size.width * .20, size.height * .31, size.width * .36, size.height * .31,
-          size.width * .43, size.height * .50)
-      ..cubicTo(size.width * .50, size.height * .69, size.width * .64, size.height * .69,
-          size.width * .75, size.height * .50)
-      ..cubicTo(size.width * .84, size.height * .31, size.width * .68, size.height * .31,
-          size.width * .59, size.height * .50)
-      ..cubicTo(size.width * .50, size.height * .69, size.width * .34, size.height * .69,
-          size.width * .25, size.height * .50);
-    canvas.drawPath(path, paint);
-    canvas.drawCircle(
-      Offset(size.width * .72, size.height * .30),
-      size.width * .055,
-      Paint()..color = const Color(0xFFF05B9B),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
