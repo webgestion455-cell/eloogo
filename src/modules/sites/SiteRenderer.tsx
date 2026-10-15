@@ -6,12 +6,13 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck, Loader2 } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck, Loader2, Search, ArrowUpDown } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { fontFamilyFor, onColor, sectionDefaultBody, type SiteContent, type Section } from "./templates";
 import type { PublicSite } from "@/lib/public-site.functions";
 import { getProductAvailability } from "@/modules/sites/product-availability";
+import { filterCatalogProducts, productCategory as getCatalogProductCategory, relatedCatalogProducts, type CatalogProduct, type CatalogSort } from "@/modules/sites/product-catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +25,17 @@ const HOME_TYPES = ["about", "testimonials", "reviews"];
 export function SiteRenderer({ site, content, table, page }: { site: PublicSite; content: SiteContent; table?: string; page?: string }) {
   const [cart, setCart] = useState<Cart>({});
   const cartKey = `cart-${site.tenant.slug}`;
-  useEffect(() => { try { const c = sessionStorage.getItem(cartKey); if (c) setCart(JSON.parse(c)); } catch { /* ignore */ } }, [cartKey]);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(cartKey);
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+      const allowed = new Set([...(site.items ?? []).map((item) => item.id), ...(site.records ?? []).filter((record) => record.kind === "product").map((record) => record.id)]);
+      const safe = Object.fromEntries(Object.entries(parsed as Record<string, unknown>).filter(([id, qty]) => allowed.has(id) && typeof qty === "number" && Number.isInteger(qty) && qty > 0 && qty <= 99)) as Cart;
+      setCart(safe);
+    } catch { /* Ignore stale or malformed browser cart data. */ }
+  }, [cartKey, site.items, site.records]);
   useEffect(() => { try { sessionStorage.setItem(cartKey, JSON.stringify(cart)); } catch { /* ignore */ } }, [cart, cartKey]);
 
   // Vérifier les retours de paiement côté serveur ; les paramètres d'URL ne prouvent jamais un paiement.
@@ -95,6 +106,9 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const [open, setOpen] = useState(false);
 
   const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
+  const [productSearch, setProductSearch] = useState("");
+  const [productCategory, setProductCategory] = useState("");
+  const [productSort, setProductSort] = useState<CatalogSort>("featured");
 
   const { tenant } = site;
   const money = (n: number) => formatMoney(n, tenant.currency, tenant.locale);
@@ -166,7 +180,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
       <header className={`sticky top-0 z-40 border-b transition-all duration-300 ${scrolled ? "bg-background/90 shadow-soft backdrop-blur-xl" : "bg-background"}`}>
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 sm:px-5 lg:grid-cols-[auto_minmax(0,1fr)_auto] md:h-[72px]">
           <a href={base} className="flex min-w-0 items-center gap-2.5">
-            {content.brand.logoUrl ? <img src={content.brand.logoUrl} alt={content.brand.name} className="h-9 w-9 shrink-0 rounded-xl object-cover md:h-10 md:w-10" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-site text-on-site font-bold md:h-10 md:w-10">{content.brand.name.charAt(0)}</span>}
+            {content.brand.logoUrl ? <SiteImage src={content.brand.logoUrl} alt={content.brand.name} sizes="40px" className="h-9 w-9 shrink-0 rounded-xl object-cover md:h-10 md:w-10" priority /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-site text-on-site font-bold md:h-10 md:w-10">{content.brand.name.charAt(0)}</span>}
             <span className="min-w-0"><span className={`block truncate text-base leading-tight md:text-lg ${headingFont}`}>{content.brand.name}</span><span className="hidden truncate text-[11px] text-muted-foreground sm:block">{content.brand.tagline}</span></span>
           </a>
           <nav className="hidden items-center justify-center gap-1 lg:flex" aria-label="Pages du site">
@@ -214,7 +228,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
 
       {current ? (
         <section className="relative overflow-hidden bg-site">
-          {content.hero.image && <img src={content.hero.image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
+          {content.hero.image && <SiteImage src={content.hero.image} alt="" sizes="100vw" priority className="absolute inset-0 h-full w-full object-cover opacity-25" />}
           <div className="bg-aurora" />
           <div className="relative mx-auto max-w-6xl px-5 py-12 md:py-20">
             <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-xs text-on-site opacity-80 sm:text-sm"><a href={base} className="hover:underline">Accueil</a><ChevronRight className="h-3.5 w-3.5" /><span className="truncate">{current.title}</span></nav>
@@ -226,7 +240,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
         <div className="mx-auto max-w-6xl px-5 py-24 text-center"><h1 className="text-2xl font-semibold">Page introuvable</h1><a href={base} className="mt-4 inline-block underline">Retour à l'accueil</a></div>
       ) : <>
         <section id="top" className="relative overflow-hidden">
-          {content.hero.image && <img src={content.hero.image} alt={content.brand.name} className="absolute inset-0 h-full w-full scale-105 object-cover animate-[float-y_14s_ease-in-out_infinite]" />}
+          {content.hero.image && <SiteImage src={content.hero.image} alt={content.brand.name} sizes="100vw" priority className="absolute inset-0 h-full w-full scale-105 object-cover animate-[float-y_14s_ease-in-out_infinite]" />}
           {!content.hero.image && <div className="bg-aurora" />}
           <div className={`relative ${content.hero.image ? "bg-gradient-to-r from-foreground/80 via-foreground/55 to-foreground/20" : "bg-site/90"}`}>
             <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 sm:py-24 lg:grid-cols-[minmax(0,1fr)_340px] lg:py-32">
@@ -270,7 +284,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             <Reveal className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-site">{a.title}</p><h2 className={`mt-3 text-3xl md:text-5xl ${headingFont}`}>{content.brand.tagline}</h2><p className="mt-5 text-lg text-muted-foreground">{a.body}</p>
               {pages[0] && <a href={href(pages[0].id)} className="mt-6 inline-flex items-center gap-2 font-semibold text-site">Découvrir {pages[0].title.toLowerCase()}<ArrowRight className="h-4 w-4" /></a>}</Reveal>
             <Reveal delay={120} className="relative">
-              {aboutImg ? <img src={aboutImg} alt="" loading="lazy" className="aspect-[4/3] w-full rounded-3xl object-cover shadow-deep" /> : <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-site shadow-deep"><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-7xl text-on-site opacity-90 ${headingFont}`}>{content.brand.name.charAt(0)}</span></div>}
+              {aboutImg ? <SiteImage src={aboutImg} alt="" sizes="(max-width: 768px) 100vw, 50vw" className="aspect-[4/3] w-full rounded-3xl object-cover shadow-deep" /> : <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-site shadow-deep"><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-7xl text-on-site opacity-90 ${headingFont}`}>{content.brand.name.charAt(0)}</span></div>}
               <div className="absolute -bottom-5 left-5 rounded-2xl border bg-background px-5 py-3 shadow-deep"><p className="text-xs text-muted-foreground">{SECTOR_BADGE[tenant.sector] ?? "Depuis toujours"}</p><p className="font-semibold">{content.contact.address?.split(",").slice(-2).join(",").trim() || content.brand.name}</p></div>
             </Reveal>
           </section>); })()}
@@ -280,7 +294,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-widest text-site">À la une</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>{mainId ? visible.find((x) => x.id === mainId)?.title : "Notre sélection"}</h2></div>{mainId && <a href={href(mainId)} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold">Tout voir<ArrowRight className="h-4 w-4" /></a>}</div>
             <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{featured.map((it, i) => (
               <Reveal key={it.id} delay={i * 100} className="group overflow-hidden rounded-3xl border bg-card transition duration-500 hover:-translate-y-1 hover:shadow-deep">
-                <div className="relative aspect-[4/3] overflow-hidden bg-site">{it.image ? <img src={it.image} alt={it.title} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /> : <><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-5xl text-on-site opacity-80 ${headingFont}`}>{it.title.charAt(0)}</span></>}</div>
+                <div className="relative aspect-[4/3] overflow-hidden bg-site">{it.image ? <SiteImage src={it.image} alt={it.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /> : <><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-5xl text-on-site opacity-80 ${headingFont}`}>{it.title.charAt(0)}</span></>}</div>
                 <div className="p-5"><div className="flex items-start justify-between gap-3"><p className="min-w-0 text-lg font-semibold">{it.title}</p>{it.price != null && <p className="shrink-0 font-semibold text-site">{money(it.price)}</p>}</div>{it.text && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{it.text}</p>}
                   {tenant.sector === "restaurant" && <button onClick={() => { add(it.id); toast.success("Ajouté au panier"); }} className="mt-4 inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site"><Plus className="h-4 w-4" />Ajouter</button>}</div>
               </Reveal>))}</div>
@@ -312,7 +326,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
 
       <footer className="border-t bg-muted/60">
         <div className="mx-auto grid max-w-6xl grid-cols-3 gap-x-4 gap-y-10 px-4 py-12 sm:gap-x-8 sm:px-5 sm:py-14 lg:grid-cols-4 [&>div]:min-w-0 [&>div]:break-words">
-          <div className="col-span-3 min-w-0 lg:col-span-1"><div className="flex items-center gap-2.5">{content.brand.logoUrl ? <img src={content.brand.logoUrl} alt="" className="h-9 w-9 rounded-xl object-cover" /> : <span className="grid h-9 w-9 place-items-center rounded-xl bg-site font-bold text-on-site">{content.brand.name.charAt(0)}</span>}<span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span></div><p className="mt-3 text-sm text-muted-foreground">{content.brand.tagline}</p>
+          <div className="col-span-3 min-w-0 lg:col-span-1"><div className="flex items-center gap-2.5">{content.brand.logoUrl ? <SiteImage src={content.brand.logoUrl} alt="" sizes="36px" className="h-9 w-9 rounded-xl object-cover" priority /> : <span className="grid h-9 w-9 place-items-center rounded-xl bg-site font-bold text-on-site">{content.brand.name.charAt(0)}</span>}<span className={`truncate text-lg ${headingFont}`}>{content.brand.name}</span></div><p className="mt-3 text-sm text-muted-foreground">{content.brand.tagline}</p>
             <div className="mt-4 flex gap-2">{content.social.instagram && <a href={content.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram" className="grid h-9 w-9 place-items-center rounded-full border"><Instagram className="h-4 w-4" /></a>}{content.social.facebook && <a href={content.social.facebook} target="_blank" rel="noreferrer" aria-label="Facebook" className="grid h-9 w-9 place-items-center rounded-full border"><Facebook className="h-4 w-4" /></a>}{content.social.whatsapp && <a href={`https://wa.me/${content.social.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="grid h-9 w-9 place-items-center rounded-full border"><MessageCircle className="h-4 w-4" /></a>}</div></div>
           <div><p className="text-sm font-semibold">Pages</p><ul className="mt-3 space-y-2 text-sm text-muted-foreground"><li><a href={base} className="hover:text-foreground">Accueil</a></li>{pages.map((s) => <li key={s.id}><a href={href(s.id)} className="hover:text-foreground">{s.title}</a></li>)}</ul></div>
           <div className="min-w-0"><p className="text-sm font-semibold">Contact</p><ul className="mt-3 space-y-2 text-sm text-muted-foreground">{content.contact.phone && <li><a href={`tel:${content.contact.phone}`} className="hover:text-foreground">{content.contact.phone}</a></li>}{content.contact.email && <li className="break-all"><a href={`mailto:${content.contact.email}`} className="hover:text-foreground">{content.contact.email}</a></li>}{content.contact.address && <li>{content.contact.address}</li>}</ul></div>
@@ -340,9 +354,11 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
         <ProductQuickView
           key={selectedProduct.id}
           product={selectedProduct}
+          products={(site.records ?? []).filter((record) => record.kind === "product") as CatalogProduct[]}
+          onSelectProduct={(product) => setSelectedProduct(product)}
           onClose={() => setSelectedProduct(null)}
           onAddToCart={(qty) => {
-            const availability = getProductAvailability(selectedProduct.data);
+            const availability = getProductAvailability({ ...selectedProduct.data, status: selectedProduct.status ?? selectedProduct.data.status });
             if (!availability.available) return;
             add(selectedProduct.id, qty, availability.quantity ?? 99);
             toast.success(`${selectedProduct.title} ajouté au panier !`);
@@ -355,6 +371,20 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
       {open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}
     </div>
   );
+}
+
+function mediaVariantUrl(src: string, width: number, quality = 80): string {
+  if (!src.startsWith("/api/public/media/")) return src;
+  return `${src.split("?")[0]}?w=${width}&q=${quality}`;
+}
+function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: { src?: string; alt: string; className?: string; sizes?: string; priority?: boolean }) {
+  const [fallback, setFallback] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { setFallback(false); setHidden(false); }, [src]);
+  if (!src || hidden) return <div className={`${className ?? ""} bg-muted`} role="img" aria-label={alt || "Image indisponible"} />;
+  const managed = src.startsWith("/api/public/media/");
+  const srcSet = managed && !fallback ? [480, 960, 1600].map((width) => `${mediaVariantUrl(src, width, width > 1000 ? 82 : 78)} ${width}w`).join(", ") : undefined;
+  return <img src={fallback ? src : mediaVariantUrl(src, priority ? 1600 : 960, priority ? 82 : 78)} srcSet={srcSet} sizes={sizes} alt={alt} className={className} loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => { if (!fallback) setFallback(true); else setHidden(true); }} />;
 }
 
 function PaginatedGallery({ images }: { images: string[] }) {
@@ -370,7 +400,7 @@ function PaginatedGallery({ images }: { images: string[] }) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleImages.map((src, index) => (
           <div key={`${src}-${start + index}`} className="group aspect-square overflow-hidden rounded-2xl bg-muted">
-            <img src={src} alt={`Photo ${start + index + 1}`} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+            <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 50vw, 25vw" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
           </div>
         ))}
       </div>
@@ -392,7 +422,7 @@ function SectionIntro({ s, sector, headingFont }: { s: Section; sector: string; 
   const body = s.body !== undefined ? s.body : sectionDefaultBody(sector, s.type);
   if (s.image) return (
     <div className="relative mb-8 flex min-h-56 items-end overflow-hidden rounded-3xl bg-site sm:min-h-64">
-      <img src={s.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <SiteImage src={s.image} alt="" sizes="100vw" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10" />
       <div className="relative z-10 max-w-4xl p-6 text-white sm:p-9">
         <h2 className={`text-3xl md:text-4xl ${headingFont}`}>{s.title}</h2>
@@ -453,7 +483,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money }: { s: S
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 {items.map((i) => (
                   <div key={i.id} className="flex gap-4 rounded-2xl border bg-card p-4">
-                    {i.image_url && <img src={i.image_url} alt={i.name} loading="lazy" className="h-20 w-20 shrink-0 rounded-xl object-cover" />}
+                    {i.image_url && <SiteImage src={i.image_url} alt={i.name} sizes="80px" className="h-20 w-20 shrink-0 rounded-xl object-cover" />}
                     <div className="min-w-0 flex-1">
                       <div className="flex justify-between gap-2"><p className="font-semibold">{i.name}</p><p className="shrink-0 font-semibold text-site">{money(Number(i.price))}</p></div>
                       {i.description && <p className="mt-1 text-sm text-muted-foreground">{i.description}</p>}
@@ -493,88 +523,45 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
     const list = recs(s.type === "services" ? "service" : s.type === "rooms" ? "room" : "product");
     if (!list.length && !(s.body ?? sectionDefaultBody(site.tenant.sector, s.type)) && !s.image) return null;
     const isProduct = s.type === "products";
+    const categories = isProduct ? [...new Set(list.map((product) => getCatalogProductCategory(product as CatalogProduct)))].sort((a, b) => a.localeCompare(b, "fr")) : [];
+    const displayList = isProduct ? filterCatalogProducts(list as CatalogProduct[], { query: productSearch, category: productCategory, sort: productSort }) : list;
     return (
       <section id={s.id} className={wrap}>
         <SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
-        {list.length ? <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((r) => (
-            <div key={r.id} className="group overflow-hidden rounded-2xl border bg-card flex flex-col justify-between shadow-soft hover:shadow-md transition">
-              <div className="relative overflow-hidden">
-                {r.data.image ? (
-                  <img
-                    src={r.data.image}
-                    alt={r.title}
-                    loading="lazy"
-                    onClick={() => isProduct && setSelectedProduct(r)}
-                    className={`aspect-[4/3] w-full object-cover transition duration-300 ${isProduct ? "cursor-pointer group-hover:scale-105" : ""}`}
-                  />
-                ) : (
-                  <div className="aspect-[4/3] w-full bg-muted flex items-center justify-center text-muted-foreground">
-                    <Package className="w-12 h-12 stroke-[1.5]" />
-                  </div>
-                )}
-                {r.amount != null && (
-                  <div className="absolute bottom-2.5 right-2.5 bg-background/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold shadow-sm border text-foreground">
-                    {money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}
-                  </div>
-                )}
+        {isProduct && list.length > 0 && <div className="mt-6 rounded-2xl border bg-card p-3 sm:p-4">
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(180px,0.55fr)_minmax(180px,0.55fr)]">
+            <label className="relative block"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Rechercher un produit, une marque, une référence…" aria-label="Rechercher dans les produits" className="h-11 rounded-xl pl-9" /></label>
+            <select aria-label="Filtrer par catégorie" value={productCategory} onChange={(event) => setProductCategory(event.target.value)} className="h-11 w-full rounded-xl border bg-background px-3 text-sm"><option value="">Toutes les catégories</option>{categories.map((category) => <option key={category} value={category}>{category}</option>)}</select>
+            <label className="relative block"><ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><select aria-label="Trier les produits" value={productSort} onChange={(event) => setProductSort(event.target.value as CatalogSort)} className="h-11 w-full appearance-none rounded-xl border bg-background pl-9 pr-3 text-sm"><option value="featured">Sélection recommandée</option><option value="price-asc">Prix : croissant</option><option value="price-desc">Prix : décroissant</option><option value="name-asc">Nom : A à Z</option></select></label>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>{displayList.length} produit{displayList.length > 1 ? "s" : ""} sur {list.length}</span>{(productSearch || productCategory || productSort !== "featured") && <button type="button" className="font-semibold text-site hover:underline" onClick={() => { setProductSearch(""); setProductCategory(""); setProductSort("featured"); }}>Effacer les filtres</button>}</div>
+        </div>}
+        {list.length ? (displayList.length ? <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {displayList.map((r) => {
+            const availability = getProductAvailability({ ...r.data, status: r.status ?? r.data.status });
+            const category = getCatalogProductCategory(r as CatalogProduct);
+            const compareAt = Number(r.data.compare_at_price ?? 0);
+            return <article key={r.id} className="group flex flex-col overflow-hidden rounded-2xl border bg-card shadow-soft transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+              <div className="relative overflow-hidden bg-muted">
+                {r.data.image ? <button type="button" className="block w-full" onClick={() => isProduct && setSelectedProduct(r)} aria-label={`Voir le produit ${r.title}`}><SiteImage src={r.data.image} alt={r.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className={`aspect-[4/3] w-full object-cover transition duration-500 ${isProduct ? "group-hover:scale-105" : ""}`} /></button> : <button type="button" disabled={!isProduct} onClick={() => setSelectedProduct(r)} className="flex aspect-[4/3] w-full items-center justify-center bg-muted text-muted-foreground disabled:cursor-default" aria-label={`Voir le produit ${r.title}`}><Package className="h-12 w-12 stroke-[1.5]" /></button>}
+                {r.amount != null && <div className="absolute bottom-2.5 right-2.5 rounded-full border bg-background/90 px-3 py-1 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</div>}
+                {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <span className="absolute left-2.5 top-2.5 rounded-full bg-destructive px-2.5 py-1 text-[11px] font-bold text-destructive-foreground">Promotion</span>}
               </div>
-              <div className="p-5 flex flex-col flex-1 justify-between">
-                <div>
-                  <p
-                    className={`text-lg font-bold text-foreground line-clamp-1 ${isProduct ? "cursor-pointer hover:text-site transition" : ""}`}
-                    onClick={() => isProduct && setSelectedProduct(r)}
-                  >
-                    {r.title}
-                  </p>
-                  {(r.data.description || r.data.type) && (
-                    <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                      {r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}
-                    </p>
-                  )}
-                  {isProduct && (() => {
-                    const availability = getProductAvailability(r.data);
-                    return (
-                      <p className={`mt-2 text-xs font-semibold ${availability.available ? "text-emerald-700" : "text-amber-700"}`}>
-                        {availability.label}
-                      </p>
-                    );
-                  })()}
-                </div>
-
-                {isProduct ? (
-                  <div className="mt-4 pt-3 border-t flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 text-xs rounded-xl h-9 font-medium"
-                      onClick={() => setSelectedProduct(r)}
-                    >
-                      Détails
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="flex-1 text-xs rounded-xl h-9 bg-site text-on-site font-semibold shadow-sm hover:opacity-90"
-                      disabled={!getProductAvailability(r.data).available}
-                      onClick={() => {
-                        const availability = getProductAvailability(r.data);
-                        if (!availability.available) return;
-                        add(r.id, 1, availability.quantity ?? 99);
-                        toast.success(`${r.title} ajouté au panier !`);
-                        setOpen(true);
-                      }}
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5 mr-1" />
-                      {getProductAvailability(r.data).available ? "Ajouter" : "Indisponible"}
-                    </Button>
-                  </div>
-                ) : (
-                  r.status && <p className="mt-3 text-xs text-muted-foreground font-medium">{r.status}</p>
-                )}
+              <div className="flex flex-1 flex-col justify-between p-4 sm:p-5"><div>
+                {isProduct && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-site">{category}</p>}
+                <button type="button" onClick={() => isProduct && setSelectedProduct(r)} className={`block w-full text-left text-lg font-bold text-foreground ${isProduct ? "transition hover:text-site" : "cursor-default"}`} disabled={!isProduct}><span className="line-clamp-2">{r.title}</span></button>
+                {(r.data.description || r.data.type) && <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}</p>}
+                {isProduct && <p className={`mt-2 text-xs font-semibold ${availability.available ? "text-emerald-700" : "text-amber-700"}`}>{availability.label}</p>}
+                {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <p className="mt-1 text-xs text-muted-foreground line-through">{money(compareAt)}</p>}
               </div>
-            </div>
-          ))}
-        </div> : <div className="rounded-2xl border border-dashed p-5 text-sm text-muted-foreground">Pour obtenir une proposition adaptée à vos besoins, contactez notre équipe ou utilisez le formulaire de demande de ce site.</div>}
+              {isProduct ? <div className="mt-4 flex items-center gap-2 border-t pt-3">
+                <Button variant="outline" size="sm" className="h-9 flex-1 rounded-xl text-xs font-medium" onClick={() => setSelectedProduct(r)}>Détails</Button>
+                <Button size="sm" className="h-9 flex-1 rounded-xl bg-site text-xs font-semibold text-on-site shadow-sm hover:opacity-90" disabled={!availability.available} onClick={() => { if (!availability.available) return; add(r.id, 1, availability.quantity ?? 99); toast.success(`${r.title} ajouté au panier !`); setOpen(true); }}><ShoppingBag className="mr-1 h-3.5 w-3.5" />{availability.available ? "Ajouter" : "Indisponible"}</Button>
+              </div> : r.status && <p className="mt-3 text-xs font-medium text-muted-foreground">{r.status}</p>}
+              </div>
+            </article>;
+          })}
+        </div> : <div className="mt-5 rounded-2xl border border-dashed p-8 text-center"><Search className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-semibold">Aucun produit ne correspond à votre recherche</p><p className="mt-1 text-sm text-muted-foreground">Essayez un autre mot-clé ou une autre catégorie.</p><Button variant="outline" className="mt-4 rounded-xl" onClick={() => { setProductSearch(""); setProductCategory(""); setProductSort("featured"); }}>Réinitialiser les filtres</Button></div>) : <div className="rounded-2xl border border-dashed p-5 text-sm text-muted-foreground">Pour obtenir une proposition adaptée à vos besoins, contactez notre équipe ou utilisez le formulaire de demande de ce site.</div>}
       </section>
     );
   }
@@ -1570,95 +1557,50 @@ function Checkout({
 
 // Modal Quick View Produit
 function ProductQuickView({
-  product,
-  onClose,
-  onAddToCart,
-  money,
+  product, products, onClose, onAddToCart, onSelectProduct, money,
 }: {
-  product: any;
-  onClose: () => void;
-  onAddToCart: (qty: number) => void;
-  money: (n: number) => string;
+  product: CatalogProduct; products: CatalogProduct[]; onClose: () => void;
+  onAddToCart: (qty: number) => void; onSelectProduct: (product: CatalogProduct) => void; money: (n: number) => string;
 }) {
   const [qty, setQty] = useState(1);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
   if (!product) return null;
-  const availability = getProductAvailability(product.data ?? {});
+  const availability = getProductAvailability({ ...product.data, status: product.status ?? product.data.status });
   const maxQuantity = availability.quantity ?? 99;
-
+  const price = Number(product.amount ?? product.data.price ?? 0);
+  const compareAt = Number(product.data.compare_at_price ?? 0);
+  const related = relatedCatalogProducts(products, product.id, 4);
+  const details: [string, unknown][] = [
+    ["Marque", product.data.brand], ["Référence", product.data.sku], ["Code-barres", product.data.barcode],
+    ["Unité", product.data.unit], ["Poids / dimensions", product.data.weight], ["Origine", product.data.origin], ["Garantie", product.data.warranty],
+  ].filter((entry) => entry[1] != null && String(entry[1]).trim()) as [string, unknown][];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button className="absolute inset-0 bg-foreground/50 backdrop-blur-sm" onClick={onClose} aria-label="Fermer" />
-      <div className="relative w-full max-w-lg bg-background rounded-2xl shadow-2xl border overflow-hidden z-10 flex flex-col max-h-[90vh]">
-        <div className="flex justify-between items-center p-4 border-b">
-          <h3 className="font-bold text-base text-foreground truncate pr-4">{product.title}</h3>
-          <button onClick={onClose} className="p-1 rounded-full hover:bg-muted" aria-label="Fermer">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="overflow-y-auto p-5 space-y-4">
-          {product.data.image ? (
-            <img
-              src={product.data.image}
-              alt={product.title}
-              className="w-full aspect-[16/10] object-cover rounded-xl border shadow-sm"
-            />
-          ) : (
-            <div className="w-full aspect-[16/10] bg-muted rounded-xl flex items-center justify-center text-muted-foreground">
-              <Package className="w-14 h-14 stroke-[1.5]" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5" role="presentation">
+      <button className="absolute inset-0 bg-foreground/55 backdrop-blur-sm" onClick={onClose} aria-label="Fermer les détails du produit" />
+      <section role="dialog" aria-modal="true" aria-labelledby="product-detail-title" className="relative z-10 flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border bg-background shadow-2xl">
+        <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-widest text-site">{getCatalogProductCategory(product)}</p><h2 id="product-detail-title" className="truncate text-lg font-bold sm:text-xl">{product.title}</h2></div><button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-muted" aria-label="Fermer"><X className="h-5 w-5" /></button></header>
+        <div className="overflow-y-auto">
+          <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-2">
+            <div className="overflow-hidden rounded-2xl bg-muted">{product.data.image ? <SiteImage src={product.data.image} alt={product.title} sizes="(max-width: 768px) 100vw, 50vw" className="aspect-square w-full object-contain" /> : <div className="grid aspect-square place-items-center text-muted-foreground"><Package className="h-16 w-16" /></div>}</div>
+            <div className="flex flex-col"><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Fiche produit</p><h3 className="mt-2 text-2xl font-extrabold leading-tight">{product.title}</h3>
+              <div className="mt-4 flex flex-wrap items-center gap-3"><span className="text-2xl font-extrabold text-site">{money(price)}</span>{compareAt > price && <span className="text-sm text-muted-foreground line-through">{money(compareAt)}</span>}<span className={`rounded-full border px-3 py-1 text-xs font-semibold ${availability.available ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>{availability.label}</span></div>
+              {product.data.description && <p className="mt-4 whitespace-pre-line text-sm leading-7 text-muted-foreground">{String(product.data.description)}</p>}
+              {details.length > 0 && <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-y py-4">{details.map(([label, value]) => <div key={label}><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium">{String(value)}</dd></div>)}</dl>}
+              {product.data.shipping_note && <div className="mt-4 rounded-xl bg-muted/60 p-3 text-sm"><p className="font-semibold">Livraison</p><p className="mt-1 text-muted-foreground">{String(product.data.shipping_note)}</p></div>}
+              {product.data.return_policy && <div className="mt-3 rounded-xl bg-muted/60 p-3 text-sm"><p className="font-semibold">Retours & échanges</p><p className="mt-1 text-muted-foreground">{String(product.data.return_policy)}</p></div>}
+              <div className="mt-auto flex flex-wrap items-center gap-3 pt-6"><div className="flex items-center rounded-xl border"><button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} className="grid h-10 w-10 place-items-center rounded-l-xl hover:bg-muted disabled:opacity-40" aria-label="Diminuer la quantité"><Minus className="h-4 w-4" /></button><span className="min-w-10 text-center text-sm font-bold">{qty}</span><button type="button" onClick={() => setQty((q) => Math.min(maxQuantity, q + 1))} disabled={!availability.available || qty >= maxQuantity} className="grid h-10 w-10 place-items-center rounded-r-xl hover:bg-muted disabled:opacity-40" aria-label="Augmenter la quantité"><Plus className="h-4 w-4" /></button></div><Button disabled={!availability.available} onClick={() => onAddToCart(Math.min(qty, maxQuantity))} className="h-11 flex-1 rounded-xl bg-site font-semibold text-on-site"><ShoppingBag className="mr-2 h-4 w-4" />{availability.available ? "Ajouter au panier" : "Indisponible"}</Button></div>
+              <p className="mt-3 text-xs text-muted-foreground">Le stock et le prix définitifs sont revérifiés côté serveur au moment de la commande.</p>
             </div>
-          )}
-
-          <div className="flex items-center justify-between">
-            <span className="text-xl font-extrabold text-site">
-              {product.amount != null ? money(Number(product.amount)) : "Prix sur demande"}
-            </span>
-            <span className={`text-xs px-2.5 py-1 border font-semibold rounded-full ${availability.available ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-800 border-amber-200"}`}>
-              {availability.label}
-            </span>
           </div>
-
-          {product.data.description && (
-            <div className="text-xs text-muted-foreground leading-relaxed whitespace-pre-line border-t pt-3">
-              {product.data.description}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between border-t pt-4">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-foreground">Quantité :</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  disabled={qty <= 1}
-                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  -
-                </button>
-                <span className="w-8 text-center font-bold text-sm">{qty}</span>
-                <button
-                  type="button"
-                  onClick={() => setQty((q) => Math.min(maxQuantity, q + 1))}
-                  disabled={!availability.available || qty >= maxQuantity}
-                  className="w-8 h-8 rounded-lg border flex items-center justify-center hover:bg-muted font-bold disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <Button
-              disabled={!availability.available}
-              onClick={() => onAddToCart(Math.min(qty, maxQuantity))}
-              className="rounded-xl h-10 px-5 text-xs font-bold bg-site text-on-site shadow-sm hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 mr-1.5" />
-              {availability.available ? "Ajouter au panier" : "Produit indisponible"}
-            </Button>
-          </div>
+          {related.length > 0 && <section className="border-t bg-muted/30 px-4 py-5 sm:px-6"><div className="flex items-end justify-between gap-3"><div><p className="text-[11px] font-semibold uppercase tracking-widest text-site">À découvrir aussi</p><h3 className="mt-1 text-lg font-bold">Produits similaires</h3></div><span className="text-xs text-muted-foreground">{related.length} article{related.length > 1 ? "s" : ""}</span></div>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{related.map((item) => <button key={item.id} type="button" onClick={() => onSelectProduct(item)} className="overflow-hidden rounded-xl border bg-card text-left transition hover:-translate-y-0.5 hover:shadow-md">{item.data.image ? <SiteImage src={item.data.image} alt={item.title} sizes="(max-width: 640px) 50vw, 220px" className="aspect-[4/3] w-full object-cover" /> : <div className="grid aspect-[4/3] place-items-center bg-muted text-muted-foreground"><Package className="h-7 w-7" /></div>}<span className="block line-clamp-2 px-3 pt-2 text-xs font-semibold">{item.title}</span><span className="block px-3 pb-3 pt-1 text-sm font-bold text-site">{money(Number(item.amount ?? item.data.price ?? 0))}</span></button>)}</div>
+          </section>}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
