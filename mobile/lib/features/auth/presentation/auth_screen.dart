@@ -65,7 +65,10 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     setState(() => _busy = true);
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(email);
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        email,
+        redirectTo: 'app.eloogo://reset-password',
+      );
       if (mounted) {
         setState(() => _message =
             'Si cette adresse est enregistrée, un lien de réinitialisation sera envoyé.');
