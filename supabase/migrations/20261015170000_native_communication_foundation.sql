@@ -117,7 +117,8 @@ create table if not exists public.tenant_chat_visitors (
   created_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '30 days'),
-  revoked_at timestamptz
+  revoked_at timestamptz,
+  unique (id, tenant_id)
 );
 create index if not exists tenant_chat_visitors_tenant_idx
   on public.tenant_chat_visitors(tenant_id, expires_at desc);
@@ -132,14 +133,15 @@ create table if not exists public.tenant_conversations (
   title text check (title is null or char_length(title) <= 160),
   status text not null default 'open' check (status in ('open', 'pending', 'resolved')),
   created_by uuid references auth.users(id) on delete set null,
-  visitor_id uuid references public.tenant_chat_visitors(id) on delete set null,
+  visitor_id uuid,
   assigned_to uuid references auth.users(id) on delete set null,
   last_message_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, tenant_id),
-  check ((type = 'customer_chat') = (visitor_id is not null)),
-  check (type = 'customer_chat' or created_by is not null)
+  foreign key (visitor_id, tenant_id)
+    references public.tenant_chat_visitors(id, tenant_id) on delete set null (visitor_id),
+  check ((type = 'customer_chat') = (visitor_id is not null))
 );
 create index if not exists tenant_conversations_tenant_recent_idx
   on public.tenant_conversations(tenant_id, last_message_at desc, id desc);
@@ -166,15 +168,17 @@ create table if not exists public.tenant_messages (
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   sender_type text not null check (sender_type in ('member', 'visitor')),
   sender_id uuid references auth.users(id) on delete set null,
-  visitor_id uuid references public.tenant_chat_visitors(id) on delete set null,
+  visitor_id uuid,
   body text not null check (char_length(trim(body)) between 1 and 4000),
   created_at timestamptz not null default now(),
   edited_at timestamptz,
   deleted_at timestamptz,
   foreign key (conversation_id, tenant_id)
     references public.tenant_conversations(id, tenant_id) on delete cascade,
+  foreign key (visitor_id, tenant_id)
+    references public.tenant_chat_visitors(id, tenant_id) on delete set null (visitor_id),
   check (
-    (sender_type = 'member' and sender_id is not null and visitor_id is null)
+    (sender_type = 'member' and visitor_id is null)
     or (sender_type = 'visitor' and sender_id is null and visitor_id is not null)
   ),
   unique (id, conversation_id, tenant_id)
@@ -183,6 +187,44 @@ create index if not exists tenant_messages_thread_idx
   on public.tenant_messages(conversation_id, tenant_id, created_at desc, id desc);
 create index if not exists tenant_messages_tenant_recent_idx
   on public.tenant_messages(tenant_id, created_at desc);
+
+-- A service-role handler is still required to validate visitor tokens, and the database
+-- additionally ensures that a visitor can only write to the conversation bound to that visitor.
+create or replace function public.validate_tenant_message_context()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_type text;
+  v_visitor uuid;
+begin
+  select c.type, c.visitor_id into v_type, v_visitor
+  from public.tenant_conversations c
+  where c.id = new.conversation_id and c.tenant_id = new.tenant_id;
+
+  if not found then
+    raise exception 'conversation_not_found' using errcode = '23503';
+  end if;
+
+  if new.sender_type = 'visitor' then
+    if v_type <> 'customer_chat' or v_visitor is distinct from new.visitor_id then
+      raise exception 'visitor_conversation_mismatch' using errcode = '42501';
+    end if;
+  elsif new.sender_type = 'member' then
+    if new.sender_id is null or new.visitor_id is not null then
+      raise exception 'invalid_member_sender' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.validate_tenant_message_context() from public, anon, authenticated;
+drop trigger if exists tenant_messages_validate_context on public.tenant_messages;
+create trigger tenant_messages_validate_context
+before insert or update on public.tenant_messages
+for each row execute function public.validate_tenant_message_context();
 
 create table if not exists public.tenant_message_reads (
   message_id uuid not null,
@@ -305,7 +347,7 @@ using (
 )
 with check (
   public.is_tenant_member(tenant_id)
-  and (left_at is null or user_id = auth.uid()
+  and (left_at is not null
     or public.has_tenant_permission(tenant_id, 'team.manage')
     or exists (
       select 1 from public.tenant_conversations c
@@ -377,10 +419,13 @@ with check (
   user_id = auth.uid()
   and public.is_tenant_member(tenant_id)
   and exists (
-    select 1 from public.tenant_conversation_participants p
-    where p.conversation_id = tenant_message_reads.conversation_id
-      and p.tenant_id = tenant_message_reads.tenant_id
-      and p.user_id = auth.uid() and p.left_at is null
+    select 1 from public.tenant_conversations c
+    where c.id = tenant_message_reads.conversation_id
+      and c.tenant_id = tenant_message_reads.tenant_id
+      and (
+        (c.type = 'customer_chat' and public.has_tenant_permission(c.tenant_id, 'messages.manage'))
+        or (c.type <> 'customer_chat' and public.is_active_conversation_participant(c.id, c.tenant_id, auth.uid()))
+      )
   )
 );
 
