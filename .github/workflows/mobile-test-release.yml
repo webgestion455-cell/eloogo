@@ -58,6 +58,7 @@ jobs:
           flutter build apk --debug \
             --dart-define=SUPABASE_URL=https://oibvuplacrxpycqcfwmy.supabase.co \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo
+          cp build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/eloogo-mobile-test.apk
 
       - name: Publish latest public test APK
         uses: softprops/action-gh-release@v2
@@ -73,4 +74,4 @@ jobs:
             Version Android de test d'ElooGo, générée automatiquement après validation du code.
             APK debug destiné aux essais uniquement — ce n'est pas une version de production ni une publication Play Store.
             Vérifiez les parcours de connexion, changement d'espace, droits d'accès, dossiers et support.
-          files: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          files: mobile/build/app/outputs/flutter-apk/eloogo-mobile-test.apk
