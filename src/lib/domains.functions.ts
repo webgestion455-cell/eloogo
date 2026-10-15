@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { resolveFedaPayPhone } from "@/lib/fedapay-customer";
+import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -111,7 +111,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
     const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
     const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
-    const phoneNumber = resolveFedaPayPhone(claimPhone || tenantContact?.phone, tenantContact?.country);
+    const phoneNumber = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
     if (!email) throw new Error("payment_email_required");
     if (!phoneNumber) throw new Error("payment_phone_required");
     const h = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
