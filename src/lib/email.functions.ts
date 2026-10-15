@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+// Privileged Supabase access is loaded only within server-side execution paths.
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
 type EmailPayload = {
@@ -69,6 +69,7 @@ async function sendEmail({ to, subject, html, senderName }: EmailPayload) {
  * Récupère les métadonnées officielles de l'entreprise (Nom, Logo, Couleurs)
  */
 async function getCompanyBrand(tenantId: string) {
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const [tRes, sRes] = await Promise.all([
     db.from("tenants").select("id, name, slug, phone, email, address, city, currency, settings").eq("id", tenantId).maybeSingle(),
     db.from("sites").select("published").eq("tenant_id", tenantId).maybeSingle(),
@@ -253,6 +254,7 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
       .parse(d)
   )
   .handler(async ({ data, context }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: allowed, error: permissionError } = await context.supabase.rpc("has_tenant_permission", {
       _tenant: data.tenantId,
       _perm: "settings.manage",

@@ -3,7 +3,7 @@ import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { resolveAvailableOrderPaymentMethods } from "@/lib/order-payment-methods";
 import { z } from "zod";
-import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+// The privileged Supabase client is imported only inside server handlers below.
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
@@ -33,6 +33,7 @@ const CheckoutInput = z.object({
 export const getManualOrderPaymentInstructions = createServerFn({ method: "GET" })
   .inputValidator((d: unknown) => z.object({ trackingToken: z.string().regex(/^[a-f0-9]{32}$/i) }).parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: order } = await db.from("orders")
       .select("tenant_id,payment_method,payment_status")
       .eq("tracking_token", data.trackingToken)
@@ -74,6 +75,7 @@ export const getManualOrderPaymentInstructions = createServerFn({ method: "GET" 
 export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
   .inputValidator((d: unknown) => z.object({ slug: z.string().trim().min(1).max(100) }).parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: tenant, error } = await db.from("tenants")
       .select("id,currency,settings,status")
       .eq("slug", data.slug.toLowerCase())
@@ -122,6 +124,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
 export const startOrderCheckout = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => CheckoutInput.parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     // Vérifier la configuration AVANT de créer une commande ou d'incrémenter les statistiques client.
     const { data: tenant, error: tenantError } = await db
       .from("tenants")
@@ -459,6 +462,7 @@ export const markOrderPaymentFailed = createServerFn({ method: "POST" })
     trackingToken: z.string().regex(/^[a-f0-9]{32}$/i),
   }).parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: order, error: lookupError } = await db.from("orders")
       .select("id,payment_status,status,payment_method")
       .eq("id", data.orderId)
@@ -487,6 +491,7 @@ export const markOrderPaymentFailed = createServerFn({ method: "POST" })
 export const resumeOrderPayment = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ trackingToken: z.string().regex(/^[a-f0-9]{32}$/i) }).parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: order, error } = await db.from("orders")
       .select("id,number,tenant_id,customer_id,status,payment_status,payment_method,payment_mode,payment_reference,total,customer_name,customer_phone,tenant:tenants(id,name,slug,currency,settings)")
       .eq("tracking_token", data.trackingToken)
@@ -603,6 +608,7 @@ export const verifyFedaPayReturn = createServerFn({ method: "POST" })
     }).parse(d)
   )
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: order, error: orderError } = await db
       .from("orders")
       .select("id, tenant_id, payment_status, payment_reference")
@@ -684,6 +690,7 @@ export const createPosOrder = createServerFn({ method: "POST" })
     items: z.array(ItemSchema).min(1),
   }).parse(d))
   .handler(async ({ data, context }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
       _tenant: data.tenantId, _perm: "orders.manage",
     });
@@ -740,6 +747,7 @@ export const confirmManualOrderPayment = createServerFn({ method: "POST" })
     reference: z.string().trim().max(160).optional().default(""),
   }).parse(d))
   .handler(async ({ data, context }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
       _tenant: data.tenantId, _perm: "orders.manage",
     });
@@ -783,6 +791,7 @@ export const recordPosPayment = createServerFn({ method: "POST" })
     cashReceived: z.number().finite().min(0).optional().default(0),
   }).parse(d))
   .handler(async ({ data, context }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
       _tenant: data.tenantId, _perm: "orders.manage",
     });
@@ -827,6 +836,7 @@ export const cancelPendingOrder = createServerFn({ method: "POST" })
     z.object({ orderId: z.string().uuid(), trackingToken: z.string().min(16).max(200) }).parse(d)
   )
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     // L'annulation est atomique en base : un webhook de paiement concurrent ne doit
     // ni laisser une commande active ni produire un reçu payé à tort.
     const { data: result, error } = await db.rpc("cancel_pending_restaurant_order", {
@@ -857,6 +867,7 @@ export const resolveOrderDestination = createServerFn({ method: "POST" })
     }).parse(d)
   )
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: order, error: orderError } = await db
       .from("orders")
       .select("id, tenant_id, type, delivery_address, dest_lat, dest_lng")
@@ -952,6 +963,7 @@ function isTrustedPushEndpoint(value: string) {
 export const subscribeOrderPush = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => OrderPushInput.parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     if (data.subscription.endpoint !== data.subscription.endpoint.trim() || !isTrustedPushEndpoint(data.subscription.endpoint)) {
       throw new Error("Fournisseur de notifications non reconnu.");
     }
@@ -980,6 +992,7 @@ export const subscribeOrderPush = createServerFn({ method: "POST" })
 export const orderPushSubscriptionStatus = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => OrderPushEndpointInput.parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     if (!isTrustedPushEndpoint(data.endpoint)) return { enabled: false };
     const { data: order } = await db.from("orders").select("id")
       .eq("tracking_token", data.trackingToken).maybeSingle();
@@ -992,6 +1005,7 @@ export const orderPushSubscriptionStatus = createServerFn({ method: "POST" })
 export const unsubscribeOrderPush = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => OrderPushEndpointInput.parse(d))
   .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     if (!isTrustedPushEndpoint(data.endpoint)) return { ok: false };
     const { data: order } = await db.from("orders").select("id")
       .eq("tracking_token", data.trackingToken).maybeSingle();

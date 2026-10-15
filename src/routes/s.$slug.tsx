@@ -6,7 +6,7 @@ import { getPublicSite } from "@/lib/public-site.functions";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
 import type { SiteContent } from "@/modules/sites/templates";
 import { db } from "@/lib/db";
-import { buildSectorStructuredData } from "@/modules/sites/seo-schema";
+import { buildSectorStructuredData, serializeStructuredData } from "@/modules/sites/seo-schema";
 import { createMediaPreviewUrls } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/s/$slug")({
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/s/$slug")({
         ...(img ? [{ property: "og:image", content: img }, { name: "twitter:image", content: img }] : []),
       ],
       links: [{ rel: "canonical", href: `/s/${params.slug}` }],
-      scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd) }],
+      scripts: [{ type: "application/ld+json", children: serializeStructuredData(jsonLd) }],
     };
   },
   notFoundComponent: () => (
