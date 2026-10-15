@@ -7,6 +7,7 @@ import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrders";
+import { orderNeedsPaymentConfirmation, resolveOrderPaymentFlow } from "@/modules/orders/payment-flow";
 import { cancelPendingOrder, confirmManualOrderPayment, createPosOrder, recordPosPayment } from "@/lib/order-checkout.functions";
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { useServerFn } from "@tanstack/react-start";
@@ -43,8 +44,7 @@ function Orders() {
   );
   const orders = (queriedOrders ?? []).filter((o) => {
     if (filter !== "pending") return true;
-    const method = o.payment_method ?? "cash";
-    return ["mobile_money", "card"].includes(method) && o.payment_status !== "paid" && o.status !== "cancelled";
+    return orderNeedsPaymentConfirmation(o);
   });
   const { data: drivers } = useQuery({
     queryKey: ["drivers", tenant.id],
@@ -58,7 +58,7 @@ function Orders() {
   }
 
   async function cancelOrder(o: Order) {
-    const onlineUnpaid = ["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid";
+    const onlineUnpaid = resolveOrderPaymentFlow(o) === "online" && o.payment_status !== "paid";
     if (onlineUnpaid) {
       try {
         const result = await cancelPendingOrder({ data: { orderId: o.id, trackingToken: o.tracking_token } });
@@ -98,18 +98,16 @@ function Orders() {
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground">#{o.number} · {o.customer_name}</p>
                   <p className="text-xs text-muted-foreground">{tenant.sector === "commerce" ? "Boutique en ligne" : t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Encaissement : <span className={o.payment_status === "paid" ? "font-semibold text-success" : "font-semibold text-destructive"}>{o.payment_status === "paid" ? "Réglé" : ["mobile_money", "card"].includes(o.payment_method ?? "") ? "Paiement non confirmé" : "À encaisser"}</span>{o.payment_method ? ` · ${PAYMENT_LABELS[o.payment_method] ?? o.payment_method}` : ""}{o.payment_reference ? ` · Réf. ${o.payment_reference}` : ""}</p>
-                  {["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled" && (
-                    <p className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                      Paiement en attente : ne préparez pas cette commande avant confirmation par la passerelle.
-                    </p>
-                  )}
+                  {(() => {
+                    const flow = resolveOrderPaymentFlow(o);
+                    const awaitingPayment = orderNeedsPaymentConfirmation(o);
+                    return <>
+                      <p className="mt-1 text-xs text-muted-foreground">Encaissement : <span className={o.payment_status === "paid" ? "font-semibold text-success" : "font-semibold text-destructive"}>{o.payment_status === "paid" ? "Réglé" : flow === "manual" ? "Règlement manuel à confirmer" : flow === "online" ? "Paiement en ligne non confirmé" : "À encaisser"}</span>{o.payment_method ? ` · ${PAYMENT_LABELS[o.payment_method] ?? o.payment_method}` : ""}{o.payment_reference ? ` · Réf. ${o.payment_reference}` : ""}</p>
+                      {awaitingPayment && <p className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{flow === "manual" ? "Vérifiez la réception réelle des fonds, puis confirmez-la ici. La préparation restera bloquée jusque-là." : "Le prestataire doit confirmer le paiement. Ne préparez pas cette commande avant confirmation."}</p>}
+                      <Pill tone={awaitingPayment ? "pending" : o.status}>{awaitingPayment ? (flow === "manual" ? "Paiement manuel à confirmer" : "Paiement en attente") : tenant.sector === "commerce" && o.status === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${o.status}`, tenant.locale)}</Pill>
+                    </>;
+                  })()}
                 </div>
-                <Pill tone={["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled" ? "pending" : o.status}>
-                  {["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled"
-                    ? "Paiement en attente"
-                    : tenant.sector === "commerce" && o.status === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${o.status}`, tenant.locale)}
-                </Pill>
               </div>
               <ul className="mt-3 space-y-0.5 text-sm">{o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty} × {i.name}</span><span className="text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span></li>)}</ul>
               {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">Adresse : {o.delivery_address}</p>}
@@ -118,35 +116,39 @@ function Orders() {
                 <span className="font-semibold">{formatMoney(Number(o.total), tenant.currency)}{Number(o.discount) > 0 && <span className="ml-2 text-xs text-success">-{formatMoney(Number(o.discount), tenant.currency)}</span>}</span>
                 {can("orders.manage") && (
                   <div className="flex flex-wrap justify-end gap-2">
-                    {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && (
+                    {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && !orderNeedsPaymentConfirmation(o) && (
                       <select className="h-8 rounded-md border bg-background px-2 text-xs" value={o.driver_id ?? ""} onChange={(e) => update(o, { driver_id: e.target.value || undefined } as Partial<Order>)}>
                         <option value="">Livreur…</option>{drivers?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                       </select>
                     )}
-                    {["cash", "transfer"].includes(o.payment_method ?? "") && o.payment_status !== "paid" && o.status !== "cancelled" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={paymentUpdating === o.id}
-                        onClick={async () => {
-                          setPaymentUpdating(o.id);
-                          try {
-                            await confirmPayment({ data: { tenantId: tenant.id, orderId: o.id } });
-                            toast.success("Règlement confirmé. Le reçu officiel est maintenant disponible.");
-                            void sendOrderConfirmation({ data: { token: o.tracking_token, origin: window.location.origin } })
-                              .catch((emailError) => console.error("Payment receipt email could not be sent:", emailError));
-                          } catch (error) {
-                            toast.error(error instanceof Error ? error.message : "Impossible de confirmer le règlement.");
-                          } finally {
-                            setPaymentUpdating(null);
-                          }
-                        }}
-                      >
-                        {paymentUpdating === o.id ? "Enregistrement…" : "Confirmer l'encaissement"}
-                      </Button>
-                    )}
+                    {(() => {
+                      const flow = resolveOrderPaymentFlow(o);
+                      const needsManualConfirmation = ["cash", "manual"].includes(flow) && o.payment_status !== "paid" && o.status !== "cancelled";
+                      return needsManualConfirmation && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={paymentUpdating === o.id}
+                          onClick={async () => {
+                            setPaymentUpdating(o.id);
+                            try {
+                              await confirmPayment({ data: { tenantId: tenant.id, orderId: o.id } });
+                              toast.success(flow === "manual" ? "Réception du paiement confirmée. La commande peut maintenant être préparée." : "Encaissement confirmé. Le reçu officiel est maintenant disponible.");
+                              void sendOrderConfirmation({ data: { token: o.tracking_token, origin: window.location.origin } })
+                                .catch((emailError) => console.error("Payment receipt email could not be sent:", emailError));
+                            } catch (error) {
+                              toast.error(error instanceof Error ? error.message : "Impossible de confirmer le règlement.");
+                            } finally {
+                              setPaymentUpdating(null);
+                            }
+                          }}
+                        >
+                          {paymentUpdating === o.id ? "Enregistrement…" : flow === "manual" ? "Confirmer la réception du paiement" : "Confirmer l'encaissement"}
+                        </Button>
+                      );
+                    })()}
                     {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => cancelOrder(o)}>Annuler</Button>}
-                    {next && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${next}`, tenant.locale)}</Button>}
+                    {next && !orderNeedsPaymentConfirmation(o) && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${next}`, tenant.locale)}</Button>}
                   </div>
                 )}
               </div>

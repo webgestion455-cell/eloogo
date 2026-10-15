@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/lib/db";
+import { resolveOrderPaymentFlow } from "@/modules/orders/payment-flow";
 
 export type Order = {
   id: string;
@@ -30,6 +31,7 @@ export type Order = {
   payment_method?: string;
   payment_status?: string;
   payment_mode?: string;
+  payment_flow?: "cash" | "manual" | "online";
   payment_reference?: string;
 };
 
@@ -69,10 +71,9 @@ export function useOrders(tenantId: string, statuses?: string[], includeUnpaidOn
         // Les annulations doivent rester consultables dans l'onglet « Annulées »,
         // même si le paiement en ligne n'a jamais été confirmé.
         if (o.status === "cancelled") return true;
-        const method = o.payment_method ?? "cash";
-        const pStatus = o.payment_status ?? "unpaid";
-        if (method === "cash" || method === "transfer") return true;
-        return pStatus === "paid";
+        const flow = resolveOrderPaymentFlow(o);
+        if (flow === "cash") return true;
+        return o.payment_status === "paid";
       });
     },
   });

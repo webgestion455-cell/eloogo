@@ -95,6 +95,8 @@ function Settings() {
     delete safeSettings["direct_fedapay_public_key"];
     delete safeSettings["direct_stripe_secret_key"];
     delete safeSettings["direct_stripe_publishable_key"];
+    delete safeSettings["mobile_money_number"];
+    delete safeSettings["bank_details"];
 
     const { error } = await db
       .from("tenants")
@@ -421,26 +423,7 @@ function Settings() {
             </div>
           </div>
 
-          {/* COORDONNÉES AFFICHÉES POUR PAIEMENTS HORS-LIGNE / MANUELS */}
-          <div className="grid gap-4 sm:grid-cols-2 pt-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Numéro Mobile Money public (pour virement direct du client)</Label>
-              <Input
-                placeholder="+229 01 23 45 67 (MTN / Moov)"
-                value={String(s.mobile_money_number ?? "")}
-                onChange={(e) => updateSetting("mobile_money_number", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Coordonnées bancaires publiques (pour virement bancaire client)</Label>
-              <Input
-                placeholder="Ex. BOA Bénin — RIB: 0123456789012"
-                value={String(s.bank_details ?? "")}
-                onChange={(e) => updateSetting("bank_details", e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
+remove obsolete settings UI        </div>
 
         {/* SECTION 2 : ENTREPRISE & COORDONNÉES */}
         <div className="grid gap-6 lg:grid-cols-2">

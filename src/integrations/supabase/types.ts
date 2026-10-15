@@ -611,6 +611,7 @@ export type Database = {
           number: number
           payment_method: string | null
           payment_mode: string | null
+          payment_flow: string
           payment_reference: string | null
           payment_status: string
           source: string
@@ -648,6 +649,7 @@ export type Database = {
           number: number
           payment_method?: string | null
           payment_mode?: string | null
+          payment_flow?: string
           payment_reference?: string | null
           payment_status?: string
           source?: string
