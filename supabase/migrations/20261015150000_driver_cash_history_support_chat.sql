@@ -28,14 +28,17 @@ declare
   v_order public.orders%rowtype;
   v_driver_user uuid;
 begin
-  select o, d.user_id
-    into v_order, v_driver_user
+  select o.*
+    into v_order
     from public.orders o
-    join public.drivers d on d.id = o.driver_id
    where o.id = p_order
-   for update of o;
+   for update;
 
   if not found then raise exception 'not_found'; end if;
+
+  select d.user_id into v_driver_user
+    from public.drivers d
+   where d.id = v_order.driver_id;
   if v_driver_user is distinct from auth.uid()
      and not public.has_tenant_permission(v_order.tenant_id, 'delivery.manage') then
     raise exception 'forbidden';
