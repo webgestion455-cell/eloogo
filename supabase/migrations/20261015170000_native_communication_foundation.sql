@@ -452,6 +452,81 @@ where rp.permission in ('settings.manage', 'team.manage', 'customers.view', 'rec
       and existing.permission = 'messages.manage'
   );
 
+-- Create a conversation and its initial participant set atomically.
+create or replace function public.create_internal_conversation(
+  p_tenant_id uuid,
+  p_type text,
+  p_title text,
+  p_participant_ids uuid[]
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $function$
+declare
+  v_user uuid := auth.uid();
+  v_conversation uuid;
+  v_other_count integer;
+begin
+  if v_user is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  if p_type not in ('internal_direct', 'internal_group') then
+    raise exception 'invalid_conversation_type' using errcode = '22023';
+  end if;
+  if not public.is_tenant_member(p_tenant_id)
+     or not public.has_tenant_permission(p_tenant_id, 'messages.send') then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if p_participant_ids is null or cardinality(p_participant_ids) > 49 then
+    raise exception 'invalid_participants' using errcode = '22023';
+  end if;
+
+  select count(distinct u) into v_other_count
+  from unnest(p_participant_ids) as u
+  where u is not null and u <> v_user;
+
+  if p_type = 'internal_direct' and v_other_count <> 1 then
+    raise exception 'direct_conversation_requires_one_other_member' using errcode = '22023';
+  end if;
+  if p_type = 'internal_group' and v_other_count < 2 then
+    raise exception 'group_conversation_requires_two_other_members' using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1 from (
+      select distinct unnest(p_participant_ids) as user_id
+    ) requested
+    where not exists (
+      select 1 from public.tenant_members m
+      where m.tenant_id = p_tenant_id and m.user_id = requested.user_id
+    )
+  ) then
+    raise exception 'participant_not_in_tenant' using errcode = '42501';
+  end if;
+
+  insert into public.tenant_conversations(tenant_id, type, title, created_by)
+  values (
+    p_tenant_id,
+    p_type,
+    case when p_type = 'internal_direct' then null else nullif(trim(coalesce(p_title, '')), '') end,
+    v_user
+  )
+  returning id into v_conversation;
+
+  insert into public.tenant_conversation_participants(conversation_id, tenant_id, user_id, added_by)
+  select v_conversation, p_tenant_id, members.user_id, v_user
+  from (
+    select distinct unnest(coalesce(p_participant_ids, array[]::uuid[]) || array[v_user]) as user_id
+  ) members;
+
+  return v_conversation;
+end;
+$function$;
+revoke all on function public.create_internal_conversation(uuid, text, text, uuid[]) from public, anon;
+grant execute on function public.create_internal_conversation(uuid, text, text, uuid[]) to authenticated;
+
 -- Least privilege: clients may not delete, truncate, or trigger on native message tables.
 revoke all on table public.tenant_chat_settings from anon;
 revoke all on table public.tenant_chat_visitors from public, anon, authenticated;
@@ -464,7 +539,7 @@ revoke delete on table public.tenant_messages from authenticated;
 revoke all on table public.tenant_message_reads from public, anon;
 revoke delete on table public.tenant_message_reads from authenticated;
 
-grant select, insert on table public.tenant_conversations to authenticated;
+grant select on table public.tenant_conversations to authenticated;
 grant update (status, title, assigned_to, updated_at) on table public.tenant_conversations to authenticated;
 grant select, insert, update (left_at) on table public.tenant_conversation_participants to authenticated;
 grant select, insert, update (body, edited_at, deleted_at) on table public.tenant_messages to authenticated;
