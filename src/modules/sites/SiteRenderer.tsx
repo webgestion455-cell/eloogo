@@ -547,27 +547,27 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
           </div>
           <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>{displayList.length} produit{displayList.length > 1 ? "s" : ""} sur {list.length}</span>{(productSearch || productCategory || productSort !== "featured") && <button type="button" className="font-semibold text-site hover:underline" onClick={() => { setProductSearch(""); setProductCategory(""); setProductSort("featured"); }}>Effacer les filtres</button>}</div>
         </div>}
-        {list.length ? (displayList.length ? <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {list.length ? (displayList.length ? <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           {displayList.map((r) => {
             const availability = getProductAvailability({ ...r.data, status: r.status ?? r.data.status });
             const category = getCatalogProductCategory(r as CatalogProduct);
             const compareAt = Number(r.data.compare_at_price ?? 0);
             return <article key={r.id} className="group flex flex-col overflow-hidden rounded-2xl border bg-card shadow-soft transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
               <div className="relative overflow-hidden bg-muted">
-                {r.data.image ? <button type="button" className="block w-full" onClick={() => isProduct && setSelectedProduct(r)} aria-label={`Voir le produit ${r.title}`}><SiteImage src={r.data.image} alt={r.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className={`aspect-[4/3] w-full object-cover transition duration-500 ${isProduct ? "group-hover:scale-105" : ""}`} /></button> : <button type="button" disabled={!isProduct} onClick={() => setSelectedProduct(r)} className="flex aspect-[4/3] w-full items-center justify-center bg-muted text-muted-foreground disabled:cursor-default" aria-label={`Voir le produit ${r.title}`}><Package className="h-12 w-12 stroke-[1.5]" /></button>}
+                {r.data.image ? <button type="button" className="block w-full" onClick={() => isProduct && setSelectedProduct(r)} aria-label={`Voir le produit ${r.title}`}><SiteImage src={r.data.image} alt={r.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className={`aspect-[5/4] max-h-56 w-full object-cover transition duration-500 ${isProduct ? "group-hover:scale-105" : ""}`} /></button> : <button type="button" disabled={!isProduct} onClick={() => setSelectedProduct(r)} className="flex aspect-[5/4] max-h-56 w-full items-center justify-center bg-muted text-muted-foreground disabled:cursor-default" aria-label={`Voir le produit ${r.title}`}><Package className="h-12 w-12 stroke-[1.5]" /></button>}
                 {r.amount != null && <div className="absolute bottom-2.5 right-2.5 rounded-full border bg-background/90 px-3 py-1 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</div>}
                 {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <span className="absolute left-2.5 top-2.5 rounded-full bg-destructive px-2.5 py-1 text-[11px] font-bold text-destructive-foreground">Promotion</span>}
               </div>
-              <div className="flex flex-1 flex-col justify-between p-4 sm:p-5"><div>
+              <div className="flex flex-1 flex-col justify-between p-3 sm:p-4"><div>
                 {isProduct && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-site">{category}</p>}
-                <button type="button" onClick={() => isProduct && setSelectedProduct(r)} className={`block w-full text-left text-lg font-bold text-foreground ${isProduct ? "transition hover:text-site" : "cursor-default"}`} disabled={!isProduct}><span className="line-clamp-2">{r.title}</span></button>
+                <button type="button" onClick={() => isProduct && setSelectedProduct(r)} className={`block w-full text-left text-sm font-bold leading-snug text-foreground sm:text-base ${isProduct ? "transition hover:text-site" : "cursor-default"}`} disabled={!isProduct}><span className="line-clamp-2">{r.title}</span></button>
                 {(r.data.description || r.data.type) && <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}</p>}
                 {isProduct && <p className={`mt-2 text-xs font-semibold ${availability.available ? "text-emerald-700" : "text-amber-700"}`}>{availability.label}</p>}
                 {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <p className="mt-1 text-xs text-muted-foreground line-through">{money(compareAt)}</p>}
               </div>
-              {isProduct ? <div className="mt-4 flex items-center gap-2 border-t pt-3">
-                <Button variant="outline" size="sm" className="h-9 flex-1 rounded-xl text-xs font-medium" onClick={() => setSelectedProduct(r)}>Détails</Button>
-                <Button size="sm" className="h-9 flex-1 rounded-xl bg-site text-xs font-semibold text-on-site shadow-sm hover:opacity-90" disabled={!availability.available} onClick={() => { if (!availability.available) return; add(r.id, 1, availability.quantity ?? 99); toast.success(`${r.title} ajouté au panier !`); setOpen(true); }}><ShoppingBag className="mr-1 h-3.5 w-3.5" />{availability.available ? "Ajouter" : "Indisponible"}</Button>
+              {isProduct ? <div className="mt-3 flex items-center gap-1.5 border-t pt-3 sm:gap-2">
+                <Button variant="outline" size="sm" className="h-9 min-w-0 flex-1 rounded-lg px-2 text-[11px] font-medium sm:text-xs" onClick={() => setSelectedProduct(r)}>Détails</Button>
+                <Button size="sm" className="h-9 min-w-0 flex-1 rounded-lg px-2 text-[11px] font-semibold text-on-site shadow-sm hover:opacity-90 sm:text-xs" disabled={!availability.available} onClick={() => { if (!availability.available) return; add(r.id, 1, availability.quantity ?? 99); toast.success(`${r.title} ajouté au panier !`); setOpen(true); }}><ShoppingBag className="mr-1 h-3.5 w-3.5" />{availability.available ? "Ajouter" : "Indisponible"}</Button>
               </div> : r.status && <p className="mt-3 text-xs font-medium text-muted-foreground">{r.status}</p>}
               </div>
             </article>;
