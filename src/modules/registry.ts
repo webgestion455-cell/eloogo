@@ -77,6 +77,27 @@ export const NAV: NavItem[] = [
   { to: "settings", key: "settings", label: "Paramètres", icon: Settings, perm: "settings.manage", module: "core" },
 ];
 
+/** Choose the most useful mobile destinations for the current sector without relying on registry sort order. */
+const BOTTOM_NAV_PRIORITY: Record<string, string[]> = {
+  restaurant: ["dashboard", "orders", "kitchen", "menu", "delivery", "reservations", "cash", "customers", "driver"],
+  commerce: ["dashboard", "commerce-orders", "delivery", "driver", "product", "sale", "stock", "customers", "site"],
+  school: ["dashboard", "attendance", "student", "class", "deliberation", "task", "site"],
+  clinic: ["dashboard", "appointment", "patient", "invoice", "payment", "site"],
+  hotel: ["dashboard", "booking", "room", "housekeeping", "invoice", "payment", "site"],
+  construction: ["dashboard", "project", "quote", "expense", "material", "material_movement", "invoice", "site"],
+};
+
+export function bottomNavFor<T extends { key: string }>(items: T[], sector: string, limit = 4): T[] {
+  const priorities = BOTTOM_NAV_PRIORITY[sector] ?? ["dashboard", "orders", "site", "settings"];
+  const selected: T[] = [];
+  const add = (item: T | undefined) => {
+    if (item && !selected.some((entry) => entry.key === item.key) && selected.length < limit) selected.push(item);
+  };
+  for (const key of priorities) add(items.find((item) => item.key === key));
+  for (const item of items) add(item);
+  return selected;
+}
+
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
   const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module) || (sector === "commerce" && n.module === "delivery"));
