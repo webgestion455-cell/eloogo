@@ -37,7 +37,7 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
     final client = Supabase.instance.client;
     final query = switch (widget.module) {
       TenantModule.orders => client.from('orders').select(
-          'id, number, status, type, customer_name, total, payment_status, created_at',
+          'id, number, status, type, customer_name, total, payment_status, payment_method, payment_reference, payment_mode, payment_flow, created_at',
         ),
       TenantModule.reservations => client.from('reservations').select(
           'id, customer_name, party_size, starts_at, status, created_at',
@@ -49,8 +49,33 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
     final rows = await query
         .eq('tenant_id', widget.workspace.id)
         .order('created_at', ascending: false)
-        .limit(50);
-    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+        .limit(200);
+    final mapped = rows.map((row) => Map<String, dynamic>.from(row)).toList();
+    if (widget.module != TenantModule.orders) {
+      return mapped.take(50).toList(growable: false);
+    }
+
+    // Match the Web order queue: never surface an unpaid online order as ready
+    // for work; cash orders and cancelled orders remain visible.
+    final visibleOrders = mapped.where((order) {
+      final status = (order['status'] ?? '').toString();
+      final paymentStatus = (order['payment_status'] ?? '').toString();
+      if (status == 'cancelled') return true;
+      final flow = (order['payment_flow'] ?? '').toString();
+      final method = (order['payment_method'] ?? '').toString();
+      final reference = (order['payment_reference'] ?? '').toString();
+      final mode = (order['payment_mode'] ?? '').toString();
+      final resolvedFlow = ['cash', 'manual', 'online'].contains(flow)
+          ? flow
+          : method == 'cash'
+              ? 'cash'
+              : method == 'transfer' ||
+                      (method == 'mobile_money' && reference.isEmpty && mode == 'direct')
+                  ? 'manual'
+                  : 'online';
+      return resolvedFlow == 'cash' || paymentStatus == 'paid';
+    }).toList(growable: false);
+    return visibleOrders.take(50).toList(growable: false);
   }
 
   String get _title => switch (widget.module) {
