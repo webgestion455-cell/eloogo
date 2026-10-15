@@ -133,7 +133,12 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
       if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
     }
     setOpen(false);
-    if (item.action_url.startsWith("/app/")) window.location.assign(item.action_url);
+    const target = item.action_url;
+    const safeInternal = /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/track\/[a-f0-9]{32}$/.test(target)
+      || /^\/s\/[a-z0-9-]+$/.test(target)
+      || target === "/admin";
+    if (safeInternal) window.location.assign(target);
   }
 
   async function markAllRead() {
