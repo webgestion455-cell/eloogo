@@ -2,11 +2,12 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { StatusAnim } from "@/components/motion/Anim";
 import { Button } from "@/components/ui/button";
+import { safePaymentRetryPath } from "@/lib/payment-retry";
 
 type S = "success" | "error" | "pending" | "cancel";
 const COPY: Record<string, { s: S; eyebrow: string; t: string; d: string; steps: string[] }> = {
   succes: { s: "success", eyebrow: "Paiement validé", t: "Bienvenue dans votre nouveau plan", d: "Votre paiement est confirmé. Votre abonnement est activé et votre facture est disponible dans la page Abonnement.", steps: ["Paiement reçu", "Abonnement activé", "Facture générée"] },
-  echec: { s: "error", eyebrow: "Paiement refusé", t: "Le paiement n'a pas abouti", d: "Votre banque ou votre opérateur a refusé l'opération. Aucun montant n'a été débité. Vérifiez votre solde ou essayez un autre moyen de paiement.", steps: ["Demande envoyée", "Refusé par le prestataire", "Aucun débit"] },
+  echec: { s: "error", eyebrow: "Paiement refusé", t: "Le paiement n'a pas abouti", d: "Le prestataire n’a pas validé cette tentative. Vérifiez le statut de votre compte de paiement avant de recommencer, puis réessayez avec le même moyen ou un autre.", steps: ["Demande envoyée", "Refusé par le prestataire", "Aucun débit"] },
   attente: { s: "pending", eyebrow: "Paiement en attente", t: "Confirmation en cours", d: "Votre paiement attend la validation de votre banque ou de votre opérateur Mobile Money. Votre espace se met à jour automatiquement dès réception, vous pouvez fermer cette page.", steps: ["Demande envoyée", "Validation en cours", "Activation automatique"] },
   annule: { s: "cancel", eyebrow: "Paiement annulé", t: "Vous avez annulé le paiement", d: "Aucun montant n'a été débité et votre plan actuel reste inchangé. Vous pouvez reprendre à tout moment.", steps: ["Paiement interrompu", "Aucun débit", "Plan inchangé"] },
 };
@@ -25,6 +26,8 @@ function Page() {
   const { status } = Route.useParams();
   const c = COPY[status]!;
   const [step, setStep] = useState(0);
+  const [retryTo, setRetryTo] = useState<string | null>(null);
+  useEffect(() => { const query = new URLSearchParams(window.location.search); setRetryTo(safePaymentRetryPath(query.get("retry_to"))); }, []);
   useEffect(() => { const iv = setInterval(() => setStep((s) => Math.min(s + 1, c.steps.length)), 650); return () => clearInterval(iv); }, [c.steps.length]);
   const tone = TONE[c.s];
   return (
@@ -47,7 +50,7 @@ function Page() {
         </ol>
         <div className="mt-8 flex flex-col justify-center gap-2 sm:flex-row">
           <Button asChild className="rounded-full"><Link to="/app">{c.s === "success" ? "Ouvrir mon espace" : "Retour à mon espace"}</Link></Button>
-          {(c.s === "error" || c.s === "cancel") && <Button asChild variant="outline" className="rounded-full"><Link to="/tarifs">Réessayer le paiement</Link></Button>}
+          {(c.s === "error" || c.s === "cancel") && <Button asChild variant="outline" className="rounded-full"><a href={retryTo ?? "/tarifs"}>Reprendre le paiement</a></Button>}
           {c.s !== "success" && <Button asChild variant="ghost" className="rounded-full"><Link to="/contact">Contacter le support</Link></Button>}
         </div>
       </div>
