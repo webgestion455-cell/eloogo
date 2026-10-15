@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle } from "lucide-react";
 import { db } from "@/lib/db";
-import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment } from "@/lib/order-checkout.functions";
+import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export const Route = createFileRoute("/track/$token")({
 });
 
 type Tracking = {
+  id: string;
   number: number;
   type: string;
   status: string;
@@ -68,7 +69,9 @@ function Track() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
   const [paymentBusy, setPaymentBusy] = useState(false);
+  const destinationAttempted = useRef<string | null>(null);
   const resumePayment = useServerFn(resumeOrderPayment);
+  const resolveDestination = useServerFn(resolveOrderDestination);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["track", token],
@@ -76,6 +79,20 @@ function Track() {
     refetchInterval: (q) =>
       ["delivered", "completed", "cancelled"].includes(q.state.data?.status ?? "") ? false : 5000,
   });
+
+  useEffect(() => {
+    if (
+      data?.type !== "delivery" ||
+      !data.id ||
+      !data.delivery_address?.trim() ||
+      (data.dest_lat != null && data.dest_lng != null) ||
+      destinationAttempted.current === token
+    ) return;
+    destinationAttempted.current = token;
+    void resolveDestination({ data: { orderId: data.id, trackingToken: token } })
+      .then((result) => { if (result.ok) void refetch(); })
+      .catch(() => { /* Address-based geocoding is best effort; manual map link remains available. */ });
+  }, [data?.id, data?.type, data?.delivery_address, data?.dest_lat, data?.dest_lng, token, resolveDestination, refetch]);
 
   useEffect(() => {
     let alive = true;
