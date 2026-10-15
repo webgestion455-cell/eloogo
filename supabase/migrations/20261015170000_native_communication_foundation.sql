@@ -208,6 +208,10 @@ begin
     raise exception 'conversation_not_found' using errcode = '23503';
   end if;
 
+  if tg_op = 'INSERT' then
+    new.created_at := now();
+  end if;
+
   if new.sender_type = 'visitor' then
     if v_type <> 'customer_chat' or v_visitor is distinct from new.visitor_id then
       raise exception 'visitor_conversation_mismatch' using errcode = '42501';
@@ -225,6 +229,26 @@ drop trigger if exists tenant_messages_validate_context on public.tenant_message
 create trigger tenant_messages_validate_context
 before insert or update on public.tenant_messages
 for each row execute function public.validate_tenant_message_context();
+
+create or replace function public.touch_tenant_conversation_on_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $function$
+begin
+  update public.tenant_conversations
+     set last_message_at = greatest(last_message_at, new.created_at),
+         updated_at = now()
+   where id = new.conversation_id and tenant_id = new.tenant_id;
+  return new;
+end;
+$function$;
+revoke all on function public.touch_tenant_conversation_on_message() from public, anon, authenticated;
+drop trigger if exists tenant_messages_touch_conversation on public.tenant_messages;
+create trigger tenant_messages_touch_conversation
+after insert on public.tenant_messages
+for each row execute function public.touch_tenant_conversation_on_message();
 
 create table if not exists public.tenant_message_reads (
   message_id uuid not null,
