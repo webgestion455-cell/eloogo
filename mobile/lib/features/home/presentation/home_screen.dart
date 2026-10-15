@@ -9,6 +9,7 @@ import '../../notifications/presentation/notifications_screen.dart';
 import '../../records/presentation/tenant_records_screen.dart';
 import '../../messages/presentation/tenant_messages_screen.dart';
 import '../../billing/presentation/billing_screen.dart';
+import '../../support/presentation/tenant_support_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -644,6 +645,18 @@ class _WorkspaceQuickActions extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => BillingScreen(workspace: workspace),
+                  )),
+                ),
+                const Divider(height: 1),
+              ],
+              if (workspace.role.toLowerCase() == 'owner') ...[
+                ListTile(
+                  leading: const Icon(Icons.support_agent_outlined),
+                  title: const Text('Support ElooGo'),
+                  subtitle: const Text('Créer un ticket et suivre les réponses'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => TenantSupportScreen(workspace: workspace),
                   )),
                 ),
                 const Divider(height: 1),
