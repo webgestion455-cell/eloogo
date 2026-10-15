@@ -37,7 +37,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("scroll", on);
   }, []);
   return (
-    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
+    <div className="relative min-h-screen w-full bg-background text-foreground">
       <header className={`fixed inset-x-0 top-0 z-[1000] transition-all duration-300 ${scrolled ? "border-b bg-background/80 backdrop-blur-xl" : "bg-transparent"}`}>
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
           <Logo />
@@ -68,7 +68,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           </div>
         )}
       </header>
-      <main className="pt-16">{children}</main>
+      <main className="w-full min-w-0 pt-16">{children}</main>
       <CtaBand />
       <footer className="border-t">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 lg:grid-cols-[1.2fr_2fr]">
