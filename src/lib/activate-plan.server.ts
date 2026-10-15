@@ -72,13 +72,15 @@ export async function activatePaidPeriod(opts: {
 
   if (opts.ref.startsWith("dom:")) {
     const { fulfillDomainOrder } = await import("./registrar.server");
-    const paidUsd = opts.priceUsd ?? (opts.currency === "USD" ? opts.amount : null);
     const [, domainId, years] = opts.ref.split(":");
     try {
+      const currency = String(opts.currency).toUpperCase();
+      if (currency !== "USD" && currency !== "XOF") return retryableFailure("Unsupported domain payment currency");
       const fulfilled = await fulfillDomainOrder({
         domainId: domainId ?? "",
         paymentRef: opts.eventId,
-        paidUsd,
+        paidAmount: Number(opts.amount),
+        currency,
         years: Number(years) || 1,
       });
       if (fulfilled) return true;
