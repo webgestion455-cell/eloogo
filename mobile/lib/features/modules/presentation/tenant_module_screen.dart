@@ -22,6 +22,7 @@ class TenantModuleScreen extends StatefulWidget {
 
 class _TenantModuleScreenState extends State<TenantModuleScreen> {
   late Future<List<Map<String, dynamic>>> _future;
+  String? _savingMenuId;
 
   @override
   void initState() {
@@ -197,6 +198,35 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
       );
   }
 
+  Future<void> _toggleMenuAvailability(Map<String, dynamic> item) async {
+    if (!widget.workspace.can('menu.manage')) return;
+    final id = item['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    setState(() => _savingMenuId = id);
+    try {
+      await Supabase.instance.client
+          .from('menu_items')
+          .update({'available': item['available'] != true})
+          .eq('id', id)
+          .eq('tenant_id', widget.workspace.id);
+      if (mounted) setState(_reload);
+    } on AuthException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Votre session a expiré. Reconnectez-vous.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible de modifier la disponibilité. Réessayez.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingMenuId = null);
+    }
+  }
+
   Widget? _orderTrailing(Map<String, dynamic> row, dynamic amount) {
     final status = (row['status'] ?? '').toString();
     final type = (row['type'] ?? '').toString();
@@ -312,10 +342,29 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
     final amount = row['total'] ?? row['price'];
     final trailing = widget.module == TenantModule.orders
         ? _orderTrailing(row, amount)
-        : widget.module == TenantModule.menu && amount != null
-            ? Text(
-                '${_amount(amount)} ${widget.workspace.currency}',
-                style: const TextStyle(fontWeight: FontWeight.w800),
+        : widget.module == TenantModule.menu
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (amount != null)
+                    Text(
+                      '${_amount(amount)} ${widget.workspace.currency}',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  if (_savingMenuId == row['id'].toString())
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    Switch.adaptive(
+                      value: row['available'] == true,
+                      onChanged: (_) => _toggleMenuAvailability(row),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                ],
               )
             : null;
 
