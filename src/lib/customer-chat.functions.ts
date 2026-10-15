@@ -143,8 +143,9 @@ export const sendPublicChatMessage = createServerFn({ method: "POST" })
     if (limitError || allowed !== true) throw new Error("chat_rate_limited");
 
     let { data: conversation, error: conversationError } = await chat.supabaseAdmin.from("tenant_conversations")
-      .select("id").eq("tenant_id", chat.tenant.id).eq("type", "customer_chat")
-      .eq("visitor_id", visitor.id).eq("status", "open").maybeSingle();
+      .select("id,status").eq("tenant_id", chat.tenant.id).eq("type", "customer_chat")
+      .eq("visitor_id", visitor.id).neq("status", "resolved")
+      .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
     if (conversationError) throw new Error("chat_conversation_unavailable");
     if (!conversation) {
       const created = await chat.supabaseAdmin.from("tenant_conversations").insert({
@@ -153,9 +154,13 @@ export const sendPublicChatMessage = createServerFn({ method: "POST" })
         title: (data.name ?? visitor.display_name) ? `Chat — ${(data.name ?? visitor.display_name).slice(0, 80)}` : "Visiteur du site",
         visitor_id: visitor.id,
         status: "open",
-      }).select("id").single();
+      }).select("id,status").single();
       if (created.error || !created.data) throw new Error("chat_conversation_unavailable");
       conversation = created.data;
+    } else if (conversation.status === "pending") {
+      const reopened = await chat.supabaseAdmin.from("tenant_conversations").update({ status: "open", updated_at: new Date().toISOString() })
+        .eq("id", conversation.id).eq("tenant_id", chat.tenant.id);
+      if (reopened.error) throw new Error("chat_conversation_unavailable");
     }
 
     const { error: messageError } = await chat.supabaseAdmin.from("tenant_messages").insert({
