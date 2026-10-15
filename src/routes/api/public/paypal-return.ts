@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
 import { safePaymentRetryPath } from "@/lib/payment-retry";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 
 // PayPal redirects the buyer here after approval; only a successful server-side
 // capture AND successful activation may show the success screen.
@@ -11,7 +12,8 @@ export const Route = createFileRoute("/api/public/paypal-return")({
         const url = new URL(request.url);
         const order = url.searchParams.get("token");
         const retryTo = safePaymentRetryPath(url.searchParams.get("retry_to")) ?? "/app";
-        const go = (s: string) => Response.redirect(`${url.origin}/paiement/${s}?retry_to=${encodeURIComponent(retryTo)}`, 302);
+        const origin = trustedAppOrigin();
+        const go = (s: string) => Response.redirect(`${origin}/paiement/${s}?retry_to=${encodeURIComponent(retryTo)}`, 302);
         const id = process.env["PAYPAL_CLIENT_ID"];
         const secret = process.env["PAYPAL_CLIENT_SECRET"];
 
