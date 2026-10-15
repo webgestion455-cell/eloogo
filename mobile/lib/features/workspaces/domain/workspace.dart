@@ -8,6 +8,7 @@ class Workspace {
     required this.currency,
     required this.role,
     required this.enabledModules,
+    required this.permissions,
   });
 
   final String id;
@@ -18,6 +19,9 @@ class Workspace {
   final String currency;
   final String role;
   final List<String> enabledModules;
+  final List<String> permissions;
+
+  bool can(String permission) => permissions.contains('*') || permissions.contains(permission);
 
   factory Workspace.fromRow(Map<String, dynamic> row) {
     final rawTenant = row['tenants'];
@@ -41,6 +45,7 @@ class Workspace {
       enabledModules: modules is List
         ? modules.map((v) => v.toString()).toList(growable: false)
         : const [],
+      permissions: const [],
     );
   }
 }
