@@ -29,7 +29,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<List<Map<String, dynamic>>> _load() async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
-    if (user == null) throw AuthException('Session expirée. Reconnectez-vous.');
+    if (user == null) throw const AuthException('Session expirée. Reconnectez-vous.');
 
     final rows = await client
         .from('notifications')
@@ -56,13 +56,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           .eq('id', id)
           .eq('tenant_id', widget.workspace.id)
           .eq('user_id', user.id);
-      if (mounted) setState(_reload);
+      if (mounted) { setState(_reload); }
     } on AuthException {
-      if (mounted) _showMessage('Votre session a expiré. Reconnectez-vous.');
+      if (mounted) { _showMessage('Votre session a expiré. Reconnectez-vous.'); }
     } catch (_) {
-      if (mounted) _showMessage('Impossible de mettre à jour la notification. Réessayez.');
+      if (mounted) { _showMessage('Impossible de mettre à jour la notification. Réessayez.'); }
     } finally {
-      if (mounted) setState(() => _updatingId = null);
+      if (mounted) { setState(() => _updatingId = null); }
     }
   }
 
