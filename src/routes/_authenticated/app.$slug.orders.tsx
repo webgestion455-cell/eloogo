@@ -122,7 +122,7 @@ function Orders() {
                     )}
                     {(() => {
                       const flow = resolveOrderPaymentFlow(o);
-                      const needsManualConfirmation = ["cash", "manual"].includes(flow) && orderNeedsPaymentConfirmation(o);
+                      const needsManualConfirmation = ["cash", "manual"].includes(flow) && o.payment_status !== "paid" && o.status !== "cancelled";
                       return needsManualConfirmation && (
                         <Button
                           size="sm"
