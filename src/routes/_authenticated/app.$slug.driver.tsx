@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Phone, MapPin, Navigation, Clock, Route as RouteIcon } from "lucide-react";
+import { Phone, MapPin, Navigation, Clock, Route as RouteIcon, Loader2, CheckCircle2, History } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { resolveOrderDestination } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
@@ -21,9 +21,14 @@ function Driver() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
   const [sharing, setSharing] = useState<string | null>(null);
+  const [starting, setStarting] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState<string | null>(null);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [view, setView] = useState<"active" | "history">("active");
   const [pos, setPos] = useState<[number, number] | null>(null);
   const [routeInfo, setRouteInfo] = useState<Record<string, RouteInfo | null>>({});
   const watch = useRef<number | null>(null);
+  const startingRef = useRef<string | null>(null);
   const last = useRef(0);
   const { data } = useQuery({
     queryKey: ["my-deliveries", tenant.id],
@@ -35,10 +40,13 @@ function Driver() {
   if (!can("delivery.drive") && !can("delivery.manage")) return <Forbidden />;
 
   async function start(o: Order) {
+    if (startingRef.current === o.id) return;
     if (!("geolocation" in navigator)) {
       toast.error("La géolocalisation n'est pas disponible sur cet appareil.");
       return;
     }
+    startingRef.current = o.id;
+    setStarting(o.id);
     if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
     try {
       // Obtenir une première position avant de faire passer la commande en course.
@@ -100,28 +108,75 @@ function Driver() {
       toast.error(geolocationError
         ? "Autorisez la localisation précise dans les réglages de votre téléphone pour démarrer le suivi."
         : friendlyError(error));
+    } finally {
+      startingRef.current = null;
+      setStarting(null);
     }
   }
   async function delivered(o: Order) {
-    if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
-    watch.current = null; setSharing(null);
-    const { error } = await db.rpc("driver_set_status", { p_order: o.id, p_status: "delivered" });
-    if (error) return toast.error(friendlyError(error));
-    toast.success("Livraison terminée");
-    qc.invalidateQueries({ queryKey: ["my-deliveries", tenant.id] });
-    qc.invalidateQueries({ queryKey: ["orders", tenant.id] });
+    if (finishing === o.id) return;
+    if (["cash", "espèces", "especes"].includes((o.payment_method ?? "").toLowerCase()) && o.payment_status !== "paid") {
+      toast.error("Confirmez d'abord l'argent reçu en espèces avant de terminer la livraison.");
+      return;
+    }
+    setFinishing(o.id);
+    try {
+      const { error } = await db.rpc("driver_set_status", { p_order: o.id, p_status: "delivered" });
+      if (error) throw error;
+      if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
+      watch.current = null; setSharing(null);
+      toast.success("Livraison terminée. Elle figure maintenant dans votre historique.");
+      setView("history");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["my-deliveries", tenant.id] }),
+        qc.invalidateQueries({ queryKey: ["orders", tenant.id] }),
+      ]);
+    } catch (error) {
+      toast.error(friendlyError(error));
+    } finally {
+      setFinishing(null);
+    }
   }
+
+  async function confirmCashPayment(o: Order) {
+    if (paying === o.id) return;
+    setPaying(o.id);
+    try {
+      const { error } = await (db as any).rpc("driver_confirm_cash_payment", { p_order: o.id });
+      if (error) throw error;
+      toast.success("Paiement en espèces confirmé. L'entreprise et le client verront le statut mis à jour.");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["my-deliveries", tenant.id] }),
+        qc.invalidateQueries({ queryKey: ["orders", tenant.id] }),
+      ]);
+    } catch (error) {
+      toast.error(friendlyError(error));
+    } finally {
+      setPaying(null);
+    }
+  }
+
+  const activeOrders = (data ?? []).filter((order) => ["ready", "out_for_delivery"].includes(order.status));
+  const historyOrders = (data ?? []).filter((order) => order.status === "delivered");
+  const visibleOrders = view === "active" ? activeOrders : historyOrders;
 
   return (
     <>
-      <PageHeader title="Mes livraisons" desc="Gardez cette page ouverte pendant la course : le client voit votre position en direct." />
+      <PageHeader title="Mes livraisons" desc="Suivez vos courses, confirmez les paiements en espèces et consultez votre historique." />
       <div className="space-y-4">
-        {data?.length === 0 && <p className="text-muted-foreground">Aucune livraison assignée pour le moment.</p>}
-        {data?.map((o) => (
+        <div className="flex flex-wrap gap-2 rounded-xl border bg-card p-2">
+          <Button variant={view === "active" ? "default" : "ghost"} onClick={() => setView("active")} className="flex-1 sm:flex-none">En cours <span className="ml-2 rounded-full bg-background/20 px-2 py-0.5 text-xs">{activeOrders.length}</span></Button>
+          <Button variant={view === "history" ? "default" : "ghost"} onClick={() => setView("history")} className="flex-1 sm:flex-none"><History className="mr-2 h-4 w-4" />Historique <span className="ml-2 rounded-full bg-background/20 px-2 py-0.5 text-xs">{historyOrders.length}</span></Button>
+        </div>
+        {visibleOrders.length === 0 && <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{view === "history" ? "Vos livraisons terminées apparaîtront ici." : "Aucune livraison assignée pour le moment."}</div>}
+        {visibleOrders.map((o) => (
           <div key={o.id} className="rounded-xl border bg-card p-4 shadow-soft">
             <div className="flex justify-between gap-2"><p className="font-semibold">#{o.number} · {o.customer_name}</p><Pill tone={o.status}>{t(`status.${o.status}`)}</Pill></div>
             <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="h-4 w-4" />{o.delivery_address}</p>
-            <p className="text-sm text-muted-foreground">À encaisser : <b className="text-foreground">{formatMoney(Number(o.total), tenant.currency)}</b></p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-sm text-muted-foreground">{o.payment_status === "paid" ? "Paiement reçu" : "À encaisser"} : <b className="text-foreground">{formatMoney(Number(o.total), tenant.currency)}</b></p>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${o.payment_status === "paid" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-800"}`}>{o.payment_status === "paid" ? "Réglé" : (o.payment_method === "cash" || o.payment_method === "espèces" ? "Espèces à recevoir" : "Paiement en attente")}</span>
+            </div>
             {o.status === "out_for_delivery" && (
               <div className="isolate mt-3 overflow-hidden rounded-xl border">
                 <LiveMap
@@ -149,12 +204,25 @@ function Driver() {
                   <Navigation className="mr-2 h-4 w-4" />Ouvrir dans Google Maps
                 </a>
               </Button>
-              {o.status === "out_for_delivery" ? (
+              {view === "active" && (
                 <>
-                  {sharing !== o.id && <Button variant="outline" onClick={() => start(o)}>Reprendre le suivi GPS</Button>}
-                  <Button onClick={() => delivered(o)}>Marquer livrée</Button>
+                  {o.status === "out_for_delivery" && ["cash", "espèces", "especes"].includes((o.payment_method ?? "").toLowerCase()) && o.payment_status !== "paid" && (
+                    <Button onClick={() => confirmCashPayment(o)} disabled={paying === o.id || finishing === o.id} className="min-w-48">
+                      {paying === o.id ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Confirmation…</> : <><CheckCircle2 className="mr-2 h-4 w-4" />Confirmer l'argent reçu</>}
+                    </Button>
+                  )}
+                  {o.status === "out_for_delivery" ? (
+                    <>
+                      {sharing !== o.id && <Button variant="outline" onClick={() => start(o)} disabled={starting === o.id || finishing === o.id}>{starting === o.id ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Connexion GPS…</> : "Reprendre le suivi GPS"}</Button>}
+                      <Button onClick={() => delivered(o)} disabled={finishing === o.id || starting === o.id || paying === o.id}>
+                        {finishing === o.id ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Finalisation…</> : "Marquer livrée"}
+                      </Button>
+                    </>
+                  ) : <Button onClick={() => start(o)} disabled={starting === o.id || finishing === o.id}>
+                    {starting === o.id ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Démarrage de la course…</> : "Démarrer la course"}
+                  </Button>}
                 </>
-              ) : <Button onClick={() => start(o)}>Démarrer la course</Button>}
+              )}
             </div>
           </div>
         ))}
