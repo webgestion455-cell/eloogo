@@ -383,8 +383,10 @@ function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: {
   useEffect(() => { setFallback(false); setHidden(false); }, [src]);
   if (!src || hidden) return <div className={`${className ?? ""} bg-muted`} role="img" aria-label={alt || "Image indisponible"} />;
   const managed = src.startsWith("/api/public/media/");
-  const srcSet = managed && !fallback ? [480, 960, 1600].map((width) => `${mediaVariantUrl(src, width, width > 1000 ? 82 : 78)} ${width}w`).join(", ") : undefined;
-  return <img src={fallback ? src : mediaVariantUrl(src, priority ? 1600 : 960, priority ? 82 : 78)} srcSet={srcSet} sizes={sizes} alt={alt} className={className} loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => { if (!fallback) setFallback(true); else setHidden(true); }} />;
+  const srcSet = managed && !fallback ? [480, 768, 1280].map((width) => `${mediaVariantUrl(src, width, width > 960 ? 78 : 74)} ${width}w`).join(", ") : undefined;
+  // Logos need only a small rendition; hero images get a capped, compressed rendition while srcSet adapts to the viewport.
+  const preferredWidth = priority ? (sizes === "100vw" ? 1280 : 480) : 960;
+  return <img src={fallback ? src : mediaVariantUrl(src, preferredWidth, priority ? 78 : 74)} srcSet={srcSet} sizes={sizes} alt={alt} className={className} loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => { if (!fallback) setFallback(true); else setHidden(true); }} />;
 }
 
 function PaginatedGallery({ images }: { images: string[] }) {
