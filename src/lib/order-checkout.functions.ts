@@ -273,6 +273,9 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       .update({
         payment_method: data.paymentMethod,
         payment_mode: usesPlatformCollection ? "platform" : "direct",
+        payment_flow: data.paymentMethod === "cash" ? "cash"
+          : data.paymentMethod === "transfer" || (data.paymentMethod === "mobile_money" && manualMobileMoney) ? "manual"
+          : "online",
         payment_status: "unpaid",
         commission_rate: commissionRate,
         commission_amount: commissionAmount,
@@ -742,13 +745,14 @@ export const confirmManualOrderPayment = createServerFn({ method: "POST" })
     });
     if (!allowed) throw new Error("forbidden");
     const { data: order, error: lookupError } = await db.from("orders")
-      .select("id,tenant_id,status,payment_status,payment_method")
+      .select("id,tenant_id,status,payment_status,payment_method,payment_flow")
       .eq("id", data.orderId).eq("tenant_id", data.tenantId).maybeSingle();
     if (lookupError || !order) throw new Error("Commande introuvable.");
     if (order.status === "cancelled") throw new Error("Une commande annulée ne peut pas être encaissée.");
     if (order.payment_status === "paid") return { ok: true as const, alreadyPaid: true as const };
-    if (!["cash", "transfer"].includes(order.payment_method ?? "")) {
-      throw new Error("Seuls les règlements en espèces ou par virement peuvent être confirmés manuellement.");
+    const flow = order.payment_flow ?? (order.payment_method === "cash" ? "cash" : order.payment_method === "transfer" ? "manual" : "online");
+    if (!["cash", "manual"].includes(flow)) {
+      throw new Error("Un paiement en ligne doit être confirmé par sa passerelle, pas manuellement.");
     }
     const { data: updated, error } = await db.from("orders").update({
       payment_status: "paid",
@@ -756,7 +760,7 @@ export const confirmManualOrderPayment = createServerFn({ method: "POST" })
       updated_at: new Date().toISOString(),
     }).eq("id", order.id).eq("tenant_id", data.tenantId)
       .in("payment_status", ["unpaid", "pending", "failed", "cancelled"])
-      .in("payment_method", ["cash", "transfer"])
+      .in("payment_flow", ["cash", "manual"])
       .neq("status", "cancelled")
       .select("id").maybeSingle();
     if (error) throw new Error("Impossible d'enregistrer le règlement.");
