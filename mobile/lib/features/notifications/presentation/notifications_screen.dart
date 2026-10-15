@@ -29,7 +29,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<List<Map<String, dynamic>>> _load() async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
-    if (user == null) throw const AuthException('Session expirée. Reconnectez-vous.');
+    if (user == null) { throw const AuthException('Session expirée. Reconnectez-vous.'); }
 
     final rows = await client
         .from('notifications')
