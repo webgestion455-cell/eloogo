@@ -557,13 +557,16 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
             return <article key={r.id} className="group flex flex-col overflow-hidden rounded-2xl border bg-card shadow-soft transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
               <div className="relative overflow-hidden bg-muted">
                 {r.data.image ? <button type="button" className="block w-full" onClick={() => isProduct && setSelectedProduct(r)} aria-label={`Voir le produit ${r.title}`}><SiteImage src={r.data.image} alt={r.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className={`aspect-[5/4] max-h-56 w-full object-cover transition duration-500 ${isProduct ? "group-hover:scale-105" : ""}`} /></button> : <button type="button" disabled={!isProduct} onClick={() => setSelectedProduct(r)} className="flex aspect-[5/4] max-h-56 w-full items-center justify-center bg-muted text-muted-foreground disabled:cursor-default" aria-label={`Voir le produit ${r.title}`}><Package className="h-12 w-12 stroke-[1.5]" /></button>}
-                {r.amount != null && <div className="absolute bottom-2.5 right-2.5 rounded-full border bg-background/90 px-3 py-1 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</div>}
+                {!isProduct && r.amount != null && <div className="absolute bottom-2.5 right-2.5 rounded-full border bg-background/90 px-3 py-1 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</div>}
                 {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <span className="absolute left-2.5 top-2.5 rounded-full bg-destructive px-2.5 py-1 text-[11px] font-bold text-destructive-foreground">Promotion</span>}
               </div>
               <div className="flex flex-1 flex-col justify-between p-3 sm:p-4"><div>
                 {isProduct && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-site">{category}</p>}
                 <button type="button" onClick={() => isProduct && setSelectedProduct(r)} className={`block w-full text-left text-sm font-bold leading-snug text-foreground sm:text-base ${isProduct ? "transition hover:text-site" : "cursor-default"}`} disabled={!isProduct}><span className="line-clamp-2">{r.title}</span></button>
-                {(r.data.description || r.data.type) && <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{r.data.description || `${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}</p>}
+                {isProduct && <div className="mt-2 flex flex-wrap items-baseline gap-2"><span className="text-base font-extrabold text-site sm:text-lg">{money(Number(r.amount ?? r.data.price ?? 0))}</span>{compareAt > Number(r.amount ?? r.data.price ?? 0) && <span className="text-xs text-muted-foreground line-through">{money(compareAt)}</span>}</div>}
+                {r.data.description && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground sm:text-sm">{String(r.data.description)}</p>}
+                {!isProduct && r.data.type && <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{`${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}</p>}
+                {isProduct && r.data.brand && <p className="mt-1 text-[11px] text-muted-foreground">Marque : {String(r.data.brand)}</p>}
                 {isProduct && <p className={`mt-2 text-xs font-semibold ${availability.available ? "text-emerald-700" : "text-amber-700"}`}>{availability.label}</p>}
                 {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <p className="mt-1 text-xs text-muted-foreground line-through">{money(compareAt)}</p>}
               </div>
@@ -1626,9 +1629,9 @@ function ProductQuickView({
     ["Unité", product.data.unit], ["Poids / dimensions", product.data.weight], ["Origine", product.data.origin], ["Garantie", product.data.warranty],
   ].filter((entry) => entry[1] != null && String(entry[1]).trim()) as [string, unknown][];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5" role="presentation">
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:items-center sm:p-5" role="presentation">
       <button className="absolute inset-0 bg-foreground/55 backdrop-blur-sm" onClick={onClose} aria-label="Fermer les détails du produit" />
-      <section role="dialog" aria-modal="true" aria-labelledby="product-detail-title" className="relative z-10 flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border bg-background shadow-2xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="product-detail-title" className="relative z-10 flex max-h-[min(78dvh,720px)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl sm:max-h-[88dvh] sm:rounded-3xl">
         <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-widest text-site">{getCatalogProductCategory(product)}</p><h2 id="product-detail-title" className="truncate text-lg font-bold sm:text-xl">{product.title}</h2></div><button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-muted" aria-label="Fermer"><X className="h-5 w-5" /></button></header>
         <div className="overflow-y-auto">
           <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-2">
