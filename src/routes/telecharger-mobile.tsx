@@ -47,7 +47,7 @@ function Page() {
             Voir les notes de version
           </a>
           <p className="mt-4 break-all text-xs text-muted-foreground">
-            Si le téléchargement n'est pas encore disponible, la compilation de test est en cours. Réessayez après quelques minutes.
+            Si GitHub vous demande une connexion, utilisez le compte qui a accès au dépôt privé ElooGo. Si le téléchargement n'est pas encore disponible, la compilation de test est en cours : réessayez après quelques minutes.
           </p>
         </Reveal>
         <div className="space-y-5">
