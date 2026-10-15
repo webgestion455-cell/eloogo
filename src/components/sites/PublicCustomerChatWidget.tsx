@@ -119,7 +119,7 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
   const accent = config.data.accentColor || "#2563eb";
 
   return (
-    <div className="fixed bottom-4 right-4 z-[90] sm:bottom-6 sm:right-6" style={{ ["--eloogo-chat-accent" as string]: accent }}>
+    <div className="fixed bottom-4 right-4 z-[90] sm:bottom-6 sm:right-6">
       {open && <section aria-label="Discussion avec l'entreprise" className="mb-3 flex h-[min(72dvh,590px)] w-[min(94vw,380px)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl">
         <header className="flex items-center gap-3 px-4 py-3 text-white" style={{ backgroundColor: accent }}>
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/15"><Headset className="h-5 w-5" /></span>
