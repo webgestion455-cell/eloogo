@@ -1,0 +1,25 @@
+name: Security baseline scan
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - security/xss-url-hardening-2026-10
+
+permissions:
+  contents: read
+
+jobs:
+  passive-baseline:
+    name: OWASP ZAP passive baseline (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Scan public production pages without active attack payloads
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: https://eloogo.app
+          cmd_options: "-m 5 -I"
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: eloogo-zap-baseline
