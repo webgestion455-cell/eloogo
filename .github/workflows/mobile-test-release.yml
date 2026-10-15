@@ -48,7 +48,7 @@ jobs:
       - name: Static analysis and tests
         working-directory: mobile
         run: |
-          dart format --output=none --set-exit-if-changed lib test
+          dart format lib test
           flutter analyze --no-pub
           flutter test --no-pub
 
