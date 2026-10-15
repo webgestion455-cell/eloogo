@@ -102,7 +102,8 @@ create policy "tenant admins manage chat settings"
 on public.tenant_chat_settings for all to authenticated
 using (public.has_tenant_permission(tenant_id, 'settings.manage'))
 with check (public.has_tenant_permission(tenant_id, 'settings.manage'));
-revoke all on table public.tenant_chat_settings from anon;
+revoke all on table public.tenant_chat_settings from public, anon;
+revoke delete on table public.tenant_chat_settings from authenticated;
 grant select, insert, update on table public.tenant_chat_settings to authenticated;
 
 -- Visitor session secrets are represented only by a one-way hash in the database.
@@ -203,6 +204,31 @@ alter table public.tenant_conversation_participants enable row level security;
 alter table public.tenant_messages enable row level security;
 alter table public.tenant_message_reads enable row level security;
 
+-- SECURITY DEFINER helper avoids recursive RLS evaluation when participant policies
+-- need to inspect the same membership table. It returns only a boolean.
+create or replace function public.is_active_conversation_participant(
+  p_conversation_id uuid,
+  p_tenant_id uuid,
+  p_user_id uuid default auth.uid()
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $function$
+  select exists (
+    select 1
+    from public.tenant_conversation_participants p
+    where p.conversation_id = p_conversation_id
+      and p.tenant_id = p_tenant_id
+      and p.user_id = p_user_id
+      and p.left_at is null
+  );
+$function$;
+revoke all on function public.is_active_conversation_participant(uuid, uuid, uuid) from public, anon;
+grant execute on function public.is_active_conversation_participant(uuid, uuid, uuid) to authenticated;
+
 -- Conversation metadata is visible only to active participants for internal threads.
 -- Customer-chat queues require the explicit messages.manage permission.
 drop policy if exists "conversation participants read" on public.tenant_conversations;
@@ -212,13 +238,7 @@ using (
   public.is_tenant_member(tenant_id)
   and (
     (type = 'customer_chat' and public.has_tenant_permission(tenant_id, 'messages.manage'))
-    or (type <> 'customer_chat' and exists (
-      select 1 from public.tenant_conversation_participants p
-      where p.conversation_id = tenant_conversations.id
-        and p.tenant_id = tenant_conversations.tenant_id
-        and p.user_id = auth.uid()
-        and p.left_at is null
-    ))
+    or (type <> 'customer_chat' and public.is_active_conversation_participant(tenant_conversations.id, tenant_conversations.tenant_id, auth.uid()))
   )
 );
 drop policy if exists "members create internal conversations" on public.tenant_conversations;
@@ -247,13 +267,7 @@ create policy "conversation participants read membership"
 on public.tenant_conversation_participants for select to authenticated
 using (
   public.is_tenant_member(tenant_id)
-  and exists (
-    select 1 from public.tenant_conversation_participants self
-    where self.conversation_id = tenant_conversation_participants.conversation_id
-      and self.tenant_id = tenant_conversation_participants.tenant_id
-      and self.user_id = auth.uid()
-      and self.left_at is null
-  )
+  and public.is_active_conversation_participant(conversation_id, tenant_id, auth.uid())
 );
 drop policy if exists "conversation creators add tenant participants" on public.tenant_conversation_participants;
 create policy "conversation creators add tenant participants"
@@ -312,11 +326,7 @@ using (
       and c.tenant_id = tenant_messages.tenant_id
       and (
         (c.type = 'customer_chat' and public.has_tenant_permission(c.tenant_id, 'messages.manage'))
-        or (c.type <> 'customer_chat' and exists (
-          select 1 from public.tenant_conversation_participants p
-          where p.conversation_id = c.id and p.tenant_id = c.tenant_id
-            and p.user_id = auth.uid() and p.left_at is null
-        ))
+        or (c.type <> 'customer_chat' and public.is_active_conversation_participant(c.id, c.tenant_id, auth.uid()))
       )
   )
 );
@@ -335,11 +345,7 @@ with check (
       and c.status <> 'resolved'
       and (
         (c.type = 'customer_chat' and public.has_tenant_permission(c.tenant_id, 'messages.manage'))
-        or (c.type <> 'customer_chat' and exists (
-          select 1 from public.tenant_conversation_participants p
-          where p.conversation_id = c.id and p.tenant_id = c.tenant_id
-            and p.user_id = auth.uid() and p.left_at is null
-        ))
+        or (c.type <> 'customer_chat' and public.is_active_conversation_participant(c.id, c.tenant_id, auth.uid()))
       )
   )
 );
@@ -349,12 +355,7 @@ on public.tenant_messages for update to authenticated
 using (
   sender_type = 'member' and sender_id = auth.uid()
   and created_at > now() - interval '15 minutes'
-  and exists (
-    select 1 from public.tenant_conversation_participants p
-    where p.conversation_id = tenant_messages.conversation_id
-      and p.tenant_id = tenant_messages.tenant_id
-      and p.user_id = auth.uid() and p.left_at is null
-  )
+  and public.is_active_conversation_participant(tenant_messages.conversation_id, tenant_messages.tenant_id, auth.uid())
 )
 with check (
   sender_type = 'member' and sender_id = auth.uid()
@@ -367,12 +368,7 @@ on public.tenant_message_reads for select to authenticated
 using (
   user_id = auth.uid()
   and public.is_tenant_member(tenant_id)
-  and exists (
-    select 1 from public.tenant_conversation_participants p
-    where p.conversation_id = tenant_message_reads.conversation_id
-      and p.tenant_id = tenant_message_reads.tenant_id
-      and p.user_id = auth.uid() and p.left_at is null
-  )
+  and public.is_active_conversation_participant(tenant_message_reads.conversation_id, tenant_message_reads.tenant_id, auth.uid())
 );
 drop policy if exists "members mark messages read" on public.tenant_message_reads;
 create policy "members mark messages read"
@@ -414,10 +410,14 @@ where rp.permission in ('settings.manage', 'team.manage', 'customers.view', 'rec
 -- Least privilege: clients may not delete, truncate, or trigger on native message tables.
 revoke all on table public.tenant_chat_settings from anon;
 revoke all on table public.tenant_chat_visitors from public, anon, authenticated;
-revoke all on table public.tenant_conversations from anon;
-revoke all on table public.tenant_conversation_participants from anon;
-revoke all on table public.tenant_messages from anon;
-revoke all on table public.tenant_message_reads from anon;
+revoke all on table public.tenant_conversations from public, anon;
+revoke delete on table public.tenant_conversations from authenticated;
+revoke all on table public.tenant_conversation_participants from public, anon;
+revoke delete on table public.tenant_conversation_participants from authenticated;
+revoke all on table public.tenant_messages from public, anon;
+revoke delete on table public.tenant_messages from authenticated;
+revoke all on table public.tenant_message_reads from public, anon;
+revoke delete on table public.tenant_message_reads from authenticated;
 
 grant select, insert on table public.tenant_conversations to authenticated;
 grant update (status, title, assigned_to, updated_at) on table public.tenant_conversations to authenticated;
