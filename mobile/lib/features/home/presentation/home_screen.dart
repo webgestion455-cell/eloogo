@@ -7,6 +7,7 @@ import '../../workspaces/domain/workspace.dart';
 import '../../modules/presentation/tenant_module_screen.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../records/presentation/tenant_records_screen.dart';
+import '../../messages/presentation/tenant_messages_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -632,6 +633,18 @@ class _WorkspaceQuickActions extends StatelessWidget {
                 )),
               ),
               const Divider(height: 1),
+              if (workspace.can('messages.view')) ...[
+                ListTile(
+                  leading: const Icon(Icons.forum_outlined),
+                  title: const Text('Messagerie'),
+                  subtitle: const Text('Échanger avec les membres et les clients'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => TenantMessagesScreen(workspace: workspace),
+                  )),
+                ),
+                const Divider(height: 1),
+              ],
               ListTile(
                 leading: const Icon(Icons.notifications_outlined),
                 title: const Text('Notifications'),
