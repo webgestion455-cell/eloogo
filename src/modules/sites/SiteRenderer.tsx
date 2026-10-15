@@ -1082,7 +1082,7 @@ function Checkout({
     () =>
       [
         table ? "dine_in" : null,
-        tenant.accepts_delivery && site.zones.length ? "delivery" : null,
+        tenant.accepts_delivery ? "delivery" : null,
         tenant.accepts_takeaway ? "takeaway" : null,
       ].filter(Boolean) as ("dine_in" | "delivery" | "takeaway")[],
     [table, tenant, site.zones]
