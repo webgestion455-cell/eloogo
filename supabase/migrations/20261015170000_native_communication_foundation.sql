@@ -140,7 +140,7 @@ create table if not exists public.tenant_conversations (
   updated_at timestamptz not null default now(),
   unique (id, tenant_id),
   foreign key (visitor_id, tenant_id)
-    references public.tenant_chat_visitors(id, tenant_id) on delete set null (visitor_id),
+    references public.tenant_chat_visitors(id, tenant_id),
   check ((type = 'customer_chat') = (visitor_id is not null))
 );
 create index if not exists tenant_conversations_tenant_recent_idx
@@ -468,7 +468,7 @@ grant select, insert on table public.tenant_conversations to authenticated;
 grant update (status, title, assigned_to, updated_at) on table public.tenant_conversations to authenticated;
 grant select, insert, update (left_at) on table public.tenant_conversation_participants to authenticated;
 grant select, insert, update (body, edited_at, deleted_at) on table public.tenant_messages to authenticated;
-grant select, insert, update (read_at) on table public.tenant_message_reads to authenticated;
+grant select, insert on table public.tenant_message_reads to authenticated;
 grant select, insert, update, delete on table public.tenant_chat_visitors to service_role;
 
 -- Publish message tables to Supabase Realtime only if not already registered.
