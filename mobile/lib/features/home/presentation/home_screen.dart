@@ -8,6 +8,7 @@ import '../../modules/presentation/tenant_module_screen.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../records/presentation/tenant_records_screen.dart';
 import '../../messages/presentation/tenant_messages_screen.dart';
+import '../../billing/presentation/billing_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -633,6 +634,18 @@ class _WorkspaceQuickActions extends StatelessWidget {
                 )),
               ),
               const Divider(height: 1),
+              if (workspace.can('billing.manage')) ...[
+                ListTile(
+                  leading: const Icon(Icons.credit_card_outlined),
+                  title: const Text('Abonnement & facturation'),
+                  subtitle: const Text('Consulter le forfait et les factures'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => BillingScreen(workspace: workspace),
+                  )),
+                ),
+                const Divider(height: 1),
+              ],
               if (workspace.can('messages.view')) ...[
                 ListTile(
                   leading: const Icon(Icons.forum_outlined),
