@@ -90,8 +90,29 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
         TenantModule.menu => Icons.restaurant_menu_outlined,
       };
 
+  String get _requiredPermission => switch (widget.module) {
+        TenantModule.orders => 'orders.view',
+        TenantModule.reservations => 'reservations.manage',
+        TenantModule.menu => 'menu.manage',
+      };
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (!widget.workspace.can(_requiredPermission)) {
+      return Scaffold(
+        appBar: AppBar(title: Text(_title)),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Vous ne disposez pas de la permission nécessaire pour consulter ce module.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+    return Scaffold(
         appBar: AppBar(title: Text(_title)),
         body: RefreshIndicator(
           onRefresh: () async {
@@ -174,6 +195,95 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
           ),
         ),
       );
+  }
+
+  Widget? _orderTrailing(Map<String, dynamic> row, dynamic amount) {
+    final status = (row['status'] ?? '').toString();
+    final type = (row['type'] ?? '').toString();
+    final nextStatus = _nextOrderStatus(type, status);
+    final canManage = widget.workspace.can('orders.manage');
+    final flow = (row['payment_flow'] ?? '').toString();
+    final method = (row['payment_method'] ?? '').toString();
+    final reference = (row['payment_reference'] ?? '').toString();
+    final mode = (row['payment_mode'] ?? '').toString();
+    final paymentStatus = (row['payment_status'] ?? '').toString();
+    final resolvedFlow = ['cash', 'manual', 'online'].contains(flow)
+        ? flow
+        : method == 'cash'
+            ? 'cash'
+            : method == 'transfer' ||
+                    (method == 'mobile_money' && reference.isEmpty && mode == 'direct')
+                ? 'manual'
+                : 'online';
+    final needsPayment = status != 'cancelled' &&
+        resolvedFlow != 'cash' && paymentStatus != 'paid';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (amount != null)
+          Text(
+            '${_amount(amount)} ${widget.workspace.currency}',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        if (canManage && nextStatus != null && !needsPayment)
+          IconButton(
+            tooltip: 'Passer à ${_label(nextStatus)}',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _advanceOrder(row, nextStatus),
+            icon: const Icon(Icons.arrow_forward_rounded),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _advanceOrder(
+    Map<String, dynamic> order,
+    String nextStatus,
+  ) async {
+    if (!widget.workspace.can('orders.manage')) return;
+    final id = order['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    try {
+      await Supabase.instance.client
+          .from('orders')
+          .update({'status': nextStatus})
+          .eq('id', id)
+          .eq('tenant_id', widget.workspace.id);
+      if (!mounted) return;
+      setState(_reload);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Commande mise à jour : ${_label(nextStatus)}')),
+      );
+    } on AuthException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Votre session a expiré. Reconnectez-vous.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Mise à jour impossible. Vérifiez les droits et réessayez.')),
+        );
+      }
+    }
+  }
+
+  String? _nextOrderStatus(String type, String status) {
+    const transitions = <String, Map<String, String>>{
+      'dine_in': {'received': 'preparing', 'preparing': 'ready', 'ready': 'completed'},
+      'takeaway': {'received': 'preparing', 'preparing': 'ready', 'ready': 'completed'},
+      'delivery': {
+        'received': 'preparing',
+        'preparing': 'ready',
+        'ready': 'out_for_delivery',
+        'out_for_delivery': 'delivered',
+      },
+    };
+    return transitions[type]?[status];
+  }
 
   Widget _rowCard(Map<String, dynamic> row) {
     final title = switch (widget.module) {
@@ -200,15 +310,14 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
         ].join(' · '),
     };
     final amount = row['total'] ?? row['price'];
-    final trailing = widget.module == TenantModule.orders ||
-            widget.module == TenantModule.menu
-        ? Text(
-            amount == null
-                ? ''
-                : '${_amount(amount)} ${widget.workspace.currency}',
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          )
-        : null;
+    final trailing = widget.module == TenantModule.orders
+        ? _orderTrailing(row, amount)
+        : widget.module == TenantModule.menu && amount != null
+            ? Text(
+                '${_amount(amount)} ${widget.workspace.currency}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              )
+            : null;
 
     return Card(
       child: ListTile(
@@ -221,7 +330,9 @@ class _TenantModuleScreenState extends State<TenantModuleScreen> {
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
-          child: Text(subtitle),
+          child: Text(widget.module == TenantModule.orders
+              ? '${_label((row['status'] ?? '').toString())} · $subtitle'
+              : subtitle),
         ),
         trailing: trailing,
         isThreeLine: subtitle.length > 48,
