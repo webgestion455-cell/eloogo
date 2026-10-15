@@ -39,7 +39,20 @@ begin
     v_text := regexp_replace(v_text, '\mAnnulée?\M', 'Cancelled', 'gi');
     v_text := regexp_replace(v_text, '\mConfirmée?\M', 'Confirmed', 'gi');
     v_text := regexp_replace(v_text, '\mÉchoué[e]?\M', 'Failed', 'gi');
+    v_text := regexp_replace(v_text, '\mready\M', 'Ready', 'gi');
+    v_text := regexp_replace(v_text, '\mpreparing\M', 'Preparing', 'gi');
+    v_text := regexp_replace(v_text, '\mout for delivery\M', 'Out for delivery', 'gi');
+    v_text := regexp_replace(v_text, '\mdelivered\M', 'Delivered', 'gi');
+    v_text := regexp_replace(v_text, '\mreceived\M', 'Received', 'gi');
+    v_text := regexp_replace(v_text, '\mcompleted\M', 'Completed', 'gi');
+    v_text := regexp_replace(v_text, '\mcancelled\M|\mcanceled\M', 'Cancelled', 'gi');
+    v_text := regexp_replace(v_text, '\mpending\M', 'Pending', 'gi');
+    v_text := regexp_replace(v_text, '\mconfirmed\M', 'Confirmed', 'gi');
+    v_text := regexp_replace(v_text, '\mfailed\M', 'Failed', 'gi');
   else
+    v_text := regexp_replace(v_text, '\mNew order received\M', 'Nouvelle commande reçue', 'gi');
+    v_text := regexp_replace(v_text, '\bYour order #', 'Votre commande #', 'gi');
+    v_text := regexp_replace(v_text, '\mPayment confirmed\M', 'Paiement confirmé', 'gi');
     v_text := regexp_replace(v_text, '\mOrder #', 'Commande #', 'gi');
     v_text := regexp_replace(v_text, '\mNew order received\M', 'Nouvelle commande reçue', 'gi');
     v_text := regexp_replace(v_text, '\mPreparing\M', 'En préparation', 'gi');
