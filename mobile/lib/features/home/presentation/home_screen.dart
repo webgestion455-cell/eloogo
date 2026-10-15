@@ -43,9 +43,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Row(children: [
-        const ElooGoBrandMark(size: 34),
-        const SizedBox(width: 10),
-        const Text('ElooGo', style: TextStyle(fontWeight: FontWeight.w900)),
+        ElooGoBrandMark(size: 34),
+        SizedBox(width: 10),
+        Text('ElooGo', style: TextStyle(fontWeight: FontWeight.w900)),
       ]),
       actions: [
         IconButton(
