@@ -74,7 +74,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
         platformVisible: { card: false, mobile_money: false },
         platformConfigured: { card: false, mobile_money: false },
         tenantConfigured: { card: false, mobile_money: false },
-        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()) || manualBankConfigured,
+        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()),
       });
     }
     return publicSite;
