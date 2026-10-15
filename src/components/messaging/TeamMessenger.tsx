@@ -217,7 +217,7 @@ export function TeamMessenger() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Messagerie" description="Échangez en privé avec les membres autorisés de votre entreprise." />
+      <PageHeader title="Messagerie" desc="Échangez en privé avec les membres autorisés de votre entreprise." />
       <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
         <div className="grid min-h-[68dvh] md:grid-cols-[300px_minmax(0,1fr)]">
           <aside className={`min-w-0 border-r ${selectedId ? "hidden md:block" : "block"}`}>
