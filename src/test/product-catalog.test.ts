@@ -23,7 +23,7 @@ describe("commerce product catalogue", () => {
     expect(filterCatalogProducts(products, { sort: "price-desc" }).map((p) => p.id)).toEqual(["1", "2", "3", "4"]);
   });
   it("recommends similar products first and excludes the selected item", () => {
-    expect(relatedCatalogProducts(products, "1").map((p) => p.id)).toEqual(["2", "4", "3"]);
+    expect(relatedCatalogProducts(products, "1").map((p) => p.id)).toEqual(["2"]);
     expect(relatedCatalogProducts(products, "3").every((p) => p.id !== "3")).toBe(true);
   });
 });

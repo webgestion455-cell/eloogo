@@ -12,7 +12,7 @@ import { formatMoney } from "@/lib/i18n";
 import { fontFamilyFor, onColor, sectionDefaultBody, type SiteContent, type Section } from "./templates";
 import type { PublicSite } from "@/lib/public-site.functions";
 import { getProductAvailability } from "@/modules/sites/product-availability";
-import { filterCatalogProducts, productCategory, relatedCatalogProducts, type CatalogProduct, type CatalogSort } from "@/modules/sites/product-catalog";
+import { filterCatalogProducts, productCategory as getCatalogProductCategory, relatedCatalogProducts, type CatalogProduct, type CatalogSort } from "@/modules/sites/product-catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -523,7 +523,7 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
     const list = recs(s.type === "services" ? "service" : s.type === "rooms" ? "room" : "product");
     if (!list.length && !(s.body ?? sectionDefaultBody(site.tenant.sector, s.type)) && !s.image) return null;
     const isProduct = s.type === "products";
-    const categories = isProduct ? [...new Set(list.map((product) => productCategory(product as CatalogProduct)))].sort((a, b) => a.localeCompare(b, "fr")) : [];
+    const categories = isProduct ? [...new Set(list.map((product) => getCatalogProductCategory(product as CatalogProduct)))].sort((a, b) => a.localeCompare(b, "fr")) : [];
     const displayList = isProduct ? filterCatalogProducts(list as CatalogProduct[], { query: productSearch, category: productCategory, sort: productSort }) : list;
     return (
       <section id={s.id} className={wrap}>
@@ -539,7 +539,7 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
         {list.length ? (displayList.length ? <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {displayList.map((r) => {
             const availability = getProductAvailability({ ...r.data, status: r.status ?? r.data.status });
-            const category = productCategory(r as CatalogProduct);
+            const category = getCatalogProductCategory(r as CatalogProduct);
             const compareAt = Number(r.data.compare_at_price ?? 0);
             return <article key={r.id} className="group flex flex-col overflow-hidden rounded-2xl border bg-card shadow-soft transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
               <div className="relative overflow-hidden bg-muted">
@@ -1582,7 +1582,7 @@ function ProductQuickView({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5" role="presentation">
       <button className="absolute inset-0 bg-foreground/55 backdrop-blur-sm" onClick={onClose} aria-label="Fermer les détails du produit" />
       <section role="dialog" aria-modal="true" aria-labelledby="product-detail-title" className="relative z-10 flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border bg-background shadow-2xl">
-        <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-widest text-site">{productCategory(product)}</p><h2 id="product-detail-title" className="truncate text-lg font-bold sm:text-xl">{product.title}</h2></div><button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-muted" aria-label="Fermer"><X className="h-5 w-5" /></button></header>
+        <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-widest text-site">{getCatalogProductCategory(product)}</p><h2 id="product-detail-title" className="truncate text-lg font-bold sm:text-xl">{product.title}</h2></div><button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-muted" aria-label="Fermer"><X className="h-5 w-5" /></button></header>
         <div className="overflow-y-auto">
           <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-2">
             <div className="overflow-hidden rounded-2xl bg-muted">{product.data.image ? <SiteImage src={product.data.image} alt={product.title} sizes="(max-width: 768px) 100vw, 50vw" className="aspect-square w-full object-contain" /> : <div className="grid aspect-square place-items-center text-muted-foreground"><Package className="h-16 w-16" /></div>}</div>
