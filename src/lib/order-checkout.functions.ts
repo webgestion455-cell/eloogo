@@ -104,6 +104,12 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && typeof s.direct_mobile_money_phone === "string"
       && s.direct_mobile_money_phone.trim().length >= 6;
+    const manualBankConfigured = collectionMode === "direct"
+      && typeof s.direct_bank_account === "string"
+      && s.direct_bank_account.trim().length >= 4;
+    if (data.paymentMethod === "transfer" && !manualBankConfigured) {
+      throw new Error("Les coordonnées bancaires de cet établissement ne sont pas configurées.");
+    }
     const { visibleMethods } = await import("@/lib/payment-visibility.server");
     const visibility = await visibleMethods();
 
