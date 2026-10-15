@@ -127,5 +127,5 @@ export function LiveMap({ driver, dest, path, className, onRoute }: { driver?: L
 
   useEffect(() => { update(); });
 
-  return <div ref={ref} className={className ?? "h-64 w-full rounded-2xl"} />;
+  return <div ref={ref} className={`relative z-0 isolate ${className ?? "h-64 w-full rounded-2xl"}`} />;
 }
