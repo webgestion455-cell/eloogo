@@ -243,7 +243,7 @@ class _WorkspaceCard extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
               ),
               const SizedBox(height: 5),
-              Text('${_sectorLabel(workspace.sector)} · ${_roleLabel(workspace.role)}',
+              Text('${_sectorLabel(workspace.sector)} · ${_roleLabel(workspace.role, workspace.sector)}',
                 style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
               ),
               const SizedBox(height: 8),
@@ -290,7 +290,7 @@ class _WorkspaceDetailPage extends StatelessWidget {
             color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900,
           )),
           const SizedBox(height: 8),
-          Text('${_sectorLabel(workspace.sector)} · ${_roleLabel(workspace.role)}',
+          Text('${_sectorLabel(workspace.sector)} · ${_roleLabel(workspace.role, workspace.sector)}',
             style: const TextStyle(color: Color(0xFFDCE7FF)),
           ),
         ]),
@@ -545,14 +545,42 @@ IconData _sectorIcon(String s) => switch (s.toLowerCase()) {
   _ => Icons.business_center_outlined,
 };
 
-String _roleLabel(String r) => switch (r.toLowerCase()) {
-  'owner' => 'Propriétaire',
-  'admin' || 'administrator' => 'Administrateur',
-  'manager' => 'Gestionnaire',
-  'staff' => 'Équipe',
-  'viewer' => 'Consultation',
-  _ => r,
-};
+String _roleLabel(String r, String sector) {
+  final role = r.toLowerCase();
+  final sectorLabels = <String, Map<String, String>>{
+    'restaurant': {
+      'owner': 'Propriétaire', 'manager': 'Manager', 'cashier': 'Caissier',
+      'waiter': 'Serveur', 'kitchen': 'Cuisine', 'driver': 'Livreur',
+    },
+    'school': {
+      'owner': 'Propriétaire', 'director': 'Directeur', 'teacher': 'Enseignant',
+      'accountant': 'Comptable', 'secretary': 'Secrétaire',
+    },
+    'clinic': {
+      'owner': 'Propriétaire', 'admin': 'Administrateur', 'doctor': 'Médecin',
+      'nurse': 'Infirmier', 'reception': 'Accueil', 'accountant': 'Comptable',
+    },
+    'hotel': {
+      'owner': 'Propriétaire', 'manager': 'Manager', 'reception': 'Réception',
+      'housekeeping': 'Entretien', 'accountant': 'Comptable',
+    },
+    'construction': {
+      'owner': 'Propriétaire', 'manager': 'Manager', 'site_manager': 'Chef de chantier',
+      'sales': 'Commercial', 'accountant': 'Comptable',
+    },
+    'commerce': {
+      'owner': 'Propriétaire', 'manager': 'Manager', 'seller': 'Vendeur',
+      'stock': 'Magasinier', 'driver': 'Livreur', 'accountant': 'Comptable',
+    },
+  };
+  return sectorLabels[sector]?[role] ?? switch (role) {
+    'admin' || 'administrator' => 'Administrateur',
+    'manager' => 'Gestionnaire',
+    'staff' => 'Équipe',
+    'viewer' => 'Consultation',
+    _ => r,
+  };
+}
 
 String _statusLabel(String s) => switch (s.toLowerCase()) {
   'active' => 'Actif',
@@ -577,9 +605,12 @@ class _WorkspaceQuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final modules = workspace.enabledModules.map((m) => m.toLowerCase()).toSet();
-    final showOrders = modules.any((m) => ['orders', 'restaurant', 'delivery'].contains(m));
-    final showReservations = modules.any((m) => ['reservations', 'restaurant'].contains(m));
-    final showMenu = modules.any((m) => ['menu', 'restaurant'].contains(m));
+    final showOrders = workspace.can('orders.view') &&
+        modules.any((m) => ['orders', 'restaurant', 'delivery', 'commerce'].contains(m));
+    final showReservations = workspace.can('reservations.manage') &&
+        modules.any((m) => ['reservations', 'restaurant'].contains(m));
+    final showMenu = workspace.can('menu.manage') &&
+        modules.any((m) => ['menu', 'restaurant'].contains(m));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
