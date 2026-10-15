@@ -104,6 +104,11 @@ jobs:
       - name: Install packages
         run: flutter pub get
 
+      - name: Generate branded native icons and splash
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+
       - name: Format and analyze
         run: |
           dart format --output=none --set-exit-if-changed lib test
