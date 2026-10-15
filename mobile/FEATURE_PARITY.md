@@ -43,7 +43,7 @@ Audit du code source Flutter présent dans `main` et des changements proposés d
 |---|---|
 | Flutter natif, pas une WebView | ✅ |
 | Identité de marque noire + rose et symbole vectoriel inspiré du logo web | 🟡 PR #82 ; tests CI en cours avant intégration. |
-| Splash natif Android / icônes adaptatives finalisées | ❌ Pas encore configurés dans le projet Android généré par le workflow. |
+| Splash natif Android / icônes adaptatives finalisées | 🟡 Configuration ajoutée dans la PR #82 à partir de `public/icon-512.png` ; la génération CI doit encore réussir et être inspectée sur appareil. |
 | APK actuellement téléchargé | 🟡 Build **debug** ; taille publiée observée : 155 749 366 octets (~148,5 Mio). Ce n'est pas une release de production. |
 | Signature de production existante | 🟡 À vérifier dans les secrets de signature GitHub / sauvegardes privées ; les secrets ne sont pas lisibles via les outils disponibles. |
 | AAB signé prêt pour Play Console | ❌ Workflow préparé, mais il exige les secrets de signature et n'a pas fourni de preuve d'une release signée. |
