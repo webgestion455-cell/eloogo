@@ -49,7 +49,7 @@ class _AuthScreenState extends State<AuthScreen> {
         );
       }
     } on AuthException catch (error) {
-      if (mounted) _showError(error.message);
+      if (mounted) { _showError(error.message); }
     } catch (_) {
       if (mounted) _showError('Connexion impossible. Vérifiez le réseau et réessayez.');
     } finally {
@@ -69,7 +69,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (mounted) setState(() => _message =
           'Si cette adresse est enregistrée, un lien de réinitialisation sera envoyé.');
     } on AuthException catch (error) {
-      if (mounted) _showError(error.message);
+      if (mounted) { _showError(error.message); }
     } catch (_) {
       if (mounted) _showError('Impossible d’envoyer le lien pour le moment.');
     } finally {
