@@ -164,6 +164,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       p_notes: data.notes,
       p_items: data.items,
       p_promo: data.promo,
+      p_payment_method: data.paymentMethod,
+      p_source: "online",
     });
 
     if (placeErr || !placed) {
@@ -641,6 +643,8 @@ export const createPosOrder = createServerFn({ method: "POST" })
       p_notes: "",
       p_items: data.items,
       p_promo: "",
+      p_payment_method: "cash",
+      p_source: "pos",
     });
     if (error || !created) {
       console.error("POS order creation failed:", error);
