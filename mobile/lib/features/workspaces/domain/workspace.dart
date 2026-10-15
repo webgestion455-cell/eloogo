@@ -5,6 +5,7 @@ class Workspace {
     required this.sector,
     required this.slug,
     required this.status,
+    required this.currency,
     required this.role,
     required this.enabledModules,
   });
@@ -14,6 +15,7 @@ class Workspace {
   final String sector;
   final String slug;
   final String status;
+  final String currency;
   final String role;
   final List<String> enabledModules;
 
@@ -34,6 +36,7 @@ class Workspace {
       sector: '${tenant['sector'] ?? 'other'}',
       slug: '${tenant['slug'] ?? ''}',
       status: '${tenant['status'] ?? 'unknown'}',
+      currency: '${tenant['currency'] ?? 'XOF'}',
       role: '${row['role'] ?? 'member'}',
       enabledModules: modules is List
         ? modules.map((v) => v.toString()).toList(growable: false)
