@@ -58,7 +58,7 @@ function Orders() {
   }
 
   async function cancelOrder(o: Order) {
-    const onlineUnpaid = ["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid";
+    const onlineUnpaid = resolveOrderPaymentFlow(o) === "online" && o.payment_status !== "paid";
     if (onlineUnpaid) {
       try {
         const result = await cancelPendingOrder({ data: { orderId: o.id, trackingToken: o.tracking_token } });
@@ -116,7 +116,7 @@ function Orders() {
                 <span className="font-semibold">{formatMoney(Number(o.total), tenant.currency)}{Number(o.discount) > 0 && <span className="ml-2 text-xs text-success">-{formatMoney(Number(o.discount), tenant.currency)}</span>}</span>
                 {can("orders.manage") && (
                   <div className="flex flex-wrap justify-end gap-2">
-                    {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && !(["mobile_money", "card"].includes(o.payment_method ?? "") && o.payment_status !== "paid") && (
+                    {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && !orderNeedsPaymentConfirmation(o) && (
                       <select className="h-8 rounded-md border bg-background px-2 text-xs" value={o.driver_id ?? ""} onChange={(e) => update(o, { driver_id: e.target.value || undefined } as Partial<Order>)}>
                         <option value="">Livreur…</option>{drivers?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                       </select>
