@@ -11,7 +11,7 @@ import { Forbidden } from "@/components/PageHeader";
 import { Logo } from "@/components/Logo";
 import { MfaGate } from "@/components/security/MfaGate";
 import { ThemeToggle } from "@/lib/theme";
-import { navFor, roleLabel } from "@/modules/registry";
+import { bottomNavFor, navFor, roleLabel } from "@/modules/registry";
 import { TenantProvider, makeCtx, type Tenant } from "@/modules/tenant-context";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 
@@ -75,7 +75,7 @@ function TenantLayout() {
   const suspended = (data.tenant as Tenant & { status?: string }).status === "suspended";
   const allItems = navFor(data.tenant.sector, data.tenant.enabled_modules);
   const items = allItems.filter((n) => data.can(n.perm));
-  const bottom = items.slice(0, 4);
+  const bottom = bottomNavFor(items, data.tenant.sector, 4);
   const routePerms: Record<string, string> = {
     "": "dashboard.view", orders: "orders.view", cash: "cash.manage", attendance: "rec.attendance",
     kitchen: "kitchen.view", menu: "menu.manage", ingredients: "inventory.manage", reservations: "reservations.manage",
@@ -149,14 +149,14 @@ function TenantLayout() {
           </main>
 
         </div>
-        {!open && <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
+        {!open && <nav style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-20 grid border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation principale">
           {bottom.map((n) => (
             <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
-              className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
+              className="min-w-0 flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
               <n.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{n.label}</span>
             </Link>
           ))}
-          <button onClick={() => setOpen(true)} className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
+          <button onClick={() => setOpen(true)} className="min-w-0 flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
         </nav>}
       </div>
     </TenantProvider>
