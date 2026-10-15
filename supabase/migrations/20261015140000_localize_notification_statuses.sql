@@ -51,7 +51,7 @@ begin
     v_text := regexp_replace(v_text, '\mfailed\M', 'Failed', 'gi');
   else
     v_text := regexp_replace(v_text, '\mNew order received\M', 'Nouvelle commande reçue', 'gi');
-    v_text := regexp_replace(v_text, '\bYour order #', 'Votre commande #', 'gi');
+    v_text := regexp_replace(v_text, '\mYour order #', 'Votre commande #', 'gi');
     v_text := regexp_replace(v_text, '\mPayment confirmed\M', 'Paiement confirmé', 'gi');
     v_text := regexp_replace(v_text, '\mOrder #', 'Commande #', 'gi');
     v_text := regexp_replace(v_text, '\mNew order received\M', 'Nouvelle commande reçue', 'gi');
