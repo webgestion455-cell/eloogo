@@ -8,7 +8,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-type Conversation = { id: string; tenant_id: string; status: "open" | "resolved"; subject: string; last_message_at: string };
+type Conversation = { id: string; tenant_id: string; status: "open" | "in_progress" | "waiting" | "resolved"; subject: string; last_message_at: string };
 type SupportMessage = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string };
 
 const dbAny = db as any;
@@ -18,6 +18,7 @@ export function ElooGoSupportChat() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
+  const [category, setCategory] = useState("general");
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -28,7 +29,7 @@ export function ElooGoSupportChat() {
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_conversations")
         .select("id,tenant_id,status,subject,last_message_at")
-        .eq("tenant_id", tenant.id).eq("status", "open")
+        .eq("tenant_id", tenant.id).in("status", ["open", "in_progress", "waiting"])
         .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
       return data as Conversation | null;
@@ -62,7 +63,7 @@ export function ElooGoSupportChat() {
         const { data: userData } = await supabase.auth.getUser();
         if (!userData.user) throw new Error("Reconnectez-vous pour écrire à ElooGo.");
         const { data, error } = await dbAny.from("eloogo_support_conversations")
-          .insert({ tenant_id: tenant.id, created_by: userData.user.id, subject: "Assistance ElooGo" })
+          .insert({ tenant_id: tenant.id, created_by: userData.user.id, subject: "Assistance ElooGo", category })
           .select("id,tenant_id,status,subject,last_message_at").single();
         if (error) throw error;
         conversation = data as Conversation;
@@ -119,11 +120,18 @@ export function ElooGoSupportChat() {
             {thread.data?.status === "resolved" && <p className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-700"><CheckCircle2 className="h-4 w-4" />Cette discussion est terminée.</p>}
             <div ref={bottomRef} />
           </div>
-          <form onSubmit={sendMessage} className="flex items-end gap-2 border-t bg-background p-3">
+          <form onSubmit={sendMessage} className="border-t bg-background p-3">
+            {!thread.data && <label className="mb-2 block text-xs text-muted-foreground">Catégorie de la demande
+              <select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm">
+                <option value="technical">Problème technique</option><option value="account">Compte</option><option value="subscription">Abonnement</option><option value="billing">Facturation</option><option value="general">Demande générale</option>
+              </select>
+            </label>}
+            <div className="flex items-end gap-2">
             <Input value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à ElooGo…" maxLength={4000} aria-label="Votre message à ElooGo" className="min-h-11 flex-1 rounded-xl" />
             <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending || !body.trim() || thread.isLoading} aria-label="Envoyer le message">
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
+            </div>
           </form>
         </section>
       )}

@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const dbAny = db as any;
-type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "resolved"; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
+type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
+type Note = { id: string; conversation_id: string; body: string; created_at: string; author_id: string };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string };
 
 export function ElooGoSupportInbox() {
@@ -16,13 +17,16 @@ export function ElooGoSupportInbox() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const [noteBody, setNoteBody] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
     queryKey: ["admin-eloogo-support-threads"],
     refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_conversations")
-        .select("id,tenant_id,subject,status,last_message_at,last_message_preview,tenant:tenants(name,slug,sector)")
+        .select("id,tenant_id,subject,status,category,priority,assigned_to,last_message_at,last_message_preview,tenant:tenants(name,slug,sector)")
         .order("last_message_at", { ascending: false }).limit(300);
       if (error) throw error;
       return (data ?? []) as Thread[];
@@ -39,6 +43,17 @@ export function ElooGoSupportInbox() {
         .eq("conversation_id", selectedId).order("created_at", { ascending: true }).limit(300);
       if (error) throw error;
       return (data ?? []) as Message[];
+    },
+  });
+  const notes = useQuery({
+    queryKey: ["admin-eloogo-support-notes", selectedId],
+    enabled: Boolean(selectedId),
+    queryFn: async () => {
+      const { data, error } = await dbAny.from("eloogo_support_notes")
+        .select("id,conversation_id,body,created_at,author_id")
+        .eq("conversation_id", selectedId).order("created_at", { ascending: true }).limit(100);
+      if (error) throw error;
+      return (data ?? []) as Note[];
     },
   });
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.data?.length, selectedId]);
@@ -66,12 +81,38 @@ export function ElooGoSupportInbox() {
     } finally { setSending(false); }
   }
 
-  async function resolveThread() {
+  async function updateThread(patch: Record<string, unknown>, success: string) {
     if (!selected) return;
-    const { error } = await dbAny.from("eloogo_support_conversations").update({ status: "resolved", updated_at: new Date().toISOString() }).eq("id", selected.id);
-    if (error) return toast.error("Impossible de clôturer cette discussion.");
-    toast.success("Discussion clôturée.");
+    const { error } = await dbAny.from("eloogo_support_conversations")
+      .update({ ...patch, updated_at: new Date().toISOString() }).eq("id", selected.id);
+    if (error) return toast.error("Impossible de mettre à jour cette demande.");
+    toast.success(success);
     await qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] });
+  }
+
+  async function resolveThread() {
+    await updateThread({ status: "resolved" }, "Demande résolue.");
+  }
+
+  async function saveNote(event: React.FormEvent) {
+    event.preventDefault();
+    const text = noteBody.trim();
+    if (!selected || !text || savingNote) return;
+    setSavingNote(true);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) throw new Error("Session expirée. Reconnectez-vous.");
+      const { error } = await dbAny.from("eloogo_support_notes").insert({
+        conversation_id: selected.id, tenant_id: selected.tenant_id,
+        author_id: userData.user.id, body: text,
+      });
+      if (error) throw error;
+      setNoteBody("");
+      await qc.invalidateQueries({ queryKey: ["admin-eloogo-support-notes", selected.id] });
+      toast.success("Note interne ajoutée.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d'ajouter la note.");
+    } finally { setSavingNote(false); }
   }
 
   return (
@@ -84,8 +125,9 @@ export function ElooGoSupportInbox() {
         <div className="max-h-[460px] overflow-y-auto border-b md:border-b-0 md:border-r">
           {(threads.data ?? []).map((thread) => (
             <button key={thread.id} onClick={() => setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
-              <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{thread.tenant?.name ?? "Entreprise"}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${thread.status === "open" ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground"}`}>{thread.status === "open" ? "Ouverte" : "Clôturée"}</span></div>
+              <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{thread.tenant?.name ?? "Entreprise"}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${thread.status === "resolved" ? "bg-muted text-muted-foreground" : "bg-emerald-500/10 text-emerald-700"}`}>{({open:"Ouverte",in_progress:"En cours",waiting:"En attente",resolved:"Résolue"} as Record<string,string>)[thread.status]}</span></div>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p>
+              <p className="mt-1 text-[10px] text-muted-foreground">{({technical:"Technique",account:"Compte",subscription:"Abonnement",billing:"Facturation",general:"Général"} as Record<string,string>)[thread.category] ?? "Général"} · Priorité {({low:"basse",normal:"normale",high:"haute",urgent:"urgente"} as Record<string,string>)[thread.priority] ?? "normale"}</p>
               <p className="mt-1 text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</p>
             </button>
           ))}
@@ -93,7 +135,21 @@ export function ElooGoSupportInbox() {
         </div>
         <div className="flex min-h-[420px] min-w-0 flex-col">
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquareText className="h-8 w-8" /><p className="mt-3 text-sm">Sélectionnez une discussion pour répondre.</p></div> : <>
-            <div className="flex items-center justify-between gap-3 border-b p-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="text-xs text-muted-foreground">{selected.tenant?.slug} · {selected.tenant?.sector}</p></div>{selected.status === "open" && <Button size="sm" variant="outline" onClick={resolveThread}><CheckCircle2 className="mr-1.5 h-4 w-4" />Clôturer</Button>}</div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3">
+              <div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="text-xs text-muted-foreground">{selected.tenant?.slug} · {selected.tenant?.sector}</p></div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select aria-label="Statut de la demande" className="h-9 rounded-md border bg-background px-2 text-xs" value={selected.status} onChange={(e) => void updateThread({status:e.target.value}, "Statut mis à jour.")}>
+                  <option value="open">Ouverte</option><option value="in_progress">En cours</option><option value="waiting">En attente</option><option value="resolved">Résolue</option>
+                </select>
+                <select aria-label="Priorité de la demande" className="h-9 rounded-md border bg-background px-2 text-xs" value={selected.priority ?? "normal"} onChange={(e) => void updateThread({priority:e.target.value}, "Priorité mise à jour.")}>
+                  <option value="low">Basse</option><option value="normal">Normale</option><option value="high">Haute</option><option value="urgent">Urgente</option>
+                </select>
+                <Button size="sm" variant="outline" onClick={() => void updateThread({assigned_to: selected.assigned_to ? null : undefined}, "Attribution mise à jour.")} disabled={!selected.assigned_to}>
+                  Désattribuer
+                </Button>
+                {!selected.assigned_to && <Button size="sm" variant="outline" onClick={async () => { const {data:userData}=await supabase.auth.getUser(); if(userData.user) await updateThread({assigned_to:userData.user.id}, "Demande attribuée à vous."); }}>Me l’attribuer</Button>}
+              </div>
+            </div>
             <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3">
               {messages.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin" /></div>}
               {(messages.data ?? []).map((message) => {
@@ -104,7 +160,15 @@ export function ElooGoSupportInbox() {
               })}
               <div ref={bottomRef} />
             </div>
-            {selected.status === "open" ? <form onSubmit={reply} className="flex gap-2 border-t p-3"><Input value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} placeholder="Répondre en tant qu'ElooGo…" aria-label="Réponse ElooGo" /><Button type="submit" disabled={sending || !body.trim()} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></form> : <p className="border-t p-3 text-center text-xs text-muted-foreground">Discussion clôturée. L'entreprise peut ouvrir une nouvelle discussion.</p>}
+            <div className="border-t p-3">
+              <div className="mb-2 flex items-center justify-between"><span className="text-xs font-semibold">Notes internes (visibles uniquement par le support)</span><Button size="sm" variant="ghost" onClick={() => setShowNotes((v) => !v)}>{showNotes ? "Masquer" : "Afficher"} ({notes.data?.length ?? 0})</Button></div>
+              {showNotes && <div className="mb-3 max-h-36 space-y-2 overflow-y-auto rounded-lg bg-amber-500/5 p-2">
+                {(notes.data ?? []).map((note) => <div key={note.id} className="rounded-md border bg-background p-2 text-xs"><p className="whitespace-pre-wrap">{note.body}</p><p className="mt-1 text-right text-[10px] text-muted-foreground">{new Date(note.created_at).toLocaleString("fr-FR")}</p></div>)}
+                {!notes.data?.length && <p className="text-xs text-muted-foreground">Aucune note interne.</p>}
+                <form onSubmit={saveNote} className="flex gap-2"><Input value={noteBody} onChange={(e) => setNoteBody(e.target.value)} maxLength={2000} placeholder="Ajouter une note interne…" /><Button type="submit" size="sm" disabled={savingNote || !noteBody.trim()}>{savingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ajouter"}</Button></form>
+              </div>}
+              {selected.status !== "resolved" ? <form onSubmit={reply} className="flex gap-2"><Input value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} placeholder="Répondre en tant qu'ElooGo…" aria-label="Réponse ElooGo" /><Button type="submit" disabled={sending || !body.trim()} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></form> : <p className="text-center text-xs text-muted-foreground">Demande résolue. L’entreprise peut envoyer un nouveau message pour la rouvrir.</p>}
+            </div>
           </>}
         </div>
       </div>
