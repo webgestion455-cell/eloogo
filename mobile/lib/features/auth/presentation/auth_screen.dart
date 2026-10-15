@@ -53,7 +53,7 @@ class _AuthScreenState extends State<AuthScreen> {
     } catch (_) {
       if (mounted) { _showError('Connexion impossible. Vérifiez le réseau et réessayez.'); }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) { setState(() => _busy = false); }
     }
   }
 
@@ -73,7 +73,7 @@ class _AuthScreenState extends State<AuthScreen> {
     } catch (_) {
       if (mounted) { _showError('Impossible d’envoyer le lien pour le moment.'); }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) { setState(() => _busy = false); }
     }
   }
 
