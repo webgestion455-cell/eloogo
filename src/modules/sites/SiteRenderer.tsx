@@ -1104,13 +1104,22 @@ function Checkout({
   // Ne proposer que les méthodes configurées par l'établissement ET disponibles côté serveur.
   const getAvailableMethods = useServerFn(getAvailableOrderPaymentMethods);
   const [serverMethods, setServerMethods] = useState<string[] | null>(null);
+  const [serverPaymentDetails, setServerPaymentDetails] = useState<{
+    mobileMoney: { operator: string; phone: string; holder: string } | null;
+    bank: { name: string; account: string; holder: string } | null;
+  } | null>(null);
   const [methodsLoading, setMethodsLoading] = useState(true);
   useEffect(() => {
     let alive = true;
     setMethodsLoading(true);
     setServerMethods(null);
+    setServerPaymentDetails(null);
     void getAvailableMethods({ data: { slug: tenant.slug } })
-      .then((result) => { if (alive) setServerMethods(result.methods); })
+      .then((result) => {
+        if (!alive) return;
+        setServerMethods(result.methods);
+        setServerPaymentDetails(result.paymentDetails ?? null);
+      })
       .catch(() => { if (alive) setServerMethods([]); })
       .finally(() => { if (alive) setMethodsLoading(false); });
     return () => { alive = false; };
@@ -1515,6 +1524,24 @@ function Checkout({
                     </label>
                   ))}
                 </div>
+                )}
+                {paymentMethod === "mobile_money" && serverPaymentDetails?.mobileMoney && (
+                  <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed">
+                    <p className="font-semibold">Paiement Mobile Money direct</p>
+                    {serverPaymentDetails.mobileMoney.operator && <p>Opérateur : {serverPaymentDetails.mobileMoney.operator}</p>}
+                    <p>Numéro : <strong>{serverPaymentDetails.mobileMoney.phone}</strong></p>
+                    {serverPaymentDetails.mobileMoney.holder && <p>Titulaire : <strong>{serverPaymentDetails.mobileMoney.holder}</strong></p>}
+                    <p className="mt-1 text-muted-foreground">Effectuez le transfert puis conservez la référence. L'établissement confirmera le paiement.</p>
+                  </div>
+                )}
+                {paymentMethod === "transfer" && serverPaymentDetails?.bank && (
+                  <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed">
+                    <p className="font-semibold">Coordonnées bancaires</p>
+                    {serverPaymentDetails.bank.name && <p>Banque : {serverPaymentDetails.bank.name}</p>}
+                    <p>Compte / IBAN : <strong className="break-all">{serverPaymentDetails.bank.account}</strong></p>
+                    {serverPaymentDetails.bank.holder && <p>Titulaire : <strong>{serverPaymentDetails.bank.holder}</strong></p>}
+                    <p className="mt-1 text-muted-foreground">L'établissement confirmera la réception du virement.</p>
+                  </div>
                 )}
               </div>
 

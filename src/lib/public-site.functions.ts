@@ -48,6 +48,8 @@ export const getPublicSite = createServerFn({ method: "GET" })
 
       const settings = (tenantConfig?.settings ?? {}) as Record<string, unknown>;
       const direct = settings.payment_collection_mode === "direct";
+      const manualMobileMoneyConfigured = direct && typeof settings.direct_mobile_money_phone === "string" && settings.direct_mobile_money_phone.trim().length >= 6;
+      const manualBankConfigured = direct && typeof settings.direct_bank_account === "string" && settings.direct_bank_account.trim().length >= 4;
       const visibility = await visibleMethods();
       publicSite.tenant.payment_methods = resolvePublicPaymentMethods({
         requestedMethods: publicSite.tenant.payment_methods,
@@ -59,9 +61,9 @@ export const getPublicSite = createServerFn({ method: "GET" })
         },
         tenantConfigured: {
           card: Boolean(secrets?.stripe_secret_key),
-          mobile_money: Boolean(secrets?.fedapay_secret_key),
+          mobile_money: Boolean(secrets?.fedapay_secret_key) || manualMobileMoneyConfigured,
         },
-        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()),
+        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()) || manualBankConfigured,
       });
     } catch (paymentConfigError) {
       console.error("Unable to resolve public payment methods:", paymentConfigError);
@@ -72,7 +74,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
         platformVisible: { card: false, mobile_money: false },
         platformConfigured: { card: false, mobile_money: false },
         tenantConfigured: { card: false, mobile_money: false },
-        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()),
+        hasBankDetails: Boolean(publicSite.tenant.bank_details?.trim()) || manualBankConfigured,
       });
     }
     return publicSite;
