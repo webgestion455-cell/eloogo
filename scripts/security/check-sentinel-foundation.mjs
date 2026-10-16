@@ -36,7 +36,7 @@ const requiredRoute = [
 ];
 const missingRoute = requiredRoute.filter((fragment) => !route.includes(fragment));
 const missingAdminLink = admin.includes('to="/sentinel"') ? [] : ['to="/sentinel"'];
-const missingFontRemoval = /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/.test(root) ? ["external Google Fonts request remains"] : [];
+const missingFontRemoval = root.includes("fonts.googleapis.com") || root.includes("fonts.gstatic.com") ? ["external Google Fonts request remains"] : [];
 if (missingSql.length || missingServer.length || missingRoute.length || missingAdminLink.length || missingFontRemoval.length) {
   console.error("Sentinel security regression check failed.");
   for (const item of missingSql) console.error(` - SQL missing: ${item}`);
