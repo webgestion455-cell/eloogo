@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PublicCustomerChatWidget } from "@/components/sites/PublicCustomerChatWidget";
 import { safeExternalUrl } from "./safe-external-url";
+import { CommerceProductCatalog } from "@/components/sites/CommerceProductCatalog";
 
 type Cart = Record<string, number>;
 
