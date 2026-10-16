@@ -1,16 +1,68 @@
 #!/usr/bin/env python3
 """Apply ElooGo deep-link and network settings to generated Flutter platforms."""
 from pathlib import Path
+import re
 
 ANDROID_MANIFEST = Path("android/app/src/main/AndroidManifest.xml")
 IOS_PLIST = Path("ios/Runner/Info.plist")
 SCHEME = "app.eloogo"
+APPLICATION_ID = "app.eloogo.mobile"
 
 
 def configure_android() -> None:
     if not ANDROID_MANIFEST.exists():
         raise SystemExit(f"Android manifest not found: {ANDROID_MANIFEST}")
     source = ANDROID_MANIFEST.read_text(encoding="utf-8")
+
+    # Freeze a concise, production-grade package ID before the first public release.
+    gradle = Path("android/app/build.gradle.kts")
+    if not gradle.exists():
+        raise SystemExit(f"Android Gradle configuration not found: {gradle}")
+    gradle_source = gradle.read_text(encoding="utf-8")
+    gradle_source, namespace_count = re.subn(
+        r'(?m)^\\s*namespace\\s*=\\s*"[^"]+"',
+        f'    namespace = "{APPLICATION_ID}"',
+        gradle_source,
+        count=1,
+    )
+    gradle_source, application_count = re.subn(
+        r'(?m)^\\s*applicationId\\s*=\\s*"[^"]+"',
+        f'        applicationId = "{APPLICATION_ID}"',
+        gradle_source,
+        count=1,
+    )
+    if namespace_count != 1 or application_count != 1:
+        raise SystemExit("Could not safely set the expected Android namespace and applicationId.")
+    gradle.write_text(gradle_source, encoding="utf-8")
+
+    # Keep the Kotlin package aligned with the Gradle namespace, idempotently.
+    main_activity = next(
+        iter(Path("android/app/src/main/kotlin").glob("**/MainActivity.kt")),
+        None,
+    )
+    if main_activity is None:
+        raise SystemExit("MainActivity.kt not found; refusing an unverified package-ID change.")
+    activity_source = main_activity.read_text(encoding="utf-8")
+    activity_source, package_count = re.subn(
+        r'(?m)^package\\s+[A-Za-z0-9_.]+',
+        f'package {APPLICATION_ID}',
+        activity_source,
+        count=1,
+    )
+    if package_count != 1:
+        raise SystemExit("Could not safely update MainActivity's Kotlin package.")
+    destination = Path("android/app/src/main/kotlin") / Path(*APPLICATION_ID.split(".")) / "MainActivity.kt"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(activity_source, encoding="utf-8")
+    if destination != main_activity:
+        main_activity.unlink()
+        for parent in main_activity.parents:
+            if parent == Path("android/app/src/main/kotlin"):
+                break
+            try:
+                parent.rmdir()
+            except OSError:
+                break
 
     if "android.permission.INTERNET" not in source:
         permission = '    <uses-permission android:name="android.permission.INTERNET"/>\n'
