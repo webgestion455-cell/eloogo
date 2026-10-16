@@ -1,0 +1,39 @@
+import { readFileSync } from "node:fs";
+
+const migration = readFileSync("supabase/migrations/20261016224500_security_sentinel_private_center.sql", "utf8").toLowerCase();
+const server = readFileSync("src/server.ts", "utf8").toLowerCase();
+const route = readFileSync("src/routes/_authenticated/sentinel.tsx", "utf8");
+const requiredSql = [
+  "create schema if not exists sentinel_private",
+  "revoke all on schema sentinel_private from public, anon, authenticated",
+  "alter table sentinel_private.findings enable row level security",
+  "alter table sentinel_private.scans enable row level security",
+  "public.claim_platform_admin()",
+  "raise exception 'forbidden' using errcode = '42501'",
+  "revoke all on function public.sentinel_admin_overview() from public, anon",
+  "grant execute on function public.sentinel_admin_overview() to authenticated",
+];
+const missingSql = requiredSql.filter((fragment) => !migration.includes(fragment));
+const requiredServer = [
+  "default-src 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+  "cache-control",
+  "private, no-store",
+];
+const missingServer = requiredServer.filter((fragment) => !server.includes(fragment));
+const requiredRoute = [
+  'createfileroute("/_authenticated/sentinel")',
+  'db.rpc("claim_platform_admin")',
+  'db.rpc("sentinel_admin_overview")',
+  'to="/sentinel"',
+];
+const missingRoute = requiredRoute.filter((fragment) => !route.toLowerCase().includes(fragment));
+if (missingSql.length || missingServer.length || missingRoute.length) {
+  console.error("Sentinel security regression check failed.");
+  for (const item of missingSql) console.error(` - SQL missing: ${item}`);
+  for (const item of missingServer) console.error(` - server headers missing: ${item}`);
+  for (const item of missingRoute) console.error(` - route guard missing: ${item}`);
+  process.exit(1);
+}
+console.log("Sentinel private-schema, admin-RPC, CSP, cache and route guard checks passed.");
