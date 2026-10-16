@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261016224500_security_sentinel_private_center.sql", "utf8").toLowerCase();
 const server = readFileSync("src/server.ts", "utf8").toLowerCase();
-const route = readFileSync("src/routes/_authenticated/sentinel.tsx", "utf8");
+const route = readFileSync("src/routes/_authenticated/sentinel.tsx", "utf8").toLowerCase();
+const admin = readFileSync("src/routes/_authenticated/admin.tsx", "utf8");
 const requiredSql = [
   "create schema if not exists sentinel_private",
   "revoke all on schema sentinel_private from public, anon, authenticated",
@@ -26,14 +27,16 @@ const requiredRoute = [
   'createfileroute("/_authenticated/sentinel")',
   'db.rpc("claim_platform_admin")',
   'db.rpc("sentinel_admin_overview")',
-  'to="/sentinel"',
+  "mfagate",
 ];
-const missingRoute = requiredRoute.filter((fragment) => !route.toLowerCase().includes(fragment));
-if (missingSql.length || missingServer.length || missingRoute.length) {
+const missingRoute = requiredRoute.filter((fragment) => !route.includes(fragment));
+const missingAdminLink = admin.includes('to="/sentinel"') ? [] : ['to="/sentinel"'];
+if (missingSql.length || missingServer.length || missingRoute.length || missingAdminLink.length) {
   console.error("Sentinel security regression check failed.");
   for (const item of missingSql) console.error(` - SQL missing: ${item}`);
   for (const item of missingServer) console.error(` - server headers missing: ${item}`);
   for (const item of missingRoute) console.error(` - route guard missing: ${item}`);
+  for (const item of missingAdminLink) console.error(` - Super Admin navigation link missing: ${item}`);
   process.exit(1);
 }
 console.log("Sentinel private-schema, admin-RPC, CSP, cache and route guard checks passed.");
