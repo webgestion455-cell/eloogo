@@ -2,14 +2,33 @@ name: Security baseline scan
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * *"
   push:
-    branches:
-      - security/xss-url-hardening-2026-10
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
+  post-deploy-smoke:
+    name: Production HTTPS and security-header checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public domains and baseline headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for host in eloogo.app www.eloogo.app; do
+            echo "Checking https://$host"
+            headers="$(curl --fail --silent --show-error --location --max-time 25 --dump-header - --output /dev/null "https://$host")"
+            printf '%s\n' "$headers" | grep -qi '^strict-transport-security:'
+            printf '%s\n' "$headers" | grep -qi '^x-content-type-options:'
+            printf '%s\n' "$headers" | grep -qi '^x-frame-options:'
+            echo "HTTPS and required security headers present for $host"
+          done
+
   passive-baseline:
     name: OWASP ZAP passive baseline (production)
     runs-on: ubuntu-latest
