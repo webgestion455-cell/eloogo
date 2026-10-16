@@ -27,3 +27,12 @@ describe("commerce product catalogue", () => {
     expect(relatedCatalogProducts(products, "3").every((p) => p.id !== "3")).toBe(true);
   });
 });
+
+describe("category-based storefront layout", () => {
+  it("groups products by category, sorts headings and preserves order within a category", async () => {
+    const { groupCatalogProducts } = await import("@/modules/sites/product-catalog");
+    const grouped = groupCatalogProducts([products[0], products[2], products[1], products[3]]);
+    expect(grouped.map((group) => group.category)).toEqual(["Autres", "Électronique", "Mode"]);
+    expect(grouped[1].products.map((product) => product.id)).toEqual(["1", "2"]);
+  });
+});
