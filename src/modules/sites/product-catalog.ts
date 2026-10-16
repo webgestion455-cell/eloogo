@@ -59,3 +59,10 @@ export function relatedCatalogProducts(products: CatalogProduct[], selectedId: s
   const related = candidates.filter((candidate) => candidate.score > 0);
   return (related.length ? related : candidates).slice(0, Math.max(0, limit)).map(({ product }) => product);
 }
+
+/** Groups catalog entries by their display category. */
+export function groupCatalogProducts(products: CatalogProduct[]): { category: string; products: CatalogProduct[] }[] {
+  const groups = new Map<string, CatalogProduct[]>();
+  for (const product of products) { const category = productCategory(product); const group = groups.get(category) ?? []; group.push(product); groups.set(category, group); }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, 'fr', { sensitivity: 'base' })).map(([category, groupedProducts]) => ({ category, products: groupedProducts }));
+}

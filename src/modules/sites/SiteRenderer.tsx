@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PublicCustomerChatWidget } from "@/components/sites/PublicCustomerChatWidget";
 import { safeExternalUrl } from "./safe-external-url";
+import { CommerceProductCatalog } from "@/components/sites/CommerceProductCatalog";
 
 type Cart = Record<string, number>;
 
@@ -552,35 +553,21 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
           </div>
           <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>{displayList.length} produit{displayList.length > 1 ? "s" : ""} sur {list.length}</span>{(productSearch || productCategory || productSort !== "featured") && <button type="button" className="font-semibold text-site hover:underline" onClick={() => { setProductSearch(""); setProductCategory(""); setProductSort("featured"); }}>Effacer les filtres</button>}</div>
         </div>}
-        {list.length ? (displayList.length ? <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
-          {displayList.map((r) => {
-            const availability = getProductAvailability({ ...r.data, status: r.status ?? r.data.status });
-            const category = getCatalogProductCategory(r as CatalogProduct);
-            const compareAt = Number(r.data.compare_at_price ?? 0);
-            return <article key={r.id} className="group flex flex-col overflow-hidden rounded-2xl border bg-card shadow-soft transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
-              <div className="relative overflow-hidden bg-muted">
-                {r.data.image ? <button type="button" className="block w-full" onClick={() => isProduct && setSelectedProduct(r)} aria-label={`Voir le produit ${r.title}`}><SiteImage src={r.data.image} alt={r.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className={`aspect-[5/4] max-h-56 w-full object-cover transition duration-500 ${isProduct ? "group-hover:scale-105" : ""}`} /></button> : <button type="button" disabled={!isProduct} onClick={() => setSelectedProduct(r)} className="flex aspect-[5/4] max-h-56 w-full items-center justify-center bg-muted text-muted-foreground disabled:cursor-default" aria-label={`Voir le produit ${r.title}`}><Package className="h-12 w-12 stroke-[1.5]" /></button>}
-                {!isProduct && r.amount != null && <div className="absolute bottom-2.5 right-2.5 rounded-full border bg-background/90 px-3 py-1 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</div>}
-                {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <span className="absolute left-2.5 top-2.5 rounded-full bg-destructive px-2.5 py-1 text-[11px] font-bold text-destructive-foreground">Promotion</span>}
+        {list.length ? (displayList.length ? (
+          isProduct
+            ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} setSelectedProduct={setSelectedProduct} setOpen={setOpen} />
+            : <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {displayList.map((r) => (
+                  <article key={r.id} className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                    <div className="relative overflow-hidden bg-muted">
+                      {r.data.image ? <SiteImage src={r.data.image} alt={r.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="aspect-[5/4] max-h-56 w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="flex aspect-[5/4] max-h-56 w-full items-center justify-center bg-muted text-muted-foreground"><Package className="h-12 w-12 stroke-[1.5]" /></div>}
+                      {r.amount != null && <div className="absolute bottom-2.5 right-2.5 rounded-full border bg-background/90 px-3 py-1 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</div>}
+                    </div>
+                    <div className="flex flex-1 flex-col p-4"><h3 className="text-base font-bold">{r.title}</h3>{r.data.description && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{String(r.data.description)}</p>}{r.data.type && <p className="mt-2 text-xs text-muted-foreground">{String(r.data.type)}{r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}</p>}</div>
+                  </article>
+                ))}
               </div>
-              <div className="flex flex-1 flex-col justify-between p-3 sm:p-4"><div>
-                {isProduct && <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-site">{category}</p>}
-                <button type="button" onClick={() => isProduct && setSelectedProduct(r)} className={`block w-full text-left text-sm font-bold leading-snug text-foreground sm:text-base ${isProduct ? "transition hover:text-site" : "cursor-default"}`} disabled={!isProduct}><span className="line-clamp-2">{r.title}</span></button>
-                {isProduct && <div className="mt-2 flex flex-wrap items-baseline gap-2"><span className="text-base font-extrabold text-site sm:text-lg">{money(Number(r.amount ?? r.data.price ?? 0))}</span>{compareAt > Number(r.amount ?? r.data.price ?? 0) && <span className="text-xs text-muted-foreground line-through">{money(compareAt)}</span>}</div>}
-                {r.data.description && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground sm:text-sm">{String(r.data.description)}</p>}
-                {!isProduct && r.data.type && <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{`${r.data.type}${r.data.capacity ? ` · ${r.data.capacity} pers.` : ""}`}</p>}
-                {isProduct && r.data.brand && <p className="mt-1 text-[11px] text-muted-foreground">Marque : {String(r.data.brand)}</p>}
-                {isProduct && <p className={`mt-2 text-xs font-semibold ${availability.available ? "text-emerald-700" : "text-amber-700"}`}>{availability.label}</p>}
-                {isProduct && compareAt > Number(r.amount ?? r.data.price ?? 0) && <p className="mt-1 text-xs text-muted-foreground line-through">{money(compareAt)}</p>}
-              </div>
-              {isProduct ? <div className="mt-3 flex items-center gap-1.5 border-t pt-3 sm:gap-2">
-                <Button variant="outline" size="sm" className="h-9 min-w-0 flex-1 rounded-lg px-2 text-[11px] font-medium sm:text-xs" onClick={() => setSelectedProduct(r)}>Détails</Button>
-                <Button size="sm" className="h-9 min-w-0 flex-1 rounded-lg px-2 text-[11px] font-semibold text-on-site shadow-sm hover:opacity-90 sm:text-xs" disabled={!availability.available} onClick={() => { if (!availability.available) return; add(r.id, 1, availability.quantity ?? 99); toast.success(`${r.title} ajouté au panier !`); setOpen(true); }}><ShoppingBag className="mr-1 h-3.5 w-3.5" />{availability.available ? "Ajouter" : "Indisponible"}</Button>
-              </div> : r.status && <p className="mt-3 text-xs font-medium text-muted-foreground">{r.status}</p>}
-              </div>
-            </article>;
-          })}
-        </div> : <div className="mt-5 rounded-2xl border border-dashed p-8 text-center"><Search className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-semibold">Aucun produit ne correspond à votre recherche</p><p className="mt-1 text-sm text-muted-foreground">Essayez un autre mot-clé ou une autre catégorie.</p><Button variant="outline" className="mt-4 rounded-xl" onClick={() => { setProductSearch(""); setProductCategory(""); setProductSort("featured"); }}>Réinitialiser les filtres</Button></div>) : <div className="rounded-2xl border border-dashed p-5 text-sm text-muted-foreground">Pour obtenir une proposition adaptée à vos besoins, contactez notre équipe ou utilisez le formulaire de demande de ce site.</div>}
+        ) : <div className="mt-5 rounded-2xl border border-dashed p-8 text-center"><Search className="mx-auto h-8 w-8 text-muted-foreground" /><p className="mt-3 font-semibold">Aucun produit ne correspond à votre recherche</p><p className="mt-1 text-sm text-muted-foreground">Essayez un autre mot-clé ou une autre catégorie.</p><Button variant="outline" className="mt-4 rounded-xl" onClick={() => { setProductSearch(""); setProductCategory(""); setProductSort("featured"); }}>Réinitialiser les filtres</Button></div>) : <div className="rounded-2xl border border-dashed p-5 text-sm text-muted-foreground">Pour obtenir une proposition adaptée à vos besoins, contactez notre équipe ou utilisez le formulaire de demande de ce site.</div>}
       </section>
     );
   }
