@@ -4,6 +4,7 @@ const migration = readFileSync("supabase/migrations/20261016225153_security_sent
 const server = readFileSync("src/server.ts", "utf8").toLowerCase();
 const route = readFileSync("src/routes/_authenticated/sentinel.tsx", "utf8").toLowerCase();
 const admin = readFileSync("src/routes/_authenticated/admin.tsx", "utf8");
+const root = readFileSync("src/routes/__root.tsx", "utf8");
 const requiredSql = [
   "create schema if not exists sentinel_private",
   "revoke all on schema sentinel_private from public, anon, authenticated",
@@ -21,6 +22,8 @@ const requiredServer = [
   "frame-ancestors 'self'",
   "script-src 'self' 'unsafe-inline'",
   "worker-src 'self' blob:",
+  "form-action 'self';",
+  "connect-src 'self' https://oibvuplacrxpycqcfwmy.supabase.co",
   "cache-control",
   "private, no-cache, no-store",
 ];
@@ -33,12 +36,14 @@ const requiredRoute = [
 ];
 const missingRoute = requiredRoute.filter((fragment) => !route.includes(fragment));
 const missingAdminLink = admin.includes('to="/sentinel"') ? [] : ['to="/sentinel"'];
-if (missingSql.length || missingServer.length || missingRoute.length || missingAdminLink.length) {
+const missingFontRemoval = /fonts\\.googleapis\\.com|fonts\\.gstatic\\.com/.test(root) ? ["external Google Fonts request remains"] : [];
+if (missingSql.length || missingServer.length || missingRoute.length || missingAdminLink.length || missingFontRemoval.length) {
   console.error("Sentinel security regression check failed.");
   for (const item of missingSql) console.error(` - SQL missing: ${item}`);
   for (const item of missingServer) console.error(` - server headers missing: ${item}`);
   for (const item of missingRoute) console.error(` - route guard missing: ${item}`);
   for (const item of missingAdminLink) console.error(` - Super Admin navigation link missing: ${item}`);
+  for (const item of missingFontRemoval) console.error(` - third-party font check failed: ${item}`);
   process.exit(1);
 }
 console.log("Sentinel private-schema, admin-RPC, CSP, cache and route guard checks passed.");
