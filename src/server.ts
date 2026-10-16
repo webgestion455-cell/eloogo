@@ -31,12 +31,10 @@ function applySecurityHeaders(request: Request, response: Response): Response {
   headers.set(
     "Content-Security-Policy",
     "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; " +
-      "script-src 'self' 'unsafe-inline' https:; " +
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-      "font-src 'self' data: https://fonts.gstatic.com; " +
+      "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
       "img-src 'self' data: blob: https:; " +
-      "connect-src 'self' https: wss:; frame-src 'self' https:; form-action 'self' https:; " +
-      "upgrade-insecure-requests",
+      "connect-src 'self' https://oibvuplacrxpycqcfwmy.supabase.co wss://oibvuplacrxpycqcfwmy.supabase.co https://nominatim.openstreetmap.org https://api.bigdatacloud.net; " +
+      "frame-src 'self'; form-action 'self'; worker-src 'self' blob:; upgrade-insecure-requests",
   );
   if (new URL(request.url).protocol === "https:") {
     headers.set("Strict-Transport-Security", "max-age=31536000");
@@ -46,7 +44,9 @@ function applySecurityHeaders(request: Request, response: Response): Response {
   // shared browser/proxy caches to retain it; immutable build assets are served
   // separately by Cloudflare and keep their normal asset caching policy.
   if ((headers.get("content-type") ?? "").toLowerCase().includes("text/html")) {
-    headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+    headers.set("Cache-Control", "private, no-cache, no-store, max-age=0, must-revalidate");
+    headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    headers.set("Cross-Origin-Resource-Policy", "same-site");
     headers.set("Pragma", "no-cache");
     headers.set("Expires", "0");
   }
