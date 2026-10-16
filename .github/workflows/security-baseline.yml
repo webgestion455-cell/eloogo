@@ -24,7 +24,7 @@ jobs:
             host="$1"
             root_headers="$(curl --fail --silent --show-error --location --connect-timeout 2 --max-time 5 --dump-header - --output /dev/null "https://$host/")" || { echo "Root request failed for $host"; return 1; }
             app_headers="$(curl --fail --silent --show-error --location --connect-timeout 2 --max-time 5 --dump-header - --output /dev/null "https://$host/app")" || { echo "/app request failed for $host"; return 1; }
-            printf '%s\n' "$root_headers" | grep -qi '^strict-transport-security:' || { echo "Missing HSTS for $host"; return 1; }
+            printf '%s\n' "$root_headers" | grep -Eqi '^strict-transport-security:.*includeSubDomains' || { echo "Missing HSTS for $host"; return 1; }
             printf '%s\n' "$root_headers" | grep -qi '^x-content-type-options:' || { echo "Missing X-Content-Type-Options for $host"; return 1; }
             printf '%s\n' "$root_headers" | grep -qi '^x-frame-options:' || { echo "Missing X-Frame-Options for $host"; return 1; }
             printf '%s\n' "$root_headers" | grep -qi '^content-security-policy:.*default-src' || { echo "Missing full CSP for $host"; return 1; }
@@ -45,7 +45,10 @@ jobs:
           test "$ready" -eq 1 || { echo "Expected security/cache headers were not observed after rollout."; exit 1; }
           robots_status="$(curl --silent --show-error --location --connect-timeout 2 --max-time 5 --output /dev/null --write-out '%{http_code}' https://eloogo.app/robots.txt)"
           test "$robots_status" = "200" || { echo "robots.txt returned HTTP $robots_status"; exit 1; }
-          echo "Production smoke checks passed."
+          security_txt="$(curl --fail --silent --show-error --location --connect-timeout 2 --max-time 5 https://eloogo.app/.well-known/security.txt)"
+          printf "%s\n" "$security_txt" | grep -qi "^Contact: " || { echo "security.txt has no Contact field"; exit 1; }
+          printf "%s\n" "$security_txt" | grep -qi "^Contact: mailto:contact@eloogo.app$" || { echo "security.txt missing verified email contact"; exit 1; }
+          echo "Production smoke checks passed, including RFC 9116 security.txt."
 
   passive-baseline:
     name: OWASP ZAP passive baseline (production)
