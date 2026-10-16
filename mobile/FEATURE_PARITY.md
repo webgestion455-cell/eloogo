@@ -15,7 +15,7 @@ Audit du code source Flutter présent dans `main` et des changements proposés d
 | Session persistante / déconnexion | ✅ | SDK officiel Supabase Flutter ; pas de système de compte parallèle. Le rafraîchissement réel doit encore être testé sur appareil. |
 | Espaces auxquels l'utilisateur appartient | ✅ | Lecture des adhésions et tenants réels ; dépend de RLS et des données existantes. |
 | Rôles, permissions et modules activés | 🟡 | Sert principalement à filtrer la navigation. Cela ne remplace pas les politiques RLS ni les vérifications serveur. |
-| Accueil, profil et navigation native | 🟡 | Interface native Flutter, mais l'expérience et la hiérarchie de navigation restent à étendre. |
+| Onboarding première ouverture | 🟡 | Parcours animé en trois étapes ajouté dans la PR #82 ; validation widget CI en attente. |\n| Accueil, profil et navigation native | 🟡 | Interface native Flutter avec accueil et navigation ; l'expérience et la hiérarchie restent à étendre. |
 | Dossiers génériques (`records`) | 🟡 | Liste et détail génériques ; modification limitée à certains champs et conditionnée par `rec.<kind>`. Ce n'est pas un formulaire complet pour chaque secteur. |
 | Notifications | ✅ | Lecture filtrée par utilisateur et espace, marquage comme lu ; notifications push système non validées. |
 | Messagerie d'espace | 🟡 | Écrans reliés aux tables de conversations ; parité complète des fonctions web et tests de livraison/réponse à confirmer. |
@@ -43,7 +43,7 @@ Audit du code source Flutter présent dans `main` et des changements proposés d
 |---|---|
 | Flutter natif, pas une WebView | ✅ |
 | Identité de marque noire + rose et symbole vectoriel inspiré du logo web | 🟡 PR #82 ; tests CI en cours avant intégration. |
-| Splash natif Android / icônes adaptatives finalisées | 🟡 Configuration ajoutée dans la PR #82 à partir de `public/icon-512.png` ; la génération CI doit encore réussir et être inspectée sur appareil. |
+| Identifiant Android de publication | 🟡 `app.eloogo.mobile` configuré par script avant compilation ; le build doit confirmer la configuration. |\n| Splash natif Android / icônes adaptatives finalisées | 🟡 Configuration ajoutée dans la PR #82 à partir de `public/icon-512.png` ; la génération CI doit encore réussir et être inspectée sur appareil. |
 | APK actuellement téléchargé | 🟡 Build **debug** ; taille publiée observée : 155 749 366 octets (~148,5 Mio). Ce n'est pas une release de production. |
 | Signature de production existante | 🟡 À vérifier dans les secrets de signature GitHub / sauvegardes privées ; les secrets ne sont pas lisibles via les outils disponibles. |
 | AAB signé prêt pour Play Console | ❌ Workflow préparé, mais il exige les secrets de signature et n'a pas fourni de preuve d'une release signée. |
