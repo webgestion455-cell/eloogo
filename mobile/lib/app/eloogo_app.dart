@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/widgets/eloogo_brand_mark.dart';
 import '../features/auth/presentation/auth_screen.dart';
 import '../features/auth/presentation/reset_password_screen.dart';
 import '../features/home/presentation/home_screen.dart';
+import '../features/onboarding/presentation/onboarding_screen.dart';
 
 class ElooGoApp extends StatelessWidget {
   const ElooGoApp({super.key, required this.isConfigured});
@@ -19,9 +21,62 @@ class ElooGoApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         home: isConfigured
-            ? const _AuthGate()
+            ? const _StartupGate()
             : const _ConfigurationRequiredScreen(),
       );
+}
+
+
+class _StartupGate extends StatefulWidget {
+  const _StartupGate();
+
+  @override
+  State<_StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends State<_StartupGate> {
+  bool _loading = true;
+  bool _onboardingComplete = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreOnboarding();
+  }
+
+  Future<void> _restoreOnboarding() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      _onboardingComplete =
+          preferences.getBool('eloogo.onboarding.complete.v1') ?? false;
+    } catch (_) {
+      // A local-preferences failure must never prevent account access.
+      _onboardingComplete = true;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    if (mounted) setState(() => _onboardingComplete = true);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('eloogo.onboarding.complete.v1', true);
+    } catch (_) {
+      // Continue into the app even if the OS cannot persist this preference.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const _BrandLoadingScreen();
+    if (!_onboardingComplete) {
+      return OnboardingScreen(
+        onComplete: () => unawaited(_completeOnboarding()),
+      );
+    }
+    return const _AuthGate();
+  }
 }
 
 class _AuthGate extends StatefulWidget {
