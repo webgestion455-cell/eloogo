@@ -466,7 +466,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(height: 12),
+                                      SizedBox(height: 12),
                                       Center(
                                         child: TextButton(
                                           onPressed: isBusy
@@ -551,9 +551,9 @@ class _GoogleButton extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             else
-              Text(
+              const Text(
                 'G',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 21,
                   fontWeight: FontWeight.w900,
                   color: Color(0xFF4285F4),
