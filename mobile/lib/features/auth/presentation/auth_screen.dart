@@ -316,7 +316,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           autofillHints: const [AutofillHints.name],
                                           decoration: const InputDecoration(
                                             labelText: 'Nom complet',
-                                            prefixIcon: Icon(Icons.person_outline_rounded),
+                                            prefixIcon: const Icon(Icons.person_outline_rounded),
                                           ),
                                           validator: (v) => (v ?? '').trim().length < 2
                                               ? 'Entrez votre nom complet.'
@@ -333,7 +333,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         decoration: const InputDecoration(
                                           labelText: 'Adresse e-mail',
                                           hintText: 'vous@entreprise.com',
-                                          prefixIcon: Icon(Icons.alternate_email_rounded),
+                                          prefixIcon: const Icon(Icons.alternate_email_rounded),
                                         ),
                                         validator: (v) {
                                           final value = (v ?? '').trim();
@@ -387,7 +387,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         )
                                       else
                                         const Padding(
-                                          padding: EdgeInsets.only(top: 12),
+                                          padding: const EdgeInsets.only(top: 12),
                                           child: Text(
                                             'Un e-mail de confirmation peut être requis avant votre première connexion.',
                                             style: TextStyle(
@@ -493,9 +493,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                           const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.verified_user_outlined,
+                              const Icon(Icons.verified_user_outlined,
                                   size: 15, color: Color(0xFF77737D)),
-                              SizedBox(width: 7),
+                              const SizedBox(width: 7),
                               Text(
                                 'Authentification sécurisée par ElooGo',
                                 style: TextStyle(
@@ -575,7 +575,7 @@ class _OrDivider extends StatelessWidget {
         children: [
           Expanded(child: Divider(color: Color(0xFFE7E3E9))),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text('ou avec votre e-mail',
                 style: TextStyle(color: Color(0xFF8B8790), fontSize: 12)),
           ),
