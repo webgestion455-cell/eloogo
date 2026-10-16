@@ -19,8 +19,10 @@ const requiredServer = [
   "default-src 'self'",
   "object-src 'none'",
   "frame-ancestors 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
   "cache-control",
-  "private, no-store",
+  "private, no-cache, no-store",
 ];
 const missingServer = requiredServer.filter((fragment) => !server.includes(fragment));
 const requiredRoute = [
