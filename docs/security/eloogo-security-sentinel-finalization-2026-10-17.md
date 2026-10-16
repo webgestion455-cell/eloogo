@@ -37,3 +37,8 @@ Le rapport initial contenait 60 contrôles PASS, zéro FAIL et 7 catégories WAR
 ## Sécurité et déploiement
 
 Le dashboard n'expose pas de secrets, données brutes de clients ni jetons. Aucun test destructif n'est exécuté en production. Les résultats ZAP sont passifs et ne remplacent pas un test d'isolation multi-tenant dans un environnement de test isolé.
+
+
+## Configuration Cloudflare appliquée après le premier smoke test
+
+Le contrôle post-déploiement a mis en évidence que la règle Cloudflare de transformation des en-têtes (`ElooGo Security Response Headers`, règle `eloogo_security_headers`) remplaçait la CSP applicative par la seule valeur `frame-ancestors 'self'`. La règle a été mise à jour en version 2 pour appliquer la CSP complète (directives `default-src`, `object-src`, `base-uri`, `script-src`, `style-src`, `font-src`, `img-src`, `connect-src`, `frame-src`, `form-action` et `upgrade-insecure-requests`). La validation finale attend le nouveau smoke test et le scan ZAP post-déploiement; l'échec du contrôle initial n'est pas masqué.
