@@ -20,24 +20,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          check_host() {
+            host="$1"
+            echo "Checking https://$host"
+            root_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/")" || return 1
+            app_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/app")" || return 1
+            robots_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/robots.txt")" || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^strict-transport-security:' || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^x-content-type-options:' || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^x-frame-options:' || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^content-security-policy:.*default-src' || return 1
+            printf '%s\n' "$root_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
+            printf '%s\n' "$app_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
+            printf '%s\n' "$robots_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
+          }
           ready=0
           for attempt in $(seq 1 24); do
             ok=1
             for host in eloogo.app www.eloogo.app; do
-              echo "Attempt $attempt: checking https://$host"
-              root_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/")" || { ok=0; continue; }
-              app_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/app")" || { ok=0; continue; }
-              printf '%s\n' "$root_headers" | grep -qi '^strict-transport-security:'
-              printf '%s\n' "$root_headers" | grep -qi '^x-content-type-options:'
-              printf '%s\n' "$root_headers" | grep -qi '^x-frame-options:'
-              printf '%s\n' "$root_headers" | grep -qi '^content-security-policy:.*default-src'
-              printf '%s\n' "$root_headers" | grep -Eqi '^cache-control:.*no-store'
-              printf '%s\n' "$app_headers" | grep -Eqi '^cache-control:.*no-store'
-              robots_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/robots.txt")" || { ok=0; continue; }
-              printf '%s\n' "$robots_headers" | grep -Eqi '^cache-control:.*no-store'
+              if ! check_host "$host"; then
+                ok=0
+                echo "Expected headers not ready for $host."
+              fi
             done
             if [ "$ok" -eq 1 ]; then ready=1; break; fi
-            echo "New production headers not ready yet; waiting 10 seconds."
+            echo "New production deployment not ready; retrying in 10 seconds."
             sleep 10
           done
           test "$ready" -eq 1 || { echo "Cloudflare deployment did not expose expected security/cache headers in time."; exit 1; }
