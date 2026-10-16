@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity, AlertTriangle, ArrowLeft, CheckCircle2, Clock3, ExternalLink,
@@ -221,7 +222,7 @@ function SentinelPage() {
   );
 }
 
-function Metric({ icon, label, value, detail, tone }: { icon: React.ReactNode; label: string; value: number; detail: string; tone: "warning" | "danger" | "success" | "neutral" }) {
+function Metric({ icon, label, value, detail, tone }: { icon: ReactNode; label: string; value: number; detail: string; tone: "warning" | "danger" | "success" | "neutral" }) {
   const tones = {
     warning: "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200",
     danger: "bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-200",
