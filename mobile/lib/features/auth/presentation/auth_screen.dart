@@ -387,7 +387,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         )
                                       else
                                         const Padding(
-                                          padding: const EdgeInsets.only(top: 12),
+                                          padding: EdgeInsets.only(top: 12),
                                           child: Text(
                                             'Un e-mail de confirmation peut être requis avant votre première connexion.',
                                             style: TextStyle(
@@ -424,7 +424,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           ),
                                         ),
                                       ],
-                                      SizedBox(height: 12),
+                                      const SizedBox(height: 12),
                                       SizedBox(
                                         height: 54,
                                         child: FilledButton(
@@ -588,7 +588,7 @@ class _ValuePills extends StatelessWidget {
   const _ValuePills();
 
   @override
-  Widget build(BuildContext context) => Wrap(
+  Widget build(BuildContext context) => const Wrap(
         alignment: WrapAlignment.center,
         spacing: 8,
         runSpacing: 8,
