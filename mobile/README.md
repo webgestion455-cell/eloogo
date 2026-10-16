@@ -55,7 +55,7 @@ Les écrans actuels sont raccordés au backend réel et en lecture seule :
 
 Le workflow Mobile CI compile désormais l’APK debug contre l’URL et la clé publique du projet ElooGo pour les tests internes. Cette clé est une clé publishable, pas un secret privilégié. L’APK debug n’est pas une version de publication.
 
-## Build Android release signé
+## Identité Android stable\n\nL’identifiant Android prévu pour la première publication est `app.eloogo.mobile`. Le workflow configure cet identifiant avant compilation et aligne le package Kotlin de `MainActivity`. Il doit rester inchangé après publication pour préserver les mises à jour directes. L’APK de test précédent peut nécessiter une désinstallation car il était signé en debug et utilisait l’identifiant généré par l’ancien workflow.\n\n## Build Android release signé
 
 Le workflow manuel `.github/workflows/mobile-release.yml` produit un APK release et un AAB signés lorsque les secrets de signature sont configurés dans GitHub Actions :
 - `ANDROID_KEYSTORE_BASE64` : keystore encodé en Base64 ;
