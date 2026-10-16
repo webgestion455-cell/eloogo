@@ -229,7 +229,7 @@ class _SlideContent extends StatelessWidget {
             ),
             child: Icon(slide.icon, color: Colors.white, size: 35),
           ),
-          const SizedBox(height: 38),
+          const SizedBox(height: 22),
           Text(
             slide.eyebrow,
             style: const TextStyle(
@@ -239,7 +239,7 @@ class _SlideContent extends StatelessWidget {
               letterSpacing: 1.25,
             ),
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: 10),
           Text(
             slide.title,
             style: Theme.of(context).textTheme.headlineLarge?.copyWith(
@@ -250,7 +250,7 @@ class _SlideContent extends StatelessWidget {
                   fontWeight: FontWeight.w900,
                 ),
           ),
-          const SizedBox(height: 19),
+          const SizedBox(height: 12),
           Text(
             slide.body,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
@@ -259,7 +259,7 @@ class _SlideContent extends StatelessWidget {
                   fontSize: 15,
                 ),
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 20),
           const Row(
             children: [
               Icon(Icons.check_circle_rounded,
