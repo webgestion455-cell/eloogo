@@ -6,10 +6,10 @@ const required = [
   "create or replace function public.prevent_tenant_member_identity_change()",
   "security definer",
   "set search_path = pg_catalog, public, auth",
-  "auth.uid() is not null",
   "new.tenant_id is distinct from old.tenant_id",
   "new.user_id is distinct from old.user_id",
   "using errcode = '42501'",
+  "revoke all on function public.prevent_tenant_member_identity_change() from public, anon, authenticated",
   "before update on public.tenant_members",
   "execute function public.prevent_tenant_member_identity_change()",
 ];
