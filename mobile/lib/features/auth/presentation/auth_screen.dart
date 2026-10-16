@@ -316,7 +316,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           autofillHints: const [AutofillHints.name],
                                           decoration: const InputDecoration(
                                             labelText: 'Nom complet',
-                                            prefixIcon: const Icon(Icons.person_outline_rounded),
+                                            prefixIcon: Icon(Icons.person_outline_rounded),
                                           ),
                                           validator: (v) => (v ?? '').trim().length < 2
                                               ? 'Entrez votre nom complet.'
@@ -333,7 +333,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                         decoration: const InputDecoration(
                                           labelText: 'Adresse e-mail',
                                           hintText: 'vous@entreprise.com',
-                                          prefixIcon: const Icon(Icons.alternate_email_rounded),
+                                          prefixIcon: Icon(Icons.alternate_email_rounded),
                                         ),
                                         validator: (v) {
                                           final value = (v ?? '').trim();
@@ -424,7 +424,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           ),
                                         ),
                                       ],
-                                      const SizedBox(height: 12),
+                                      SizedBox(height: 12),
                                       SizedBox(
                                         height: 54,
                                         child: FilledButton(
@@ -551,9 +551,9 @@ class _GoogleButton extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             else
-              const Text(
+              Text(
                 'G',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 21,
                   fontWeight: FontWeight.w900,
                   color: Color(0xFF4285F4),
