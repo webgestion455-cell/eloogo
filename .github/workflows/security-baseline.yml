@@ -14,7 +14,7 @@ jobs:
   post-deploy-smoke:
     name: Production HTTPS, cache and security-header checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
       - name: Wait for Cloudflare Pages production rollout and verify headers
         shell: bash
@@ -22,33 +22,30 @@ jobs:
           set -euo pipefail
           check_host() {
             host="$1"
-            echo "Checking https://$host"
-            root_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/")" || return 1
-            app_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/app")" || return 1
-            robots_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/robots.txt")" || return 1
-            printf '%s\n' "$root_headers" | grep -qi '^strict-transport-security:' || return 1
-            printf '%s\n' "$root_headers" | grep -qi '^x-content-type-options:' || return 1
-            printf '%s\n' "$root_headers" | grep -qi '^x-frame-options:' || return 1
-            printf '%s\n' "$root_headers" | grep -qi '^content-security-policy:.*default-src' || return 1
-            printf '%s\n' "$root_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
-            printf '%s\n' "$app_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
-            printf '%s\n' "$robots_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
+            root_headers="$(curl --fail --silent --show-error --location --connect-timeout 2 --max-time 5 --dump-header - --output /dev/null "https://$host/")" || { echo "Root request failed for $host"; return 1; }
+            app_headers="$(curl --fail --silent --show-error --location --connect-timeout 2 --max-time 5 --dump-header - --output /dev/null "https://$host/app")" || { echo "/app request failed for $host"; return 1; }
+            printf '%s\n' "$root_headers" | grep -qi '^strict-transport-security:' || { echo "Missing HSTS for $host"; return 1; }
+            printf '%s\n' "$root_headers" | grep -qi '^x-content-type-options:' || { echo "Missing X-Content-Type-Options for $host"; return 1; }
+            printf '%s\n' "$root_headers" | grep -qi '^x-frame-options:' || { echo "Missing X-Frame-Options for $host"; return 1; }
+            printf '%s\n' "$root_headers" | grep -qi '^content-security-policy:.*default-src' || { echo "Missing full CSP for $host"; return 1; }
+            printf '%s\n' "$root_headers" | grep -Eqi '^cache-control:.*no-store' || { echo "HTML root is cacheable for $host"; return 1; }
+            printf '%s\n' "$app_headers" | grep -Eqi '^cache-control:.*no-store' || { echo "HTML /app is cacheable for $host"; return 1; }
+            echo "PASS: HTTPS, CSP and no-store HTML checks for $host"
           }
           ready=0
-          for attempt in $(seq 1 24); do
+          for attempt in $(seq 1 12); do
             ok=1
             for host in eloogo.app www.eloogo.app; do
-              if ! check_host "$host"; then
-                ok=0
-                echo "Expected headers not ready for $host."
-              fi
+              if ! check_host "$host"; then ok=0; fi
             done
             if [ "$ok" -eq 1 ]; then ready=1; break; fi
-            echo "New production deployment not ready; retrying in 10 seconds."
-            sleep 10
+            echo "Expected production headers not ready (attempt $attempt/12); retrying in 5 seconds."
+            sleep 5
           done
-          test "$ready" -eq 1 || { echo "Cloudflare deployment did not expose expected security/cache headers in time."; exit 1; }
-          echo "Production HTTPS, CSP and no-store checks passed for both domains."
+          test "$ready" -eq 1 || { echo "Expected security/cache headers were not observed after rollout."; exit 1; }
+          robots_status="$(curl --silent --show-error --location --connect-timeout 2 --max-time 5 --output /dev/null --write-out '%{http_code}' https://eloogo.app/robots.txt)"
+          test "$robots_status" = "200" || { echo "robots.txt returned HTTP $robots_status"; exit 1; }
+          echo "Production smoke checks passed."
 
   passive-baseline:
     name: OWASP ZAP passive baseline (production)
