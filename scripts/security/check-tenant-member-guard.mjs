@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const migrationPath = "supabase/migrations/20261017170000_security_sentinel_tenant_member_identity_guard.sql";
+const migrationPath = "supabase/migrations/20261016222902_security_sentinel_tenant_member_identity_guard.sql";
 const sql = readFileSync(migrationPath, "utf8").toLowerCase();
 const required = [
   "create or replace function public.prevent_tenant_member_identity_change()",
