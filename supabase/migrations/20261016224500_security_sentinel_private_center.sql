@@ -1,4 +1,23 @@
 -- ElooGo Security Sentinel: private findings registry and superadmin-only overview.
+-- Make membership identity immutable for every UPDATE, including trusted
+-- server-side callers. A reassignment must be modeled as delete + new row.
+create or replace function public.prevent_tenant_member_identity_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+begin
+  if new.tenant_id is distinct from old.tenant_id
+     or new.user_id is distinct from old.user_id then
+    raise exception 'Changing tenant_members tenant_id or user_id is not permitted'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.prevent_tenant_member_identity_change() from public, anon, authenticated;
+
 create schema if not exists sentinel_private;
 revoke all on schema sentinel_private from public, anon, authenticated;
 
