@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const migration = readFileSync("supabase/migrations/20261016224500_security_sentinel_private_center.sql", "utf8").toLowerCase();
+const migration = readFileSync("supabase/migrations/20261016225153_security_sentinel_private_center.sql", "utf8").toLowerCase();
 const server = readFileSync("src/server.ts", "utf8").toLowerCase();
 const route = readFileSync("src/routes/_authenticated/sentinel.tsx", "utf8").toLowerCase();
 const admin = readFileSync("src/routes/_authenticated/admin.tsx", "utf8");
