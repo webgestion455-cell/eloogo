@@ -14,8 +14,12 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 950));
 
-    expect(find.text('Eloo'), findsOneWidget);
-    expect(find.text('Go'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is RichText && widget.text.toPlainText() == 'ElooGo',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Toute votre activité. Un seul espace.'), findsOneWidget);
     expect(find.text('Continuer avec Google'), findsOneWidget);
     expect(find.text('Adresse e-mail'), findsOneWidget);
