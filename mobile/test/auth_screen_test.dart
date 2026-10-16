@@ -14,7 +14,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 950));
 
-    expect(find.text('ElooGo'), findsOneWidget);
+    expect(find.text('Eloo'), findsOneWidget);
+    expect(find.text('Go'), findsOneWidget);
     expect(find.text('Toute votre activité. Un seul espace.'), findsOneWidget);
     expect(find.text('Continuer avec Google'), findsOneWidget);
     expect(find.text('Adresse e-mail'), findsOneWidget);
@@ -31,7 +32,10 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 950));
-    await tester.tap(find.text('Pas encore de compte ? Créer un compte'));
+    final createAccount = find.text('Pas encore de compte ? Créer un compte');
+    await tester.ensureVisible(createAccount);
+    await tester.pumpAndSettle();
+    await tester.tap(createAccount);
     await tester.pumpAndSettle();
 
     expect(find.text('Nom complet'), findsOneWidget);
