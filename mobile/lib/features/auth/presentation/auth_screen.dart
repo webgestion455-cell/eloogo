@@ -466,7 +466,7 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                           ),
                                         ),
                                       ),
-                                      SizedBox(height: 12),
+                                      const SizedBox(height: 12),
                                       Center(
                                         child: TextButton(
                                           onPressed: isBusy
