@@ -560,8 +560,15 @@ class _GoogleButton extends StatelessWidget {
                 ),
               ),
             const SizedBox(width: 11),
-            Text(busy ? 'Ouverture de Google…' : 'Continuer avec Google',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            Flexible(
+              child: Text(
+                busy ? 'Ouverture de Google…' : 'Continuer avec Google',
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
           ],
         ),
       );
