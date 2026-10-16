@@ -1,4 +1,5 @@
 -- Security Sentinel: prevent reassignment of tenant membership identity.
+-- Identity changes must be represented as a delete + a new membership row.
 create or replace function public.prevent_tenant_member_identity_change()
 returns trigger
 language plpgsql
@@ -11,7 +12,7 @@ begin
        new.tenant_id is distinct from old.tenant_id
        or new.user_id is distinct from old.user_id
      ) then
-    raise exception 'Changing tenant_members tenant_id or user_id is not permitted'
+    raise exception 'Changing tenant member identity is not permitted'
       using errcode = '42501';
   end if;
   return new;
@@ -27,4 +28,4 @@ for each row
 execute function public.prevent_tenant_member_identity_change();
 
 comment on function public.prevent_tenant_member_identity_change() is
-  'Security Sentinel: blocks authenticated reassignment of tenant membership identity.';
+  'Security Sentinel: blocks tenant/user reassignment of membership rows.';
