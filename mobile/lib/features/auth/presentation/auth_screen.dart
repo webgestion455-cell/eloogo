@@ -496,12 +496,17 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                               Icon(Icons.verified_user_outlined,
                                   size: 15, color: Color(0xFF77737D)),
                               SizedBox(width: 7),
-                              Text(
-                                'Authentification sécurisée par ElooGo',
-                                style: TextStyle(
-                                  color: Color(0xFF77737D),
-                                  fontSize: 12,
-                                  letterSpacing: .05,
+                              Flexible(
+                                child: Text(
+                                  'Authentification sécurisée par ElooGo',
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Color(0xFF77737D),
+                                    fontSize: 12,
+                                    letterSpacing: .05,
+                                  ),
                                 ),
                               ),
                             ],
