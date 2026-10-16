@@ -24,6 +24,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Tenant-member identity guard check
         run: node scripts/security/check-tenant-member-guard.mjs
+      - name: Sentinel security regression checks
+        run: node scripts/security/check-sentinel-foundation.mjs
       - name: Unit tests
         run: bun run test
       - name: Production build
