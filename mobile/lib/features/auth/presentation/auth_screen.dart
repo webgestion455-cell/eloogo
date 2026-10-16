@@ -592,7 +592,7 @@ class _ValuePills extends StatelessWidget {
         alignment: WrapAlignment.center,
         spacing: 8,
         runSpacing: 8,
-        children: const [
+        children: [
           _ValuePill(icon: Icons.dashboard_customize_rounded, label: 'Unifié'),
           _ValuePill(icon: Icons.shield_outlined, label: 'Sécurisé'),
           _ValuePill(icon: Icons.bolt_rounded, label: 'En mouvement'),
