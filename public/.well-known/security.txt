@@ -1,0 +1,4 @@
+Contact: https://eloogo.app/contact
+Preferred-Languages: fr, en
+Canonical: https://eloogo.app/.well-known/security.txt
+Expires: 2027-10-17T00:00:00.000Z
