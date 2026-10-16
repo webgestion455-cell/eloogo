@@ -20,13 +20,13 @@ def configure_android() -> None:
         raise SystemExit(f"Android Gradle configuration not found: {gradle}")
     gradle_source = gradle.read_text(encoding="utf-8")
     gradle_source, namespace_count = re.subn(
-        r'(?m)^\\s*namespace\\s*=\\s*"[^"]+"',
+        r'(?m)^\s*namespace\s*=\s*"[^"]+"',
         f'    namespace = "{APPLICATION_ID}"',
         gradle_source,
         count=1,
     )
     gradle_source, application_count = re.subn(
-        r'(?m)^\\s*applicationId\\s*=\\s*"[^"]+"',
+        r'(?m)^\s*applicationId\s*=\s*"[^"]+"',
         f'        applicationId = "{APPLICATION_ID}"',
         gradle_source,
         count=1,
@@ -44,7 +44,7 @@ def configure_android() -> None:
         raise SystemExit("MainActivity.kt not found; refusing an unverified package-ID change.")
     activity_source = main_activity.read_text(encoding="utf-8")
     activity_source, package_count = re.subn(
-        r'(?m)^package\\s+[A-Za-z0-9_.]+',
+        r'(?m)^package\s+[A-Za-z0-9_.]+',
         f'package {APPLICATION_ID}',
         activity_source,
         count=1,
