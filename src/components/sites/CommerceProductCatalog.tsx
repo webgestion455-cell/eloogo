@@ -31,7 +31,8 @@ export function CommerceProductCatalog({ products, money, add, setSelectedProduc
               const availability = getProductAvailability({ ...product.data, status: product.status ?? product.data.status });
               const price = Number(product.amount ?? product.data.price ?? 0);
               const compareAt = Number(product.data.compare_at_price ?? 0);
-              const image = safeExternalUrl(product.data.image);
+              const rawImage = typeof product.data.image === "string" ? product.data.image : "";
+              const image = rawImage.startsWith("/api/public/media/") ? rawImage : safeExternalUrl(rawImage);
               return (
                 <article key={product.id} className="group grid min-w-0 grid-cols-[100px_minmax(0,1fr)] overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:border-site/40 hover:shadow-md sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]">
                   <button type="button" onClick={() => setSelectedProduct(product)} aria-label={`Voir le produit ${product.title}`} className="relative min-h-[132px] overflow-hidden bg-muted sm:min-h-[160px] lg:min-h-[190px]">
