@@ -100,6 +100,7 @@ function Admin() {
         ))}
       </div>
       <div className="space-y-1 border-t border-sidebar-border pt-3">
+        <Link to="/sentinel" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Radar className="h-4 w-4" />Security Sentinel</Link>
         <Link to="/app" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Building2 className="h-4 w-4" />Mes espaces</Link>
         <Link to="/compte" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ShieldCheck className="h-4 w-4" />Mon compte</Link>
         <ThemeToggle className="border-sidebar-border bg-transparent" />

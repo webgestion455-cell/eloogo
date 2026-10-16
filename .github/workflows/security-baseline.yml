@@ -12,25 +12,47 @@ permissions:
 
 jobs:
   post-deploy-smoke:
-    name: Production HTTPS and security-header checks
+    name: Production HTTPS, cache and security-header checks
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Check public domains and baseline headers
+      - name: Wait for Cloudflare Pages production rollout and verify headers
         shell: bash
         run: |
           set -euo pipefail
-          for host in eloogo.app www.eloogo.app; do
+          check_host() {
+            host="$1"
             echo "Checking https://$host"
-            headers="$(curl --fail --silent --show-error --location --max-time 25 --dump-header - --output /dev/null "https://$host")"
-            printf '%s\n' "$headers" | grep -qi '^strict-transport-security:'
-            printf '%s\n' "$headers" | grep -qi '^x-content-type-options:'
-            printf '%s\n' "$headers" | grep -qi '^x-frame-options:'
-            echo "HTTPS and required security headers present for $host"
+            root_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/")" || return 1
+            app_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/app")" || return 1
+            robots_headers="$(curl --fail --silent --show-error --location --max-time 20 --dump-header - --output /dev/null "https://$host/robots.txt")" || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^strict-transport-security:' || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^x-content-type-options:' || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^x-frame-options:' || return 1
+            printf '%s\n' "$root_headers" | grep -qi '^content-security-policy:.*default-src' || return 1
+            printf '%s\n' "$root_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
+            printf '%s\n' "$app_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
+            printf '%s\n' "$robots_headers" | grep -Eqi '^cache-control:.*no-store' || return 1
+          }
+          ready=0
+          for attempt in $(seq 1 24); do
+            ok=1
+            for host in eloogo.app www.eloogo.app; do
+              if ! check_host "$host"; then
+                ok=0
+                echo "Expected headers not ready for $host."
+              fi
+            done
+            if [ "$ok" -eq 1 ]; then ready=1; break; fi
+            echo "New production deployment not ready; retrying in 10 seconds."
+            sleep 10
           done
+          test "$ready" -eq 1 || { echo "Cloudflare deployment did not expose expected security/cache headers in time."; exit 1; }
+          echo "Production HTTPS, CSP and no-store checks passed for both domains."
 
   passive-baseline:
     name: OWASP ZAP passive baseline (production)
+    needs: post-deploy-smoke
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
