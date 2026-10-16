@@ -24,9 +24,32 @@ function applySecurityHeaders(request: Request, response: Response): Response {
   headers.set("X-Frame-Options", "SAMEORIGIN");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Permitted-Cross-Domain-Policies", "none");
+  headers.set("X-DNS-Prefetch-Control", "off");
   headers.set("Permissions-Policy", "geolocation=(self), camera=(self), microphone=(self), payment=(self)");
-  if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", "frame-ancestors 'self'");
-  if (new URL(request.url).protocol === "https:") headers.set("Strict-Transport-Security", "max-age=31536000");
+  // Defense-in-depth CSP. HTTPS is allowed for resource categories that support
+  // tenant-configured media/payment integrations; object embeds remain disabled.
+  headers.set(
+    "Content-Security-Policy",
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; " +
+      "script-src 'self' 'unsafe-inline' https:; " +
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src 'self' data: https://fonts.gstatic.com; " +
+      "img-src 'self' data: blob: https:; " +
+      "connect-src 'self' https: wss:; frame-src 'self' https:; form-action 'self' https:; " +
+      "upgrade-insecure-requests",
+  );
+  if (new URL(request.url).protocol === "https:") {
+    headers.set("Strict-Transport-Security", "max-age=31536000");
+  }
+
+  // SSR HTML can contain account-specific or tenant-specific data. Never allow
+  // shared browser/proxy caches to retain it; immutable build assets are served
+  // separately by Cloudflare and keep their normal asset caching policy.
+  if ((headers.get("content-type") ?? "").toLowerCase().includes("text/html")) {
+    headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+    headers.set("Pragma", "no-cache");
+    headers.set("Expires", "0");
+  }
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
