@@ -138,9 +138,14 @@ function SentinelPage() {
             </div>
             <p className="mt-3 max-w-2xl text-sm text-muted-foreground">Surveillance des risques, suivi des scans et registre des corrections. Les données sont réservées au Super Admin et ne sont jamais exposées aux espaces clients.</p>
           </div>
-          <Button variant="outline" className="rounded-xl" onClick={() => void overview.refetch()} disabled={overview.isFetching}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${overview.isFetching ? "animate-spin" : ""}`} /> Actualiser
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <a href="https://github.com/webgestion455-cell/eloogo/actions/workflows/security-baseline.yml" target="_blank" rel="noreferrer" className="inline-flex items-center justify-center rounded-xl border px-4 py-2 text-sm font-medium hover:bg-muted">
+              <ExternalLink className="mr-2 h-4 w-4" /> Gérer les scans
+            </a>
+            <Button variant="outline" className="rounded-xl" onClick={() => void overview.refetch()} disabled={overview.isFetching}>
+              <RefreshCw className={`mr-2 h-4 w-4 ${overview.isFetching ? "animate-spin" : ""}`} /> Actualiser
+            </Button>
+          </div>
         </header>
 
         {overview.isError && (
