@@ -493,9 +493,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                           const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.verified_user_outlined,
+                              Icon(Icons.verified_user_outlined,
                                   size: 15, color: Color(0xFF77737D)),
-                              const SizedBox(width: 7),
+                              SizedBox(width: 7),
                               Text(
                                 'Authentification sécurisée par ElooGo',
                                 style: TextStyle(
@@ -575,7 +575,7 @@ class _OrDivider extends StatelessWidget {
         children: [
           Expanded(child: Divider(color: Color(0xFFE7E3E9))),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: 12),
             child: Text('ou avec votre e-mail',
                 style: TextStyle(color: Color(0xFF8B8790), fontSize: 12)),
           ),
