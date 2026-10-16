@@ -37,6 +37,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Tenant-member identity guard check
         run: node scripts/security/check-tenant-member-guard.mjs
+      - name: RFC 9116 security.txt and HSTS checks
+        run: node scripts/security/check-security-txt-hsts.mjs
       - name: Sentinel security regression checks
         run: node scripts/security/check-sentinel-foundation.mjs
       - name: Install PostgreSQL client

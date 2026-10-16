@@ -39,7 +39,7 @@ function applySecurityHeaders(request: Request, response: Response): Response {
       "upgrade-insecure-requests",
   );
   if (new URL(request.url).protocol === "https:") {
-    headers.set("Strict-Transport-Security", "max-age=31536000");
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
 
   // SSR HTML can contain account-specific or tenant-specific data. Never allow
