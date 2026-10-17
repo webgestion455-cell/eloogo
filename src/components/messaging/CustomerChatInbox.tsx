@@ -74,6 +74,23 @@ export function CustomerChatInbox() {
     },
   });
 
+  // Update the customer inbox immediately when any conversation in this tenant changes.
+  useEffect(() => {
+    if (!can("messages.manage")) return;
+    const channel = supabase.channel(`customer-chat-inbox-${tenant.id}`)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "tenant_messages",
+        filter: `tenant_id=eq.${tenant.id}`,
+      }, (payload) => {
+        const row = payload.new as { conversation_id?: string; tenant_id?: string };
+        if (row.tenant_id !== tenant.id) return;
+        void qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] });
+        if (row.conversation_id) void qc.invalidateQueries({ queryKey: ["customer-chat-messages", tenant.id, row.conversation_id] });
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [tenant.id, can, qc]);
+
   useEffect(() => {
     if (!selectedId || !can("messages.manage")) return;
     const channel = supabase.channel(`customer-chat-${tenant.id}-${selectedId}`)
