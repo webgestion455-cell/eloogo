@@ -64,6 +64,12 @@ begin
   if not exists (select 1 from public.tenant_members tm where tm.tenant_id=p_tenant and tm.user_id=v_user and tm.role='owner') then
     raise exception 'tenant_owner_required' using errcode='42501';
   end if;
+  if exists (
+    select 1 from public.tenant_members other
+    where other.tenant_id=p_tenant and other.role='owner' and other.user_id<>v_user
+  ) then
+    raise exception 'transfer_shared_workspace_ownership_first' using errcode='22023';
+  end if;
   if v_tenant.status='deletion_pending' then raise exception 'deletion_already_pending' using errcode='22023'; end if;
 
   insert into sentinel_private.tenant_deletion_requests
@@ -92,6 +98,9 @@ begin
    for update;
   if not found or v_req.requested_by is distinct from v_user then
     raise exception 'deletion_request_not_found' using errcode='42501';
+  end if;
+  if not exists (select 1 from public.tenant_members tm where tm.tenant_id=p_tenant and tm.user_id=v_user and tm.role='owner') then
+    raise exception 'tenant_owner_required' using errcode='42501';
   end if;
   update public.tenants set status=v_req.previous_status, suspended_reason=v_req.previous_suspended_reason
    where id=p_tenant and status='deletion_pending';
