@@ -14,6 +14,7 @@ Date : 2026-10-17
 4. **Navigation mobile :** la matrice utilise les modules réellement provisionnés par secteur, y compris les modules commerce activés pour Mode & couture.
 5. **Mode & couture :** le formulaire public de demande était enregistré comme simple prospect, sans type de tenue ni contexte de commande. Il crée maintenant une vraie fiche `custom_order`, avec type de tenue, tissu, inspiration et date de livraison facultative. Les mesures corporelles ne sont pas demandées dans le formulaire public ; l'atelier organise leur collecte de manière confidentielle.
 6. **Réservations d'hôtel :** la validation du nombre de nuits utilisait une expression régulière trop échappée, qui pouvait rejeter les nombres saisis normalement. Elle est remplacée par une validation testée, limitée à 1–365 nuits.
+7. **Catalogue public commerce/mode :** la fonction publique limitait auparavant tous les contenus publics confondus à 200 lignes, sans ordre défini dans la sous-requête limitée. Pour les catalogues fournis, cela pouvait exclure des produits de façon imprévisible. La migration sépare les produits (jusqu’à 1 000, tri déterministe) des autres contenus publics (jusqu’à 200), pour qu’ils ne se concurrencent plus dans la même limite.
 
 ## Contrôles et limites
 - Les tests et le build de production doivent réussir sur le commit final avant fusion et déploiement.
