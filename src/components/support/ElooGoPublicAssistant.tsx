@@ -38,6 +38,12 @@ export function ElooGoPublicAssistant() {
     if (open) bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [open, items, handoff]);
 
+  useEffect(() => {
+    const openAssistant = () => setOpen(true);
+    window.addEventListener("eloogo:open-assistant", openAssistant);
+    return () => window.removeEventListener("eloogo:open-assistant", openAssistant);
+  }, []);
+
   function answer(question: string) {
     const result = answerElooGoQuestion(question);
     setItems((current) => [
