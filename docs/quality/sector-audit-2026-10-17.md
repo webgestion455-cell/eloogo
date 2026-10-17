@@ -12,6 +12,8 @@ Date : 2026-10-17
 2. **États de chargement et d'erreur :** le tableau de bord affiche un état de chargement responsive et une erreur compréhensible avec action « Réessayer » au lieu de présenter prématurément des compteurs vides.
 3. **Régression multi-secteurs :** ajout d'une matrice de tests vérifiant la parité entre secteurs affichés publiquement et secteurs activables, la présence de rôles propriétaire et de modèles dédiés, ainsi que les quatre destinations mobiles prioritaires de chacun des sept secteurs.
 4. **Navigation mobile :** la matrice utilise les modules réellement provisionnés par secteur, y compris les modules commerce activés pour Mode & couture.
+5. **Mode & couture :** le formulaire public de demande était enregistré comme simple prospect, sans type de tenue ni contexte de commande. Il crée maintenant une vraie fiche `custom_order`, avec type de tenue, tissu, inspiration et date de livraison facultative. Les mesures corporelles ne sont pas demandées dans le formulaire public ; l'atelier organise leur collecte de manière confidentielle.
+6. **Réservations d'hôtel :** la validation du nombre de nuits utilisait une expression régulière trop échappée, qui pouvait rejeter les nombres saisis normalement. Elle est remplacée par une validation testée, limitée à 1–365 nuits.
 
 ## Contrôles et limites
 - Les tests et le build de production doivent réussir sur le commit final avant fusion et déploiement.
