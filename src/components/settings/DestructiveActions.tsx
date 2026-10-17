@@ -29,10 +29,12 @@ export function DestructiveActions(props: Props) {
     setBusy(false);
     if (error) {
       const message = error.message.includes("tenant_owner_required")
-        ? "Seul le propriétaire de cet espace peut demander sa suppression."
-        : error.message.includes("deletion_already_pending")
-          ? "Une demande de suppression est déjà en cours."
-          : "La demande n’a pas pu être enregistrée. Vérifiez vos droits puis réessayez.";
+        ? "Seul le propriétaire actuel peut demander ou annuler cette suppression."
+        : error.message.includes("transfer_shared_workspace_ownership_first")
+          ? "Cet espace a plusieurs propriétaires. Transférez la propriété ou demandez aux propriétaires de résoudre ce partage avant la fermeture."
+          : error.message.includes("deletion_already_pending")
+            ? "Une demande de suppression est déjà en cours."
+            : "La demande n’a pas pu être enregistrée. Vérifiez vos droits puis réessayez.";
       toast.error(message);
       return;
     }
