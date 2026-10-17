@@ -111,6 +111,7 @@ insert into public.tenant_members(tenant_id,user_id,role)
 values ('33333333-3333-4333-8333-333333333333','cccccccc-cccc-4ccc-8ccc-cccccccccccc','owner');
 set test.user_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 set test.email = 'owner@example.test';
+set test.is_admin = 'false';
 
 do $test$
 declare v_due timestamptz;
