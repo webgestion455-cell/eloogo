@@ -169,7 +169,7 @@ export function SiteRenderer({ site, content, table, page, productId }: { site: 
   if (productId) {
     const product = (site.records ?? []).find((record) => record.kind === "product" && record.id === productId) as CatalogProduct | undefined;
     if (!product) return <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-5 text-center text-foreground"><Package className="h-10 w-10 text-muted-foreground" /><h1 className="text-2xl font-bold">Produit introuvable</h1><p className="max-w-md text-sm text-muted-foreground">Ce produit n’est plus disponible ou le lien n’est pas valide.</p><a href={base} className="inline-flex min-h-11 items-center rounded-xl bg-site px-5 font-semibold text-on-site">Retour à la boutique</a></div>;
-    return <><CommerceProductDetailPage site={site} product={product} money={money} cartCount={count} productHref={productHref} onOpenCart={() => setOpen(true)} onAddToCart={(quantity) => { add(product.id, quantity, getProductAvailability({ ...product.data, status: product.status ?? product.data.status }).quantity ?? 99); toast.success(`${product.title} ajouté au panier`); }} />{open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}<PublicCustomerChatWidget slug={site.tenant.slug} /></>;
+    return <><CommerceProductDetailPage site={site} product={product} money={money} style={style} cartCount={count} productHref={productHref} onOpenCart={() => setOpen(true)} onAddToCart={(quantity) => { add(product.id, quantity, getProductAvailability({ ...product.data, status: product.status ?? product.data.status }).quantity ?? 99); toast.success(`${product.title} ajouté au panier`); }} />{open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}<PublicCustomerChatWidget slug={site.tenant.slug} /></>;
   }
 
   return (
@@ -306,8 +306,10 @@ export function SiteRenderer({ site, content, table, page, productId }: { site: 
             <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-widest text-site">À la une</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>{mainId ? visible.find((x) => x.id === mainId)?.title : "Notre sélection"}</h2></div>{mainId && <a href={href(mainId)} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold">Tout voir<ArrowRight className="h-4 w-4" /></a>}</div>
             <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{featured.map((it, i) => (
               <Reveal key={it.id} delay={i * 100} className="group overflow-hidden rounded-3xl border bg-card transition duration-500 hover:-translate-y-1 hover:shadow-deep">
-                <div className="relative aspect-[4/3] overflow-hidden bg-site">{it.image ? <SiteImage src={it.image} alt={it.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /> : <><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-5xl text-on-site opacity-80 ${headingFont}`}>{it.title.charAt(0)}</span></>}</div>
-                <div className="p-5"><div className="flex items-start justify-between gap-3"><p className="min-w-0 text-lg font-semibold">{it.title}</p>{it.price != null && <p className="shrink-0 font-semibold text-site">{money(it.price)}</p>}</div>{it.text && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{it.text}</p>}
+                <div className="relative aspect-[4/3] overflow-hidden bg-site">{it.image ? ((tenant.sector === "commerce" || tenant.sector === "fashion") ? <a href={productHref(it.id)} className="block h-full w-full"><SiteImage src={it.image} alt={it.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /></a> : <SiteImage src={it.image} alt={it.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />) : <><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-5xl text-on-site opacity-80 ${headingFont}`}>{it.title.charAt(0)}</span></>}</div>
+                <div className="p-5"><div className="flex items-start justify-between gap-3">{(tenant.sector === "commerce" || tenant.sector === "fashion")
+                    ? <a href={productHref(it.id)} className="min-w-0 text-lg font-semibold underline-offset-4 hover:text-site hover:underline">{it.title}</a>
+                    : <p className="min-w-0 text-lg font-semibold">{it.title}</p>}{it.price != null && <p className="shrink-0 font-semibold text-site">{money(it.price)}</p>}</div>{it.text && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{it.text}</p>}
                   {(tenant.sector === "restaurant" || (tenant.sector === "commerce" || tenant.sector === "fashion")) && (() => {
                     const product = (tenant.sector === "commerce" || tenant.sector === "fashion") ? (site.records ?? []).find((record) => record.id === it.id && record.kind === "product") : null;
                     const availability = product ? getProductAvailability({ ...product.data, status: product.status ?? product.data.status }) : { available: true, quantity: 99, label: "Disponible" };
@@ -1663,11 +1665,12 @@ function Checkout({
 }
 
 function CommerceProductDetailPage({
-  site, product, money, cartCount, onAddToCart, onOpenCart, productHref,
+  site, product, money, style, cartCount, onAddToCart, onOpenCart, productHref,
 }: {
   site: PublicSite;
   product: CatalogProduct;
   money: (amount: number) => string;
+  style: CSSProperties;
   cartCount: number;
   onAddToCart: (quantity: number) => void;
   onOpenCart: () => void;
@@ -1686,7 +1689,7 @@ function CommerceProductDetailPage({
   ].filter((entry) => entry[1] != null && String(entry[1]).trim()) as [string, unknown][];
   const base = `/s/${site.tenant.slug}`;
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div style={style} className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b bg-background/95 shadow-sm backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <a href={base} className="flex min-w-0 items-center gap-3" aria-label={`Accueil ${site.content.brand.name}`}>
@@ -1697,7 +1700,7 @@ function CommerceProductDetailPage({
           </a>
           <div className="flex shrink-0 items-center gap-2">
             <a href={`${base}/${(site.content.sections ?? []).find((section) => section.type === "products" && section.visible)?.id ?? "products"}`} className="hidden min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground sm:inline-flex">Continuer mes achats</a>
-            <Button type="button" variant="outline" className="h-11 rounded-xl px-3" onClick={onOpenCart} aria-label={`Ouvrir le panier, ${cartCount} article(s)`}>
+            <Button type="button" variant="outline" className="h-11 rounded-xl px-3" onClick={onOpenCart} disabled={cartCount === 0} aria-label={`Ouvrir le panier, ${cartCount} article(s)`}>
               <ShoppingBag className="mr-2 h-4 w-4" />Panier{cartCount > 0 ? ` (${cartCount})` : ""}
             </Button>
           </div>
