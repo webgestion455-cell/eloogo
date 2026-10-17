@@ -120,15 +120,24 @@ begin
     raise exception 'platform_admin_account_requires_manual_review' using errcode='42501';
   end if;
 
+  if exists (
+    select 1 from public.tenant_members tm
+    where tm.user_id=v_user and tm.role='owner'
+      and exists (select 1 from public.tenant_members other
+                  where other.tenant_id=tm.tenant_id and other.role='owner' and other.user_id<>v_user)
+  ) then
+    raise exception 'transfer_shared_workspace_ownership_first' using errcode='22023';
+  end if;
+
   insert into sentinel_private.account_deletion_requests(user_id,email_snapshot)
   values (v_user, v_email) returning id, scheduled_for into v_account_id, v_due;
 
   for v_t in
-    select distinct t.* from public.tenants t
+    select t.* from public.tenants t
     join public.tenant_members tm on tm.tenant_id=t.id
     where tm.user_id=v_user and tm.role='owner'
       and t.status in ('active','suspended')
-    for update
+    for update of t
   loop
     insert into sentinel_private.tenant_deletion_requests
       (tenant_id, requested_by, account_request_id, previous_status, previous_suspended_reason, request_source)
