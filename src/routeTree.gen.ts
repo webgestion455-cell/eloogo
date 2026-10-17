@@ -391,6 +391,7 @@ export interface FileRoutesByFullPath {
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/s/$slug/produit/$productId': typeof SProductDetailRoute
+  '/s/$slug/produit/$productId': typeof SProductDetailRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
@@ -447,6 +448,7 @@ export interface FileRoutesByTo {
   '/paiement/$status': typeof PaiementStatusRoute
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
+  '/s/$slug/produit/$productId': typeof SProductDetailRoute
   '/track/$token': typeof TrackTokenRoute
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
   '/api/internal/payment-smoke': typeof ApiInternalPaymentSmokeRoute
@@ -505,6 +507,7 @@ export interface FileRoutesById {
   '/paiement/$status': typeof PaiementStatusRoute
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
+  '/s/$slug/produit/$productId': typeof SProductDetailRoute
   '/track/$token': typeof TrackTokenRoute
   '/_authenticated/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
@@ -564,6 +567,7 @@ export interface FileRouteTypes {
     | '/portail/$slug'
     | '/s/$slug'
     | '/s/$slug/produit/$productId'
+    | '/s/$slug/produit/$productId'
     | '/track/$token'
     | '/app/$slug'
     | '/api/internal/notification-email'
@@ -620,6 +624,7 @@ export interface FileRouteTypes {
     | '/paiement/$status'
     | '/portail/$slug'
     | '/s/$slug'
+    | '/s/$slug/produit/$productId'
     | '/track/$token'
     | '/api/internal/notification-email'
     | '/api/internal/payment-smoke'
@@ -676,6 +681,7 @@ export interface FileRouteTypes {
     | '/paiement/$status'
     | '/portail/$slug'
     | '/s/$slug'
+    | '/s/$slug/produit/$productId'
     | '/track/$token'
     | '/_authenticated/app/$slug'
     | '/api/internal/notification-email'
