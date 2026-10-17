@@ -12,6 +12,9 @@ const LINKS = [
   { to: "/secteurs", label: "Secteurs" },
   { to: "/tarifs", label: "Tarifs" },
   { to: "/securite", label: "Sécurité" },
+  { to: "/assistance", label: "Assistance" },
+  { to: "/carrieres", label: "Carrières" },
+  { to: "/partenaires", label: "Partenaires" },
   { to: "/contact", label: "Contact" },
 ] as const;
 
@@ -51,8 +54,9 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
             <Button asChild variant="ghost" size="sm"><Link to="/auth">Se connecter</Link></Button>
             <Button asChild size="sm" className="rounded-full"><Link to="/auth" search={{ mode: "signup" }}>Commencer</Link></Button>
           </div>
-          <button aria-label={open ? "Fermer le menu" : "Ouvrir le menu"} className="grid h-10 w-10 place-items-center rounded-full md:hidden" onClick={() => setOpen(!open)}>
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          <button aria-label={open ? "Fermer le menu" : "Ouvrir le menu"} className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-xl md:hidden" onClick={() => setOpen(!open)}>
+            {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            <span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span>
           </button>
         </div>
         {open && (
@@ -80,7 +84,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           <div className="grid grid-cols-3 gap-4 sm:gap-8">
             <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
             <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"], ["/secteurs", "Tous les secteurs"]]} />
-            <FooterCol title="Entreprise" items={[["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
+            <FooterCol title="Entreprise" items={[["/assistance", "Centre d’assistance"], ["/carrieres", "Carrières"], ["/partenaires", "Partenaires"], ["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
           </div>
         </div>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
