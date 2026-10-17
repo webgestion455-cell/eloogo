@@ -1,7 +1,7 @@
 export type PublicRequestNotificationInput = {
   companyName: string;
   slug: string;
-  kind: "lead" | "appointment" | "booking" | "student";
+  kind: "lead" | "appointment" | "booking" | "student" | "custom_order";
   requestName: string;
   phone: string;
   date?: string;
@@ -18,6 +18,7 @@ export function buildPublicRequestNotification(input: PublicRequestNotificationI
     appointment: "Demande de rendez-vous médical",
     booking: "Demande de réservation",
     student: "Préinscription scolaire",
+    custom_order: "Demande de création sur mesure",
   } as const;
   const companyName = input.companyName.replace(/[<>\r\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
   const label = labels[input.kind];
