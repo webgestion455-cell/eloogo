@@ -15,6 +15,7 @@ import { bottomNavFor, navFor, roleLabel } from "@/modules/registry";
 import { TenantProvider, makeCtx, type Tenant } from "@/modules/tenant-context";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { ElooGoSupportChat } from "@/components/support/ElooGoSupportChat";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/app/$slug")({
   component: () => <MfaGate><TenantLayout /></MfaGate>,
@@ -73,7 +74,9 @@ function TenantLayout() {
   const locked = (key: string) => { const f = PAGE_FEATURE[key]; return Boolean(f && feats && !feats[f]); };
   const seg = pathname.split("/")[3] ?? "";
   const lockedFeature = PAGE_FEATURE[seg] && locked(seg) ? PAGE_FEATURE[seg] : null;
-  const suspended = (data.tenant as Tenant & { status?: string }).status === "suspended";
+  const tenantStatus = (data.tenant as Tenant & { status?: string }).status;
+  const suspended = tenantStatus === "suspended";
+  const deletionPending = tenantStatus === "deletion_pending";
   const allItems = navFor(data.tenant.sector, data.tenant.enabled_modules);
   const items = allItems.filter((n) => data.can(n.perm));
   const bottom = bottomNavFor(items, data.tenant.sector, 4);
@@ -88,6 +91,13 @@ function TenantLayout() {
   const routeKind = pathname.split("/")[4];
   const requiredPermission = seg === "m" && routeKind ? `rec.${routeKind}` : routePerms[seg];
   const routeDenied = Boolean(requiredPermission && !data.can(requiredPermission));
+
+  async function cancelWorkspaceDeletion() {
+    const { error } = await db.rpc("cancel_tenant_deletion", { p_tenant: data.tenant.id });
+    if (error) return toast.error("Impossible d’annuler la suppression. Contactez le support ElooGo.");
+    toast.success("Suppression annulée. Votre espace est de nouveau actif.");
+    await qc.invalidateQueries({ queryKey: ["tenant", slug] });
+  }
 
   async function signOut() {
     await qc.cancelQueries();
@@ -142,7 +152,18 @@ function TenantLayout() {
             <div className="ml-auto"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} variant="mobile" /></div>
           </header>
           <main className="app-main mx-auto w-full min-w-0 max-w-6xl overflow-x-clip p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-4 md:p-8">
-            {suspended ? (
+            {deletionPending ? (
+              <div className="mx-auto max-w-xl rounded-3xl border border-destructive/25 bg-card p-8 text-center shadow-soft sm:p-10">
+                <Ban className="mx-auto h-11 w-11 text-destructive" />
+                <p className="mt-4 text-xs font-semibold uppercase tracking-[0.18em] text-destructive">Suppression programmée</p>
+                <h1 className="mt-2 text-2xl font-semibold">Cet espace est temporairement hors ligne</h1>
+                <p className="mt-3 text-sm leading-6 text-muted-foreground">Une demande de suppression a été enregistrée. Le site public est désactivé et l’espace peut être récupéré pendant 30 jours en annulant la demande.</p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  <Button onClick={() => void cancelWorkspaceDeletion()} className="rounded-xl">Annuler la suppression</Button>
+                  <Button asChild variant="outline" className="rounded-xl"><a href="/contact">Contacter ElooGo</a></Button>
+                </div>
+              </div>
+            ) : suspended ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
             ) : lockedFeature ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink/10 text-pink"><Lock className="h-6 w-6" /></span><h1 className="mt-4 text-2xl font-semibold">{FEATURE_LABELS[lockedFeature]}</h1><p className="mt-2 text-muted-foreground">Cette fonctionnalité est incluse dans le plan {minPlanFor(lockedFeature)}. Passez au plan supérieur pour la débloquer immédiatement.</p><Button asChild className="mt-6 rounded-full"><Link to="/app/$slug/billing" params={{ slug }}>Voir les plans</Link></Button></div>
