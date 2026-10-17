@@ -436,7 +436,6 @@ img, video, svg, canvas { max-width: 100%; }
 
 @media (max-width: 767px) {
   :where([role="dialog"], [data-slot="dialog-content"]) {
-    width: min(var(--dialog-width, 100%), calc(100vw - 1rem));
     max-height: calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
   }
