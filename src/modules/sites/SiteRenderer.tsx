@@ -145,7 +145,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const moreNav = pages.slice(4);
   const byType = (...types: string[]) => { for (const ty of types) { const f = visible.find((x) => x.type === ty); if (f) return f.id; } return undefined; };
   const ctaId = ["school", "clinic", "construction"].includes(tenant.sector) ? (byType("request", "reservation") ?? mainId)
-    : tenant.sector === "commerce" ? (byType("products") ?? requestId)
+    : (tenant.sector === "commerce" || tenant.sector === "fashion") ? (byType("products") ?? requestId)
     : tenant.sector === "restaurant" ? (byType("menu", "order") ?? requestId)
     : tenant.sector === "hotel" ? (byType("reservation", "request", "rooms"))
     : (mainId ?? requestId);
@@ -301,13 +301,13 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
               <Reveal key={it.id} delay={i * 100} className="group overflow-hidden rounded-3xl border bg-card transition duration-500 hover:-translate-y-1 hover:shadow-deep">
                 <div className="relative aspect-[4/3] overflow-hidden bg-site">{it.image ? <SiteImage src={it.image} alt={it.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /> : <><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-5xl text-on-site opacity-80 ${headingFont}`}>{it.title.charAt(0)}</span></>}</div>
                 <div className="p-5"><div className="flex items-start justify-between gap-3"><p className="min-w-0 text-lg font-semibold">{it.title}</p>{it.price != null && <p className="shrink-0 font-semibold text-site">{money(it.price)}</p>}</div>{it.text && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{it.text}</p>}
-                  {(tenant.sector === "restaurant" || tenant.sector === "commerce") && (() => {
-                    const product = tenant.sector === "commerce" ? (site.records ?? []).find((record) => record.id === it.id && record.kind === "product") : null;
+                  {(tenant.sector === "restaurant" || (tenant.sector === "commerce" || tenant.sector === "fashion")) && (() => {
+                    const product = (tenant.sector === "commerce" || tenant.sector === "fashion") ? (site.records ?? []).find((record) => record.id === it.id && record.kind === "product") : null;
                     const availability = product ? getProductAvailability({ ...product.data, status: product.status ?? product.data.status }) : { available: true, quantity: 99, label: "Disponible" };
                     return <button type="button" disabled={!availability.available} onClick={() => {
                       if (!availability.available) return;
                       add(it.id, 1, availability.quantity ?? 99);
-                      toast.success(tenant.sector === "commerce" ? `${it.title} ajouté au panier !` : "Ajouté au panier");
+                      toast.success((tenant.sector === "commerce" || tenant.sector === "fashion") ? `${it.title} ajouté au panier !` : "Ajouté au panier");
                     }} className="mt-4 inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-4 w-4" />{availability.available ? "Ajouter au panier" : "Indisponible"}</button>;
                   })()}</div>
               </Reveal>))}</div>
@@ -1554,7 +1554,7 @@ function Checkout({
                 <Textarea
                   value={f.notes}
                   onChange={(e) => setF({ ...f, notes: e.target.value })}
-                  placeholder={site.tenant.sector === "commerce" ? "Ex. Couleur, taille ou référence souhaitée…" : site.tenant.sector === "restaurant" ? "Ex. Sans piment, allergie alimentaire ou cuisson souhaitée…" : "Ex. Instructions particulières pour votre commande…"}
+                  placeholder={site.(tenant.sector === "commerce" || tenant.sector === "fashion") ? "Ex. Couleur, taille ou référence souhaitée…" : site.tenant.sector === "restaurant" ? "Ex. Sans piment, allergie alimentaire ou cuisson souhaitée…" : "Ex. Instructions particulières pour votre commande…"}
                   className="text-xs rounded-lg resize-none h-16"
                 />
               </div>
