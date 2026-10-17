@@ -32,6 +32,15 @@ export function ElooGoSupportInbox() {
       return (data ?? []) as Thread[];
     },
   });
+  const agents = useQuery({
+    queryKey: ["platform-support-agents"],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("list_platform_support_agents");
+      if (error) throw error;
+      return (data ?? []) as { user_id: string; display_name: string; email: string; role: string }[];
+    },
+  });
   const selected = (threads.data ?? []).find((thread) => thread.id === selectedId) ?? null;
   const messages = useQuery({
     queryKey: ["admin-eloogo-support-messages", selectedId],
@@ -144,10 +153,24 @@ export function ElooGoSupportInbox() {
                 <select aria-label="Priorité de la demande" className="h-9 rounded-md border bg-background px-2 text-xs" value={selected.priority ?? "normal"} onChange={(e) => void updateThread({priority:e.target.value}, "Priorité mise à jour.")}>
                   <option value="low">Basse</option><option value="normal">Normale</option><option value="high">Haute</option><option value="urgent">Urgente</option>
                 </select>
-                <Button size="sm" variant="outline" onClick={() => void updateThread({assigned_to: selected.assigned_to ? null : undefined}, "Attribution mise à jour.")} disabled={!selected.assigned_to}>
-                  Désattribuer
-                </Button>
-                {!selected.assigned_to && <Button size="sm" variant="outline" onClick={async () => { const {data:userData}=await supabase.auth.getUser(); if(userData.user) await updateThread({assigned_to:userData.user.id}, "Demande attribuée à vous."); }}>Me l’attribuer</Button>}
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="whitespace-nowrap">Agent assigné</span>
+                  <select
+                    aria-label="Agent de support assigné"
+                    className="h-9 max-w-[190px] rounded-md border bg-background px-2 text-xs text-foreground"
+                    value={selected.assigned_to ?? ""}
+                    disabled={agents.isLoading || agents.isError}
+                    onChange={(event) => void updateThread({ assigned_to: event.target.value || null }, event.target.value ? "Demande assignée à l’agent." : "Demande remise dans la file non attribuée.")}
+                  >
+                    <option value="">Non attribuée</option>
+                    {(agents.data ?? []).map((agent) => (
+                      <option key={agent.user_id} value={agent.user_id}>
+                        {agent.display_name} · {agent.role === "admin" ? "Admin" : "Support"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {agents.isError && <span className="text-xs text-destructive">Liste des agents indisponible</span>}
               </div>
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3">
