@@ -17,6 +17,46 @@ const KNOWLEDGE: {
     links: [link("Créer un compte", "/auth?mode=signup")],
   },
   {
+    test: /\b(produits?|catalogue|catalogues|panier|paniers|stocks?|inventaire|commandes?)\b/i,
+    answer: "Pour le secteur commerce, vérifiez le catalogue dans le backoffice : statut de publication du produit, disponibilité/stock, catégorie et visibilité sur le site. Les sections d’accueil et la page catalogue peuvent présenter des sélections différentes ; un produit doit être publié et inclus dans la bonne sélection pour apparaître là où vous l’attendez. Si un produit enregistré disparaît, évitez de le recréer immédiatement : notez son nom, l’espace concerné et l’heure du problème, puis transmettez ces éléments au support pour contrôler les données sans risque.",
+    links: [link("Contacter le support", "/contact"), link("Fonctionnalités", "/fonctionnalites")],
+  },
+  {
+    test: /\b(r[eé]servation|tables?|menu|cuisine|commande restaurant|service en salle)\b/i,
+    answer: "Pour un restaurant, les opérations sont réparties entre le menu, les commandes, les réservations, la cuisine et les stocks selon les droits du membre connecté. Si une réservation ou une commande n’apparaît pas, vérifiez d’abord la date, le statut et l’espace sélectionné ; ne créez pas de doublon avant d’avoir contrôlé l’historique.",
+    links: [link("Découvrir les secteurs", "/secteurs"), link("Contacter le support", "/contact")],
+  },
+  {
+    test: /\b(élèves?|[eé]tudiants?|scolarit[eé]|pr[eé]sences?|notes?|d[eé]lib[eé]rations?|frais de scolarit[eé])\b/i,
+    answer: "Pour une école, les fonctions disponibles peuvent inclure les dossiers des élèves, la présence, les notes, la délibération et le suivi des frais selon les permissions du compte. Les informations scolaires étant sensibles, vérifiez que vous êtes dans le bon espace et que votre rôle autorise l’action. Pour un résultat manquant ou incorrect, demandez une vérification au support plutôt que de modifier plusieurs dossiers.",
+    links: [link("Découvrir les secteurs", "/secteurs"), link("Contacter le support", "/contact")],
+  },
+  {
+    test: /\b(patients?|dossiers? m[eé]dicaux?|clinique|rendez.?vous m[eé]dicaux?)\b/i,
+    answer: "Pour une clinique, les accès aux informations médicales doivent rester limités aux personnes autorisées. Utilisez uniquement les fonctions visibles pour votre rôle et ne partagez pas de données patient dans un chat public. Pour un problème d’accès, décrivez le souci sans inclure d’informations médicales identifiantes et contactez le support.",
+    links: [link("Contacter le support", "/contact"), link("Confidentialité", "/privacy")],
+  },
+  {
+    test: /\b(chambres?|h[eé]bergement|h[oô]tel|arriv[eé]e|d[eé]part|r[eé]servation de chambre)\b/i,
+    answer: "Pour un hôtel, vérifiez les dates d’arrivée et de départ, le statut de la réservation et la disponibilité de la chambre. Les capacités exactes dépendent des modules activés pour votre espace et des permissions de votre rôle. En cas de doublon ou de réservation manquante, contactez le support avec la référence concernée.",
+    links: [link("Découvrir les secteurs", "/secteurs"), link("Contacter le support", "/contact")],
+  },
+  {
+    test: /\b(chantiers?|devis|mat[eé]riaux|co[uû]ts? de chantier|btp|construction)\b/i,
+    answer: "Pour une activité de construction, les outils disponibles peuvent couvrir les projets, devis, tâches, matériaux et coûts. Vérifiez le projet sélectionné et les unités utilisées avant de modifier un montant. Pour une donnée qui semble avoir disparu, conservez la référence du projet et contactez le support avant de recréer l’enregistrement.",
+    links: [link("Découvrir les secteurs", "/secteurs"), link("Contacter le support", "/contact")],
+  },
+  {
+    test: /\b(messageries?|chats?|appels?|appel vid[eé]o|appel audio|vocaux?|pi[eè]ces? jointes?)\b/i,
+    answer: "Dans la messagerie, vérifiez que vous êtes connecté au bon espace et que votre rôle autorise l’accès. Les appels audio/vidéo nécessitent un navigateur compatible et l’autorisation du microphone ou de la caméra ; un refus d’autorisation peut empêcher la connexion. Ne partagez pas de lien privé ou de contenu sensible dans une conversation publique. Si l’appel ne sonne pas ou échoue, transmettez l’heure, l’appareil et le type d’appel au support.",
+    links: [link("Contacter le support", "/contact")],
+  },
+  {
+    test: /\b(notifications?|alertes?|push|temps r[eé]el|ne re[cç]ois pas)\b/i,
+    answer: "Les notifications dépendent de l’événement, des préférences de l’utilisateur et parfois des autorisations du navigateur. Vérifiez le centre de notifications dans votre espace, les préférences email/push et les permissions de notification de votre navigateur. Une notification ne remplace pas la vérification de l’état réel d’une commande ou d’un paiement.",
+    links: [link("Contacter le support", "/contact")],
+  },
+  {
     test: /\b(secteurs?|commerce|restaurant|h[oô]tels?|cliniques?|[eé]coles?|btp|construction|m[eé]tiers?|activit[eé]s?)\b/i,
     answer: "ElooGo propose des espaces adaptés à plusieurs métiers. Chaque secteur dispose de ses outils métier, de son backoffice et d’un site public configuré selon son activité. Consultez la liste à jour sur la page des secteurs.",
     links: [link("Découvrir les secteurs", "/secteurs")],
