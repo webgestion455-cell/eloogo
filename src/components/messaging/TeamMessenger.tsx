@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Edit2, Loader2, MessageCircle, Plus, Search, Send, Users, X } from "lucide-react";
+import { ArrowLeft, Check, Edit2, FileAudio, Image as ImageIcon, Loader2, MessageCircle, Paperclip, Plus, Search, Send, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
+import { createMessageMediaUpload } from "@/lib/message-media.functions";
 
 type Member = { user_id: string; display_name: string | null; role: string };
 type Conversation = {
@@ -24,6 +27,7 @@ type Message = {
 export function TeamMessenger() {
   const { tenant, can } = useTenant();
   const canSend = can("messages.send");
+  const createMediaUpload = useServerFn(createMessageMediaUpload);
   const qc = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -31,6 +35,8 @@ export function TeamMessenger() {
   const [draft, setDraft] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [showGroup, setShowGroup] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
   const [groupMembers, setGroupMembers] = useState<string[]>([]);
@@ -115,6 +121,23 @@ export function TeamMessenger() {
     conversationTitle(conversation).toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
 
+  // Keep the inbox ordering fresh immediately, even when a different conversation receives a message.
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase.channel(`tenant-message-inbox-${tenant.id}-${userId}`)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "tenant_messages",
+        filter: `tenant_id=eq.${tenant.id}`,
+      }, (payload) => {
+        const row = payload.new as { conversation_id?: string; tenant_id?: string };
+        if (row.tenant_id !== tenant.id) return;
+        void qc.invalidateQueries({ queryKey: ["messenger-conversations", tenant.id] });
+        if (row.conversation_id) void qc.invalidateQueries({ queryKey: ["messenger-messages", tenant.id, row.conversation_id] });
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [tenant.id, userId, qc]);
+
   useEffect(() => {
     if (!selectedId || !userId) return;
     const channel = supabase.channel(`tenant-messages-${tenant.id}-${selectedId}`)
@@ -173,8 +196,12 @@ export function TeamMessenger() {
   async function sendMessage(event: React.FormEvent) {
     event.preventDefault();
     const text = draft.trim();
-    if (!selected || !userId || !text || sending) return;
+    if (!selected || !userId || (!text && !attachmentFile) || sending) return;
     if (text.length > 4000) return toast.error("Le message ne peut pas dépasser 4 000 caractères.");
+    if (attachmentFile && attachmentFile.size > 5 * 1024 * 1024) return toast.error("La pièce jointe ne peut pas dépasser 5 Mo.");
+    if (attachmentFile && !["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/ogg", "audio/webm"].includes(attachmentFile.type)) {
+      return toast.error("Format non pris en charge. Choisissez une image ou un fichier audio courant.");
+    }
     setSending(true);
     try {
       if (editingId) {
@@ -184,12 +211,28 @@ export function TeamMessenger() {
         if (error) throw error;
         setEditingId(null);
       } else {
+        let messageBody = text;
+        if (attachmentFile) {
+          const upload = await createMediaUpload({ data: {
+            tenantId: tenant.id, conversationId: selected.id, mimeType: attachmentFile.type as
+              "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif" | "audio/mpeg" | "audio/mp4" | "audio/aac" | "audio/wav" | "audio/ogg" | "audio/webm",
+            fileName: attachmentFile.name, size: attachmentFile.size,
+          } });
+          const { error: uploadError } = await supabase.storage.from("media").uploadToSignedUrl(
+            upload.path, upload.token, attachmentFile, { contentType: attachmentFile.type, upsert: false },
+          );
+          if (uploadError) throw new Error("Échec de l'envoi de la pièce jointe. Réessayez.");
+          const attachment = encodeURIComponent(JSON.stringify({ path: upload.path, mimeType: attachmentFile.type, fileName: attachmentFile.name }));
+          messageBody = `ELGOMEDIA1:${attachment}${text ? `\n\n${text}` : ""}`;
+        }
         const { error } = await db.from("tenant_messages").insert({
-          conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: text,
+          conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: messageBody,
         });
         if (error) throw error;
       }
       setDraft("");
+      setAttachmentFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["messenger-messages", tenant.id, selected.id] }),
         qc.invalidateQueries({ queryKey: ["messenger-conversations", tenant.id] }),
@@ -271,7 +314,7 @@ export function TeamMessenger() {
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{conversationTitle(selected)}</h2><p className="text-xs text-muted-foreground">{selected.type === "internal_group" ? "Messagerie de groupe" : "Conversation privée"}</p></div>
               </header>
-              <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-4">
+              <div className="flex-1 min-h-[35dvh] max-h-[62dvh] space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
                 {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
                 {messagesQ.isError && <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Les messages ne peuvent pas être chargés. Réessayez.</div>}
                 {(messagesQ.data ?? []).map((message) => {
@@ -279,7 +322,7 @@ export function TeamMessenger() {
                   const deleted = Boolean(message.deleted_at);
                   return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
-                      <p className={`whitespace-pre-wrap break-words ${deleted ? "italic opacity-70" : ""}`}>{message.body}</p>
+                      <MessageBody body={message.body} tenantId={tenant.id} conversationId={selected.id} className={deleted ? "italic opacity-70" : ""} />
                       <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-70">
                         {message.edited_at && !deleted && <span>modifié</span>}
                         <span>{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -293,12 +336,25 @@ export function TeamMessenger() {
                 })}
                 <div ref={bottomRef} />
               </div>
-              <form onSubmit={(event) => void sendMessage(event)} className="border-t bg-background p-3">
+              <form onSubmit={(event) => void sendMessage(event)} className="border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
                 {editingId && <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Modification du message</span><button type="button" onClick={() => { setEditingId(null); setDraft(""); }}><X className="h-3.5 w-3.5" /></button></div>}
-                <div className="flex items-end gap-2"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} disabled={!canSend} maxLength={4000} rows={2} placeholder={canSend ? "Écrire un message…" : "Messagerie en lecture seule"} className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-                  <Button type="submit" size="icon" disabled={!canSend || !draft.trim() || sending} aria-label={editingId ? "Enregistrer la modification" : "Envoyer le message"}>{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}</Button>
+                <input ref={fileInputRef} type="file" className="hidden"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/webm"
+                  disabled={!canSend || Boolean(editingId) || sending}
+                  onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
+                {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
+                  {attachmentFile.type.startsWith("audio/") ? <FileAudio className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}
+                  <span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span>
+                  <span className="shrink-0 text-muted-foreground">{(attachmentFile.size / 1024 / 1024).toFixed(1)} Mo</span>
+                  <button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer la pièce jointe"><X className="h-4 w-4" /></button>
+                </div>}
+                <div className="flex items-end gap-2">
+                  <Button type="button" variant="outline" size="icon" disabled={!canSend || Boolean(editingId) || sending}
+                    onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image ou un audio"><Paperclip className="h-4 w-4" /></Button>
+                  <textarea value={draft} onChange={(event) => setDraft(event.target.value)} disabled={!canSend} maxLength={4000} rows={2} placeholder={canSend ? "Écrire un message… (Entrée pour un nouveau paragraphe)" : "Messagerie en lecture seule"} className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                  <Button type="submit" size="icon" disabled={!canSend || (!draft.trim() && !attachmentFile) || sending} aria-label={editingId ? "Enregistrer la modification" : "Envoyer le message"}>{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}</Button>
                 </div>
-                <p className="mt-1 text-right text-[10px] text-muted-foreground">{draft.length}/4000</p>
+                <p className="mt-1 text-right text-[10px] text-muted-foreground">{draft.length}/4000 · Images et audios jusqu’à 5 Mo</p>
               </form>
             </>}
           </main>

@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, MessageCircle, Send, UserRound, UserCheck } from "lucide-react";
+import { CheckCircle2, FileAudio, Image as ImageIcon, Loader2, MessageCircle, Paperclip, Send, UserRound, UserCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
+import { createMessageMediaUpload } from "@/lib/message-media.functions";
 
 type Thread = { id: string; tenant_id: string; title: string | null; status: "open" | "pending" | "resolved"; visitor_id: string; assigned_to: string | null; last_message_at: string; created_at: string };
 type Visitor = { id: string; tenant_id: string; display_name: string | null; contact_email: string | null; last_seen_at: string };
@@ -16,11 +19,14 @@ type Message = { id: string; conversation_id: string; tenant_id: string; sender_
 export function CustomerChatInbox() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
+  const createMediaUpload = useServerFn(createMessageMediaUpload);
   const [userId, setUserId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { let active = true; void supabase.auth.getUser().then(({ data }) => { if (active) setUserId(data.user?.id ?? null); }); return () => { active = false; }; }, []);
@@ -73,6 +79,23 @@ export function CustomerChatInbox() {
     },
   });
 
+  // Update the customer inbox immediately when any conversation in this tenant changes.
+  useEffect(() => {
+    if (!can("messages.manage")) return;
+    const channel = supabase.channel(`customer-chat-inbox-${tenant.id}`)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "tenant_messages",
+        filter: `tenant_id=eq.${tenant.id}`,
+      }, (payload) => {
+        const row = payload.new as { conversation_id?: string; tenant_id?: string };
+        if (row.tenant_id !== tenant.id) return;
+        void qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] });
+        if (row.conversation_id) void qc.invalidateQueries({ queryKey: ["customer-chat-messages", tenant.id, row.conversation_id] });
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [tenant.id, can, qc]);
+
   useEffect(() => {
     if (!selectedId || !can("messages.manage")) return;
     const channel = supabase.channel(`customer-chat-${tenant.id}-${selectedId}`)
@@ -104,14 +127,35 @@ export function CustomerChatInbox() {
   async function sendReply(event: React.FormEvent) {
     event.preventDefault();
     const text = body.trim();
-    if (!selected || !userId || !text || sending) return;
+    if (!selected || !userId || (!text && !attachmentFile) || sending) return;
+    if (text.length > 2000) return toast.error("Le message ne peut pas dépasser 2 000 caractères.");
+    if (attachmentFile && attachmentFile.size > 5 * 1024 * 1024) return toast.error("La pièce jointe ne peut pas dépasser 5 Mo.");
+    if (attachmentFile && !["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/ogg", "audio/webm"].includes(attachmentFile.type)) {
+      return toast.error("Format non pris en charge. Choisissez une image ou un fichier audio courant.");
+    }
     setSending(true);
     try {
+      let messageBody = text;
+      if (attachmentFile) {
+        const upload = await createMediaUpload({ data: {
+          tenantId: tenant.id, conversationId: selected.id, mimeType: attachmentFile.type as
+            "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif" | "audio/mpeg" | "audio/mp4" | "audio/aac" | "audio/wav" | "audio/ogg" | "audio/webm",
+          fileName: attachmentFile.name, size: attachmentFile.size,
+        } });
+        const { error: uploadError } = await supabase.storage.from("media").uploadToSignedUrl(
+          upload.path, upload.token, attachmentFile, { contentType: attachmentFile.type, upsert: false },
+        );
+        if (uploadError) throw new Error("Échec de l'envoi de la pièce jointe. Réessayez.");
+        const attachment = encodeURIComponent(JSON.stringify({ path: upload.path, mimeType: attachmentFile.type, fileName: attachmentFile.name }));
+        messageBody = `ELGOMEDIA1:${attachment}${text ? `\n\n${text}` : ""}`;
+      }
       const { error } = await db.from("tenant_messages").insert({
-        conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: text,
+        conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: messageBody,
       });
       if (error) throw error;
       setBody("");
+      setAttachmentFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["customer-chat-messages", tenant.id, selected.id] }),
         qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] }),
@@ -159,12 +203,17 @@ export function CustomerChatInbox() {
               <Button size="sm" variant="outline" onClick={() => void updateThread({ assigned_to: userId })} disabled={!userId}><UserCheck className="mr-1 h-4 w-4" />M'attribuer</Button>
               <Button size="sm" variant="outline" onClick={() => void updateThread({ status: selected.status === "resolved" ? "open" : "resolved" })}><CheckCircle2 className="mr-1 h-4 w-4" />{selected.status === "resolved" ? "Réouvrir" : "Résoudre"}</Button>
             </header>
-            <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-4">
+            <div className="flex-1 min-h-[35dvh] max-h-[62dvh] space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
               {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
-              {(messagesQ.data ?? []).map((message) => { const mine = message.sender_type === "member"; return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}><p className={`whitespace-pre-wrap break-words ${message.deleted_at ? "italic opacity-70" : ""}`}>{message.body}</p><p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p></div></div>; })}
+              {(messagesQ.data ?? []).map((message) => { const mine = message.sender_type === "member"; return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}><MessageBody body={message.body} tenantId={tenant.id} conversationId={selected.id} className={message.deleted_at ? "italic opacity-70" : ""} /><p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p></div></div>; })}
               <div ref={bottomRef} />
             </div>
-            <form onSubmit={(event) => void sendReply(event)} className="border-t p-3"><div className="flex items-end gap-2"><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Répondre au client…" className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /><Button type="submit" size="icon" disabled={!body.trim() || sending || selected.status === "resolved"} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></div></form>
+            <form onSubmit={(event) => void sendReply(event)} className="border-t p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
+              <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/webm" disabled={sending || selected.status === "resolved"} onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
+              {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">{attachmentFile.type.startsWith("audio/") ? <FileAudio className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}<span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span><button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer la pièce jointe"><X className="h-4 w-4" /></button></div>}
+              <div className="flex items-end gap-2"><Button type="button" variant="outline" size="icon" disabled={sending || selected.status === "resolved"} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image ou un audio"><Paperclip className="h-4 w-4" /></Button><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Répondre au client…" className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /><Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || selected.status === "resolved"} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></div>
+              <p className="mt-1 text-right text-[10px] text-muted-foreground">Images et audios jusqu’à 5 Mo</p>
+            </form>
           </>}
         </main>
       </div>
