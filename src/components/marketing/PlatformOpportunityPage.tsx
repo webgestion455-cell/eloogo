@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BriefcaseBusiness, Building2, CheckCircle2, Handshake, Loader2, Mail, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Building2, CheckCircle2, Handshake, Loader2, Mail, ShieldCheck, Sparkles, UploadCloud, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
 
 type OpportunityKind = "career" | "partnership";
 type FormState = { name: string; email: string; phone: string; organization: string; role: string; experience: string; cvUrl: string; message: string; website: string; consent: boolean };
@@ -18,20 +19,48 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
   const [form, setForm] = useState<FormState>({ ...emptyForm });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [cvFile, setCvFile] = useState<File | null>(null);
+  const [pendingCvId, setPendingCvId] = useState<string | null>(null);
+  const [cvUploadFailed, setCvUploadFailed] = useState(false);
   const update = (key: keyof FormState, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
+  async function uploadCv(submissionId: string, file: File) {
+    const path = `${submissionId}/cv.pdf`;
+    const { error: uploadError } = await supabase.storage.from("platform-applications").upload(path, file, { contentType: "application/pdf", upsert: false });
+    if (uploadError && !uploadError.message.toLowerCase().includes("already exists")) throw uploadError;
+    const { error: attachError } = await db.rpc("attach_platform_cv", { p_opportunity_id: submissionId });
+    if (attachError) throw attachError;
+  }
+
+  async function retryCvUpload() {
+    if (!pendingCvId || !cvFile || busy) return;
+    setBusy(true);
+    try {
+      await uploadCv(pendingCvId, cvFile);
+      setCvUploadFailed(false);
+      setCvFile(null);
+      toast.success("Votre CV a été joint de façon sécurisée.");
+    } catch {
+      toast.error("Le CV n’a pas encore pu être joint. Vérifiez votre connexion puis réessayez.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.consent) { toast.error("Veuillez accepter que l’équipe ElooGo vous recontacte."); return; }
     if (form.message.trim().length < 20) { toast.error("Ajoutez quelques détails à votre message (20 caractères minimum)."); return; }
+    if (career && cvFile && form.cvUrl.trim()) { toast.error("Choisissez soit un fichier PDF, soit un lien CV, pas les deux."); return; }
+    if (cvFile && (cvFile.type !== "application/pdf" || cvFile.size < 1 || cvFile.size > 10 * 1024 * 1024)) { toast.error("Le CV doit être un PDF de 10 Mo maximum."); return; }
     setBusy(true);
-    const { error } = await db.rpc("submit_platform_opportunity", {
+    const { data, error } = await db.rpc("submit_platform_opportunity", {
       p_kind: kind, p_name: form.name, p_email: form.email, p_phone: form.phone || null,
       p_organization: form.organization || null, p_role: form.role || null,
       p_experience: form.experience || null, p_cv_url: form.cvUrl || null,
       p_message: form.message, p_website: form.website,
     });
-    setBusy(false);
     if (error) {
+      setBusy(false);
       const message = error.message.includes("rate_limited") ? "Vous avez déjà envoyé plusieurs demandes récemment. Réessayez plus tard."
         : error.message.includes("invalid_email") ? "Vérifiez votre adresse e-mail."
         : error.message.includes("invalid_cv_url") ? "Le lien du CV doit être une adresse HTTPS valide."
@@ -40,6 +69,19 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
       toast.error(message);
       return;
     }
+    const submissionId = typeof data === "string" ? data : null;
+    if (career && cvFile && submissionId) {
+      setPendingCvId(submissionId);
+      try {
+        await uploadCv(submissionId, cvFile);
+        setCvFile(null);
+        setCvUploadFailed(false);
+      } catch {
+        setCvUploadFailed(true);
+        toast.error("Votre candidature est enregistrée, mais le CV n’a pas pu être joint. Vous pouvez réessayer ci-dessous.");
+      }
+    }
+    setBusy(false);
     setDone(true);
   }
 
@@ -65,7 +107,8 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
             <div className="flex min-h-80 flex-col items-center justify-center py-10 text-center">
               <span className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="h-8 w-8" /></span>
               <h2 className="mt-5 text-2xl font-semibold">Demande bien reçue</h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">Merci. Votre dossier a été transmis à l’équipe ElooGo. Nous reviendrons vers vous si une suite est nécessaire.</p>
+              <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">{cvUploadFailed ? "Votre dossier est enregistré. Le CV n’a pas encore pu être joint ; utilisez le bouton ci-dessous pour réessayer." : "Merci. Votre dossier a été transmis à l’équipe ElooGo. Nous reviendrons vers vous si une suite est nécessaire."}</p>
+              {cvUploadFailed && cvFile && <Button onClick={() => void retryCvUpload()} disabled={busy} className="mt-4 rounded-xl">{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UploadCloud className="mr-2 h-4 w-4" />}Réessayer l’envoi du CV</Button>}
               <Button asChild variant="outline" className="mt-6 rounded-full"><Link to="/">Retour à l’accueil</Link></Button>
             </div>
           ) : (
@@ -78,7 +121,7 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
                 <div className="space-y-2"><Label htmlFor="opp-org">{career ? "Organisation actuelle" : "Entreprise / organisation"}</Label><Input id="opp-org" maxLength={180} value={form.organization} onChange={(e) => update("organization", e.target.value)} /></div>
                 <div className="space-y-2 sm:col-span-2"><Label htmlFor="opp-role">{career ? "Poste ou spécialité recherchée" : "Type de partenariat"}</Label><Input id="opp-role" maxLength={180} placeholder={career ? "Ex. : agent service client, support technique…" : "Ex. : intégration, distribution, formation…"} value={form.role} onChange={(e) => update("role", e.target.value)} /></div>
                 {career && <div className="space-y-2 sm:col-span-2"><Label htmlFor="opp-exp">Expérience et compétences</Label><Input id="opp-exp" maxLength={300} placeholder="Années d’expérience, langues, compétences…" value={form.experience} onChange={(e) => update("experience", e.target.value)} /></div>}
-                {career && <div className="space-y-2 sm:col-span-2"><Label htmlFor="opp-cv">Lien sécurisé vers votre CV ou portfolio (HTTPS)</Label><Input id="opp-cv" type="url" placeholder="https://…" value={form.cvUrl} onChange={(e) => update("cvUrl", e.target.value)} /><p className="text-xs text-muted-foreground">Utilisez un lien que vous contrôlez et autorisez l’équipe à consulter. Évitez les liens contenant des mots de passe ou des données sensibles.</p></div>}
+                {career && <div className="space-y-2 sm:col-span-2"><Label htmlFor="opp-cv-file">Joindre votre CV (PDF, 10 Mo maximum)</Label><label htmlFor="opp-cv-file" className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed p-4 transition hover:border-primary hover:bg-muted/40"><span className="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary"><FileText className="h-5 w-5" /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{cvFile ? cvFile.name : "Choisir un fichier PDF"}</span><span className="block text-xs text-muted-foreground">{cvFile ? (cvFile.size / 1024 / 1024).toFixed(2) + " Mo" : "Fichier privé, consultable uniquement par les administrateurs autorisés"}</span></span><UploadCloud className="h-5 w-5 shrink-0 text-muted-foreground" /></label><input id="opp-cv-file" type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => setCvFile(e.target.files?.[0] ?? null)} /><p className="text-xs text-muted-foreground">Ou indiquez un lien CV/portfolio HTTPS ci-dessous.</p><Label htmlFor="opp-cv">Lien CV / portfolio (facultatif)</Label><Input id="opp-cv" type="url" placeholder="https://…" value={form.cvUrl} onChange={(e) => update("cvUrl", e.target.value)} /></div>}
               </div>
               <div className="space-y-2"><Label htmlFor="opp-message">{career ? "Présentez votre motivation *" : "Votre proposition *"}</Label><Textarea id="opp-message" required minLength={20} maxLength={6000} rows={5} value={form.message} onChange={(e) => update("message", e.target.value)} placeholder={career ? "Parlez-nous de votre parcours, de votre motivation et de vos disponibilités…" : "Décrivez votre organisation, la valeur proposée et la collaboration envisagée…"} /></div>
               <div className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true"><Label htmlFor="opp-website">Ne pas remplir</Label><Input id="opp-website" tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => update("website", e.target.value)} /></div>
