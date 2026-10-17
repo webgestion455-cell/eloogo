@@ -33,6 +33,7 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
+  const outgoingCallRef = useRef(false);
 
   const sendSignal = useCallback((signal: CallSignal) => {
     const channel = channelRef.current;
@@ -56,6 +57,7 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
     setStatus("idle");
     callIdRef.current = null;
     remoteUserRef.current = null;
+    outgoingCallRef.current = false;
     pendingIceRef.current = [];
     setErrorText(null);
   }, [sendSignal, userId]);
@@ -115,13 +117,15 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
         return;
       }
       const peer = peerRef.current;
-      if (!peer) return;
       if (signal.kind === "answer") {
+        if (!peer) return;
         void peer.setRemoteDescription(signal.sdp)
           .then(() => flushIce(peer))
           .catch(() => setErrorText("La négociation de l’appel a échoué. Réessayez."));
       } else if (signal.kind === "ice") {
-        if (peer.remoteDescription) void peer.addIceCandidate(signal.candidate).catch(() => {});
+        // ICE candidates can arrive before the callee accepts and creates its RTCPeerConnection.
+        // Queue them until a peer exists and its remote description is installed.
+        if (peer?.remoteDescription) void peer.addIceCandidate(signal.candidate).catch(() => {});
         else pendingIceRef.current.push(signal.candidate);
       }
     });
@@ -147,12 +151,64 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = mode === "audio" ? remoteStream : null;
   }, [localStream, remoteStream, mode, status]);
 
+  // Audible incoming-call alert while this conversation is open. The user can silence it
+  // by accepting or rejecting; browsers that block autoplay still show the incoming-call UI.
+  useEffect(() => {
+    if (status !== "incoming") return;
+    let context: AudioContext | null = null;
+    let oscillator: OscillatorNode | null = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
+    try {
+      context = new AudioContext();
+      oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = 440;
+      gain.gain.value = 0;
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      void context.resume().catch(() => {});
+      let audible = false;
+      interval = setInterval(() => {
+        audible = !audible;
+        if (context && context.state === "running") {
+          gain.gain.setTargetAtTime(audible ? 0.055 : 0, context.currentTime, 0.025);
+        }
+        if (audible && typeof navigator !== "undefined" && "vibrate" in navigator) {
+          navigator.vibrate([180, 90, 180]);
+        }
+      }, 650);
+    } catch {
+      // The visible incoming-call banner remains available when audio is blocked or unsupported.
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(0);
+      try { oscillator?.stop(); } catch { /* already stopped */ }
+      if (context && context.state !== "closed") void context.close().catch(() => {});
+    };
+  }, [status]);
+
+  // Do not leave callers in a false "calling" state indefinitely.
+  useEffect(() => {
+    if (status !== "calling" || !outgoingCallRef.current) return;
+    const timeout = setTimeout(() => {
+      if (status === "calling" && outgoingCallRef.current) {
+        toast("Pas de réponse — appel manqué.");
+        stopCall(true);
+      }
+    }, 45_000);
+    return () => clearTimeout(timeout);
+  }, [status, stopCall]);
+
   async function startCall(nextMode: Mode) {
     if (!channelReady || !peerUserId || status !== "idle") return;
     setErrorText(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: nextMode === "video" });
       const callId = crypto.randomUUID();
+      outgoingCallRef.current = true;
       callIdRef.current = callId;
       remoteUserRef.current = peerUserId;
       setMode(nextMode);
@@ -176,6 +232,7 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
     if (!incoming || incoming.kind !== "offer") return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: incoming.mode === "video" });
+      outgoingCallRef.current = false;
       localStreamRef.current = stream;
       setLocalStream(stream);
       setMuted(false);
