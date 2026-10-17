@@ -1,4 +1,3 @@
-import type { Dispatch, SetStateAction } from "react";
 import { Package, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,7 +33,7 @@ export function CommerceProductCatalog({ products, money, add, productHref }: Pr
               const image = rawImage.startsWith("/api/public/media/") ? rawImage : safeExternalUrl(rawImage);
               return (
                 <article key={product.id} className="group grid min-w-0 grid-cols-[100px_minmax(0,1fr)] overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:border-site/40 hover:shadow-md sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]">
-                  <a href={productHref(product.id)} aria-label={`Voir le produit ${product.title}`} className="relative min-h-[132px] overflow-hidden bg-muted sm:min-h-[160px] lg:min-h-[190px]">
+                  <a href={productHref(product.id)} aria-label={`Voir le produit ${product.title}`} className="relative block min-h-[132px] overflow-hidden bg-muted sm:min-h-[160px] lg:min-h-[190px]">
                     {image
                       ? <img src={image} alt={product.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                       : <span className="absolute inset-0 grid place-items-center text-muted-foreground"><Package className="h-8 w-8 sm:h-10 sm:w-10" /></span>}
