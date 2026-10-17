@@ -13,6 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as AssistanceRouteImport } from './routes/assistance'
+import { Route as CarrieresRouteImport } from './routes/carrieres'
+import { Route as PartenairesRouteImport } from './routes/partenaires'
 import { Route as FonctionnalitesRouteImport } from './routes/fonctionnalites'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -22,6 +25,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TarifsRouteImport } from './routes/tarifs'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
+import { Route as AuthenticatedAdminOpportunitesRouteImport } from './routes/_authenticated/admin-opportunites'
 import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated/compte'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
@@ -82,6 +86,9 @@ const ContactRoute = ContactRouteImport.update({
   path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AssistanceRoute = AssistanceRouteImport.update({ id: '/assistance', path: '/assistance', getParentRoute: () => rootRouteImport } as any)
+const CarrieresRoute = CarrieresRouteImport.update({ id: '/carrieres', path: '/carrieres', getParentRoute: () => rootRouteImport } as any)
+const PartenairesRoute = PartenairesRouteImport.update({ id: '/partenaires', path: '/partenaires', getParentRoute: () => rootRouteImport } as any)
 const FonctionnalitesRoute = FonctionnalitesRouteImport.update({
   id: '/fonctionnalites',
   path: '/fonctionnalites',
@@ -127,6 +134,7 @@ const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAdminOpportunitesRoute = AuthenticatedAdminOpportunitesRouteImport.update({ id: '/admin-opportunites', path: '/admin-opportunites', getParentRoute: () => AuthenticatedRouteRoute } as any)
 const AuthenticatedCompteRoute = AuthenticatedCompteRouteImport.update({
   id: '/compte',
   path: '/compte',
@@ -357,6 +365,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
+  '/assistance': typeof AssistanceRoute
+  '/carrieres': typeof CarrieresRoute
+  '/partenaires': typeof PartenairesRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -366,6 +377,7 @@ export interface FileRoutesByFullPath {
   '/tarifs': typeof TarifsRoute
   '/terms': typeof TermsRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/admin-opportunites': typeof AuthenticatedAdminOpportunitesRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -471,6 +483,7 @@ export interface FileRoutesById {
   '/tarifs': typeof TarifsRoute
   '/terms': typeof TermsRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
+  '/_authenticated/admin-opportunites': typeof AuthenticatedAdminOpportunitesRoute
   '/_authenticated/compte': typeof AuthenticatedCompteRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -1118,6 +1131,7 @@ const AuthenticatedAppSlugRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
+  AuthenticatedAdminOpportunitesRoute: typeof AuthenticatedAdminOpportunitesRoute
   AuthenticatedCompteRoute: typeof AuthenticatedCompteRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedAppSlugRoute: typeof AuthenticatedAppSlugRouteWithChildren
@@ -1126,6 +1140,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
+  AuthenticatedAdminOpportunitesRoute: AuthenticatedAdminOpportunitesRoute,
   AuthenticatedCompteRoute: AuthenticatedCompteRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedAppSlugRoute: AuthenticatedAppSlugRouteWithChildren,
@@ -1140,6 +1155,9 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ContactRoute: ContactRoute,
+  AssistanceRoute: AssistanceRoute,
+  CarrieresRoute: CarrieresRoute,
+  PartenairesRoute: PartenairesRoute,
   FonctionnalitesRoute: FonctionnalitesRoute,
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
