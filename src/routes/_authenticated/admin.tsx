@@ -115,7 +115,7 @@ function Admin() {
       {drawer && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8">
-          <button className="md:hidden" onClick={() => setDrawer(true)} aria-label="Menu"><Menu className="h-5 w-5" /></button>
+          <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
           <PlatformNotificationCenter />
