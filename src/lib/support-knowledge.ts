@@ -56,11 +56,6 @@ const KNOWLEDGE: {
     answer: "ElooGo applique des contrôles d’accès et des règles d’isolation des espaces. Pour les informations officielles sur la sécurité et la confidentialité, consultez les pages dédiées. Je ne partage pas de détails internes qui pourraient faciliter le contournement des protections.",
     links: [link("Sécurité", "/securite"), link("Confidentialité", "/privacy")],
   },
-  {
-    test: /\b(agent|humain|support|assistance|contacter|parler [àa] quelqu'un|conseiller)\b/i,
-    answer: "Bien sûr. Pour joindre l’équipe ElooGo, décrivez votre besoin dans le formulaire de contact. Pour une entreprise connectée, le widget d’assistance de son backoffice permet aussi d’ouvrir une discussion suivie avec le support.",
-    links: [link("Contacter le support", "/contact")],
-  },
 ];
 
 const INTERNAL_REQUEST =
