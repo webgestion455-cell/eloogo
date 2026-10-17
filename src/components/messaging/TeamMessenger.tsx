@@ -30,7 +30,6 @@ export function TeamMessenger() {
   const { tenant, can } = useTenant();
   const canSend = can("messages.send");
   const createMediaUpload = useServerFn(createMessageMediaUpload);
-  const audioRecorder = useAudioRecording(setAttachmentFile, () => toast.error("Impossible d’accéder au microphone. Vérifiez les autorisations de votre navigateur."));
   const qc = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -39,6 +38,7 @@ export function TeamMessenger() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const audioRecorder = useAudioRecording(setAttachmentFile, () => toast.error("Impossible d’accéder au microphone. Vérifiez les autorisations de votre navigateur."));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showGroup, setShowGroup] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
