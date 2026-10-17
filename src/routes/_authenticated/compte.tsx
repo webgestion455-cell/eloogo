@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MfaGate, sessionIdOf } from "@/components/security/MfaGate";
 import { ThemeToggle } from "@/lib/theme";
+import { DestructiveActions } from "@/components/settings/DestructiveActions";
 
 export const Route = createFileRoute("/_authenticated/compte")({
   head: () => ({ meta: [{ title: "Mon compte et sécurité — ElooGo" }, { name: "description", content: "Connexion en deux étapes et appareils connectés." }, { property: "og:title", content: "Mon compte — ElooGo" }, { property: "og:description", content: "Sécurité du compte." }] }),
