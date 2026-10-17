@@ -16,3 +16,9 @@ export function isPublicRequestAllowedForSector(sector: string, kind: PublicRequ
 
 /** A lexical guard only; the server also enforces the business range 1–365. */
 export const PUBLIC_NIGHTS_PATTERN = /^\d{1,3}$/;
+
+export function isValidNightCount(value: string): boolean {
+  if (!PUBLIC_NIGHTS_PATTERN.test(value)) return false;
+  const nights = Number(value);
+  return Number.isInteger(nights) && nights >= 1 && nights <= 365;
+}
