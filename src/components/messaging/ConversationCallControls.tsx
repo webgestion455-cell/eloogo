@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,11 +23,13 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [muted, setMuted] = useState(false);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const callIdRef = useRef<string | null>(null);
   const remoteUserRef = useRef<string | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const localStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
@@ -46,7 +48,8 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
     }
     peerRef.current?.close();
     peerRef.current = null;
-    localStream?.getTracks().forEach((track) => track.stop());
+    localStreamRef.current?.getTracks().forEach((track) => track.stop());
+    localStreamRef.current = null;
     setLocalStream(null);
     setRemoteStream(null);
     setIncoming(null);
@@ -55,7 +58,7 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
     remoteUserRef.current = null;
     pendingIceRef.current = [];
     setErrorText(null);
-  }, [localStream, sendSignal, userId]);
+  }, [sendSignal, userId]);
 
   const makePeer = useCallback((stream: MediaStream, callId: string, remoteUserId: string) => {
     const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
@@ -97,7 +100,7 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
       const signal = payload as CallSignal;
       if (!alive || !signal || signal.from === userId || signal.to !== userId) return;
       if (signal.kind === "offer") {
-        if (peerRef.current || status !== "idle") return;
+        if (peerRef.current || callIdRef.current) return;
         callIdRef.current = signal.callId;
         remoteUserRef.current = signal.from;
         setMode(signal.mode);
@@ -136,13 +139,13 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
       channelRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [tenantId, conversationId, userId, flushIce, status, stopCall]);
+  }, [tenantId, conversationId, userId, flushIce, stopCall]);
 
   useEffect(() => {
     if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = mode === "video" ? remoteStream : null;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = mode === "audio" ? remoteStream : null;
-  }, [localStream, remoteStream, mode]);
+  }, [localStream, remoteStream, mode, status]);
 
   async function startCall(nextMode: Mode) {
     if (!channelReady || !peerUserId || status !== "idle") return;
@@ -153,7 +156,9 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
       callIdRef.current = callId;
       remoteUserRef.current = peerUserId;
       setMode(nextMode);
+      localStreamRef.current = stream;
       setLocalStream(stream);
+      setMuted(false);
       const peer = makePeer(stream, callId, peerUserId);
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
@@ -171,7 +176,9 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
     if (!incoming || incoming.kind !== "offer") return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: incoming.mode === "video" });
+      localStreamRef.current = stream;
       setLocalStream(stream);
+      setMuted(false);
       const peer = makePeer(stream, incoming.callId, incoming.from);
       await peer.setRemoteDescription(incoming.sdp);
       await flushIce(peer);
@@ -208,6 +215,7 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
         <span className="mr-auto text-xs font-medium">{status === "connected" ? "Appel connecté" : "Appel en cours de connexion…"}</span>
         {mode === "video" && <div className="flex items-center gap-2"><video ref={localVideoRef} autoPlay muted playsInline className="h-12 w-16 rounded-lg bg-black object-cover" /><video ref={remoteVideoRef} autoPlay playsInline className="h-12 w-16 rounded-lg bg-black object-cover" /></div>}
         {mode === "audio" && <audio ref={remoteAudioRef} autoPlay className="hidden" />}
+        <Button size="sm" variant={muted ? "destructive" : "outline"} onClick={() => { const next = !muted; localStreamRef.current?.getAudioTracks().forEach((track) => { track.enabled = !next; }); setMuted(next); }} aria-label={muted ? "Activer le microphone" : "Couper le microphone"}>{muted ? <MicOff className="mr-1 h-4 w-4" /> : <Mic className="mr-1 h-4 w-4" />}{muted ? "Micro coupé" : "Micro"}</Button>
         <Button size="sm" variant="destructive" onClick={() => stopCall(true)}><PhoneOff className="mr-1 h-4 w-4" />Terminer</Button>
       </div>}
       {errorText && <div role="alert" className="flex items-center gap-2 text-xs text-destructive"><MicOff className="h-3.5 w-3.5 shrink-0" />{errorText}</div>}
