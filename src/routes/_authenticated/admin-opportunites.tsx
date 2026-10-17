@@ -1,0 +1,40 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { BriefcaseBusiness, Building2, ExternalLink, Loader2, ShieldAlert, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { MfaGate } from "@/components/security/MfaGate";
+import { Button } from "@/components/ui/button";
+import { db } from "@/lib/db";
+
+export const Route = createFileRoute("/_authenticated/admin-opportunites")({
+  head: () => ({ meta: [{ title: "Candidatures et partenariats — ElooGo" }, { name: "robots", content: "noindex,nofollow" }] }),
+  component: () => <MfaGate><Opportunities /></MfaGate>,
+});
+
+type Opportunity = { id: string; kind: "career" | "partnership"; name: string; email: string; phone: string | null; organization: string | null; role: string | null; experience: string | null; cv_url: string | null; message: string; status: string; created_at: string };
+
+function Opportunities() {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<"career" | "partnership">("career");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const access = useQuery({ queryKey: ["opportunities-admin-access"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
+  const query = useQuery({ enabled: access.data === true, queryKey: ["platform-opportunities", kind], queryFn: async () => { const { data, error } = await db.rpc("list_platform_opportunities", { p_kind: kind }); if (error) throw error; return (data ?? []) as Opportunity[]; } });
+  async function update(id: string, status: string) {
+    setBusyId(id);
+    const { error } = await db.rpc("set_platform_opportunity_status", { p_id: id, p_status: status });
+    setBusyId(null);
+    if (error) { toast.error("Impossible de mettre à jour ce dossier."); return; }
+    toast.success("Statut mis à jour.");
+    await qc.invalidateQueries({ queryKey: ["platform-opportunities"] });
+  }
+  if (access.isLoading) return <div className="grid min-h-screen place-items-center"><Loader2 className="h-7 w-7 animate-spin" /></div>;
+  if (access.isError || !access.data) return <main className="grid min-h-[70vh] place-items-center p-6 text-center"><div><ShieldAlert className="mx-auto h-10 w-10" /><h1 className="mt-4 text-xl font-semibold">Accès superadministrateur requis</h1><p className="mt-2 text-sm text-muted-foreground">Cette boîte contient des données personnelles et n’est visible que par les administrateurs autorisés.</p><Button asChild className="mt-5"><Link to="/app">Retour aux espaces</Link></Button></div></main>;
+  const statuses = ["new","reviewing","shortlisted","contacted","accepted","declined","closed"];
+  const labels: Record<string,string> = { new: "Nouveau", reviewing: "En examen", shortlisted: "Présélection", contacted: "Contacté", accepted: "Accepté", declined: "Refusé", closed: "Clôturé" };
+  return <main className="mx-auto min-h-screen max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">ElooGo · Administration privée</p><h1 className="text-2xl font-semibold sm:text-3xl">Candidatures & partenariats</h1><p className="mt-1 text-sm text-muted-foreground">Examen des dossiers soumis via les portails publics.</p></div><div className="flex gap-2"><Button asChild variant="outline"><Link to="/admin">Superadmin</Link></Button><Button variant="outline" onClick={() => void qc.invalidateQueries({ queryKey: ["platform-opportunities"] })}><RefreshCw className="mr-2 h-4 w-4" />Actualiser</Button></div></header>
+    <div className="flex flex-wrap gap-2"><Button variant={kind === "career" ? "default" : "outline"} onClick={() => setKind("career")}><BriefcaseBusiness className="mr-2 h-4 w-4" />Candidatures</Button><Button variant={kind === "partnership" ? "default" : "outline"} onClick={() => setKind("partnership")}><Building2 className="mr-2 h-4 w-4" />Partenariats</Button></div>
+    {query.isLoading ? <div className="grid min-h-48 place-items-center"><Loader2 className="h-6 w-6 animate-spin" /></div> : query.isError ? <div className="rounded-2xl border p-6 text-sm text-muted-foreground">Chargement impossible. Vérifiez que la migration des portails est appliquée.</div> : query.data?.length ? <div className="grid gap-4">{query.data.map((item) => <article key={item.id} className="rounded-2xl border bg-card p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">{item.name}</h2><p className="mt-1 text-sm text-muted-foreground">{item.email}{item.phone ? " · " + item.phone : ""}{item.organization ? " · " + item.organization : ""}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString("fr-FR")}</p></div><select aria-label="Statut du dossier" value={item.status} disabled={busyId === item.id} onChange={(e) => void update(item.id,e.target.value)} className="h-10 max-w-full rounded-lg border bg-background px-3 text-sm">{statuses.map((s) => <option key={s} value={s}>{labels[s]}</option>)}</select></div><div className="mt-4 rounded-xl bg-muted/50 p-4"><p className="text-sm font-medium">{item.role || (item.kind === "career" ? "Poste non précisé" : "Type de partenariat non précisé")}</p>{item.experience && <p className="mt-1 text-sm text-muted-foreground">{item.experience}</p>}<p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{item.message}</p>{item.cv_url && <a href={item.cv_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-primary underline">Ouvrir le CV / portfolio <ExternalLink className="h-4 w-4" /></a>}</div></article>)}</div> : <div className="rounded-2xl border border-dashed p-12 text-center"><p className="text-lg font-medium">Aucun dossier pour le moment</p><p className="mt-2 text-sm text-muted-foreground">Les nouvelles demandes apparaîtront ici.</p></div>}
+  </main>;
+}
