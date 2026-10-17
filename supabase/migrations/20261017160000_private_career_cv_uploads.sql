@@ -18,6 +18,7 @@ as $function$
     where o.id = p_opportunity_id
       and o.kind = 'career'
       and o.cv_url is null
+      and (o.submitted_by is null or o.submitted_by = auth.uid())
       and o.created_at > now() - interval '20 minutes'
   );
 $function$;
