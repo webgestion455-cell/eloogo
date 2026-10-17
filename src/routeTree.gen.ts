@@ -421,6 +421,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
+  '/assistance': typeof AssistanceRoute
+  '/carrieres': typeof CarrieresRoute
+  '/partenaires': typeof PartenairesRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -430,6 +433,7 @@ export interface FileRoutesByTo {
   '/tarifs': typeof TarifsRoute
   '/terms': typeof TermsRoute
   '/admin': typeof AuthenticatedAdminRoute
+  '/admin-opportunites': typeof AuthenticatedAdminOpportunitesRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -474,6 +478,9 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
+  '/assistance': typeof AssistanceRoute
+  '/carrieres': typeof CarrieresRoute
+  '/partenaires': typeof PartenairesRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -483,6 +490,7 @@ export interface FileRoutesById {
   '/tarifs': typeof TarifsRoute
   '/terms': typeof TermsRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
+  '/_authenticated/admin-opportunites': typeof AuthenticatedAdminOpportunitesRoute
   '/_authenticated/admin-opportunites': typeof AuthenticatedAdminOpportunitesRoute
   '/_authenticated/compte': typeof AuthenticatedCompteRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
@@ -526,6 +534,10 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/assistance'
+    | '/carrieres'
+    | '/partenaires'
+    | '/admin-opportunites'
     | '/'
     | '/auth'
     | '/contact'
@@ -578,6 +590,10 @@ export interface FileRouteTypes {
     | '/app/$slug/m/$kind'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/assistance'
+    | '/carrieres'
+    | '/partenaires'
+    | '/admin-opportunites'
     | '/'
     | '/auth'
     | '/contact'
@@ -628,6 +644,10 @@ export interface FileRouteTypes {
     | '/app/$slug/domains/checkout'
     | '/app/$slug/m/$kind'
   id:
+    | '/assistance'
+    | '/carrieres'
+    | '/partenaires'
+    | '/_authenticated/admin-opportunites'
     | '__root__'
     | '/'
     | '/_authenticated'
@@ -739,6 +759,9 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/assistance': { id: '/assistance'; path: '/assistance'; fullPath: '/assistance'; preLoaderRoute: typeof AssistanceRouteImport; parentRoute: typeof rootRouteImport }
+    '/carrieres': { id: '/carrieres'; path: '/carrieres'; fullPath: '/carrieres'; preLoaderRoute: typeof CarrieresRouteImport; parentRoute: typeof rootRouteImport }
+    '/partenaires': { id: '/partenaires'; path: '/partenaires'; fullPath: '/partenaires'; preLoaderRoute: typeof PartenairesRouteImport; parentRoute: typeof rootRouteImport }
     '/fonctionnalites': {
       id: '/fonctionnalites'
       path: '/fonctionnalites'
@@ -802,6 +825,7 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin-opportunites': { id: '/_authenticated/admin-opportunites'; path: '/admin-opportunites'; fullPath: '/admin-opportunites'; preLoaderRoute: typeof AuthenticatedAdminOpportunitesRouteImport; parentRoute: typeof AuthenticatedRouteRoute }
     '/_authenticated/compte': {
       id: '/_authenticated/compte'
       path: '/compte'
