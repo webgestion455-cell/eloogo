@@ -42,7 +42,7 @@ function Spaces() {
     <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 py-5 sm:px-5 sm:py-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Logo />
-        <div className="flex flex-wrap gap-1">{support.data && <Button asChild size="sm" variant="outline"><Link to="/support"><Headset className="mr-2 h-4 w-4" />Support ElooGo</Link></Button>}{admin.data && <Button asChild size="sm" variant="outline"><Link to="/admin"><Crown className="mr-2 h-4 w-4" />Super Admin</Link></Button>}<Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button></div>
+        <div className="flex flex-wrap gap-1">{support.data && <Button asChild size="sm" variant="outline"><Link to="/support"><Headset className="mr-2 h-4 w-4" />Support ElooGo</Link></Button>}{admin.data && <><Button asChild size="sm" variant="outline"><Link to="/admin"><Crown className="mr-2 h-4 w-4" />Super Admin</Link></Button><Button asChild size="sm" variant="outline"><Link to="/admin-opportunites"><Headset className="mr-2 h-4 w-4" />Candidatures</Link></Button></> }<Button variant="ghost" size="sm" onClick={signOut}><LogOut className="mr-2 h-4 w-4" />Déconnexion (tous appareils)</Button></div>
       </div>
       <h1 className="mt-10 text-3xl font-semibold text-foreground">Mes espaces</h1>
       <div className="mt-6 space-y-3">
