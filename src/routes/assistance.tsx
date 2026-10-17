@@ -17,7 +17,7 @@ const TOPICS = [
   { icon: PackageSearch, title: "Sites et modules métier", text: "Catalogue, commandes, réservations, dossiers et visibilité du site public.", links: [{ to: "/secteurs", label: "Explorer les secteurs" }, { to: "/fonctionnalites", label: "Voir les fonctionnalités" }] },
   { icon: CreditCard, title: "Tarifs et paiements", text: "Offres, abonnements et configuration des moyens de paiement.", links: [{ to: "/tarifs", label: "Consulter les tarifs" }] },
   { icon: ShieldCheck, title: "Sécurité et données", text: "Protection des espaces, confidentialité et gestion de vos données.", links: [{ to: "/securite", label: "Sécurité ElooGo" }, { to: "/privacy", label: "Confidentialité" }] },
-];
+] as const;
 
 function Page() {
   return <MarketingLayout>
