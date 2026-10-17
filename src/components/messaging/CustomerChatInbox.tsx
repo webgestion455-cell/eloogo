@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
 
 type Thread = { id: string; tenant_id: string; title: string | null; status: "open" | "pending" | "resolved"; visitor_id: string; assigned_to: string | null; last_message_at: string; created_at: string };
@@ -159,12 +160,12 @@ export function CustomerChatInbox() {
               <Button size="sm" variant="outline" onClick={() => void updateThread({ assigned_to: userId })} disabled={!userId}><UserCheck className="mr-1 h-4 w-4" />M'attribuer</Button>
               <Button size="sm" variant="outline" onClick={() => void updateThread({ status: selected.status === "resolved" ? "open" : "resolved" })}><CheckCircle2 className="mr-1 h-4 w-4" />{selected.status === "resolved" ? "Réouvrir" : "Résoudre"}</Button>
             </header>
-            <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-4">
+            <div className="flex-1 min-h-[35dvh] max-h-[62dvh] space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
               {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
-              {(messagesQ.data ?? []).map((message) => { const mine = message.sender_type === "member"; return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}><p className={`whitespace-pre-wrap break-words ${message.deleted_at ? "italic opacity-70" : ""}`}>{message.body}</p><p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p></div></div>; })}
+              {(messagesQ.data ?? []).map((message) => { const mine = message.sender_type === "member"; return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}><MessageBody body={message.body} className={message.deleted_at ? "italic opacity-70" : ""} /><p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p></div></div>; })}
               <div ref={bottomRef} />
             </div>
-            <form onSubmit={(event) => void sendReply(event)} className="border-t p-3"><div className="flex items-end gap-2"><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Répondre au client…" className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /><Button type="submit" size="icon" disabled={!body.trim() || sending || selected.status === "resolved"} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></div></form>
+            <form onSubmit={(event) => void sendReply(event)} className="border-t p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]"><div className="flex items-end gap-2"><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Répondre au client…" className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /><Button type="submit" size="icon" disabled={!body.trim() || sending || selected.status === "resolved"} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></div></form>
           </>}
         </main>
       </div>
