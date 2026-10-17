@@ -81,7 +81,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
             <p className="max-w-xs text-sm text-muted-foreground">L'infrastructure SaaS qui donne à chaque entreprise son site, son dashboard et ses outils métier.</p>
             <a href="https://eloogo.app" className="text-sm font-medium hover:text-pink">eloogo.app</a>
           </div>
-          <div className="grid grid-cols-3 gap-4 sm:gap-8">
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8">
             <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
             <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"], ["/secteurs", "Tous les secteurs"]]} />
             <FooterCol title="Entreprise" items={[["/assistance", "Centre d’assistance"], ["/carrieres", "Carrières"], ["/partenaires", "Partenaires"], ["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
