@@ -190,6 +190,19 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
     };
   }, [status]);
 
+  // Report unanswered incoming calls in the active UI and release the call state.
+  // The caller has its own timeout; this local notice is not a persistent call-history record.
+  useEffect(() => {
+    if (status !== "incoming") return;
+    const timeout = setTimeout(() => {
+      if (status === "incoming") {
+        toast("Appel manqué.");
+        stopCall(false);
+      }
+    }, 45_000);
+    return () => clearTimeout(timeout);
+  }, [status, stopCall]);
+
   // Do not leave callers in a false "calling" state indefinitely.
   useEffect(() => {
     if (status !== "calling" || !outgoingCallRef.current) return;
