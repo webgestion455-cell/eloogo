@@ -1,6 +1,7 @@
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { getPublicSite } from "@/lib/public-site.functions";
+import { getPublicProduct } from "@/lib/public-product.functions";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
 
 export const Route = createFileRoute("/s/$slug/produit/$productId")({
@@ -8,10 +9,24 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
   loader: async ({ params }) => {
     const site = await getPublicSite({ data: { slug: params.slug } });
     if (!site) throw notFound();
-    const product = (site.records ?? []).find(
-      (record) => record.kind === "product" && record.id === params.productId,
+
+    const productId = decodeURIComponentSafe(params.productId);
+    let product = (site.records ?? []).find(
+      (record) => record.kind === "product" && String(record.id) === productId,
     );
-    if (!product) throw notFound();
+
+    // The public-site RPC deliberately caps its catalogue payload. Resolve the
+    // selected product independently so direct links never depend on list order/limits.
+    if (!product) {
+      const fetched = await getPublicProduct({ data: { slug: params.slug, productId } });
+      if (!fetched) throw notFound();
+      product = {
+        ...fetched,
+        data: fetched.data as Record<string, string>,
+      };
+      site.records = [...(site.records ?? []), product];
+    }
+
     return { site, product };
   },
   head: ({ loaderData, params }) => {
@@ -35,13 +50,7 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
       links: [{ rel: "canonical", href: `/s/${params.slug}/produit/${encodeURIComponent(params.productId)}` }],
     };
   },
-  notFoundComponent: () => (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground">
-      <h1 className="text-2xl font-semibold">Produit introuvable</h1>
-      <p className="max-w-md text-sm text-muted-foreground">Ce produit n’est plus disponible ou le lien n’est pas valide.</p>
-      <Link to="/" className="font-semibold underline underline-offset-4">Retour à ElooGo</Link>
-    </div>
-  ),
+  notFoundComponent: ProductNotFound,
   errorComponent: () => (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground">
       <h1 className="text-xl font-semibold">Impossible de charger ce produit</h1>
@@ -51,6 +60,25 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
   ),
   component: ProductPage,
 });
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function ProductNotFound() {
+  const { slug } = Route.useParams();
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground">
+      <h1 className="text-2xl font-semibold">Produit introuvable</h1>
+      <p className="max-w-md text-sm text-muted-foreground">Ce produit n’est plus disponible ou le lien n’est pas valide.</p>
+      <Link to="/s/$slug" params={{ slug }} className="font-semibold underline underline-offset-4">Retour à la boutique</Link>
+    </div>
+  );
+}
 
 function ProductPage() {
   const { site } = Route.useLoaderData();
