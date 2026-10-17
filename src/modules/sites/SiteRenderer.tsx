@@ -1751,7 +1751,7 @@ function CommerceProductDetailPage({
                   <button type="button" onClick={() => setQuantity((value) => Math.min(maxQuantity, value + 1))} disabled={!availability.available || quantity >= maxQuantity} className="grid h-11 w-11 place-items-center rounded-r-xl hover:bg-muted disabled:opacity-40" aria-label="Augmenter la quantité"><Plus className="h-4 w-4" /></button>
                 </div>
               </div>
-              <Button type="button" disabled={!availability.available} onClick={() => onAddToCart(Math.min(quantity, maxQuantity))} className="mt-4 h-12 w-full rounded-xl bg-site text-base font-semibold text-on-site hover:opacity-90">
+              <Button type="button" disabled={!availability.available} onClick={() => onAddToCart(Math.min(quantity, maxQuantity))} style={{ backgroundColor: site.content.theme.primary, color: onColor(site.content.theme.primary) }} className="mt-4 h-12 w-full rounded-xl bg-site text-base font-semibold text-on-site hover:opacity-90">
                 <ShoppingBag className="mr-2 h-4 w-4" />{availability.available ? "Ajouter au panier" : "Indisponible"}
               </Button>
               <p className="mt-3 text-xs leading-5 text-muted-foreground">L’ajout au panier ne vous redirige pas automatiquement. Le prix et le stock seront revérifiés avant la validation de la commande.</p>
