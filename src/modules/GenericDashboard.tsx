@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
 import { ArrowUpRight, Globe, CreditCard, Link2, Receipt } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatMoney, formatDateTime } from "@/lib/i18n";
@@ -16,7 +17,7 @@ export function GenericDashboard() {
   const { tenant, can } = useTenant();
   const kinds = kindsFor(tenant.sector, tenant.enabled_modules).filter((k) => can(`rec.${k.id}`));
   const allowedKindIds = kinds.map((kind) => kind.id);
-  const { data } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["dash", tenant.id, allowedKindIds.join(","), can("orders.view")],
     queryFn: async () => {
       const recQuery = allowedKindIds.length
@@ -32,6 +33,8 @@ export function GenericDashboard() {
         orderQuery,
       ]);
       if (recs.error) throw recs.error;
+      if (sub.error) throw sub.error;
+      if (site.error) throw site.error;
       if (orders.error) throw orders.error;
       return {
         recs: (recs.data ?? []) as Row[],
@@ -41,6 +44,26 @@ export function GenericDashboard() {
       };
     },
   });
+  if (isPending) {
+    return (
+      <div className="animate-pulse space-y-6" aria-label="Chargement du tableau de bord" aria-busy="true">
+        <div className="space-y-2"><div className="h-4 w-28 rounded bg-muted" /><div className="h-8 w-48 rounded bg-muted" /></div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((item) => <div key={item} className="h-24 rounded-2xl border bg-muted/40" />)}</div>
+        <div className="grid gap-6 lg:grid-cols-3"><div className="h-72 rounded-2xl border bg-muted/40 lg:col-span-2" /><div className="h-72 rounded-2xl border bg-muted/40" /></div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <section role="alert" className="mx-auto max-w-xl rounded-2xl border border-destructive/25 bg-card p-6 text-center sm:p-8">
+        <h1 className="text-xl font-semibold">Votre tableau de bord n’a pas pu être chargé</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">Vos données ne sont pas supprimées. Une vérification des activités, de l’abonnement ou du site a échoué. Réessayez dans un instant.</p>
+        <Button className="mt-4" onClick={() => void refetch()}>Réessayer</Button>
+      </section>
+    );
+  }
+
   const recs = data?.recs ?? [];
   const visibleOrders = (data?.orders ?? []).filter((order) => {
     const method = order.payment_method ?? "cash";
