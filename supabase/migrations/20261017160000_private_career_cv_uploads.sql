@@ -72,6 +72,12 @@ as $function$
 declare
   v_path text := p_opportunity_id::text || '/cv.pdf';
 begin
+  if exists (
+    select 1 from platform_private.opportunities
+    where id = p_opportunity_id and kind = 'career' and cv_url = 'storage:' || v_path
+  ) then
+    return true;
+  end if;
   if not platform_private.can_upload_platform_cv(p_opportunity_id) then
     raise exception 'cv_upload_not_allowed' using errcode = '42501';
   end if;
