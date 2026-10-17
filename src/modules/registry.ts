@@ -12,6 +12,7 @@ export const SECTORS = [
   { id: "hotel", name: "Hôtel", desc: "Chambres, réservations, check-in", available: true },
   { id: "construction", name: "BTP", desc: "Chantiers, devis, équipes", available: true },
   { id: "commerce", name: "Commerce", desc: "Produits, stock, commandes", available: true },
+  { id: "fashion", name: "Mode & couture", desc: "Collections, mesures clients, commandes sur mesure", available: true },
 ] as const;
 
 /** Sector-specific roles (permissions live in the database, table role_permissions). */
@@ -43,6 +44,12 @@ export const SECTOR_ROLES: Record<string, { id: string; label: string }[]> = {
   commerce: [
     { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Manager" }, { id: "seller", label: "Vendeur" },
     { id: "stock", label: "Magasinier" }, { id: "driver", label: "Livreur" }, { id: "accountant", label: "Comptable" },
+  ],
+  fashion: [
+    { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Responsable d’atelier" },
+    { id: "designer", label: "Styliste / modéliste" }, { id: "tailor", label: "Couturier / couturière" },
+    { id: "sales", label: "Conseiller commercial" }, { id: "stock", label: "Gestionnaire des tissus" },
+    { id: "driver", label: "Livreur" }, { id: "accountant", label: "Comptable" },
   ],
 };
 
@@ -86,6 +93,7 @@ const BOTTOM_NAV_PRIORITY: Record<string, string[]> = {
   // modules are skipped and bottomNavFor fills the remaining slots from allowed items.
   restaurant: ["dashboard", "orders", "kitchen", "menu", "reservations", "cash", "delivery"],
   commerce: ["dashboard", "commerce-orders", "product", "stock", "sale", "delivery"],
+  fashion: ["dashboard", "commerce-orders", "product", "custom_order", "measurement", "fitting"],
   school: ["dashboard", "student", "attendance", "class", "grade", "fee", "deliberation"],
   clinic: ["dashboard", "appointment", "patient", "consultation", "prescription"],
   hotel: ["dashboard", "booking", "room", "housekeeping", "invoice", "payment"],
@@ -105,7 +113,7 @@ export function bottomNavFor<T extends { key: string }>(items: T[], sector: stri
 
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
-  const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module) || (sector === "commerce" && n.module === "delivery"));
+  const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module) || ((sector === "commerce" || sector === "fashion") && n.module === "delivery"));
   const head = fixed.filter((n) => !["site", "reviews", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
   const tail = fixed.filter((n) => ["site", "reviews", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
   const kinds = kindsFor(sector, modules).filter((k) => !k.dedicatedRoute).map((k) => ({
