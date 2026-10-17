@@ -223,7 +223,7 @@ export function TeamMessenger() {
           );
           if (uploadError) throw new Error("Échec de l'envoi de la pièce jointe. Réessayez.");
           const attachment = encodeURIComponent(JSON.stringify({ path: upload.path, mimeType: attachmentFile.type, fileName: attachmentFile.name }));
-          messageBody = `ELGOMEDIA1:${attachment}${text ? `\\n\\n${text}` : ""}`;
+          messageBody = `ELGOMEDIA1:${attachment}${text ? `\n\n${text}` : ""}`;
         }
         const { error } = await db.from("tenant_messages").insert({
           conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: messageBody,
