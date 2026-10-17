@@ -38,9 +38,9 @@ function applySecurityHeaders(request: Request, response: Response): Response {
       "connect-src 'self' https: wss:; frame-src 'self' https:; form-action 'self' https:; " +
       "upgrade-insecure-requests",
   );
-  if (new URL(request.url).protocol === "https:") {
-    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-  }
+  // HSTS is centrally managed by the Cloudflare zone security_header setting.
+  // This avoids conflicting origin/edge headers and keeps the policy consistent
+  // across dynamic pages, static assets, redirects, and error responses.
 
   // SSR HTML can contain account-specific or tenant-specific data. Never allow
   // shared browser/proxy caches to retain it; immutable build assets are served
