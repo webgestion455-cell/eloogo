@@ -54,10 +54,13 @@ function MessageAttachmentPreview({ attachment, tenantId, conversationId }: {
   if (query.isLoading) return <div className="flex items-center gap-2 rounded-lg border p-3 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Chargement de la pièce jointe…</div>;
   if (!query.data?.url) return <div className="flex items-center gap-2 rounded-lg border p-3 text-xs"><FileImage className="h-4 w-4" />{attachment.fileName} <span className="text-muted-foreground">(indisponible)</span></div>;
   if (attachment.mimeType.startsWith("image/")) {
-    return <a href={query.data.url} target="_blank" rel="noopener noreferrer" className="block max-w-full">
-      <img src={query.data.url} alt={attachment.fileName} loading="lazy" className="max-h-72 max-w-full rounded-xl object-contain" />
-      <span className="mt-1 block truncate text-[11px] underline underline-offset-2">{attachment.fileName}</span>
-    </a>;
+    // Keep private signed storage URLs as image sources, never as visible/clickable message links.
+    // This avoids presenting an opaque storage URL as message content and reduces accidental sharing.
+    return <figure className="max-w-full">
+      <img src={query.data.url} alt={attachment.fileName} loading="lazy" decoding="async"
+        className="max-h-72 max-w-full rounded-xl object-contain" />
+      <figcaption className="mt-1 max-w-full truncate text-[11px] text-muted-foreground">{attachment.fileName}</figcaption>
+    </figure>;
   }
   if (attachment.mimeType.startsWith("audio/")) {
     return <div className="max-w-full space-y-2 rounded-xl border bg-background/60 p-2">
