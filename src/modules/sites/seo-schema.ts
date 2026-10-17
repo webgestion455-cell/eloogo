@@ -15,6 +15,7 @@ const SECTOR_SCHEMA_TYPES: Record<string, string> = {
   hotel: "Hotel",
   construction: "GeneralContractor",
   commerce: "Store",
+  fashion: "ClothingStore",
 };
 
 export function buildSectorStructuredData(tenant: PublicSeoTenant) {
