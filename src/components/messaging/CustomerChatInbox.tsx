@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, FileAudio, Image as ImageIcon, Loader2, MessageCircle, Paperclip, Send, UserRound, UserCheck } from "lucide-react";
+import { CheckCircle2, FileAudio, Image as ImageIcon, Loader2, MessageCircle, Paperclip, Send, UserRound, UserCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -210,7 +210,7 @@ export function CustomerChatInbox() {
             </div>
             <form onSubmit={(event) => void sendReply(event)} className="border-t p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
               <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/webm" disabled={sending || selected.status === "resolved"} onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
-              {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">{attachmentFile.type.startsWith("audio/") ? <FileAudio className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}<span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span><button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer la pièce jointe"><UserCheck className="h-4 w-4" /></button></div>}
+              {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">{attachmentFile.type.startsWith("audio/") ? <FileAudio className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}<span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span><button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer la pièce jointe"><X className="h-4 w-4" /></button></div>}
               <div className="flex items-end gap-2"><Button type="button" variant="outline" size="icon" disabled={sending || selected.status === "resolved"} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image ou un audio"><Paperclip className="h-4 w-4" /></Button><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Répondre au client…" className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /><Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || selected.status === "resolved"} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></div>
               <p className="mt-1 text-right text-[10px] text-muted-foreground">Images et audios jusqu’à 5 Mo</p>
             </form>
