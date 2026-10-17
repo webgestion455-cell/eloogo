@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
+import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
 
 type Member = { user_id: string; display_name: string | null; role: string };
@@ -271,7 +272,7 @@ export function TeamMessenger() {
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{conversationTitle(selected)}</h2><p className="text-xs text-muted-foreground">{selected.type === "internal_group" ? "Messagerie de groupe" : "Conversation privée"}</p></div>
               </header>
-              <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-4">
+              <div className="flex-1 min-h-[35dvh] max-h-[62dvh] space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
                 {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
                 {messagesQ.isError && <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Les messages ne peuvent pas être chargés. Réessayez.</div>}
                 {(messagesQ.data ?? []).map((message) => {
@@ -279,7 +280,7 @@ export function TeamMessenger() {
                   const deleted = Boolean(message.deleted_at);
                   return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
-                      <p className={`whitespace-pre-wrap break-words ${deleted ? "italic opacity-70" : ""}`}>{message.body}</p>
+                      <MessageBody body={message.body} className={deleted ? "italic opacity-70" : ""} />
                       <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-70">
                         {message.edited_at && !deleted && <span>modifié</span>}
                         <span>{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -293,7 +294,7 @@ export function TeamMessenger() {
                 })}
                 <div ref={bottomRef} />
               </div>
-              <form onSubmit={(event) => void sendMessage(event)} className="border-t bg-background p-3">
+              <form onSubmit={(event) => void sendMessage(event)} className="border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
                 {editingId && <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Modification du message</span><button type="button" onClick={() => { setEditingId(null); setDraft(""); }}><X className="h-3.5 w-3.5" /></button></div>}
                 <div className="flex items-end gap-2"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} disabled={!canSend} maxLength={4000} rows={2} placeholder={canSend ? "Écrire un message…" : "Messagerie en lecture seule"} className="min-h-11 max-h-32 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                   <Button type="submit" size="icon" disabled={!canSend || !draft.trim() || sending} aria-label={editingId ? "Enregistrer la modification" : "Envoyer le message"}>{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}</Button>
