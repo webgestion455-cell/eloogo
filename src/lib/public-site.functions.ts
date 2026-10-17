@@ -4,7 +4,7 @@ import { z } from "zod";
 import { buildPublicRequestNotification } from "@/lib/public-request-notifications";
 import { resolvePublicPaymentMethods } from "@/lib/public-payment-methods";
 import { ensureCommerceProductsSection } from "@/modules/sites/commerce-catalog-integrity";
-import { isPublicRequestAllowedForSector, PUBLIC_NIGHTS_PATTERN } from "@/lib/public-request-policy";
+import { isPublicRequestAllowedForSector, isValidNightCount } from "@/lib/public-request-policy";
 
 function publicClient() {
   const url = process.env["SUPABASE_URL"]!;
@@ -118,7 +118,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       birthDate: z.string().max(20).optional(), gender: z.string().max(20).optional(),
       parentName: z.string().max(100).optional(), address: z.string().max(250).optional(),
       previousSchool: z.string().max(200).optional(), notes: z.string().max(1000).optional(),
-      room: z.string().max(100).optional(), nights: z.string().regex(PUBLIC_NIGHTS_PATTERN).optional(),
+      room: z.string().max(100).optional(), nights: z.string().refine(isValidNightCount, "Le nombre de nuits doit être compris entre 1 et 365.").optional(),
       doctor: z.string().max(100).optional(), durationMinutes: z.enum(["15", "30", "45", "60", "90", "120"]).optional(),
       garmentType: z.enum(["Robe", "Ensemble", "Chemise", "Pantalon", "Costume", "Tenue traditionnelle", "Retouche", "Autre"]).optional(),
       fabric: z.string().max(120).optional(), collection: z.string().max(120).optional(), measurementRef: z.string().max(120).optional(),
