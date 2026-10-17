@@ -2,6 +2,7 @@ export type SupportKnowledgeAnswer = {
   answer: string;
   links?: { label: string; href: string }[];
   blocked?: boolean;
+  handoff?: boolean;
 };
 
 const link = (label: string, href: string) => ({ label, href });
@@ -105,6 +106,23 @@ export function answerElooGoQuestion(question: string): SupportKnowledgeAnswer |
   const text = question.trim();
   if (text.length < 2) return null;
 
+  // Natural conversation should feel like a conversation, not an automatic escalation.
+  if (/^(salut|bonjour|bonsoir|hello|hi|hey|cc|coucou|yo)[!.,\s🙏👋😊🙂]*$/i.test(text)) {
+    return { answer: "Bonjour 👋 Ravi de vous accueillir sur ElooGo ! Je peux vous aider à découvrir la plateforme, choisir un secteur, comprendre les fonctionnalités, les tarifs ou résoudre un problème courant. Qu’aimeriez-vous faire aujourd’hui ?", links: [link("Découvrir les secteurs", "/secteurs"), link("Voir les fonctionnalités", "/fonctionnalites"), link("Consulter les tarifs", "/tarifs")] };
+  }
+  if (/^(merci|merci beaucoup|thanks|thank you|super merci|parfait merci)[!.,\s🙏😊🙂]*$/i.test(text)) {
+    return { answer: "Avec plaisir 😊 Je suis là si vous avez une autre question sur ElooGo." };
+  }
+  if (/^(ça va|comment vas[- ]tu|comment allez[- ]vous|comment tu vas|how are you)[?!.,\s😊🙂]*$/i.test(text)) {
+    return { answer: "Je vais bien, merci 😊 Prêt à vous aider avec ElooGo. Vous souhaitez découvrir une fonctionnalité, créer un espace ou obtenir de l’aide sur un point précis ?", links: [link("Découvrir ElooGo", "/fonctionnalites"), link("Créer un compte", "/auth?mode=signup")] };
+  }
+  if (/^(qui es[- ]tu|tu es qui|que peux[- ]tu faire|comment peux[- ]tu aider|aide|help|j'ai besoin d'aide|j’ai besoin d’aide)[?!.,\s]*$/i.test(text)) {
+    return { answer: "Je suis l’assistant d’orientation ElooGo. Je peux expliquer les fonctionnalités publiques, guider vers la bonne page, aider à comprendre les secteurs, les tarifs et les étapes courantes. Pour un problème propre à votre compte ou une action nécessitant un accès privé, je vous orienterai vers l’équipe plutôt que de prétendre agir à votre place.", links: [link("Fonctionnalités", "/fonctionnalites"), link("Centre d’assistance", "/assistance"), link("Contacter l’équipe", "/contact")] };
+  }
+  if (/\b(parler|mettre en relation|contacter|joindre|avoir)\b.{0,35}\b(agent|conseiller|humain|support|assistance|équipe|equipe|personne réelle)\b|\b(agent|conseiller|support humain|assistance humaine)\b/i.test(text)) {
+    return { handoff: true, answer: "Bien sûr, je peux vous orienter vers l’équipe ElooGo. Pour transmettre votre demande au bon interlocuteur, choisissez si vous souhaitez poursuivre avec l’assistance humaine.", links: [link("Formulaire de contact", "/contact")] };
+  }
+
   if (INTERNAL_REQUEST.test(text)) {
     return {
       blocked: true,
@@ -117,7 +135,10 @@ export function answerElooGoQuestion(question: string): SupportKnowledgeAnswer |
   for (const item of KNOWLEDGE) {
     if (item.test.test(text)) return { answer: item.answer, links: item.links };
   }
-  return null;
+  return {
+    answer: "Je peux vous aider sur ElooGo, mais je veux d’abord comprendre ce que vous cherchez pour éviter de vous donner une réponse approximative. Parlez-moi de votre objectif ou du problème rencontré ; je peux aussi vous guider vers les secteurs, les fonctionnalités ou l’équipe d’assistance.",
+    links: [link("Explorer les secteurs", "/secteurs"), link("Voir les fonctionnalités", "/fonctionnalites"), link("Centre d’assistance", "/assistance")],
+  };
 }
 
 export const SUPPORT_QUICK_QUESTIONS = [
