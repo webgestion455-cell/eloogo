@@ -82,12 +82,14 @@ export const NAV: NavItem[] = [
 
 /** Choose the most useful mobile destinations for the current sector without relying on registry sort order. */
 const BOTTOM_NAV_PRIORITY: Record<string, string[]> = {
-  restaurant: ["dashboard", "orders", "kitchen", "menu", "delivery", "reservations", "cash", "customers", "driver"],
-  commerce: ["dashboard", "commerce-orders", "delivery", "driver", "product", "sale", "stock", "customers", "site"],
-  school: ["dashboard", "attendance", "student", "class", "deliberation", "task", "site"],
-  clinic: ["dashboard", "appointment", "patient", "invoice", "payment", "site"],
-  hotel: ["dashboard", "booking", "room", "housekeeping", "invoice", "payment", "site"],
-  construction: ["dashboard", "project", "quote", "expense", "material", "material_movement", "invoice", "site"],
+  // IDs below must match NAV keys or generic KINDS IDs exactly. Missing/disabled
+  // modules are skipped and bottomNavFor fills the remaining slots from allowed items.
+  restaurant: ["dashboard", "orders", "kitchen", "menu", "reservations", "cash", "delivery"],
+  commerce: ["dashboard", "commerce-orders", "product", "stock", "sale", "delivery"],
+  school: ["dashboard", "student", "attendance", "class", "grade", "fee", "deliberation"],
+  clinic: ["dashboard", "appointment", "patient", "consultation", "prescription"],
+  hotel: ["dashboard", "booking", "room", "housekeeping", "invoice", "payment"],
+  construction: ["dashboard", "project", "material", "site_report", "expense", "quote", "material_movement"],
 };
 
 export function bottomNavFor<T extends { key: string }>(items: T[], sector: string, limit = 4): T[] {
