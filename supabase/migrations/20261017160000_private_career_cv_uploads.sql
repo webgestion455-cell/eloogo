@@ -6,7 +6,7 @@ on conflict (id) do update set
   file_size_limit = 10485760,
   allowed_mime_types = array['application/pdf'];
 
-create or replace function public.can_upload_platform_cv(p_opportunity_id uuid)
+create or replace function platform_private.can_upload_platform_cv(p_opportunity_id uuid)
 returns boolean
 language sql
 stable
@@ -21,10 +21,11 @@ as $function$
       and o.created_at > now() - interval '20 minutes'
   );
 $function$;
-revoke all on function public.can_upload_platform_cv(uuid) from public;
-grant execute on function public.can_upload_platform_cv(uuid) to anon, authenticated;
+revoke all on function platform_private.can_upload_platform_cv(uuid) from public;
+grant usage on schema platform_private to anon, authenticated;
+grant execute on function platform_private.can_upload_platform_cv(uuid) to anon, authenticated;
 
-create or replace function public.is_platform_admin_for_cv()
+create or replace function platform_private.is_platform_admin_for_cv()
 returns boolean
 language sql
 stable
@@ -36,8 +37,8 @@ as $function$
     where r.user_id = auth.uid() and r.role::text = 'admin'
   );
 $function$;
-revoke all on function public.is_platform_admin_for_cv() from public, anon;
-grant execute on function public.is_platform_admin_for_cv() to authenticated;
+revoke all on function platform_private.is_platform_admin_for_cv() from public, anon;
+grant execute on function platform_private.is_platform_admin_for_cv() to authenticated;
 
 drop policy if exists platform_applications_cv_upload on storage.objects;
 create policy platform_applications_cv_upload on storage.objects
@@ -45,7 +46,7 @@ for insert to anon, authenticated
 with check (
   bucket_id = 'platform-applications'
   and name ~* '^[0-9a-f-]{36}/cv\.pdf$'
-  and public.can_upload_platform_cv(split_part(name, '/', 1)::uuid)
+  and platform_private.can_upload_platform_cv(split_part(name, '/', 1)::uuid)
   and metadata ->> 'mimetype' = 'application/pdf'
   and coalesce((metadata ->> 'size')::bigint, 0) between 1 and 10485760
 );
@@ -53,7 +54,7 @@ with check (
 drop policy if exists platform_applications_cv_admin_read on storage.objects;
 create policy platform_applications_cv_admin_read on storage.objects
 for select to authenticated
-using (bucket_id = 'platform-applications' and public.is_platform_admin_for_cv());
+using (bucket_id = 'platform-applications' and platform_private.is_platform_admin_for_cv());
 
 create or replace function public.attach_platform_cv(p_opportunity_id uuid)
 returns boolean
@@ -64,7 +65,7 @@ as $function$
 declare
   v_path text := p_opportunity_id::text || '/cv.pdf';
 begin
-  if not public.can_upload_platform_cv(p_opportunity_id) then
+  if not platform_private.can_upload_platform_cv(p_opportunity_id) then
     raise exception 'cv_upload_not_allowed' using errcode = '42501';
   end if;
   if not exists (
