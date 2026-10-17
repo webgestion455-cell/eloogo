@@ -12,7 +12,7 @@ const KNOWLEDGE: {
   links?: { label: string; href: string }[];
 }[] = [
   {
-    test: /\b(cr[eé]er|ouvrir|inscri|inscription|compte|inscrire|sign.?up)\b/i,
+    test: /\b(cr[eé]er (?:mon|un|votre)? ?compte|ouvrir (?:mon|un|votre)? ?compte|inscri|inscription|inscrire|sign.?up)\b/i,
     answer: "Vous pouvez créer votre compte ElooGo depuis la page d’inscription. Après validation de votre compte, choisissez votre secteur et renseignez les informations de votre entreprise pour préparer votre espace.",
     links: [link("Créer un compte", "/auth?mode=signup")],
   },
