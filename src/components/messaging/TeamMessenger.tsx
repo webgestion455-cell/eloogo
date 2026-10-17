@@ -116,6 +116,23 @@ export function TeamMessenger() {
     conversationTitle(conversation).toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
 
+  // Keep the inbox ordering fresh immediately, even when a different conversation receives a message.
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase.channel(`tenant-message-inbox-${tenant.id}-${userId}`)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "tenant_messages",
+        filter: `tenant_id=eq.${tenant.id}`,
+      }, (payload) => {
+        const row = payload.new as { conversation_id?: string; tenant_id?: string };
+        if (row.tenant_id !== tenant.id) return;
+        void qc.invalidateQueries({ queryKey: ["messenger-conversations", tenant.id] });
+        if (row.conversation_id) void qc.invalidateQueries({ queryKey: ["messenger-messages", tenant.id, row.conversation_id] });
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [tenant.id, userId, qc]);
+
   useEffect(() => {
     if (!selectedId || !userId) return;
     const channel = supabase.channel(`tenant-messages-${tenant.id}-${selectedId}`)
