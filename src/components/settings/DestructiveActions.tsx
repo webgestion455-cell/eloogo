@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Clock3, ShieldAlert, Trash2 } from "lucide-react";
+import { Clock3, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
