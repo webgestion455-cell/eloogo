@@ -25,6 +25,7 @@ export const SECTOR_PAGES: { icon: LucideIcon; name: string; status: "Disponible
   { icon: Hotel, name: "Hôtel", status: "Disponible", roles: "Propriétaire · Réception · Ménage · Comptable", features: ["Chambres et disponibilités", "Réservations directes", "Check-in / check-out", "Planning ménage"] },
   { icon: HardHat, name: "BTP", status: "Disponible", roles: "Propriétaire · Chef de chantier · Commercial · Comptable", features: ["Chantiers et équipes", "Devis et factures", "Suivi d'avancement", "Documents"] },
   { icon: ShoppingBag, name: "Commerce", status: "Disponible", roles: "Propriétaire · Vendeur · Magasinier · Comptable", features: ["Catalogue produits", "Stock et alertes", "Boutique en ligne", "Commandes et livraisons"] },
+  { icon: Shirt, name: "Mode & couture", status: "Disponible", roles: "Propriétaire · Responsable d’atelier · Styliste · Couturier · Commercial", features: ["Boutique et collections en ligne", "Fiches de mesures clients confidentielles", "Commandes sur mesure et essayages", "Suivi des tissus, fournitures et livraisons"] },
 ];
 
 export const PLANS = [
@@ -64,7 +65,6 @@ const SOON: [LucideIcon, string, string, string[]][] = [
   [PawPrint, "vet", "Clinique vétérinaire", ["Animaux et propriétaires", "Vaccins", "Rappels"]],
   [Camera, "studio", "Photographe & studio", ["Réservation de séances", "Galeries clients", "Devis"]],
   [Megaphone, "agency", "Agence marketing", ["Projets clients", "Devis et factures", "Portfolio"]],
-  [Shirt, "fashion", "Mode & couture", ["Collections", "Mesures clients", "Commandes sur mesure"]],
   [Sparkles, "cleaning", "Nettoyage & pressing", ["Commandes de dépôt", "Suivi des articles", "Tournées"]],
   [Wrench, "craft", "Artisans & dépannage", ["Interventions", "Devis sur place", "Planning des techniciens"]],
   [Shield, "security", "Sécurité privée", ["Agents et postes", "Rondes", "Rapports d'incident"]],
