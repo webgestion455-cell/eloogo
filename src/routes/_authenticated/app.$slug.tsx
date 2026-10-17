@@ -147,7 +147,7 @@ function TenantLayout() {
         <div className="min-w-0 flex-1">
           <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} variant="desktop" /></div>
           <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
-            <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu"><Menu className="h-5 w-5" /></button>
+            <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu" className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-0.5"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
             <div className="ml-auto"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} variant="mobile" /></div>
           </header>
