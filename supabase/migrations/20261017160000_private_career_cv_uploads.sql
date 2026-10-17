@@ -41,6 +41,12 @@ $function$;
 revoke all on function platform_private.is_platform_admin_for_cv() from public, anon;
 grant execute on function platform_private.is_platform_admin_for_cv() to authenticated;
 
+-- Keep helper functions opt-in even though this schema is usable by Storage RLS.
+revoke all on all functions in schema platform_private from public, anon, authenticated;
+grant execute on function platform_private.can_upload_platform_cv(uuid) to anon, authenticated;
+grant execute on function platform_private.is_platform_admin_for_cv() to authenticated;
+alter default privileges in schema platform_private revoke execute on functions from public;
+
 drop policy if exists platform_applications_cv_upload on storage.objects;
 create policy platform_applications_cv_upload on storage.objects
 for insert to anon, authenticated
