@@ -1309,7 +1309,7 @@ function Checkout({
   const label: Record<string, string> = {
     dine_in: "Sur place",
     delivery: "Livraison",
-    takeaway: "À emporter / Retrait",
+    takeaway: site.tenant.sector === "fashion" ? "Retrait à l’atelier" : "À emporter / Retrait",
   };
 
   return (
