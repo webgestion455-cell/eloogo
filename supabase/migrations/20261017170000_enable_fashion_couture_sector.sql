@@ -1,7 +1,5 @@
 -- Enable Mode & couture as a first-class ElooGo sector.
 -- Preserve the existing tenant-creation workflow and extend it through guarded source replacements.
-begin;
-
 insert into public.role_permissions (sector, role, permission)
 select 'fashion',
        case when role = 'seller' then 'sales' else role end,
@@ -86,4 +84,3 @@ begin
 end
 $migration$;
 
-commit;
