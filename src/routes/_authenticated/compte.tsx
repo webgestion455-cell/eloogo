@@ -110,6 +110,8 @@ function Account() {
           {devices?.length === 0 && <li className="py-3 text-sm text-muted-foreground">Aucun appareil enregistré.</li>}
         </ul>
       </section>
+
+      <DestructiveActions mode="account" />
     </div>
   );
 }

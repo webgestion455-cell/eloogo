@@ -308,7 +308,6 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
                       if (!availability.available) return;
                       add(it.id, 1, availability.quantity ?? 99);
                       toast.success(tenant.sector === "commerce" ? `${it.title} ajouté au panier !` : "Ajouté au panier");
-                      if (tenant.sector === "commerce") setOpen(true);
                     }} className="mt-4 inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-4 w-4" />{availability.available ? "Ajouter au panier" : "Indisponible"}</button>;
                   })()}</div>
               </Reveal>))}</div>
@@ -377,7 +376,6 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             add(selectedProduct.id, qty, availability.quantity ?? 99);
             toast.success(`${selectedProduct.title} ajouté au panier !`);
             setSelectedProduct(null);
-            setOpen(true);
           }}
           money={money}
         />
@@ -555,7 +553,7 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
         </div>}
         {list.length ? (displayList.length ? (
           isProduct
-            ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} setSelectedProduct={setSelectedProduct} setOpen={setOpen} />
+            ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} setSelectedProduct={setSelectedProduct} />
             : <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {displayList.map((r) => (
                   <article key={r.id} className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">

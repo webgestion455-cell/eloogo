@@ -11,10 +11,9 @@ type Props = {
   money: (amount: number) => string;
   add: (id: string, delta?: number, max?: number) => void;
   setSelectedProduct: Dispatch<SetStateAction<any | null>>;
-  setOpen: Dispatch<SetStateAction<boolean>>;
 };
 
-export function CommerceProductCatalog({ products, money, add, setSelectedProduct, setOpen }: Props) {
+export function CommerceProductCatalog({ products, money, add, setSelectedProduct }: Props) {
   if (!products.length) return null;
 
   return (
@@ -57,7 +56,7 @@ export function CommerceProductCatalog({ products, money, add, setSelectedProduc
                     </div>
                     <div className="flex min-w-0 items-center gap-2 border-t pt-3 sm:justify-end lg:w-44 lg:shrink-0 lg:flex-col lg:items-stretch lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
                       <Button type="button" variant="outline" size="sm" className="h-9 min-w-0 flex-1 rounded-xl px-2 text-xs sm:flex-none lg:w-full" onClick={() => setSelectedProduct(product)}>Voir détails</Button>
-                      <Button type="button" size="sm" className="h-9 min-w-0 flex-1 rounded-xl px-2 text-xs font-semibold text-on-site sm:flex-none lg:w-full" disabled={!availability.available} onClick={() => { if (!availability.available) return; add(product.id, 1, availability.quantity ?? 99); toast.success(`${product.title} ajouté au panier !`); setOpen(true); }}><ShoppingBag className="mr-1.5 h-3.5 w-3.5 shrink-0" />{availability.available ? "Ajouter au panier" : "Indisponible"}</Button>
+                      <Button type="button" size="sm" className="h-9 min-w-0 flex-1 rounded-xl px-2 text-xs font-semibold text-on-site sm:flex-none lg:w-full" disabled={!availability.available} onClick={() => { if (!availability.available) return; add(product.id, 1, availability.quantity ?? 99); toast.success(`${product.title} ajouté au panier !`); }}><ShoppingBag className="mr-1.5 h-3.5 w-3.5 shrink-0" />{availability.available ? "Ajouter au panier" : "Indisponible"}</Button>
                     </div>
                   </div>
                 </article>

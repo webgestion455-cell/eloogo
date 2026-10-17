@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { buildPublicRequestNotification } from "@/lib/public-request-notifications";
 import { resolvePublicPaymentMethods } from "@/lib/public-payment-methods";
+import { ensureCommerceProductsSection } from "@/modules/sites/commerce-catalog-integrity";
 
 function publicClient() {
   const url = process.env["SUPABASE_URL"]!;
@@ -90,6 +91,11 @@ export const getPublicSite = createServerFn({ method: "GET" })
         hasBankDetails: false,
       });
     }
+    publicSite.content = ensureCommerceProductsSection(
+      publicSite.content,
+      publicSite.tenant.sector,
+      publicSite.records ?? [],
+    );
     return publicSite;
   });
 

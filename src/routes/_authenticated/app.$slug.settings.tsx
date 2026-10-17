@@ -51,7 +51,7 @@ const CLIENT_PAYMENT_METHODS = [
 ];
 
 function Settings() {
-  const { tenant, can } = useTenant();
+  const { tenant, can, role } = useTenant();
   const qc = useQueryClient();
   const [f, setF] = useState({ ...tenant, settings: { ...tenant.settings } });
   useEffect(() => {
@@ -427,7 +427,7 @@ function Settings() {
             </div>
           </div>
 
-remove obsolete settings UI        </div>
+        </div>
 
         {/* SECTION 2 : ENTREPRISE & COORDONNÉES */}
         <div className="grid gap-6 lg:grid-cols-2">
@@ -511,6 +511,14 @@ remove obsolete settings UI        </div>
           </div>
         </section>
       </div>
+      {role === "owner" && (
+        <DestructiveActions
+          mode="workspace"
+          tenantId={tenant.id}
+          tenantSlug={tenant.slug}
+          tenantName={tenant.name}
+        />
+      )}
     </>
   );
 }
