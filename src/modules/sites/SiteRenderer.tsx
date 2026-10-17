@@ -308,7 +308,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
                       if (!availability.available) return;
                       add(it.id, 1, availability.quantity ?? 99);
                       toast.success(tenant.sector === "commerce" ? `${it.title} ajouté au panier !` : "Ajouté au panier");
-                      if (tenant.sector === "commerce") setOpen(true);
+                      
                     }} className="mt-4 inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-4 w-4" />{availability.available ? "Ajouter au panier" : "Indisponible"}</button>;
                   })()}</div>
               </Reveal>))}</div>
@@ -377,7 +377,6 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             add(selectedProduct.id, qty, availability.quantity ?? 99);
             toast.success(`${selectedProduct.title} ajouté au panier !`);
             setSelectedProduct(null);
-            setOpen(true);
           }}
           money={money}
         />
