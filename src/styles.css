@@ -318,3 +318,101 @@ img, video, svg, canvas { max-width: 100%; }
 @supports (padding: max(0px)) {
   body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 }
+
+/* ElooGo responsive baseline: prevent intrinsic content from widening the viewport. */
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  body {
+    min-width: 320px;
+  }
+
+  :where(main, section, article, aside, nav, header, footer, form, fieldset) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  :where(.flex, .inline-flex, .grid, .inline-grid) > * {
+    min-width: 0;
+  }
+
+  :where(p, h1, h2, h3, h4, h5, h6, label, a, button, li, dd, dt, td, th) {
+    overflow-wrap: anywhere;
+  }
+
+  :where(button, [role="button"]) {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.35;
+  }
+
+  :where(input, textarea, select) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  :where(img, video, canvas, iframe, svg) {
+    max-width: 100%;
+  }
+
+  :where(pre, code) {
+    overflow-wrap: anywhere;
+  }
+
+  pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  :where(table) {
+    max-width: 100%;
+  }
+
+  :where([role="dialog"], [data-radix-popper-content-wrapper]) {
+    min-width: 0;
+    max-width: calc(100vw - 1rem);
+  }
+}
+
+/* Small screens: preserve usable controls and the device's safe-area insets. */
+@media (max-width: 767px) {
+  :where(input, textarea, select) {
+    font-size: max(16px, 1em);
+  }
+
+  :where(button, [role="button"]) {
+    overflow-wrap: anywhere;
+  }
+
+  :where(.overflow-x-auto, [data-radix-popper-content-wrapper]) {
+    max-width: 100%;
+  }
+}
+
+/* Respect reduced-motion preferences across app-wide decorative transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
