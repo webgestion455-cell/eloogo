@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouterState } from "@tanstack/react-router";
 import { Bot, Check, ExternalLink, MessageCircle, Send, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,23 @@ export function ElooGoPublicAssistant() {
 
   const visible = isPublicVisitor && PUBLIC_PATHS.has(pathname);
 
+  // Lock the page behind the assistant and let Escape close it. The overlay is
+  // portaled to document.body below so app layouts, transforms, and mobile navs
+  // cannot create a higher stacking context over the assistant.
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (open && messageList.current) {
       messageList.current.scrollTo({ top: messageList.current.scrollHeight, behavior: "smooth" });
@@ -108,18 +126,18 @@ export function ElooGoPublicAssistant() {
     }
   }
 
-  if (!visible) return null;
+  if (!visible || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <>
       {open ? (
         <section
           role="dialog"
           aria-modal="true"
           aria-label="Assistant ElooGo"
-          className="fixed inset-0 z-[90] flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden border-border bg-background shadow-2xl sm:inset-auto sm:bottom-5 sm:right-5 sm:h-[min(76dvh,640px)] sm:w-[min(94vw,400px)] sm:rounded-[1.5rem] sm:border"
+          className="fixed inset-0 z-[2147483000] flex h-[100dvh] min-h-0 w-screen max-w-none flex-col overflow-hidden border-0 bg-background shadow-2xl [padding-left:env(safe-area-inset-left)] [padding-right:env(safe-area-inset-right)]"
         >
-          <header className="flex shrink-0 items-center gap-3 bg-sidebar px-4 py-3 text-sidebar-foreground sm:rounded-t-[1.5rem] sm:py-4">
+          <header className="flex shrink-0 items-center gap-3 bg-sidebar px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] text-sidebar-foreground">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground sm:h-11 sm:w-11">
               <Sparkles className="h-5 w-5" />
             </span>
@@ -179,20 +197,21 @@ export function ElooGoPublicAssistant() {
             )}
           </div>
 
-          <form onSubmit={submit} className="flex shrink-0 items-center gap-2 border-t bg-background p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:rounded-b-[1.5rem] sm:pb-3">
+          <form onSubmit={submit} className="flex shrink-0 items-center gap-2 border-t bg-background p-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
             <Input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Posez votre question…" maxLength={1000} aria-label="Votre question à ElooGo" className="min-h-11 min-w-0 flex-1 rounded-xl" />
             <Button type="submit" size="icon" disabled={busy || input.trim().length < 2} className="h-11 w-11 shrink-0 rounded-xl" aria-label="Envoyer"><Send className="h-4 w-4" /></Button>
           </form>
           <div className="shrink-0 border-t px-3 py-1.5 text-center text-[10px] text-muted-foreground">Pour les demandes liées à un compte, utilisez le canal d’assistance adapté.</div>
         </section>
       ) : (
-        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-[70] sm:bottom-5 sm:right-5">
-          <Button onClick={() => setOpen(true)} className="flex h-12 gap-2 rounded-full px-5 shadow-xl" aria-expanded={false} aria-label="Ouvrir l’assistant ElooGo">
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(.75rem,env(safe-area-inset-right))] z-[2147483000]">
+          <Button onClick={() => setOpen(true)} className="flex h-12 gap-2 rounded-full px-5 shadow-xl" aria-expanded={open} aria-label="Ouvrir l’assistant ElooGo">
             <MessageCircle className="h-5 w-5" />
             <span>Aide ElooGo</span>
           </Button>
         </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 }
