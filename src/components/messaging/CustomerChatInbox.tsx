@@ -21,13 +21,13 @@ export function CustomerChatInbox() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
   const createMediaUpload = useServerFn(createMessageMediaUpload);
-  const audioRecorder = useAudioRecording(setAttachmentFile, () => toast.error("Impossible d’accéder au microphone. Vérifiez les autorisations de votre navigateur."));
   const [userId, setUserId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const audioRecorder = useAudioRecording(setAttachmentFile, () => toast.error("Impossible d’accéder au microphone. Vérifiez les autorisations de votre navigateur."));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
