@@ -9,6 +9,7 @@ describe("sector-aware public SEO structured data", () => {
     ["hotel", "Hotel"],
     ["construction", "GeneralContractor"],
     ["commerce", "Store"],
+    ["fashion", "ClothingStore"],
   ])("uses the %s schema for %s", (sector, schemaType) => {
     const result = buildSectorStructuredData({
       sector,

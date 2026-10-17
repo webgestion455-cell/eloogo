@@ -81,9 +81,9 @@ function Orders() {
   return (
     <>
       <PageHeader
-        title={tenant.sector === "commerce" ? "Commandes clients" : "Commandes"}
-        desc={tenant.sector === "commerce" ? "Commandes reçues depuis votre boutique en ligne." : "Mises à jour en temps réel."}
-        actions={tenant.sector !== "commerce" && can("orders.manage") && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Commande en salle</Button>}
+        title={["commerce", "fashion"].includes(tenant.sector) ? "Commandes clients" : "Commandes"}
+        desc={["commerce", "fashion"].includes(tenant.sector) ? "Commandes reçues depuis votre boutique en ligne." : "Mises à jour en temps réel."}
+        actions={!["commerce", "fashion"].includes(tenant.sector) && can("orders.manage") && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Commande en salle</Button>}
       />
       <div className="mb-4 flex gap-2 overflow-x-auto">
         {FILTERS.map((f) => <Button key={f.id} size="sm" variant={filter === f.id ? "default" : "outline"} onClick={() => setFilter(f.id)}>{f.label}</Button>)}
@@ -97,14 +97,14 @@ function Orders() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold text-foreground">#{o.number} · {o.customer_name}</p>
-                  <p className="text-xs text-muted-foreground">{tenant.sector === "commerce" ? "Boutique en ligne" : t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
+                  <p className="text-xs text-muted-foreground">{["commerce", "fashion"].includes(tenant.sector) ? "Boutique en ligne" : t(`type.${o.type}`)}{o.table_label ? ` · Table ${o.table_label}` : ""} · {formatDateTime(o.created_at)} · {o.customer_phone}</p>
                   {(() => {
                     const flow = resolveOrderPaymentFlow(o);
                     const awaitingPayment = orderNeedsPaymentConfirmation(o);
                     return <>
                       <p className="mt-1 text-xs text-muted-foreground">Encaissement : <span className={o.payment_status === "paid" ? "font-semibold text-success" : "font-semibold text-destructive"}>{o.payment_status === "paid" ? "Réglé" : flow === "manual" ? "Règlement manuel à confirmer" : flow === "online" ? "Paiement en ligne non confirmé" : "À encaisser"}</span>{o.payment_method ? ` · ${PAYMENT_LABELS[o.payment_method] ?? o.payment_method}` : ""}{o.payment_reference ? ` · Réf. ${o.payment_reference}` : ""}</p>
                       {awaitingPayment && <p className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{flow === "manual" ? "Vérifiez la réception réelle des fonds, puis confirmez-la ici. La préparation restera bloquée jusque-là." : "Le prestataire doit confirmer le paiement. Ne préparez pas cette commande avant confirmation."}</p>}
-                      <Pill tone={awaitingPayment ? "pending" : o.status}>{awaitingPayment ? (flow === "manual" ? "Paiement manuel à confirmer" : "Paiement en attente") : tenant.sector === "commerce" && o.status === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${o.status}`, tenant.locale)}</Pill>
+                      <Pill tone={awaitingPayment ? "pending" : o.status}>{awaitingPayment ? (flow === "manual" ? "Paiement manuel à confirmer" : "Paiement en attente") : ["commerce", "fashion"].includes(tenant.sector) && o.status === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${o.status}`, tenant.locale)}</Pill>
                     </>;
                   })()}
                 </div>
@@ -148,7 +148,7 @@ function Orders() {
                       );
                     })()}
                     {!["cancelled", "completed", "delivered"].includes(o.status) && <Button size="sm" variant="ghost" onClick={() => cancelOrder(o)}>Annuler</Button>}
-                    {next && !orderNeedsPaymentConfirmation(o) && <Button size="sm" onClick={() => update(o, { status: next })}>{tenant.sector === "commerce" && next === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${next}`, tenant.locale)}</Button>}
+                    {next && !orderNeedsPaymentConfirmation(o) && <Button size="sm" onClick={() => update(o, { status: next })}>{["commerce", "fashion"].includes(tenant.sector) && next === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${next}`, tenant.locale)}</Button>}
                   </div>
                 )}
               </div>

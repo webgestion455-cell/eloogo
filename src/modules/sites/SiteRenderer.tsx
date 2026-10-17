@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Package, Truck, Loader2, Search, ArrowUpDown } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Phone, Mail, MapPin, Clock, Instagram, Facebook, Star, X, LocateFixed, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Menu as MenuIcon, Home, LayoutGrid, CalendarCheck, MessageCircle, ChefHat, Bike, GraduationCap, ShieldCheck, Award, Stethoscope, BedDouble, HardHat, Sparkles, Package, Truck, Loader2, Search, ArrowUpDown } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { fontFamilyFor, onColor, sectionDefaultBody, type SiteContent, type Section } from "./templates";
@@ -145,7 +145,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const moreNav = pages.slice(4);
   const byType = (...types: string[]) => { for (const ty of types) { const f = visible.find((x) => x.type === ty); if (f) return f.id; } return undefined; };
   const ctaId = ["school", "clinic", "construction"].includes(tenant.sector) ? (byType("request", "reservation") ?? mainId)
-    : tenant.sector === "commerce" ? (byType("products") ?? requestId)
+    : (tenant.sector === "commerce" || tenant.sector === "fashion") ? (byType("products") ?? requestId)
     : tenant.sector === "restaurant" ? (byType("menu", "order") ?? requestId)
     : tenant.sector === "hotel" ? (byType("reservation", "request", "rooms"))
     : (mainId ?? requestId);
@@ -201,7 +201,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             )}
           </nav>
           <div className="flex shrink-0 items-center gap-2">
-            {tenant.sector === "restaurant" && (
+            {["restaurant", "commerce", "fashion"].includes(tenant.sector) && (
               <button onClick={() => setOpen(true)} className="relative grid h-10 w-10 place-items-center rounded-full border transition hover:bg-muted" aria-label="Panier">
                 <ShoppingBag className="h-4 w-4" />{count > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-site px-1 text-[10px] font-bold text-on-site svg-pop">{count}</span>}
               </button>
@@ -301,13 +301,13 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
               <Reveal key={it.id} delay={i * 100} className="group overflow-hidden rounded-3xl border bg-card transition duration-500 hover:-translate-y-1 hover:shadow-deep">
                 <div className="relative aspect-[4/3] overflow-hidden bg-site">{it.image ? <SiteImage src={it.image} alt={it.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /> : <><div className="bg-aurora" /><span className={`absolute inset-0 grid place-items-center text-5xl text-on-site opacity-80 ${headingFont}`}>{it.title.charAt(0)}</span></>}</div>
                 <div className="p-5"><div className="flex items-start justify-between gap-3"><p className="min-w-0 text-lg font-semibold">{it.title}</p>{it.price != null && <p className="shrink-0 font-semibold text-site">{money(it.price)}</p>}</div>{it.text && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{it.text}</p>}
-                  {(tenant.sector === "restaurant" || tenant.sector === "commerce") && (() => {
-                    const product = tenant.sector === "commerce" ? (site.records ?? []).find((record) => record.id === it.id && record.kind === "product") : null;
+                  {(tenant.sector === "restaurant" || (tenant.sector === "commerce" || tenant.sector === "fashion")) && (() => {
+                    const product = (tenant.sector === "commerce" || tenant.sector === "fashion") ? (site.records ?? []).find((record) => record.id === it.id && record.kind === "product") : null;
                     const availability = product ? getProductAvailability({ ...product.data, status: product.status ?? product.data.status }) : { available: true, quantity: 99, label: "Disponible" };
                     return <button type="button" disabled={!availability.available} onClick={() => {
                       if (!availability.available) return;
                       add(it.id, 1, availability.quantity ?? 99);
-                      toast.success(tenant.sector === "commerce" ? `${it.title} ajouté au panier !` : "Ajouté au panier");
+                      toast.success((tenant.sector === "commerce" || tenant.sector === "fashion") ? `${it.title} ajouté au panier !` : "Ajouté au panier");
                     }} className="mt-4 inline-flex items-center gap-2 rounded-full bg-site px-4 py-2 text-sm font-semibold text-on-site transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-4 w-4" />{availability.available ? "Ajouter au panier" : "Indisponible"}</button>;
                   })()}</div>
               </Reveal>))}</div>
@@ -471,9 +471,10 @@ const HIGHLIGHTS: Record<string, { icon: typeof Star; title: string; text: strin
   hotel: [{ icon: BedDouble, title: "Chambres confortables", text: "Literie premium et équipements modernes." }, { icon: Clock, title: "Accueil 24 h/24", text: "Une équipe disponible à tout moment." }, { icon: MapPin, title: "Emplacement idéal", text: "Proche de tout, au calme." }],
   construction: [{ icon: HardHat, title: "Savoir-faire", text: "Des équipes qualifiées sur chaque chantier." }, { icon: Clock, title: "Délais tenus", text: "Planning clair et suivi transparent." }, { icon: Award, title: "Garantie qualité", text: "Des ouvrages solides et conformes." }],
   commerce: [{ icon: Package, title: "Produits sélectionnés", text: "La qualité au meilleur prix." }, { icon: Truck, title: "Livraison rapide", text: "Recevez vos achats sans attendre." }, { icon: ShieldCheck, title: "Achat en confiance", text: "Paiement simple et service client réactif." }],
+  fashion: [{ icon: Sparkles, title: "Créations soignées", text: "Des coupes et des finitions travaillées avec attention." }, { icon: CalendarCheck, title: "Essayages organisés", text: "Suivez les étapes de votre création sur mesure." }, { icon: ShieldCheck, title: "Mesures confidentielles", text: "Les informations d’atelier restent dans votre espace privé." }],
 };
-const SECTOR_BADGE: Record<string, string> = { restaurant: "Votre table vous attend", school: "Établissement", clinic: "Centre de santé", hotel: "Votre séjour", construction: "Nos chantiers", commerce: "Votre boutique" };
-const CTA_TITLE: Record<string, string> = { restaurant: "Une petite faim ? Commandez maintenant", school: "Inscrivez votre enfant dès aujourd'hui", clinic: "Prenez rendez-vous en quelques clics", hotel: "Réservez votre prochain séjour", construction: "Un projet ? Recevez votre devis", commerce: "Découvrez nos nouveautés" };
+const SECTOR_BADGE: Record<string, string> = { restaurant: "Votre table vous attend", school: "Établissement", clinic: "Centre de santé", hotel: "Votre séjour", construction: "Nos chantiers", commerce: "Votre boutique", fashion: "Votre atelier" };
+const CTA_TITLE: Record<string, string> = { restaurant: "Une petite faim ? Commandez maintenant", school: "Inscrivez votre enfant dès aujourd'hui", clinic: "Prenez rendez-vous en quelques clics", hotel: "Réservez votre prochain séjour", construction: "Un projet ? Recevez votre devis", commerce: "Découvrez nos nouveautés", fashion: "Une création qui vous ressemble" };
 const PAGE_INTRO: Partial<Record<string, string>> = {
   menu: "Découvrez nos plats et commandez en ligne en quelques clics.", order: "Composez votre commande et choisissez livraison ou retrait.",
   reservation: "Réservez votre table, nous confirmons rapidement.", reviews: "Ce que nos clients disent de nous.", gallery: "Un aperçu en images.",
@@ -1308,7 +1309,7 @@ function Checkout({
   const label: Record<string, string> = {
     dine_in: "Sur place",
     delivery: "Livraison",
-    takeaway: "À emporter / Retrait",
+    takeaway: site.tenant.sector === "fashion" ? "Retrait à l’atelier" : "À emporter / Retrait",
   };
 
   return (
@@ -1554,7 +1555,7 @@ function Checkout({
                 <Textarea
                   value={f.notes}
                   onChange={(e) => setF({ ...f, notes: e.target.value })}
-                  placeholder={site.tenant.sector === "commerce" ? "Ex. Couleur, taille ou référence souhaitée…" : site.tenant.sector === "restaurant" ? "Ex. Sans piment, allergie alimentaire ou cuisson souhaitée…" : "Ex. Instructions particulières pour votre commande…"}
+                  placeholder={(site.tenant.sector === "commerce" || site.tenant.sector === "fashion") ? "Ex. Couleur, taille ou référence souhaitée…" : site.tenant.sector === "restaurant" ? "Ex. Sans piment, allergie alimentaire ou cuisson souhaitée…" : "Ex. Instructions particulières pour votre commande…"}
                   className="text-xs rounded-lg resize-none h-16"
                 />
               </div>
