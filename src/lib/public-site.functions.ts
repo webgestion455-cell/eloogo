@@ -4,6 +4,7 @@ import { z } from "zod";
 import { buildPublicRequestNotification } from "@/lib/public-request-notifications";
 import { resolvePublicPaymentMethods } from "@/lib/public-payment-methods";
 import { ensureCommerceProductsSection } from "@/modules/sites/commerce-catalog-integrity";
+import { isPublicRequestAllowedForSector, PUBLIC_NIGHTS_PATTERN } from "@/lib/public-request-policy";
 
 function publicClient() {
   const url = process.env["SUPABASE_URL"]!;
@@ -106,7 +107,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
 export const submitPublicRequest = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     slug: z.string().trim().min(1).max(60),
-    kind: z.enum(["lead", "appointment", "booking", "student"]),
+    kind: z.enum(["lead", "appointment", "booking", "student", "custom_order"]),
     name: z.string().trim().min(2).max(100),
     phone: z.string().trim().min(6).max(30),
     email: z.string().trim().max(200).email().or(z.literal("")).optional(),
@@ -117,8 +118,10 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       birthDate: z.string().max(20).optional(), gender: z.string().max(20).optional(),
       parentName: z.string().max(100).optional(), address: z.string().max(250).optional(),
       previousSchool: z.string().max(200).optional(), notes: z.string().max(1000).optional(),
-      room: z.string().max(100).optional(), nights: z.string().regex(/^\\d{1,3}$/).optional(),
+      room: z.string().max(100).optional(), nights: z.string().regex(PUBLIC_NIGHTS_PATTERN).optional(),
       doctor: z.string().max(100).optional(), durationMinutes: z.enum(["15", "30", "45", "60", "90", "120"]).optional(),
+      garmentType: z.enum(["Robe", "Ensemble", "Chemise", "Pantalon", "Costume", "Tenue traditionnelle", "Retouche", "Autre"]).optional(),
+      fabric: z.string().max(120).optional(), collection: z.string().max(120).optional(), measurementRef: z.string().max(120).optional(),
     }).optional(),
   }).parse(d))
   .handler(async ({ data }) => {
@@ -135,15 +138,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     }
     if (!tenant || tenant.status !== "active") throw new Error("Cet établissement n'est pas disponible pour le moment.");
 
-    const allowedBySector: Record<string, string[]> = {
-      school: ["student", "lead"],
-      clinic: ["appointment", "lead"],
-      hotel: ["booking", "lead"],
-      construction: ["lead"],
-      commerce: ["lead"],
-      restaurant: ["lead"],
-    };
-    if (!(allowedBySector[tenant.sector] ?? ["lead"]).includes(data.kind)) {
+    if (!isPublicRequestAllowedForSector(tenant.sector, data.kind)) {
       throw new Error("Ce formulaire ne correspond pas au secteur de l'établissement.");
     }
     if (data.date && new Date(data.date).getTime() < Date.now() - 60 * 60 * 1000) {
@@ -188,6 +183,13 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
         doctor: data.details.doctor ?? "",
         duration_minutes: data.details.durationMinutes ?? "",
         pre_registration: data.kind === "student",
+        ...(data.kind === "custom_order" ? {
+          client: data.name,
+          garment_type: data.details.garmentType ?? "",
+          fabric: data.details.fabric ?? "",
+          collection: data.details.collection ?? "",
+          measurement_ref: data.details.measurementRef ?? "",
+        } : {}),
       } : {}),
     };
     const { data: created, error: insertError } = await supabaseAdmin
@@ -195,8 +197,10 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       .insert({
         tenant_id: tenant.id,
         kind: data.kind,
-        title: data.name,
-        status: data.kind === "student" ? "pré-inscrit" : "nouveau",
+        title: data.kind === "custom_order" && data.details?.garmentType
+          ? `${data.details.garmentType} — ${data.name}`.slice(0, 160)
+          : data.name,
+        status: data.kind === "student" ? "pré-inscrit" : data.kind === "custom_order" ? "nouvelle" : "nouveau",
         starts_at: data.date ?? null,
         data: requestData,
       })
