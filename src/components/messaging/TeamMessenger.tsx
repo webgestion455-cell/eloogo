@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Edit2, FileAudio, Image as ImageIcon, Loader2, MessageCircle, Paperclip, Plus, Search, Send, Users, X } from "lucide-react";
+import { ArrowLeft, Check, Edit2, FileAudio, Image as ImageIcon, Loader2, Mic, Square, MessageCircle, Paperclip, Plus, Search, Send, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
 import { createMessageMediaUpload } from "@/lib/message-media.functions";
+import { useAudioRecording } from "@/hooks/useAudioRecording";
 
 type Member = { user_id: string; display_name: string | null; role: string };
 type Conversation = {
@@ -28,6 +29,7 @@ export function TeamMessenger() {
   const { tenant, can } = useTenant();
   const canSend = can("messages.send");
   const createMediaUpload = useServerFn(createMessageMediaUpload);
+  const audioRecorder = useAudioRecording(setAttachmentFile, () => toast.error("Impossible d’accéder au microphone. Vérifiez les autorisations de votre navigateur."));
   const qc = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -349,12 +351,15 @@ export function TeamMessenger() {
                   <button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer la pièce jointe"><X className="h-4 w-4" /></button>
                 </div>}
                 <div className="flex items-end gap-2">
-                  <Button type="button" variant="outline" size="icon" disabled={!canSend || Boolean(editingId) || sending}
+                  <Button type="button" variant="outline" size="icon" disabled={!canSend || Boolean(editingId) || sending || audioRecorder.isRecording}
                     onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image ou un audio"><Paperclip className="h-4 w-4" /></Button>
+                  <Button type="button" variant={audioRecorder.isRecording ? "destructive" : "outline"} size="icon" disabled={!canSend || Boolean(editingId) || sending}
+                    onClick={() => audioRecorder.isRecording ? audioRecorder.stopRecording() : void audioRecorder.startRecording()}
+                    aria-label={audioRecorder.isRecording ? "Terminer l’enregistrement audio" : "Enregistrer un audio"}>{audioRecorder.isRecording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</Button>
                   <textarea value={draft} onChange={(event) => setDraft(event.target.value)} disabled={!canSend} maxLength={4000} rows={2} placeholder={canSend ? "Écrire un message… (Entrée pour un nouveau paragraphe)" : "Messagerie en lecture seule"} className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
                   <Button type="submit" size="icon" disabled={!canSend || (!draft.trim() && !attachmentFile) || sending} aria-label={editingId ? "Enregistrer la modification" : "Envoyer le message"}>{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}</Button>
                 </div>
-                <p className="mt-1 text-right text-[10px] text-muted-foreground">{draft.length}/4000 · Images et audios jusqu’à 5 Mo</p>
+                {audioRecorder.isRecording && <p className="mt-1 text-xs font-medium text-destructive">Enregistrement audio en cours… Appuyez sur le carré pour terminer.</p>}<p className="mt-1 text-right text-[10px] text-muted-foreground">{draft.length}/4000 · Images et audios jusqu’à 5 Mo</p>
               </form>
             </>}
           </main>
