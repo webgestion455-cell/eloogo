@@ -5,14 +5,14 @@ create schema auth;
 create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid
 language sql stable
-as $ select nullif(current_setting('test.user_id', true), '')::uuid $;
+as $uid$ select nullif(current_setting('test.user_id', true), '')::uuid $uid$;
 create function auth.jwt() returns jsonb
 language sql stable
-as $ select jsonb_build_object('email', current_setting('test.email', true)) $;
+as $jwt$ select jsonb_build_object('email', current_setting('test.email', true)) $jwt$;
 create type public.app_role as enum ('admin');
 create function public.has_role(_user_id uuid, _role public.app_role) returns boolean
 language sql stable
-as $ select auth.uid() is not null and _user_id=auth.uid() and coalesce(current_setting('test.is_admin', true), 'false')='true' $;
+as $role$ select auth.uid() is not null and _user_id=auth.uid() and coalesce(current_setting('test.is_admin', true), 'false')='true' $role$;
 create table public.tenants (
   id uuid primary key,
   slug text not null,
