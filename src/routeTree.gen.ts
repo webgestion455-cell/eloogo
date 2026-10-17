@@ -32,6 +32,7 @@ import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as PaiementStatusRouteImport } from './routes/paiement.$status'
 import { Route as PortailSlugRouteImport } from './routes/portail.$slug'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
+import { Route as SProductDetailRouteImport } from './routes/s.$slug.produit.$productId'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
@@ -163,6 +164,11 @@ const PortailSlugRoute = PortailSlugRouteImport.update({
 const SSlugRoute = SSlugRouteImport.update({
   id: '/s/$slug',
   path: '/s/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SProductDetailRoute = SProductDetailRouteImport.update({
+  id: '/s/$slug/produit/$productId',
+  path: '/s/$slug/produit/$productId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrackTokenRoute = TrackTokenRouteImport.update({
@@ -384,6 +390,7 @@ export interface FileRoutesByFullPath {
   '/paiement/$status': typeof PaiementStatusRoute
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
+  '/s/$slug/produit/$productId': typeof SProductDetailRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
@@ -556,6 +563,7 @@ export interface FileRouteTypes {
     | '/paiement/$status'
     | '/portail/$slug'
     | '/s/$slug'
+    | '/s/$slug/produit/$productId'
     | '/track/$token'
     | '/app/$slug'
     | '/api/internal/notification-email'
@@ -719,6 +727,7 @@ export interface RootRouteChildren {
   PaiementStatusRoute: typeof PaiementStatusRoute
   PortailSlugRoute: typeof PortailSlugRoute
   SSlugRoute: typeof SSlugRoute
+  SProductDetailRoute: typeof SProductDetailRoute
   TrackTokenRoute: typeof TrackTokenRoute
   ApiInternalNotificationEmailRoute: typeof ApiInternalNotificationEmailRoute
   ApiInternalPaymentSmokeRoute: typeof ApiInternalPaymentSmokeRoute
@@ -866,6 +875,13 @@ declare module '@tanstack/react-router' {
       path: '/s/$slug'
       fullPath: '/s/$slug'
       preLoaderRoute: typeof SSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$slug/produit/$productId': {
+      id: '/s/$slug/produit/$productId'
+      path: '/s/$slug/produit/$productId'
+      fullPath: '/s/$slug/produit/$productId'
+      preLoaderRoute: typeof SProductDetailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/track/$token': {
@@ -1194,6 +1210,7 @@ const rootRouteChildren: RootRouteChildren = {
   PaiementStatusRoute: PaiementStatusRoute,
   PortailSlugRoute: PortailSlugRoute,
   SSlugRoute: SSlugRoute,
+  SProductDetailRoute: SProductDetailRoute,
   TrackTokenRoute: TrackTokenRoute,
   ApiInternalNotificationEmailRoute: ApiInternalNotificationEmailRoute,
   ApiInternalPaymentSmokeRoute: ApiInternalPaymentSmokeRoute,
