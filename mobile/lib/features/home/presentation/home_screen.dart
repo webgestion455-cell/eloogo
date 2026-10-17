@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/eloogo_brand_mark.dart';
 import '../../workspaces/data/workspace_repository.dart';
 import '../../workspaces/domain/workspace.dart';
 import '../../modules/presentation/tenant_module_screen.dart';
@@ -41,22 +42,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Row(children: [
-        Container(
-          width: 34, height: 34,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppTheme.primary, AppTheme.accent],
-            ),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          alignment: Alignment.center,
-          child: const Text('E', style: TextStyle(
-            color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900,
-          )),
-        ),
-        const SizedBox(width: 10),
-        const Text('ElooGo', style: TextStyle(fontWeight: FontWeight.w900)),
+      title: const Row(children: [
+        ElooGoBrandMark(size: 34),
+        SizedBox(width: 10),
+        Text('ElooGo', style: TextStyle(fontWeight: FontWeight.w900)),
       ]),
       actions: [
         IconButton(

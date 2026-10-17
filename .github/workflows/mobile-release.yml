@@ -104,6 +104,11 @@ jobs:
       - name: Install packages
         run: flutter pub get
 
+      - name: Generate branded native icons and splash
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+
       - name: Format and analyze
         run: |
           dart format --output=none --set-exit-if-changed lib test
@@ -121,11 +126,22 @@ jobs:
             --dart-define=SUPABASE_URL=https://oibvuplacrxpycqcfwmy.supabase.co \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo
 
-      - name: Verify artifacts exist
+      - name: Verify package ID and release signatures
+        shell: bash
         run: |
-          test -s build/app/outputs/flutter-apk/app-release.apk
-          test -s build/app/outputs/bundle/release/app-release.aab
-          sha256sum build/app/outputs/flutter-apk/app-release.apk build/app/outputs/bundle/release/app-release.aab
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          AAB="build/app/outputs/bundle/release/app-release.aab"
+          test -s "$APK"
+          test -s "$AAB"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='app.eloogo.mobile'"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          jarsigner -verify -verbose -certs "$AAB"
+          sha256sum "$APK" "$AAB"
 
       - name: Upload signed release artifacts
         uses: actions/upload-artifact@v4
