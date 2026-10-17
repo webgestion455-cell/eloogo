@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { CustomerChatSettings } from "@/components/messaging/CustomerChatSettings";
+import { DestructiveActions } from "@/components/settings/DestructiveActions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/settings")({
   head: () => ({

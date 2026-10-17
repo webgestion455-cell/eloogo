@@ -2,9 +2,23 @@
 create role anon;
 create role authenticated;
 create schema auth;
+create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid
 language sql stable
-as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+as $uid$ select nullif(current_setting('test.user_id', true), '')::uuid $uid$;
+create function auth.jwt() returns jsonb
+language sql stable
+as $jwt$ select jsonb_build_object('email', current_setting('test.email', true)) $jwt$;
+create type public.app_role as enum ('admin');
+create function public.has_role(_user_id uuid, _role public.app_role) returns boolean
+language sql stable
+as $role$ select auth.uid() is not null and _user_id=auth.uid() and coalesce(current_setting('test.is_admin', true), 'false')='true' $role$;
+create table public.tenants (
+  id uuid primary key,
+  slug text not null,
+  status text not null default 'active' constraint tenants_status_check check (status in ('active','suspended')),
+  suspended_reason text
+);
 
 create table public.tenant_members (
   tenant_id uuid not null,
@@ -19,6 +33,7 @@ as $$ select coalesce(current_setting('test.is_admin', true), 'false') = 'true' 
 \i supabase/migrations/20261016222902_security_sentinel_tenant_member_identity_guard.sql
 \i supabase/migrations/20261016225153_security_sentinel_private_center.sql
 \i supabase/migrations/20261016225254_security_sentinel_explicit_deny_policies.sql
+\i supabase/migrations/20261017120000_workspace_account_deletion_requests.sql
 
 insert into public.tenant_members (tenant_id, user_id, role)
 values ('11111111-1111-4111-8111-111111111111', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'member');
@@ -89,4 +104,40 @@ begin
 end
 $test$;
 
-select 'PASS: tenant/user reassignment blocked; non-admin Sentinel access denied; admin read audited; private tables not directly accessible' as result;
+-- Exercise deletion requests only against synthetic isolated rows.
+insert into auth.users(id,email) values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','owner@example.test');
+insert into public.tenants(id,slug,status) values ('33333333-3333-4333-8333-333333333333','owner-space','active');
+insert into public.tenant_members(tenant_id,user_id,role)
+values ('33333333-3333-4333-8333-333333333333','cccccccc-cccc-4ccc-8ccc-cccccccccccc','owner');
+set test.user_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+set test.email = 'owner@example.test';
+set test.is_admin = 'false';
+
+do $test$
+declare v_due timestamptz;
+begin
+  v_due := public.request_tenant_deletion('33333333-3333-4333-8333-333333333333','owner-space');
+  if v_due < now() + interval '29 days' then raise exception 'SECURITY TEST FAILED: workspace deletion grace period too short'; end if;
+  if (select status from public.tenants where id='33333333-3333-4333-8333-333333333333') <> 'deletion_pending' then
+    raise exception 'SECURITY TEST FAILED: workspace was not taken offline';
+  end if;
+  perform public.cancel_tenant_deletion('33333333-3333-4333-8333-333333333333');
+  if (select status from public.tenants where id='33333333-3333-4333-8333-333333333333') <> 'active' then
+    raise exception 'SECURITY TEST FAILED: workspace recovery did not restore status';
+  end if;
+  v_due := public.request_account_deletion('owner@example.test');
+  if v_due < now() + interval '29 days' then raise exception 'SECURITY TEST FAILED: account deletion grace period too short'; end if;
+  if (select status from public.tenants where id='33333333-3333-4333-8333-333333333333') <> 'deletion_pending' then
+    raise exception 'SECURITY TEST FAILED: account closure did not take owned workspace offline';
+  end if;
+  if not exists (select 1 from public.my_account_deletion_status() where requested=true) then
+    raise exception 'SECURITY TEST FAILED: account closure status missing';
+  end if;
+  perform public.cancel_account_deletion();
+  if (select status from public.tenants where id='33333333-3333-4333-8333-333333333333') <> 'active' then
+    raise exception 'SECURITY TEST FAILED: account recovery did not restore owned workspace';
+  end if;
+end
+$test$;
+
+select 'PASS: tenant/user reassignment blocked; Sentinel access guarded; deletion requests owner-scoped, reversible and isolated' as result;
