@@ -867,8 +867,8 @@ function RequestForm({
   sector: string;
   rooms?: { id: string; title: string; status: string | null; amount: number | null }[];
 }) {
-  const kind = sector === "clinic" ? "appointment" : sector === "hotel" ? "booking" : "lead";
-  const withDate = kind !== "lead";
+  const kind = sector === "clinic" ? "appointment" : sector === "hotel" ? "booking" : sector === "fashion" ? "custom_order" : "lead";
+  const withDate = kind === "appointment" || kind === "booking";
   const availableRooms = rooms.filter((room) => {
     const status = (room.status ?? "").trim().toLowerCase();
     return !status || ["disponible", "available"].includes(status);
@@ -883,6 +883,9 @@ function RequestForm({
     nights: "1",
     doctor: "",
     durationMinutes: "30",
+    garmentType: "Robe",
+    fabric: "",
+    collection: "",
   });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -923,7 +926,9 @@ function RequestForm({
             ? { details: { room: f.room, nights: f.nights } }
             : kind === "appointment"
               ? { details: { doctor: f.doctor.trim(), durationMinutes: f.durationMinutes } }
-              : {}),
+              : kind === "custom_order"
+                ? { details: { garmentType: f.garmentType, fabric: f.fabric.trim(), collection: f.collection.trim() } }
+                : {}),
         },
       });
       setSent(true);
@@ -944,7 +949,9 @@ function RequestForm({
             ? "La réservation reste en attente jusqu'à la confirmation de l'établissement."
             : kind === "appointment"
               ? "Le rendez-vous sera confirmé par l'équipe médicale."
-              : "L'établissement vous recontactera rapidement."}
+              : kind === "custom_order"
+                ? "Votre demande de création a été transmise à l’atelier. L’équipe vous recontactera pour préciser le modèle, les mesures et le devis."
+                : "L'établissement vous recontactera rapidement."}
         </p>
       </div>
     );
@@ -964,11 +971,30 @@ function RequestForm({
         <Label>Email</Label>
         <Input type="email" maxLength={200} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
       </div>
-      {withDate && (
+      {(withDate || kind === "custom_order") && (
         <div className="space-y-1.5">
-          <Label>{kind === "booking" ? "Date et heure d'arrivée" : "Date et heure souhaitées"}</Label>
-          <Input required type="datetime-local" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+          <Label>{kind === "booking" ? "Date et heure d'arrivée" : kind === "custom_order" ? "Date de livraison souhaitée (facultatif)" : "Date et heure souhaitées"}</Label>
+          <Input required={withDate} type="datetime-local" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
         </div>
+      )}
+      {kind === "custom_order" && (
+        <>
+          <div className="space-y-1.5">
+            <Label>Type de tenue *</Label>
+            <select required value={f.garmentType} onChange={(e) => setF({ ...f, garmentType: e.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+              {["Robe", "Ensemble", "Chemise", "Pantalon", "Costume", "Tenue traditionnelle", "Retouche", "Autre"].map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Tissu ou matière souhaitée (facultatif)</Label>
+            <Input maxLength={120} value={f.fabric} onChange={(e) => setF({ ...f, fabric: e.target.value })} placeholder="Ex. coton, wax, lin…" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Collection ou inspiration (facultatif)</Label>
+            <Input maxLength={120} value={f.collection} onChange={(e) => setF({ ...f, collection: e.target.value })} placeholder="Nom de collection, style ou référence" />
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">Pour protéger vos mesures personnelles, ne les saisissez pas ici. L’atelier organisera une prise de mesures confidentielle si nécessaire.</p>
+        </>
       )}
       {kind === "booking" && (
         <>
@@ -1020,11 +1046,11 @@ function RequestForm({
         </>
       )}
       <div className="space-y-1.5 sm:col-span-2">
-        <Label>{kind === "booking" ? "Demandes particulières" : kind === "appointment" ? "Motif de consultation" : "Message"}</Label>
+        <Label>{kind === "booking" ? "Demandes particulières" : kind === "appointment" ? "Motif de consultation" : kind === "custom_order" ? "Description du modèle souhaité" : "Message"}</Label>
         <Textarea maxLength={2000} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
       </div>
       <Button type="submit" disabled={busy} className="bg-site text-on-site sm:col-span-2 sm:w-fit">
-        {busy ? "Envoi…" : kind === "booking" ? "Demander cette réservation" : kind === "appointment" ? "Demander un rendez-vous" : "Envoyer la demande"}
+        {busy ? "Envoi…" : kind === "booking" ? "Demander cette réservation" : kind === "appointment" ? "Demander un rendez-vous" : kind === "custom_order" ? "Demander une création sur mesure" : "Envoyer la demande"}
       </Button>
     </form>
   );
