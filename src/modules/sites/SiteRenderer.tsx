@@ -1555,7 +1555,7 @@ function Checkout({
                 <Textarea
                   value={f.notes}
                   onChange={(e) => setF({ ...f, notes: e.target.value })}
-                  placeholder={site.(tenant.sector === "commerce" || tenant.sector === "fashion") ? "Ex. Couleur, taille ou référence souhaitée…" : site.tenant.sector === "restaurant" ? "Ex. Sans piment, allergie alimentaire ou cuisson souhaitée…" : "Ex. Instructions particulières pour votre commande…"}
+                  placeholder={(site.tenant.sector === "commerce" || site.tenant.sector === "fashion") ? "Ex. Couleur, taille ou référence souhaitée…" : site.tenant.sector === "restaurant" ? "Ex. Sans piment, allergie alimentaire ou cuisson souhaitée…" : "Ex. Instructions particulières pour votre commande…"}
                   className="text-xs rounded-lg resize-none h-16"
                 />
               </div>
