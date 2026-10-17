@@ -43,6 +43,7 @@ import { Route as AuthenticatedAppSlugAuditRouteImport } from './routes/_authent
 import { Route as AuthenticatedAppSlugBillingRouteImport } from './routes/_authenticated/app.$slug.billing'
 import { Route as AuthenticatedAppSlugCashRouteImport } from './routes/_authenticated/app.$slug.cash'
 import { Route as AuthenticatedAppSlugCustomersRouteImport } from './routes/_authenticated/app.$slug.customers'
+import { Route as AuthenticatedAppSlugChatClientsRouteImport } from './routes/_authenticated/app.$slug.chat-clients'
 import { Route as AuthenticatedAppSlugDeliberationRouteImport } from './routes/_authenticated/app.$slug.deliberation'
 import { Route as AuthenticatedAppSlugDeliveryRouteImport } from './routes/_authenticated/app.$slug.delivery'
 import { Route as AuthenticatedAppSlugDomainsRouteImport } from './routes/_authenticated/app.$slug.domains'
@@ -52,6 +53,7 @@ import { Route as AuthenticatedAppSlugIngredientsRouteImport } from './routes/_a
 import { Route as AuthenticatedAppSlugKitchenRouteImport } from './routes/_authenticated/app.$slug.kitchen'
 import { Route as AuthenticatedAppSlugMarketingRouteImport } from './routes/_authenticated/app.$slug.marketing'
 import { Route as AuthenticatedAppSlugMenuRouteImport } from './routes/_authenticated/app.$slug.menu'
+import { Route as AuthenticatedAppSlugMessagesRouteImport } from './routes/_authenticated/app.$slug.messages'
 import { Route as AuthenticatedAppSlugOrdersRouteImport } from './routes/_authenticated/app.$slug.orders'
 import { Route as AuthenticatedAppSlugReservationsRouteImport } from './routes/_authenticated/app.$slug.reservations'
 import { Route as AuthenticatedAppSlugSettingsRouteImport } from './routes/_authenticated/app.$slug.settings'
@@ -237,6 +239,12 @@ const AuthenticatedAppSlugCustomersRoute =
     path: '/customers',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
+const AuthenticatedAppSlugChatClientsRoute =
+  AuthenticatedAppSlugChatClientsRouteImport.update({
+    id: '/chat-clients',
+    path: '/chat-clients',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
 const AuthenticatedAppSlugDeliberationRoute =
   AuthenticatedAppSlugDeliberationRouteImport.update({
     id: '/deliberation',
@@ -283,6 +291,12 @@ const AuthenticatedAppSlugMarketingRoute =
   AuthenticatedAppSlugMarketingRouteImport.update({
     id: '/marketing',
     path: '/marketing',
+    getParentRoute: () => AuthenticatedAppSlugRoute,
+  } as any)
+const AuthenticatedAppSlugMessagesRoute =
+  AuthenticatedAppSlugMessagesRouteImport.update({
+    id: '/messages',
+    path: '/messages',
     getParentRoute: () => AuthenticatedAppSlugRoute,
   } as any)
 const AuthenticatedAppSlugMenuRoute =
@@ -1045,6 +1059,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedAppSlugRouteChildren {
+  AuthenticatedAppSlugChatClientsRoute: typeof AuthenticatedAppSlugChatClientsRoute
   AuthenticatedAppSlugAttendanceRoute: typeof AuthenticatedAppSlugAttendanceRoute
   AuthenticatedAppSlugAuditRoute: typeof AuthenticatedAppSlugAuditRoute
   AuthenticatedAppSlugBillingRoute: typeof AuthenticatedAppSlugBillingRoute
@@ -1058,6 +1073,7 @@ interface AuthenticatedAppSlugRouteChildren {
   AuthenticatedAppSlugIngredientsRoute: typeof AuthenticatedAppSlugIngredientsRoute
   AuthenticatedAppSlugKitchenRoute: typeof AuthenticatedAppSlugKitchenRoute
   AuthenticatedAppSlugMarketingRoute: typeof AuthenticatedAppSlugMarketingRoute
+  AuthenticatedAppSlugMessagesRoute: typeof AuthenticatedAppSlugMessagesRoute
   AuthenticatedAppSlugMenuRoute: typeof AuthenticatedAppSlugMenuRoute
   AuthenticatedAppSlugOrdersRoute: typeof AuthenticatedAppSlugOrdersRoute
   AuthenticatedAppSlugReservationsRoute: typeof AuthenticatedAppSlugReservationsRoute
@@ -1070,6 +1086,7 @@ interface AuthenticatedAppSlugRouteChildren {
 }
 
 const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
+  AuthenticatedAppSlugChatClientsRoute: AuthenticatedAppSlugChatClientsRoute,
   AuthenticatedAppSlugAttendanceRoute: AuthenticatedAppSlugAttendanceRoute,
   AuthenticatedAppSlugAuditRoute: AuthenticatedAppSlugAuditRoute,
   AuthenticatedAppSlugBillingRoute: AuthenticatedAppSlugBillingRoute,
@@ -1083,6 +1100,7 @@ const AuthenticatedAppSlugRouteChildren: AuthenticatedAppSlugRouteChildren = {
   AuthenticatedAppSlugIngredientsRoute: AuthenticatedAppSlugIngredientsRoute,
   AuthenticatedAppSlugKitchenRoute: AuthenticatedAppSlugKitchenRoute,
   AuthenticatedAppSlugMarketingRoute: AuthenticatedAppSlugMarketingRoute,
+  AuthenticatedAppSlugMessagesRoute: AuthenticatedAppSlugMessagesRoute,
   AuthenticatedAppSlugMenuRoute: AuthenticatedAppSlugMenuRoute,
   AuthenticatedAppSlugOrdersRoute: AuthenticatedAppSlugOrdersRoute,
   AuthenticatedAppSlugReservationsRoute: AuthenticatedAppSlugReservationsRoute,
