@@ -48,6 +48,8 @@ export const TEMPLATES = [
   { id: "atelier-archi", sector: "construction", name: "Atelier Architecture", desc: "Architecture contemporaine, sobre et premium", theme: { primary: "#383a36", accent: "#d8d4ca", font: "serif", style: "classic" } },
   { id: "boutique", sector: "commerce", name: "Boutique", desc: "Vitrine produit claire et orientée conversion", theme: { primary: "#24324a", accent: "#e9a23b", font: "sans", style: "modern" } },
   { id: "marche", sector: "commerce", name: "Marché", desc: "Proximité, authenticité et convivialité", theme: { primary: "#35634b", accent: "#f2d49b", font: "serif", style: "classic" } },
+  { id: "atelier-mode", sector: "fashion", name: "Atelier de créateur", desc: "Éditorial, élégant et centré sur le savoir-faire", theme: { primary: "#30252b", accent: "#d7a6a0", font: "serif", style: "classic" } },
+  { id: "couture-premium", sector: "fashion", name: "Couture premium", desc: "Minimaliste, raffiné et orienté collection", theme: { primary: "#18181b", accent: "#d4af78", font: "sans", style: "modern" } },
   { id: "classique", sector: "*", name: "Classique", desc: "Sobre, rassurant, professionnel", theme: { primary: "#111111", accent: "#e5e5e5", font: "sans", style: "classic" } },
   { id: "azur", sector: "*", name: "Azur", desc: "Frais, lumineux, moderne", theme: { primary: "#1d4ed8", accent: "#dbeafe", font: "sans", style: "modern" } },
   { id: "emeraude", sector: "*", name: "Émeraude", desc: "Naturel et premium", theme: { primary: "#065f46", accent: "#d1fae5", font: "serif", style: "classic" } },
@@ -63,6 +65,7 @@ const SECTOR_COPY: Record<string, { tagline: string; subtitle: string; cta: stri
   hotel: { tagline: "Séjournez en toute sérénité", subtitle: "Des chambres confortables et un accueil attentionné.", cta: "Réserver une chambre", about: "Un hôtel pensé pour votre confort, que vous voyagiez pour le travail ou le plaisir.", main: "rooms", request: "Demande de réservation", seo: "Hôtel" },
   construction: { tagline: "Bâtir avec exigence", subtitle: "Construction, rénovation et suivi de chantier de A à Z.", cta: "Demander un devis", about: "Une entreprise de BTP qui livre des ouvrages solides, dans les délais et le budget.", main: "services", request: "Demande de devis", seo: "Entreprise BTP" },
   commerce: { tagline: "La qualité au meilleur prix", subtitle: "Découvrez nos produits et commandez facilement.", cta: "Voir les produits", about: "Une boutique proche de vous, avec des produits sélectionnés avec soin.", main: "products", request: "Nous contacter", seo: "Boutique" },
+  fashion: { tagline: "Le style, la coupe et le savoir-faire", subtitle: "Découvrez nos créations, nos collections et notre service de couture sur mesure.", cta: "Découvrir la collection", about: "Un atelier de mode qui associe créativité, finitions soignées et accompagnement personnalisé, de la première idée à l’essayage final.", main: "products", request: "Demander une création sur mesure", seo: "Mode & couture" },
 };
 
 const SECTOR_SECTION_BODY: Record<string, Partial<Record<SectionType, string>>> = {
@@ -109,6 +112,16 @@ const SECTOR_SECTION_BODY: Record<string, Partial<Record<SectionType, string>>> 
     faq: "Retrouvez les réponses sur les devis, les délais, les étapes d’un chantier, le suivi et les garanties. Les engagements définitifs sont précisés dans le devis et les documents contractuels propres à chaque projet.",
     contact: "Contactez notre équipe pour discuter d’un projet, organiser une visite ou transmettre des informations techniques. Précisez la localisation et le type de travaux afin de faciliter la première prise de contact.",
   },
+  fashion: {
+    about: "Notre atelier imagine des pièces élégantes et durables, réalisées avec attention aux coupes, aux matières et aux finitions. Chaque création est pensée pour valoriser la personne qui la porte.",
+    products: "Découvrez les pièces disponibles, les nouveautés et les créations de nos collections. Les tailles, couleurs, matières, prix et disponibilités sont indiqués lorsqu’ils sont renseignés par l’atelier.",
+    services: "Nous proposons la confection sur mesure, les retouches, les conseils de style et l’accompagnement pour les tenues de cérémonie. Les délais et tarifs sont confirmés avec l’atelier avant validation de la commande.",
+    testimonials: "Les retours de nos clients témoignent de l’écoute, du confort des coupes et du soin apporté aux finitions. Seuls les témoignages autorisés par leurs auteurs doivent être publiés.",
+    faq: "Retrouvez les informations sur les prises de mesures, les essayages, les délais de confection, les acomptes, les retouches et les échanges. Pour une demande particulière, contactez directement l’atelier.",
+    articles: "Découvrez les coulisses de l’atelier, les conseils d’entretien, les inspirations de saison et les nouvelles collections.",
+    request: "Décrivez votre projet de tenue, la date souhaitée et vos préférences. L’atelier vous recontactera pour préciser les matières, les mesures, le budget et les étapes de confection.",
+    contact: "Contactez l’atelier pour une prise de mesure, un essayage, une retouche ou un projet de création. Les coordonnées et horaires ci-dessous vous permettent d’organiser votre visite.",
+  },
   commerce: {
     about: "Nous sélectionnons des produits utiles et de qualité, avec une attention portée au conseil, à la disponibilité et au service après-vente. Notre équipe vous aide à trouver la bonne référence selon vos besoins et votre budget.",
     products: "Parcourez notre catalogue et consultez les descriptions, caractéristiques, prix et disponibilités affichés. Contactez-nous si vous recherchez une variante, une quantité particulière ou une information qui ne figure pas sur la fiche produit.",
@@ -134,6 +147,7 @@ export function defaultSiteContent(sector: string, input: { name: string; templa
     hotel: ["about", "rooms", "reviews", "faq", "request", "contact"],
     construction: ["about", "services", "testimonials", "articles", "request", "faq", "contact"],
     commerce: ["about", "products", "reviews", "faq", "articles", "request", "contact"],
+    fashion: ["about", "products", "services", "testimonials", "faq", "articles", "request", "contact"],
   };
   const types: SectionType[] = sectorSections[sector] ?? ["about", copy.main, "testimonials", "faq", "articles", "request", "contact"];
   return {
