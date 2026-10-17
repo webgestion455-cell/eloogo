@@ -1,0 +1,60 @@
+import { createFileRoute, notFound, Link } from "@tanstack/react-router";
+import { z } from "zod";
+import { getPublicSite } from "@/lib/public-site.functions";
+import { SiteRenderer } from "@/modules/sites/SiteRenderer";
+
+export const Route = createFileRoute("/s/$slug/produit/$productId")({
+  validateSearch: z.object({ table: z.string().max(20).optional() }),
+  loader: async ({ params }) => {
+    const site = await getPublicSite({ data: { slug: params.slug } });
+    if (!site) throw notFound();
+    const product = (site.records ?? []).find(
+      (record) => record.kind === "product" && record.id === params.productId,
+    );
+    if (!product) throw notFound();
+    return { site, product };
+  },
+  head: ({ loaderData, params }) => {
+    if (!loaderData) return { meta: [{ title: "Produit introuvable" }, { name: "robots", content: "noindex" }] };
+    const { product, site } = loaderData;
+    const description = String(product.data.description ?? site.content.seo.description ?? "").slice(0, 300);
+    const title = `${product.title} — ${site.content.brand.name}`;
+    const image = typeof product.data.image === "string" && product.data.image.startsWith("https://")
+      ? product.data.image
+      : undefined;
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "product" },
+        { name: "twitter:card", content: image ? "summary_large_image" : "summary" },
+        ...(image ? [{ property: "og:image", content: image }, { name: "twitter:image", content: image }] : []),
+      ],
+      links: [{ rel: "canonical", href: `/s/${params.slug}/produit/${encodeURIComponent(params.productId)}` }],
+    };
+  },
+  notFoundComponent: () => (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground">
+      <h1 className="text-2xl font-semibold">Produit introuvable</h1>
+      <p className="max-w-md text-sm text-muted-foreground">Ce produit n’est plus disponible ou le lien n’est pas valide.</p>
+      <Link to="/" className="font-semibold underline underline-offset-4">Retour à ElooGo</Link>
+    </div>
+  ),
+  errorComponent: () => (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground">
+      <h1 className="text-xl font-semibold">Impossible de charger ce produit</h1>
+      <p className="max-w-md text-sm text-muted-foreground">Une erreur temporaire empêche le chargement. Réessayez dans un instant.</p>
+      <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-xl bg-foreground px-5 py-2.5 text-sm font-semibold text-background">Réessayer</button>
+    </div>
+  ),
+  component: ProductPage,
+});
+
+function ProductPage() {
+  const { site } = Route.useLoaderData();
+  const { productId } = Route.useParams();
+  const { table } = Route.useSearch();
+  return <SiteRenderer site={site} content={site.content} table={table} productId={productId} />;
+}
