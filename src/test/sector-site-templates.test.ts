@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultRestaurantContent, defaultSiteContent, fontFamilyFor, sectionDefaultBody, templatesFor } from "@/modules/sites/templates";
+import { shouldRenderContentSection } from "@/modules/sites/public-section-visibility";
 
 describe("sector-specific public site setup", () => {
   it("offers dedicated premium templates for each non-restaurant sector", () => {
@@ -71,5 +72,24 @@ describe("restaurant public website", () => {
   it("honors serif and sans typography instead of rendering both as sans", () => {
     expect(fontFamilyFor("serif")).toContain("Georgia");
     expect(fontFamilyFor("sans")).toBe("var(--font-sans)");
+  });
+});
+
+
+describe("public content section visibility", () => {
+  it("hides FAQ and testimonial sections until their content exists", () => {
+    expect(shouldRenderContentSection("faq", [])).toBe(false);
+    expect(shouldRenderContentSection("testimonials", [])).toBe(false);
+    expect(shouldRenderContentSection("faq", [{ kind: "faq" }])).toBe(true);
+    expect(shouldRenderContentSection("testimonials", [{ kind: "testimonial" }])).toBe(true);
+  });
+
+  it("only exposes published articles on public websites", () => {
+    expect(shouldRenderContentSection("articles", [{ kind: "article", status: "brouillon" }])).toBe(false);
+    expect(shouldRenderContentSection("articles", [{ kind: "article", status: "publié" }])).toBe(true);
+  });
+
+  it("does not hide non-collection sections", () => {
+    expect(shouldRenderContentSection("contact", [])).toBe(true);
   });
 });

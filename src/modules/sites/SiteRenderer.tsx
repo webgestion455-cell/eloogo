@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PublicCustomerChatWidget } from "@/components/sites/PublicCustomerChatWidget";
 import { safeExternalUrl } from "./safe-external-url";
 import { CommerceProductCatalog } from "@/components/sites/CommerceProductCatalog";
+import { shouldRenderContentSection } from "./public-section-visibility";
 
 type Cart = Record<string, number>;
 
@@ -129,7 +130,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
   const add = (id: string, d = 1, max = 99) => setCart((c) => ({ ...c, [id]: Math.min(max, Math.max(0, (c[id] ?? 0) + d)) }));
   // Public content can outlive an older template version; always normalize section data before rendering.
   const sections = Array.isArray(content.sections) ? content.sections : [];
-  const visible = sections.filter((s) => s.visible && !(s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)));
+  const visible = sections.filter((s) => s.visible && !(s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)) && shouldRenderContentSection(s.type, site.records ?? []));
   const base = `/s/${tenant.slug}`;
   const href = (id: string) => `${base}/${id}${table ? `?table=${encodeURIComponent(table)}` : ""}`;
   const pages = visible.filter((s) => s.type !== "about");
@@ -570,9 +571,61 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
       </section>
     );
   }
-  if (s.type === "faq") { const list = recs("faq"); return list.length || (s.body ?? sectionDefaultBody(site.tenant.sector, s.type)) || s.image ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />{list.length ? <div className="mt-6 divide-y border-y">{list.map((r) => <details key={r.id} className="py-4"><summary className="cursor-pointer font-medium">{r.title}</summary><p className="mt-2 text-muted-foreground">{r.data.answer}</p></details>)}</div> : <p className="text-sm text-muted-foreground">Pour une question spécifique, contactez notre équipe à partir des coordonnées de ce site.</p>}</section> : null; }
-  if (s.type === "testimonials") { const list = recs("testimonial"); return list.length || (s.body ?? sectionDefaultBody(site.tenant.sector, s.type)) || s.image ? <section id={s.id} className="bg-muted/50"><div className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />{list.length ? <div className="mt-6 grid gap-4 md:grid-cols-3">{list.map((r) => <figure key={r.id} className="rounded-2xl border bg-card p-6"><blockquote className="text-muted-foreground">« {r.data.quote} »</blockquote><figcaption className="mt-4 text-sm font-semibold">{r.title}{r.data.role && <span className="font-normal text-muted-foreground"> · {r.data.role}</span>}</figcaption></figure>)}</div> : <p className="text-sm text-muted-foreground">Les témoignages publiés apparaîtront ici après validation.</p>}</div></section> : null; }
-  if (s.type === "articles") { const list = recs("article").filter((r) => r.status === "publié"); return list.length || (s.body ?? sectionDefaultBody(site.tenant.sector, s.type)) || s.image ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />{list.length ? <div className="mt-6 grid gap-4 md:grid-cols-2">{list.map((r) => <article key={r.id} className="rounded-2xl border bg-card p-6"><h3 className="text-xl font-semibold">{r.title}</h3><p className="mt-2 whitespace-pre-line text-muted-foreground">{r.data.body}</p></article>)}</div> : <p className="text-sm text-muted-foreground">Les actualités et publications seront présentées ici lorsqu’elles seront ajoutées au back-office.</p>}</section> : null; }
+  if (s.type === "faq") {
+    const list = recs("faq");
+    if (!list.length) return null;
+    return (
+      <section id={s.id} className={wrap}>
+        <SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
+        <div className="mt-6 divide-y border-y">
+          {list.map((r) => (
+            <details key={r.id} className="py-4">
+              <summary className="cursor-pointer font-medium">{r.title}</summary>
+              <p className="mt-2 text-muted-foreground">{r.data.answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (s.type === "testimonials") {
+    const list = recs("testimonial");
+    if (!list.length) return null;
+    return (
+      <section id={s.id} className="bg-muted/50">
+        <div className={wrap}>
+          <SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            {list.map((r) => (
+              <figure key={r.id} className="rounded-2xl border bg-card p-6">
+                <blockquote className="text-muted-foreground">« {r.data.quote} »</blockquote>
+                <figcaption className="mt-4 text-sm font-semibold">
+                  {r.title}{r.data.role && <span className="font-normal text-muted-foreground"> · {r.data.role}</span>}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  }
+  if (s.type === "articles") {
+    const list = recs("article").filter((r) => r.status === "publié");
+    if (!list.length) return null;
+    return (
+      <section id={s.id} className={wrap}>
+        <SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {list.map((r) => (
+            <article key={r.id} className="rounded-2xl border bg-card p-6">
+              <h3 className="text-xl font-semibold">{r.title}</h3>
+              <p className="mt-2 whitespace-pre-line text-muted-foreground">{r.data.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    );
+  }
   if (s.type === "request") {
     if (site.tenant.sector === "school") {
       return (
