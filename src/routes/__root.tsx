@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { MaintenanceGate } from "@/components/MaintenanceGate";
 import { CookieConsent } from "@/components/CookieConsent";
+import { ElooGoPublicAssistant } from "@/components/support/ElooGoPublicAssistant";
 
 function NotFoundComponent() {
   return (
@@ -121,6 +122,7 @@ function RootComponent() {
       <MaintenanceGate><Outlet /></MaintenanceGate>
       <Toaster richColors position="top-center" />
       <CookieConsent />
+      <ElooGoPublicAssistant />
     </QueryClientProvider>
   );
 }
