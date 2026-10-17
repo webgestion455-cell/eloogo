@@ -29,7 +29,7 @@ export function ElooGoPublicAssistant() {
   const [busy, setBusy] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
 
-  const hidden = pathname.startsWith("/app") || pathname.startsWith("/s/") ||
+  const hidden = pathname.startsWith("/app") || pathname.startsWith("/admin") || pathname.startsWith("/support") || pathname.startsWith("/s/") ||
     pathname.startsWith("/portail/") || pathname.startsWith("/track/") ||
     pathname.startsWith("/auth") || pathname.startsWith("/reset-password") ||
     pathname.startsWith("/invite/") || pathname.startsWith("/account-deletion");
