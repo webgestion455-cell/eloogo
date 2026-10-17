@@ -201,7 +201,7 @@ export function SiteRenderer({ site, content, table, page }: { site: PublicSite;
             )}
           </nav>
           <div className="flex shrink-0 items-center gap-2">
-            {tenant.sector === "restaurant" && (
+            {["restaurant", "commerce", "fashion"].includes(tenant.sector) && (
               <button onClick={() => setOpen(true)} className="relative grid h-10 w-10 place-items-center rounded-full border transition hover:bg-muted" aria-label="Panier">
                 <ShoppingBag className="h-4 w-4" />{count > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-site px-1 text-[10px] font-bold text-on-site svg-pop">{count}</span>}
               </button>
