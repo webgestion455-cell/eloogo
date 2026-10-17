@@ -391,7 +391,6 @@ export interface FileRoutesByFullPath {
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/s/$slug/produit/$productId': typeof SProductDetailRoute
-  '/s/$slug/produit/$productId': typeof SProductDetailRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
@@ -566,7 +565,6 @@ export interface FileRouteTypes {
     | '/paiement/$status'
     | '/portail/$slug'
     | '/s/$slug'
-    | '/s/$slug/produit/$productId'
     | '/s/$slug/produit/$productId'
     | '/track/$token'
     | '/app/$slug'
