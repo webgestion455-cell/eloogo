@@ -21,19 +21,25 @@ const mediaMimeSchema = z.enum([
   "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/ogg", "audio/webm",
 ]);
 
-async function requireConversationParticipant(
+async function requireConversationAccess(
   supabase: any,
   tenantId: string,
   conversationId: string,
   userId: string,
 ) {
+  const { data: conversation, error: conversationError } = await supabase.from("tenant_conversations")
+    .select("id,type").eq("tenant_id", tenantId).eq("id", conversationId).maybeSingle();
+  if (conversationError || !conversation) throw new Error("forbidden");
+  if (conversation.type === "customer_chat") {
+    const { data: permissions, error } = await supabase.rpc("my_permissions", { _tenant: tenantId });
+    if (error || !(Array.isArray(permissions) && (permissions.includes("*") || permissions.includes("messages.manage")))) {
+      throw new Error("forbidden");
+    }
+    return;
+  }
   const { data, error } = await supabase.from("tenant_conversation_participants")
-    .select("conversation_id")
-    .eq("tenant_id", tenantId)
-    .eq("conversation_id", conversationId)
-    .eq("user_id", userId)
-    .is("left_at", null)
-    .maybeSingle();
+    .select("conversation_id").eq("tenant_id", tenantId).eq("conversation_id", conversationId)
+    .eq("user_id", userId).is("left_at", null).maybeSingle();
   if (error || !data) throw new Error("forbidden");
 }
 
@@ -47,7 +53,7 @@ export const createMessageMediaUpload = createServerFn({ method: "POST" })
     size: z.number().int().positive().max(5 * 1024 * 1024),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    await requireConversationParticipant(context.supabase, data.tenantId, data.conversationId, context.userId);
+    await requireConversationAccess(context.supabase, data.tenantId, data.conversationId, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: bucket } = await supabaseAdmin.storage.getBucket("media");
     if (!bucket) {
@@ -72,7 +78,7 @@ export const getMessageMediaUrl = createServerFn({ method: "POST" })
     path: z.string().min(1).max(240),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    await requireConversationParticipant(context.supabase, data.tenantId, data.conversationId, context.userId);
+    await requireConversationAccess(context.supabase, data.tenantId, data.conversationId, context.userId);
     const expectedPrefix = `${data.tenantId}/msg-${data.conversationId}-`;
     if (!data.path.startsWith(expectedPrefix)
       || !/^[a-zA-Z0-9_./-]{1,240}$/.test(data.path)
