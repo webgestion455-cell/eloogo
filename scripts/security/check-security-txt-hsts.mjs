@@ -7,7 +7,7 @@ if (!/^Contact: https:\/\/eloogo\.app\/contact$/m.test(securityTxt)) failures.pu
 if (!/^Contact: mailto:contact@eloogo\.app$/m.test(securityTxt)) failures.push("security.txt must provide the published contact email");
 if (!/^Canonical: https:\/\/eloogo\.app\/.well-known\/security\.txt$/m.test(securityTxt)) failures.push("security.txt canonical URL missing");
 if (!/^Expires: 2027-10-17T00:00:00\.000Z$/m.test(securityTxt)) failures.push("security.txt expiration must be maintained");
-if (!/headers\.set\("Strict-Transport-Security", "max-age=31536000; includeSubDomains"\)/.test(server)) failures.push("HTTPS responses must set one-year HSTS with includeSubDomains");
+if (/headers\.set\("Strict-Transport-Security"/.test(server)) failures.push("HSTS must be managed centrally by Cloudflare, not duplicated at the origin");
 if (failures.length) {
   console.error("Security contact / HSTS regression checks failed:");
   for (const failure of failures) console.error(" - " + failure);
