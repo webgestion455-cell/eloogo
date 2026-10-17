@@ -12,6 +12,7 @@ import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
 import { createMessageMediaUpload } from "@/lib/message-media.functions";
 import { useAudioRecording } from "@/hooks/useAudioRecording";
+import { ConversationCallControls } from "@/components/messaging/ConversationCallControls";
 
 type Member = { user_id: string; display_name: string | null; role: string };
 type Conversation = {
@@ -110,6 +111,10 @@ export function TeamMessenger() {
     }
     return map;
   }, [participantsQ.data]);
+
+  const callPeerId = selected
+    ? (participantsByConversation.get(selected.id) ?? []).find((participant) => participant.user_id !== userId)?.user_id ?? null
+    : null;
 
   function conversationTitle(conversation: Conversation) {
     if (conversation.type === "internal_group") return conversation.title || "Groupe sans nom";
@@ -316,6 +321,8 @@ export function TeamMessenger() {
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{conversationTitle(selected)}</h2><p className="text-xs text-muted-foreground">{selected.type === "internal_group" ? "Messagerie de groupe" : "Conversation privée"}</p></div>
               </header>
+              <ConversationCallControls key={selected.id} tenantId={tenant.id} conversationId={selected.id}
+                userId={userId!} peerUserId={callPeerId} conversationType={selected.type} />
               <div className="flex-1 min-h-[35dvh] max-h-[62dvh] space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
                 {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
                 {messagesQ.isError && <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Les messages ne peuvent pas être chargés. Réessayez.</div>}
