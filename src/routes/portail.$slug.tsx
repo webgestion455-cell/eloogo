@@ -66,7 +66,7 @@ function Portal() {
         <p className="mt-1 text-center text-sm text-muted-foreground">Saisissez le matricule et le code d'accès remis par l'établissement.</p>
         <div className="mt-6 grid gap-4">
           <div className="grid gap-1.5"><Label htmlFor="mat">Matricule de l'élève</Label><Input id="mat" required maxLength={60} value={mat} onChange={(e) => setMat(e.target.value)} placeholder="Ex : MAT-2026-001" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="code">Code d'accès</Label><Input id="code" type="password" required minLength={4} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code confidentiel" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="code">Code d'accès</Label><Input id="code" type="password" required minLength={6} maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code confidentiel" /></div>
           {err && <p className="text-sm text-destructive">{err}</p>}
           <Button type="submit" disabled={busy}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}Accéder</Button>
         </div>

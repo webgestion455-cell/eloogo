@@ -46,7 +46,7 @@ function AttendancePage() {
   const { tenant, can } = useTenant();
   const queryClient = useQueryClient();
   const allowed = tenant.sector === "school" && can("rec.attendance");
-  const [className, setClassName] = useState("");
+  const [classId, setClassId] = useState("");
   const [date, setDate] = useState(todayLocal());
   const [search, setSearch] = useState("");
   const [marks, setMarks] = useState<Record<string, Mark>>({});
@@ -63,19 +63,20 @@ function AttendancePage() {
     },
   });
   const classes = classesQuery.data ?? EMPTY_CLASSES;
+  const selectedClass = classes.find((record) => record.id === classId);
 
   useEffect(() => {
-    if (!className && classes.length) setClassName(classes[0].title);
-    if (className && classes.length && !classes.some((record) => record.title === className)) setClassName(classes[0].title);
-  }, [classes, className]);
+    if (!classId && classes.length) setClassId(classes[0].id);
+    if (classId && classes.length && !classes.some((record) => record.id === classId)) setClassId(classes[0].id);
+  }, [classes, classId]);
 
   const studentsQuery = useQuery({
-    queryKey: ["attendance-students", tenant.id, className],
-    enabled: allowed && Boolean(className),
+    queryKey: ["attendance-students", tenant.id, classId],
+    enabled: allowed && Boolean(classId),
     queryFn: async () => {
       const { data, error } = await db.from("records").select("id,title,status,data")
         .eq("tenant_id", tenant.id).eq("kind", "student")
-        .filter("data->>class", "eq", className).order("title").limit(500);
+        .filter("data->>class", "eq", classId).order("title").limit(500);
       if (error) throw error;
       return ((data ?? []) as unknown as SchoolRecord[]).filter((record) => record.status !== "sorti");
     },
@@ -83,12 +84,12 @@ function AttendancePage() {
   const students = studentsQuery.data ?? EMPTY_SCHOOL_RECORDS;
 
   const attendanceQuery = useQuery({
-    queryKey: ["attendance-records", tenant.id, className, date],
-    enabled: allowed && Boolean(className) && Boolean(date),
+    queryKey: ["attendance-records", tenant.id, classId, date],
+    enabled: allowed && Boolean(classId) && Boolean(date),
     queryFn: async () => {
       const { data, error } = await db.from("records").select("id,title,status,data")
         .eq("tenant_id", tenant.id).eq("kind", "attendance")
-        .filter("data->>class", "eq", className)
+        .filter("data->>class", "eq", classId)
         .filter("data->>attendance_date", "eq", date)
         .limit(500);
       if (error) throw error;
@@ -140,7 +141,7 @@ function AttendancePage() {
   }
 
   async function saveAttendance() {
-    if (!className || !date || !students.length) return;
+    if (!classId || !date || !students.length) return;
     setSaving(true);
     try {
       const entries = students.map((student) => ({
@@ -150,14 +151,14 @@ function AttendancePage() {
       }));
       const { data, error } = await db.rpc("save_school_attendance", {
         p_tenant: tenant.id,
-        p_class: className,
+        p_class: classId,
         p_date: date,
         p_entries: entries,
       });
       if (error) throw error;
       const saved = Number((data as { saved?: number } | null)?.saved ?? entries.length);
       toast.success(`${saved} fiche(s) de présence enregistrée(s).`);
-      await queryClient.invalidateQueries({ queryKey: ["attendance-records", tenant.id, className, date] });
+      await queryClient.invalidateQueries({ queryKey: ["attendance-records", tenant.id, classId, date] });
       await queryClient.invalidateQueries({ queryKey: ["records", tenant.id, "attendance"] });
     } catch (error) {
       toast.error(friendlyError(error));
@@ -186,7 +187,7 @@ function AttendancePage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => markAll("présent")} disabled={!students.length}>Tous présents</Button>
-          <Button onClick={saveAttendance} disabled={saving || !students.length || !className || !date}>
+          <Button onClick={saveAttendance} disabled={saving || !students.length || !classId || !date}>
             <Save className="mr-2 h-4 w-4" />{saving ? "Enregistrement…" : "Enregistrer l’appel"}
           </Button>
         </div>
@@ -203,9 +204,9 @@ function AttendancePage() {
           <label className="space-y-1.5">
             <span className="text-xs font-semibold text-foreground">Classe / promotion</span>
             <select className="h-10 w-full rounded-xl border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30"
-              value={className} onChange={(event) => setClassName(event.target.value)} disabled={classesQuery.isLoading || !classes.length}>
+              value={classId} onChange={(event) => setClassId(event.target.value)} disabled={classesQuery.isLoading || !classes.length}>
               <option value="">Choisir une classe</option>
-              {classes.map((record) => <option key={record.id} value={record.title}>{record.title}</option>)}
+              {classes.map((record) => <option key={record.id} value={record.id}>{record.title}</option>)}
             </select>
           </label>
           <label className="space-y-1.5">
@@ -230,7 +231,7 @@ function AttendancePage() {
           <div className="flex items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary"><Users className="h-4 w-4" /></span>
             <div>
-              <h2 className="font-semibold">{className || "Aucune classe sélectionnée"}</h2>
+              <h2 className="font-semibold">{selectedClass?.title || "Aucune classe sélectionnée"}</h2>
               <p className="text-xs text-muted-foreground">{students.length} élève(s) · {date}</p>
             </div>
           </div>
@@ -238,7 +239,7 @@ function AttendancePage() {
         </div>
         {classesQuery.isLoading || studentsQuery.isLoading || attendanceQuery.isLoading ? (
           <div className="p-10 text-center text-sm text-muted-foreground">Chargement de la classe…</div>
-        ) : !className || !classes.length ? (
+        ) : !classId || !classes.length ? (
           <div className="p-10 text-center">
             <ClipboardCheck className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="mt-3 font-semibold">Aucune classe active</p>
@@ -281,7 +282,7 @@ function AttendancePage() {
         {students.length > 0 && (
           <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <p className="text-xs text-muted-foreground">Les modifications ne sont enregistrées qu’après validation de l’appel.</p>
-            <Button onClick={saveAttendance} disabled={saving || !students.length || !className || !date}>
+            <Button onClick={saveAttendance} disabled={saving || !students.length || !classId || !date}>
               <Save className="mr-2 h-4 w-4" />{saving ? "Enregistrement…" : "Enregistrer l’appel"}
             </Button>
           </div>

@@ -173,6 +173,7 @@ function RecordsPage() {
       : await db.from("records").insert(payload);
     if (error) {
       const databaseMessage = String(error.message ?? "");
+      if (databaseMessage.includes("records_school_matricule_unique")) return toast.error("Ce matricule est déjà attribué à un élève inscrit de cet établissement.");
       if (databaseMessage.includes("hotel_booking_overlap")) return toast.error("Cette chambre est déjà réservée sur tout ou partie de ces dates.");
       if (databaseMessage.includes("hotel_room_not_found")) return toast.error("Sélectionnez une chambre enregistrée dans cet établissement.");
       if (databaseMessage.includes("hotel_room_out_of_service")) return toast.error("Cette chambre est hors service. Choisissez une autre chambre ou réactivez-la.");
