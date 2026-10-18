@@ -43,6 +43,27 @@ export const KINDS: Kind[] = [
 
   // School — Établissements Scolaires & Universitaires (Maternelle, Primaire, Collège, Lycée, Supérieur)
   {
+    id: "admission",
+    module: "school",
+    label: "Demandes de pré-inscription",
+    singular: "demande d'inscription",
+    icon: UserPlus,
+    fields: [
+      T("Nom complet de l'élève"),
+      { key: "parent", label: "Parent / Responsable légal", type: "text", list: true, required: true },
+      PH,
+      EM,
+      { key: "cycle", label: "Cycle demandé", type: "text", list: true },
+      { key: "requested_class", label: "Classe demandée", type: "text", list: true },
+      { key: "birthdate", label: "Date de naissance", type: "date" },
+      { key: "gender", label: "Sexe", type: "text" },
+      { key: "previous_school", label: "Établissement précédent", type: "text" },
+      { key: "address", label: "Adresse", type: "text" },
+      { key: "message", label: "Message du responsable", type: "textarea" },
+      S(["nouveau", "en examen", "accepté", "refusé"], "Décision d'admission"),
+    ],
+  },
+  {
     id: "student",
     module: "school",
     label: "Élèves & Étudiants",
