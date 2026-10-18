@@ -305,6 +305,7 @@ BEGIN
       ) ORDER BY r.data->>'term', r.data->>'subject')
       FROM public.records r
       WHERE r.tenant_id = t.id AND r.kind = 'grade'
+        AND r.status = 'publié'
         AND (r.title = s.id::text OR r.data->>'title' = s.id::text)
     ), '[]'::jsonb),
     'fees', coalesce((
