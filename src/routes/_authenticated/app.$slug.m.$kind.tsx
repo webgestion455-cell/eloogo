@@ -64,16 +64,19 @@ function RecordsPage() {
     [kind],
   );
   const { data: referenceLabels = {} } = useQuery<Record<string, string>>({
-    queryKey: ["school-reference-labels", tenant.id, schoolReferenceKinds],
+    queryKey: ["school-reference-labels", tenant.id, kind?.id, schoolReferenceKinds],
     enabled: Boolean(kind) && schoolReferenceKinds.length > 0,
     queryFn: async () => {
-      const { data, error } = await db.from("records")
-        .select("id,title,kind")
-        .eq("tenant_id", tenant.id)
-        .in("kind", schoolReferenceKinds)
-        .limit(5000);
-      if (error) throw error;
-      return Object.fromEntries((data ?? []).map((record) => [record.id, record.title]));
+      const results = await Promise.all(schoolReferenceKinds.map(async (referenceKind) => {
+        const { data, error } = await (db.rpc as any)("get_school_reference_options", {
+          p_tenant: tenant.id,
+          p_parent_kind: kind!.id,
+          p_reference_kind: referenceKind,
+        });
+        if (error) throw error;
+        return (data ?? []).map((record: { id: string; label: string }) => [record.id, record.label] as const);
+      }));
+      return Object.fromEntries(results.flat());
     },
   });
   const { data = [], isLoading } = useQuery({
@@ -140,10 +143,15 @@ function RecordsPage() {
     return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
   }
 
-  const show = (r: Rec, f: Field) => {
+  const displayValue = (r: Rec, f: Field) => {
     const v = val(r, f);
-    if (!v) return "—";
+    if (!v) return "";
     if (f.type === "ref" && SCHOOL_ID_REF_KINDS.has(f.ref ?? "")) return referenceLabels[v] ?? v;
+    return v;
+  };
+  const show = (r: Rec, f: Field) => {
+    const v = displayValue(r, f);
+    if (!v) return "—";
     if (f.type === "money") return formatMoney(Number(v), tenant.currency);
     if (f.type === "datetime") return formatDateTime(v);
     if (f.type === "date") return new Date(v).toLocaleDateString("fr-FR");
@@ -490,6 +498,7 @@ function RecordsPage() {
                 <FieldInput
                   key={f.key}
                   tenantId={tenant.id}
+                  parentKind={kind.id}
                   f={f}
                   value={val(edit, f)}
                   onChange={(v) =>
@@ -585,17 +594,28 @@ function RefSelect({
   value,
   onChange,
   tenantId,
+  parentKind,
 }: {
   id: string;
   f: Field;
   value: string;
   onChange: (v: string) => void;
   tenantId: string;
+  parentKind: string;
 }) {
   const usesSchoolIds = SCHOOL_ID_REF_KINDS.has(f.ref ?? "");
   const { data = [] } = useQuery({
-    queryKey: ["ref", tenantId, f.ref],
+    queryKey: ["ref", tenantId, parentKind, f.ref],
     queryFn: async () => {
+      if (usesSchoolIds) {
+        const { data, error } = await (db.rpc as any)("get_school_reference_options", {
+          p_tenant: tenantId,
+          p_parent_kind: parentKind,
+          p_reference_kind: f.ref!,
+        });
+        if (error) throw error;
+        return (data ?? []) as { id: string; title: string; label: string }[];
+      }
       const { data, error } = await db
         .from("records")
         .select("id,title")
@@ -604,7 +624,7 @@ function RefSelect({
         .order("title")
         .limit(1000);
       if (error) throw error;
-      return (data ?? []) as { id: string; title: string }[];
+      return (data ?? []).map((record: { id: string; title: string }) => ({ ...record, label: record.title }));
     },
   });
   const target = getKind(f.ref!);
@@ -620,7 +640,7 @@ function RefSelect({
         <option value="">Choisir {target ? `un(e) ${target.singular}` : ""}…</option>
         {value && !data.some((record) => optionValue(record) === value) && <option value={value}>{value}</option>}
         {data.map((record) => (
-          <option key={optionValue(record)} value={optionValue(record)}>{record.title}</option>
+          <option key={optionValue(record)} value={optionValue(record)}>{record.label || record.title}</option>
         ))}
       </select>
       {data.length === 0 && target && (
@@ -637,11 +657,13 @@ function FieldInput({
   value,
   onChange,
   tenantId,
+  parentKind,
 }: {
   f: Field;
   value: string;
   onChange: (v: string) => void;
   tenantId: string;
+  parentKind: string;
 }) {
   const id = `f-${f.key}`;
   const label = (
@@ -666,7 +688,7 @@ function FieldInput({
     return (
       <div className="space-y-1">
         {label}
-        <RefSelect id={id} f={f} value={value} onChange={onChange} tenantId={tenantId} />
+        <RefSelect id={id} f={f} value={value} onChange={onChange} tenantId={tenantId} parentKind={parentKind} />
       </div>
     );
   if (f.type === "textarea")
