@@ -6,6 +6,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS records_school_matricule_unique
     AND status = 'inscrit'
     AND nullif(trim(data->>'matricule'), '') IS NOT NULL;
 
+-- Normalize any attendance rows written by the earlier title-based implementation.
+UPDATE public.records a
+   SET data = jsonb_set(a.data, '{class}', to_jsonb(c.id::text), true),
+       updated_at = now()
+  FROM public.records c
+ WHERE a.kind = 'attendance'
+   AND c.kind = 'class'
+   AND a.tenant_id = c.tenant_id
+   AND a.data->>'class' = c.title
+   AND nullif(a.data->>'class', '') IS NOT NULL;
+
 CREATE OR REPLACE FUNCTION public.save_school_attendance(
   p_tenant uuid,
   p_class text,
@@ -26,6 +37,7 @@ DECLARE
   v_record_id uuid;
   v_saved integer := 0;
   v_sector text;
+  v_class_id text;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.has_tenant_permission(p_tenant, 'rec.attendance') THEN
     RAISE EXCEPTION 'forbidden';
@@ -46,11 +58,15 @@ BEGIN
     RAISE EXCEPTION 'invalid_attendance_payload';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM public.records c
-     WHERE c.tenant_id = p_tenant AND c.kind = 'class'
-       AND c.id::text = p_class AND c.status IS DISTINCT FROM 'fermée'
-  ) THEN
+  -- Accept both IDs (current UI) and legacy class titles during rollout, but store IDs.
+  SELECT c.id::text INTO v_class_id
+    FROM public.records c
+   WHERE c.tenant_id = p_tenant AND c.kind = 'class'
+     AND (c.id::text = p_class OR c.title = p_class)
+     AND c.status IS DISTINCT FROM 'fermée'
+   ORDER BY (c.id::text = p_class) DESC
+   LIMIT 1;
+  IF v_class_id IS NULL THEN
     RAISE EXCEPTION 'invalid_attendance_class';
   END IF;
 
@@ -63,7 +79,7 @@ BEGIN
     RAISE EXCEPTION 'duplicate_attendance_student';
   END IF;
 
-  PERFORM pg_advisory_xact_lock(hashtextextended(p_tenant::text || ':attendance:' || p_class || ':' || p_date::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_tenant::text || ':attendance:' || v_class_id || ':' || p_date::text, 0));
 
   FOR v_entry IN SELECT value FROM jsonb_array_elements(p_entries) LOOP
     BEGIN
@@ -83,7 +99,7 @@ BEGIN
      WHERE id = v_student_id
        AND tenant_id = p_tenant
        AND kind = 'student'
-       AND data->>'class' = p_class
+       AND data->>'class' = v_class_id
        AND status IS DISTINCT FROM 'sorti';
     IF NOT FOUND THEN
       RAISE EXCEPTION 'invalid_attendance_student_class';
@@ -93,7 +109,7 @@ BEGIN
       FROM public.records
      WHERE tenant_id = p_tenant
        AND kind = 'attendance'
-       AND data->>'class' = p_class
+       AND data->>'class' = v_class_id
        AND data->>'attendance_date' = p_date::text
        AND (
          data->>'student_id' = v_student_id::text
@@ -108,7 +124,7 @@ BEGIN
         p_tenant, 'attendance', v_student_title, v_status,
         jsonb_build_object(
           'student_id', v_student_id::text,
-          'class', p_class,
+          'class', v_class_id,
           'attendance_date', p_date::text,
           'reason', v_reason
         ),
