@@ -71,7 +71,7 @@ export const KINDS: Kind[] = [
     icon: GraduationCap,
     fields: [
       T("Nom complet de l'élève"),
-      { key: "matricule", label: "Matricule / ID", type: "text", list: true, hint: "Ex : MAT-2026-001" },
+      { key: "matricule", label: "Matricule / ID", type: "text", list: true, required: true, hint: "Ex : MAT-2026-001" },
       { key: "class", label: "Classe / Promotion", type: "ref", ref: "class", list: true, required: true },
       { key: "parent", label: "Parent / Tuteur", type: "text", list: true },
       PH,
@@ -113,6 +113,7 @@ export const KINDS: Kind[] = [
       { key: "score", label: "Note /20", type: "number", list: true, min: 0, max: 20, step: 0.25, hint: "Entre 0 et 20" },
       { key: "coef", label: "Coefficient", type: "number", list: true, min: 0.01, max: 20, step: 0.01, hint: "De 0,01 à 20" },
       { key: "term", label: "Période", type: "select", options: ["Trimestre 1", "Trimestre 2", "Trimestre 3", "Semestre 1", "Semestre 2"], list: true },
+      S(["brouillon", "publié"], "Publication"),
     ],
   },
   {
