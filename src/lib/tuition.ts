@@ -25,6 +25,7 @@ export function buildTuitionSummary(charges: TuitionCharge[], payments: TuitionP
   for (const charge of charges) chargesPerTerm.set(charge.term, (chargesPerTerm.get(charge.term) ?? 0) + 1);
 
   const allocatedPaymentIds = new Set<number>();
+  const chargeIds = new Set(charges.map((charge) => charge.id));
   const paymentAmount = (payment: TuitionPayment) => payment.status === "à payer" ? 0 : Math.max(0, Number(payment.amount) || 0);
   const rows: TuitionBalanceRow[] = charges.map((charge) => {
     const allocated = payments.flatMap((payment, index) => {
@@ -32,9 +33,13 @@ export function buildTuitionSummary(charges: TuitionCharge[], payments: TuitionP
         allocatedPaymentIds.add(index);
         return [{ amount: paymentAmount(payment) }];
       }
-      if (!payment.charge_id && payment.term === charge.term && chargesPerTerm.get(charge.term) === 1) {
+      // Older school records stored the visible charge label instead of its UUID.
+      // Fall back to the term only when that legacy reference cannot match a real charge ID
+      // and the term identifies exactly one charge.
+      const legacyOrUnlinked = !payment.charge_id || !chargeIds.has(payment.charge_id);
+      if (legacyOrUnlinked && payment.term === charge.term && chargesPerTerm.get(charge.term) === 1) {
         allocatedPaymentIds.add(index);
-        return [{ amount: Number(payment.amount) || 0 }];
+        return [{ amount: paymentAmount(payment) }];
       }
       return [];
     });
