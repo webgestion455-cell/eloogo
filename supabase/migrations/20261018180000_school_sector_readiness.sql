@@ -15,7 +15,9 @@ UPDATE public.records a
    AND c.kind = 'class'
    AND a.tenant_id = c.tenant_id
    AND a.data->>'class' = c.title
-   AND nullif(a.data->>'class', '') IS NOT NULL;
+   AND nullif(a.data->>'class', '') IS NOT NULL
+   AND (SELECT count(*) FROM public.records c2
+         WHERE c2.tenant_id = a.tenant_id AND c2.kind = 'class' AND c2.title = a.data->>'class') = 1;
 
 CREATE OR REPLACE FUNCTION public.save_school_attendance(
   p_tenant uuid,
@@ -135,7 +137,7 @@ BEGIN
          SET status = v_status,
              data = jsonb_build_object(
                'student_id', v_student_id::text,
-               'class', p_class,
+               'class', v_class_id,
                'attendance_date', p_date::text,
                'reason', v_reason
              ),
