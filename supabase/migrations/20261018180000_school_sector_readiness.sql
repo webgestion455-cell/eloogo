@@ -338,7 +338,5 @@ ON CONFLICT (sector, role, permission) DO NOTHING;
 
 REVOKE ALL ON FUNCTION public.get_student_portal(text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_student_portal(text, text, text) TO anon, authenticated;
-REVOKE ALL ON FUNCTION public.submit_request(text, text, text, text, text, text, timestamp with time zone) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.submit_request(text, text, text, text, text, text, timestamp with time zone) TO anon, authenticated;
 REVOKE ALL ON FUNCTION public.save_school_attendance(uuid, text, date, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.save_school_attendance(uuid, text, date, jsonb) TO authenticated;
