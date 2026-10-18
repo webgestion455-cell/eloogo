@@ -65,7 +65,7 @@ function RecordsPage() {
   );
   const { data: referenceLabels = {} } = useQuery<Record<string, string>>({
     queryKey: ["school-reference-labels", tenant.id, kind?.id, schoolReferenceKinds],
-    enabled: Boolean(kind) && schoolReferenceKinds.length > 0,
+    enabled: Boolean(kind) && can(`rec.${kindId}`) && schoolReferenceKinds.length > 0,
     queryFn: async () => {
       const results = await Promise.all(schoolReferenceKinds.map(async (referenceKind) => {
         const { data, error } = await (db.rpc as any)("get_school_reference_options", {
