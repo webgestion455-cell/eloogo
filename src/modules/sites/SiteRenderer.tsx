@@ -548,7 +548,7 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
         </div>}
         {list.length ? (displayList.length ? (
           isProduct
-            ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} productHref={productHref} />
+            ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} productHref={productHref} detailLabel={site.tenant.sector === "fashion" ? "Voir l’article" : "Voir le produit"} />
             : <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {displayList.map((r) => (
                   <article key={r.id} className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
