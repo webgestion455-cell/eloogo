@@ -42,6 +42,9 @@ describe("commerce product catalogue", () => {
     expect(relatedCatalogProducts(products, "1").map((p) => p.id)).toEqual(["2"]);
     expect(relatedCatalogProducts(products, "3").every((p) => p.id !== "3")).toBe(true);
   });
+  it("falls back to other products when the selected product is not in the catalogue payload", () => {
+    expect(relatedCatalogProducts(products, "not-in-payload", 2).map((p) => p.id)).toEqual(["4", "3"]);
+  });
 });
 
 describe("category-based storefront layout", () => {

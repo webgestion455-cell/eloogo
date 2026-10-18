@@ -54,12 +54,15 @@ export function featuredCatalogRecords<T extends { kind: string }>(records: T[],
 
 export function relatedCatalogProducts(products: CatalogProduct[], selectedId: string, limit = 4): CatalogProduct[] {
   const selected = products.find((product) => product.id === selectedId);
-  if (!selected) return [];
-  const category = productCategory(selected);
-  const brand = normalize(selected.data.brand);
+  const category = selected ? productCategory(selected) : undefined;
+  const brand = selected ? normalize(selected.data.brand) : "";
+  // The selected product can be resolved independently when the public catalogue is capped
+  // or serialized differently. Still show useful alternatives instead of an empty section.
   const candidates = products.filter((product) => product.id !== selectedId).map((product) => ({
     product,
-    score: (productCategory(product) === category ? 2 : 0) + (brand && normalize(product.data.brand) === brand ? 1 : 0),
+    score: selected
+      ? (productCategory(product) === category ? 2 : 0) + (brand && normalize(product.data.brand) === brand ? 1 : 0)
+      : 0,
   })).sort((a, b) => b.score - a.score || a.product.title.localeCompare(b.product.title, "fr"));
   const related = candidates.filter((candidate) => candidate.score > 0);
   return (related.length ? related : candidates).slice(0, Math.max(0, limit)).map(({ product }) => product);
