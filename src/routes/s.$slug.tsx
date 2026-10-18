@@ -1,4 +1,4 @@
-import { createFileRoute, notFound, Link } from "@tanstack/react-router";
+import { createFileRoute, notFound, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -75,6 +75,8 @@ function applyPreviewMedia(content: SiteContent, urls: Record<string, string>): 
 function PublicSitePage() {
   const { site } = Route.useLoaderData();
   const { table, preview } = Route.useSearch();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const isProductDetail = pathname.startsWith(`/s/${site.tenant.slug}/produit/`);
   const [draft, setDraft] = useState<SiteContent | null>(null);
   const resolvePreview = useServerFn(createMediaPreviewUrls);
   useEffect(() => {
@@ -99,6 +101,10 @@ function PublicSitePage() {
     }).catch((error) => console.error("Impossible de charger le brouillon du site :", error));
     return () => { active = false; };
   }, [preview, site.tenant.id, resolvePreview]);
+  // Product-detail routes share the public-site layout. Render the matched child route
+  // instead of the homepage so its resolved product, recommendations and actions are visible.
+  if (isProductDetail) return <Outlet />;
+
   return (
     <>
       {draft && <div className="sticky top-0 z-50 bg-brass py-1 text-center text-xs font-semibold text-brass-foreground">Aperçu du brouillon — non publié</div>}
