@@ -71,7 +71,7 @@ function Admin() {
   const [drawer, setDrawer] = useState(false);
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => { const { data, error } = await db.rpc("admin_overview"); if (error) throw error; return data as Overview; } });
-  const ps = useQuery({ enabled: isAdmin.data === true, queryKey: ["platform"], queryFn: async () => { const { data, error } = await db.from("platform_settings").select("*").eq("id", 1).single(); if (error) throw error; return data as { maintenance: boolean; maintenance_message: string | null }; } });
+  const ps = useQuery({ enabled: isAdmin.data === true, queryKey: ["platform"], queryFn: async () => { const { data, error } = await db.from("platform_settings").select("*").eq("id", 1).single(); if (error) throw error; return data as { maintenance: boolean; maintenance_message: string | null; theme_mode: ThemePolicy }; } });
 
   if (isAdmin.isLoading) return <div className="grid min-h-screen place-items-center text-muted-foreground"><span className="h-6 w-6 rounded-full border-2 border-pink border-t-transparent svg-spin-fast" /></div>;
   if (!isAdmin.data) return (
