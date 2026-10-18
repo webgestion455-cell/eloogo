@@ -172,7 +172,7 @@ DECLARE
   v_sector text;
   v_record_kind text;
 BEGIN
-  IF p_kind NOT IN ('lead', 'appointment', 'booking', 'student') THEN
+  IF p_kind IS NULL OR p_kind NOT IN ('lead', 'appointment', 'booking', 'student') THEN
     RAISE EXCEPTION 'invalid_kind';
   END IF;
   IF char_length(coalesce(trim(p_name),'')) NOT BETWEEN 2 AND 100
