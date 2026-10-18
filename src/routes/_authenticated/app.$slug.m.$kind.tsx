@@ -244,7 +244,7 @@ function RecordsPage() {
   function exportCsv() {
     const head = kind!.fields.map((f) => f.label);
     const lines = rows.map((r) =>
-      kind!.fields.map((f) => `"${val(r, f).replace(/"/g, '""')}"`).join(",")
+      kind!.fields.map((f) => `"${displayValue(r, f).replace(/"/g, '""')}"`).join(",")
     );
     const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv" });
     const a = document.createElement("a");
