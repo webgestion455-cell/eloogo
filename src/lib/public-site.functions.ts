@@ -159,7 +159,8 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     if (recent.length >= 30) throw new Error("Cet établissement reçoit beaucoup de demandes. Réessayez dans une minute.");
     const matchingPhoneRequests = recent.filter((row) => {
       const payload = row.data as Record<string, unknown> | null;
-      return row.kind === data.kind && String(payload?.phone ?? "") === data.phone;
+      const storedKind = data.kind === "student" ? "admission" : data.kind;
+      return row.kind === storedKind && String(payload?.phone ?? "") === data.phone;
     }).length;
     if (matchingPhoneRequests >= 3) throw new Error("Trop de demandes en peu de temps. Réessayez dans une minute.");
 
