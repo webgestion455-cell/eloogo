@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCatalogProducts, productCategory, relatedCatalogProducts, type CatalogProduct } from "@/modules/sites/product-catalog";
+import { featuredCatalogRecords, filterCatalogProducts, productCategory, relatedCatalogProducts, type CatalogProduct } from "@/modules/sites/product-catalog";
 
 const products: CatalogProduct[] = [
   { id: "1", title: "Téléphone Alpha", amount: 200, data: { category: "Électronique", brand: "Alpha", sku: "TEL-1" } },
@@ -7,6 +7,22 @@ const products: CatalogProduct[] = [
   { id: "3", title: "Chemise", amount: 25, data: { category: "Mode" } },
   { id: "4", title: "Accessoire", amount: 10, data: {} },
 ];
+
+describe("featured product cards", () => {
+  it("only selects product records so service and room cards cannot link to product detail routes", () => {
+    const records = [
+      { id: "service-1", kind: "service" },
+      { id: "room-1", kind: "room" },
+      { id: "product-1", kind: "product" },
+      { id: "product-2", kind: "product" },
+      { id: "product-3", kind: "product" },
+      { id: "product-4", kind: "product" },
+    ];
+    expect(featuredCatalogRecords(records).map((record) => record.id)).toEqual(["product-1", "product-2", "product-3"]);
+    expect(featuredCatalogRecords(records, 1).map((record) => record.id)).toEqual(["product-1"]);
+    expect(featuredCatalogRecords(records, 0)).toEqual([]);
+  });
+});
 
 describe("commerce product catalogue", () => {
   it("normalizes missing categories and filters by category", () => {

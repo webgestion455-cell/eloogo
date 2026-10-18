@@ -47,6 +47,11 @@ export function filterCatalogProducts(
   }
 }
 
+/** Select only real product records for commerce/fashion featured cards. */
+export function featuredCatalogRecords<T extends { kind: string }>(records: T[], limit = 3): T[] {
+  return records.filter((record) => record.kind === "product").slice(0, Math.max(0, limit));
+}
+
 export function relatedCatalogProducts(products: CatalogProduct[], selectedId: string, limit = 4): CatalogProduct[] {
   const selected = products.find((product) => product.id === selectedId);
   if (!selected) return [];

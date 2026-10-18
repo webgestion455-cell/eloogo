@@ -12,7 +12,7 @@ import { formatMoney } from "@/lib/i18n";
 import { fontFamilyFor, onColor, sectionDefaultBody, type SiteContent, type Section } from "./templates";
 import type { PublicSite } from "@/lib/public-site.functions";
 import { getProductAvailability } from "@/modules/sites/product-availability";
-import { filterCatalogProducts, productCategory as getCatalogProductCategory, relatedCatalogProducts, type CatalogProduct, type CatalogSort } from "@/modules/sites/product-catalog";
+import { featuredCatalogRecords, filterCatalogProducts, productCategory as getCatalogProductCategory, relatedCatalogProducts, type CatalogProduct, type CatalogSort } from "@/modules/sites/product-catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -162,7 +162,9 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
   const hl = HIGHLIGHTS[tenant.sector] ?? HIGHLIGHTS.commerce!;
   const featured = tenant.sector === "restaurant"
     ? site.items.slice(0, 3).map((i) => ({ id: i.id, title: i.name, text: i.description ?? "", image: i.image_url ?? undefined, price: Number(i.price) }))
-    : (site.records ?? []).filter((r) => ["service", "room", "product"].includes(r.kind)).slice(0, 3).map((r) => ({ id: r.id, title: r.title, text: String(r.data.description ?? r.data.type ?? ""), image: r.data.image as string | undefined, price: r.amount != null ? Number(r.amount) : undefined }));
+    : (tenant.sector === "commerce" || tenant.sector === "fashion")
+      ? featuredCatalogRecords(site.records ?? []).map((r) => ({ id: r.id, title: r.title, text: String(r.data.description ?? r.data.type ?? ""), image: r.data.image as string | undefined, price: r.amount != null ? Number(r.amount) : undefined }))
+      : (site.records ?? []).filter((r) => ["service", "room", "product"].includes(r.kind)).slice(0, 3).map((r) => ({ id: r.id, title: r.title, text: String(r.data.description ?? r.data.type ?? ""), image: r.data.image as string | undefined, price: r.amount != null ? Number(r.amount) : undefined }));
   const aboutImg = content.gallery[0] ?? content.hero.image;
   const navLink = (active: boolean) => `relative rounded-full px-3 py-2 text-sm transition ${active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}`;
 
@@ -546,7 +548,7 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
         </div>}
         {list.length ? (displayList.length ? (
           isProduct
-            ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} productHref={productHref} />
+            ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} productHref={productHref} detailLabel={site.tenant.sector === "fashion" ? "Voir l’article" : "Voir le produit"} />
             : <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {displayList.map((r) => (
                   <article key={r.id} className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
