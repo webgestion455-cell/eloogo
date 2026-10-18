@@ -50,7 +50,7 @@ export const KINDS: Kind[] = [
     icon: UserPlus,
     fields: [
       T("Nom complet de l'élève"),
-      { key: "parent", label: "Parent / Responsable légal", type: "text", list: true, required: true },
+      { key: "parent", label: "Parent / Responsable légal", type: "text", list: true },
       PH,
       EM,
       { key: "cycle", label: "Cycle demandé", type: "text", list: true },
