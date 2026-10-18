@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getPublicSite } from "@/lib/public-site.functions";
 import { getPublicProduct } from "@/lib/public-product.functions";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
+import type { CatalogProduct } from "@/modules/sites/product-catalog";
 
 export const Route = createFileRoute("/s/$slug/produit/$productId")({
   validateSearch: z.object({ table: z.string().max(20).optional() }),
@@ -81,8 +82,10 @@ function ProductNotFound() {
 }
 
 function ProductPage() {
-  const { site } = Route.useLoaderData();
+  const { site, product } = Route.useLoaderData();
   const { productId } = Route.useParams();
   const { table } = Route.useSearch();
-  return <SiteRenderer site={site} content={site.content} table={table} productId={productId} />;
+  // Render the exact product resolved by the server loader. Do not re-resolve it
+  // from a potentially differently serialized/capped public-site record list.
+  return <SiteRenderer site={site} content={site.content} table={table} productId={productId} productRecord={product as CatalogProduct} />;
 }

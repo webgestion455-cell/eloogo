@@ -26,7 +26,7 @@ type Cart = Record<string, number>;
 
 const HOME_TYPES = ["about", "testimonials", "reviews"];
 
-export function SiteRenderer({ site, content, table, page, productId }: { site: PublicSite; content: SiteContent; table?: string; page?: string; productId?: string }) {
+export function SiteRenderer({ site, content, table, page, productId, productRecord }: { site: PublicSite; content: SiteContent; table?: string; page?: string; productId?: string; productRecord?: CatalogProduct }) {
   const [cart, setCart] = useState<Cart>({});
   const cartKey = `cart-${site.tenant.slug}`;
   useEffect(() => {
@@ -167,7 +167,7 @@ export function SiteRenderer({ site, content, table, page, productId }: { site: 
   const navLink = (active: boolean) => `relative rounded-full px-3 py-2 text-sm transition ${active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground"}`;
 
   if (productId) {
-    const product = (site.records ?? []).find((record) => record.kind === "product" && record.id === productId) as CatalogProduct | undefined;
+    const product = productRecord ?? ((site.records ?? []).find((record) => record.kind === "product" && String(record.id) === productId) as CatalogProduct | undefined);
     if (!product) return <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-5 text-center text-foreground"><Package className="h-10 w-10 text-muted-foreground" /><h1 className="text-2xl font-bold">Produit introuvable</h1><p className="max-w-md text-sm text-muted-foreground">Ce produit n’est plus disponible ou le lien n’est pas valide.</p><a href={base} className="inline-flex min-h-11 items-center rounded-xl bg-site px-5 font-semibold text-on-site">Retour à la boutique</a></div>;
     return <div style={style}><CommerceProductDetailPage site={site} product={product} money={money} style={style} cartCount={count} productHref={productHref} onOpenCart={() => setOpen(true)} onAddToCart={(quantity) => { add(product.id, quantity, getProductAvailability({ ...product.data, status: product.status ?? product.data.status }).quantity ?? 99); toast.success(`${product.title} ajouté au panier`); }} />{open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}<PublicCustomerChatWidget slug={site.tenant.slug} /></div>;
   }
