@@ -14,7 +14,8 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { THEME_SCRIPT } from "@/lib/theme";
+import { applyThemePolicy, THEME_SCRIPT, type ThemePolicy } from "@/lib/theme";
+import { db } from "@/lib/db";
 import { MaintenanceGate } from "@/components/MaintenanceGate";
 import { CookieConsent } from "@/components/CookieConsent";
 
@@ -100,6 +101,26 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  useEffect(() => {
+    let active = true;
+    const syncPolicy = async () => {
+      try {
+        const { data, error } = await db.rpc("get_platform_theme_mode");
+        if (active && !error && (data === "light" || data === "dark" || data === "both")) {
+          applyThemePolicy(data as ThemePolicy);
+        }
+      } catch (error) {
+        console.warn("ElooGo global theme policy could not be refreshed", error);
+      }
+    };
+    void syncPolicy();
+    const interval = window.setInterval(() => void syncPolicy(), 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   useEffect(() => {

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import {
   Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, MessageSquareText, Flag, Wrench,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
-  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar,
+  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/Logo";
 import { Switch } from "@/components/ui/switch";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
-import { ThemeToggle } from "@/lib/theme";
+import { ThemeToggle, applyThemePolicy, type ThemePolicy } from "@/lib/theme";
 import { SECTORS } from "@/modules/registry";
 import { PlatformNotificationCenter } from "@/components/notifications/PlatformNotificationCenter";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
@@ -44,6 +44,7 @@ const SECTIONS = [
   { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Business" },
   { id: "plans", label: "Tarifs par région", icon: Tags, group: "Business" },
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
+  { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
   { id: "flags", label: "Feature flags", icon: Flag, group: "Produit" },
   { id: "messages", label: "Formulaires de contact", icon: Inbox, group: "Support" },
   { id: "support", label: "Support entreprises", icon: MessageSquareText, group: "Support" },
@@ -131,6 +132,7 @@ function Admin() {
           {tab === "billing" && <BillingView o={ov.data} />}
           {tab === "plans" && <RegionalPrices />}
           {tab === "templates" && <TemplateEditor />}
+          {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
           {tab === "support" && <ElooGoSupportInbox />}
@@ -511,6 +513,56 @@ function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
         </div>
       ))}
     </div>
+  );
+}
+
+
+function ThemePolicyView({ mode: currentMode }: { mode: ThemePolicy }) {
+  const qc = useQueryClient();
+  const [mode, setMode] = useState<ThemePolicy>(currentMode);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => setMode(currentMode), [currentMode]);
+
+  const options: { id: ThemePolicy; title: string; description: string }[] = [
+    { id: "light", title: "Clair uniquement", description: "Impose une interface claire sur tous les espaces et sites publics." },
+    { id: "dark", title: "Sombre uniquement", description: "Impose une interface sombre sur toute la plateforme." },
+    { id: "both", title: "Les deux modes", description: "Laisse chaque utilisateur choisir clair, sombre ou le thème système." },
+  ];
+
+  async function save() {
+    setSaving(true);
+    const { error } = await db.rpc("admin_set_platform_theme_mode", { p_mode: mode });
+    setSaving(false);
+    if (error) {
+      toast.error(friendlyError(error));
+      return;
+    }
+    applyThemePolicy(mode);
+    await qc.invalidateQueries({ queryKey: ["platform"] });
+    toast.success(mode === "both" ? "Les deux thèmes sont disponibles sur toute la plateforme." : `Le mode ${mode === "light" ? "clair" : "sombre"} est maintenant imposé partout.`);
+  }
+
+  return (
+    <section className="space-y-5 rounded-2xl border bg-background p-5 sm:p-6">
+      <div>
+        <div className="flex items-center gap-2"><Palette className="h-5 w-5 text-pink" /><h2 className="text-lg font-semibold">Politique d’apparence de la plateforme</h2></div>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Ce réglage est global : il s’applique au site ElooGo, aux espaces Super Admin et entreprises, ainsi qu’aux sites publics. Il ne modifie ni les couleurs de marque ni les contenus des entreprises.</p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        {options.map((option) => (
+          <button key={option.id} type="button" aria-pressed={mode === option.id} onClick={() => setMode(option.id)}
+            className={`rounded-xl border p-4 text-left transition ${mode === option.id ? "border-pink bg-pink/5 ring-2 ring-pink/20" : "border-border hover:border-foreground/30"}`}>
+            <span className="flex items-center justify-between gap-2 font-semibold text-foreground">{option.title}<span className={`grid h-4 w-4 place-items-center rounded-full border ${mode === option.id ? "border-pink bg-pink text-white" : "border-muted-foreground/40"}`}>{mode === option.id ? <Check className="h-3 w-3" /> : null}</span></span>
+            <span className="mt-2 block text-sm leading-5 text-muted-foreground">{option.description}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+        <p className="text-xs text-muted-foreground">Les sessions ouvertes synchronisent la règle automatiquement, généralement en moins de 30 secondes.</p>
+        <Button onClick={() => void save()} disabled={saving || mode === currentMode}>{saving ? "Enregistrement…" : "Appliquer à tout ElooGo"}</Button>
+      </div>
+    </section>
   );
 }
 
