@@ -196,11 +196,13 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       .from("records")
       .insert({
         tenant_id: tenant.id,
-        kind: data.kind,
+        // A pre-registration is an application, not yet an enrolled student.
+        // Keep it separate so it cannot appear in attendance, grades or the parent portal.
+        kind: data.kind === "student" ? "admission" : data.kind,
         title: data.kind === "custom_order" && data.details?.garmentType
           ? `${data.details.garmentType} — ${data.name}`.slice(0, 160)
           : data.name,
-        status: data.kind === "student" ? "pré-inscrit" : data.kind === "custom_order" ? "nouvelle" : "nouveau",
+        status: data.kind === "custom_order" ? "nouvelle" : "nouveau",
         starts_at: data.date ?? null,
         data: requestData,
       })
