@@ -1690,6 +1690,7 @@ function CommerceProductDetailPage({
     ["Garantie", product.data.warranty],
   ].filter((entry) => entry[1] != null && String(entry[1]).trim()) as [string, unknown][];
   const base = `/s/${site.tenant.slug}`;
+  const catalogPath = `${base}/${(site.content.sections ?? []).find((section) => section.type === "products" && section.visible)?.id ?? "products"}`;
   return (
     <div style={style} className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b bg-background/95 shadow-sm backdrop-blur">
@@ -1761,7 +1762,7 @@ function CommerceProductDetailPage({
           </div>
         </article>
 
-        {related.length > 0 && <section className="mt-12 border-t pt-8 sm:mt-16 sm:pt-10">
+        {related.length > 0 ? <section className="mt-12 border-t pt-8 sm:mt-16 sm:pt-10">
           <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-site">À découvrir aussi</p><h2 className="mt-2 text-xl font-bold sm:text-2xl">Produits similaires</h2></div><span className="text-xs text-muted-foreground">{related.length} article{related.length > 1 ? "s" : ""}</span></div>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {related.map((item) => <a key={item.id} href={productHref(item.id)} className="group min-w-0 overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -1769,6 +1770,11 @@ function CommerceProductDetailPage({
               <div className="p-3 sm:p-4"><h3 className="line-clamp-2 break-words text-sm font-semibold leading-snug sm:text-base">{item.title}</h3><p className="mt-2 text-sm font-bold text-site">{money(Number(item.amount ?? item.data.price ?? 0))}</p></div>
             </a>)}
           </div>
+        </section> : <section className="mt-12 border-t pt-8 sm:mt-16 sm:pt-10">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-site">{site.tenant.sector === "fashion" ? "Créations sur mesure" : "La boutique"}</p>
+          <h2 className="mt-2 text-xl font-bold sm:text-2xl">{site.tenant.sector === "fashion" ? "Vous cherchez un autre modèle ?" : "Découvrez le reste de notre catalogue"}</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{site.tenant.sector === "fashion" ? "Notre atelier peut vous accompagner pour une création ou une retouche personnalisée." : "Parcourez la boutique pour découvrir les autres articles disponibles."}</p>
+          <a href={site.tenant.sector === "fashion" ? `${base}#contact` : catalogPath} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl border px-5 text-sm font-semibold transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{site.tenant.sector === "fashion" ? "Contacter l’atelier" : "Voir tout le catalogue"}<ArrowRight className="ml-2 h-4 w-4" /></a>
         </section>}
       </main>
       <footer className="border-t bg-muted/40"><div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6"><span>{site.content.brand.name}</span><a href={base} className="font-semibold underline-offset-4 hover:text-foreground hover:underline">Retour à la boutique</a></div></footer>
