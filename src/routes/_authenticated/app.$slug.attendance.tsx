@@ -63,6 +63,7 @@ function AttendancePage() {
     },
   });
   const classes = classesQuery.data ?? EMPTY_CLASSES;
+  const selectedClass = classes.find((record) => record.id === classId);
 
   useEffect(() => {
     if (!classId && classes.length) setClassId(classes[0].id);
@@ -230,7 +231,7 @@ function AttendancePage() {
           <div className="flex items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary"><Users className="h-4 w-4" /></span>
             <div>
-              <h2 className="font-semibold">{className || "Aucune classe sélectionnée"}</h2>
+              <h2 className="font-semibold">{selectedClass?.title || "Aucune classe sélectionnée"}</h2>
               <p className="text-xs text-muted-foreground">{students.length} élève(s) · {date}</p>
             </div>
           </div>
@@ -238,7 +239,7 @@ function AttendancePage() {
         </div>
         {classesQuery.isLoading || studentsQuery.isLoading || attendanceQuery.isLoading ? (
           <div className="p-10 text-center text-sm text-muted-foreground">Chargement de la classe…</div>
-        ) : !className || !classes.length ? (
+        ) : !classId || !classes.length ? (
           <div className="p-10 text-center">
             <ClipboardCheck className="mx-auto h-8 w-8 text-muted-foreground" />
             <p className="mt-3 font-semibold">Aucune classe active</p>
@@ -281,7 +282,7 @@ function AttendancePage() {
         {students.length > 0 && (
           <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <p className="text-xs text-muted-foreground">Les modifications ne sont enregistrées qu’après validation de l’appel.</p>
-            <Button onClick={saveAttendance} disabled={saving || !students.length || !className || !date}>
+            <Button onClick={saveAttendance} disabled={saving || !students.length || !classId || !date}>
               <Save className="mr-2 h-4 w-4" />{saving ? "Enregistrement…" : "Enregistrer l’appel"}
             </Button>
           </div>
