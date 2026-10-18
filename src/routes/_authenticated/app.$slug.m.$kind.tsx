@@ -42,6 +42,7 @@ export type Rec = {
 };
 
 const COLS = ["title", "status", "amount", "starts_at"];
+const SCHOOL_ID_REF_KINDS = new Set(["student", "class", "tuition_charge"]);
 
 function RecordsPage() {
   const { kind: kindId } = Route.useParams();
@@ -56,6 +57,25 @@ function RecordsPage() {
   const [receiptData, setReceiptData] = useState<OfficialReceiptData | null>(null);
 
   const key = ["records", tenant.id, kindId];
+  const schoolReferenceKinds = useMemo(
+    () => [...new Set((kind?.fields ?? [])
+      .filter((field) => field.type === "ref" && SCHOOL_ID_REF_KINDS.has(field.ref ?? ""))
+      .map((field) => field.ref!))],
+    [kind],
+  );
+  const { data: referenceLabels = {} } = useQuery<Record<string, string>>({
+    queryKey: ["school-reference-labels", tenant.id, schoolReferenceKinds],
+    enabled: Boolean(kind) && schoolReferenceKinds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await db.from("records")
+        .select("id,title,kind")
+        .eq("tenant_id", tenant.id)
+        .in("kind", schoolReferenceKinds)
+        .limit(5000);
+      if (error) throw error;
+      return Object.fromEntries((data ?? []).map((record) => [record.id, record.title]));
+    },
+  });
   const { data = [], isLoading } = useQuery({
     queryKey: key,
     enabled: Boolean(kind),
@@ -123,10 +143,17 @@ function RecordsPage() {
   const show = (r: Rec, f: Field) => {
     const v = val(r, f);
     if (!v) return "—";
+    if (f.type === "ref" && SCHOOL_ID_REF_KINDS.has(f.ref ?? "")) return referenceLabels[v] ?? v;
     if (f.type === "money") return formatMoney(Number(v), tenant.currency);
     if (f.type === "datetime") return formatDateTime(v);
     if (f.type === "date") return new Date(v).toLocaleDateString("fr-FR");
     return v;
+  };
+  const displayTitle = (r: Rec) => {
+    const titleField = kind?.fields.find((field) => field.key === "title");
+    return titleField?.type === "ref" && SCHOOL_ID_REF_KINDS.has(titleField.ref ?? "")
+      ? referenceLabels[r.title] ?? r.title
+      : r.title;
   };
 
   async function save() {
@@ -200,7 +227,7 @@ function RecordsPage() {
   }
 
   async function remove(r: Rec) {
-    if (!confirm(`Supprimer « ${r.title} » ?`)) return;
+    if (!confirm(`Supprimer « ${displayTitle(r)} » ?`)) return;
     const { error } = await db.from("records").delete().eq("id", r.id);
     if (error) toast.error(friendlyError(error));
     else qc.invalidateQueries({ queryKey: key });
@@ -224,7 +251,7 @@ function RecordsPage() {
     if (hasAmount && !listFields.some((f) => f.key === "amount")) headers.push("Montant");
 
     const tableRows = rows.map((r) => {
-      const row = [r.title, ...listFields.map((f) => show(r, f))];
+      const row = [displayTitle(r), ...listFields.map((f) => show(r, f))];
       if (statusField && !listFields.some((f) => f.key === "status")) row.push(r.status || "—");
       if (hasAmount && !listFields.some((f) => f.key === "amount"))
         row.push(r.amount != null ? formatMoney(Number(r.amount), tenant.currency) : "—");
@@ -255,13 +282,13 @@ function RecordsPage() {
       tenantEmail: (tenant.settings as any)?.email || "",
       tenantAddress: (tenant.settings as any)?.address || "",
       tenantCurrency: tenant.currency,
-      studentName: isSchoolFee ? r.title : undefined,
+      studentName: isSchoolFee ? (referenceLabels[r.title] ?? r.title) : undefined,
       schoolClass: isSchoolFee ? (r.data?.class || r.data?.level || "Classe standard") : undefined,
       term: isSchoolFee ? (r.data?.term || "Frais généraux") : undefined,
       customerName: !isSchoolFee ? (r.data?.customer || r.title) : undefined,
       items: [
         {
-          label: isSchoolFee ? `Frais de scolarité : ${r.data?.term || "Règlement"} - ${r.title}` : r.title,
+          label: isSchoolFee ? `Frais de scolarité : ${r.data?.term || "Règlement"} - ${referenceLabels[r.title] ?? r.title}` : displayTitle(r),
           qty: 1,
           unitPrice: amountVal,
           total: amountVal,
@@ -379,7 +406,7 @@ function RecordsPage() {
                   onClick={() => openRecord(r)}
                 >
                   <p className="flex items-center gap-2 truncate font-semibold text-sm sm:text-base text-foreground">
-                    <span className="truncate">{r.title}</span>
+                    <span className="truncate">{displayTitle(r)}</span>
                     {r.is_public && kind.publicable && (
                       <Globe
                         className="h-3.5 w-3.5 text-muted-foreground shrink-0"
@@ -565,21 +592,23 @@ function RefSelect({
   onChange: (v: string) => void;
   tenantId: string;
 }) {
+  const usesSchoolIds = SCHOOL_ID_REF_KINDS.has(f.ref ?? "");
   const { data = [] } = useQuery({
     queryKey: ["ref", tenantId, f.ref],
     queryFn: async () => {
       const { data, error } = await db
         .from("records")
-        .select("title")
+        .select("id,title")
         .eq("tenant_id", tenantId)
         .eq("kind", f.ref!)
         .order("title")
         .limit(1000);
       if (error) throw error;
-      return (data ?? []).map((r: { title: string }) => r.title);
+      return (data ?? []) as { id: string; title: string }[];
     },
   });
   const target = getKind(f.ref!);
+  const optionValue = (record: { id: string; title: string }) => usesSchoolIds ? record.id : record.title;
   return (
     <>
       <select
@@ -589,9 +618,9 @@ function RefSelect({
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">Choisir {target ? `un(e) ${target.singular}` : ""}…</option>
-        {value && !data.includes(value) && <option>{value}</option>}
-        {data.map((o) => (
-          <option key={o}>{o}</option>
+        {value && !data.some((record) => optionValue(record) === value) && <option value={value}>{value}</option>}
+        {data.map((record) => (
+          <option key={optionValue(record)} value={optionValue(record)}>{record.title}</option>
         ))}
       </select>
       {data.length === 0 && target && (
