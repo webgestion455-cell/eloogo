@@ -60,7 +60,7 @@ const SECTIONS: LegalSection[] = [
     "Les visiteurs d'un site d'entreprise peuvent exercer leurs droits directement auprès de cette entreprise ; nous l'aidons à y répondre.",
   ] },
   { title: "Cookies et stockage local", body: [
-    "ElooGo utilise uniquement le stockage nécessaire au fonctionnement : session de connexion, thème clair/sombre, panier, région de prix. Aucun cookie publicitaire ni traceur tiers.",
+    "ElooGo utilise le stockage nécessaire au fonctionnement : session de connexion, thème clair/sombre, panier et région de prix. Aucun cookie publicitaire n'est utilisé. Des outils de mesure de performance Cloudflare peuvent être chargés au niveau de l'infrastructure et traiter des informations techniques de consultation ; ils sont distincts des traceurs optionnels contrôlés par le bandeau de préférences.",
   ] },
   { title: "Transferts internationaux", body: [
     "Certains prestataires peuvent traiter des données hors de votre pays. Ces transferts sont encadrés par des garanties appropriées (clauses contractuelles types ou équivalent).",
