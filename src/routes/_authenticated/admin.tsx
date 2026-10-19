@@ -3,10 +3,10 @@ import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, MessageSquareText, Flag, Wrench,
+  Building2, Users, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, MessageSquareText, Flag, Wrench, Check,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
   Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette,
 } from "lucide-react";
