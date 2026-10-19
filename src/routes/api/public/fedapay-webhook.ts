@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
-async function valid(body: string, header: string, secret: string) {
+export async function valid(body: string, header: string, secret: string) {
   const p = Object.fromEntries(header.split(",").map((x) => x.split("=") as [string, string]));
   if (!p["t"] || !p["s"] || Math.abs(Date.now() / 1000 - Number(p["t"])) > 300) return false;
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
