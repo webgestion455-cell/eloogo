@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fromStripeMinorUnits, toStripeMinorUnits } from "@/lib/stripe-money";
 
-async function verify(body: string, header: string, secret: string) {
+export async function verify(body: string, header: string, secret: string) {
   const parts = Object.fromEntries(header.split(",").map((p) => p.split("=") as [string, string]));
   const t = parts["t"];
   const v1 = header.split(",").filter((p) => p.startsWith("v1=")).map((p) => p.slice(3));
