@@ -69,7 +69,7 @@ function sanitizeDocument(body: string) {
       .replace(/-moz-binding\s*:[^;]+;?/gi, "")
   );
   const bodyHtml = doc.body.innerHTML;
-  return safeStyles.length ? `<style>${safeStyles.join("\\n")}</style>${bodyHtml}` : bodyHtml;
+  return safeStyles.length ? `<style>${safeStyles.join("\n")}</style>${bodyHtml}` : bodyHtml;
 }
 
 export function SafeSupportHtml({ body }: { body: string }) {
