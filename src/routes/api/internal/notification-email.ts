@@ -35,6 +35,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         if (!path) return new Response("unsafe_action_url", { status: 400 });
 
         const userId = typeof n.user_id === "string" ? n.user_id : "";
+        let to = typeof n.recipient_email === "string" ? n.recipient_email : "";
         let locale = "fr";
         if (userId) {
           const { data: profile } = await db.from("profiles").select("locale").eq("id", userId).maybeSingle();
