@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, MessageSquareText, Send } from "lucide-react";
+import { CheckCircle2, Loader2, MessageSquareText, Send, Code2 } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SafeSupportHtml, isSupportHtml, SUPPORT_HTML_MARKER } from "@/components/support/SafeSupportHtml";
 
 const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
@@ -16,6 +17,7 @@ export function ElooGoSupportInbox() {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
+  const [htmlMode, setHtmlMode] = useState(false);
   const [sending, setSending] = useState(false);
   const [noteBody, setNoteBody] = useState("");
   const [savingNote, setSavingNote] = useState(false);
@@ -71,16 +73,22 @@ export function ElooGoSupportInbox() {
     event.preventDefault();
     const text = body.trim();
     if (!selected || !text || sending) return;
+    const content = htmlMode ? `${SUPPORT_HTML_MARKER}${text}` : text;
+    if (content.length > 4000) {
+      toast.error("Le message dépasse la limite de 4 000 caractères. Raccourcissez le HTML/CSS.");
+      return;
+    }
     setSending(true);
     try {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) throw new Error("Session expirée. Reconnectez-vous.");
       const { error } = await dbAny.from("eloogo_support_messages").insert({
         conversation_id: selected.id, tenant_id: selected.tenant_id,
-        sender_id: userData.user.id, sender_type: "eloogo", body: text,
+        sender_id: userData.user.id, sender_type: "eloogo", body: content,
       });
       if (error) throw error;
       setBody("");
+      setHtmlMode(false);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", selected.id] }),
         qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }),
@@ -178,7 +186,7 @@ export function ElooGoSupportInbox() {
               {(messages.data ?? []).map((message) => {
                 const mine = message.sender_type === "eloogo";
                 return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
-                  <p className={`mb-1 text-[10px] font-semibold ${mine ? "text-primary-foreground/75" : "text-primary"}`}>{mine ? "ElooGo" : "Entreprise"}</p><p className="whitespace-pre-wrap break-words">{message.body}</p><p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleString("fr-FR")}</p>
+                  <p className={`mb-1 text-[10px] font-semibold ${mine ? "text-primary-foreground/75" : "text-primary"}`}>{mine ? "ElooGo" : "Entreprise"}</p>{message.sender_type === "eloogo" && isSupportHtml(message.body) ? <SafeSupportHtml body={message.body} /> : <p className="whitespace-pre-wrap break-words">{message.body}</p>}<p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleString("fr-FR")}</p>
                 </div></div>;
               })}
               <div ref={bottomRef} />
@@ -190,7 +198,15 @@ export function ElooGoSupportInbox() {
                 {!notes.data?.length && <p className="text-xs text-muted-foreground">Aucune note interne.</p>}
                 <form onSubmit={saveNote} className="flex gap-2"><Input value={noteBody} onChange={(e) => setNoteBody(e.target.value)} maxLength={2000} placeholder="Ajouter une note interne…" /><Button type="submit" size="sm" disabled={savingNote || !noteBody.trim()}>{savingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ajouter"}</Button></form>
               </div>}
-              {selected.status !== "resolved" ? <form onSubmit={reply} className="flex gap-2"><Input value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} placeholder="Répondre en tant qu'ElooGo…" aria-label="Réponse ElooGo" /><Button type="submit" disabled={sending || !body.trim()} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></form> : <p className="text-center text-xs text-muted-foreground">Demande résolue. L’entreprise peut envoyer un nouveau message pour la rouvrir.</p>}
+              {selected.status !== "resolved" ? <form onSubmit={reply} className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">Réponse humaine · visible par l’entreprise</p>
+                  <Button type="button" size="sm" variant={htmlMode ? "default" : "outline"} onClick={() => setHtmlMode((value) => !value)} className="gap-1.5"><Code2 className="h-3.5 w-3.5" />{htmlMode ? "Mode texte" : "HTML / CSS"}</Button>
+                </div>
+                {htmlMode ? <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={3980} rows={6} spellCheck={false} placeholder={'<div style="font-family:Arial;color:#172554"><h2>Bonjour</h2><p>Votre demande a bien été reçue.</p></div>\n<style>h2{color:#2563eb}</style>'} aria-label="Réponse HTML et CSS" className="w-full rounded-xl border bg-background p-3 font-mono text-xs leading-relaxed" /> : <Input value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} placeholder="Répondre en tant qu’ElooGo…" aria-label="Réponse ElooGo" />}
+                {htmlMode && <p className="text-[11px] text-muted-foreground">Scripts, formulaires et contenus actifs sont bloqués. Le rendu est isolé dans un cadre sécurisé.</p>}
+                <div className="flex justify-end"><Button type="submit" disabled={sending || !body.trim()} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="mr-2 h-4 w-4" />Envoyer</>}</Button></div>
+              </form> : <p className="text-center text-xs text-muted-foreground">Demande résolue. L’entreprise peut envoyer un nouveau message pour la rouvrir.</p>}
             </div>
           </>}
         </div>

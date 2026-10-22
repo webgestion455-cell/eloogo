@@ -137,12 +137,17 @@ function Wizard() {
         {step === 1 && (
           <>
             <h1 className="text-2xl font-semibold text-foreground">Choisissez votre abonnement</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Les plans payants démarrent par 14 jours d'essai gratuit. Vous pourrez payer juste après la création ou plus tard.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Essentiel est gratuit à vie. Pro et Business incluent 14 jours d’essai gratuit ; aucun paiement automatique n’est déclenché à la création. Après l’essai, les fonctions payantes se désactivent jusqu’à la souscription, tandis que votre espace et vos données sont conservés.</p>
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
               {PLANS.map((p) => (
                 <button key={p.code} onClick={() => set("plan", p.code)} className={`rounded-xl border p-4 text-left ${f.plan === p.code ? "border-primary ring-2 ring-primary/30" : "hover:border-primary"}`}>
                   <p className="font-semibold text-foreground">{p.name}</p>
                   <p className="font-display text-xl text-primary">{(() => { const pr = prices?.find((x) => x.plan_code === p.code && x.region === region); return !pr || Number(pr.monthly) === 0 ? "Gratuit" : `${formatPrice(Number(pr.monthly), pr.currency)}/mois`; })()}</p>
+                  <div className={`mt-2 rounded-lg px-2.5 py-2 text-xs font-semibold ${p.code === "essentiel" ? "bg-emerald-500/10 text-emerald-700" : "bg-primary/10 text-primary"}`}>
+                    {p.code === "essentiel" ? "Gratuit à vie · sans expiration" : "14 jours d’essai gratuit · sans paiement immédiat"}
+                  </div>
+                  {p.code !== "essentiel" && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">À la fin de l’essai : retour au plan Essentiel jusqu’à l’activation d’un abonnement payant. Aucune donnée n’est supprimée.</p>}
+                  {p.code === "essentiel" && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Fonctions essentielles pour démarrer, sans date de fin d’essai.</p>}
                   <ul className="mt-3 space-y-1 text-xs text-muted-foreground"><li>{p.features.max_users} utilisateurs · {p.features.commission} % de commission</li>{(Object.keys(FEATURE_LABELS) as FeatureKey[]).filter((k) => p.features[k]).map((k) => <li key={k} className="before:mr-1 before:text-pink before:content-['•']">{FEATURE_LABELS[k]}</li>)}</ul>
                 </button>
               ))}
