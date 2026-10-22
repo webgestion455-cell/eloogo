@@ -45,8 +45,8 @@ function sanitizeDocument(body: string) {
       }
       if (name === "style") {
         const safe = value
-          .replace(/url\s*\\([^)]*\\)/gi, "")
-          .replace(/expression\s*\\([^)]*\\)/gi, "")
+          .replace(/url\s*\([^)]*\)/gi, "")
+          .replace(/expression\s*\([^)]*\)/gi, "")
           .replace(/@import[^;]*;?/gi, "")
           .replace(/behavior\s*:[^;]+;?/gi, "")
           .replace(/-moz-binding\s*:[^;]+;?/gi, "");
@@ -63,8 +63,8 @@ function sanitizeDocument(body: string) {
   doc.querySelectorAll("style").forEach((style) => {
     style.textContent = (style.textContent || "")
       .replace(/@import[^;]*;?/gi, "")
-      .replace(/url\s*\\([^)]*\\)/gi, "")
-      .replace(/expression\s*\\([^)]*\\)/gi, "")
+      .replace(/url\s*\([^)]*\)/gi, "")
+      .replace(/expression\s*\([^)]*\)/gi, "")
       .replace(/behavior\s*:[^;]+;?/gi, "")
       .replace(/-moz-binding\s*:[^;]+;?/gi, "");
   });
