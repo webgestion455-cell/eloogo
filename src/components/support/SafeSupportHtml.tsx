@@ -60,15 +60,16 @@ function sanitizeDocument(body: string) {
       node.setAttribute("rel", "noopener noreferrer");
     }
   });
-  doc.querySelectorAll("style").forEach((style) => {
-    style.textContent = (style.textContent || "")
+  const safeStyles = Array.from(doc.querySelectorAll("style")).map((style) =>
+    (style.textContent || "")
       .replace(/@import[^;]*;?/gi, "")
       .replace(/url\s*\([^)]*\)/gi, "")
       .replace(/expression\s*\([^)]*\)/gi, "")
       .replace(/behavior\s*:[^;]+;?/gi, "")
-      .replace(/-moz-binding\s*:[^;]+;?/gi, "");
-  });
-  return doc.body.innerHTML;
+      .replace(/-moz-binding\s*:[^;]+;?/gi, "")
+  );
+  const bodyHtml = doc.body.innerHTML;
+  return safeStyles.length ? `<style>${safeStyles.join("\\n")}</style>${bodyHtml}` : bodyHtml;
 }
 
 export function SafeSupportHtml({ body }: { body: string }) {
