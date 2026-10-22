@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-export const SUPPORT_HTML_MARKER = "[[ELOOGO_HTML_V1]]\\n";
+export const SUPPORT_HTML_MARKER = "[[ELOOGO_HTML_V1]]:";
 
 export function isSupportHtml(body: string) {
   return body.startsWith(SUPPORT_HTML_MARKER);
@@ -45,11 +45,11 @@ function sanitizeDocument(body: string) {
       }
       if (name === "style") {
         const safe = value
-          .replace(/url\\s*\\([^)]*\\)/gi, "")
-          .replace(/expression\\s*\\([^)]*\\)/gi, "")
+          .replace(/url\s*\\([^)]*\\)/gi, "")
+          .replace(/expression\s*\\([^)]*\\)/gi, "")
           .replace(/@import[^;]*;?/gi, "")
-          .replace(/behavior\\s*:[^;]+;?/gi, "")
-          .replace(/-moz-binding\\s*:[^;]+;?/gi, "");
+          .replace(/behavior\s*:[^;]+;?/gi, "")
+          .replace(/-moz-binding\s*:[^;]+;?/gi, "");
         node.setAttribute("style", safe);
         return;
       }
@@ -63,10 +63,10 @@ function sanitizeDocument(body: string) {
   doc.querySelectorAll("style").forEach((style) => {
     style.textContent = (style.textContent || "")
       .replace(/@import[^;]*;?/gi, "")
-      .replace(/url\\s*\\([^)]*\\)/gi, "")
-      .replace(/expression\\s*\\([^)]*\\)/gi, "")
-      .replace(/behavior\\s*:[^;]+;?/gi, "")
-      .replace(/-moz-binding\\s*:[^;]+;?/gi, "");
+      .replace(/url\s*\\([^)]*\\)/gi, "")
+      .replace(/expression\s*\\([^)]*\\)/gi, "")
+      .replace(/behavior\s*:[^;]+;?/gi, "")
+      .replace(/-moz-binding\s*:[^;]+;?/gi, "");
   });
   return doc.body.innerHTML;
 }
