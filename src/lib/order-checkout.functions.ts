@@ -6,6 +6,7 @@ import { z } from "zod";
 // The privileged Supabase client is imported only inside server handlers below.
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
+import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
 
 const ItemSchema = z.object({
   item_id: z.string().uuid(),
@@ -14,6 +15,7 @@ const ItemSchema = z.object({
 
 const CheckoutInput = z.object({
   slug: z.string().min(1),
+  website: z.string().max(200).optional().default(""),
   type: z.enum(["dine_in", "takeaway", "delivery"]),
   name: z.string().trim().min(1),
   phone: z.string().trim().min(1),
@@ -124,6 +126,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
 export const startOrderCheckout = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => CheckoutInput.parse(d))
   .handler(async ({ data }) => {
+    if (data.website?.trim()) throw new Error("Impossible de valider cette commande.");
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     // Vérifier la configuration AVANT de créer une commande ou d'incrémenter les statistiques client.
     const { data: tenant, error: tenantError } = await db
@@ -134,6 +137,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (tenantError || !tenant) throw new Error("Entreprise introuvable ou inactive.");
+
+    await guardPublicSubmission({
+      tenantId: tenant.id, action: "checkout", ipLimit: 6, tenantLimit: 25,
+      windowSeconds: 600, honeypot: data.website,
+    });
 
     const s = (tenant.settings ?? {}) as Record<string, any>;
     const collectionMode = (s.payment_collection_mode as "platform" | "direct") ?? "platform";
