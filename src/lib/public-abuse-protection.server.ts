@@ -45,6 +45,7 @@ async function opaqueKey(value: string): Promise<string> {
 export async function guardPublicSubmission(input: PublicGuardInput): Promise<void> {
   if (input.honeypot?.trim()) throw new Error("Impossible de valider cette demande.");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const dbAny = supabaseAdmin as any;
   const windowSeconds = input.windowSeconds ?? 600;
   const ip = getClientIp();
   const buckets: Array<{ key: string; limit: number }> = [
@@ -56,7 +57,7 @@ export async function guardPublicSubmission(input: PublicGuardInput): Promise<vo
   });
 
   for (const bucket of buckets) {
-    const { data, error } = await supabaseAdmin.rpc("consume_public_submission_limit", {
+    const { data, error } = await dbAny.rpc("consume_public_submission_limit", {
       p_bucket_key: bucket.key,
       p_limit: bucket.limit,
       p_window_seconds: windowSeconds,
