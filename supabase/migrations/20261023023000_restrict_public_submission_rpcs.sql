@@ -16,7 +16,7 @@ begin
   perform cron.schedule(
     'eloogo-public-rate-limit-cleanup',
     '17 * * * *',
-    $$delete from public.public_submission_rate_limits where updated_at < now() - interval '48 hours';$$
+    'delete from public.public_submission_rate_limits where updated_at < now() - interval ''48 hours'';'
   );
 end;
 $$;
