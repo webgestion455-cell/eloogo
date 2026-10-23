@@ -275,6 +275,57 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+
+export const submitPublicReview = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    slug: z.string().trim().min(1).max(60),
+    author: z.string().trim().min(2).max(80),
+    rating: z.number().int().min(1).max(5),
+    comment: z.string().max(1000).default(""),
+    website: z.string().max(200).optional().default(""),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    if (data.website?.trim()) throw new Error("Impossible d'envoyer cet avis.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: tenant, error } = await supabaseAdmin.from("tenants")
+      .select("id,status").eq("slug", data.slug.toLowerCase()).maybeSingle();
+    if (error || !tenant || tenant.status !== "active") throw new Error("Cet établissement n'est pas disponible.");
+    await guardPublicSubmission({ tenantId: tenant.id, action: "review", ipLimit: 6, tenantLimit: 50, windowSeconds: 3600, honeypot: data.website });
+    const { error: submitError } = await supabaseAdmin.rpc("submit_review", {
+      p_slug: data.slug, p_author: data.author, p_rating: data.rating, p_comment: data.comment,
+    });
+    if (submitError) throw new Error("Impossible d'enregistrer cet avis. Réessayez plus tard.");
+    return { ok: true as const };
+  });
+
+export const submitPublicRestaurantReservation = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    slug: z.string().trim().min(1).max(60),
+    name: z.string().trim().min(2).max(100),
+    phone: z.string().trim().min(6).max(30),
+    email: z.string().trim().max(200).email().or(z.literal("")).default(""),
+    party: z.number().int().min(1).max(50),
+    startsAt: z.string().datetime(),
+    notes: z.string().max(1000).default(""),
+    website: z.string().max(200).optional().default(""),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    if (data.website?.trim()) throw new Error("Impossible d'enregistrer cette réservation.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: tenant, error } = await supabaseAdmin.from("tenants")
+      .select("id,status,sector").eq("slug", data.slug.toLowerCase()).maybeSingle();
+    if (error || !tenant || tenant.status !== "active" || tenant.sector !== "restaurant") {
+      throw new Error("Ce restaurant n'est pas disponible.");
+    }
+    await guardPublicSubmission({ tenantId: tenant.id, action: "reservation", ipLimit: 5, tenantLimit: 35, windowSeconds: 900, honeypot: data.website });
+    const { data: result, error: submitError } = await supabaseAdmin.rpc("create_reservation", {
+      p_slug: data.slug, p_name: data.name, p_phone: data.phone, p_email: data.email,
+      p_party: data.party, p_starts: data.startsAt, p_notes: data.notes,
+    });
+    if (submitError) throw new Error("Impossible d'enregistrer la réservation. Réessayez.");
+    return result;
+  });
+
 export const listPublicSlugs = createServerFn({ method: "GET" }).handler(async () => {
   const { data } = await publicClient().rpc("list_public_slugs");
   return (data ?? []) as { slug: string; published_at: string }[];
