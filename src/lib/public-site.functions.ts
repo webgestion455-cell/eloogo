@@ -5,6 +5,7 @@ import { buildPublicRequestNotification } from "@/lib/public-request-notificatio
 import { resolvePublicPaymentMethods } from "@/lib/public-payment-methods";
 import { ensureCommerceProductsSection } from "@/modules/sites/commerce-catalog-integrity";
 import { isPublicRequestAllowedForSector, isValidNightCount } from "@/lib/public-request-policy";
+import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
 
 function publicClient() {
   const url = process.env["SUPABASE_URL"]!;
@@ -107,6 +108,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
 export const submitPublicRequest = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     slug: z.string().trim().min(1).max(60),
+    website: z.string().max(200).optional().default(""),
     kind: z.enum(["lead", "appointment", "booking", "student", "custom_order"]),
     name: z.string().trim().min(2).max(100),
     phone: z.string().trim().min(6).max(30),
@@ -125,6 +127,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     }).optional(),
   }).parse(d))
   .handler(async ({ data }) => {
+    if (data.website?.trim()) throw new Error("Impossible de valider cette demande.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const slug = data.slug.toLowerCase();
     const { data: tenant, error: tenantError } = await supabaseAdmin
@@ -137,6 +140,11 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
       throw new Error("Impossible de vérifier l'établissement. Réessayez.");
     }
     if (!tenant || tenant.status !== "active") throw new Error("Cet établissement n'est pas disponible pour le moment.");
+
+    await guardPublicSubmission({
+      tenantId: tenant.id, action: "public_request", ipLimit: 10, tenantLimit: 45,
+      windowSeconds: 600, honeypot: data.website,
+    });
 
     if (!isPublicRequestAllowedForSector(tenant.sector, data.kind)) {
       throw new Error("Ce formulaire ne correspond pas au secteur de l'établissement.");
