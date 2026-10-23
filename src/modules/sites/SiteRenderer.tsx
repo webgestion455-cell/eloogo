@@ -1,5 +1,5 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
-import { submitPublicRequest } from "@/lib/public-site.functions";
+import { submitPublicRequest, submitPublicReview, submitPublicRestaurantReservation } from "@/lib/public-site.functions";
 import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -25,6 +25,16 @@ import { shouldRenderContentSection } from "./public-section-visibility";
 type Cart = Record<string, number>;
 
 const HOME_TYPES = ["about", "testimonials", "reviews"];
+
+function readPublicHoneypot(event: React.FormEvent): string {
+  return event.currentTarget.querySelector<HTMLInputElement>('input[name="fax_number"]')?.value ?? "";
+}
+
+function PublicHoneypot() {
+  return <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}>
+    <input type="text" name="fax_number" tabIndex={-1} autoComplete="off" defaultValue="" />
+  </div>;
+}
 
 export function SiteRenderer({ site, content, table, page, productId, productRecord }: { site: PublicSite; content: SiteContent; table?: string; page?: string; productId?: string; productRecord?: CatalogProduct }) {
   const [cart, setCart] = useState<Cart>({});
@@ -679,6 +689,7 @@ function SchoolRegistrationForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const website = readPublicHoneypot(e);
     if (f.studentName.trim().length < 2) return toast.error("Le nom et prénom de l'élève sont requis.");
     if (f.studentName.trim().length > 100) return toast.error("Le nom de l'élève ne doit pas dépasser 100 caractères.");
     if (f.parentName.trim().length < 2) return toast.error("Le nom du parent ou tuteur est requis.");
@@ -701,6 +712,7 @@ function SchoolRegistrationForm({
       await submitPublicRequest({
         data: {
           slug,
+          website,
           kind: "student",
           name: f.studentName.trim(),
           phone: f.parentPhone.trim(),
@@ -746,7 +758,8 @@ function SchoolRegistrationForm({
   }
 
   return (
-    <form onSubmit={submit} className="mt-8 max-w-3xl mx-auto rounded-3xl border bg-card p-6 sm:p-8 shadow-soft space-y-6">
+    <form onSubmit={submit} className="relative mt-8 max-w-3xl mx-auto rounded-3xl border bg-card p-6 sm:p-8 shadow-soft space-y-6">
+      <PublicHoneypot />
       <div className="border-b pb-4">
         <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
           <GraduationCap className="w-5 h-5 text-primary" />
@@ -887,6 +900,7 @@ function RequestForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const website = readPublicHoneypot(e);
     if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) {
       return toast.error("Nom et téléphone obligatoires.");
     }
@@ -909,6 +923,7 @@ function RequestForm({
       await submitPublicRequest({
         data: {
           slug,
+          website,
           kind,
           name: f.name.trim(),
           phone: f.phone.trim(),
@@ -951,7 +966,8 @@ function RequestForm({
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+    <form onSubmit={submit} className="relative mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+      <PublicHoneypot />
       <div className="space-y-1.5">
         <Label>Nom complet *</Label>
         <Input required maxLength={100} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
@@ -1057,6 +1073,7 @@ function ReservationForm({ slug }: { slug: string }) {
   useEffect(() => { if (ok) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [ok]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const website = readPublicHoneypot(e);
     if (f.name.trim().length < 2 || f.phone.replace(/\D/g, "").length < 6) return toast.error("Nom et téléphone valides obligatoires.");
     if (!f.date) return toast.error("Veuillez choisir la date et l'heure de réservation.");
     const startsAt = new Date(f.date);
@@ -1065,16 +1082,10 @@ function ReservationForm({ slug }: { slug: string }) {
 
     setBusy(true);
     try {
-      const { data, error } = await db.rpc("create_reservation", {
-        p_slug: slug,
-        p_name: f.name.trim(),
-        p_phone: f.phone.trim(),
-        p_email: f.email.trim(),
-        p_party: f.party,
-        p_starts: startsAt.toISOString(),
-        p_notes: f.notes.trim(),
+      const data = await submitPublicRestaurantReservation({
+        data: { slug, name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(),
+          party: f.party, startsAt: startsAt.toISOString(), notes: f.notes.trim(), website },
       });
-      if (error) return toast.error(friendlyError(error));
       if (data && typeof data === "object" && "error" in data) {
         const reason = String((data as { error: string }).error);
         if (reason === "rate_limited") return toast.error("Trop de demandes depuis ce numéro. Réessayez dans 15 minutes.");
@@ -1091,7 +1102,8 @@ function ReservationForm({ slug }: { slug: string }) {
   }
   if (ok) return <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-6 scroll-mt-24 rounded-xl border bg-card p-4 sm:p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</div>;
   return (
-    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+    <form onSubmit={submit} className="relative mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+      <PublicHoneypot />
       <div className="space-y-1.5"><Label htmlFor="reservation-name">Nom complet *</Label><Input id="reservation-name" required maxLength={100} autoComplete="name" placeholder="Votre nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="reservation-phone">Téléphone *</Label><Input id="reservation-phone" required maxLength={30} autoComplete="tel" placeholder="+229…" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="reservation-email">Email (optionnel)</Label><Input id="reservation-email" type="email" maxLength={200} autoComplete="email" placeholder="vous@exemple.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
@@ -1108,8 +1120,12 @@ function Reviews({ site }: { site: PublicSite }) {
   const [sent, setSent] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const { error } = await db.rpc("submit_review", { p_slug: site.tenant.slug, p_author: f.author, p_rating: f.rating, p_comment: f.comment });
-    if (error) return toast.error(friendlyError(error));
+    const website = readPublicHoneypot(e);
+    try {
+      await submitPublicReview({ data: { slug: site.tenant.slug, author: f.author, rating: f.rating, comment: f.comment, website } });
+    } catch (error) {
+      return toast.error(error instanceof Error ? error.message : "Impossible d'envoyer cet avis.");
+    }
     setSent(true);
   }
   return (
@@ -1125,7 +1141,8 @@ function Reviews({ site }: { site: PublicSite }) {
         ))}
       </div>
       {sent ? <p className="rounded-2xl border bg-card p-5 text-sm">Merci pour votre avis ! Il sera publié après validation.</p> : (
-        <form onSubmit={submit} className="space-y-3 rounded-2xl border bg-card p-5">
+        <form onSubmit={submit} className="relative space-y-3 rounded-2xl border bg-card p-5">
+          <PublicHoneypot />
           <p className="font-semibold">Laisser un avis</p>
           <Input required placeholder="Votre prénom" value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} />
           <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} onClick={() => setF({ ...f, rating: n })} aria-label={`${n} étoiles`}><Star className={`h-6 w-6 text-site ${n <= f.rating ? "fill-current" : ""}`} /></button>)}</div>
@@ -1329,6 +1346,7 @@ function Checkout({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const website = readPublicHoneypot(e);
     if (!lines.length) return toast.error("Votre panier est vide.");
     if (!activeMethods.length || !activeMethods.includes(paymentMethod)) {
       return toast.error("Aucun moyen de paiement valide n'est activé par cet établissement. Veuillez le contacter.");
@@ -1346,6 +1364,7 @@ function Checkout({
       const res = await startOrderCheckout({
         data: {
           slug: tenant.slug,
+          website,
           type,
           name: f.name.trim(),
           phone: f.phone.trim(),
@@ -1420,7 +1439,8 @@ function Checkout({
           ))}
         </ol>
 
-        <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto p-4">
+        <form onSubmit={submit} className="relative flex-1 space-y-4 overflow-y-auto p-4">
+          <PublicHoneypot />
           {lines.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">Votre panier est actuellement vide.</p>
           ) : (

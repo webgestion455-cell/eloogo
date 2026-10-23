@@ -6,7 +6,6 @@ import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { SafeSupportHtml, isSupportHtml } from "@/components/support/SafeSupportHtml";
 
 type Conversation = { id: string; tenant_id: string; status: "open" | "in_progress" | "waiting" | "resolved"; subject: string; last_message_at: string };
@@ -111,7 +110,7 @@ export function ElooGoSupportChat() {
             {(messages.data ?? []).map((message) => {
               const mine = message.sender_type === "business";
               return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
+                <div className={`min-w-0 max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
                   {!mine && <p className="mb-1 text-[11px] font-semibold text-primary">ElooGo</p>}
                   {message.sender_type === "eloogo" && isSupportHtml(message.body) ? <SafeSupportHtml body={message.body} /> : <p className="whitespace-pre-wrap break-words">{message.body}</p>}
                   <p className={`mt-1 text-right text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
@@ -129,7 +128,7 @@ export function ElooGoSupportChat() {
               </select>
             </label>}
             <div className="flex items-end gap-2">
-            <Input value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire directement à l’équipe ElooGo…" maxLength={4000} aria-label="Votre message à ElooGo" className="min-h-11 flex-1 rounded-xl" />
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à l’équipe ElooGo…\n\nSéparez les paragraphes avec une ligne vide." maxLength={4000} rows={2} aria-label="Votre message à ElooGo" className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm leading-relaxed text-foreground" />
             <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending || !body.trim() || thread.isLoading} aria-label="Envoyer le message">
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
