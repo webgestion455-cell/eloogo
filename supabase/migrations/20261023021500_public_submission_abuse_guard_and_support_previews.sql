@@ -68,8 +68,9 @@ begin
   v := replace(v, '[[ELOOGO HTML V1]]:', '');
   v := regexp_replace(v, '<style[^>]*>.*?</style>', ' ', 'gis');
   v := regexp_replace(v, '<script[^>]*>.*?</script>', ' ', 'gis');
-  v := regexp_replace(v, '<[^>]*
-  v := regexp_replace(v, '<[^>]*>', ' ', 'g');
+  v := regexp_replace(v, '<br[[:space:]]*/?>|</p[[:space:]]*>|</div[[:space:]]*>|</h[1-6][[:space:]]*>|</li[[:space:]]*>|</tr[[:space:]]*>|<hr[[:space:]]*/?>', ' ', 'gi');
+  v := regexp_replace(v, '<[^>]*', ' ', 'g');
+  v := replace(v, '>', ' ');
   v := replace(v, '&nbsp;', ' ');
   v := replace(v, '&#160;', ' ');
   v := replace(v, '&amp;', '&');
