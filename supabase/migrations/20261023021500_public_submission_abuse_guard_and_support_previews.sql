@@ -65,6 +65,7 @@ declare
   v text := coalesce(p_body, '');
 begin
   v := replace(v, '[[ELOOGO_HTML_V1]]:', '');
+  v := replace(v, '[[ELOOGO HTML V1]]:', '');
   v := regexp_replace(v, '<style[^>]*>.*?</style>', ' ', 'gis');
   v := regexp_replace(v, '<script[^>]*>.*?</script>', ' ', 'gis');
   v := regexp_replace(v, '<br[[:space:]]*/?>|</p[[:space:]]*>|</div[[:space:]]*>|</h[1-6][[:space:]]*>|</li[[:space:]]*>|</tr[[:space:]]*>|<hr[[:space:]]*/?>', ' ', 'gi');
@@ -166,9 +167,9 @@ where body like '%[[ELOOGO_HTML_V1]]:%';
 update public.platform_notifications
 set body = coalesce(nullif(public.support_message_preview(body), ''), 'Une entreprise vous a envoyé une réponse formatée. Ouvrez le chat support pour la consulter.')
 where event_key = 'support.business_message'
-  and (body like '%<style%' or body like '%<div%' or body like '%<p%' or body like '%<h2%');
+  and (body like '%[[ELOOGO_HTML_V1]]:%' or body like '%[[ELOOGO HTML V1]]:%' or body ~* '<(style|table|div|p|h[1-6]|html|body|span|ul|li)([[:space:]>])');
 
 update public.notifications
 set body = coalesce(nullif(public.support_message_preview(body), ''), 'ElooGo vous a envoyé une réponse formatée. Ouvrez le chat pour la consulter.')
 where event_key = 'support.owner_reply'
-  and (body like '%[[ELOOGO_HTML_V1]]:%' or body like '%<style%' or body like '%<div%' or body like '%<p%' or body like '%<h2%');
+  and (body like '%[[ELOOGO_HTML_V1]]:%' or body like '%[[ELOOGO HTML V1]]:%' or body ~* '<(style|table|div|p|h[1-6]|html|body|span|ul|li)([[:space:]>])');
