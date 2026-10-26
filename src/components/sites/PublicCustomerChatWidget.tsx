@@ -60,7 +60,7 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
   useEffect(() => {
     if (!open || !token || !sessionReady) return;
     messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "end" });
-  }, [open, token, sessionReady, messages.data?.length, messages.isFetching]);
+  }, [open, token, sessionReady, messages.data?.length]);
 
   async function ensureSession() {
     if (starting) return null;
