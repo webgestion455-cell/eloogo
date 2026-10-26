@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { MfaGate } from "@/components/security/MfaGate";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
+import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { db } from "@/lib/db";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,8 @@ function SupportWorkspace() {
 
   return <main className="mx-auto min-h-screen max-w-7xl space-y-5 p-3 sm:p-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><Logo /><Button asChild variant="outline" size="sm"><Link to="/app">Mes espaces</Link></Button></header>
-    <div><h1 className="text-2xl font-semibold">Support ElooGo</h1><p className="text-sm text-muted-foreground">Demandes des entreprises clientes. Les messages internes et les chats de leurs clients restent séparés.</p></div>
+    <div><h1 className="text-2xl font-semibold">Espace support ElooGo</h1><p className="text-sm text-muted-foreground">Gérez les demandes des entreprises, attribuez les conversations, répondez et clôturez les demandes depuis cet espace.</p></div>
+    <SupportAgentProfile />
     <ElooGoSupportInbox />
   </main>;
 }
