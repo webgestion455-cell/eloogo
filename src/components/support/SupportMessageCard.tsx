@@ -29,9 +29,9 @@ function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
 
-  // The browser's local time zone is the recipient's device time zone.
+  // Intl defaults to the viewer's device time zone, including its current UTC/GMT offset.
   const datePart = new Intl.DateTimeFormat("en-US", {
-    month: "long",
+    month: "short",
     day: "numeric",
     year: "numeric",
   }).format(date);
@@ -72,19 +72,19 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
         <SquareAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{!isBusiness && <span className="ml-1 font-medium text-slate-500">(ElooGo)</span>}</h3>
+            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{!isBusiness && <span className="ml-1 font-medium text-[#2b2e2f]">(ElooGo)</span>}</h3>
             {isBusiness && <span className="text-[11px] text-slate-500">Entreprise</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatDate(createdAt)}</time>
-          {/* Keep body and agent signature in the same column as the author and timestamp. */}
+          {/* Keep body and signature in the exact same right-hand column as author and timestamp. */}
           <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words">{cleanBody}</p>}
           </div>
           {!isBusiness && (
-            <div className="mt-4 space-y-1 text-xs leading-5 text-slate-600">
+            <div className="mt-4 space-y-2 text-xs leading-5 text-[#2b2e2f]">
               <p>Cordialement,</p>
               <p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
-              <p className="pt-1 font-semibold tracking-wide text-slate-700">ELOOGO</p>
+              <p className="pt-1 font-semibold tracking-wide text-[#2b2e2f]">ELOOGO</p>
             </div>
           )}
         </div>
