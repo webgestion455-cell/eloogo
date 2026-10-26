@@ -59,8 +59,8 @@ function sanitizeDocument(body: string) {
 }
 
 const BASE_CSS = [
-  'html,body{margin:0;padding:0;width:auto!important;max-width:100%!important;min-width:0!important;overflow-wrap:anywhere;word-break:normal;font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033}',
-  'body{padding:12px!important}',
+  'html,body{margin:0;padding:0;width:auto!important;max-width:100%!important;min-width:0!important;overflow-wrap:anywhere;word-break:normal;font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#2b2e2f}',
+  'body{padding:0!important}',
   '*,*:before,*:after{box-sizing:border-box;max-width:100%!important}',
   'img,video{display:block;max-width:100%!important;height:auto!important}',
   'table{display:block;max-width:100%!important;width:max-content;border-collapse:collapse;overflow-x:auto}',
@@ -68,7 +68,7 @@ const BASE_CSS = [
   'pre,code{white-space:pre-wrap;overflow-wrap:anywhere}',
   'p,ul,ol,blockquote{margin-top:.6em;margin-bottom:.6em}',
   'a{color:#2563eb;overflow-wrap:anywhere}',
-  '@media(max-width:480px){body{padding:8px!important;font-size:13px}td,th{padding:4px}}'
+  '@media(max-width:480px){body{padding:0!important;font-size:13px}td,th{padding:4px}}'
 ].join("\n");
 
 export function SafeSupportHtml({ body }: { body: string }) {
