@@ -1,4 +1,5 @@
 import { LogoMark } from "@/components/Logo";
+import type { ReactNode } from "react";
 import { SafeSupportHtml, isSupportHtml } from "@/components/support/SafeSupportHtml";
 
 export type SupportAgentIdentity = {
@@ -45,6 +46,35 @@ function formatDate(value: string) {
   }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
   return datePart + ", " + timePart + " " + zonePart;
 }
+function LinkifiedMessage({ text }: { text: string }) {
+  const urlPattern = /(?<![@\\w.-])(?:https?:\\/\\/[^\\s<>]+|www\\.[^\\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?:\\/[^\\s<>]*)?)/gi;
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let key = 0;
+
+  for (const match of text.matchAll(urlPattern)) {
+    const raw = match[0];
+    const index = match.index ?? 0;
+    let url = raw;
+    let trailing = "";
+    while (/[.,!?;:)}\\]]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    if (!url) continue;
+    if (index > lastIndex) nodes.push(text.slice(lastIndex, index));
+    const href = /^https?:\\/\\//i.test(url) ? url : "https://" + url;
+    nodes.push(
+      <a key={key++} href={href} target="_blank" rel="noopener noreferrer" className="break-words text-blue-700 underline decoration-blue-500/70 underline-offset-2 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+        {url}
+      </a>,
+    );
+    if (trailing) nodes.push(trailing);
+    lastIndex = index + raw.length;
+  }
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  return <>{nodes}</>;
+}
 function cleanMessage(value: string) {
   return value
     .replace(/\\n/g, "\n")
@@ -78,7 +108,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatDate(createdAt)}</time>
           {/* Keep body and signature in the exact same right-hand column as author and timestamp. */}
           <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
-            {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words">{cleanBody}</p>}
+            {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={cleanBody} /></p>}
           </div>
           {!isBusiness && (
             <div className="mt-4 space-y-2 text-xs leading-5 text-[#2b2e2f]">
