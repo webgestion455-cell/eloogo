@@ -7,9 +7,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { Button } from "@/components/ui/button";
 import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
+import { SupportImagePicker } from "@/components/support/SupportImagePicker";
+import { uploadSupportImage, removeUnattachedSupportImage } from "@/components/support/support-attachments";
 
 type Conversation = { id: string; tenant_id: string; status: "open" | "in_progress" | "waiting" | "resolved"; subject: string; last_message_at: string };
-type SupportMessage = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string };
+type SupportMessage = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string; attachment_path: string | null; attachment_name: string | null; attachment_mime_type: string | null };
 
 const dbAny = db as any;
 
@@ -18,6 +20,7 @@ export function ElooGoSupportChat() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [category, setCategory] = useState("general");
   const [startNew, setStartNew] = useState(false);
   const [sending, setSending] = useState(false);
@@ -54,7 +57,7 @@ export function ElooGoSupportChat() {
     refetchInterval: 3000,
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_messages")
-        .select("id,conversation_id,tenant_id,sender_id,sender_type,body,created_at")
+        .select("id,conversation_id,tenant_id,sender_id,sender_type,body,created_at,attachment_path,attachment_name,attachment_mime_type")
         .eq("tenant_id", tenant.id).eq("conversation_id", thread.data!.id)
         .order("created_at", { ascending: true }).limit(200);
       if (error) throw error;
@@ -81,8 +84,9 @@ export function ElooGoSupportChat() {
   async function sendMessage(event: React.FormEvent) {
     event.preventDefault();
     const text = body.trim();
-    if (!text || sending) return;
+    if ((!text && !imageFile) || sending) return;
     setSending(true);
+    let uploadedPath: string | null = null;
     try {
       let conversation = thread.data;
       if (!conversation || conversation.status === "resolved" || startNew) {
@@ -94,29 +98,33 @@ export function ElooGoSupportChat() {
         if (error) throw error;
         conversation = data as Conversation;
       }
-      const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
+      const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) throw new Error("Reconnectez-vous pour écrire à ElooGo.");
+      const attachment = imageFile ? await uploadSupportImage(imageFile, tenant.id, conversation.id, userData.user.id) : null;
+      uploadedPath = attachment?.attachment_path ?? null;
       const { error } = await dbAny.from("eloogo_support_messages").insert({
         conversation_id: conversation.id,
         tenant_id: tenant.id,
         sender_id: userData.user.id,
         sender_type: "business",
-        body: text,
+        body: text || (attachment ? "Image jointe" : ""),
+        ...(attachment ?? {}),
       });
       if (error) throw error;
       setBody("");
+      setImageFile(null);
       setStartNew(false);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["eloogo-support-thread", tenant.id] }),
         qc.invalidateQueries({ queryKey: ["eloogo-support-messages", tenant.id] }),
       ]);
     } catch (error) {
+      if (uploadedPath) await removeUnattachedSupportImage(uploadedPath);
       toast.error(error instanceof Error ? error.message : "Impossible d'envoyer le message. Réessayez.");
     } finally {
       setSending(false);
     }
   }
-
 
   return (
     <div className="fixed bottom-20 right-3 z-[60] sm:right-5 md:bottom-5">
@@ -129,22 +137,12 @@ export function ElooGoSupportChat() {
           </header>
           <div className="min-h-0 flex-1 space-y-0 overflow-y-auto bg-background p-1 sm:p-2">
             {!(messages.data?.length) && <div className="m-2 rounded-xl border bg-muted/30 p-3 text-sm">
-              <p className="font-medium">Bienvenue au support ElooGo 👋</p>
-              <p className="mt-1 text-muted-foreground">Votre message est transmis directement à notre équipe. Nous vous répondrons ici dès que possible.</p>
+              <p className="font-medium">Bienvenue au support ElooGo 👋</p><p className="mt-1 text-muted-foreground">Votre message est transmis directement à notre équipe. Nous vous répondrons ici dès que possible.</p>
             </div>}
             {thread.isLoading && <div className="flex justify-center py-4 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>}
             {thread.isError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">La discussion ne peut pas être chargée. Réessayez dans un instant.</p>}
             {(!startNew ? (messages.data ?? []) : []).map((message) => (
-              <SupportMessageCard
-                key={message.id}
-                senderType={message.sender_type}
-                senderId={message.sender_id}
-                body={message.body}
-                createdAt={message.created_at}
-                businessName={tenant.name || "Entreprise"}
-                agent={(agentProfiles.data ?? []).find((item) => item.user_id === message.sender_id)}
-                compact
-              />
+              <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id} body={message.body} createdAt={message.created_at} businessName={tenant.name || "Entreprise"} agent={(agentProfiles.data ?? []).find((item) => item.user_id === message.sender_id)} compact attachmentPath={message.attachment_path} attachmentName={message.attachment_name} attachmentMimeType={message.attachment_mime_type} />
             ))}
             {messages.isLoading && thread.data && <div className="flex justify-center py-3 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /></div>}
             {thread.data?.status === "resolved" && !startNew && <div className="m-2 space-y-3 rounded-xl border bg-muted/30 p-4 text-center"><p className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-emerald-600" />Cette discussion est clôturée.</p><Button type="button" size="sm" onClick={() => setStartNew(true)}>Créer une nouvelle demande</Button></div>}
@@ -153,22 +151,22 @@ export function ElooGoSupportChat() {
           </div>
           {(thread.data?.status !== "resolved" || startNew || !thread.data) && <form onSubmit={sendMessage} className="border-t bg-background p-3">
             {!thread.data && <label className="mb-2 block text-xs text-muted-foreground">Catégorie de la demande
-              <select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm">
-                <option value="technical">Problème technique</option><option value="account">Compte</option><option value="subscription">Abonnement</option><option value="billing">Facturation</option><option value="general">Demande générale</option>
-              </select>
+              <select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="technical">Problème technique</option><option value="account">Compte</option><option value="subscription">Abonnement</option><option value="billing">Facturation</option><option value="general">Demande générale</option></select>
             </label>}
-            <div className="flex items-end gap-2">
-            <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à l’équipe ElooGo…" maxLength={4000} rows={2} aria-label="Votre message à ElooGo" className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm leading-relaxed text-foreground" />
-            <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending || !body.trim() || thread.isLoading} aria-label="Envoyer le message">
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            </Button>
+            <div className="space-y-2">
+              <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à l’équipe ElooGo…" maxLength={4000} rows={2} aria-label="Votre message à ElooGo" className="min-h-11 max-h-32 min-w-0 w-full resize-y rounded-xl border bg-background px-3 py-2 text-sm leading-relaxed text-foreground" />
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <SupportImagePicker file={imageFile} onChange={setImageFile} disabled={sending} />
+                <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending || (!body.trim() && !imageFile) || thread.isLoading} aria-label="Envoyer le message">
+                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                </Button>
+              </div>
             </div>
           </form>}
         </section>
       )}
       <Button onClick={() => setOpen((value) => !value)} className="ml-auto flex h-12 gap-2 rounded-full px-5 shadow-xl" aria-expanded={open} aria-label={open ? "Fermer l'assistance ElooGo" : "Contacter ElooGo"}>
-        {open ? <X className="h-4 w-4" /> : <MessageCircle className="h-5 w-5" />}
-        <span>{open ? "Fermer" : "Aide ElooGo"}</span>
+        {open ? <X className="h-4 w-4" /> : <MessageCircle className="h-5 w-5" />}<span>{open ? "Fermer" : "Aide ElooGo"}</span>
       </Button>
     </div>
   );
