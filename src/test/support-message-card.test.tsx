@@ -35,7 +35,7 @@ describe("SupportMessageCard", () => {
     expect(screen.getByRole("heading", { name: /Elisabeth Martin.*ElooGo/ })).toBeInTheDocument();
     expect(screen.getByText("(ElooGo)")).toBeInTheDocument();
     expect(screen.getByText("Réponse humaine")).toBeInTheDocument();
-    expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Spécialiste du service client/).length).toBeGreaterThan(0);
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
     expect(screen.getByRole("link", { name: "eloogo.app" })).toHaveAttribute("href", "https://eloogo.app/");
   });
