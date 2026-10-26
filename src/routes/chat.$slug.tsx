@@ -48,7 +48,7 @@ function PublicChatPage() {
     <div className="mx-auto max-w-5xl">
       <header className="mb-5 flex flex-col gap-4 rounded-2xl border bg-card/90 p-4 shadow-soft backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"><MessageCircle className="h-6 w-6" /></span>
+          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-primary text-primary-foreground">{config.data.logoUrl ? <img src={config.data.logoUrl} alt="" className="h-full w-full bg-background object-contain" /> : <MessageCircle className="h-6 w-6" />}</span>
           <div className="min-w-0"><p className="truncate text-lg font-semibold">{businessName}</p><p className="text-sm text-muted-foreground">Messagerie officielle · Support client</p></div>
         </div>
         <span className="inline-flex items-center gap-2 self-start rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 sm:self-auto"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Conversation sécurisée</span>
