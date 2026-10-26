@@ -61,7 +61,7 @@ async function getOrCreatePublicConversation(admin: any, tenantId: string, visit
 }
 
 function parsePublicMediaBody(body: string) {
-  const match = body.match(/^ELGOMEDIA1:([^\\n]+)(?:\\n\\n([\\s\\S]*))?$/);
+  const match = body.match(/^ELGOMEDIA1:([^\n]+)(?:\n\n([\\s\\S]*))?$/);
   if (!match) return null;
   try {
     const value = JSON.parse(decodeURIComponent(match[1])) as { path?: unknown; mimeType?: unknown; fileName?: unknown };
@@ -313,7 +313,7 @@ export const sendPublicChatAttachment = createServerFn({ method: "POST" })
     const attachment = encodeURIComponent(JSON.stringify({
       path: data.path, mimeType: data.mimeType, fileName: data.fileName,
     }));
-    const messageBody = `ELGOMEDIA1:${attachment}${data.body ? `\\n\\n${data.body}` : ""}`;
+    const messageBody = `ELGOMEDIA1:${attachment}${data.body ? `\n\n${data.body}` : ""}`;
     const { error: messageError } = await chat.supabaseAdmin.from("tenant_messages").insert({
       conversation_id: conversation.id,
       tenant_id: chat.tenant.id,
