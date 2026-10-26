@@ -61,7 +61,7 @@ async function getOrCreatePublicConversation(admin: any, tenantId: string, visit
 }
 
 function parsePublicMediaBody(body: string) {
-  const match = body.match(/^ELGOMEDIA1:([^\n]+)(?:\n\n([\\s\\S]*))?$/);
+  const match = body.match(/^ELGOMEDIA1:([^\n]+)(?:\n\n([\s\S]*))?$/);
   if (!match) return null;
   try {
     const value = JSON.parse(decodeURIComponent(match[1])) as { path?: unknown; mimeType?: unknown; fileName?: unknown };
