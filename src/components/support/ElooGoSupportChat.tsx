@@ -18,7 +18,7 @@ export function ElooGoSupportChat() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
-  const [category, setCategory] = useState("general");
+  const [startNew, setStartNew] = useState(false);
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -29,7 +29,7 @@ export function ElooGoSupportChat() {
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_conversations")
         .select("id,tenant_id,status,subject,last_message_at")
-        .eq("tenant_id", tenant.id).in("status", ["open", "in_progress", "waiting"])
+        .eq("tenant_id", tenant.id)
         .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
       return data as Conversation | null;
@@ -84,11 +84,11 @@ export function ElooGoSupportChat() {
     setSending(true);
     try {
       let conversation = thread.data;
-      if (!conversation) {
+      if (!conversation || conversation.status === "resolved" || startNew) {
         const { data: userData } = await supabase.auth.getUser();
         if (!userData.user) throw new Error("Reconnectez-vous pour écrire à ElooGo.");
         const { data, error } = await dbAny.from("eloogo_support_conversations")
-          .insert({ tenant_id: tenant.id, created_by: userData.user.id, subject: "Assistance ElooGo", category })
+          .insert({ tenant_id: tenant.id, created_by: userData.user.id, subject: "Assistance ElooGo" })
           .select("id,tenant_id,status,subject,last_message_at").single();
         if (error) throw error;
         conversation = data as Conversation;
@@ -104,6 +104,7 @@ export function ElooGoSupportChat() {
       });
       if (error) throw error;
       setBody("");
+      setStartNew(false);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["eloogo-support-thread", tenant.id] }),
         qc.invalidateQueries({ queryKey: ["eloogo-support-messages", tenant.id] }),
@@ -132,7 +133,7 @@ export function ElooGoSupportChat() {
             </div>}
             {thread.isLoading && <div className="flex justify-center py-4 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>}
             {thread.isError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">La discussion ne peut pas être chargée. Réessayez dans un instant.</p>}
-            {(messages.data ?? []).map((message) => (
+            {(!startNew ? (messages.data ?? []) : []).map((message) => (
               <SupportMessageCard
                 key={message.id}
                 senderType={message.sender_type}
@@ -145,10 +146,11 @@ export function ElooGoSupportChat() {
               />
             ))}
             {messages.isLoading && thread.data && <div className="flex justify-center py-3 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /></div>}
-            {thread.data?.status === "resolved" && <p className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-700"><CheckCircle2 className="h-4 w-4" />Cette discussion est terminée.</p>}
+            {thread.data?.status === "resolved" && !startNew && <div className="m-2 space-y-3 rounded-xl border bg-muted/30 p-4 text-center"><p className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-emerald-600" />Cette discussion est clôturée.</p><Button type="button" size="sm" onClick={() => setStartNew(true)}>Créer une nouvelle demande</Button></div>}
+            {startNew && <div className="m-2 rounded-xl border bg-muted/30 p-3 text-sm"><p className="font-medium">Nouvelle demande</p><p className="mt-1 text-muted-foreground">Votre nouveau message ouvrira une nouvelle conversation avec l’équipe ElooGo.</p></div>}
             <div ref={bottomRef} />
           </div>
-          <form onSubmit={sendMessage} className="border-t bg-background p-3">
+          {(thread.data?.status !== "resolved" || startNew || !thread.data) && <form onSubmit={sendMessage} className="border-t bg-background p-3">
             {!thread.data && <label className="mb-2 block text-xs text-muted-foreground">Catégorie de la demande
               <select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm">
                 <option value="technical">Problème technique</option><option value="account">Compte</option><option value="subscription">Abonnement</option><option value="billing">Facturation</option><option value="general">Demande générale</option>
@@ -160,7 +162,7 @@ export function ElooGoSupportChat() {
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
             </div>
-          </form>
+          </form>}
         </section>
       )}
       <Button onClick={() => setOpen((value) => !value)} className="ml-auto flex h-12 gap-2 rounded-full px-5 shadow-xl" aria-expanded={open} aria-label={open ? "Fermer l'assistance ElooGo" : "Contacter ElooGo"}>
