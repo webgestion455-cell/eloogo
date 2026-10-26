@@ -45,7 +45,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   const agentTitle = agent?.role === "admin" ? "Administrateur du support" : "Spécialiste du service client";
   const showHtml = !isBusiness && isSupportHtml(body);
   return (
-    <article className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <article data-sender-id={senderId} className="w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {!isBusiness && (
         <div className="flex min-w-0 items-center gap-2 border-b border-slate-100 bg-slate-50 px-3 py-3 sm:gap-3 sm:px-5">
           <LogoMark className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
