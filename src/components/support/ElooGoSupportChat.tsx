@@ -119,17 +119,17 @@ export function ElooGoSupportChat() {
   return (
     <div className="fixed bottom-20 right-3 z-[60] sm:right-5 md:bottom-5">
       {open && (
-        <section aria-label="Discussion avec ElooGo" className="mb-3 flex h-[min(70dvh,560px)] w-[min(94vw,390px)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl animate-in fade-in slide-in-from-bottom-2">
+        <section aria-label="Discussion avec ElooGo" className="fixed inset-0 z-[70] flex h-[100dvh] w-screen flex-col overflow-hidden bg-background animate-in fade-in slide-in-from-bottom-2 sm:inset-auto sm:bottom-3 sm:right-0 sm:h-[min(82dvh,680px)] sm:w-[min(94vw,420px)] sm:rounded-2xl sm:border sm:shadow-2xl">
           <header className="flex items-center gap-3 bg-sidebar px-4 py-3 text-sidebar-foreground">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-sidebar-accent"><Headset className="h-5 w-5" /></span>
             <div className="min-w-0 flex-1"><p className="font-semibold">ElooGo</p><p className="text-xs text-sidebar-foreground/70">Équipe support ElooGo · réponse humaine</p></div>
             <button onClick={() => setOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-sidebar-accent" aria-label="Fermer la discussion"><X className="h-4 w-4" /></button>
           </header>
-          <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3">
-            <div className="rounded-xl border bg-background p-3 text-sm">
+          <div className="min-h-0 flex-1 space-y-0 overflow-y-auto bg-background p-1 sm:p-2">
+            {!(messages.data?.length) && <div className="m-2 rounded-xl border bg-muted/30 p-3 text-sm">
               <p className="font-medium">Bienvenue au support ElooGo 👋</p>
               <p className="mt-1 text-muted-foreground">Votre message est transmis directement à notre équipe. Nous vous répondrons ici dès que possible.</p>
-            </div>
+            </div>}
             {thread.isLoading && <div className="flex justify-center py-4 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>}
             {thread.isError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">La discussion ne peut pas être chargée. Réessayez dans un instant.</p>}
             {(messages.data ?? []).map((message) => (
