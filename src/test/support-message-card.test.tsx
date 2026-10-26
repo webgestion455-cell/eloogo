@@ -20,7 +20,23 @@ describe("SupportMessageCard", () => {
     expect(screen.getByLabelText("Logo de École Horizon")).toHaveTextContent("É");
   });
 
-  it("renders branded support replies and agent signature", () => {
+  it("formats timestamps in English with the recipient's local time zone", () => {
+    render(
+      <SupportMessageCard
+        senderType="business"
+        senderId="business-user"
+        body="Bonjour"
+        createdAt="2026-05-22T09:30:00.000Z"
+        businessName="École Horizon"
+      />,
+    );
+
+    const timestamp = screen.getByRole("time");
+    expect(timestamp).toHaveAttribute("dateTime", "2026-05-22T09:30:00.000Z");
+    expect(timestamp.textContent).toMatch(/^May 22, 2026, \d{2}:\d{2} GMT/);
+  });
+
+  it("renders branded support replies, full-width body, and spaced agent signature", () => {
     render(
       <SupportMessageCard
         senderType="eloogo"
@@ -36,10 +52,11 @@ describe("SupportMessageCard", () => {
     expect(screen.queryByText("Elisabeth Martin")).not.toBeInTheDocument();
     expect(screen.getByText("(ElooGo)")).toBeInTheDocument();
     expect(screen.queryByText("Communication officielle")).not.toBeInTheDocument();
-    expect(screen.getAllByText(/Spécialiste du service client/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
-    expect(screen.getByText(/20\/10\/2026/)).toBeInTheDocument();
-    expect(screen.getByText("ElooGo", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText(/October 20, 2026/)).toBeInTheDocument();
+    expect(screen.getByText("Cordialement,")).toBeInTheDocument();
+    expect(screen.getByText("ELOOGO")).toBeInTheDocument();
     expect(screen.queryByText(/Tous droits réservés/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "ElooGo — Site officiel" })).not.toBeInTheDocument();
   });
