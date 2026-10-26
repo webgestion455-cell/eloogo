@@ -253,6 +253,10 @@ export const createPublicChatMediaUpload = createServerFn({ method: "POST" })
     const visitor = await findVisitor(chat.supabaseAdmin, chat.tenant.id, data.token);
     if (!visitor) throw new Error("chat_session_expired");
     if (chat.settings.require_name && !(data.name ?? visitor.display_name)?.trim()) throw new Error("chat_name_required");
+    const { data: allowed, error: limitError } = await chat.supabaseAdmin.rpc("consume_tenant_chat_rate_limit", {
+      p_visitor_id: visitor.id, p_tenant_id: chat.tenant.id, p_limit: 8,
+    });
+    if (limitError || allowed !== true) throw new Error("chat_rate_limited");
 
     const conversation = await getOrCreatePublicConversation(chat.supabaseAdmin, chat.tenant.id, visitor, data.name ?? visitor.display_name ?? undefined);
     const ext = PUBLIC_CHAT_IMAGE_TYPES[data.mimeType];
@@ -306,15 +310,15 @@ export const sendPublicChatAttachment = createServerFn({ method: "POST" })
       if (error) throw new Error("chat_session_unavailable");
     }
 
-    const { data: allowed, error: limitError } = await chat.supabaseAdmin.rpc("consume_tenant_chat_rate_limit", {
-      p_visitor_id: visitor.id, p_tenant_id: chat.tenant.id, p_limit: 8,
-    });
-    if (limitError || allowed !== true) throw new Error("chat_rate_limited");
-
     const attachment = encodeURIComponent(JSON.stringify({
       path: data.path, mimeType: data.mimeType, fileName: data.fileName,
     }));
     const messageBody = `ELGOMEDIA1:${attachment}${data.body ? `\n\n${data.body}` : ""}`;
+    const { data: existingMessage, error: duplicateError } = await chat.supabaseAdmin.from("tenant_messages")
+      .select("id").eq("tenant_id", chat.tenant.id).eq("conversation_id", conversation.id)
+      .eq("visitor_id", visitor.id).eq("body", messageBody).limit(1).maybeSingle();
+    if (!duplicateError && existingMessage) return { ok: true };
+    if (duplicateError) throw new Error("chat_send_failed");
     const { error: messageError } = await chat.supabaseAdmin.from("tenant_messages").insert({
       conversation_id: conversation.id,
       tenant_id: chat.tenant.id,
