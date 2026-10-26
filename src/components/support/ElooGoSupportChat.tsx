@@ -155,7 +155,7 @@ export function ElooGoSupportChat() {
               </select>
             </label>}
             <div className="flex items-end gap-2">
-            <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à l’équipe ElooGo…\n\nSéparez les paragraphes avec une ligne vide." maxLength={4000} rows={2} aria-label="Votre message à ElooGo" className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm leading-relaxed text-foreground" />
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à l’équipe ElooGo…" maxLength={4000} rows={2} aria-label="Votre message à ElooGo" className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm leading-relaxed text-foreground" />
             <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending || !body.trim() || thread.isLoading} aria-label="Envoyer le message">
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
