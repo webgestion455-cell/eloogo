@@ -55,7 +55,7 @@ describe("SupportMessageCard", () => {
     expect(screen.queryByText("Communication officielle")).not.toBeInTheDocument();
     expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
-    expect(screen.getByText(/October 20, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Oct 20, 2026/)).toBeInTheDocument();
     expect(screen.getByText("Cordialement,")).toBeInTheDocument();
     expect(screen.getByText("ELOOGO")).toBeInTheDocument();
     expect(screen.queryByText(/Tous droits réservés/)).not.toBeInTheDocument();
