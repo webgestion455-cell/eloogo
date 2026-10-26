@@ -77,19 +77,19 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatDate(createdAt)}</time>
         </div>
-      </div>
-
-      {/* Message content starts at the card's left edge, never indented beneath the author or avatar. */}
-      <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
-        {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words">{cleanBody}</p>}
-      </div>
-      {!isBusiness && (
-        <div className="mt-4 space-y-1 text-xs leading-5 text-slate-600">
-          <p>Cordialement,</p>
-          <p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
-          <p className="pt-1 font-semibold tracking-wide text-slate-700">ELOOGO</p>
+        {/* Keep body and agent signature in the same column as the author and timestamp. */}
+          <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
+            {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words">{cleanBody}</p>}
+          </div>
+          {!isBusiness && (
+            <div className="mt-4 space-y-1 text-xs leading-5 text-slate-600">
+              <p>Cordialement,</p>
+              <p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
+              <p className="pt-1 font-semibold tracking-wide text-slate-700">ELOOGO</p>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </article>
   );
 }
