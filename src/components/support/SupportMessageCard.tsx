@@ -27,7 +27,7 @@ type SupportMessageCardProps = {
 };
 
 function firstName(value: string) {
-  return value.trim().split(/\\s+/)[0] || "ElooGo";
+  return value.trim().split(/\s+/)[0] || "ElooGo";
 }
 function firstLetter(value: string) {
   return value.trim().charAt(0).toLocaleUpperCase("fr-FR") || "E";
@@ -41,7 +41,7 @@ function formatDate(value: string) {
   return datePart + ", " + timePart + " " + zonePart;
 }
 function LinkifiedMessage({ text }: { text: string }) {
-  const urlPattern = /(?<![@\\w.-])(?:https?:\\/\\/[^\\s<>]+|www\\.[^\\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?:\\/[^\\s<>]*)?)/gi;
+  const urlPattern = /(?<![@\w.-])(?:https?:\/\/[^\s<>]+|www\.[^\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>]*)?)/gi;
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
   let key = 0;
@@ -50,10 +50,10 @@ function LinkifiedMessage({ text }: { text: string }) {
     const index = match.index ?? 0;
     let url = raw;
     let trailing = "";
-    while (/[.,!?;:)}\\]]$/.test(url)) { trailing = url.slice(-1) + trailing; url = url.slice(0, -1); }
+    while (/[.,!?;:)}\]]$/.test(url)) { trailing = url.slice(-1) + trailing; url = url.slice(0, -1); }
     if (!url) continue;
     if (index > lastIndex) nodes.push(text.slice(lastIndex, index));
-    const href = /^https?:\\/\\//i.test(url) ? url : "https://" + url;
+    const href = /^https?:\/\//i.test(url) ? url : "https://" + url;
     nodes.push(<a key={key++} href={href} target="_blank" rel="noopener noreferrer" className="break-words text-blue-700 underline decoration-blue-500/70 underline-offset-2 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{url}</a>);
     if (trailing) nodes.push(trailing);
     lastIndex = index + raw.length;
@@ -62,12 +62,12 @@ function LinkifiedMessage({ text }: { text: string }) {
   return <>{nodes}</>;
 }
 function cleanMessage(value: string) {
-  return value.replace(/\\\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\\.?)/gi, "").trim();
+  return value.replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
 }
 function SquareAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
   const square = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-slate-200 sm:h-11 sm:w-11";
   if (business) return <span aria-label={"Logo de " + name} className={square + " bg-slate-100 text-sm font-semibold text-slate-600"}>{firstLetter(name)}</span>;
-  const safeSrc = src && /^https:\\/\\//i.test(src) ? src : null;
+  const safeSrc = src && /^https:\/\//i.test(src) ? src : null;
   if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={square + " object-cover"} />;
   return <span aria-label="Logo ElooGo" className={square + " bg-white"}><LogoMark className="h-8 w-8" /></span>;
 }
