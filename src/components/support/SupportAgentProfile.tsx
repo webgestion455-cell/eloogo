@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Loader2, Save, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { LogoMark } from "@/components/Logo";
 
 export function SupportAgentProfile() {
+  const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [userId, setUserId] = useState("");
   const [name, setName] = useState("");
@@ -53,6 +55,7 @@ export function SupportAgentProfile() {
       const { error: profileError } = await supabase.auth.updateUser({ data: { avatar_url: data.publicUrl } });
       if (profileError) throw profileError;
       setAvatarUrl(data.publicUrl);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["platform-support-agents"] }), qc.invalidateQueries({ queryKey: ["eloogo-support-message-profiles"] })]);
       toast.success("Photo de profil mise à jour.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Impossible d’envoyer la photo.");
@@ -69,6 +72,7 @@ export function SupportAgentProfile() {
     try {
       const { error } = await supabase.auth.updateUser({ data: { full_name: name.trim() } });
       if (error) throw error;
+      await Promise.all([qc.invalidateQueries({ queryKey: ["platform-support-agents"] }), qc.invalidateQueries({ queryKey: ["eloogo-support-message-profiles"] })]);
       toast.success("Profil enregistré.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Impossible d’enregistrer le profil.");
