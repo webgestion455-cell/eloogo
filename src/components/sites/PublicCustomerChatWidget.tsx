@@ -30,6 +30,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const pageSessionStarted = useRef<string | null>(null);
 
   const config = useQuery({
     queryKey: ["public-customer-chat-config", slug],
@@ -97,11 +98,12 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   }
 
   useEffect(() => {
-    if (mode === "page" && config.data?.enabled && sessionReady && !open) {
+    if (mode === "page" && config.data?.enabled && sessionReady && pageSessionStarted.current !== slug) {
+      pageSessionStarted.current = slug;
       setOpen(true);
       void ensureSession();
     }
-  }, [mode, config.data?.enabled, sessionReady]);
+  }, [mode, config.data?.enabled, sessionReady, slug, ensureSession]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
