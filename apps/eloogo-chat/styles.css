@@ -46,3 +46,5 @@
 @media(max-width:760px){.nav{padding-inline:20px}.page-hero{padding:58px 0 32px}.page-hero h1{letter-spacing:-1.6px}.page-hero p{font-size:15px}.page-content{padding-bottom:60px}.page-grid{grid-template-columns:1fr}.page-card{padding:21px}.page-cta{align-items:flex-start;flex-direction:column;padding:23px}.page-step{padding:18px}.chat-sample-body{padding:18px 13px}.chat-bubble{max-width:92%}}
 
 .page-steps-spaced{margin-top:30px}.page-section-spaced{margin-top:42px}
+
+.page-cta-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.page-cta-actions .button{white-space:normal}
