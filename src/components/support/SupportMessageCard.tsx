@@ -47,7 +47,7 @@ function formatDate(value: string) {
   return datePart + ", " + timePart + " " + zonePart;
 }
 function LinkifiedMessage({ text }: { text: string }) {
-  const urlPattern = /(?<![@\\w.-])(?:https?:\\/\\/[^\\s<>]+|www\\.[^\\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?:\\/[^\\s<>]*)?)/gi;
+  const urlPattern = /(?<![@\w.-])(?:https?:\/\/[^\s<>]+|www\.[^\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>]*)?)/gi;
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
   let key = 0;
@@ -57,13 +57,13 @@ function LinkifiedMessage({ text }: { text: string }) {
     const index = match.index ?? 0;
     let url = raw;
     let trailing = "";
-    while (/[.,!?;:)}\\]]$/.test(url)) {
+    while (/[.,!?;:)}\]]$/.test(url)) {
       trailing = url.slice(-1) + trailing;
       url = url.slice(0, -1);
     }
     if (!url) continue;
     if (index > lastIndex) nodes.push(text.slice(lastIndex, index));
-    const href = /^https?:\\/\\//i.test(url) ? url : "https://" + url;
+    const href = /^https?:\/\//i.test(url) ? url : "https://" + url;
     nodes.push(
       <a key={key++} href={href} target="_blank" rel="noopener noreferrer" className="break-words text-blue-700 underline decoration-blue-500/70 underline-offset-2 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
         {url}
