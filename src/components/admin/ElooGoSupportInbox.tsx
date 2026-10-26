@@ -87,8 +87,8 @@ export function ElooGoSupportInbox() {
     const text = body.trim();
     if (!selected || !text || sending) return;
     const content = htmlMode ? `${SUPPORT_HTML_MARKER}${text}` : text;
-    if (content.length > 4000) {
-      toast.error("Le message dépasse la limite de 4 000 caractères. Raccourcissez le HTML/CSS.");
+    if (content.length > (htmlMode ? 20000 : 4000)) {
+      toast.error(htmlMode ? "Le modèle HTML/CSS dépasse la limite de 20 000 caractères." : "Le message dépasse la limite de 4 000 caractères.");
       return;
     }
     setSending(true);
@@ -222,7 +222,7 @@ export function ElooGoSupportInbox() {
                   <p className="text-xs text-muted-foreground">Réponse humaine · visible par l’entreprise</p>
                   <Button type="button" size="sm" variant={htmlMode ? "default" : "outline"} onClick={() => setHtmlMode((value) => !value)} className="gap-1.5"><Code2 className="h-3.5 w-3.5" />{htmlMode ? "Mode texte" : "HTML / CSS"}</Button>
                 </div>
-                {htmlMode ? <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={3980} rows={9} spellCheck={false} placeholder={'<div style="font-family:Arial;color:#172554"><h2>Bonjour</h2><p>Premier paragraphe.</p><p>Deuxième paragraphe.</p></div>\n<style>h2{color:#2563eb}</style>'} aria-label="Réponse HTML et CSS" className="min-h-48 w-full resize-y rounded-xl border bg-background p-3 font-mono text-xs leading-relaxed" /> : <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} rows={3} placeholder="Écrire votre réponse…" aria-label="Réponse ElooGo" className="min-h-24 w-full resize-y rounded-xl border bg-background p-3 text-sm leading-relaxed" />}
+                {htmlMode ? <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={19980} rows={9} spellCheck={false} placeholder={'<div style="font-family:Arial;color:#172554"><h2>Bonjour</h2><p>Premier paragraphe.</p><p>Deuxième paragraphe.</p></div>\n<style>h2{color:#2563eb}</style>'} aria-label="Réponse HTML et CSS" className="min-h-48 w-full resize-y rounded-xl border bg-background p-3 font-mono text-xs leading-relaxed" /> : <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} rows={3} placeholder="Écrire votre réponse…" aria-label="Réponse ElooGo" className="min-h-24 w-full resize-y rounded-xl border bg-background p-3 text-sm leading-relaxed" />}
                 {htmlMode && <p className="text-[11px] text-muted-foreground">Scripts, formulaires et contenus actifs sont bloqués. Le rendu est isolé dans un cadre sécurisé.</p>}
                 <div className="flex justify-end"><Button type="submit" disabled={sending || !body.trim()} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="mr-2 h-4 w-4" />Envoyer</>}</Button></div>
               </form> : <p className="text-center text-xs text-muted-foreground">Demande résolue. L’entreprise peut envoyer un nouveau message pour la rouvrir.</p>}
