@@ -32,7 +32,7 @@ describe("SupportMessageCard", () => {
       />,
     );
 
-    expect(screen.getByText("Elisabeth Martin")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Elisabeth Martin.*ElooGo/ })).toBeInTheDocument();
     expect(screen.getByText("(ElooGo)")).toBeInTheDocument();
     expect(screen.getByText("Réponse humaine")).toBeInTheDocument();
     expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
