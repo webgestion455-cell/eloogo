@@ -29,6 +29,7 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
   const [sending, setSending] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const config = useQuery({
     queryKey: ["public-customer-chat-config", slug],
@@ -55,6 +56,11 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
     },
     retry: 1,
   });
+
+  useEffect(() => {
+    if (!open || !token || !sessionReady) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "end" });
+  }, [open, token, sessionReady, messages.data?.length]);
 
   async function ensureSession() {
     if (starting) return null;
@@ -159,10 +165,12 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
           <button type="button" onClick={() => setOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-white/15" aria-label="Fermer le chat"><X className="h-4 w-4" /></button>
         </header>
         <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3">
-          <div className="rounded-xl border bg-background p-3 text-sm">{config.data.welcomeMessage}</div>
-          {config.data.requireName && <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Votre nom *" maxLength={100} />}
-          {!config.data.requireName && <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Votre nom (facultatif)" maxLength={100} />}
-          <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} />
+          {!(messages.data?.length) && <div className="rounded-xl border bg-background p-3 text-sm leading-relaxed">{config.data.welcomeMessage}</div>}
+          {!token && <div className="space-y-2 rounded-xl border bg-background/80 p-3">
+            <p className="text-xs font-medium text-muted-foreground">Avant de commencer</p>
+            <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={config.data.requireName ? "Votre nom *" : "Votre nom (facultatif)"} maxLength={100} aria-label={config.data.requireName ? "Votre nom obligatoire" : "Votre nom facultatif"} />
+            <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} aria-label="Votre e-mail facultatif" />
+          </div>}
           {starting && <div className="flex justify-center p-2"><Loader2 className="h-4 w-4 animate-spin" /></div>}
           {messages.isError && <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">Impossible de récupérer les messages. Réessayez.</p>}
           {(messages.data ?? []).map((message) => {
@@ -179,6 +187,7 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
               </div>
             </div>;
           })}
+          <div ref={messagesEndRef} aria-hidden="true" />
         </div>
         <form onSubmit={(event) => void submit(event)} className="border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
           <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp"
