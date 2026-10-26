@@ -7,9 +7,6 @@ on conflict (id) do update set
   allowed_mime_types = array['image/jpeg','image/png','image/webp'];
 
 drop policy if exists "ElooGo support avatars are publicly readable" on storage.objects;
-create policy "ElooGo support avatars are publicly readable"
-on storage.objects for select to public
-using (bucket_id = 'eloogo-agent-avatars');
 
 drop policy if exists "ElooGo support agents upload own avatar" on storage.objects;
 create policy "ElooGo support agents upload own avatar"
