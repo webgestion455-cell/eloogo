@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, MessageSquareText, Send, Code2 } from "lucide-react";
+import { Loader2, MessageSquareText, Send, Code2, X } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -163,11 +163,11 @@ export function ElooGoSupportInbox() {
           ))}
           {!threads.data?.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune discussion pour le moment.</p>}
         </div>
-        <div className="flex min-h-[420px] min-w-0 flex-col">
+        <div className={selected ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:inset-5 md:h-[calc(100dvh-2.5rem)] md:rounded-2xl md:border" : "flex min-h-[420px] min-w-0 flex-col"}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquareText className="h-8 w-8" /><p className="mt-3 text-sm">Sélectionnez une discussion pour répondre.</p></div> : <>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3">
-              <div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="text-xs text-muted-foreground">{selected.tenant?.slug} · {selected.tenant?.sector}</p></div>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-background p-3 sm:p-4">
+              <div className="flex min-w-0 items-center gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="text-xs text-muted-foreground">{selected.tenant?.slug} · {selected.tenant?.sector}</p></div></div>
+              <div className="flex flex-wrap items-center gap-2"><Button type="button" size="icon" variant="outline" onClick={() => setSelectedId(null)} aria-label="Fermer la conversation et revenir à la liste"><X className="h-4 w-4" /></Button>
                 <select aria-label="Statut de la demande" className="h-9 rounded-md border bg-background px-2 text-xs" value={selected.status} onChange={(e) => void updateThread({status:e.target.value}, "Statut mis à jour.")}>
                   <option value="open">Ouverte</option><option value="in_progress">En cours</option><option value="waiting">En attente</option><option value="resolved">Résolue</option>
                 </select>
@@ -194,7 +194,7 @@ export function ElooGoSupportInbox() {
                 {agents.isError && <span className="text-xs text-destructive">Liste des agents indisponible</span>}
               </div>
             </div>
-            <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-white p-3 sm:p-5">
               {messages.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin" /></div>}
               {(messages.data ?? []).map((message) => (
                 <SupportMessageCard
@@ -215,14 +215,14 @@ export function ElooGoSupportInbox() {
               {showNotes && <div className="mb-3 max-h-36 space-y-2 overflow-y-auto rounded-lg bg-amber-500/5 p-2">
                 {(notes.data ?? []).map((note) => <div key={note.id} className="rounded-md border bg-background p-2 text-xs"><p className="whitespace-pre-wrap">{note.body}</p><p className="mt-1 text-right text-[10px] text-muted-foreground">{new Date(note.created_at).toLocaleString("fr-FR")}</p></div>)}
                 {!notes.data?.length && <p className="text-xs text-muted-foreground">Aucune note interne.</p>}
-                <form onSubmit={saveNote} className="flex gap-2"><Input value={noteBody} onChange={(e) => setNoteBody(e.target.value)} maxLength={2000} placeholder="Ajouter une note interne…" /><Button type="submit" size="sm" disabled={savingNote || !noteBody.trim()}>{savingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ajouter"}</Button></form>
+                <form onSubmit={saveNote} className="flex gap-2"><Input value={noteBody} onChange={(e) => setNoteBody(e.target.value)} maxLength={2000} placeholder="Rédiger une note interne…" /><Button type="submit" size="sm" disabled={savingNote || !noteBody.trim()}>{savingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ajouter"}</Button></form>
               </div>}
               {selected.status !== "resolved" ? <form onSubmit={reply} className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground">Réponse humaine · visible par l’entreprise</p>
                   <Button type="button" size="sm" variant={htmlMode ? "default" : "outline"} onClick={() => setHtmlMode((value) => !value)} className="gap-1.5"><Code2 className="h-3.5 w-3.5" />{htmlMode ? "Mode texte" : "HTML / CSS"}</Button>
                 </div>
-                {htmlMode ? <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={3980} rows={9} spellCheck={false} placeholder={'<div style="font-family:Arial;color:#172554"><h2>Bonjour</h2><p>Premier paragraphe.</p><p>Deuxième paragraphe.</p></div>\n<style>h2{color:#2563eb}</style>'} aria-label="Réponse HTML et CSS" className="min-h-48 w-full resize-y rounded-xl border bg-background p-3 font-mono text-xs leading-relaxed" /> : <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} rows={3} placeholder="Répondre en tant qu’ElooGo…\n\nUtilisez une ligne vide pour séparer les paragraphes." aria-label="Réponse ElooGo" className="min-h-24 w-full resize-y rounded-xl border bg-background p-3 text-sm leading-relaxed" />}
+                {htmlMode ? <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={3980} rows={9} spellCheck={false} placeholder={'<div style="font-family:Arial;color:#172554"><h2>Bonjour</h2><p>Premier paragraphe.</p><p>Deuxième paragraphe.</p></div>\n<style>h2{color:#2563eb}</style>'} aria-label="Réponse HTML et CSS" className="min-h-48 w-full resize-y rounded-xl border bg-background p-3 font-mono text-xs leading-relaxed" /> : <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} rows={3} placeholder="Écrire votre réponse…" aria-label="Réponse ElooGo" className="min-h-24 w-full resize-y rounded-xl border bg-background p-3 text-sm leading-relaxed" />}
                 {htmlMode && <p className="text-[11px] text-muted-foreground">Scripts, formulaires et contenus actifs sont bloqués. Le rendu est isolé dans un cadre sécurisé.</p>}
                 <div className="flex justify-end"><Button type="submit" disabled={sending || !body.trim()} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="mr-2 h-4 w-4" />Envoyer</>}</Button></div>
               </form> : <p className="text-center text-xs text-muted-foreground">Demande résolue. L’entreprise peut envoyer un nouveau message pour la rouvrir.</p>}
