@@ -18,7 +18,7 @@ async function loadPublicChat(slug: string) {
   const { supabaseAdmin: rawAdmin } = await import("@/integrations/supabase/client.server");
   const supabaseAdmin = rawAdmin as any;
   const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants")
-    .select("id,status").eq("slug", slug).maybeSingle();
+    .select("id,status,name").eq("slug", slug).maybeSingle();
   if (tenantError || !tenant || tenant.status !== "active") return null;
   const { data: settings, error } = await supabaseAdmin.from("tenant_chat_settings")
     .select("widget_enabled,welcome_message,accent_color,require_name")
@@ -85,9 +85,10 @@ export const getPublicChatConfig = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => z.object({ slug: slugSchema }).parse(input))
   .handler(async ({ data }) => {
     const chat = await loadPublicChat(data.slug);
-    if (!chat) return { enabled: false, welcomeMessage: "", accentColor: "#2563eb", requireName: false };
+    if (!chat) return { enabled: false, businessName: "", welcomeMessage: "", accentColor: "#2563eb", requireName: false };
     return {
       enabled: true,
+      businessName: chat.tenant.name,
       welcomeMessage: chat.settings.welcome_message,
       accentColor: chat.settings.accent_color,
       requireName: chat.settings.require_name,
