@@ -165,7 +165,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
 
   return (
     <div className={mode === "page" ? "mx-auto w-full max-w-3xl" : "fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[90] sm:right-5 md:bottom-6 md:right-6"}>
-      {open && <section aria-label="Discussion avec l'entreprise" className={`${mode === "page" ? "flex h-[min(72dvh,760px)] min-h-[460px] w-full" : "mb-3 flex h-[min(65dvh,540px)] w-[min(94vw,380px]"} max-h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl`}>
+      {open && <section aria-label="Discussion avec l'entreprise" className={`${mode === "page" ? "flex h-[min(72dvh,760px)] min-h-[460px] w-full" : "mb-3 flex h-[min(65dvh,540px)] w-[min(94vw,380px)]"} max-h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl`}>
         <header className="flex items-center gap-3 px-4 py-3 text-white" style={{ backgroundColor: accent }}>
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/15"><Headset className="h-5 w-5" /></span>
           <div className="min-w-0 flex-1"><p className="font-semibold">{config.data.businessName || "Contactez-nous"}</p><p className="text-xs text-white/80">Réponse directement ici</p></div>
