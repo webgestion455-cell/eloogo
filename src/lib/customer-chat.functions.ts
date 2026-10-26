@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const slugSchema = z.string().trim().min(3).max(40).regex(/^[a-z0-9](-?[a-z0-9])*$/);
 const tokenSchema = z.string().regex(/^[0-9a-f]{64}$/i);
@@ -21,7 +22,7 @@ async function loadPublicChat(slug: string) {
     .select("id,status,name").eq("slug", slug).maybeSingle();
   if (tenantError || !tenant || tenant.status !== "active") return null;
   const { data: settings, error } = await supabaseAdmin.from("tenant_chat_settings")
-    .select("widget_enabled,welcome_message,accent_color,require_name")
+    .select("widget_enabled,welcome_message,accent_color,require_name,brand_logo_path")
     .eq("tenant_id", tenant.id).maybeSingle();
   if (error || !settings?.widget_enabled) return null;
   return { supabaseAdmin, tenant, settings };
@@ -86,9 +87,18 @@ export const getPublicChatConfig = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const chat = await loadPublicChat(data.slug);
     if (!chat) return { enabled: false, businessName: "", welcomeMessage: "", accentColor: "#2563eb", requireName: false };
+    let logoUrl: string | null = null;
+    const logoPath = chat.settings.brand_logo_path;
+    if (typeof logoPath === "string" && logoPath.startsWith(`${chat.tenant.id}/chat-brand-`)
+      && /^[a-zA-Z0-9_./-]{1,240}$/.test(logoPath) && logoPath.split("/").length === 2
+      && /\.(jpg|png|webp)$/i.test(logoPath)) {
+      const { data: signedLogo } = await chat.supabaseAdmin.storage.from("media").createSignedUrl(logoPath, 1800);
+      logoUrl = signedLogo?.signedUrl ?? null;
+    }
     return {
       enabled: true,
       businessName: chat.tenant.name,
+      logoUrl,
       welcomeMessage: chat.settings.welcome_message,
       accentColor: chat.settings.accent_color,
       requireName: chat.settings.require_name,
@@ -333,4 +343,36 @@ export const sendPublicChatAttachment = createServerFn({ method: "POST" })
       throw new Error("chat_send_failed");
     }
     return { ok: true };
+  });
+
+
+const CHAT_BRAND_LOGO_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const;
+
+export const createChatBrandLogoUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    size: z.number().int().positive().max(2 * 1024 * 1024),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: permissions, error: permissionError } = await context.supabase.rpc("my_permissions", { _tenant: data.tenantId });
+    if (permissionError || !Array.isArray(permissions)
+      || !(permissions.includes("*") || permissions.includes("settings.manage"))) {
+      throw new Error("forbidden");
+    }
+    const { data: tenant, error: tenantError } = await context.supabase.from("tenants")
+      .select("id,status").eq("id", data.tenantId).maybeSingle();
+    if (tenantError || !tenant || tenant.status !== "active") throw new Error("forbidden");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const ext = CHAT_BRAND_LOGO_TYPES[data.mimeType];
+    const path = `${data.tenantId}/chat-brand-${crypto.randomUUID()}.${ext}`;
+    const { data: signed, error } = await supabaseAdmin.storage.from("media").createSignedUploadUrl(path);
+    if (error || !signed?.token) throw new Error("chat_logo_upload_unavailable");
+    return { path, token: signed.token };
   });
