@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { Button } from "@/components/ui/button";
-import { SafeSupportHtml, isSupportHtml } from "@/components/support/SafeSupportHtml";
+import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
 
 type Conversation = { id: string; tenant_id: string; status: "open" | "in_progress" | "waiting" | "resolved"; subject: string; last_message_at: string };
 type SupportMessage = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string };
@@ -36,6 +36,17 @@ export function ElooGoSupportChat() {
     },
   });
 
+  const agentProfiles = useQuery({
+    queryKey: ["eloogo-support-message-profiles", thread.data?.id],
+    enabled: open && Boolean(thread.data?.id),
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("get_eloogo_support_message_profiles", { p_conversation_id: thread.data!.id });
+      if (error) throw error;
+      return (data ?? []) as SupportAgentIdentity[];
+    },
+  });
+
   const messages = useQuery({
     queryKey: ["eloogo-support-messages", tenant.id, thread.data?.id],
     enabled: open && Boolean(thread.data?.id),
@@ -51,6 +62,20 @@ export function ElooGoSupportChat() {
   });
 
   useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.length]);
+  useEffect(() => {
+    if (!open || !thread.data?.id) return;
+    const conversationId = thread.data.id;
+    const channel = supabase.channel("eloogo-support-business-" + conversationId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "eloogo_support_messages", filter: "conversation_id=eq." + conversationId }, () => {
+        void qc.invalidateQueries({ queryKey: ["eloogo-support-messages", tenant.id, conversationId] });
+        void qc.invalidateQueries({ queryKey: ["eloogo-support-thread", tenant.id] });
+        void qc.invalidateQueries({ queryKey: ["eloogo-support-message-profiles", conversationId] });
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "eloogo_support_conversations", filter: "id=eq." + conversationId }, () => {
+        void qc.invalidateQueries({ queryKey: ["eloogo-support-thread", tenant.id] });
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [open, thread.data?.id, tenant.id, qc]);
 
   async function sendMessage(event: React.FormEvent) {
     event.preventDefault();
@@ -107,16 +132,18 @@ export function ElooGoSupportChat() {
             </div>
             {thread.isLoading && <div className="flex justify-center py-4 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>}
             {thread.isError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">La discussion ne peut pas être chargée. Réessayez dans un instant.</p>}
-            {(messages.data ?? []).map((message) => {
-              const mine = message.sender_type === "business";
-              return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`min-w-0 max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
-                  {!mine && <p className="mb-1 text-[11px] font-semibold text-primary">ElooGo</p>}
-                  {message.sender_type === "eloogo" && isSupportHtml(message.body) ? <SafeSupportHtml body={message.body} /> : <p className="whitespace-pre-wrap break-words">{message.body}</p>}
-                  <p className={`mt-1 text-right text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
-                </div>
-              </div>;
-            })}
+            {(messages.data ?? []).map((message) => (
+              <SupportMessageCard
+                key={message.id}
+                senderType={message.sender_type}
+                senderId={message.sender_id}
+                body={message.body}
+                createdAt={message.created_at}
+                businessName={tenant.name || "Entreprise"}
+                agent={(agentProfiles.data ?? []).find((item) => item.user_id === message.sender_id)}
+                compact
+              />
+            ))}
             {messages.isLoading && thread.data && <div className="flex justify-center py-3 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /></div>}
             {thread.data?.status === "resolved" && <p className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-700"><CheckCircle2 className="h-4 w-4" />Cette discussion est terminée.</p>}
             <div ref={bottomRef} />

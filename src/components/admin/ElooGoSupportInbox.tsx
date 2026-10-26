@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SafeSupportHtml, isSupportHtml, SUPPORT_HTML_MARKER } from "@/components/support/SafeSupportHtml";
+import { SUPPORT_HTML_MARKER } from "@/components/support/SafeSupportHtml";
+import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
 
 const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
@@ -40,7 +41,7 @@ export function ElooGoSupportInbox() {
     queryFn: async () => {
       const { data, error } = await db.rpc("list_platform_support_agents");
       if (error) throw error;
-      return (data ?? []) as { user_id: string; display_name: string; email: string; role: string }[];
+      return (data ?? []) as SupportAgentIdentity[];
     },
   });
   const selected = (threads.data ?? []).find((thread) => thread.id === selectedId) ?? null;
@@ -68,6 +69,18 @@ export function ElooGoSupportInbox() {
     },
   });
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.data?.length, selectedId]);
+  useEffect(() => {
+    if (!selectedId) return;
+    const channel = supabase.channel("eloogo-support-admin-" + selectedId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "eloogo_support_messages", filter: "conversation_id=eq." + selectedId }, () => {
+        void qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", selectedId] });
+        void qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] });
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "eloogo_support_conversations", filter: "id=eq." + selectedId }, () => {
+        void qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] });
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [selectedId, qc]);
 
   async function reply(event: React.FormEvent) {
     event.preventDefault();
@@ -183,12 +196,18 @@ export function ElooGoSupportInbox() {
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3">
               {messages.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin" /></div>}
-              {(messages.data ?? []).map((message) => {
-                const mine = message.sender_type === "eloogo";
-                return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`min-w-0 max-w-[88%] rounded-2xl px-3 py-2.5 text-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
-                  <p className={`mb-1 text-[10px] font-semibold ${mine ? "text-primary-foreground/75" : "text-primary"}`}>{mine ? "ElooGo" : "Entreprise"}</p>{message.sender_type === "eloogo" && isSupportHtml(message.body) ? <SafeSupportHtml body={message.body} /> : <p className="whitespace-pre-wrap break-words">{message.body}</p>}<p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleString("fr-FR")}</p>
-                </div></div>;
-              })}
+              {(messages.data ?? []).map((message) => (
+                <SupportMessageCard
+                  key={message.id}
+                  senderType={message.sender_type}
+                  senderId={message.sender_id}
+                  body={message.body}
+                  createdAt={message.created_at}
+                  businessName={selected.tenant?.name ?? "Entreprise"}
+                  agent={(agents.data ?? []).find((item) => item.user_id === message.sender_id)}
+                  compact
+                />
+              ))}
               <div ref={bottomRef} />
             </div>
             <div className="border-t p-3">
