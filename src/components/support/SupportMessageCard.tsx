@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/Logo";
 import type { ReactNode } from "react";
+import { X } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { SafeSupportHtml, isSupportHtml } from "@/components/support/SafeSupportHtml";
 
 export type SupportAgentIdentity = {
@@ -18,10 +21,13 @@ type SupportMessageCardProps = {
   businessName: string;
   agent?: SupportAgentIdentity;
   compact?: boolean;
+  attachmentPath?: string | null;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
 };
 
 function firstName(value: string) {
-  return value.trim().split(/\s+/)[0] || "ElooGo";
+  return value.trim().split(/\\s+/)[0] || "ElooGo";
 }
 function firstLetter(value: string) {
   return value.trim().charAt(0).toLocaleUpperCase("fr-FR") || "E";
@@ -29,46 +35,26 @@ function firstLetter(value: string) {
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
-
-  // Intl defaults to the viewer's device time zone, including its current UTC/GMT offset.
-  const datePart = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
-  const timePart = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
-  const zonePart = new Intl.DateTimeFormat("en-US", {
-    timeZoneName: "shortOffset",
-  }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
+  const datePart = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
+  const timePart = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  const zonePart = new Intl.DateTimeFormat("en-US", { timeZoneName: "shortOffset" }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
   return datePart + ", " + timePart + " " + zonePart;
 }
 function LinkifiedMessage({ text }: { text: string }) {
-  const urlPattern = /(?<![@\w.-])(?:https?:\/\/[^\s<>]+|www\.[^\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>]*)?)/gi;
+  const urlPattern = /(?<![@\\w.-])(?:https?:\\/\\/[^\\s<>]+|www\\.[^\\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}(?:\\/[^\\s<>]*)?)/gi;
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
   let key = 0;
-
   for (const match of text.matchAll(urlPattern)) {
     const raw = match[0];
     const index = match.index ?? 0;
     let url = raw;
     let trailing = "";
-    while (/[.,!?;:)}\]]$/.test(url)) {
-      trailing = url.slice(-1) + trailing;
-      url = url.slice(0, -1);
-    }
+    while (/[.,!?;:)}\\]]$/.test(url)) { trailing = url.slice(-1) + trailing; url = url.slice(0, -1); }
     if (!url) continue;
     if (index > lastIndex) nodes.push(text.slice(lastIndex, index));
-    const href = /^https?:\/\//i.test(url) ? url : "https://" + url;
-    nodes.push(
-      <a key={key++} href={href} target="_blank" rel="noopener noreferrer" className="break-words text-blue-700 underline decoration-blue-500/70 underline-offset-2 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
-        {url}
-      </a>,
-    );
+    const href = /^https?:\\/\\//i.test(url) ? url : "https://" + url;
+    nodes.push(<a key={key++} href={href} target="_blank" rel="noopener noreferrer" className="break-words text-blue-700 underline decoration-blue-500/70 underline-offset-2 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{url}</a>);
     if (trailing) nodes.push(trailing);
     lastIndex = index + raw.length;
   }
@@ -76,26 +62,49 @@ function LinkifiedMessage({ text }: { text: string }) {
   return <>{nodes}</>;
 }
 function cleanMessage(value: string) {
-  return value
-    .replace(/\\n/g, "\n")
-    .replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "")
-    .replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "")
-    .trim();
+  return value.replace(/\\\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\\.?)/gi, "").trim();
 }
 function SquareAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
   const square = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-slate-200 sm:h-11 sm:w-11";
   if (business) return <span aria-label={"Logo de " + name} className={square + " bg-slate-100 text-sm font-semibold text-slate-600"}>{firstLetter(name)}</span>;
-  const safeSrc = src && /^https:\/\//i.test(src) ? src : null;
+  const safeSrc = src && /^https:\\/\\//i.test(src) ? src : null;
   if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={square + " object-cover"} />;
   return <span aria-label="Logo ElooGo" className={square + " bg-white"}><LogoMark className="h-8 w-8" /></span>;
 }
 
-/** Compact, responsive message presentation shared by the support workspace and business portal. */
-export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, agent }: SupportMessageCardProps) {
+export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, agent, attachmentPath, attachmentName, attachmentMimeType }: SupportMessageCardProps) {
   const isBusiness = senderType === "business";
   const author = isBusiness ? (businessName || "Entreprise") : firstName(agent?.display_name || "ElooGo");
   const cleanBody = cleanMessage(body);
-  const showHtml = !isBusiness && isSupportHtml(cleanBody);
+  const isAttachmentPlaceholder = Boolean(attachmentPath) && (cleanBody === "Image jointe" || cleanBody === "[[ELOOGO_HTML_V1]]:<p>Image jointe</p>");
+  const displayBody = isAttachmentPlaceholder ? "" : cleanBody;
+  const showHtml = !isBusiness && Boolean(displayBody.trim()) && isSupportHtml(displayBody);
+  const [signedImageUrl, setSignedImageUrl] = useState<string | null>(null);
+  const [imageError, setImageError] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setSignedImageUrl(null);
+    setImageError(false);
+    if (!attachmentPath || !attachmentMimeType?.startsWith("image/")) return;
+    void supabase.storage.from("eloogo-support-attachments").createSignedUrl(attachmentPath, 60 * 60)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error || !data?.signedUrl) setImageError(true);
+        else setSignedImageUrl(data.signedUrl);
+      })
+      .catch(() => { if (active) setImageError(true); });
+    return () => { active = false; };
+  }, [attachmentPath, attachmentMimeType]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setExpanded(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expanded]);
+
   return (
     <article data-sender-id={senderId} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
       <div className="flex min-w-0 items-start gap-3">
@@ -106,19 +115,36 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             {isBusiness && <span className="text-[11px] text-slate-500">Entreprise</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatDate(createdAt)}</time>
-          {/* Keep body and signature in the exact same right-hand column as author and timestamp. */}
           <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
-            {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={cleanBody} /></p>}
+            {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
+            {attachmentPath && (
+              <div className="mt-3 w-full max-w-full">
+                {signedImageUrl ? (
+                  <button type="button" onClick={() => setExpanded(true)} aria-label={"Afficher l’image en grand : " + (attachmentName || "Image jointe")} className="group block max-w-full overflow-hidden rounded-xl border bg-muted/20 text-left shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                    <img src={signedImageUrl} alt={attachmentName || "Image jointe"} loading="lazy" className="block h-auto max-h-[min(360px,55vh)] max-w-full w-auto rounded-xl object-contain" onError={() => setImageError(true)} />
+                    <span className="block max-w-full truncate border-t bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground">{attachmentName || "Image jointe"} · Cliquer pour agrandir</span>
+                  </button>
+                ) : imageError ? (
+                  <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">Image indisponible ou accès expiré.</div>
+                ) : (
+                  <div className="inline-flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs text-muted-foreground"><span className="h-3 w-3 animate-pulse rounded-full bg-muted-foreground/40" />Chargement de l’image…</div>
+                )}
+              </div>
+            )}
           </div>
           {!isBusiness && (
             <div className="mt-4 space-y-2 text-xs leading-5 text-[#2b2e2f]">
-              <p>Cordialement,</p>
-              <p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
-              <p className="pt-1 font-semibold tracking-wide text-[#2b2e2f]">ELOOGO</p>
+              <p>Cordialement,</p><p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p><p className="pt-1 font-semibold tracking-wide text-[#2b2e2f]">ELOOGO</p>
             </div>
           )}
         </div>
       </div>
+      {expanded && signedImageUrl && (
+        <div role="dialog" aria-modal="true" aria-label="Aperçu de l’image jointe" className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/90 p-3 sm:p-6" onClick={() => setExpanded(false)}>
+          <button type="button" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" aria-label="Fermer l’aperçu" onClick={() => setExpanded(false)}><X className="h-5 w-5" /></button>
+          <img src={signedImageUrl} alt={attachmentName || "Image jointe"} className="max-h-[90dvh] max-w-full object-contain" onClick={(event) => event.stopPropagation()} />
+        </div>
+      )}
     </article>
   );
 }
