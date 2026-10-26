@@ -71,7 +71,8 @@ function parsePublicMediaBody(body: string) {
     return null;
   }
 }
-\nasync function findVisitor(admin: any, tenantId: string, token: string) {
+
+async function findVisitor(admin: any, tenantId: string, token: string) {
   const tokenHash = await hashToken(token);
   const { data, error } = await admin.from("tenant_chat_visitors")
     .select("id,tenant_id,display_name,contact_email,expires_at,revoked_at")
