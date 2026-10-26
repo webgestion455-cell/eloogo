@@ -27,11 +27,23 @@ function firstLetter(value: string) {
 }
 function formatDate(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Date indisponible";
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "2-digit", month: "2-digit", year: "numeric",
-    hour: "2-digit", minute: "2-digit",
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  // The browser's local time zone is the recipient's device time zone.
+  const datePart = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
   }).format(date);
+  const timePart = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+  const zonePart = new Intl.DateTimeFormat("en-US", {
+    timeZoneName: "shortOffset",
+  }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
+  return datePart + ", " + timePart + " " + zonePart;
 }
 function cleanMessage(value: string) {
   return value
@@ -42,10 +54,10 @@ function cleanMessage(value: string) {
 }
 function SquareAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
   const square = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-slate-200 sm:h-11 sm:w-11";
-  if (business) return <span aria-label={`Logo de ${name}`} className={`${square} bg-slate-100 text-sm font-semibold text-slate-600`}>{firstLetter(name)}</span>;
+  if (business) return <span aria-label={"Logo de " + name} className={square + " bg-slate-100 text-sm font-semibold text-slate-600"}>{firstLetter(name)}</span>;
   const safeSrc = src && /^https:\/\//i.test(src) ? src : null;
-  if (safeSrc) return <img src={safeSrc} alt={`Photo de profil de ${name}`} loading="lazy" referrerPolicy="no-referrer" className={`${square} object-cover`} />;
-  return <span aria-label="Logo ElooGo" className={`${square} bg-white`}><LogoMark className="h-8 w-8" /></span>;
+  if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={square + " object-cover"} />;
+  return <span aria-label="Logo ElooGo" className={square + " bg-white"}><LogoMark className="h-8 w-8" /></span>;
 }
 
 /** Compact, responsive message presentation shared by the support workspace and business portal. */
@@ -64,18 +76,20 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             {isBusiness && <span className="text-[11px] text-slate-500">Entreprise</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatDate(createdAt)}</time>
-          <div className="mt-2 min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
-            {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words">{cleanBody}</p>}
-          </div>
-          {!isBusiness && (
-            <div className="mt-2 text-xs leading-5 text-slate-600">
-              <p>Cordialement,</p>
-              <p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
-              <p className="font-medium text-slate-700">ElooGo</p>
-            </div>
-          )}
         </div>
       </div>
+
+      {/* Message content starts at the card's left edge, never indented beneath the author or avatar. */}
+      <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
+        {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words">{cleanBody}</p>}
+      </div>
+      {!isBusiness && (
+        <div className="mt-4 space-y-1 text-xs leading-5 text-slate-600">
+          <p>Cordialement,</p>
+          <p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
+          <p className="pt-1 font-semibold tracking-wide text-slate-700">ELOOGO</p>
+        </div>
+      )}
     </article>
   );
 }
