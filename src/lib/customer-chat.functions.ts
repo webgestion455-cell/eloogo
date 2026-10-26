@@ -86,7 +86,7 @@ export const getPublicChatConfig = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => z.object({ slug: slugSchema }).parse(input))
   .handler(async ({ data }) => {
     const chat = await loadPublicChat(data.slug);
-    if (!chat) return { enabled: false, businessName: "", welcomeMessage: "", accentColor: "#2563eb", requireName: false };
+    if (!chat) return { enabled: false, businessName: "", logoUrl: null, welcomeMessage: "", accentColor: "#2563eb", requireName: false };
     let logoUrl: string | null = null;
     const logoPath = chat.settings.brand_logo_path;
     if (typeof logoPath === "string" && logoPath.startsWith(`${chat.tenant.id}/chat-brand-`)
