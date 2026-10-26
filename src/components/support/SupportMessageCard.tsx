@@ -20,9 +20,11 @@ type SupportMessageCardProps = {
 };
 
 function firstName(value: string) {
-  return value.trim().split(/\s+/)[0] || "Service clientèle";
+  return value.trim().split(/\s+/)[0] || "ElooGo";
 }
-
+function firstLetter(value: string) {
+  return value.trim().charAt(0).toLocaleUpperCase("fr-FR") || "E";
+}
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date indisponible";
@@ -31,7 +33,6 @@ function formatDate(value: string) {
     hour: "2-digit", minute: "2-digit",
   }).format(date);
 }
-
 function cleanMessage(value: string) {
   return value
     .replace(/\\n/g, "\n")
@@ -39,64 +40,40 @@ function cleanMessage(value: string) {
     .replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "")
     .trim();
 }
-
 function SquareAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
-  const square = "h-10 w-10 shrink-0 border border-slate-200 object-cover sm:h-11 sm:w-11";
-  if (business) {
-    return <span aria-label="Photo de profil de l’entreprise non renseignée" className={`${square} border-dashed bg-slate-50`} />;
-  }
+  const square = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-slate-200 sm:h-11 sm:w-11";
+  if (business) return <span aria-label={`Logo de ${name}`} className={`${square} bg-slate-100 text-sm font-semibold text-slate-600`}>{firstLetter(name)}</span>;
   const safeSrc = src && /^https:\/\//i.test(src) ? src : null;
-  if (safeSrc) return <img src={safeSrc} alt={`Photo de profil de ${name}`} loading="lazy" referrerPolicy="no-referrer" className={square} />;
-  return <span aria-label={`Avatar de ${name}`} className={`${square} grid place-items-center bg-slate-100 text-xs font-semibold text-slate-600`}>{name.trim().slice(0, 1).toUpperCase() || "E"}</span>;
+  if (safeSrc) return <img src={safeSrc} alt={`Photo de profil de ${name}`} loading="lazy" referrerPolicy="no-referrer" className={`${square} object-cover`} />;
+  return <span aria-label="Logo ElooGo" className={`${square} bg-white`}><LogoMark className="h-8 w-8" /></span>;
 }
 
-/** Shared professional message renderer. Existing messages use this presentation without modifying stored history. */
-export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, agent, compact = false }: SupportMessageCardProps) {
+/** Compact, responsive message presentation shared by the support workspace and business portal. */
+export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, agent }: SupportMessageCardProps) {
   const isBusiness = senderType === "business";
-  const author = isBusiness ? (businessName || "Entreprise") : firstName(agent?.display_name || "Service clientèle");
-  const agentTitle = agent?.role === "admin" ? "Spécialiste du service client" : "Spécialiste du service client";
+  const author = isBusiness ? (businessName || "Entreprise") : firstName(agent?.display_name || "ElooGo");
   const cleanBody = cleanMessage(body);
   const showHtml = !isBusiness && isSupportHtml(cleanBody);
   return (
-    <article data-sender-id={senderId} className="w-full min-w-0 bg-white">
-      {!isBusiness && (
-        <div className="border-b border-dotted border-slate-300 px-3 pb-3 pt-4 sm:px-5">
-          <div className="flex justify-center">
-            <a href="https://eloogo.app/" target="_blank" rel="noopener noreferrer" aria-label="ElooGo — Site officiel">
-              <LogoMark className="h-10 w-10" />
-            </a>
-          </div>
-        </div>
-      )}
-      <div className={`flex min-w-0 items-start gap-3 border-b border-dotted border-slate-300 px-3 py-4 sm:gap-4 sm:px-5 ${compact ? "sm:py-4" : "sm:py-5"}`}>
+    <article data-sender-id={senderId} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
+      <div className="flex min-w-0 items-start gap-3">
         <SquareAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} />
         <div className="min-w-0 flex-1">
-          <div className="min-w-0">
-            <h3 className="break-words text-sm font-semibold text-[#1b1d1e] sm:text-[15px]">
-              {author}{!isBusiness && <span className="ml-1 font-medium text-slate-500">(ElooGo)</span>}
-            </h3>
-            <p className="mt-1 text-xs leading-5 text-slate-500">{isBusiness ? "Entreprise" : "Communication officielle"}</p>
-            <time dateTime={createdAt} className="mt-0.5 block text-xs leading-5 text-slate-500">{formatDate(createdAt)}</time>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{!isBusiness && <span className="ml-1 font-medium text-slate-500">(ElooGo)</span>}</h3>
+            {isBusiness && <span className="text-[11px] text-slate-500">Entreprise</span>}
           </div>
-          <div className="mt-4 min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] sm:text-[15px]">
+          <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatDate(createdAt)}</time>
+          <div className="mt-2 min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={cleanBody} /> : <p className="whitespace-pre-wrap break-words">{cleanBody}</p>}
           </div>
-          <div className="mt-5 border-t border-dotted border-slate-300 pt-4 text-sm leading-[1.65] text-[#2b2e2f]">
-            {isBusiness ? (
-              <p className="break-words font-semibold">{businessName || "Entreprise"}</p>
-            ) : (
-              <>
-                <p className="my-3">Cordialement,</p>
-                <p className="my-3 font-semibold">{author} <span className="font-normal">| {agentTitle}</span></p>
-                <p className="my-3 font-semibold">Service clientèle ElooGo</p>
-                <p className="my-3"><a href="https://eloogo.app/" target="_blank" rel="noopener noreferrer" className="text-[#1769aa] no-underline">https://eloogo.app/</a></p>
-                <div className="mt-5 border-t border-slate-100 pt-4 text-xs leading-5 text-[#666666]">
-                  <p>ElooGo s’engage à assurer la sécurité de ses communications et à protéger les informations de ses utilisateurs. Pour votre sécurité, vérifiez toujours que vous consultez notre site officiel avant de communiquer des informations personnelles.</p>
-                  <p className="mt-3"><a href="https://eloogo.app/" target="_blank" rel="noopener noreferrer" className="text-[#1769aa] underline">ElooGo — Site officiel</a><br /><span>© 2026 ElooGo. Tous droits réservés.</span></p>
-                </div>
-              </>
-            )}
-          </div>
+          {!isBusiness && (
+            <div className="mt-2 text-xs leading-5 text-slate-600">
+              <p>Cordialement,</p>
+              <p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
+              <p className="font-medium text-slate-700">ElooGo</p>
+            </div>
+          )}
         </div>
       </div>
     </article>
