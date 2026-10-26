@@ -69,3 +69,45 @@ begin
   end if;
 end
 $realtime$;
+
+-- Resolve historical reply authors for a participant without exposing the full auth.users table.
+create or replace function public.get_eloogo_support_message_profiles(p_conversation_id uuid)
+returns table (user_id uuid, display_name text, avatar_url text, role text)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, auth
+as $function$
+begin
+  if auth.uid() is null or not exists (
+    select 1
+    from public.eloogo_support_conversations c
+    where c.id = p_conversation_id
+      and (
+        exists (select 1 from public.tenant_members m where m.tenant_id = c.tenant_id and m.user_id = auth.uid())
+        or exists (select 1 from public.user_roles r where r.user_id = auth.uid() and r.role::text in ('admin', 'support'))
+      )
+  ) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  return query
+  select distinct u.id,
+    coalesce(nullif(btrim(u.raw_user_meta_data ->> 'full_name'), ''),
+             nullif(btrim(u.raw_user_meta_data ->> 'name'), ''),
+             nullif(split_part(coalesce(u.email, ''), '@', 1), ''),
+             'Équipe support ElooGo')::text,
+    coalesce(nullif(btrim(u.raw_user_meta_data ->> 'avatar_url'), ''),
+             nullif(btrim(u.raw_user_meta_data ->> 'picture'), ''))::text,
+    r.role::text
+  from public.eloogo_support_messages msg
+  join auth.users u on u.id = msg.sender_id
+  left join public.user_roles r on r.user_id = u.id and r.role::text in ('admin', 'support')
+  where msg.conversation_id = p_conversation_id
+    and msg.sender_type = 'eloogo';
+end;
+$function$;
+revoke all on function public.get_eloogo_support_message_profiles(uuid) from public, anon;
+grant execute on function public.get_eloogo_support_message_profiles(uuid) to authenticated;
+comment on function public.get_eloogo_support_message_profiles(uuid) is
+  'Returns minimal identities of ElooGo support message authors for authorized conversation participants only.';
