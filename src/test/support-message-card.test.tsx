@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { SupportMessageCard } from "@/components/support/SupportMessageCard";
+
+describe("SupportMessageCard", () => {
+  it("renders business messages with the blank avatar and business signature", () => {
+    render(
+      <SupportMessageCard
+        senderType="business"
+        senderId="business-user"
+        body={"Bonjour\nNous avons besoin d’aide."}
+        createdAt="2026-10-20T10:30:00.000Z"
+        businessName="École Horizon"
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "École Horizon" })).toBeInTheDocument();
+    expect(screen.getByText("Entreprise")).toBeInTheDocument();
+    expect(screen.getByText(/Nous avons besoin d’aide/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Photo de profil de l’entreprise non renseignée")).toBeInTheDocument();
+  });
+
+  it("renders branded support replies and agent signature", () => {
+    render(
+      <SupportMessageCard
+        senderType="eloogo"
+        senderId="agent-1"
+        body="Votre demande a bien été prise en compte."
+        createdAt="2026-10-20T10:30:00.000Z"
+        businessName="École Horizon"
+        agent={{ user_id: "agent-1", display_name: "Elisabeth Martin", role: "support", avatar_url: "https://eloogo.app/avatar.jpg" }}
+      />,
+    );
+
+    expect(screen.getByText("Elisabeth Martin")).toBeInTheDocument();
+    expect(screen.getByText("(ElooGo)")).toBeInTheDocument();
+    expect(screen.getByText("Réponse humaine")).toBeInTheDocument();
+    expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
+    expect(screen.getByRole("link", { name: "eloogo.app" })).toHaveAttribute("href", "https://eloogo.app/");
+  });
+});
