@@ -27,6 +27,51 @@ async function loadPublicChat(slug: string) {
   return { supabaseAdmin, tenant, settings };
 }
 
+
+const PUBLIC_CHAT_IMAGE_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const;
+
+const publicChatImageSchema = z.enum(["image/jpeg", "image/png", "image/webp"]);
+
+async function getOrCreatePublicConversation(admin: any, tenantId: string, visitor: any, displayName?: string) {
+  let { data: conversation, error } = await admin.from("tenant_conversations")
+    .select("id,status").eq("tenant_id", tenantId).eq("type", "customer_chat")
+    .eq("visitor_id", visitor.id).neq("status", "resolved")
+    .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error("chat_conversation_unavailable");
+  if (!conversation) {
+    const created = await admin.from("tenant_conversations").insert({
+      tenant_id: tenantId,
+      type: "customer_chat",
+      title: displayName ? `Chat — ${displayName.slice(0, 80)}` : "Visiteur du site",
+      visitor_id: visitor.id,
+      status: "open",
+    }).select("id,status").single();
+    if (created.error || !created.data) throw new Error("chat_conversation_unavailable");
+    conversation = created.data;
+  } else if (conversation.status === "pending") {
+    const reopened = await admin.from("tenant_conversations").update({ status: "open", updated_at: new Date().toISOString() })
+      .eq("id", conversation.id).eq("tenant_id", tenantId);
+    if (reopened.error) throw new Error("chat_conversation_unavailable");
+  }
+  return conversation as { id: string; status: string };
+}
+
+function parsePublicMediaBody(body: string) {
+  const match = body.match(/^ELGOMEDIA1:([^\n]+)(?:\n\n([\s\S]*))?$/);
+  if (!match) return null;
+  try {
+    const value = JSON.parse(decodeURIComponent(match[1])) as { path?: unknown; mimeType?: unknown; fileName?: unknown };
+    if (typeof value.path !== "string" || typeof value.mimeType !== "string" || typeof value.fileName !== "string") return null;
+    return { path: value.path, mimeType: value.mimeType, fileName: value.fileName, text: match[2] ?? "" };
+  } catch {
+    return null;
+  }
+}
+
 async function findVisitor(admin: any, tenantId: string, token: string) {
   const tokenHash = await hashToken(token);
   const { data, error } = await admin.from("tenant_chat_visitors")
@@ -110,7 +155,24 @@ export const getPublicChatMessages = createServerFn({ method: "POST" })
       .eq("tenant_id", chat.tenant.id).eq("conversation_id", conversation.id)
       .order("created_at", { ascending: false }).limit(100);
     if (error) throw new Error("chat_messages_unavailable");
-    return { messages: (messages ?? []).reverse() };
+    const hydrated = await Promise.all((messages ?? []).reverse().map(async (message: any) => {
+      const attachment = parsePublicMediaBody(message.body);
+      if (!attachment || !attachment.path.startsWith(`${chat.tenant.id}/msg-${conversation.id}-`)
+        || !/^[a-zA-Z0-9_./-]{1,240}$/.test(attachment.path)
+        || attachment.path.split("/").length !== 2
+        || !["image/jpeg", "image/png", "image/webp"].includes(attachment.mimeType)) {
+        return { ...message, displayBody: message.body, attachmentUrl: null, attachmentName: null, attachmentMimeType: null };
+      }
+      const { data: signed } = await chat.supabaseAdmin.storage.from("media").createSignedUrl(attachment.path, 1800);
+      return {
+        ...message,
+        displayBody: attachment.text,
+        attachmentUrl: signed?.signedUrl ?? null,
+        attachmentName: attachment.fileName,
+        attachmentMimeType: attachment.mimeType,
+      };
+    }));
+    return { messages: hydrated };
   });
 
 export const sendPublicChatMessage = createServerFn({ method: "POST" })
@@ -172,5 +234,102 @@ export const sendPublicChatMessage = createServerFn({ method: "POST" })
       body: data.body,
     });
     if (messageError) throw new Error("chat_send_failed");
+    return { ok: true };
+  });
+
+
+export const createPublicChatMediaUpload = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    slug: slugSchema,
+    token: tokenSchema,
+    mimeType: publicChatImageSchema,
+    fileName: z.string().trim().min(1).max(180),
+    size: z.number().int().positive().max(5 * 1024 * 1024),
+    name: z.string().trim().min(2).max(100).optional(),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const chat = await loadPublicChat(data.slug);
+    if (!chat) throw new Error("chat_unavailable");
+    const visitor = await findVisitor(chat.supabaseAdmin, chat.tenant.id, data.token);
+    if (!visitor) throw new Error("chat_session_expired");
+    if (chat.settings.require_name && !(data.name ?? visitor.display_name)?.trim()) throw new Error("chat_name_required");
+    const { data: allowed, error: limitError } = await chat.supabaseAdmin.rpc("consume_tenant_chat_rate_limit", {
+      p_visitor_id: visitor.id, p_tenant_id: chat.tenant.id, p_limit: 8,
+    });
+    if (limitError || allowed !== true) throw new Error("chat_rate_limited");
+
+    const conversation = await getOrCreatePublicConversation(chat.supabaseAdmin, chat.tenant.id, visitor, data.name ?? visitor.display_name ?? undefined);
+    const ext = PUBLIC_CHAT_IMAGE_TYPES[data.mimeType];
+    const path = `${chat.tenant.id}/msg-${conversation.id}-${crypto.randomUUID()}.${ext}`;
+    const { data: signed, error } = await chat.supabaseAdmin.storage.from("media").createSignedUploadUrl(path, { upsert: false });
+    if (error || !signed?.token) throw new Error("chat_attachment_upload_unavailable");
+    return { path, token: signed.token, conversationId: conversation.id };
+  });
+
+export const sendPublicChatAttachment = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    slug: slugSchema,
+    token: tokenSchema,
+    conversationId: z.string().uuid(),
+    path: z.string().min(1).max(240),
+    mimeType: publicChatImageSchema,
+    fileName: z.string().trim().min(1).max(180),
+    size: z.number().int().positive().max(5 * 1024 * 1024),
+    body: z.string().trim().max(2000).optional(),
+    name: z.string().trim().min(2).max(100).optional(),
+    email: z.string().trim().email().max(254).optional(),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const chat = await loadPublicChat(data.slug);
+    if (!chat) throw new Error("chat_unavailable");
+    const visitor = await findVisitor(chat.supabaseAdmin, chat.tenant.id, data.token);
+    if (!visitor) throw new Error("chat_session_expired");
+    if (chat.settings.require_name && !(data.name ?? visitor.display_name)?.trim()) throw new Error("chat_name_required");
+
+    const expectedPrefix = `${chat.tenant.id}/msg-${data.conversationId}-`;
+    if (!data.path.startsWith(expectedPrefix) || data.path.split("/").length !== 2
+      || !/^[a-zA-Z0-9_./-]{1,240}$/.test(data.path)
+      || !data.path.endsWith(`.${PUBLIC_CHAT_IMAGE_TYPES[data.mimeType]}`)) {
+      throw new Error("invalid_media_path");
+    }
+    const { data: conversation, error: conversationError } = await chat.supabaseAdmin.from("tenant_conversations")
+      .select("id,status,visitor_id").eq("id", data.conversationId).eq("tenant_id", chat.tenant.id)
+      .eq("type", "customer_chat").eq("visitor_id", visitor.id).maybeSingle();
+    if (conversationError || !conversation || conversation.status === "resolved") throw new Error("forbidden");
+
+    // A short-lived signed URL is only issued if the uploaded object actually exists.
+    const { error: mediaError } = await chat.supabaseAdmin.storage.from("media").createSignedUrl(data.path, 60);
+    if (mediaError) throw new Error("chat_attachment_missing");
+
+    if (data.name || data.email) {
+      const patch: Record<string, unknown> = { last_seen_at: new Date().toISOString() };
+      if (data.name) patch.display_name = data.name;
+      if (data.email) patch.contact_email = data.email;
+      const { error } = await chat.supabaseAdmin.from("tenant_chat_visitors").update(patch)
+        .eq("id", visitor.id).eq("tenant_id", chat.tenant.id);
+      if (error) throw new Error("chat_session_unavailable");
+    }
+
+    const attachment = encodeURIComponent(JSON.stringify({
+      path: data.path, mimeType: data.mimeType, fileName: data.fileName,
+    }));
+    const messageBody = `ELGOMEDIA1:${attachment}${data.body ? `\n\n${data.body}` : ""}`;
+    const { data: existingMessage, error: duplicateError } = await chat.supabaseAdmin.from("tenant_messages")
+      .select("id").eq("tenant_id", chat.tenant.id).eq("conversation_id", conversation.id)
+      .eq("visitor_id", visitor.id).eq("body", messageBody).limit(1).maybeSingle();
+    if (!duplicateError && existingMessage) return { ok: true };
+    if (duplicateError) throw new Error("chat_send_failed");
+    const { error: messageError } = await chat.supabaseAdmin.from("tenant_messages").insert({
+      conversation_id: conversation.id,
+      tenant_id: chat.tenant.id,
+      sender_type: "visitor",
+      sender_id: null,
+      visitor_id: visitor.id,
+      body: messageBody,
+    });
+    if (messageError) {
+      await chat.supabaseAdmin.storage.from("media").remove([data.path]);
+      throw new Error("chat_send_failed");
+    }
     return { ok: true };
   });

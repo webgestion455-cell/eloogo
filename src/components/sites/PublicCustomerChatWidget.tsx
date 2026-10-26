@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageCircle, Send, X, Loader2, Headset } from "lucide-react";
+import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
-import { getPublicChatConfig, getPublicChatMessages, sendPublicChatMessage, startPublicChat } from "@/lib/customer-chat.functions";
+import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat } from "@/lib/customer-chat.functions";
+import { supabase } from "@/integrations/supabase/client";
 
-type PublicMessage = { id: string; sender_type: "member" | "visitor"; body: string; created_at: string; edited_at: string | null; deleted_at: string | null };
+type PublicMessage = { id: string; sender_type: "member" | "visitor"; body: string; displayBody?: string; attachmentUrl?: string | null; attachmentName?: string | null; attachmentMimeType?: string | null; created_at: string; edited_at: string | null; deleted_at: string | null };
 
 export function PublicCustomerChatWidget({ slug }: { slug: string }) {
   const qc = useQueryClient();
@@ -16,6 +17,8 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
   const startSession = useServerFn(startPublicChat);
   const getMessages = useServerFn(getPublicChatMessages);
   const sendMessage = useServerFn(sendPublicChatMessage);
+  const createAttachmentUpload = useServerFn(createPublicChatMediaUpload);
+  const sendAttachment = useServerFn(sendPublicChatAttachment);
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
@@ -24,6 +27,8 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
   const [body, setBody] = useState("");
   const [starting, setStarting] = useState(false);
   const [sending, setSending] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const config = useQuery({
     queryKey: ["public-customer-chat-config", slug],
@@ -88,7 +93,12 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const text = body.trim();
-    if (!text || sending) return;
+    if ((!text && !attachmentFile) || sending) return;
+    if (text.length > 2000) return toast.error("Le message ne peut pas dépasser 2 000 caractères.");
+    if (attachmentFile && attachmentFile.size > 5 * 1024 * 1024) return toast.error("L’image ne peut pas dépasser 5 Mo.");
+    if (attachmentFile && !["image/jpeg", "image/png", "image/webp"].includes(attachmentFile.type)) {
+      return toast.error("Format non pris en charge. Choisissez une image JPG, PNG ou WebP.");
+    }
     if (config.data?.requireName && name.trim().length < 2) {
       toast.error("Indiquez votre nom pour commencer la discussion.");
       return;
@@ -98,18 +108,39 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
       const session = token ? null : await ensureSession();
       const activeToken = session?.token ?? token;
       if (!activeToken) throw new Error("chat_session_unavailable");
-      await sendMessage({
-        data: {
+      if (attachmentFile) {
+        const upload = await createAttachmentUpload({ data: {
+          slug, token: activeToken,
+          mimeType: attachmentFile.type as "image/jpeg" | "image/png" | "image/webp",
+          fileName: attachmentFile.name, size: attachmentFile.size,
+          name: name.trim() || undefined,
+        } });
+        const { error: uploadError } = await supabase.storage.from("media").uploadToSignedUrl(
+          upload.path, upload.token, attachmentFile, { contentType: attachmentFile.type, upsert: false },
+        );
+        if (uploadError) throw new Error("chat_attachment_upload_failed");
+        await sendAttachment({ data: {
+          slug, token: activeToken, conversationId: upload.conversationId,
+          path: upload.path, mimeType: attachmentFile.type as "image/jpeg" | "image/png" | "image/webp",
+          fileName: attachmentFile.name, size: attachmentFile.size, body: text || undefined,
+          name: name.trim() || undefined, email: email.trim() || undefined,
+        } });
+      } else {
+        await sendMessage({ data: {
           slug, token: activeToken, body: text,
           name: name.trim() || undefined, email: email.trim() || undefined,
-        },
-      });
+        } });
+      }
       setBody("");
+      setAttachmentFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       await qc.invalidateQueries({ queryKey: ["public-customer-chat-messages", slug, activeToken] });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (message.includes("chat_rate_limited")) toast.error("Vous envoyez des messages trop rapidement. Patientez une minute.");
       else if (message.includes("chat_name_required")) toast.error("Indiquez votre nom pour commencer la discussion.");
+      else if (message.includes("chat_attachment_upload_failed")) toast.error("L’image n’a pas pu être envoyée. Réessayez.");
+      else if (message.includes("chat_attachment_upload_unavailable") || message.includes("chat_attachment_missing")) toast.error("Le stockage de l’image est momentanément indisponible.");
       else toast.error("Le message n'a pas pu être envoyé. Vérifiez votre connexion et réessayez.");
     } finally {
       setSending(false);
@@ -138,17 +169,31 @@ export function PublicCustomerChatWidget({ slug }: { slug: string }) {
             const mine = message.sender_type === "visitor";
             return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm ${mine ? "rounded-br-md text-white" : "rounded-bl-md border bg-background"}`} style={mine ? { backgroundColor: accent } : undefined}>
-                <MessageBody body={message.body} className={message.deleted_at ? "italic opacity-70" : ""} />
+                {message.attachmentMimeType?.startsWith("image/") && (message.attachmentUrl
+                  ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" className="mb-2 block" aria-label={`Ouvrir l’image ${message.attachmentName || "jointe"}`}>
+                      <img src={message.attachmentUrl} alt={message.attachmentName || "Image jointe"} loading="lazy" decoding="async" className="max-h-48 max-w-full rounded-lg object-contain" />
+                    </a>
+                  : <div className="mb-2 flex items-center gap-2 rounded-lg border border-current/20 p-2 text-xs"><FileImage className="h-4 w-4" />Image indisponible</div>)}
+                <MessageBody body={message.displayBody ?? message.body} className={message.deleted_at ? "italic opacity-70" : ""} />
                 <p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
               </div>
             </div>;
           })}
         </div>
-        <form onSubmit={(event) => void submit(event)} className="border-t bg-background p-3">
-          <div className="flex items-end gap-2"><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" className="min-h-11 max-h-28 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            <Button type="submit" size="icon" disabled={!body.trim() || sending || starting} aria-label="Envoyer le message" style={{ backgroundColor: accent }} className="text-white hover:opacity-90">{sending || starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button>
+        <form onSubmit={(event) => void submit(event)} className="border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
+          <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp"
+            disabled={sending || starting} onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
+          {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
+            <FileImage className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span>
+            <span className="shrink-0 text-muted-foreground">{(attachmentFile.size / 1024 / 1024).toFixed(1)} Mo</span>
+            <button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer l’image jointe"><X className="h-4 w-4" /></button>
+          </div>}
+          <div className="flex items-end gap-2">
+            <Button type="button" variant="outline" size="icon" disabled={sending || starting} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image"><ImagePlus className="h-4 w-4" /></Button>
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            <Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || starting} aria-label="Envoyer le message" style={{ backgroundColor: accent }} className="text-white hover:opacity-90">{sending || starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button>
           </div>
-          <p className="mt-1 text-right text-[10px] text-muted-foreground">Messages protégés par ElooGo</p>
+          <p className="mt-1 text-right text-[10px] text-muted-foreground">Images JPG, PNG ou WebP · 5 Mo max · Messages protégés par ElooGo</p>
         </form>
       </section>}
       {!open && <Button onClick={() => void openChat()} className="h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label="Ouvrir le chat" style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" /></Button>}
