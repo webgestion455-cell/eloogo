@@ -18,6 +18,7 @@ export function ElooGoSupportChat() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
+  const [category, setCategory] = useState("general");
   const [startNew, setStartNew] = useState(false);
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -88,7 +89,7 @@ export function ElooGoSupportChat() {
         const { data: userData } = await supabase.auth.getUser();
         if (!userData.user) throw new Error("Reconnectez-vous pour écrire à ElooGo.");
         const { data, error } = await dbAny.from("eloogo_support_conversations")
-          .insert({ tenant_id: tenant.id, created_by: userData.user.id, subject: "Assistance ElooGo" })
+          .insert({ tenant_id: tenant.id, created_by: userData.user.id, subject: "Assistance ElooGo", category })
           .select("id,tenant_id,status,subject,last_message_at").single();
         if (error) throw error;
         conversation = data as Conversation;
