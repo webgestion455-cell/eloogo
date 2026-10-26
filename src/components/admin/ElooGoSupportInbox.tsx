@@ -1,28 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessageSquareText, Send, Code2, X } from "lucide-react";
+import { Loader2, MessageSquareText, Send, X, Search, CheckCircle2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SUPPORT_HTML_MARKER } from "@/components/support/SafeSupportHtml";
+import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
 
 const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
-type Note = { id: string; conversation_id: string; body: string; created_at: string; author_id: string };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string };
 
 export function ElooGoSupportInbox() {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
-  const [htmlMode, setHtmlMode] = useState(false);
   const [sending, setSending] = useState(false);
-  const [noteBody, setNoteBody] = useState("");
-  const [savingNote, setSavingNote] = useState(false);
-  const [showNotes, setShowNotes] = useState(false);
+  const [search, setSearch] = useState("");
+  const [composerResetKey, setComposerResetKey] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
     queryKey: ["admin-eloogo-support-threads"],
@@ -57,17 +54,6 @@ export function ElooGoSupportInbox() {
       return (data ?? []) as Message[];
     },
   });
-  const notes = useQuery({
-    queryKey: ["admin-eloogo-support-notes", selectedId],
-    enabled: Boolean(selectedId),
-    queryFn: async () => {
-      const { data, error } = await dbAny.from("eloogo_support_notes")
-        .select("id,conversation_id,body,created_at,author_id")
-        .eq("conversation_id", selectedId).order("created_at", { ascending: true }).limit(100);
-      if (error) throw error;
-      return (data ?? []) as Note[];
-    },
-  });
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.data?.length, selectedId]);
   useEffect(() => {
     if (!selectedId) return;
@@ -85,10 +71,11 @@ export function ElooGoSupportInbox() {
   async function reply(event: React.FormEvent) {
     event.preventDefault();
     const text = body.trim();
-    if (!selected || !text || sending) return;
-    const content = htmlMode ? `${SUPPORT_HTML_MARKER}${text}` : text;
-    if (content.length > (htmlMode ? 20000 : 4000)) {
-      toast.error(htmlMode ? "Le modèle HTML/CSS dépasse la limite de 20 000 caractères." : "Le message dépasse la limite de 4 000 caractères.");
+    const plainText = text.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+    if (!selected || !plainText || sending) return;
+    const content = `[[ELOOGO_HTML_V1]]:${text}`;
+    if (content.length > 20000) {
+      toast.error("Le message est trop long. Raccourcissez-le avant l’envoi.");
       return;
     }
     setSending(true);
@@ -101,7 +88,7 @@ export function ElooGoSupportInbox() {
       });
       if (error) throw error;
       setBody("");
-      setHtmlMode(false);
+      setComposerResetKey((key) => key + 1);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", selected.id] }),
         qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }),
@@ -122,27 +109,6 @@ export function ElooGoSupportInbox() {
 
   async function resolveThread() {
     await updateThread({ status: "resolved" }, "Demande résolue.");
-  }
-
-  async function saveNote(event: React.FormEvent) {
-    event.preventDefault();
-    const text = noteBody.trim();
-    if (!selected || !text || savingNote) return;
-    setSavingNote(true);
-    try {
-      const { data: userData } = await supabase.auth.getUser();
-      if (!userData.user) throw new Error("Session expirée. Reconnectez-vous.");
-      const { error } = await dbAny.from("eloogo_support_notes").insert({
-        conversation_id: selected.id, tenant_id: selected.tenant_id,
-        author_id: userData.user.id, body: text,
-      });
-      if (error) throw error;
-      setNoteBody("");
-      await qc.invalidateQueries({ queryKey: ["admin-eloogo-support-notes", selected.id] });
-      toast.success("Note interne ajoutée.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Impossible d'ajouter la note.");
-    } finally { setSavingNote(false); }
   }
 
   return (
