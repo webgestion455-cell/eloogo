@@ -23,6 +23,7 @@ import { ThemeToggle, applyThemePolicy, type ThemePolicy } from "@/lib/theme";
 import { SECTORS } from "@/modules/registry";
 import { PlatformNotificationCenter } from "@/components/notifications/PlatformNotificationCenter";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
+import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -135,7 +136,7 @@ function Admin() {
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
-          {tab === "support" && <ElooGoSupportInbox />}
+          {tab === "support" && <div className="space-y-5"><SupportAgentProfile /><ElooGoSupportInbox /></div>}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
