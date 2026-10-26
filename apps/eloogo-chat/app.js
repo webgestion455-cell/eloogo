@@ -14,14 +14,4 @@
       menuButton.setAttribute("aria-expanded", "false");
     }));
   }
-  const form = document.getElementById("interest-form");
-  const result = document.getElementById("form-result");
-  if (form && result) {
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      result.className = "form-result error";
-      result.textContent = "Le formulaire de préinscription en ligne n'est pas encore connecté à un service sécurisé. Aucune donnée n'a été transmise. Contactez ElooGo depuis le site principal pour demander un accès anticipé.";
-      result.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
-  }
 })();
