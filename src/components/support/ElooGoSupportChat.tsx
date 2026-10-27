@@ -18,7 +18,8 @@ const dbAny = db as any;
 export function ElooGoSupportChat() {
   const { tenant } = useTenant();
   const qc = useQueryClient();
-  const requestedConversationId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("supportConversation") : null;\n  const [open, setOpen] = useState(Boolean(requestedConversationId));
+  const requestedConversationId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("supportConversation") : null;
+  const [open, setOpen] = useState(Boolean(requestedConversationId));
   const [lastReadAt, setLastReadAt] = useState<string>(() => { try { return localStorage.getItem("eloogo-support-read:" + tenant.id) ?? "1970-01-01T00:00:00.000Z"; } catch { return "1970-01-01T00:00:00.000Z"; } });
   const [body, setBody] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -75,7 +76,9 @@ export function ElooGoSupportChat() {
     try { localStorage.setItem("eloogo-support-read:" + tenant.id, timestamp); } catch { /* Storage may be unavailable. */ }
   }, [open, tenant.id]);
 
-  const unreadSupport = (messages.data ?? []).filter((item) => item.sender_type === "eloogo" && item.created_at > lastReadAt).length;\n\n  useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.length]);
+  const unreadSupport = (messages.data ?? []).filter((item) => item.sender_type === "eloogo" && item.created_at > lastReadAt).length;
+
+  useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.length]);
   useEffect(() => {
     if (!open || !thread.data?.id) return;
     const conversationId = thread.data.id;
