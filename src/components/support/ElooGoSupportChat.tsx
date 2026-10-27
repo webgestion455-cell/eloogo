@@ -19,6 +19,7 @@ export function ElooGoSupportChat() {
   const { tenant } = useTenant();
   const qc = useQueryClient();
   const requestedConversationId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("supportConversation") : null;\n  const [open, setOpen] = useState(Boolean(requestedConversationId));
+  const [lastReadAt, setLastReadAt] = useState<string>(() => { try { return localStorage.getItem("eloogo-support-read:" + tenant.id) ?? "1970-01-01T00:00:00.000Z"; } catch { return "1970-01-01T00:00:00.000Z"; } });
   const [body, setBody] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [category, setCategory] = useState("general");
@@ -28,8 +29,8 @@ export function ElooGoSupportChat() {
 
   const thread = useQuery({
     queryKey: ["eloogo-support-thread", tenant.id, requestedConversationId],
-    enabled: open,
-    refetchInterval: 5000,
+    enabled: true,
+    refetchInterval: 15000,
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_conversations")
         .select("id,tenant_id,status,subject,last_message_at")
@@ -53,8 +54,8 @@ export function ElooGoSupportChat() {
 
   const messages = useQuery({
     queryKey: ["eloogo-support-messages", tenant.id, thread.data?.id],
-    enabled: open && Boolean(thread.data?.id),
-    refetchInterval: 3000,
+    enabled: Boolean(thread.data?.id),
+    refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_messages")
         .select("id,conversation_id,tenant_id,sender_id,sender_type,body,created_at,attachment_path,attachment_name,attachment_mime_type")
@@ -65,7 +66,16 @@ export function ElooGoSupportChat() {
     },
   });
 
-  useEffect(() => { if (requestedConversationId) setOpen(true); }, [requestedConversationId]);\n\n  useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.length]);
+  useEffect(() => { if (requestedConversationId) setOpen(true); }, [requestedConversationId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timestamp = new Date().toISOString();
+    setLastReadAt(timestamp);
+    try { localStorage.setItem("eloogo-support-read:" + tenant.id, timestamp); } catch { /* Storage may be unavailable. */ }
+  }, [open, tenant.id]);
+
+  const unreadSupport = (messages.data ?? []).filter((item) => item.sender_type === "eloogo" && item.created_at > lastReadAt).length;\n\n  useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.length]);
   useEffect(() => {
     if (!open || !thread.data?.id) return;
     const conversationId = thread.data.id;
@@ -165,8 +175,9 @@ export function ElooGoSupportChat() {
           </form>}
         </section>
       )}
-      <Button onClick={() => setOpen((value) => !value)} className="ml-auto flex h-12 gap-2 rounded-full px-5 shadow-xl" aria-expanded={open} aria-label={open ? "Fermer l'assistance ElooGo" : "Contacter ElooGo"}>
+      <Button onClick={() => setOpen((value) => !value)} className="relative ml-auto flex h-12 gap-2 rounded-full px-5 shadow-xl" aria-expanded={open} aria-label={open ? "Fermer l'assistance ElooGo" : "Contacter ElooGo"}>
         {open ? <X className="h-4 w-4" /> : <MessageCircle className="h-5 w-5" />}<span>{open ? "Fermer" : "Aide ElooGo"}</span>
+        {!open && unreadSupport > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unreadSupport > 99 ? "99+" : unreadSupport}</span>}
       </Button>
     </div>
   );
