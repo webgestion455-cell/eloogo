@@ -112,7 +112,7 @@ as $function$
     'dest_lng', case when o.status = 'out_for_delivery' then o.dest_lng else null end,
     'driver_lat', case when o.status = 'out_for_delivery' then o.driver_lat else null end,
     'driver_lng', case when o.status = 'out_for_delivery' then o.driver_lng else null end,
-    'driver_path', case when o.status = 'out_for_delivery' then coalesce(o.driver_path, '[]'::jsonb) else '[]'::jsonb end,
+    'driver_path', '[]'::jsonb,
     'driver_updated_at', case when o.status = 'out_for_delivery' then o.driver_updated_at else null end
   )
   from public.orders o
