@@ -22,7 +22,7 @@ const deviceInput = z.object({
   deviceLabel: z.string().trim().min(1).max(120),
   userAgent: z.string().max(500).optional().default(""),
   token: z.string().min(1).max(2048),
-  code: z.string().regex(/^\\d{6}$/).optional(),
+  code: z.string().regex(/^\d{6}$/).optional(),
 });
 
 async function digestDeviceCode(userId: string, deviceId: string, code: string) {
