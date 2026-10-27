@@ -33,10 +33,13 @@ export function ElooGoSupportChat() {
     enabled: true,
     refetchInterval: 15000,
     queryFn: async () => {
-      const { data, error } = await dbAny.from("eloogo_support_conversations")
+      let query = dbAny.from("eloogo_support_conversations")
         .select("id,tenant_id,status,subject,last_message_at")
-        .eq("tenant_id", tenant.id)
-        .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+        .eq("tenant_id", tenant.id);
+      if (requestedConversationId) query = query.eq("id", requestedConversationId);
+      const { data, error } = requestedConversationId
+        ? await query.maybeSingle()
+        : await query.order("last_message_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
       return data as Conversation | null;
     },
