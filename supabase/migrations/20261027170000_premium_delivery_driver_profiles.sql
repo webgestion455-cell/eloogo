@@ -108,6 +108,8 @@ as $function$
     'driver_name', case when o.status = 'out_for_delivery' then d.name else null end,
     'driver_phone', case when o.status = 'out_for_delivery' then d.phone else null end,
     'driver_avatar_path', case when o.status = 'out_for_delivery' then d.avatar_path else null end,
+    'dest_lat', case when o.status = 'out_for_delivery' then o.dest_lat else null end,
+    'dest_lng', case when o.status = 'out_for_delivery' then o.dest_lng else null end,
     'driver_lat', case when o.status = 'out_for_delivery' then o.driver_lat else null end,
     'driver_lng', case when o.status = 'out_for_delivery' then o.driver_lng else null end,
     'driver_path', case when o.status = 'out_for_delivery' then coalesce(o.driver_path, '[]'::jsonb) else '[]'::jsonb end,
