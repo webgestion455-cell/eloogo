@@ -1219,14 +1219,16 @@ function Checkout({
           const coordinates = feature.geometry?.coordinates;
           const properties = feature.properties ?? {};
           if (!coordinates || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])) return [];
+          const houseNumber = typeof properties.housenumber === "string" || typeof properties.housenumber === "number" ? String(properties.housenumber) : "";
+          const street = typeof properties.street === "string" ? properties.street : "";
           const parts = [
-            properties.name,
-            properties.housenumber && properties.street ? `${properties.housenumber} ${properties.street}` : properties.street,
-            properties.district,
-            properties.city || properties.locality,
-            properties.state,
-            properties.country,
-          ].filter((part): part is string => typeof part === "string" && Boolean(part.trim()));
+            typeof properties.name === "string" ? properties.name : "",
+            houseNumber && street ? `${houseNumber} ${street}` : street,
+            typeof properties.district === "string" ? properties.district : "",
+            typeof (properties.city || properties.locality) === "string" ? String(properties.city || properties.locality) : "",
+            typeof properties.state === "string" ? properties.state : "",
+            typeof properties.country === "string" ? properties.country : "",
+          ].filter((part) => Boolean(part.trim()));
           const label = [...new Set(parts)].join(", ");
           return label ? [{ label, lng: coordinates[0], lat: coordinates[1] }] : [];
         });
