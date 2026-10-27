@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";\nimport { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { MfaGate } from "@/components/security/MfaGate";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
@@ -35,6 +35,6 @@ function SupportWorkspace() {
     <header className="flex flex-wrap items-center justify-between gap-3"><Logo /><Button asChild variant="outline" size="sm"><Link to="/app">Mes espaces</Link></Button></header>
     <div><h1 className="text-2xl font-semibold">Espace support ElooGo</h1><p className="text-sm text-muted-foreground">Gérez les demandes des entreprises, attribuez les conversations, répondez et clôturez les demandes depuis cet espace.</p></div>
     <SupportAgentProfile />
-    <ElooGoSupportInbox />
+    <ElooGoSupportInbox initialConversationId={conversation} />
   </main>;
 }
