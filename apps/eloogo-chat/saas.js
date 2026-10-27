@@ -19,6 +19,10 @@ const sha256 = async (value) => {
 const safeText = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 
 if ($("year")) $("year").textContent = String(new Date().getFullYear());
+const getNextPath = () => {
+  const candidate = new URLSearchParams(location.search).get("next") || "/workspace.html";
+  return candidate.startsWith("/") && !candidate.startsWith("//") ? candidate : "/workspace.html";
+};
 
 if ($("signup-form") && $("login-form")) {
   const tabs = [...document.querySelectorAll(".auth-tab")];
@@ -27,7 +31,9 @@ if ($("signup-form") && $("login-form")) {
     $("login-form").hidden = mode !== "login";
     tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.mode === mode));
     hideAlert("auth-alert");
-    history.replaceState(null, "", mode === "login" ? "/auth.html?mode=login" : "/auth.html?mode=signup");
+    const next = new URLSearchParams(location.search).get("next");
+    const nextParam = next && next.startsWith("/") && !next.startsWith("//") ? "&next=" + encodeURIComponent(next) : "";
+    history.replaceState(null, "", (mode === "login" ? "/auth.html?mode=login" : "/auth.html?mode=signup") + nextParam);
   };
   tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
   const initialMode = new URLSearchParams(location.search).get("mode") === "login" ? "login" : "signup";
@@ -40,10 +46,10 @@ if ($("signup-form") && $("login-form")) {
     const password = $("signup-password").value;
     try {
       const { data, error } = await supabase.auth.signUp({
-        email, password, options: { data: { full_name: name }, emailRedirectTo: location.origin + "/workspace.html" },
+        email, password, options: { data: { full_name: name }, emailRedirectTo: location.origin + getNextPath() },
       });
       if (error) throw error;
-      if (data.session) location.assign("/workspace.html");
+      if (data.session) location.assign(getNextPath());
       else showAlert("auth-alert", "Compte créé. Consultez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous. Pensez aussi à vérifier les courriers indésirables.", "success");
       $("signup-form").reset();
     } catch (error) { showAlert("auth-alert", error.message || "Impossible de créer le compte pour le moment.", "error"); }
@@ -55,7 +61,7 @@ if ($("signup-form") && $("login-form")) {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: $("login-email").value.trim().toLowerCase(), password: $("login-password").value });
       if (error) throw error;
-      location.assign("/workspace.html");
+      location.assign(getNextPath());
     } catch (error) { showAlert("auth-alert", error.message || "Connexion impossible. Vérifiez vos identifiants.", "error"); }
     finally { if (button) { button.disabled = false; button.innerHTML = "Se connecter <span>→</span>"; } }
   });
