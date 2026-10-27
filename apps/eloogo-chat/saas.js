@@ -20,8 +20,8 @@ const safeText = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "
 
 if ($("year")) $("year").textContent = String(new Date().getFullYear());
 const getNextPath = () => {
-  const candidate = new URLSearchParams(location.search).get("next") || "/workspace.html";
-  return candidate.startsWith("/") && !candidate.startsWith("//") ? candidate : "/workspace.html";
+  const candidate = new URLSearchParams(location.search).get("next") || "/workspace";
+  return candidate.startsWith("/") && !candidate.startsWith("//") ? candidate : "/workspace";
 };
 
 if ($("signup-form") && $("login-form")) {
@@ -35,7 +35,7 @@ if ($("signup-form") && $("login-form")) {
     hideAlert("auth-alert");
     const next = new URLSearchParams(location.search).get("next");
     const nextParam = next && next.startsWith("/") && !next.startsWith("//") ? "&next=" + encodeURIComponent(next) : "";
-    history.replaceState(null, "", (mode === "login" ? "/auth.html?mode=login" : mode === "reset" ? "/auth.html?mode=reset" : "/auth.html?mode=signup") + nextParam + (mode === "reset" ? location.hash : ""));
+    history.replaceState(null, "", (mode === "login" ? "/auth?mode=login" : mode === "reset" ? "/auth?mode=reset" : "/auth?mode=signup") + nextParam + (mode === "reset" ? location.hash : ""));
   };
   tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
   const initialMode = location.hash.includes("type=recovery") || new URLSearchParams(location.search).get("mode") === "reset" ? "reset" : new URLSearchParams(location.search).get("mode") === "login" ? "login" : "signup";
@@ -72,26 +72,26 @@ if ($("signup-form") && $("login-form")) {
     const password = $("reset-password").value;
     if (password !== $("reset-password-confirm").value) { showAlert("auth-alert", "Les deux mots de passe ne correspondent pas.", "error"); return; }
     const button = event.submitter; if (button) { button.disabled = true; button.textContent = "Mise à jour…"; }
-    try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; showAlert("auth-alert", "Mot de passe mis à jour. Votre compte ElooGo Chat est prêt.", "success"); setTimeout(() => location.assign("/workspace.html"), 700); }
+    try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; showAlert("auth-alert", "Mot de passe mis à jour. Votre compte ElooGo Chat est prêt.", "success"); setTimeout(() => location.assign("/workspace"), 700); }
     catch (error) { showAlert("auth-alert", error.message || "Impossible de modifier le mot de passe.", "error"); }
     finally { if (button) { button.disabled = false; button.textContent = "Mettre à jour le mot de passe"; } }
   });
   $("forgot-password").addEventListener("click", async () => {
     const email = $("login-email").value.trim().toLowerCase();
     if (!email) { showAlert("auth-alert", "Saisissez votre adresse e-mail avant de demander la réinitialisation.", "error"); return; }
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/auth.html?mode=reset" });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/auth?mode=reset" });
     showAlert("auth-alert", error ? error.message : "Si un compte correspond à cette adresse, un e-mail de réinitialisation va être envoyé.", error ? "error" : "success");
   });
 }
 
 if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) location.replace("/auth.html?mode=login");
+  if (authError || !authData.user) location.replace("/auth?mode=login");
   else {
     const user = authData.user;
     if ($("signed-in-email")) $("signed-in-email").textContent = user.email || "";
     if ($("greeting-name")) $("greeting-name").textContent = (user.user_metadata?.full_name || user.email?.split("@")[0] || "bienvenue").split(" ")[0];
-    $("logout-button")?.addEventListener("click", async () => { await supabase.auth.signOut(); location.assign("/auth.html?mode=login"); });
+    $("logout-button")?.addEventListener("click", async () => { await supabase.auth.signOut(); location.assign("/auth?mode=login"); });
     let organizations = [];
     let activeOrganization = null;
     const roleLabels = { owner: "Propriétaire", admin: "Administrateur", supervisor: "Superviseur", agent: "Agent", viewer: "Lecture seule" };
@@ -113,7 +113,7 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
     const openOrganization = async (id) => {
       const org = organizations.find((item) => item.id === id); if (!org) return;
       activeOrganization = org;
-      $("open-inbox-button").href = "/inbox.html?org=" + encodeURIComponent(org.id);
+      $("open-inbox-button").href = "/inbox?org=" + encodeURIComponent(org.id);
       $("org-list-panel").hidden = true; $("create-org-panel").hidden = true; $("org-detail-panel").hidden = false;
       $("detail-org-name").textContent = org.name; $("detail-org-meta").textContent = "Identifiant : " + org.id + " · Lien demandé : chat.eloogo.app/c/" + org.slug;
       hideAlert("workspace-alert");
@@ -196,7 +196,7 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
       const tokenHash = await sha256(token);
       const { error } = await supabase.from("organization_invitations").insert({ organization_id: orgId, email, role, token_hash: tokenHash, invited_by: user.id, expires_at: new Date(Date.now() + 7 * 86400000).toISOString() });
       if (error) { showAlert("workspace-alert", error.message || "Impossible de créer l’invitation.", "error"); return; }
-      $("invite-link").value = location.origin + "/invite.html?token=" + encodeURIComponent(token);
+      $("invite-link").value = location.origin + "/invite?token=" + encodeURIComponent(token);
       $("invite-result").hidden = false;
       showAlert("workspace-alert", "Invitation prête. Partagez ce lien avec la personne invitée ; elle doit se connecter avec cette adresse e-mail.", "success");
     });
