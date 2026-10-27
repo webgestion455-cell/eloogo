@@ -41,7 +41,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
 
   useEffect(() => {
     try {
-      const stored = sessionStorage.getItem(`eloogo-chat-session:${slug}`);
+      const stored = localStorage.getItem(`eloogo-chat-session:${slug}`) || sessionStorage.getItem(`eloogo-chat-session:${slug}`);
       if (stored) setToken(stored);
     } catch { /* Private browsing may disable sessionStorage. */ }
     setSessionReady(true);
@@ -69,7 +69,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     try {
       let storedToken = token;
       if (!storedToken) {
-        try { storedToken = sessionStorage.getItem(`eloogo-chat-session:${slug}`); } catch { storedToken = null; }
+        try { storedToken = localStorage.getItem(`eloogo-chat-session:${slug}`) || sessionStorage.getItem(`eloogo-chat-session:${slug}`); } catch { storedToken = null; }
       }
       const session = await startSession({
         data: {
@@ -81,7 +81,10 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
       });
       setToken(session.token);
       setName(session.displayName || name);
-      try { sessionStorage.setItem(`eloogo-chat-session:${slug}`, session.token); } catch { /* Session remains usable in memory. */ }
+      try {
+        localStorage.setItem(`eloogo-chat-session:${slug}`, session.token);
+        sessionStorage.setItem(`eloogo-chat-session:${slug}`, session.token);
+      } catch { /* Session remains usable in memory if browser storage is unavailable. */ }
       setSessionReady(true);
       return session;
     } catch {
@@ -166,14 +169,14 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   const accent = config.data.accentColor || "#2563eb";
 
   return (
-    <div className={mode === "page" ? "mx-auto w-full max-w-3xl" : "fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-[90] sm:right-5 md:bottom-6 md:right-6"}>
-      {open && <section aria-label="Discussion avec l'entreprise" className={`${mode === "page" ? "flex h-[min(72dvh,760px)] min-h-[460px] w-full" : "mb-3 flex h-[min(65dvh,540px)] w-[min(94vw,380px)]"} max-h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl`}>
+    <div className={mode === "page" ? "mx-auto w-full max-w-4xl px-0 sm:px-3" : "fixed inset-x-0 bottom-0 z-[90] flex justify-end p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:inset-auto sm:bottom-6 sm:right-6 sm:p-0"}>
+      {open && <section aria-label="Discussion avec l'entreprise" className={`${mode === "page" ? "flex h-[min(78dvh,820px)] min-h-[460px] w-full" : "fixed inset-0 flex h-[100dvh] w-screen rounded-none sm:static sm:mb-3 sm:h-[min(78dvh,680px)] sm:w-[min(94vw,440px)] sm:rounded-2xl"} min-h-0 max-h-[100dvh] flex-col overflow-hidden border bg-background shadow-2xl sm:max-h-[calc(100dvh-3rem)]`}>
         <header className="flex items-center gap-3 px-4 py-3 text-white" style={{ backgroundColor: accent }}>
           <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/15">{config.data.logoUrl ? <img src={config.data.logoUrl} alt="" className="h-full w-full object-contain" /> : <Headset className="h-5 w-5" />}</span>
           <div className="min-w-0 flex-1"><p className="font-semibold">{config.data.businessName || "Contactez-nous"}</p><p className="text-xs text-white/80">Réponse directement ici</p></div>
           {mode !== "page" && <button type="button" onClick={() => setOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-white/15" aria-label="Fermer le chat"><X className="h-4 w-4" /></button>}
         </header>
-        <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
           {!(messages.data?.length) && <div className="rounded-xl border bg-background p-3 text-sm leading-relaxed">{config.data.welcomeMessage}</div>}
           {!token && <div className="space-y-2 rounded-xl border bg-background/80 p-3">
             <p className="text-xs font-medium text-muted-foreground">Avant de commencer</p>
@@ -209,7 +212,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           })}
           <div ref={messagesEndRef} aria-hidden="true" />
         </div>
-        <form onSubmit={(event) => void submit(event)} className="border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
+        <form onSubmit={(event) => void submit(event)} className="sticky bottom-0 z-10 shrink-0 border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:pb-3">
           <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp"
             disabled={sending || starting} onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
           {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
@@ -225,7 +228,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           <p className="mt-1 text-right text-[10px] text-muted-foreground">Images JPG, PNG ou WebP · 5 Mo max · Messages protégés par ElooGo</p>
         </form>
       </section>}
-      {mode !== "page" && !open && <Button onClick={() => void openChat()} className="h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label="Ouvrir le chat" style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" /></Button>}
+      {mode !== "page" && !open && <Button onClick={() => void openChat()} className="h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label="Ouvrir le chat" aria-expanded={open} style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" /></Button>}
     </div>
   );
 }
