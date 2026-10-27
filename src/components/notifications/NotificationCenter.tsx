@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Bell, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -134,10 +135,18 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
     }
     setOpen(false);
     const target = item.action_url;
-    const safeInternal = /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
-      || /^\/track\/[a-f0-9]{32}$/.test(target)
-      || /^\/s\/[a-z0-9-]+$/.test(target);
-    if (safeInternal) window.location.assign(target);
+    const safeInternal = typeof target === "string" && (
+      /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(target)
+      || /^\\/track\\/[a-f0-9]{32}$/.test(target)
+      || /^\\/s\\/[a-z0-9-]+$/.test(target)
+      || /^\\/admin(?:\\/[a-z0-9_-]+)*$/.test(target)
+      || /^\\/support(?:\\/[a-z0-9_-]+)*$/.test(target)
+    );
+    if (!safeInternal) {
+      toast.error("Cette notification ne contient pas de destination valide. Elle n’a pas été marquée comme lue.");
+      return;
+    }
+    window.location.assign(target);
   }
 
   async function markAllRead() {
