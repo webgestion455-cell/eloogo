@@ -270,8 +270,8 @@ export function TeamMessenger() {
     <div className={selectedId ? "contents" : "space-y-5"}>
       {!selectedId && <PageHeader title="Messagerie" desc="Échangez en privé avec les membres autorisés de votre entreprise." />}
       <section className={selectedId ? "fixed inset-0 z-[100] flex h-[100dvh] min-h-0 w-screen max-h-none flex-col overflow-hidden rounded-none border-0 bg-background shadow-none" : "h-[calc(100dvh-11rem)] min-h-[480px] max-h-[900px] overflow-hidden rounded-2xl border bg-background shadow-sm"}>
-        <div className="grid h-full min-h-0 flex-1 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)]">
-          <aside className={`min-h-0 min-w-0 flex-col border-r ${selectedId ? "hidden md:flex" : "flex"}`}>
+        <div className="grid h-full min-h-0 flex-1 grid-rows-1 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)]">
+          <aside className={`min-h-0 min-w-0 flex-col border-r ${selectedId ? "hidden" : "flex"}`}>
             <div className="space-y-3 border-b p-4">
               <div className="flex items-center justify-between gap-2">
                 <div><h2 className="font-semibold">Conversations</h2><p className="text-xs text-muted-foreground">Privées et groupes</p></div>
