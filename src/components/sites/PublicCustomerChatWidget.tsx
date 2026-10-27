@@ -40,10 +40,13 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   });
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(`eloogo-chat-session:${slug}`) || sessionStorage.getItem(`eloogo-chat-session:${slug}`);
-      if (stored) setToken(stored);
-    } catch { /* Private browsing may disable sessionStorage. */ }
+    setToken(null);
+    let stored: string | null = null;
+    try { stored = localStorage.getItem(`eloogo-chat-session:${slug}`); } catch { /* Storage may be blocked. */ }
+    if (!stored) {
+      try { stored = sessionStorage.getItem(`eloogo-chat-session:${slug}`); } catch { /* Storage may be blocked. */ }
+    }
+    if (stored) setToken(stored);
     setSessionReady(true);
   }, [slug]);
 
@@ -69,7 +72,10 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     try {
       let storedToken = token;
       if (!storedToken) {
-        try { storedToken = localStorage.getItem(`eloogo-chat-session:${slug}`) || sessionStorage.getItem(`eloogo-chat-session:${slug}`); } catch { storedToken = null; }
+        try { storedToken = localStorage.getItem(`eloogo-chat-session:${slug}`); } catch { /* Fall back to session storage. */ }
+        if (!storedToken) {
+          try { storedToken = sessionStorage.getItem(`eloogo-chat-session:${slug}`); } catch { /* Storage may be blocked. */ }
+        }
       }
       const session = await startSession({
         data: {
