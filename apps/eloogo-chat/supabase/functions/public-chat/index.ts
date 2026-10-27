@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": origin || "https://chat.eloogo.app", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" } });
   }
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
-  if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origine non autorisée." }, 403);
+  if (origin && !isAllowedOrigin(origin)) return json({ error: "Origine non autorisée." }, 403);
   const corsOrigin = origin || "https://chat.eloogo.app";
   try {
     const body = await req.json();
