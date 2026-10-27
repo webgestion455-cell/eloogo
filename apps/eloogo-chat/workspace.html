@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="Gérez votre espace, votre équipe et les paramètres ElooGo Chat.">
+  <title>Mon espace — ElooGo Chat</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/saas.css">
+  <script type="module" src="/saas.js"></script>
+</head>
+<body class="saas-body">
+  <header class="saas-topbar"><a class="brand" href="/workspace.html"><span class="brand-mark small-mark">E</span><span>ElooGo<span class="brand-light"> Chat</span></span></a><div class="topbar-actions"><span id="signed-in-email" class="signed-in-email"></span><button id="logout-button" class="button button-outline button-small" type="button">Déconnexion</button></div></header>
+  <main class="workspace-wrap">
+    <section class="workspace-heading"><div><span class="eyebrow">VOTRE ESPACE DE TRAVAIL</span><h1>Bonjour, <span id="greeting-name">bienvenue</span> 👋</h1><p>Gérez votre organisation ElooGo Chat sans passer par ElooGo principal.</p></div><div class="workspace-badge"><span class="online-dot"></span> Compte indépendant</div></section>
+    <div id="workspace-alert" class="saas-alert" role="status" aria-live="polite" hidden></div>
+    <section id="create-org-panel" class="panel create-org-panel" hidden><div class="panel-icon">✦</div><h2>Créez votre espace entreprise</h2><p>Chaque entreprise dispose de son propre espace, de ses membres et de ses paramètres.</p><form id="create-org-form" class="org-create-form"><label for="org-name">Nom de l'entreprise</label><input id="org-name" name="name" maxlength="120" minlength="2" placeholder="Ex. Atelier Nova" required><label for="org-slug">Lien public souhaité</label><div class="slug-input"><span>chat.eloogo.app/c/</span><input id="org-slug" name="slug" maxlength="60" pattern="[a-z0-9][a-z0-9-]{1,58}[a-z0-9]" placeholder="atelier-nova" required></div><small>Minuscules, chiffres et tirets uniquement. Le lien sera activé lorsque le chat public sera configuré.</small><button class="button button-primary" type="submit">Créer mon espace <span>→</span></button></form></section>
+    <section id="org-list-panel" class="org-list-panel" hidden><div class="section-title-row"><div><span class="eyebrow">VOS ORGANISATIONS</span><h2>Vos espaces</h2></div><button id="new-org-button" class="button button-outline button-small" type="button">+ Nouvelle entreprise</button></div><div id="org-list" class="org-grid"></div></section>
+    <section id="org-detail-panel" class="panel org-detail-panel" hidden>
+      <div class="section-title-row"><div><span class="eyebrow">PARAMÈTRES DE L'ENTREPRISE</span><h2 id="detail-org-name">Votre entreprise</h2><p id="detail-org-meta" class="muted-text"></p></div><button id="back-orgs-button" class="button button-outline button-small" type="button">← Mes espaces</button></div>
+      <div class="settings-layout">
+        <form id="org-settings-form" class="settings-form"><h3>Identité de marque</h3><label for="brand-name">Nom affiché aux clients</label><input id="brand-name" name="brand_name" maxlength="120" required><label for="brand-color">Couleur principale</label><div class="color-field"><input id="brand-color" name="brand_primary_color" type="color" value="#2563eb"><span>Couleur des boutons et de votre espace client</span></div><label class="toggle-row"><span><strong>Chat public</strong><small>Autoriser les clients à vous contacter via votre page publique.</small></span><input id="public-chat-enabled" name="public_chat_enabled" type="checkbox"><span class="toggle-ui"></span></label><p class="small-note">Le chat public reste désactivé jusqu'à la configuration du point d'accès sécurisé. L'activer ici enregistre uniquement votre préférence.</p><button class="button button-primary" type="submit">Enregistrer les paramètres</button></form>
+        <aside class="settings-side"><div class="plan-card"><span class="eyebrow">VOTRE OFFRE</span><h3 id="plan-name">Starter</h3><p id="plan-details">Offre de démarrage</p><span class="plan-status">Abonnement initialisé</span></div><div class="invite-card"><h3>Inviter un collaborateur</h3><p>Préparez un lien d'invitation à partager avec votre équipe.</p><form id="invite-form"><label for="invite-email">E-mail du collaborateur</label><input id="invite-email" name="email" type="email" required><label for="invite-role">Rôle</label><select id="invite-role" name="role"><option value="agent">Agent</option><option value="supervisor">Superviseur</option><option value="admin">Administrateur</option><option value="viewer">Lecture seule</option></select><button class="button button-outline full-button" type="submit">Générer un lien</button></form><div id="invite-result" class="invite-result" hidden><label for="invite-link">Lien à partager</label><input id="invite-link" readonly><button id="copy-invite" class="button button-primary full-button" type="button">Copier le lien</button><small>Le lien expire dans 7 jours. L'envoi automatique par e-mail sera activé avec le service d'invitations.</small></div></div></aside>
+      </div>
+    </section>
+    <section class="workspace-footnote"><strong>Une étape à la fois.</strong> Les fonctions affichées seront activées au fur et à mesure de la mise en service sécurisée du SaaS.</section>
+  </main>
+  <footer class="saas-footer">© <span id="year"></span> ElooGo Chat · Les espaces des entreprises sont isolés les uns des autres.</footer>
+</body>
+</html>
