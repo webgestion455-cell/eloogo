@@ -27,6 +27,34 @@ function renderOrgs() {
     } catch (error) { show(error.message || "Mise à jour impossible.", "error"); button.disabled = false; }
   }));
 }
+
+async function loadSubscriptions() {
+  const { data, error } = await supabase.from("organization_subscriptions")
+    .select("id,status,billing_interval,current_period_end,created_at,organizations(name,slug),plans(name,code)")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  const subscriptions = data || [];
+  const states = ["trialing", "active", "past_due", "canceled", "expired", "suspended"];
+  const tbody = $("admin-subscription-rows");
+  tbody.innerHTML = subscriptions.map((sub) => {
+    const options = states.map((state) => '<option value="' + state + '" ' + (sub.status === state ? "selected" : "") + '>' + state + '</option>').join("");
+    return '<tr><td><strong>' + safe(sub.organizations?.name || "Entreprise") + '</strong><small>' + safe(sub.organizations?.slug || "") + '</small></td><td>' + safe(sub.plans?.name || "—") + '</td><td><select data-sub-status="' + safe(sub.id) + '">' + options + '</select></td><td>' + safe(dateText(sub.current_period_end)) + '</td><td><button class="admin-action" data-save-sub="' + safe(sub.id) + '">Enregistrer</button></td></tr>';
+  }).join("") || '<tr><td colspan="5" class="admin-empty">Aucun abonnement enregistré.</td></tr>';
+  tbody.querySelectorAll("[data-save-sub]").forEach((button) => button.addEventListener("click", async () => {
+    const select = tbody.querySelector('[data-sub-status="' + button.dataset.saveSub + '"]');
+    button.disabled = true;
+    try {
+      const { error } = await supabase.from("organization_subscriptions").update({ status: select.value, updated_at: new Date().toISOString() }).eq("id", button.dataset.saveSub);
+      if (error) throw error;
+      show("Statut d'abonnement mis à jour.", "success");
+      await loadSubscriptions();
+    } catch (error) {
+      show(error.message || "Mise à jour impossible.", "error");
+      button.disabled = false;
+    }
+  }));
+}
+
 async function loadPlans() {
   const { data, error } = await supabase.from("plans").select("id,code,name,price_monthly,price_yearly,max_agents,max_conversations_month,is_active").order("price_monthly");
   if (error) throw error; plans = data || []; $("stat-plans").textContent = String(plans.length); renderPlans();
@@ -51,7 +79,7 @@ async function boot() {
   const { data: adminRole, error } = await supabase.from("platform_admins").select("role").eq("user_id", user.id).maybeSingle();
   if (error || !adminRole) { $("admin-denied").hidden = false; return; }
   $("admin-content").hidden = false;
-  try { await Promise.all([loadOrgs(), loadPlans()]); }
+  try { await Promise.all([loadOrgs(), loadPlans(), loadSubscriptions()]); }
   catch (error) { show(error.message || "Chargement des données administratives impossible.", "error"); }
 }
 $("admin-search").addEventListener("input", renderOrgs);
