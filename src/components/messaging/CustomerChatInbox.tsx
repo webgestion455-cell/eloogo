@@ -15,6 +15,7 @@ import { useAudioRecording } from "@/hooks/useAudioRecording";
 
 type Thread = { id: string; tenant_id: string; title: string | null; status: "open" | "pending" | "resolved"; visitor_id: string; assigned_to: string | null; last_message_at: string; created_at: string };
 type Visitor = { id: string; tenant_id: string; display_name: string | null; contact_email: string | null; last_seen_at: string };
+type Member = { user_id: string; display_name: string | null; role: string };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_type: "member" | "visitor"; sender_id: string | null; body: string; created_at: string; edited_at: string | null; deleted_at: string | null };
 
 export function CustomerChatInbox() {
@@ -46,6 +47,19 @@ export function CustomerChatInbox() {
       return (data ?? []) as Thread[];
     },
   });
+
+  const membersQ = useQuery({
+    queryKey: ["customer-chat-message-members", tenant.id],
+    enabled: can("messages.manage"),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_members")
+        .select("user_id,display_name,role").eq("tenant_id", tenant.id).order("display_name");
+      if (error) throw error;
+      return (data ?? []) as Member[];
+    },
+  });
+
+  const memberById = useMemo(() => new Map((membersQ.data ?? []).map((member) => [member.user_id, member])), [membersQ.data]);
 
   const visitorsQ = useQuery({
     queryKey: ["customer-chat-visitors", tenant.id],
@@ -211,8 +225,12 @@ export function CustomerChatInbox() {
                 const mine = message.sender_type === "member";
                 return <MessageBubble key={message.id} body={message.body} mine={mine} createdAt={message.created_at}
                   editedAt={message.edited_at} deletedAt={message.deleted_at} tenantId={tenant.id} conversationId={selected.id}
-                  authorName={mine ? "Votre équipe" : (visitor?.display_name || selected.title || "Client")}
-                  authorSubtitle={mine ? tenant.name : (visitor?.contact_email || "Client du site public")} />;
+                  authorName={mine
+                    ? (message.sender_id ? memberById.get(message.sender_id)?.display_name || tenant.name : tenant.name)
+                    : (visitor?.display_name || selected.title || "Client")}
+                  authorSubtitle={mine
+                    ? (message.sender_id ? memberById.get(message.sender_id)?.role || "Équipe de l’entreprise" : tenant.name)
+                    : (visitor?.contact_email || "Client du site public")} />;
               })}
               <div ref={bottomRef} />
             </div>
