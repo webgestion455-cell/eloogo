@@ -31,7 +31,7 @@ type Tracking = {
   number: number;
   type: string;
   status: string;
-  items: { name: string; qty: number; price?: number }[];
+  items: { name: string; qty: number; price?: number; image_url?: string | null; image?: string | null }[];
   total: number;
   currency: string;
   locale?: string;
@@ -235,18 +235,18 @@ function Track() {
   };
 
   return (
-    <div className="mx-auto min-h-screen max-w-2xl px-4 sm:px-6 py-6 sm:py-10 animate-rise">
+    <div className="mx-auto min-h-screen max-w-2xl min-w-0 px-3 py-5 [writing-mode:horizontal-tb] [text-orientation:mixed] sm:px-6 sm:py-10 animate-rise">
       {/* Lien retour enseigne */}
-      <div className="flex items-center justify-between gap-2 border-b pb-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-4">
         <Link
           to="/s/$slug"
           params={{ slug: data.slug }}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-primary hover:underline"
+          className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs sm:text-sm font-semibold text-primary hover:underline"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>{data.restaurant}</span>
+          <span className="break-words [overflow-wrap:anywhere]">{data.restaurant}</span>
         </Link>
-        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${data.payment_status === "paid" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : data.payment_status === "cancelled" ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200"}`}>
+        <span className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold leading-snug [overflow-wrap:anywhere] ${data.payment_status === "paid" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : data.payment_status === "cancelled" ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200"}`}>
           <ShieldCheck className="h-3.5 w-3.5" />
           {data.payment_status === "paid" ? "Paiement confirmé" : data.payment_status === "cancelled" ? "Paiement annulé" : data.payment_method === "cash" || data.payment_method === "transfer" ? "Paiement à régler" : "Paiement en attente de confirmation"}
         </span>
@@ -258,7 +258,7 @@ function Track() {
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             Commande #{data.number}
           </h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground flex items-center gap-2">
+          <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-muted-foreground">
             <span>{t(`type.${data.type}`)}</span>
             <span>·</span>
             <span className="font-semibold text-foreground">
@@ -439,8 +439,8 @@ function Track() {
                 </a>
               </div>
             )}
-            <div className="flex items-center justify-between gap-3 border-t bg-card p-3 sm:p-4">
-              <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 flex-col gap-3 border-t bg-card p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
                 <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-primary/15 bg-primary/10 text-primary font-bold text-sm shadow-sm" aria-label="Profil du coursier">
                   {driverAvatarUrl ? <img src={driverAvatarUrl} alt={"Photo de " + (data.driver_name ?? "votre coursier")} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : (data.driver_name ?? "").trim() ? (data.driver_name ?? "").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() : <UserRound className="h-5 w-5" />}
                 </span>
@@ -448,23 +448,19 @@ function Track() {
                   <p className="truncate font-semibold text-sm text-foreground">
                     {data.driver_name ?? "Coursier en cours d'attribution"}
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {data.driver_name ? "Votre coursier" : "En attente d’attribution"}
+                  <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-relaxed text-muted-foreground">
+                    <span>{data.driver_name ? "Votre coursier" : "En attente d’attribution"}</span>
                     {data.driver_updated_at && (
-                      <span className="mt-1 inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words text-xs leading-5 sm:ml-2 sm:mt-0">
+                      <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words text-xs leading-5">
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                         <span>Position actualisée à {new Date(data.driver_updated_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
                       </span>
                     )}
                   </p>
-                  {(data.delivery_address || driver) && (
-                <div className="flex flex-wrap gap-2 pb-3">
-                  {data.delivery_address && <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(data.delivery_address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><MapPin className="h-3.5 w-3.5" />Ouvrir l’adresse dans Google Maps</a>}
-                </div>
-              )}
+
                 </div>
               </div>
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
                 {data.driver_phone ? (
                   <>
                     <a
@@ -504,15 +500,12 @@ function Track() {
         </h3>
         <ul className="divide-y text-xs sm:text-sm">
           {data.items.map((i, k) => (
-            <li key={k} className="flex justify-between py-2.5">
-              <span className="font-medium text-foreground">
+            <li key={k} className="flex min-w-0 items-center gap-3 py-3">
+              {(i.image_url || i.image) ? <img src={i.image_url || i.image || ""} alt={i.name} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg border object-cover" /> : <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-lg border bg-muted text-[10px] text-muted-foreground">Article</span>}
+              <span className="min-w-0 flex-1 break-words font-medium text-foreground [overflow-wrap:anywhere]">
                 <span className="font-bold text-primary">{i.qty}×</span> {i.name}
               </span>
-              {i.price && (
-                <span className="text-muted-foreground">
-                  {formatMoney(i.price * i.qty, data.currency)}
-                </span>
-              )}
+              {i.price != null && <span className="shrink-0 whitespace-nowrap text-right text-muted-foreground">{formatMoney(i.price * i.qty, data.currency)}</span>}
             </li>
           ))}
         </ul>

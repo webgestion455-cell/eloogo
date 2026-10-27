@@ -270,25 +270,25 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
   }
 
   return (
-    <div className="space-y-2 border-b bg-background px-3 py-2">
+    <div className="min-w-0 space-y-2 border-b bg-background px-3 py-3 sm:px-4">
       {status === "idle" && <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto text-xs text-muted-foreground">{channelReady ? "Appels privés sécurisés" : "Connexion à la signalisation…"}</span>
         <Button size="sm" variant="outline" disabled={!channelReady} onClick={() => void startCall("audio")}><Phone className="mr-1 h-4 w-4" />Audio</Button>
         <Button size="sm" variant="outline" disabled={!channelReady} onClick={() => void startCall("video")}><Video className="mr-1 h-4 w-4" />Vidéo</Button>
       </div>}
-      {status === "incoming" && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
-        <span className="mr-auto text-sm font-medium">Appel {mode === "video" ? "vidéo" : "audio"} entrant</span>
+      {status === "incoming" && <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
+        <span className="min-w-0 flex-1 text-sm font-semibold leading-snug">Appel {mode === "video" ? "vidéo" : "audio"} entrant</span>
         <Button size="sm" onClick={() => void acceptCall()}><Phone className="mr-1 h-4 w-4" />Accepter</Button>
         <Button size="sm" variant="outline" onClick={() => stopCall(true)}><PhoneOff className="mr-1 h-4 w-4" />Refuser</Button>
       </div>}
-      {(status === "calling" || status === "connected") && <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto text-xs font-medium">{status === "connected" ? "Appel connecté" : "Appel en cours de connexion…"}</span>
-        {mode === "video" && <div className="flex items-center gap-2"><video ref={localVideoRef} autoPlay muted playsInline className="h-12 w-16 rounded-lg bg-black object-cover" /><video ref={remoteVideoRef} autoPlay playsInline className="h-12 w-16 rounded-lg bg-black object-cover" /></div>}
+      {(status === "calling" || status === "connected") && <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border bg-muted/20 p-2 sm:p-3">
+        <span className="min-w-0 flex-1 text-xs font-semibold leading-relaxed">{status === "connected" ? "Appel connecté" : "Appel en cours de connexion…"}</span>
+        {mode === "video" && <div className="relative order-last aspect-video w-full max-w-2xl overflow-hidden rounded-xl bg-black"><video ref={remoteVideoRef} autoPlay playsInline className="absolute inset-0 h-full w-full object-contain" /><video ref={localVideoRef} autoPlay muted playsInline className="absolute bottom-2 right-2 h-16 w-24 rounded-lg border border-white/30 bg-black object-cover shadow-lg sm:h-24 sm:w-32" /></div>}
         {mode === "audio" && <audio ref={remoteAudioRef} autoPlay className="hidden" />}
-        <Button size="sm" variant={muted ? "destructive" : "outline"} onClick={() => { const next = !muted; localStreamRef.current?.getAudioTracks().forEach((track) => { track.enabled = !next; }); setMuted(next); }} aria-label={muted ? "Activer le microphone" : "Couper le microphone"}>{muted ? <MicOff className="mr-1 h-4 w-4" /> : <Mic className="mr-1 h-4 w-4" />}{muted ? "Micro coupé" : "Micro"}</Button>
-        <Button size="sm" variant="destructive" onClick={() => stopCall(true)}><PhoneOff className="mr-1 h-4 w-4" />Terminer</Button>
+        <Button size="sm" className="max-w-full" variant={muted ? "destructive" : "outline"} onClick={() => { const next = !muted; localStreamRef.current?.getAudioTracks().forEach((track) => { track.enabled = !next; }); setMuted(next); }} aria-label={muted ? "Activer le microphone" : "Couper le microphone"}>{muted ? <MicOff className="mr-1 h-4 w-4" /> : <Mic className="mr-1 h-4 w-4" />}{muted ? "Micro coupé" : "Micro"}</Button>
+        <Button size="sm" className="shrink-0" variant="destructive" onClick={() => stopCall(true)}><PhoneOff className="mr-1 h-4 w-4" />Terminer</Button>
       </div>}
-      {errorText && <div role="alert" className="flex items-center gap-2 text-xs text-destructive"><MicOff className="h-3.5 w-3.5 shrink-0" />{errorText}</div>}
+      {errorText && <div role="alert" className="flex min-w-0 items-start gap-2 break-words text-xs leading-relaxed text-destructive"><MicOff className="h-3.5 w-3.5 shrink-0" />{errorText}</div>}
       {status === "idle" && errorText && <Button size="sm" variant="ghost" onClick={() => setErrorText(null)}>Fermer</Button>}
     </div>
   );

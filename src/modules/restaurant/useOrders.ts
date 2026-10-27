@@ -12,7 +12,7 @@ export type Order = {
   customer_name: string;
   customer_phone: string;
   table_label?: string;
-  items: { name: string; qty: number; price: number }[];
+  items: { name: string; qty: number; price: number; image_url?: string | null; image?: string | null }[];
   subtotal: number;
   delivery_fee: number;
   discount: number;
