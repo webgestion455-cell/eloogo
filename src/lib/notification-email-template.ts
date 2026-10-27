@@ -177,9 +177,11 @@ img{border:0;max-width:100%;height:auto}
 <tr>
 <td style="vertical-align:middle">
 ${
-  isElooGoBrand || !logoUrl
+  isElooGoBrand
     ? `<span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-.5px">Eloo<span style="color:${accentColor}">Go</span></span>`
-    : `<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="vertical-align:middle;padding-right:12px"><img src="${escapeNotificationHtml(logoUrl)}" alt="${safeCompany}" style="display:block;max-height:38px;max-width:140px;border-radius:8px;object-fit:contain"></td><td style="vertical-align:middle"><span style="color:#ffffff;font-size:16px;font-weight:700">${safeCompany}</span></td></tr></table>`
+    : logoUrl
+      ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="vertical-align:middle;padding-right:12px"><img src="${escapeNotificationHtml(logoUrl)}" alt="${safeCompany}" style="display:block;max-height:38px;max-width:140px;border-radius:8px;object-fit:contain"></td><td style="vertical-align:middle"><span style="color:#ffffff;font-size:16px;font-weight:700">${safeCompany}</span></td></tr></table>`
+      : `<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td><span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-.5px">Eloo<span style="color:${accentColor}">Go</span></span><br><span style="display:inline-block;margin-top:5px;color:#d1d5db;font-size:12px;font-weight:600">${safeCompany}</span></td></tr></table>`
 }
 </td>
 <td align="right" style="vertical-align:middle">
