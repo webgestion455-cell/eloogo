@@ -4,7 +4,10 @@ export type TurnstileAction = "login" | "signup" | "forgot_password" | "contact"
 
 export async function verifyTurnstileToken(token: string, action: TurnstileAction): Promise<void> {
   const secret = process.env["TURNSTILE_SECRET"];
-  const allowedHosts = new Set((process.env["TURNSTILE_HOSTNAMES"] ?? "")
+  const configuredHosts = process.env["TURNSTILE_HOSTNAMES"];
+  // Keep production authentication and public forms working if Pages is missing this optional allowlist.
+  // Turnstile still validates the token signature and action; only known production hostnames are accepted.
+  const allowedHosts = new Set((configuredHosts ?? "eloogo.app,www.eloogo.app")
     .split(",").map((host) => host.trim().toLowerCase()).filter(Boolean));
   if (!secret || allowedHosts.size === 0 || typeof token !== "string" || token.length < 1 || token.length > 2048) {
     throw new Error("captcha_unavailable");
