@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound } from "lucide-react";
+import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound, ExternalLink } from "lucide-react";
 import { db } from "@/lib/db";
 import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
@@ -48,6 +48,7 @@ type Tracking = {
   delivery_address?: string;
   driver_name?: string;
   driver_phone?: string;
+  driver_avatar_path?: string;
   driver_lat?: number;
   driver_lng?: number;
   driver_path: [number, number][];
@@ -68,6 +69,8 @@ function Track() {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
+  const [clock, setClock] = useState(Date.now());
+  const [etaSnapshot, setEtaSnapshot] = useState<{ minutes: number; startedAt: number } | null>(null);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const destinationAttempted = useRef<string | null>(null);
   const resumePayment = useServerFn(resumeOrderPayment);
@@ -88,10 +91,20 @@ function Track() {
   });
 
   useEffect(() => {
+    if (data?.status !== "out_for_delivery" || info?.minutes == null) { setEtaSnapshot(null); return; }
+    setEtaSnapshot({ minutes: info.minutes, startedAt: Date.now() });
+  }, [info?.minutes, data?.status]);
+
+  useEffect(() => {
+    if (data?.status !== "out_for_delivery") return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [data?.status]);
+
+  useEffect(() => {
     if (
       data?.type !== "delivery" ||
       !data.id ||
-      !data.delivery_address?.trim() ||
       (data.dest_lat != null && data.dest_lng != null) ||
       destinationAttempted.current === token
     ) return;
@@ -99,7 +112,7 @@ function Track() {
     void resolveDestination({ data: { orderId: data.id, trackingToken: token } })
       .then((result) => { if (result.ok) void refetch(); })
       .catch(() => { /* Address-based geocoding is best effort; manual map link remains available. */ });
-  }, [data?.id, data?.type, data?.delivery_address, data?.dest_lat, data?.dest_lng, token, resolveDestination, refetch]);
+  }, [data?.id, data?.type, data?.dest_lat, data?.dest_lng, token, resolveDestination, refetch]);
 
   useEffect(() => {
     let alive = true;
@@ -187,9 +200,11 @@ function Track() {
   const eta =
     info?.minutes ?? (driver && dest ? Math.max(1, Math.round((distanceKm(driver, dest) / 25) * 60)) : null);
   const km = info?.km ?? (driver && dest ? distanceKm(driver, dest) : null);
-  const arrival = eta
-    ? new Date(Date.now() + eta * 60000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+  const etaSeconds = etaSnapshot ? Math.max(0, Math.round(etaSnapshot.minutes * 60 - (clock - etaSnapshot.startedAt) / 1000)) : eta != null ? eta * 60 : null;
+  const arrival = etaSeconds != null
+    ? new Date(clock + etaSeconds * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
     : null;
+  const driverAvatarUrl = data.driver_avatar_path ? db.storage.from("driver-avatars").getPublicUrl(data.driver_avatar_path).data.publicUrl : null;
 
   // Préparation des données pour le reçu officiel
   const receiptData: OfficialReceiptData = {
@@ -397,7 +412,7 @@ function Track() {
               {eta != null && data.status === "out_for_delivery" && (
                 <div className="rounded-xl bg-foreground/95 px-3 py-2 text-background shadow-lg backdrop-blur">
                   <p className="text-[10px] uppercase tracking-wider opacity-75">Arrivée estimée</p>
-                  <p className="text-xl font-bold tabular-nums">{eta} min</p>
+                  <p className="text-xl font-bold tabular-nums">{etaSeconds != null ? Math.floor(etaSeconds / 60) + " min " + String(etaSeconds % 60).padStart(2, "0") + " s" : eta + " min"}</p>
                   {arrival && <p className="text-[10px] opacity-75">vers {arrival}</p>}
                 </div>
               )}
@@ -427,7 +442,7 @@ function Track() {
             <div className="flex items-center justify-between gap-3 border-t bg-card p-3 sm:p-4">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-primary/15 bg-primary/10 text-primary font-bold text-sm shadow-sm" aria-label="Profil du coursier">
-                  {(data.driver_name ?? "").trim() ? (data.driver_name ?? "").trim().split(/\\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() : <UserRound className="h-5 w-5" />}
+                  {driverAvatarUrl ? <img src={driverAvatarUrl} alt={"Photo de " + (data.driver_name ?? "votre coursier")} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : (data.driver_name ?? "").trim() ? (data.driver_name ?? "").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() : <UserRound className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-sm text-foreground">
@@ -442,12 +457,12 @@ function Track() {
                       </span>
                     )}
                   </p>
-                  {data.delivery_address && (
-                    <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted-foreground">
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      <span>{data.delivery_address}</span>
-                    </p>
-                  )}
+                  {(data.delivery_address || driver) && (
+                <div className="flex flex-wrap gap-2 pb-3">
+                  {data.delivery_address && <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(data.delivery_address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><MapPin className="h-3.5 w-3.5" />Ouvrir l’adresse dans Google Maps</a>}
+                  {driver && <a href={"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + driver[0] + "," + driver[1]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><ExternalLink className="h-3.5 w-3.5" />Vue immersive si disponible</a>}
+                </div>
+              )}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
