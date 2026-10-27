@@ -1,0 +1,3 @@
+/c/* /customer.html 200
+/auth /auth.html 302
+/workspace /workspace.html 302
