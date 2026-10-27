@@ -108,7 +108,8 @@ export const authenticateDevice = createServerFn({ method: "POST" })
         created_at: new Date().toISOString(),
       }, { onConflict: "user_id,device_id" });
       if (error) throw new Error("device_verification_unavailable");
-      await sendDeviceCode(data.email, data.deviceLabel, code);
+      try { await sendDeviceCode(data.email, data.deviceLabel, code); }
+      catch { await admin.from("device_login_challenges").delete().eq("user_id", userId).eq("device_id", data.deviceId); throw new Error("device_email_unavailable"); }
       return { status: "challenge_sent" as const };
     }
 
@@ -132,6 +133,89 @@ export const authenticateDevice = createServerFn({ method: "POST" })
     if (trustError) throw new Error("device_verification_unavailable");
     await admin.from("device_login_challenges").delete().eq("user_id", userId).eq("device_id", data.deviceId);
     return { status: "authenticated" as const, session: { access_token: auth.session.access_token, refresh_token: auth.session.refresh_token } };
+  });
+
+const oauthDeviceInput = z.object({
+  accessToken: z.string().min(20).max(4096),
+  deviceId: z.string().uuid(),
+  deviceLabel: z.string().trim().min(1).max(120),
+  userAgent: z.string().max(500).optional().default(""),
+});
+
+export const requestOAuthDeviceApproval = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => oauthDeviceInput.parse(input))
+  .handler(async ({ data }) => {
+    const url = process.env["SUPABASE_URL"];
+    const key = process.env["SUPABASE_PUBLISHABLE_KEY"] || process.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+    if (!url || !key) throw new Error("auth_unavailable");
+    const authClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: verified, error: authError } = await authClient.auth.getUser(data.accessToken);
+    if (authError || !verified.user?.email) throw new Error("oauth_session_invalid");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const admin = supabaseAdmin as any;
+    const userId = verified.user.id;
+    const { data: trusted, error } = await admin.from("user_devices").select("id")
+      .eq("user_id", userId).eq("session_id", data.deviceId).maybeSingle();
+    if (error) throw new Error("device_verification_unavailable");
+    if (trusted) {
+      const { error: updateError } = await admin.from("user_devices").update({
+        last_seen_at: new Date().toISOString(), label: data.deviceLabel, user_agent: data.userAgent,
+      }).eq("user_id", userId).eq("session_id", data.deviceId);
+      if (updateError) throw new Error("device_verification_unavailable");
+      return { status: "trusted" as const };
+    }
+
+    const { data: previous } = await admin.from("device_login_challenges")
+      .select("created_at").eq("user_id", userId).eq("device_id", data.deviceId).maybeSingle();
+    if (previous && Date.now() - new Date(previous.created_at).getTime() < 30_000) {
+      return { status: "challenge_pending" as const };
+    }
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
+    const codeHash = await digestDeviceCode(userId, data.deviceId, code);
+    const { error: saveError } = await admin.from("device_login_challenges").upsert({
+      user_id: userId, device_id: data.deviceId, code_hash: codeHash,
+      attempts: 0, expires_at: new Date(Date.now() + 10 * 60_000).toISOString(), created_at: new Date().toISOString(),
+    }, { onConflict: "user_id,device_id" });
+    if (saveError) throw new Error("device_verification_unavailable");
+    try { await sendDeviceCode(verified.user.email, data.deviceLabel, code); }
+    catch { await admin.from("device_login_challenges").delete().eq("user_id", userId).eq("device_id", data.deviceId); throw new Error("device_email_unavailable"); }
+    return { status: "challenge_sent" as const, userId, email: verified.user.email };
+  });
+
+const completeOAuthDeviceInput = z.object({
+  userId: z.string().uuid(),
+  deviceId: z.string().uuid(),
+  deviceLabel: z.string().trim().min(1).max(120),
+  userAgent: z.string().max(500).optional().default(""),
+  code: z.string().regex(/^\d{6}$/),
+});
+
+export const completeOAuthDeviceApproval = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => completeOAuthDeviceInput.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const admin = supabaseAdmin as any;
+    const { data: challenge, error } = await admin.from("device_login_challenges")
+      .select("code_hash,attempts,expires_at").eq("user_id", data.userId).eq("device_id", data.deviceId).maybeSingle();
+    if (error || !challenge || new Date(challenge.expires_at).getTime() <= Date.now() || challenge.attempts >= 5) {
+      return { ok: false as const };
+    }
+    const submittedHash = await digestDeviceCode(data.userId, data.deviceId, data.code);
+    if (submittedHash !== challenge.code_hash) {
+      await admin.from("device_login_challenges").update({ attempts: challenge.attempts + 1 })
+        .eq("user_id", data.userId).eq("device_id", data.deviceId);
+      return { ok: false as const };
+    }
+    const { error: trustError } = await admin.from("user_devices").upsert({
+      user_id: data.userId, session_id: data.deviceId, label: data.deviceLabel,
+      user_agent: data.userAgent, last_seen_at: new Date().toISOString(),
+    }, { onConflict: "user_id,session_id" });
+    if (trustError) throw new Error("device_verification_unavailable");
+    await admin.from("device_login_challenges").delete().eq("user_id", data.userId).eq("device_id", data.deviceId);
+    return { ok: true as const };
   });
 
 const contactInput = z.object({

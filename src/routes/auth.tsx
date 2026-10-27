@@ -34,6 +34,15 @@ function safeNext(n?: string) {
   return n && n.startsWith("/") && !n.startsWith("//") ? n : "/app";
 }
 
+function getDeviceIdentity() {
+  let id = "";
+  try { id = window.localStorage.getItem("eloogo:device-id") || ""; if (!/^[0-9a-f-]{36}$/i.test(id)) { id = crypto.randomUUID(); window.localStorage.setItem("eloogo:device-id", id); } }
+  catch { id = crypto.randomUUID(); }
+  const ua = navigator.userAgent || "";
+  const label = /Android/i.test(ua) ? "Appareil Android" : /iPhone|iPad/i.test(ua) ? "Appareil Apple" : /Windows/i.test(ua) ? "Ordinateur Windows" : /Mac OS/i.test(ua) ? "Ordinateur Mac" : "Navigateur web";
+  return { deviceId: id, deviceLabel: label, userAgent: ua.slice(0, 500) };
+}
+
 function AuthPage() {
   const { mode: m, next } = Route.useSearch();
   const [mode, setMode] = useState(m ?? "signin");
@@ -77,7 +86,7 @@ function AuthPage() {
       if (oauthGateInProgress.current) return;
       oauthGateInProgress.current = true;
       try {
-        const identity = deviceIdentity();
+        const identity = getDeviceIdentity();
         const result = await requestOAuthDeviceApproval({ data: { accessToken: session.access_token, ...identity } });
         if (result.status === "trusted") { finishLogin(); return; }
         setOauthChallenge(true);
@@ -101,15 +110,6 @@ function AuthPage() {
     return () => { alive = false; data.subscription.unsubscribe(); };
   }, [navigate, next]);
 
-  function deviceIdentity() {
-    let id = "";
-    try { id = window.localStorage.getItem("eloogo:device-id") || ""; if (!/^[0-9a-f-]{36}$/i.test(id)) { id = crypto.randomUUID(); window.localStorage.setItem("eloogo:device-id", id); } }
-    catch { id = crypto.randomUUID(); }
-    const ua = navigator.userAgent || "";
-    const label = /Android/i.test(ua) ? "Appareil Android" : /iPhone|iPad/i.test(ua) ? "Appareil Apple" : /Windows/i.test(ua) ? "Ordinateur Windows" : /Mac OS/i.test(ua) ? "Ordinateur Mac" : "Navigateur web";
-    return { deviceId: id, deviceLabel: label, userAgent: ua.slice(0, 500) };
-  }
-
   function changeMode(value: "signin" | "signup" | "forgot") {
     setMode(value); setDeviceChallenge(false); setDeviceCode(""); setCaptchaToken(""); setCaptchaResetKey((key) => key + 1);
   }
@@ -121,7 +121,7 @@ function AuthPage() {
     try {
       if (oauthChallenge) {
         await verifyTurnstile({ data: { token: captchaToken, action: "login" } });
-        const identity = deviceIdentity();
+        const identity = getDeviceIdentity();
         const result = await completeOAuthDeviceApproval({ data: { userId: oauthUserId, ...identity, code: deviceCode } });
         if (!result.ok) throw new Error("Code invalide ou expiré. Vérifiez le code reçu par e-mail.");
         setOauthChallenge(false); setDeviceChallenge(false); setDeviceCode("");
@@ -140,7 +140,7 @@ function AuthPage() {
         await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
         setSent("Si un compte existe pour cette adresse, vous recevrez un lien de réinitialisation.");
       } else {
-        const result = await authenticateDevice({ data: { email, password, ...deviceIdentity(), token: captchaToken, code: deviceChallenge ? deviceCode : undefined } });
+        const result = await authenticateDevice({ data: { email, password, ...getDeviceIdentity(), token: captchaToken, code: deviceChallenge ? deviceCode : undefined } });
         if (result.status === "challenge_sent" || result.status === "challenge_pending") {
           setDeviceChallenge(true); setDeviceCode(""); toast.success("Un code de confirmation a été envoyé à votre adresse e-mail."); return;
         }
