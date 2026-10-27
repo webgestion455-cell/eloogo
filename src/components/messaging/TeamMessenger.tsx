@@ -330,8 +330,8 @@ export function TeamMessenger() {
                   const mine = message.sender_id === userId;
                   const deleted = Boolean(message.deleted_at);
                   return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm shadow-sm ${mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md border bg-background"}`}>
-                      <MessageBody body={message.body} tenantId={tenant.id} conversationId={selected.id} className={deleted ? "italic opacity-70" : ""} />
+                    <div className={`min-w-0 max-w-[min(88%,42rem)] rounded-2xl border px-4 py-3 text-sm leading-relaxed shadow-sm ring-1 ring-black/[0.02] ${mine ? "rounded-br-md border-primary/20 bg-primary text-primary-foreground shadow-primary/10" : "rounded-bl-md border-border/70 bg-card text-card-foreground"}`}>
+                      <MessageBody body={message.body} tenantId={tenant.id} conversationId={selected.id} className={`[overflow-wrap:anywhere] [&_a]:underline [&_p]:my-1 ${deleted ? "italic opacity-70" : ""}`} />
                       <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-70">
                         {message.edited_at && !deleted && <span>modifié</span>}
                         <span>{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
