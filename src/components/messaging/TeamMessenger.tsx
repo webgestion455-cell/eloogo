@@ -269,9 +269,9 @@ export function TeamMessenger() {
   return (
     <div className="space-y-5">
       <PageHeader title="Messagerie" desc="Échangez en privé avec les membres autorisés de votre entreprise." />
-      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
-        <div className="grid min-h-[68dvh] md:grid-cols-[300px_minmax(0,1fr)]">
-          <aside className={`min-w-0 border-r ${selectedId ? "hidden md:block" : "block"}`}>
+      <section className="h-[calc(100dvh-11rem)] min-h-[480px] max-h-[900px] overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)]">
+          <aside className={`min-h-0 min-w-0 flex-col border-r ${selectedId ? "hidden md:flex" : "flex"}`}>
             <div className="space-y-3 border-b p-4">
               <div className="flex items-center justify-between gap-2">
                 <div><h2 className="font-semibold">Conversations</h2><p className="text-xs text-muted-foreground">Privées et groupes</p></div>
@@ -299,7 +299,7 @@ export function TeamMessenger() {
                 ))}
               </div>
             </div>
-            <div className="max-h-[56dvh] overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {conversationsQ.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>}
               {visibleConversations.map((conversation) => (
                 <button key={conversation.id} onClick={() => { setSelectedId(conversation.id); setEditingId(null); setDraft(""); }}
@@ -312,7 +312,7 @@ export function TeamMessenger() {
               {!conversationsQ.isLoading && !visibleConversations.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation. Choisissez un membre pour démarrer.</p>}
             </div>
           </aside>
-          <main className={`min-w-0 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
+          <main className={`min-h-0 min-w-0 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
             {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground">
               <MessageCircle className="h-10 w-10 opacity-50" /><h3 className="mt-3 font-semibold text-foreground">Votre messagerie d'équipe</h3><p className="mt-1 max-w-sm text-sm">Sélectionnez une conversation ou démarrez un échange privé avec un membre.</p>
             </div> : <>
@@ -323,7 +323,7 @@ export function TeamMessenger() {
               </header>
               <ConversationCallControls key={selected.id} tenantId={tenant.id} conversationId={selected.id}
                 userId={userId!} peerUserId={callPeerId} conversationType={selected.type} />
-              <div className="flex-1 min-h-[35dvh] max-h-[62dvh] space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
                 {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
                 {messagesQ.isError && <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Les messages ne peuvent pas être chargés. Réessayez.</div>}
                 {(messagesQ.data ?? []).map((message) => {
@@ -349,7 +349,7 @@ export function TeamMessenger() {
                 })}
                 <div ref={bottomRef} />
               </div>
-              <form onSubmit={(event) => void sendMessage(event)} className="border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
+              <form onSubmit={(event) => void sendMessage(event)} className="sticky bottom-0 z-10 shrink-0 border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
                 {editingId && <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Modification du message</span><button type="button" onClick={() => { setEditingId(null); setDraft(""); }}><X className="h-3.5 w-3.5" /></button></div>}
                 <input ref={fileInputRef} type="file" className="hidden"
                   accept="image/jpeg,image/png,image/webp,image/gif,image/avif,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/webm"
