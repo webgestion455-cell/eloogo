@@ -17,16 +17,16 @@ create policy "Tenant delivery managers upload driver avatars"
 on storage.objects for insert to authenticated
 with check (
   bucket_id = 'driver-avatars'
-  and (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$'
-  and (storage.foldername(name))[2] ~ '^[0-9a-fA-F-]{36}$'
+  and (storage.foldername(storage.objects.name))[1] ~ '^[0-9a-fA-F-]{36}$'
+  and (storage.foldername(storage.objects.name))[2] ~ '^[0-9a-fA-F-]{36}$'
   and exists (
     select 1
     from public.drivers d
     join public.tenants t on t.id = d.tenant_id
     join public.tenant_members tm on tm.tenant_id = t.id and tm.user_id = auth.uid()
     join public.role_permissions rp on rp.sector = t.sector and rp.role = tm.role and rp.permission = 'delivery.manage'
-    where d.tenant_id::text = (storage.foldername(name))[1]
-      and d.id::text = (storage.foldername(name))[2]
+    where d.tenant_id::text = (storage.foldername(storage.objects.name))[1]
+      and d.id::text = (storage.foldername(storage.objects.name))[2]
       and t.status = 'active'
   )
 );
@@ -42,8 +42,8 @@ using (
     join public.tenants t on t.id = d.tenant_id
     join public.tenant_members tm on tm.tenant_id = t.id and tm.user_id = auth.uid()
     join public.role_permissions rp on rp.sector = t.sector and rp.role = tm.role and rp.permission = 'delivery.manage'
-    where d.tenant_id::text = (storage.foldername(name))[1]
-      and d.id::text = (storage.foldername(name))[2]
+    where d.tenant_id::text = (storage.foldername(storage.objects.name))[1]
+      and d.id::text = (storage.foldername(storage.objects.name))[2]
       and t.status = 'active'
   )
 )
@@ -55,8 +55,8 @@ with check (
     join public.tenants t on t.id = d.tenant_id
     join public.tenant_members tm on tm.tenant_id = t.id and tm.user_id = auth.uid()
     join public.role_permissions rp on rp.sector = t.sector and rp.role = tm.role and rp.permission = 'delivery.manage'
-    where d.tenant_id::text = (storage.foldername(name))[1]
-      and d.id::text = (storage.foldername(name))[2]
+    where d.tenant_id::text = (storage.foldername(storage.objects.name))[1]
+      and d.id::text = (storage.foldername(storage.objects.name))[2]
       and t.status = 'active'
   )
 );
@@ -72,8 +72,8 @@ using (
     join public.tenants t on t.id = d.tenant_id
     join public.tenant_members tm on tm.tenant_id = t.id and tm.user_id = auth.uid()
     join public.role_permissions rp on rp.sector = t.sector and rp.role = tm.role and rp.permission = 'delivery.manage'
-    where d.tenant_id::text = (storage.foldername(name))[1]
-      and d.id::text = (storage.foldername(name))[2]
+    where d.tenant_id::text = (storage.foldername(storage.objects.name))[1]
+      and d.id::text = (storage.foldername(storage.objects.name))[2]
       and t.status = 'active'
   )
 );
