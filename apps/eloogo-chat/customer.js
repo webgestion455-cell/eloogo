@@ -2,6 +2,7 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-config.js";
 const $ = (id) => document.getElementById(id);
 const slugMatch = location.pathname.match(/^\/c\/([a-z0-9][a-z0-9-]{1,58}[a-z0-9])\/?$/i);
 const slug = slugMatch?.[1]?.toLowerCase() || new URLSearchParams(location.search).get("slug") || "";
+let welcomeText = "Votre conversation commence ici. Écrivez-nous, notre équipe vous répondra dès que possible.";
 const API = SUPABASE_URL + "/functions/v1/public-chat";
 let conversationId = null, visitorToken = "", pollTimer = null, brandColor = "#2563eb", lastMessageSignature = "";
 const alertUser = (message, kind = "info") => { const el = $("customer-alert"); el.textContent = message; el.className = "saas-alert " + kind; el.hidden = false; };
@@ -19,7 +20,7 @@ function renderMessages(messages) {
   lastMessageSignature = signature;
   const list = $("customer-messages"); list.replaceChildren();
   if (!messages?.length) {
-    const empty = document.createElement("p"); empty.className = "customer-empty"; empty.textContent = "Votre conversation commence ici. Écrivez-nous, notre équipe vous répondra dès que possible."; list.append(empty); return;
+    const empty = document.createElement("p"); empty.className = "customer-empty"; empty.textContent = welcomeText; list.append(empty); return;
   }
   for (const item of messages) {
     const bubble = document.createElement("div"); bubble.className = "customer-message" + (item.sender_kind === "customer" ? " mine" : "");
@@ -53,9 +54,10 @@ async function boot() {
   try {
     const { brand } = await call("config");
     brandColor = brand.color || "#2563eb";
+    welcomeText = brand.welcome || welcomeText;
     document.documentElement.style.setProperty("--brand-color", brandColor);
     $("customer-company").textContent = brand.name || "Chat de l'entreprise";
-    $("customer-logo").textContent = (brand.name || "E").trim().slice(0, 1).toUpperCase();
+    if (brand.logoUrl) { const logo = document.createElement("img"); logo.className = "customer-logo-img"; logo.src = brand.logoUrl; logo.alt = (brand.name || "Entreprise") + " — logo"; $("customer-logo").replaceChildren(logo); } else { $("customer-logo").textContent = (brand.name || "E").trim().slice(0, 1).toUpperCase(); }
     $("customer-status").textContent = brand.welcome || "Comment pouvons-nous vous aider ?";
     const saved = localStorage.getItem("eloogo-chat-visitor-" + slug);
     if (saved) { try { await startConversation(); } catch (error) { alertUser(error.message, "error"); $("visitor-form").hidden = false; } }
