@@ -184,17 +184,28 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           {messages.isError && <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">Impossible de récupérer les messages. Réessayez.</p>}
           {(messages.data ?? []).map((message) => {
             const mine = message.sender_type === "visitor";
-            return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 text-sm ${mine ? "rounded-br-md text-white" : "rounded-bl-md border bg-background"}`} style={mine ? { backgroundColor: accent } : undefined}>
-                {message.attachmentMimeType?.startsWith("image/") && (message.attachmentUrl
-                  ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" className="mb-2 block" aria-label={`Ouvrir l’image ${message.attachmentName || "jointe"}`}>
-                      <img src={message.attachmentUrl} alt={message.attachmentName || "Image jointe"} loading="lazy" decoding="async" className="max-h-48 max-w-full rounded-lg object-contain" />
-                    </a>
-                  : <div className="mb-2 flex items-center gap-2 rounded-lg border border-current/20 p-2 text-xs"><FileImage className="h-4 w-4" />Image indisponible</div>)}
-                <MessageBody body={message.displayBody ?? message.body} className={message.deleted_at ? "italic opacity-70" : ""} />
-                <p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
+            const author = mine ? (name.trim() || "Vous") : (config.data.businessName || "Entreprise");
+            const initials = author.trim().split(/\\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
+            return <article key={message.id} className="w-full min-w-0 border-b border-dotted border-slate-200 px-1 py-3 last:border-b-0">
+              <div className="flex min-w-0 items-start gap-3">
+                <span aria-label={`Profil de ${author}`} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-sm border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-600">{initials}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}</h3>
+                    <span className="text-[11px] text-slate-500">{mine ? "Client" : "Entreprise"}</span>
+                  </div>
+                  <time dateTime={message.created_at} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{new Date(message.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</time>
+                  <div className={`mt-3 min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline ${message.deleted_at ? "italic opacity-70" : ""}`}>
+                    {message.attachmentMimeType?.startsWith("image/") && (message.attachmentUrl
+                      ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" className="mb-2 inline-block" aria-label={`Ouvrir l’image ${message.attachmentName || "jointe"}`}>
+                          <img src={message.attachmentUrl} alt={message.attachmentName || "Image jointe"} loading="lazy" decoding="async" className="max-h-48 max-w-full rounded-lg object-contain" />
+                        </a>
+                      : <div className="mb-2 flex items-center gap-2 rounded-lg border border-current/20 p-2 text-xs"><FileImage className="h-4 w-4" />Image indisponible</div>)}
+                    <MessageBody body={message.displayBody ?? message.body} className={message.deleted_at ? "italic opacity-70" : ""} />
+                  </div>
+                </div>
               </div>
-            </div>;
+            </article>;
           })}
           <div ref={messagesEndRef} aria-hidden="true" />
         </div>
