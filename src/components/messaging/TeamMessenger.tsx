@@ -329,6 +329,7 @@ export function TeamMessenger() {
                 {(messagesQ.data ?? []).map((message) => {
                   const mine = message.sender_id === userId;
                   const deleted = Boolean(message.deleted_at);
+                  const sender = message.sender_id ? memberById.get(message.sender_id) : null;
                   return <MessageBubble
                     key={message.id}
                     body={message.body}
@@ -338,6 +339,8 @@ export function TeamMessenger() {
                     deletedAt={message.deleted_at}
                     tenantId={tenant.id}
                     conversationId={selected.id}
+                    authorName={sender?.display_name || (mine ? "Vous" : "Membre de l’équipe")}
+                    authorSubtitle={sender?.role || (mine ? "Votre compte" : undefined)}
                     actions={mine && !deleted && Date.now() - new Date(message.created_at).getTime() < 15 * 60 * 1000 ? <>
                       <button title="Modifier" aria-label="Modifier le message" onClick={() => { setEditingId(message.id); setDraft(message.body); }}><Edit2 className="h-3 w-3" /></button>
                       <button title="Supprimer" aria-label="Supprimer le message" onClick={() => void removeMessage(message)}><X className="h-3 w-3" /></button>
