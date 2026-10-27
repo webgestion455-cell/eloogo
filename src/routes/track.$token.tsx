@@ -439,8 +439,8 @@ function Track() {
                 </a>
               </div>
             )}
-            <div className="flex items-center justify-between gap-3 border-t bg-card p-3 sm:p-4">
-              <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 flex-col gap-3 border-t bg-card p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
                 <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-primary/15 bg-primary/10 text-primary font-bold text-sm shadow-sm" aria-label="Profil du coursier">
                   {driverAvatarUrl ? <img src={driverAvatarUrl} alt={"Photo de " + (data.driver_name ?? "votre coursier")} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : (data.driver_name ?? "").trim() ? (data.driver_name ?? "").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() : <UserRound className="h-5 w-5" />}
                 </span>
@@ -448,8 +448,8 @@ function Track() {
                   <p className="truncate font-semibold text-sm text-foreground">
                     {data.driver_name ?? "Coursier en cours d'attribution"}
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {data.driver_name ? "Votre coursier" : "En attente d’attribution"}
+                  <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-relaxed text-muted-foreground">
+                    <span>{data.driver_name ? "Votre coursier" : "En attente d’attribution"}</span>
                     {data.driver_updated_at && (
                       <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words text-xs leading-5">
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
@@ -457,11 +457,7 @@ function Track() {
                       </span>
                     )}
                   </p>
-                  {(data.delivery_address || driver) && (
-                <div className="flex flex-wrap gap-2 pb-3">
-                  {data.delivery_address && <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(data.delivery_address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><MapPin className="h-3.5 w-3.5" />Ouvrir l’adresse dans Google Maps</a>}
-                </div>
-              )}
+
                 </div>
               </div>
               <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
