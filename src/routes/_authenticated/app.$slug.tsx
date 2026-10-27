@@ -24,6 +24,7 @@ export const Route = createFileRoute("/_authenticated/app/$slug")({
 function TenantLayout() {
   const { slug } = Route.useParams();
   const [open, setOpen] = useState(false);
+  const [unreadCounts, setUnreadCounts] = useState<{ messages: number; chats: number }>({ messages: 0, chats: 0 });
   const qc = useQueryClient();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
@@ -44,6 +45,43 @@ function TenantLayout() {
   });
 
   const featsQ = useTenantFeatures(data?.tenant.id);
+  useEffect(() => {
+    if (!data?.tenant.id) return;
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | undefined;
+    const refreshUnread = async () => {
+      try {
+        const { data: auth } = await supabase.auth.getUser();
+        if (!auth.user) return;
+        const [{ data: conversations, error: conversationsError }, { data: messages, error: messagesError }] = await Promise.all([
+          db.from("tenant_conversations").select("id,type").eq("tenant_id", data.tenant.id).limit(1000),
+          db.from("tenant_messages").select("id,conversation_id,sender_id,sender_type").eq("tenant_id", data.tenant.id).order("created_at", { ascending: false }).limit(1000),
+        ]);
+        if (conversationsError || messagesError || !active) return;
+        const conversationTypes = new Map((conversations ?? []).map((row: { id: string; type: string }) => [row.id, row.type]));
+        const incoming = (messages ?? []).filter((row: { id: string; conversation_id: string; sender_id: string | null; sender_type: string }) => row.sender_id !== auth.user!.id);
+        if (!incoming.length) { setUnreadCounts({ messages: 0, chats: 0 }); return; }
+        const { data: reads, error: readsError } = await db.from("tenant_message_reads").select("message_id")
+          .eq("tenant_id", data.tenant.id).eq("user_id", auth.user.id).in("message_id", incoming.map((row: { id: string }) => row.id));
+        if (readsError || !active) return;
+        const readIds = new Set((reads ?? []).map((row: { message_id: string }) => row.message_id));
+        let messagesUnread = 0;
+        let chatsUnread = 0;
+        for (const row of incoming) {
+          if (readIds.has(row.id)) continue;
+          if (conversationTypes.get(row.conversation_id) === "customer_chat") chatsUnread++;
+          else messagesUnread++;
+        }
+        setUnreadCounts({ messages: messagesUnread, chats: chatsUnread });
+      } catch { /* Keep the last known counts if the connection is temporarily unavailable. */ }
+    };
+    void refreshUnread();
+    const timer = window.setInterval(() => void refreshUnread(), 15000);
+    channel = supabase.channel("tenant-unread-badges-" + data.tenant.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "tenant_messages", filter: "tenant_id=eq." + data.tenant.id }, () => void refreshUnread())
+      .subscribe();
+    return () => { active = false; window.clearInterval(timer); if (channel) void supabase.removeChannel(channel); };
+  }, [data?.tenant.id]);
   useEffect(() => {
     if (data && pathname === `/app/${slug}` && !data.can("dashboard.view") && data.can("delivery.drive")) {
       navigate({ to: "/app/$slug/driver", params: { slug }, replace: true });
@@ -120,7 +158,7 @@ function TenantLayout() {
             activeOptions={{ exact: n.to === "" }}
             className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" }}>
-            <n.icon className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{n.label}</span>{locked(n.key) && <Lock className="h-3 w-3 shrink-0 opacity-60" aria-label="Plan supérieur requis" />}
+            <n.icon className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{n.label}</span>{((n.key === "messages" ? unreadCounts.messages : n.key === "chat-clients" ? unreadCounts.chats : 0) > 0) && <span className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{Math.min(99, n.key === "messages" ? unreadCounts.messages : unreadCounts.chats)}</span>}{locked(n.key) && <Lock className="h-3 w-3 shrink-0 opacity-60" aria-label="Plan supérieur requis" />}
           </Link></div>
         ))}
       </div>
@@ -175,7 +213,7 @@ function TenantLayout() {
           {bottom.map((n) => (
             <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
               className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]" activeProps={{ className: "text-foreground font-semibold" }}>
-              <n.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{n.label}</span>
+              <span className="relative"><n.icon className="h-5 w-5" />{((n.key === "messages" ? unreadCounts.messages : n.key === "chat-clients" ? unreadCounts.chats : 0) > 0) && <span className="absolute -right-2 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[9px] font-bold text-destructive-foreground">{Math.min(99, n.key === "messages" ? unreadCounts.messages : unreadCounts.chats)}</span>}</span><span className="max-w-full truncate px-1">{n.label}</span>
             </Link>
           ))}
           <button onClick={() => setOpen(true)} className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]"><MoreHorizontal className="h-5 w-5" />Plus</button>
