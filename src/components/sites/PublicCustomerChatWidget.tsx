@@ -103,6 +103,8 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
 
   async function openChat() {
     setOpen(true);
+    // When the business requires a name, let the visitor enter it before creating a session.
+    if (config.data?.requireName && name.trim().length < 2) return;
     await ensureSession();
   }
 
@@ -184,7 +186,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
           {!(messages.data?.length) && <div className="rounded-xl border bg-background p-3 text-sm leading-relaxed">{config.data.welcomeMessage}</div>}
-          {!token && <div className="space-y-2 rounded-xl border bg-background/80 p-3">
+          {(!token || (config.data.requireName && name.trim().length < 2)) && <div className="space-y-2 rounded-xl border bg-background/80 p-3">
             <p className="text-xs font-medium text-muted-foreground">Avant de commencer</p>
             <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={config.data.requireName ? "Votre nom *" : "Votre nom (facultatif)"} maxLength={100} aria-label={config.data.requireName ? "Votre nom obligatoire" : "Votre nom facultatif"} />
             <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} aria-label="Votre e-mail facultatif" />
