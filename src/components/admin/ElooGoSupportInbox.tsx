@@ -15,7 +15,7 @@ const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string; attachment_path: string | null; attachment_name: string | null; attachment_mime_type: string | null };
 
-export function ElooGoSupportInbox() {
+export function ElooGoSupportInbox({ initialConversationId }: { initialConversationId?: string }) {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
@@ -42,7 +42,7 @@ export function ElooGoSupportInbox() {
       return (data ?? []) as SupportAgentIdentity[];
     },
   });
-  const selected = (threads.data ?? []).find((thread) => thread.id === selectedId) ?? null;
+  useEffect(() => {\n    if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) setSelectedId(initialConversationId);\n  }, [initialConversationId, threads.data]);\n\n  const selected = (threads.data ?? []).find((thread) => thread.id === selectedId) ?? null;
   const messages = useQuery({
     queryKey: ["admin-eloogo-support-messages", selectedId],
     enabled: Boolean(selectedId),
