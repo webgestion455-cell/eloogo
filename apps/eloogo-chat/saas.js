@@ -109,6 +109,19 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
       if (error) { showAlert("workspace-alert", "Paramètres indisponibles : " + error.message, "error"); return; }
       $("brand-name").value = settings?.brand_name || org.name;
       $("brand-color").value = settings?.brand_primary_color || "#2563eb";
+      $("brand-logo-file").value = "";
+      $("brand-logo-file").dataset.currentPath = settings?.brand_logo_path || "";
+      const logoPreview = $("brand-logo-preview");
+      logoPreview.replaceChildren();
+      logoPreview.hidden = true;
+      if (settings?.brand_logo_path) {
+        const { data: signedLogo } = await supabase.storage.from("eloogo-chat-assets").createSignedUrl(settings.brand_logo_path, 1800);
+        if (signedLogo?.signedUrl) {
+          const image = document.createElement("img"); image.src = signedLogo.signedUrl; image.alt = "Logo actuel";
+          const label = document.createElement("span"); label.textContent = "Logo actuellement enregistré";
+          logoPreview.append(image, label); logoPreview.hidden = false;
+        }
+      }
       $("public-chat-enabled").checked = Boolean(settings?.public_chat_enabled);
       const { data: subscription } = await supabase.from("organization_subscriptions").select("status,plan_id,plans(name,code,max_agents,max_conversations_month)").eq("organization_id", id).maybeSingle();
       if (subscription?.plans) {
@@ -142,7 +155,18 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
       hideAlert("workspace-alert");
       const button = event.submitter; if (button) { button.disabled = true; button.textContent = "Enregistrement…"; }
       try {
-        const payload = { organization_id: activeOrganization.id, brand_name: $("brand-name").value.trim(), brand_primary_color: $("brand-color").value, public_chat_enabled: $("public-chat-enabled").checked, updated_at: new Date().toISOString() };
+        let logoPath = $("brand-logo-file").dataset.currentPath || null;
+        const logoFile = $("brand-logo-file").files?.[0];
+        if (logoFile) {
+          const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+          if (!allowedTypes.includes(logoFile.type) || logoFile.size > 2 * 1024 * 1024) throw new Error("Le logo doit être un PNG, JPG ou WebP de 2 Mo maximum.");
+          const extension = logoFile.type === "image/png" ? "png" : logoFile.type === "image/webp" ? "webp" : "jpg";
+          logoPath = activeOrganization.id + "/brand/" + user.id + "/logo." + extension;
+          const { error: uploadError } = await supabase.storage.from("eloogo-chat-assets").upload(logoPath, logoFile, { upsert: true, contentType: logoFile.type, cacheControl: "3600" });
+          if (uploadError) throw uploadError;
+          $("brand-logo-file").dataset.currentPath = logoPath;
+        }
+        const payload = { organization_id: activeOrganization.id, brand_logo_path: logoPath, brand_name: $("brand-name").value.trim(), brand_primary_color: $("brand-color").value, public_chat_enabled: $("public-chat-enabled").checked, updated_at: new Date().toISOString() };
         const { error } = await supabase.from("organization_settings").update(payload).eq("organization_id", activeOrganization.id);
         if (error) throw error;
         showAlert("workspace-alert", "Paramètres enregistrés. Le chat public ne sera accessible qu'après activation de son service sécurisé.", "success");
