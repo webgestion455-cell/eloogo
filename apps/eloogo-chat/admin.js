@@ -74,7 +74,7 @@ function renderPlans() {
 }
 async function boot() {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) { location.replace("/auth.html?mode=login&next=" + encodeURIComponent("/admin.html")); return; }
+  if (authError || !user) { location.replace("/auth?mode=login&next=" + encodeURIComponent("/admin.html")); return; }
   $("admin-email").textContent = user.email || "";
   const { data: adminRole, error } = await supabase.from("platform_admins").select("role").eq("user_id", user.id).maybeSingle();
   if (error || !adminRole) { $("admin-denied").hidden = false; return; }
