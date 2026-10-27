@@ -123,6 +123,7 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
         }
       }
       $("public-chat-enabled").checked = Boolean(settings?.public_chat_enabled);
+      $("public-chat-link").value = location.origin + "/c/" + org.slug;
       const { data: subscription } = await supabase.from("organization_subscriptions").select("status,plan_id,plans(name,code,max_agents,max_conversations_month)").eq("organization_id", id).maybeSingle();
       if (subscription?.plans) {
         $("plan-name").textContent = subscription.plans.name;
@@ -185,7 +186,11 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
       if (error) { showAlert("workspace-alert", error.message || "Impossible de créer l’invitation.", "error"); return; }
       $("invite-link").value = location.origin + "/invite.html?token=" + encodeURIComponent(token);
       $("invite-result").hidden = false;
-      showAlert("workspace-alert", "Invitation préparée. L’acceptation sécurisée sera disponible dès l’activation du service d’invitations.", "success");
+      showAlert("workspace-alert", "Invitation prête. Partagez ce lien avec la personne invitée ; elle doit se connecter avec cette adresse e-mail.", "success");
+    });
+    $("copy-public-chat-link")?.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText($("public-chat-link").value); $("copy-public-chat-link").textContent = "Copié ✓"; }
+      catch { $("public-chat-link").select(); document.execCommand("copy"); $("copy-public-chat-link").textContent = "Copié ✓"; }
     });
     $("copy-invite")?.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText($("invite-link").value); $("copy-invite").textContent = "Lien copié ✓"; }
