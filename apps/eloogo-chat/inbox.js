@@ -9,7 +9,7 @@ const timeText = (value) => value ? new Date(value).toLocaleTimeString("fr-FR", 
 let user = null, organizations = [], organization = null, conversations = [], members = [], activeConversation = null, filter = "all", pollTimer = null, lastMessageSignature = "";
 async function boot() {
   const { data: { user: currentUser }, error } = await supabase.auth.getUser();
-  if (error || !currentUser) { location.replace("/auth.html?mode=login&next=" + encodeURIComponent(location.pathname + location.search)); return; }
+  if (error || !currentUser) { location.replace("/auth?mode=login&next=" + encodeURIComponent(location.pathname + location.search)); return; }
   user = currentUser; $("inbox-user").textContent = user.email || "";
   const { data, error: orgError } = await supabase.from("organizations").select("id,name,slug,status").order("name");
   if (orgError || !data?.length) { show(orgError?.message || "Créez d'abord une entreprise dans votre espace.", "error"); return; }
