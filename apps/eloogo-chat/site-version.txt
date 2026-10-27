@@ -1,1 +1,1 @@
-ElooGo Chat — standalone customer-support SaaS — 2026-10-27 — isolated Cloudflare Pages project — clean URLs — independent Supabase
+ElooGo Chat — standalone customer-support SaaS — 2026-10-27 — isolated Cloudflare Pages project — clean URLs — independent Supabase — deployment retry
