@@ -281,9 +281,9 @@ export function ConversationCallControls({ tenantId, conversationId, userId, pee
         <Button size="sm" onClick={() => void acceptCall()}><Phone className="mr-1 h-4 w-4" />Accepter</Button>
         <Button size="sm" variant="outline" onClick={() => stopCall(true)}><PhoneOff className="mr-1 h-4 w-4" />Refuser</Button>
       </div>}
-      {(status === "calling" || status === "connected") && <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto text-xs font-medium">{status === "connected" ? "Appel connecté" : "Appel en cours de connexion…"}</span>
-        {mode === "video" && <div className="flex items-center gap-2"><video ref={localVideoRef} autoPlay muted playsInline className="h-12 w-16 rounded-lg bg-black object-cover" /><video ref={remoteVideoRef} autoPlay playsInline className="h-12 w-16 rounded-lg bg-black object-cover" /></div>}
+      {(status === "calling" || status === "connected") && <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border bg-muted/20 p-2 sm:p-3">
+        <span className="min-w-0 flex-1 text-xs font-semibold leading-relaxed">{status === "connected" ? "Appel connecté" : "Appel en cours de connexion…"}</span>
+        {mode === "video" && <div className="relative order-last aspect-video w-full max-w-2xl overflow-hidden rounded-xl bg-black"><video ref={remoteVideoRef} autoPlay playsInline className="absolute inset-0 h-full w-full object-contain" /><video ref={localVideoRef} autoPlay muted playsInline className="absolute bottom-2 right-2 h-16 w-24 rounded-lg border border-white/30 bg-black object-cover shadow-lg sm:h-24 sm:w-32" /></div>}
         {mode === "audio" && <audio ref={remoteAudioRef} autoPlay className="hidden" />}
         <Button size="sm" className="max-w-full" variant={muted ? "destructive" : "outline"} onClick={() => { const next = !muted; localStreamRef.current?.getAudioTracks().forEach((track) => { track.enabled = !next; }); setMuted(next); }} aria-label={muted ? "Activer le microphone" : "Couper le microphone"}>{muted ? <MicOff className="mr-1 h-4 w-4" /> : <Mic className="mr-1 h-4 w-4" />}{muted ? "Micro coupé" : "Micro"}</Button>
         <Button size="sm" className="shrink-0" variant="destructive" onClick={() => stopCall(true)}><PhoneOff className="mr-1 h-4 w-4" />Terminer</Button>
