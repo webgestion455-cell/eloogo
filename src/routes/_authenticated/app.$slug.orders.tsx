@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus, Minus } from "lucide-react";
+import { Plus, Minus, Download } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney, formatDateTime, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
@@ -10,6 +10,7 @@ import { useOrders, NEXT_STATUS, type Order } from "@/modules/restaurant/useOrde
 import { orderNeedsPaymentConfirmation, resolveOrderPaymentFlow } from "@/modules/orders/payment-flow";
 import { cancelPendingOrder, confirmManualOrderPayment, createPosOrder, recordPosPayment } from "@/lib/order-checkout.functions";
 import { sendOrderConfirmation } from "@/lib/email.functions";
+import { printOfficialReceipt } from "@/lib/pdf-export";
 import { useServerFn } from "@tanstack/react-start";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -115,8 +116,34 @@ function Orders() {
               </li>)}</ul>
               {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">Adresse : {o.delivery_address}</p>}
               {o.notes && <p className="mt-1 text-xs text-muted-foreground">Note : {o.notes}</p>}
-              <div className="mt-3 flex items-center justify-between border-t pt-3">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
                 <span className="font-semibold">{formatMoney(Number(o.total), tenant.currency)}{Number(o.discount) > 0 && <span className="ml-2 text-xs text-success">-{formatMoney(Number(o.discount), tenant.currency)}</span>}</span>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button size="sm" variant="outline" onClick={() => printOfficialReceipt({
+                    type: "purchase",
+                    receiptNumber: `CMD-${o.number}`,
+                    orderNumber: o.number,
+                    date: formatDateTime(o.created_at),
+                    tenantName: tenant.name,
+                    tenantPhone: tenant.phone,
+                    tenantEmail: tenant.email,
+                    tenantAddress: [tenant.address, tenant.city, tenant.country].filter(Boolean).join(", "),
+                    tenantCurrency: tenant.currency,
+                    customerName: o.customer_name,
+                    customerPhone: o.customer_phone,
+                    items: o.items.map((item) => ({ label: item.name, qty: item.qty, unitPrice: Number(item.price), total: Number(item.price) * Number(item.qty) })),
+                    subtotal: Number(o.subtotal),
+                    discount: Number(o.discount),
+                    total: Number(o.total),
+                    amountPaid: o.payment_status === "paid" ? Number(o.total) : 0,
+                    balanceDue: o.payment_status === "paid" ? 0 : Number(o.total),
+                    paymentStatus: o.status === "cancelled" ? "cancelled" : o.payment_status === "paid" ? "paid" : "pending",
+                    paymentMethod: PAYMENT_LABELS[o.payment_method ?? ""] ?? o.payment_method ?? "Non renseigné",
+                    transactionRef: o.payment_reference,
+                    notes: o.notes,
+                  })}>
+                    <Download className="mr-1.5 h-4 w-4" /> Reçu PDF
+                  </Button>
                 {can("orders.manage") && (
                   <div className="flex flex-wrap justify-end gap-2">
                     {o.type === "delivery" && ["received", "preparing", "ready"].includes(o.status) && !orderNeedsPaymentConfirmation(o) && (
@@ -154,6 +181,7 @@ function Orders() {
                     {next && !orderNeedsPaymentConfirmation(o) && <Button size="sm" onClick={() => update(o, { status: next })}>{["commerce", "fashion"].includes(tenant.sector) && next === "ready" ? (tenant.locale === "en" ? "Ready to ship" : "Prête à expédier") : t(`status.${next}`, tenant.locale)}</Button>}
                   </div>
                 )}
+                </div>
               </div>
             </div>
           );
