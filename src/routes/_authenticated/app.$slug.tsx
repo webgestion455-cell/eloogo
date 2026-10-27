@@ -116,7 +116,7 @@ function TenantLayout() {
       <div className="flex-1 space-y-0.5 overflow-y-auto">
         {items.map((n, i) => (<div key={n.key}>
           {items[i - 1]?.group !== n.group && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{n.group}</p>}
-          <Link to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} onClick={() => setOpen(false)}
+          <Link to={`/app/${slug}${n.to ? `/${n.to}` : ""}` as never} onClick={() => setOpen(false)}
             activeOptions={{ exact: n.to === "" }}
             className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" }}>
@@ -173,7 +173,7 @@ function TenantLayout() {
         </div>
         {!open && <nav style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-20 grid min-h-16 border-t border-border/80 bg-background/95 pt-1 pb-[max(.35rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden" aria-label="Navigation principale">
           {bottom.map((n) => (
-            <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
+            <Link key={n.key} to={`/app/${slug}${n.to ? `/${n.to}` : ""}` as never} activeOptions={{ exact: n.to === "" }}
               className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]" activeProps={{ className: "text-foreground font-semibold" }}>
               <n.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{n.label}</span>
             </Link>
