@@ -87,7 +87,8 @@ export function localizeNotificationStatusText(value: string, locale = "fr"): st
 
 export function safeNotificationPath(value: string): string | null {
   if (/^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(value)) return value;
-  if (value === "/admin") return value;
+  if (/^\\/admin(?:\\/[a-z0-9_-]+)*$/.test(value)) return value;
+  if (/^\\/support(?:\\/[a-z0-9_-]+)*$/.test(value)) return value;
   if (/^\/s\/[a-z0-9-]+$/.test(value)) return value;
   if (/^\/track\/[a-f0-9]{32}$/.test(value)) return value;
   return null;
