@@ -10,12 +10,11 @@ describe("notification email template", () => {
       body: "Commande #1001 confirmée.",
       actionUrl: "/track/0123456789abcdef0123456789abcdef",
       eventKey: "customer.order.created",
-      primaryColor: "#123456",
+      primaryColor: "#ec4899",
     });
     expect(email.html).toContain("Le Gourmet");
-    expect(email.html).toContain("background:#172554");
-    expect(email.html).toContain("border-top:4px solid #c6a15b");
-    expect(email.html).not.toContain("#163c32");
+    expect(email.html).toContain("background:#0a0a0a");
+    expect(email.html).toContain("#ec4899");
     expect(email.html).toContain("Suivre ma commande");
     expect(email.url).toBe("https://eloogo.app/track/0123456789abcdef0123456789abcdef");
     expect(email.subject).toContain("Votre commande");
@@ -42,7 +41,7 @@ describe("notification email template", () => {
     });
     expect(email.html).toContain('name="viewport"');
     expect(email.html).toContain('role="presentation"');
-    expect(email.html).toContain('max-width:600px');
+    expect(email.html).toContain("max-width:520px");
     expect(email.html).toContain("@media screen and (max-width:480px)");
     expect(email.html).toContain("eg-email-cta");
     expect(email.html).toContain("width:100%");
