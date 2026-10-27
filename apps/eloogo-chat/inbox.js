@@ -36,9 +36,13 @@ async function boot() {
   pollTimer = setInterval(async () => { await loadConversations(true); if (activeConversation) await loadMessages(true); }, 5000);
 }
 async function loadMembers() {
-  const { data, error } = await supabase.from("organization_members").select("user_id,role,status,profiles(display_name)").eq("organization_id", organization.id).eq("status", "active");
-  if (error) { members = []; show("Liste de l'équipe indisponible : " + error.message, "error"); return; }
-  members = (data || []).map((m) => ({ ...m, name: m.profiles?.display_name || (m.user_id === user.id ? user.email : "Collaborateur") })).filter((m) => m.user_id !== user.id);
+  const { data, error } = await supabase.from("organization_members").select("user_id,role,status").eq("organization_id", organization.id).eq("status", "active");
+  if (error) { members = []; show("Liste des membres indisponible : " + error.message, "error"); return; }
+  const memberRows = data || [];
+  const ids = memberRows.map((m) => m.user_id);
+  const { data: profiles } = ids.length ? await supabase.from("profiles").select("id,display_name").in("id", ids) : { data: [] };
+  const profileMap = new Map((profiles || []).map((p) => [p.id, p.display_name]));
+  members = memberRows.map((m) => ({ ...m, name: profileMap.get(m.user_id) || (m.user_id === user.id ? user.email : "Collaborateur") })).filter((m) => m.user_id !== user.id);
 }
 async function loadConversations(silent = false) {
   const { data, error } = await supabase.from("conversations").select("id,organization_id,channel,subject,status,priority,assigned_to,last_message_at,created_at,contact_id,customer_contacts(display_name,email)")
