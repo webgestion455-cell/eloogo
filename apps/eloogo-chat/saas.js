@@ -102,6 +102,7 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
     const openOrganization = async (id) => {
       const org = organizations.find((item) => item.id === id); if (!org) return;
       activeOrganization = org;
+      $("open-inbox-button").href = "/inbox.html?org=" + encodeURIComponent(org.id);
       $("org-list-panel").hidden = true; $("create-org-panel").hidden = true; $("org-detail-panel").hidden = false;
       $("detail-org-name").textContent = org.name; $("detail-org-meta").textContent = "Identifiant : " + org.id + " · Lien demandé : chat.eloogo.app/c/" + org.slug;
       hideAlert("workspace-alert");
