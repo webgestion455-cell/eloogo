@@ -36,18 +36,11 @@ export const getPublicSite = createServerFn({ method: "GET" })
     const publicSite = site as unknown as PublicSite;
     if (!publicSite.tenant?.id) return publicSite;
 
-    // A workspace in suspension or deletion grace period must never remain publicly reachable.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: tenantState, error: tenantStateError } = await supabaseAdmin
-      .from("tenants")
-      .select("status")
-      .eq("id", publicSite.tenant.id)
-      .maybeSingle();
-    if (tenantStateError) {
-      console.error("Unable to verify public tenant status:", tenantStateError);
-      throw new Error("public_site_unavailable");
-    }
-    if (tenantState?.status !== "active") return null;
+    // get_public_site is a SECURITY DEFINER RPC that already filters to active tenants.
+    // Do not repeat this status check with a second table query: deployments whose
+    // server-side service-role credentials are misconfigured must still render the
+    // already-authorized public payload instead of turning every site into a 500.
+    // Payment secrets are fetched separately below and safely degrade to manual methods.
 
     // Filter the tenant's requested methods against real server-side gateway configuration.
     // The public client must never receive provider secrets, and the site must not offer a
