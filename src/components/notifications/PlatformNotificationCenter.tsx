@@ -91,7 +91,7 @@ export function PlatformNotificationCenter() {
     const safeInternal = typeof target === "string" && (
       /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
       || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)
-      || /^\/support(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/support(?:\/[a-z0-9_-]+)*(?:\?conversation=[0-9a-f-]{36})?$/.test(target)
       || /^\/track\/[a-f0-9]{32}$/.test(target)
       || /^\/s\/[a-z0-9-]+$/.test(target)
     );
