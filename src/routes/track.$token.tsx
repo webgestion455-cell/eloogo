@@ -457,9 +457,9 @@ function Track() {
                       </span>
                     )}
                   </p>
-                  {data.delivery_address && (
+                  {(data.delivery_address || driver) && (
                 <div className="flex flex-wrap gap-2 pb-3">
-                  <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(data.delivery_address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><MapPin className="h-3.5 w-3.5" />Ouvrir l’adresse dans Google Maps</a>
+                  {data.delivery_address && <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(data.delivery_address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><MapPin className="h-3.5 w-3.5" />Ouvrir l’adresse dans Google Maps</a>}
                   {driver && <a href={"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + driver[0] + "," + driver[1]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><ExternalLink className="h-3.5 w-3.5" />Vue immersive si disponible</a>}
                 </div>
               )}
