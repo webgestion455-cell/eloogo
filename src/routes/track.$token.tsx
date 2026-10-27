@@ -105,7 +105,6 @@ function Track() {
     if (
       data?.type !== "delivery" ||
       !data.id ||
-      !data.delivery_address?.trim() ||
       (data.dest_lat != null && data.dest_lng != null) ||
       destinationAttempted.current === token
     ) return;
@@ -113,7 +112,7 @@ function Track() {
     void resolveDestination({ data: { orderId: data.id, trackingToken: token } })
       .then((result) => { if (result.ok) void refetch(); })
       .catch(() => { /* Address-based geocoding is best effort; manual map link remains available. */ });
-  }, [data?.id, data?.type, data?.delivery_address, data?.dest_lat, data?.dest_lng, token, resolveDestination, refetch]);
+  }, [data?.id, data?.type, data?.dest_lat, data?.dest_lng, token, resolveDestination, refetch]);
 
   useEffect(() => {
     let alive = true;
