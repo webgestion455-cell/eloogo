@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, FileAudio, Image as ImageIcon, Loader2, Mic, Square, MessageCircle, Paperclip, Send, UserRound, UserCheck, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileAudio, Image as ImageIcon, Loader2, Mic, Square, MessageCircle, Paperclip, Send, UserRound, UserCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -192,10 +192,10 @@ export function CustomerChatInbox() {
 
   if (!can("messages.manage")) return <Forbidden />;
 
-  return <div className="space-y-5">
-    <PageHeader title="Chat avec les clients" desc="Répondez aux visiteurs de votre site public, attribuez les conversations et suivez leur résolution." />
-    <section className="h-[calc(100dvh-11rem)] min-h-[480px] max-h-[900px] overflow-hidden rounded-2xl border bg-background shadow-sm">
-      <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)]">
+  return <div className={selectedId ? "contents" : "space-y-5"}>
+    {!selectedId && <PageHeader title="Chat avec les clients" desc="Répondez aux visiteurs de votre site public, attribuez les conversations et suivez leur résolution." />}
+    <section className={selectedId ? "fixed inset-0 z-[100] flex h-[100dvh] min-h-0 w-screen max-h-none flex-col overflow-hidden rounded-none border-0 bg-background shadow-none" : "h-[calc(100dvh-11rem)] min-h-[480px] max-h-[900px] overflow-hidden rounded-2xl border bg-background shadow-sm"}>
+      <div className="grid h-full min-h-0 flex-1 grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)]">
         <aside className={`min-h-0 min-w-0 flex-col border-r ${selectedId ? "hidden md:flex" : "flex"}`}>
           <div className="space-y-3 border-b p-4"><div><h2 className="font-semibold">Conversations clients</h2><p className="text-xs text-muted-foreground">{filteredThreads.length} demande(s)</p></div>
             <div className="relative"><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un visiteur ou un e-mail" /></div></div>
@@ -215,7 +215,7 @@ export function CustomerChatInbox() {
         </aside>
         <main className={`min-h-0 min-w-0 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageCircle className="h-10 w-10 opacity-50" /><h3 className="mt-3 font-semibold text-foreground">Chat client ElooGo</h3><p className="mt-1 max-w-sm text-sm">Sélectionnez une conversation pour répondre au visiteur.</p></div> : <>
-            <header className="flex flex-wrap items-center gap-3 border-b p-4"><div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{visitor?.display_name || selected.title || "Visiteur du site"}</h2><p className="truncate text-xs text-muted-foreground">{visitor?.contact_email || "Aucune adresse e-mail fournie"}</p></div>
+            <header className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3 sm:gap-3 sm:p-4"><Button size="icon" variant="ghost" onClick={() => setSelectedId(null)} aria-label="Retour aux conversations"><ArrowLeft className="h-5 w-5" /></Button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{visitor?.display_name || selected.title || "Visiteur du site"}</h2><p className="truncate text-xs text-muted-foreground">{visitor?.contact_email || "Aucune adresse e-mail fournie"}</p></div>
               <Button size="sm" variant="outline" onClick={() => void updateThread({ assigned_to: userId })} disabled={!userId}><UserCheck className="mr-1 h-4 w-4" />M'attribuer</Button>
               <Button size="sm" variant="outline" onClick={() => void updateThread({ status: selected.status === "resolved" ? "open" : "resolved" })}><CheckCircle2 className="mr-1 h-4 w-4" />{selected.status === "resolved" ? "Réouvrir" : "Résoudre"}</Button>
             </header>
@@ -234,7 +234,7 @@ export function CustomerChatInbox() {
               })}
               <div ref={bottomRef} />
             </div>
-            <form onSubmit={(event) => void sendReply(event)} className="sticky bottom-0 z-10 shrink-0 border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
+            <form onSubmit={(event) => void sendReply(event)} className="relative z-10 shrink-0 border-t bg-background p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] sm:p-3 sm:pb-3">
               <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/webm" disabled={sending || selected.status === "resolved"} onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
               {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">{attachmentFile.type.startsWith("audio/") ? <FileAudio className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}<span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span><button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer la pièce jointe"><X className="h-4 w-4" /></button></div>}
               <div className="flex items-end gap-2"><Button type="button" variant="outline" size="icon" disabled={sending || selected.status === "resolved" || audioRecorder.isRecording} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image ou un audio"><Paperclip className="h-4 w-4" /></Button><Button type="button" variant={audioRecorder.isRecording ? "destructive" : "outline"} size="icon" disabled={sending || selected.status === "resolved"} onClick={() => audioRecorder.isRecording ? audioRecorder.stopRecording() : void audioRecorder.startRecording()} aria-label={audioRecorder.isRecording ? "Terminer l’enregistrement audio" : "Enregistrer un audio"}>{audioRecorder.isRecording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</Button><textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Répondre au client…" className="min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /><Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || selected.status === "resolved"} aria-label="Envoyer la réponse">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button></div>
