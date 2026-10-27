@@ -500,15 +500,12 @@ function Track() {
         </h3>
         <ul className="divide-y text-xs sm:text-sm">
           {data.items.map((i, k) => (
-            <li key={k} className="flex justify-between py-2.5">
-              <span className="font-medium text-foreground">
+            <li key={k} className="flex min-w-0 items-center gap-3 py-3">
+              {(i.image_url || i.image) ? <img src={i.image_url || i.image || ""} alt={i.name} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg border object-cover" /> : <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-lg border bg-muted text-[10px] text-muted-foreground">Article</span>}
+              <span className="min-w-0 flex-1 break-words font-medium text-foreground [overflow-wrap:anywhere]">
                 <span className="font-bold text-primary">{i.qty}×</span> {i.name}
               </span>
-              {i.price && (
-                <span className="text-muted-foreground">
-                  {formatMoney(i.price * i.qty, data.currency)}
-                </span>
-              )}
+              {i.price != null && <span className="shrink-0 whitespace-nowrap text-right text-muted-foreground">{formatMoney(i.price * i.qty, data.currency)}</span>}
             </li>
           ))}
         </ul>
