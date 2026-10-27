@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Edit2, FileAudio, Image as ImageIcon, Loader2, Mic, Square, MessageCircle, Paperclip, Plus, Search, Send, Users, X } from "lucide-react";
@@ -26,13 +26,28 @@ type Message = {
   sender_id: string | null; body: string; created_at: string; edited_at: string | null; deleted_at: string | null;
 };
 
+function initialConversationId(): string | null {
+  if (typeof window === "undefined") return null;
+  const value = new URLSearchParams(window.location.search).get("conversation");
+  return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
+}
+
 export function TeamMessenger() {
   const { tenant, can } = useTenant();
   const canSend = can("messages.send");
   const createMediaUpload = useServerFn(createMessageMediaUpload);
   const qc = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => initialConversationId());
+  const selectConversation = useCallback((id: string | null) => {
+    setSelectedId(id);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set("conversation", id); else url.searchParams.delete("conversation");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
+
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -76,6 +91,19 @@ export function TeamMessenger() {
     },
   });
 
+  const selectedConversationQ = useQuery({
+    queryKey: ["messenger-selected-conversation", tenant.id, selectedId],
+    enabled: Boolean(userId && selectedId && conversationsQ.data && !conversationsQ.data.some((conversation) => conversation.id === selectedId)),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_conversations")
+        .select("id,tenant_id,type,title,status,created_by,last_message_at,created_at")
+        .eq("tenant_id", tenant.id).eq("id", selectedId!)
+        .in("type", ["internal_direct", "internal_group"]).maybeSingle();
+      if (error) throw error;
+      return data as Conversation | null;
+    },
+  });
+
   const participantsQ = useQuery({
     queryKey: ["messenger-participants", tenant.id],
     enabled: Boolean(userId),
@@ -87,7 +115,15 @@ export function TeamMessenger() {
     },
   });
 
-  const selected = (conversationsQ.data ?? []).find((conversation) => conversation.id === selectedId) ?? null;
+  const selected = (conversationsQ.data ?? []).find((conversation) => conversation.id === selectedId) ?? selectedConversationQ.data ?? null;
+
+  useEffect(() => {
+    if (!selectedId || !conversationsQ.data || conversationsQ.isLoading || selectedConversationQ.isLoading) return;
+    if (selectedConversationQ.isError || !selected) {
+      selectConversation(null);
+      toast.error("Cette conversation est introuvable ou vous n’y avez plus accès.");
+    }
+  }, [selectedId, conversationsQ.data, conversationsQ.isLoading, selectedConversationQ.isLoading, selectedConversationQ.isError, selected, selectConversation]);
   const messagesQ = useQuery({
     queryKey: ["messenger-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId && userId),
@@ -302,7 +338,7 @@ export function TeamMessenger() {
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {conversationsQ.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>}
               {visibleConversations.map((conversation) => (
-                <button key={conversation.id} onClick={() => { setSelectedId(conversation.id); setEditingId(null); setDraft(""); }}
+                <button key={conversation.id} onClick={() => { selectConversation(conversation.id); setEditingId(null); setDraft(""); }}
                   className={`block w-full border-b px-4 py-3 text-left transition hover:bg-muted/60 ${selectedId === conversation.id ? "bg-muted" : ""}`}>
                   <div className="flex items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><MessageCircle className="h-4 w-4" /></span>
                     <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{conversationTitle(conversation)}</p><p className="text-[11px] text-muted-foreground">{conversation.type === "internal_group" ? "Groupe" : "Conversation privée"} · {new Date(conversation.last_message_at).toLocaleDateString("fr-FR")}</p></div>
@@ -317,7 +353,7 @@ export function TeamMessenger() {
               <MessageCircle className="h-10 w-10 opacity-50" /><h3 className="mt-3 font-semibold text-foreground">Votre messagerie d'équipe</h3><p className="mt-1 max-w-sm text-sm">Sélectionnez une conversation ou démarrez un échange privé avec un membre.</p>
             </div> : <>
               <header className="flex shrink-0 items-center gap-3 border-b p-3 sm:p-4">
-                <Button size="icon" variant="ghost" onClick={() => { setSelectedId(null); setEditingId(null); setDraft(""); }} aria-label="Retour aux conversations"><ArrowLeft className="h-5 w-5" /></Button>
+                <Button size="icon" variant="ghost" onClick={() => { selectConversation(null); setEditingId(null); setDraft(""); }} aria-label="Retour aux conversations"><ArrowLeft className="h-5 w-5" /></Button>
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{conversationTitle(selected)}</h2><p className="text-xs text-muted-foreground">{selected.type === "internal_group" ? "Messagerie de groupe" : "Conversation privée"}</p></div>
               </header>

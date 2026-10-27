@@ -16,6 +16,7 @@ const ItemSchema = z.object({
 const CheckoutInput = z.object({
   slug: z.string().min(1),
   website: z.string().max(200).optional().default(""),
+  turnstileToken: z.string().min(1).max(2048),
   type: z.enum(["dine_in", "takeaway", "delivery"]),
   name: z.string().trim().min(1),
   phone: z.string().trim().min(1),
@@ -126,6 +127,8 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
 export const startOrderCheckout = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => CheckoutInput.parse(d))
   .handler(async ({ data }) => {
+    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
+    await verifyTurnstileToken(data.turnstileToken, "checkout");
     if (data.website?.trim()) throw new Error("Impossible de valider cette commande.");
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     // Vérifier la configuration AVANT de créer une commande ou d'incrémenter les statistiques client.

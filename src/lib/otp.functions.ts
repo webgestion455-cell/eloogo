@@ -30,11 +30,13 @@ function otpEmail(code: string, name: string) {
 </table></td></tr></table></body></html>`;
 }
 
-const startSchema = z.object({ email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80) });
+const startSchema = z.object({ email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80), turnstileToken: z.string().min(1).max(2048) });
 
 export const startSignup = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => startSchema.parse(d))
   .handler(async ({ data }) => {
+    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
+    await verifyTurnstileToken(data.turnstileToken, "signup");
     const key = process.env["RESEND_API_KEY"];
     if (!key) return { ok: false as const, reason: "not_configured" };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

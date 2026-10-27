@@ -88,8 +88,10 @@ export function PlatformNotificationCenter() {
 
   async function markRead(item: PlatformNotification) {
     const target = item.action_url;
+    const safeConversation = typeof target === "string" && /^\/app\/[a-z0-9-]+\/(messages|chat-clients)\?conversation=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target);
     const safeInternal = typeof target === "string" && (
       /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
+      || safeConversation
       || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)
       || /^\/support(?:\/[a-z0-9_-]+)*$/.test(target)
       || /^\/track\/[a-f0-9]{32}$/.test(target)
