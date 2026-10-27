@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
+import { Trash2, Camera, LoaderCircle, UserRound } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { formatMoney, t } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
@@ -22,6 +22,7 @@ function Delivery() {
   const qc = useQueryClient();
   const [zone, setZone] = useState({ name: "", fee: 500, min_order: 0 });
   const [drv, setDrv] = useState({ name: "", phone: "", vehicle: "Moto" });
+  const [avatarBusy, setAvatarBusy] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const { data: live } = useOrders(tenant.id, ["ready", "out_for_delivery"]);
   const deliveries = (live ?? []).filter((o) => o.type === "delivery");
@@ -45,6 +46,31 @@ function Delivery() {
     if (error) return toast.error(friendlyError(error));
     setZone({ name: "", fee: 500, min_order: 0 }); refresh();
   }
+  function driverAvatarUrl(path?: string | null) {
+    return path ? db.storage.from("driver-avatars").getPublicUrl(path).data.publicUrl : null;
+  }
+
+  async function uploadDriverAvatar(driver: { id: string; avatar_path?: string | null }, file: File) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return toast.error("Choisissez une image JPG, PNG ou WebP.");
+    if (file.size > 3 * 1024 * 1024) return toast.error("La photo doit peser 3 Mo maximum.");
+    setAvatarBusy(driver.id);
+    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const path = tenant.id + "/" + driver.id + "/" + crypto.randomUUID() + "." + extension;
+    try {
+      const { error: uploadError } = await db.storage.from("driver-avatars").upload(path, file, { contentType: file.type, cacheControl: "3600", upsert: false });
+      if (uploadError) throw uploadError;
+      const { error: updateError } = await (db as any).from("drivers").update({ avatar_path: path }).eq("id", driver.id).eq("tenant_id", tenant.id);
+      if (updateError) { await db.storage.from("driver-avatars").remove([path]); throw updateError; }
+      if (driver.avatar_path) await db.storage.from("driver-avatars").remove([driver.avatar_path]);
+      toast.success("Photo du coursier mise à jour.");
+      await refresh();
+    } catch (error) {
+      toast.error(friendlyError(error));
+    } finally {
+      setAvatarBusy(null);
+    }
+  }
+
   async function addDriver() {
     if (!drv.name.trim()) return;
     const { error } = await db.from("drivers").insert({ ...drv, tenant_id: tenant.id });
@@ -99,7 +125,10 @@ function Delivery() {
           <p className="mt-1 text-xs text-muted-foreground">Pour qu'un livreur partage sa position depuis son téléphone, invitez-le avec le rôle « Livreur » dans Équipe.</p>
           <ul className="mt-3 divide-y text-sm">
             {data?.drivers.map((d) => (
-              <li key={d.id} className="flex items-center justify-between py-2"><span>{d.name} <span className="text-muted-foreground">· {d.vehicle ?? ""} {d.phone ?? ""}</span></span><span className="flex items-center gap-3 text-xs text-muted-foreground">{d.user_id ? "Appli connectée" : "Sans compte"}<button onClick={async () => { await db.from("drivers").delete().eq("id", d.id); refresh(); }} aria-label="Supprimer"><Trash2 className="h-4 w-4" /></button></span></li>
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="flex min-w-0 items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-muted-foreground">{driverAvatarUrl(d.avatar_path) ? <img src={driverAvatarUrl(d.avatar_path)!} alt={"Photo de " + d.name} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <UserRound className="h-5 w-5" />}</span><span className="min-w-0"><span className="block truncate font-medium">{d.name}</span><span className="block text-xs text-muted-foreground">{d.vehicle ?? ""}{d.phone ? " · " + d.phone : ""}</span></span></div>
+                <span className="flex items-center gap-3 text-xs text-muted-foreground">{d.user_id ? "Appli connectée" : "Sans compte"}<label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium text-foreground hover:bg-muted/60" title="Téléverser une photo du coursier">{avatarBusy === d.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}<span className="hidden sm:inline">{d.avatar_path ? "Changer la photo" : "Ajouter une photo"}</span><input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={avatarBusy === d.id} onChange={(e) => { const file = e.currentTarget.files?.[0]; if (file) void uploadDriverAvatar(d, file); e.currentTarget.value = ""; }} /></label><button onClick={async () => { await db.from("drivers").delete().eq("id", d.id); refresh(); }} aria-label="Supprimer le coursier" title="Supprimer le coursier"><Trash2 className="h-4 w-4" /></button></span>
+              </li>
             ))}
           </ul>
           <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
