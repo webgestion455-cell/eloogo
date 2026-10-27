@@ -109,7 +109,10 @@ function Orders() {
                   })()}
                 </div>
               </div>
-              <ul className="mt-3 space-y-0.5 text-sm">{o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty} × {i.name}</span><span className="text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span></li>)}</ul>
+              <ul className="mt-3 space-y-2 text-sm">{o.items.map((i, k) => <li key={k} className="flex min-w-0 items-center gap-3 rounded-lg border border-border/60 p-2">
+                {(i.image_url || i.image) ? <img src={i.image_url || i.image || ""} alt={i.name} loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-md border object-cover" /> : <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-md border bg-muted text-[10px] text-muted-foreground">Article</span>}
+                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{i.qty} × {i.name}</span><span className="shrink-0 whitespace-nowrap text-right text-muted-foreground">{formatMoney(i.price * i.qty, tenant.currency)}</span>
+              </li>)}</ul>
               {o.delivery_address && <p className="mt-2 text-xs text-muted-foreground">Adresse : {o.delivery_address}</p>}
               {o.notes && <p className="mt-1 text-xs text-muted-foreground">Note : {o.notes}</p>}
               <div className="mt-3 flex items-center justify-between border-t pt-3">
