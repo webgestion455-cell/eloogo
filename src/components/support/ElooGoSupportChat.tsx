@@ -18,7 +18,7 @@ const dbAny = db as any;
 export function ElooGoSupportChat() {
   const { tenant } = useTenant();
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const requestedConversationId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("supportConversation") : null;\n  const [open, setOpen] = useState(Boolean(requestedConversationId));
   const [body, setBody] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [category, setCategory] = useState("general");
@@ -27,7 +27,7 @@ export function ElooGoSupportChat() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const thread = useQuery({
-    queryKey: ["eloogo-support-thread", tenant.id],
+    queryKey: ["eloogo-support-thread", tenant.id, requestedConversationId],
     enabled: open,
     refetchInterval: 5000,
     queryFn: async () => {
@@ -65,7 +65,7 @@ export function ElooGoSupportChat() {
     },
   });
 
-  useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.length]);
+  useEffect(() => { if (requestedConversationId) setOpen(true); }, [requestedConversationId]);\n\n  useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.length]);
   useEffect(() => {
     if (!open || !thread.data?.id) return;
     const conversationId = thread.data.id;
