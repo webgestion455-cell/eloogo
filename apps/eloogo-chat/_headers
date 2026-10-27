@@ -18,3 +18,12 @@
 
 /invite.js
   Cache-Control: no-cache
+
+/admin.js
+  Cache-Control: no-cache
+
+/inbox.js
+  Cache-Control: no-cache
+
+/supabase-config.js
+  Cache-Control: no-cache
