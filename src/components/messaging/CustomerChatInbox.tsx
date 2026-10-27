@@ -63,6 +63,18 @@ export function CustomerChatInbox() {
     },
   });
 
+  const selectedThreadQ = useQuery({
+    queryKey: ["customer-chat-selected-thread", tenant.id, selectedId],
+    enabled: Boolean(can("messages.manage") && selectedId && threadsQ.data && !threadsQ.data.some((thread) => thread.id === selectedId)),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_conversations")
+        .select("id,tenant_id,title,status,visitor_id,assigned_to,last_message_at,created_at")
+        .eq("tenant_id", tenant.id).eq("id", selectedId!).eq("type", "customer_chat").maybeSingle();
+      if (error) throw error;
+      return data as Thread | null;
+    },
+  });
+
   const membersQ = useQuery({
     queryKey: ["customer-chat-message-members", tenant.id],
     enabled: can("messages.manage"),
@@ -94,15 +106,15 @@ export function CustomerChatInbox() {
     const label = `${visitor?.display_name ?? thread.title ?? ""} ${visitor?.contact_email ?? ""}`.toLocaleLowerCase();
     return label.includes(search.toLocaleLowerCase());
   });
-  const selected = (threadsQ.data ?? []).find((thread) => thread.id === selectedId) ?? null;
+  const selected = (threadsQ.data ?? []).find((thread) => thread.id === selectedId) ?? selectedThreadQ.data ?? null;
 
   useEffect(() => {
-    if (!selectedId || !threadsQ.data) return;
-    if (!threadsQ.data.some((thread) => thread.id === selectedId)) {
+    if (!selectedId || !threadsQ.data || threadsQ.isLoading || selectedThreadQ.isLoading) return;
+    if (selectedThreadQ.isError || !selected) {
       selectConversation(null);
       toast.error("Cette conversation est introuvable ou vous n’y avez plus accès.");
     }
-  }, [selectedId, threadsQ.data, selectConversation]);
+  }, [selectedId, threadsQ.data, threadsQ.isLoading, selectedThreadQ.isLoading, selectedThreadQ.isError, selected, selectConversation]);
   const visitor = selected ? visitorById.get(selected.visitor_id) : null;
 
   const messagesQ = useQuery({

@@ -91,6 +91,19 @@ export function TeamMessenger() {
     },
   });
 
+  const selectedConversationQ = useQuery({
+    queryKey: ["messenger-selected-conversation", tenant.id, selectedId],
+    enabled: Boolean(userId && selectedId && conversationsQ.data && !conversationsQ.data.some((conversation) => conversation.id === selectedId)),
+    queryFn: async () => {
+      const { data, error } = await db.from("tenant_conversations")
+        .select("id,tenant_id,type,title,status,created_by,last_message_at,created_at")
+        .eq("tenant_id", tenant.id).eq("id", selectedId!)
+        .in("type", ["internal_direct", "internal_group"]).maybeSingle();
+      if (error) throw error;
+      return data as Conversation | null;
+    },
+  });
+
   const participantsQ = useQuery({
     queryKey: ["messenger-participants", tenant.id],
     enabled: Boolean(userId),
@@ -102,15 +115,15 @@ export function TeamMessenger() {
     },
   });
 
-  const selected = (conversationsQ.data ?? []).find((conversation) => conversation.id === selectedId) ?? null;
+  const selected = (conversationsQ.data ?? []).find((conversation) => conversation.id === selectedId) ?? selectedConversationQ.data ?? null;
 
   useEffect(() => {
-    if (!selectedId || !conversationsQ.data) return;
-    if (!conversationsQ.data.some((conversation) => conversation.id === selectedId)) {
+    if (!selectedId || !conversationsQ.data || conversationsQ.isLoading || selectedConversationQ.isLoading) return;
+    if (selectedConversationQ.isError || !selected) {
       selectConversation(null);
       toast.error("Cette conversation est introuvable ou vous n’y avez plus accès.");
     }
-  }, [selectedId, conversationsQ.data, selectConversation]);
+  }, [selectedId, conversationsQ.data, conversationsQ.isLoading, selectedConversationQ.isLoading, selectedConversationQ.isError, selected, selectConversation]);
   const messagesQ = useQuery({
     queryKey: ["messenger-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId && userId),
