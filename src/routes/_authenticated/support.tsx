@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";\nimport { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { MfaGate } from "@/components/security/MfaGate";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
