@@ -109,6 +109,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     slug: z.string().trim().min(1).max(60),
     website: z.string().max(200).optional().default(""),
+    token: z.string().min(1).max(2048),
     kind: z.enum(["lead", "appointment", "booking", "student", "custom_order"]),
     name: z.string().trim().min(2).max(100),
     phone: z.string().trim().min(6).max(30),
@@ -127,6 +128,8 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     }).optional(),
   }).parse(d))
   .handler(async ({ data }) => {
+    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
+    await verifyTurnstileToken(data.token, "public_request");
     if (data.website?.trim()) throw new Error("Impossible de valider cette demande.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const slug = data.slug.toLowerCase();
@@ -283,8 +286,11 @@ export const submitPublicReview = createServerFn({ method: "POST" })
     rating: z.number().int().min(1).max(5),
     comment: z.string().max(1000).default(""),
     website: z.string().max(200).optional().default(""),
+    token: z.string().min(1).max(2048),
   }).parse(input))
   .handler(async ({ data }) => {
+    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
+    await verifyTurnstileToken(data.token, "review");
     if (data.website?.trim()) throw new Error("Impossible d'envoyer cet avis.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: tenant, error } = await supabaseAdmin.from("tenants")
@@ -308,8 +314,11 @@ export const submitPublicRestaurantReservation = createServerFn({ method: "POST"
     startsAt: z.string().datetime(),
     notes: z.string().max(1000).default(""),
     website: z.string().max(200).optional().default(""),
+    token: z.string().min(1).max(2048),
   }).parse(input))
   .handler(async ({ data }) => {
+    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
+    await verifyTurnstileToken(data.token, "reservation");
     if (data.website?.trim()) throw new Error("Impossible d'enregistrer cette réservation.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: tenant, error } = await supabaseAdmin.from("tenants")

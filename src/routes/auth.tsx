@@ -10,6 +10,8 @@ import { Logo } from "@/components/Logo";
 import { AuthOrb, MailFly } from "@/components/motion/Anim";
 import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startSignup, verifySignup } from "@/lib/otp.functions";
+import { authenticateDevice, verifyTurnstile } from "@/lib/turnstile.functions";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
@@ -39,6 +41,10 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const [deviceChallenge, setDeviceChallenge] = useState(false);
+  const [deviceCode, setDeviceCode] = useState("");
   const [sent, setSent] = useState<string | null>(null);
   const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
 
@@ -51,10 +57,11 @@ function AuthPage() {
       return;
     }
     setOtp({ code, state: "success" });
-    await new Promise((res) => setTimeout(res, 1400));
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) { toast.error("Compte activé. Connectez-vous."); setOtp(null); setMode("signin"); }
-    // the auth listener redirects to the dashboard
+    await new Promise((res) => setTimeout(res, 1000));
+    setOtp(null);
+    setPassword("");
+    setMode("signin");
+    toast.success("Adresse confirmée. Connectez-vous pour valider votre appareil.");
   }
   const navigate = useNavigate();
 
@@ -68,13 +75,27 @@ function AuthPage() {
     return () => data.subscription.unsubscribe();
   }, [navigate, next]);
 
+  function deviceIdentity() {
+    let id = "";
+    try { id = window.localStorage.getItem("eloogo:device-id") || ""; if (!/^[0-9a-f-]{36}$/i.test(id)) { id = crypto.randomUUID(); window.localStorage.setItem("eloogo:device-id", id); } }
+    catch { id = crypto.randomUUID(); }
+    const ua = navigator.userAgent || "";
+    const label = /Android/i.test(ua) ? "Appareil Android" : /iPhone|iPad/i.test(ua) ? "Appareil Apple" : /Windows/i.test(ua) ? "Ordinateur Windows" : /Mac OS/i.test(ua) ? "Ordinateur Mac" : "Navigateur web";
+    return { deviceId: id, deviceLabel: label, userAgent: ua.slice(0, 500) };
+  }
+
+  function changeMode(value: "signin" | "signup" | "forgot") {
+    setMode(value); setDeviceChallenge(false); setDeviceCode(""); setCaptchaToken(""); setCaptchaResetKey((key) => key + 1);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!captchaToken) { toast.error("Validez d’abord la vérification de sécurité."); return; }
     setBusy(true);
     try {
       if (mode === "signup") {
         if (password.length < 8) throw new Error("Le mot de passe doit contenir au moins 8 caractères.");
-        const r = await startSignup({ data: { email, password, name } });
+        const r = await startSignup({ data: { email, password, name, turnstileToken: captchaToken } });
         if (r.ok) { setOtp({ code: "", state: "idle" }); return; }
         if (r.reason === "rate_limited") throw new Error("Trop de demandes. Patientez un instant avant de redemander un code.");
         // Code emails not configured yet: fall back to the standard confirmation link.
@@ -82,23 +103,34 @@ function AuthPage() {
         if (error) throw error;
         setSent("Si cette adresse est valide, un email de confirmation vient d'être envoyé. Cliquez sur le lien pour activer votre compte.");
       } else if (mode === "forgot") {
+        await verifyTurnstile({ data: { token: captchaToken, action: "forgot_password" } });
         await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
         setSent("Si un compte existe pour cette adresse, vous recevrez un lien de réinitialisation.");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw new Error("Identifiants incorrects ou compte non confirmé.");
+        const result = await authenticateDevice({ data: { email, password, ...deviceIdentity(), token: captchaToken, code: deviceChallenge ? deviceCode : undefined } });
+        if (result.status === "challenge_sent" || result.status === "challenge_pending") {
+          setDeviceChallenge(true); setDeviceCode(""); toast.success("Un code de confirmation a été envoyé à votre adresse e-mail."); return;
+        }
+        if (result.status === "challenge_invalid") throw new Error("Code invalide ou expiré. Vérifiez le code reçu par e-mail.");
+        if (result.status !== "authenticated" || !result.session) throw new Error("Identifiants incorrects ou compte non confirmé.");
+        const { error } = await supabase.auth.setSession(result.session);
+        if (error) throw new Error("Connexion impossible. Réessayez.");
+        setDeviceChallenge(false); setDeviceCode("");
       }
     } catch (err) {
       toast.error(err instanceof Error && !err.message.includes("rate") ? err.message : "Trop de tentatives. Patientez un instant.");
     } finally {
-      setBusy(false);
+      setBusy(false); setCaptchaToken(""); setCaptchaResetKey((key) => key + 1);
     }
   }
 
   async function google() {
-    // Direct Supabase Auth OAuth: Google -> Supabase callback -> back to /auth, where the listener redirects.
+    if (!captchaToken) return toast.error("Validez d’abord la vérification de sécurité.");
+    try { await verifyTurnstile({ data: { token: captchaToken, action: "login" } }); }
+    catch { toast.error("Vérification de sécurité impossible. Réessayez."); return; }
     const r = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/auth${next ? `?next=${encodeURIComponent(safeNext(next))}` : ""}` } });
     if (r.error) toast.error("Connexion Google impossible pour le moment.");
+    setCaptchaToken(""); setCaptchaResetKey((key) => key + 1);
   }
 
   const title = mode === "signup" ? "Créer votre compte" : mode === "forgot" ? "Mot de passe oublié" : "Bon retour";
@@ -124,9 +156,10 @@ function AuthPage() {
           <div className="mt-6 flex justify-center text-foreground">{sent || mode === "forgot" ? <MailFly className="h-24 w-24" /> : <AuthOrb className="h-24 w-24" />}</div>
           <h1 className="mt-4 text-center text-3xl font-semibold text-foreground">{title}</h1>
           <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Indiquez l'email de votre compte, nous vous envoyons un lien." : "Connectez-vous pour accéder à vos espaces."}</p>
+          {!sent && <div className="mt-5"><TurnstileWidget action={mode === "signup" ? "signup" : mode === "forgot" ? "forgot_password" : "login"} resetKey={captchaResetKey} onToken={setCaptchaToken} /></div>}
           {otp ? (
             <OtpPanel email={email} state={otp.state} msg={otp.msg} onComplete={checkCode}
-              onResend={async () => { const r = await startSignup({ data: { email, password, name } }); toast[r.ok ? "success" : "error"](r.ok ? "Nouveau code envoyé." : "Patientez avant de redemander un code."); setOtp({ code: "", state: "idle" }); }}
+              onResend={async () => { if (!captchaToken) { toast.error("Validez la vérification de sécurité avant de redemander un code."); return; } const r = await startSignup({ data: { email, password, name, turnstileToken: captchaToken } }); toast[r.ok ? "success" : "error"](r.ok ? "Nouveau code envoyé." : "Patientez avant de redemander un code."); setOtp({ code: "", state: "idle" }); }}
               onBack={() => setOtp(null)} />
           ) : sent ? (
             <div className="mt-6 rounded-xl border bg-card p-5 text-sm text-foreground">{sent}
@@ -136,7 +169,7 @@ function AuthPage() {
             <>
               {mode !== "forgot" && (
                 <>
-                  <Button type="button" variant="outline" className="mt-6 w-full" onClick={google}>Continuer avec Google</Button>
+                  <Button type="button" variant="outline" className="mt-6 w-full" onClick={google} disabled={busy || !captchaToken}>Continuer avec Google</Button>
                   <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />ou<span className="h-px flex-1 bg-border" /></div>
                 </>
               )}
@@ -148,14 +181,15 @@ function AuthPage() {
                 {mode !== "forgot" && (
                   <div className="space-y-1.5"><Label htmlFor="pw">Mot de passe</Label><Input id="pw" type="password" placeholder={mode === "signup" ? "8 caractères minimum" : "Votre mot de passe"} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === "signup" ? 8 : 1} /></div>
                 )}
-                <Button type="submit" className="w-full" disabled={busy}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le lien" : "Se connecter"}</Button>
+                {mode === "signin" && deviceChallenge && <div className="space-y-1.5"><Label htmlFor="device-code">Code de confirmation envoyé par e-mail</Label><Input id="device-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={deviceCode} onChange={(e) => setDeviceCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required /><p className="text-xs text-muted-foreground">Ce nouvel appareil doit être confirmé. Le code expire dans 10 minutes.</p></div>}
+                <Button type="submit" className="w-full" disabled={busy || !captchaToken}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le lien" : deviceChallenge ? "Confirmer l’appareil et se connecter" : "Se connecter"}</Button>
               </form>
               <div className="mt-6 flex flex-col gap-1 text-sm">
-                {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>Mot de passe oublié ?</button>}
+                {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => changeMode("forgot")}>Mot de passe oublié ?</button>}
                 {mode !== "signup" ? (
-                  <button type="button" className="text-left font-medium text-primary" onClick={() => setMode("signup")}>Pas encore de compte ? Créer un espace</button>
+                  <button type="button" className="text-left font-medium text-primary" onClick={() => changeMode("signup")}>Pas encore de compte ? Créer un espace</button>
                 ) : (
-                  <button type="button" className="text-left font-medium text-primary" onClick={() => setMode("signin")}>Déjà un compte ? Se connecter</button>
+                  <button type="button" className="text-left font-medium text-primary" onClick={() => changeMode("signin")}>Déjà un compte ? Se connecter</button>
                 )}
               </div>
             </>
