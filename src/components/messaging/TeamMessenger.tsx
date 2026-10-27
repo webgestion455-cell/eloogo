@@ -267,10 +267,10 @@ export function TeamMessenger() {
   if (!can("messages.view")) return <Forbidden />;
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="Messagerie" desc="Échangez en privé avec les membres autorisés de votre entreprise." />
-      <section className="h-[calc(100dvh-11rem)] min-h-[480px] max-h-[900px] overflow-hidden rounded-2xl border bg-background shadow-sm">
-        <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)]">
+    <div className={selectedId ? "contents" : "space-y-5"}>
+      {!selectedId && <PageHeader title="Messagerie" desc="Échangez en privé avec les membres autorisés de votre entreprise." />}
+      <section className={selectedId ? "fixed inset-0 z-[100] flex h-[100dvh] min-h-0 w-screen max-h-none flex-col overflow-hidden rounded-none border-0 bg-background shadow-none" : "h-[calc(100dvh-11rem)] min-h-[480px] max-h-[900px] overflow-hidden rounded-2xl border bg-background shadow-sm"}>
+        <div className="grid h-full min-h-0 flex-1 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)]">
           <aside className={`min-h-0 min-w-0 flex-col border-r ${selectedId ? "hidden md:flex" : "flex"}`}>
             <div className="space-y-3 border-b p-4">
               <div className="flex items-center justify-between gap-2">
@@ -316,8 +316,8 @@ export function TeamMessenger() {
             {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground">
               <MessageCircle className="h-10 w-10 opacity-50" /><h3 className="mt-3 font-semibold text-foreground">Votre messagerie d'équipe</h3><p className="mt-1 max-w-sm text-sm">Sélectionnez une conversation ou démarrez un échange privé avec un membre.</p>
             </div> : <>
-              <header className="flex items-center gap-3 border-b p-4">
-                <Button size="icon" variant="ghost" className="md:hidden" onClick={() => setSelectedId(null)} aria-label="Retour aux conversations"><ArrowLeft className="h-4 w-4" /></Button>
+              <header className="flex shrink-0 items-center gap-3 border-b p-3 sm:p-4">
+                <Button size="icon" variant="ghost" onClick={() => { setSelectedId(null); setEditingId(null); setDraft(""); }} aria-label="Retour aux conversations"><ArrowLeft className="h-5 w-5" /></Button>
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{conversationTitle(selected)}</h2><p className="text-xs text-muted-foreground">{selected.type === "internal_group" ? "Messagerie de groupe" : "Conversation privée"}</p></div>
               </header>
@@ -349,7 +349,7 @@ export function TeamMessenger() {
                 })}
                 <div ref={bottomRef} />
               </div>
-              <form onSubmit={(event) => void sendMessage(event)} className="sticky bottom-0 z-10 shrink-0 border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">
+              <form onSubmit={(event) => void sendMessage(event)} className="relative z-10 shrink-0 border-t bg-background p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] sm:p-3 sm:pb-3">
                 {editingId && <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>Modification du message</span><button type="button" onClick={() => { setEditingId(null); setDraft(""); }}><X className="h-3.5 w-3.5" /></button></div>}
                 <input ref={fileInputRef} type="file" className="hidden"
                   accept="image/jpeg,image/png,image/webp,image/gif,image/avif,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/webm"
