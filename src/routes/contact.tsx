@@ -1,10 +1,10 @@
-import { submitContactWithCaptcha } from "@/lib/turnstile.functions";
+import { sendContactNotification } from "@/lib/email.functions";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Mail, Clock, ShieldCheck, Loader2 } from "lucide-react";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
-import { TurnstileWidget } from "@/components/security/TurnstileWidget";
+import { db } from "@/lib/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,20 +31,13 @@ function Page() {
   const [f, setF] = useState({ name: "", email: "", company: "", phone: "", topic: TOPICS[0]!, message: "", consent: false });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const set = (k: keyof typeof f, v: string | boolean) => setF({ ...f, [k]: v });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!f.consent) return toast.error("Merci d'accepter d'être recontacté.");
-    if (!captchaToken) return toast.error("Validez la vérification de sécurité.");
     setBusy(true);
-    let error: { message: string } | null = null;
-    try { await submitContactWithCaptcha({ data: { ...f, token: captchaToken } }); }
-    catch (err) { error = { message: err instanceof Error ? err.message : "contact_unavailable" }; }
+    const { error } = await db.rpc("submit_contact", { p_name: f.name, p_email: f.email, p_company: f.company, p_phone: f.phone, p_topic: f.topic, p_message: f.message });
     setBusy(false);
-    setCaptchaToken("");
-    setCaptchaResetKey((key) => key + 1);
     if (error) {
       const m = error.message;
       return toast.error(m.includes("invalid_email") ? "Adresse email invalide." : m.includes("invalid_message") ? "Votre message doit contenir au moins 10 caractères." : m.includes("rate_limited") ? "Trop de messages envoyés, réessayez dans quelques minutes." : m.includes("invalid_name") ? "Indiquez votre nom." : "Envoi impossible. Réessayez.");
@@ -75,8 +68,7 @@ function Page() {
               </div>
               <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-msg">Votre message *</Label><Textarea id="c-msg" required minLength={10} maxLength={3000} rows={6} placeholder="Décrivez votre activité, votre besoin et vos délais." value={f.message} onChange={(e) => set("message", e.target.value)} /><p className="text-right text-xs text-muted-foreground">{f.message.length}/3000</p></div>
               <label className="flex items-start gap-2 text-sm text-muted-foreground sm:col-span-2"><input type="checkbox" className="mt-1" checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />J'accepte que ElooGo utilise ces informations pour me recontacter.</label>
-              <div className="sm:col-span-2"><TurnstileWidget action="contact" resetKey={captchaResetKey} onToken={setCaptchaToken} /></div>
-              <Button type="submit" disabled={busy || !captchaToken} className="rounded-full sm:col-span-2">{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Envoyer le message</Button>
+              <Button type="submit" disabled={busy} className="rounded-full sm:col-span-2">{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Envoyer le message</Button>
             </form>
           )}
         </Reveal>

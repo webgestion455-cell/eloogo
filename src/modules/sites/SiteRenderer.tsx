@@ -2,7 +2,6 @@ import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest, submitPublicReview, submitPublicRestaurantReservation } from "@/lib/public-site.functions";
 import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
-import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -683,8 +682,6 @@ function SchoolRegistrationForm({
   });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const successRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (sent) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [sent]);
 
@@ -699,7 +696,6 @@ function SchoolRegistrationForm({
     if (f.parentName.trim().length > 100) return toast.error("Le nom du parent ou tuteur ne doit pas dépasser 100 caractères.");
     if (f.parentPhone.trim().length > 30 || f.parentPhone.replace(/\D/g, "").length < 6) return toast.error("Un numéro de téléphone valide (30 caractères maximum) est requis.");
 
-    if (!captchaToken) return toast.error("Validez la vérification de sécurité.");
     setBusy(true);
     try {
       const summary = `Demande d'inscription scolaire :
@@ -716,7 +712,7 @@ function SchoolRegistrationForm({
       await submitPublicRequest({
         data: {
           slug,
-          website, token: captchaToken,
+          website,
           kind: "student",
           name: f.studentName.trim(),
           phone: f.parentPhone.trim(),
@@ -741,8 +737,6 @@ function SchoolRegistrationForm({
       toast.error(error instanceof Error ? error.message : "Impossible d'envoyer le dossier. Vérifiez votre connexion et réessayez.");
     } finally {
       setBusy(false);
-      setCaptchaToken("");
-      setCaptchaResetKey((key) => key + 1);
     }
   }
 
@@ -859,9 +853,8 @@ function SchoolRegistrationForm({
         </div>
       </div>
 
-      <div className="sm:col-span-2"><TurnstileWidget action="public_request" resetKey={captchaResetKey} onToken={setCaptchaToken} /></div>
       <div className="border-t pt-4 flex items-center justify-end">
-        <Button type="submit" disabled={busy || !captchaToken} className="h-11 px-8 rounded-full font-bold shadow-md bg-site text-on-site hover:opacity-90">
+        <Button type="submit" disabled={busy} className="h-11 px-8 rounded-full font-bold shadow-md bg-site text-on-site hover:opacity-90">
           {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <GraduationCap className="w-4 h-4 mr-2" />}
           Soumettre le dossier d'inscription
         </Button>
@@ -902,8 +895,6 @@ function RequestForm({
   });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const successRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (sent) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [sent]);
 
@@ -927,13 +918,12 @@ function RequestForm({
       }
     }
 
-    if (!captchaToken) return toast.error("Validez la vérification de sécurité.");
     setBusy(true);
     try {
       await submitPublicRequest({
         data: {
           slug,
-          website, token: captchaToken,
+          website,
           kind,
           name: f.name.trim(),
           phone: f.phone.trim(),
@@ -955,8 +945,6 @@ function RequestForm({
       toast.error(error instanceof Error ? error.message : "Impossible d'envoyer la demande. Réessayez.");
     } finally {
       setBusy(false);
-      setCaptchaToken("");
-      setCaptchaResetKey((key) => key + 1);
     }
   }
 
@@ -1070,8 +1058,7 @@ function RequestForm({
         <Label>{kind === "booking" ? "Demandes particulières" : kind === "appointment" ? "Motif de consultation" : kind === "custom_order" ? "Description du modèle souhaité" : "Message"}</Label>
         <Textarea maxLength={2000} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} />
       </div>
-      <div className="sm:col-span-2"><TurnstileWidget action="public_request" resetKey={captchaResetKey} onToken={setCaptchaToken} /></div>
-      <Button type="submit" disabled={busy || !captchaToken} className="bg-site text-on-site sm:col-span-2 sm:w-fit">
+      <Button type="submit" disabled={busy} className="bg-site text-on-site sm:col-span-2 sm:w-fit">
         {busy ? "Envoi…" : kind === "booking" ? "Demander cette réservation" : kind === "appointment" ? "Demander un rendez-vous" : kind === "custom_order" ? "Demander une création sur mesure" : "Envoyer la demande"}
       </Button>
     </form>
@@ -1082,8 +1069,6 @@ function ReservationForm({ slug }: { slug: string }) {
   const [f, setF] = useState({ name: "", phone: "", email: "", party: 2, date: "", notes: "" });
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const successRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (ok) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [ok]);
   async function submit(e: React.FormEvent) {
@@ -1095,12 +1080,11 @@ function ReservationForm({ slug }: { slug: string }) {
     if (Number.isNaN(startsAt.getTime())) return toast.error("La date choisie est invalide.");
     if (startsAt.getTime() < Date.now()) return toast.error("La réservation doit être prévue dans le futur.");
 
-    if (!captchaToken) return toast.error("Validez la vérification de sécurité.");
     setBusy(true);
     try {
       const data = await submitPublicRestaurantReservation({
         data: { slug, name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(),
-          party: f.party, startsAt: startsAt.toISOString(), notes: f.notes.trim(), website, token: captchaToken },
+          party: f.party, startsAt: startsAt.toISOString(), notes: f.notes.trim(), website },
       });
       if (data && typeof data === "object" && "error" in data) {
         const reason = String((data as { error: string }).error);
@@ -1114,8 +1098,6 @@ function ReservationForm({ slug }: { slug: string }) {
       toast.error(error instanceof Error ? error.message : "Impossible d'enregistrer la réservation. Réessayez.");
     } finally {
       setBusy(false);
-      setCaptchaToken("");
-      setCaptchaResetKey((key) => key + 1);
     }
   }
   if (ok) return <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-6 scroll-mt-24 rounded-xl border bg-card p-4 sm:p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</div>;
@@ -1128,8 +1110,7 @@ function ReservationForm({ slug }: { slug: string }) {
       <div className="space-y-1.5"><Label htmlFor="reservation-party">Nombre de personnes *</Label><Input id="reservation-party" required type="number" min={1} max={50} value={f.party} onChange={(e) => setF({ ...f, party: Number(e.target.value) })} /></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="reservation-date">Date et heure souhaitées *</Label><Input id="reservation-date" required type="datetime-local" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="reservation-notes">Précisions (anniversaire, allergies…)</Label><Textarea id="reservation-notes" maxLength={1000} placeholder="Vos demandes particulières" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
-      <div className="sm:col-span-2"><TurnstileWidget action="reservation" resetKey={captchaResetKey} onToken={setCaptchaToken} /></div>
-      <button type="submit" disabled={busy || !captchaToken} className="rounded-full bg-site px-6 py-3 font-semibold text-on-site sm:col-span-2">{busy ? "Envoi…" : "Réserver"}</button>
+      <button type="submit" disabled={busy} className="rounded-full bg-site px-6 py-3 font-semibold text-on-site sm:col-span-2">{busy ? "Envoi…" : "Réserver"}</button>
     </form>
   );
 }
@@ -1137,19 +1118,14 @@ function ReservationForm({ slug }: { slug: string }) {
 function Reviews({ site }: { site: PublicSite }) {
   const [f, setF] = useState({ author: "", rating: 5, comment: "" });
   const [sent, setSent] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const website = readPublicHoneypot(e);
-    if (!captchaToken) return toast.error("Validez la vérification de sécurité.");
     try {
-      await submitPublicReview({ data: { slug: site.tenant.slug, author: f.author, rating: f.rating, comment: f.comment, website, token: captchaToken } });
+      await submitPublicReview({ data: { slug: site.tenant.slug, author: f.author, rating: f.rating, comment: f.comment, website } });
     } catch (error) {
       return toast.error(error instanceof Error ? error.message : "Impossible d'envoyer cet avis.");
     }
-    setCaptchaToken("");
-    setCaptchaResetKey((key) => key + 1);
     setSent(true);
   }
   return (
@@ -1171,8 +1147,7 @@ function Reviews({ site }: { site: PublicSite }) {
           <Input required placeholder="Votre prénom" value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} />
           <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} onClick={() => setF({ ...f, rating: n })} aria-label={`${n} étoiles`}><Star className={`h-6 w-6 text-site ${n <= f.rating ? "fill-current" : ""}`} /></button>)}</div>
           <Textarea placeholder="Votre expérience" value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} />
-          <TurnstileWidget action="review" resetKey={captchaResetKey} onToken={setCaptchaToken} />
-          <button type="submit" disabled={!captchaToken} className="w-full rounded-full bg-site px-4 py-2 font-semibold text-on-site">Envoyer</button>
+          <button className="w-full rounded-full bg-site px-4 py-2 font-semibold text-on-site">Envoyer</button>
         </form>
       )}
     </div>
@@ -1222,8 +1197,6 @@ function Checkout({
   const [addressSearching, setAddressSearching] = useState(false);
   const [addressSelected, setAddressSelected] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   // Suggestions d'adresse à la frappe : la position GPS reste facultative et l'adresse libre reste acceptée.
   useEffect(() => {
@@ -1425,7 +1398,6 @@ function Checkout({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const website = readPublicHoneypot(e);
-    if (!captchaToken) return toast.error("Validez la vérification de sécurité.");
     if (!lines.length) return toast.error("Votre panier est vide.");
     if (!activeMethods.length || !activeMethods.includes(paymentMethod)) {
       return toast.error("Aucun moyen de paiement valide n'est activé par cet établissement. Veuillez le contacter.");
@@ -1444,7 +1416,6 @@ function Checkout({
         data: {
           slug: tenant.slug,
           website,
-          turnstileToken: captchaToken,
           type,
           name: f.name.trim(),
           phone: f.phone.trim(),
@@ -1474,8 +1445,6 @@ function Checkout({
       toast.error(err.message || "Impossible de démarrer la commande.");
     } finally {
       setBusy(false);
-      setCaptchaToken("");
-      setCaptchaResetKey((key) => key + 1);
     }
   }
 
@@ -1789,10 +1758,9 @@ function Checkout({
                 </div>
               </div>
 
-              <TurnstileWidget action="checkout" resetKey={captchaResetKey} onToken={setCaptchaToken} />
               <Button
                 type="submit"
-                disabled={busy || methodsLoading || activeMethods.length === 0 || !captchaToken}
+                disabled={busy || methodsLoading || activeMethods.length === 0}
                 className="w-full h-11 rounded-xl bg-site text-on-site font-bold text-xs shadow-md hover:opacity-90"
               >
                 {busy ? "Traitement..." : paymentMethod === "cash" ? "Confirmer la commande" : "Payer en ligne & Valider"}

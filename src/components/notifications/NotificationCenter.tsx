@@ -129,10 +129,8 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
 
   async function markRead(item: NotificationItem) {
     const target = item.action_url;
-    const safeConversation = typeof target === "string" && /^\/app\/[a-z0-9-]+\/(messages|chat-clients)\?conversation=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target);
     const safeInternal = typeof target === "string" && (
       /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
-      || safeConversation
       || /^\/track\/[a-f0-9]{32}$/.test(target)
       || /^\/s\/[a-z0-9-]+$/.test(target)
       || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)

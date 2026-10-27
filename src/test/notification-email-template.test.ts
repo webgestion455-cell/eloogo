@@ -74,14 +74,6 @@ describe("notification email template", () => {
     expect(safeNotificationPath("/admin/../../auth")).toBeNull();
   });
 
-  it("accepts exact internal conversation links but rejects tampered query parameters", () => {
-    const id = "123e4567-e89b-42d3-a456-426614174000";
-    expect(safeNotificationPath(`/app/demo/messages?conversation=${id}`)).toBe(`/app/demo/messages?conversation=${id}`);
-    expect(safeNotificationPath(`/app/demo/chat-clients?conversation=${id}`)).toBe(`/app/demo/chat-clients?conversation=${id}`);
-    expect(safeNotificationPath(`/app/demo/messages?conversation=${id}&next=https://evil.example`)).toBeNull();
-    expect(safeNotificationPath(`/app/demo/orders?conversation=${id}`)).toBeNull();
-  });
-
   it("rejects external URLs and unknown tracking tokens", () => {
     expect(safeNotificationPath("https://evil.example/")).toBeNull();
     expect(safeNotificationPath("//evil.example")).toBeNull();

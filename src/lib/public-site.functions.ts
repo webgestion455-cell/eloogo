@@ -36,11 +36,18 @@ export const getPublicSite = createServerFn({ method: "GET" })
     const publicSite = site as unknown as PublicSite;
     if (!publicSite.tenant?.id) return publicSite;
 
-    // get_public_site is a SECURITY DEFINER RPC that already filters to active tenants.
-    // Do not repeat this status check with a second table query: deployments whose
-    // server-side service-role credentials are misconfigured must still render the
-    // already-authorized public payload instead of turning every site into a 500.
-    // Payment secrets are fetched separately below and safely degrade to manual methods.
+    // A workspace in suspension or deletion grace period must never remain publicly reachable.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: tenantState, error: tenantStateError } = await supabaseAdmin
+      .from("tenants")
+      .select("status")
+      .eq("id", publicSite.tenant.id)
+      .maybeSingle();
+    if (tenantStateError) {
+      console.error("Unable to verify public tenant status:", tenantStateError);
+      throw new Error("public_site_unavailable");
+    }
+    if (tenantState?.status !== "active") return null;
 
     // Filter the tenant's requested methods against real server-side gateway configuration.
     // The public client must never receive provider secrets, and the site must not offer a
@@ -102,7 +109,6 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     slug: z.string().trim().min(1).max(60),
     website: z.string().max(200).optional().default(""),
-    token: z.string().min(1).max(2048),
     kind: z.enum(["lead", "appointment", "booking", "student", "custom_order"]),
     name: z.string().trim().min(2).max(100),
     phone: z.string().trim().min(6).max(30),
@@ -121,8 +127,6 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
     }).optional(),
   }).parse(d))
   .handler(async ({ data }) => {
-    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
-    await verifyTurnstileToken(data.token, "public_request");
     if (data.website?.trim()) throw new Error("Impossible de valider cette demande.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const slug = data.slug.toLowerCase();
@@ -279,11 +283,8 @@ export const submitPublicReview = createServerFn({ method: "POST" })
     rating: z.number().int().min(1).max(5),
     comment: z.string().max(1000).default(""),
     website: z.string().max(200).optional().default(""),
-    token: z.string().min(1).max(2048),
   }).parse(input))
   .handler(async ({ data }) => {
-    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
-    await verifyTurnstileToken(data.token, "review");
     if (data.website?.trim()) throw new Error("Impossible d'envoyer cet avis.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: tenant, error } = await supabaseAdmin.from("tenants")
@@ -307,11 +308,8 @@ export const submitPublicRestaurantReservation = createServerFn({ method: "POST"
     startsAt: z.string().datetime(),
     notes: z.string().max(1000).default(""),
     website: z.string().max(200).optional().default(""),
-    token: z.string().min(1).max(2048),
   }).parse(input))
   .handler(async ({ data }) => {
-    const { verifyTurnstileToken } = await import("@/lib/turnstile.server");
-    await verifyTurnstileToken(data.token, "reservation");
     if (data.website?.trim()) throw new Error("Impossible d'enregistrer cette réservation.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: tenant, error } = await supabaseAdmin.from("tenants")

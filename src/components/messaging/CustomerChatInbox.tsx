@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, FileAudio, Image as ImageIcon, Loader2, Mic, Square, MessageCircle, Paperclip, Send, UserRound, UserCheck, X } from "lucide-react";
@@ -18,28 +18,13 @@ type Visitor = { id: string; tenant_id: string; display_name: string | null; con
 type Member = { user_id: string; display_name: string | null; role: string };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_type: "member" | "visitor"; sender_id: string | null; body: string; created_at: string; edited_at: string | null; deleted_at: string | null };
 
-function initialConversationId(): string | null {
-  if (typeof window === "undefined") return null;
-  const value = new URLSearchParams(window.location.search).get("conversation");
-  return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
-}
-
 export function CustomerChatInbox() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
   const createMediaUpload = useServerFn(createMessageMediaUpload);
   const [userId, setUserId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(() => initialConversationId());
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const selectConversation = useCallback((id: string | null) => {
-    setSelectedId(id);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (id) url.searchParams.set("conversation", id); else url.searchParams.delete("conversation");
-      window.history.replaceState(window.history.state, "", url);
-    }
-  }, []);
-
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
@@ -60,18 +45,6 @@ export function CustomerChatInbox() {
         .order("last_message_at", { ascending: false }).limit(200);
       if (error) throw error;
       return (data ?? []) as Thread[];
-    },
-  });
-
-  const selectedThreadQ = useQuery({
-    queryKey: ["customer-chat-selected-thread", tenant.id, selectedId],
-    enabled: Boolean(can("messages.manage") && selectedId && threadsQ.data && !threadsQ.data.some((thread) => thread.id === selectedId)),
-    queryFn: async () => {
-      const { data, error } = await db.from("tenant_conversations")
-        .select("id,tenant_id,title,status,visitor_id,assigned_to,last_message_at,created_at")
-        .eq("tenant_id", tenant.id).eq("id", selectedId!).eq("type", "customer_chat").maybeSingle();
-      if (error) throw error;
-      return data as Thread | null;
     },
   });
 
@@ -106,15 +79,7 @@ export function CustomerChatInbox() {
     const label = `${visitor?.display_name ?? thread.title ?? ""} ${visitor?.contact_email ?? ""}`.toLocaleLowerCase();
     return label.includes(search.toLocaleLowerCase());
   });
-  const selected = (threadsQ.data ?? []).find((thread) => thread.id === selectedId) ?? selectedThreadQ.data ?? null;
-
-  useEffect(() => {
-    if (!selectedId || !threadsQ.data || threadsQ.isLoading || selectedThreadQ.isLoading) return;
-    if (selectedThreadQ.isError || !selected) {
-      selectConversation(null);
-      toast.error("Cette conversation est introuvable ou vous n’y avez plus accès.");
-    }
-  }, [selectedId, threadsQ.data, threadsQ.isLoading, selectedThreadQ.isLoading, selectedThreadQ.isError, selected, selectConversation]);
+  const selected = (threadsQ.data ?? []).find((thread) => thread.id === selectedId) ?? null;
   const visitor = selected ? visitorById.get(selected.visitor_id) : null;
 
   const messagesQ = useQuery({
@@ -238,7 +203,7 @@ export function CustomerChatInbox() {
             {threadsQ.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>}
             {filteredThreads.map((thread) => {
               const item = visitorById.get(thread.visitor_id);
-              return <button key={thread.id} onClick={() => selectConversation(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
+              return <button key={thread.id} onClick={() => setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
                 <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><UserRound className="h-4 w-4" /></span><span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{item?.display_name || thread.title || "Visiteur"}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${thread.status === "open" ? "bg-emerald-500/10 text-emerald-700" : thread.status === "pending" ? "bg-amber-500/10 text-amber-700" : "bg-muted text-muted-foreground"}`}>{thread.status === "open" ? "Ouverte" : thread.status === "pending" ? "En attente" : "Résolue"}</span></span>
                   <span className="mt-1 block truncate text-xs text-muted-foreground">{item?.contact_email || "Visiteur du site"}</span><span className="mt-1 block text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</span>
@@ -250,7 +215,7 @@ export function CustomerChatInbox() {
         </aside>
         <main className={`min-h-0 min-w-0 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageCircle className="h-10 w-10 opacity-50" /><h3 className="mt-3 font-semibold text-foreground">Chat client ElooGo</h3><p className="mt-1 max-w-sm text-sm">Sélectionnez une conversation pour répondre au visiteur.</p></div> : <>
-            <header className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3 sm:gap-3 sm:p-4"><Button size="icon" variant="ghost" onClick={() => selectConversation(null)} aria-label="Retour aux conversations"><ArrowLeft className="h-5 w-5" /></Button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{visitor?.display_name || selected.title || "Visiteur du site"}</h2><p className="truncate text-xs text-muted-foreground">{visitor?.contact_email || "Aucune adresse e-mail fournie"}</p></div>
+            <header className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3 sm:gap-3 sm:p-4"><Button size="icon" variant="ghost" onClick={() => setSelectedId(null)} aria-label="Retour aux conversations"><ArrowLeft className="h-5 w-5" /></Button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{visitor?.display_name || selected.title || "Visiteur du site"}</h2><p className="truncate text-xs text-muted-foreground">{visitor?.contact_email || "Aucune adresse e-mail fournie"}</p></div>
               <Button size="sm" variant="outline" onClick={() => void updateThread({ assigned_to: userId })} disabled={!userId}><UserCheck className="mr-1 h-4 w-4" />M'attribuer</Button>
               <Button size="sm" variant="outline" onClick={() => void updateThread({ status: selected.status === "resolved" ? "open" : "resolved" })}><CheckCircle2 className="mr-1 h-4 w-4" />{selected.status === "resolved" ? "Réouvrir" : "Résoudre"}</Button>
             </header>

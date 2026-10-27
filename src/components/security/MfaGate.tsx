@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { registerAuthenticatedDevice } from "@/lib/turnstile.functions";
+import { db } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,16 +17,13 @@ function sessionIdOf(token: string): string | null {
   try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id ?? null; } catch { return null; }
 }
 
-/** Register the authenticated session through the trusted server, not a browser table write. */
+/** Records the current device so the user can review and revoke sessions in "Mon compte". */
 export async function registerDevice() {
   const { data } = await supabase.auth.getSession();
-  const session = data.session;
-  if (!session) return;
-  await registerAuthenticatedDevice({ data: {
-    accessToken: session.access_token,
-    label: deviceLabel(navigator.userAgent),
-    userAgent: navigator.userAgent.slice(0, 300),
-  } });
+  const s = data.session;
+  if (!s) return;
+  const sid = sessionIdOf(s.access_token);
+  await db.from("user_devices").upsert({ user_id: s.user.id, session_id: sid, label: deviceLabel(navigator.userAgent), user_agent: navigator.userAgent.slice(0, 300), last_seen_at: new Date().toISOString() }, { onConflict: "user_id,session_id" });
 }
 export { sessionIdOf };
 
