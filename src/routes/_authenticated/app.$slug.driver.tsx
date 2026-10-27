@@ -195,7 +195,7 @@ function Driver() {
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button asChild variant="outline"><a href={`tel:${o.customer_phone}`}><Phone className="mr-2 h-4 w-4" />Appeler le client</a></Button>
-              {o.customer_phone && <Button asChild variant="outline" className="border-emerald-600/25 text-emerald-700 hover:bg-emerald-600/10 dark:text-emerald-300"><a href={`https://wa.me/${o.customer_phone.replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-2 h-4 w-4" />WhatsApp client</a></Button>
+              {o.customer_phone && <Button asChild variant="outline" className="border-emerald-600/25 text-emerald-700 hover:bg-emerald-600/10 dark:text-emerald-300"><a href={`https://wa.me/${o.customer_phone.replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-2 h-4 w-4" />WhatsApp client</a></Button>}
               <Button asChild variant="outline">
                 <a
                   target="_blank"
