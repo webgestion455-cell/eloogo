@@ -134,7 +134,7 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
       || /^\/track\/[a-f0-9]{32}$/.test(target)
       || /^\/s\/[a-z0-9-]+$/.test(target)
       || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)
-      || /^\/support(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/support(?:\/[a-z0-9_-]+)*(?:\?conversation=[0-9a-f-]{36})?$/.test(target)
     );
     if (!safeInternal) {
       toast.error("Cette notification ne contient pas de destination valide. Elle n’a pas été marquée comme lue.");
