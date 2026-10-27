@@ -175,9 +175,9 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   const accent = config.data.accentColor || "#2563eb";
 
   return (
-    <div className={mode === "page" ? "mx-auto w-full max-w-4xl px-0 sm:px-3" : "fixed inset-x-0 bottom-0 z-[90] flex justify-end p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:inset-auto sm:bottom-6 sm:right-6 sm:p-0"}>
-      {open && <section aria-label="Discussion avec l'entreprise" className={`${mode === "page" ? "flex h-[min(78dvh,820px)] min-h-[460px] w-full" : "fixed inset-0 flex h-[100dvh] w-screen rounded-none sm:static sm:mb-3 sm:h-[min(78dvh,680px)] sm:w-[min(94vw,440px)] sm:rounded-2xl"} min-h-0 max-h-[100dvh] flex-col overflow-hidden border bg-background shadow-2xl sm:max-h-[calc(100dvh-3rem)]`}>
-        <header className="flex items-center gap-3 px-4 py-3 text-white" style={{ backgroundColor: accent }}>
+    <div className={mode === "page" ? "h-full min-h-0 w-full" : "fixed inset-x-0 bottom-0 z-[90] flex justify-end p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:inset-auto sm:bottom-6 sm:right-6 sm:p-0"}>
+      {open && <section aria-label="Discussion avec l'entreprise" className={`${mode === "page" ? "flex h-full min-h-0 w-full rounded-none" : "fixed inset-0 flex h-[100dvh] w-screen rounded-none sm:static sm:mb-3 sm:h-[min(78dvh,680px)] sm:w-[min(94vw,440px)] sm:rounded-2xl"} min-h-0 max-h-[100dvh] flex-col overflow-hidden border-0 bg-background shadow-none sm:border sm:shadow-2xl sm:max-h-[calc(100dvh-3rem)]`}>
+        <header className="flex shrink-0 items-center gap-3 px-3 py-3 text-white sm:px-4" style={{ backgroundColor: accent }}>
           <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/15">{config.data.logoUrl ? <img src={config.data.logoUrl} alt="" className="h-full w-full object-contain" /> : <Headset className="h-5 w-5" />}</span>
           <div className="min-w-0 flex-1"><p className="font-semibold">{config.data.businessName || "Contactez-nous"}</p><p className="text-xs text-white/80">Réponse directement ici</p></div>
           {mode !== "page" && <button type="button" onClick={() => setOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-white/15" aria-label="Fermer le chat"><X className="h-4 w-4" /></button>}
@@ -218,7 +218,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           })}
           <div ref={messagesEndRef} aria-hidden="true" />
         </div>
-        <form onSubmit={(event) => void submit(event)} className="sticky bottom-0 z-10 shrink-0 border-t bg-background p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:pb-3">
+        <form onSubmit={(event) => void submit(event)} className="relative z-10 shrink-0 border-t bg-background p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] sm:p-3 sm:pb-3">
           <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp"
             disabled={sending || starting} onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
           {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">

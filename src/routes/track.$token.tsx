@@ -451,9 +451,9 @@ function Track() {
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {data.driver_name ? "Votre coursier" : "En attente d’attribution"}
                     {data.driver_updated_at && (
-                      <span className="ml-2 inline-flex items-center gap-1.5">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        Position actualisée à {new Date(data.driver_updated_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                      <span className="mt-1 inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words text-xs leading-5 sm:ml-2 sm:mt-0">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                        <span>Position actualisée à {new Date(data.driver_updated_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
                       </span>
                     )}
                   </p>

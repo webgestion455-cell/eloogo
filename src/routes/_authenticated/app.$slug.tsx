@@ -181,7 +181,7 @@ function TenantLayout() {
           <button onClick={() => setOpen(true)} className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]"><MoreHorizontal className="h-5 w-5" />Plus</button>
         </nav>}
       </div>
-      {data.role === "owner" && <ElooGoSupportChat />}
+      {data.role === "owner" && pathname === `/app/${slug}` && <ElooGoSupportChat />}
     </TenantProvider>
   );
 }

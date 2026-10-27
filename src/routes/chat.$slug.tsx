@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowUpRight, LoaderCircle, MessageCircle, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, LoaderCircle, MessageCircle } from "lucide-react";
 import { PublicCustomerChatWidget } from "@/components/sites/PublicCustomerChatWidget";
 import { getPublicChatConfig } from "@/lib/customer-chat.functions";
 
@@ -43,22 +43,15 @@ function PublicChatPage() {
     </main>;
   }
 
-  const businessName = config.data.businessName || "Notre équipe";
-  return <main className="min-h-[100dvh] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 via-background to-background px-3 py-5 sm:px-6 sm:py-8">
-    <div className="mx-auto max-w-5xl">
-      <header className="mb-5 flex flex-col gap-4 rounded-2xl border bg-card/90 p-4 shadow-soft backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:p-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-primary text-primary-foreground">{config.data.logoUrl ? <img src={config.data.logoUrl} alt="" className="h-full w-full bg-background object-contain" /> : <MessageCircle className="h-6 w-6" />}</span>
-          <div className="min-w-0"><p className="truncate text-lg font-semibold">{businessName}</p><p className="text-sm text-muted-foreground">Messagerie officielle · Support client</p></div>
-        </div>
-        <span className="inline-flex items-center gap-2 self-start rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 sm:self-auto"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Conversation sécurisée</span>
+  return <main className="h-[100dvh] min-h-0 overflow-hidden bg-background">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 items-center gap-3 border-b px-3 py-2.5 sm:px-4">
+        <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-primary text-primary-foreground">{config.data.logoUrl ? <img src={config.data.logoUrl} alt="" className="h-full w-full bg-background object-contain" /> : <MessageCircle className="h-5 w-5" />}</span>
+        <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{config.data.businessName || "Notre équipe"}</p><p className="text-xs text-muted-foreground">Messagerie client</p></div>
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300 sm:text-xs"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Sécurisée</span>
       </header>
-      <section className="mb-5 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Nous sommes à votre écoute</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Comment pouvons-nous vous aider ?</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Écrivez directement à l'équipe de {businessName}. Votre conversation reste accessible dans cette session sur cet appareil.</p></div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> Connexion protégée</div>
-      </section>
-      <PublicCustomerChatWidget slug={slug} mode="page" />
-      <footer className="mt-5 flex flex-col gap-2 px-1 text-center text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:text-left"><span>Ne partagez pas de mots de passe ni de données bancaires sensibles dans le chat.</span><a href="https://eloogo.app" className="inline-flex items-center justify-center gap-1 hover:text-foreground">Propulsé par ElooGo <ArrowUpRight className="h-3 w-3" /></a></footer>
+      <div className="min-h-0 flex-1 overflow-hidden"><PublicCustomerChatWidget slug={slug} mode="page" /></div>
+      <footer className="shrink-0 border-t px-3 py-1.5 text-center text-[10px] text-muted-foreground">Ne partagez pas de mots de passe ni de données bancaires sensibles. · Propulsé par ElooGo</footer>
     </div>
   </main>;
 }
