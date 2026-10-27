@@ -89,11 +89,11 @@ export function PlatformNotificationCenter() {
   async function markRead(item: PlatformNotification) {
     const target = item.action_url;
     const safeInternal = typeof target === "string" && (
-      /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(target)
-      || /^\\/admin(?:\\/[a-z0-9_-]+)*$/.test(target)
-      || /^\\/support(?:\\/[a-z0-9_-]+)*$/.test(target)
-      || /^\\/track\\/[a-f0-9]{32}$/.test(target)
-      || /^\\/s\\/[a-z0-9-]+$/.test(target)
+      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/support(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/track\/[a-f0-9]{32}$/.test(target)
+      || /^\/s\/[a-z0-9-]+$/.test(target)
     );
     if (!safeInternal) {
       setMessage("Cette notification ne contient pas de destination valide. Elle n’a pas été marquée comme lue.");
