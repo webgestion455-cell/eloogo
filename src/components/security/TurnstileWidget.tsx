@@ -16,7 +16,7 @@ type Props = { action: string; resetKey: number; onToken: (token: string) => voi
 
 export function TurnstileWidget({ action, resetKey, onToken }: Props) {
   const container = useRef<HTMLDivElement>(null);
-  const sitekey = (import.meta.env as Record<string, string | undefined>)["VITE_TURNSTILE_SITEKEY"] ?? "";
+  // The site key is public by design. Keep a production fallback so a missing build-time\n  // VITE_ variable never disables login, signup, Google OAuth, or public-site forms.\n  const sitekey = (import.meta.env as Record<string, string | undefined>)["VITE_TURNSTILE_SITEKEY"] || "0x4AAAAAAFol_keDuHXUuJG2";
 
   useEffect(() => {
     onToken("");
