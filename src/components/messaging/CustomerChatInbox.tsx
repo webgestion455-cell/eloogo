@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { MessageBody } from "@/components/messaging/MessageBody";
+import { MessageBubble } from "@/components/messaging/MessageBubble";
 import { Input } from "@/components/ui/input";
 import { createMessageMediaUpload } from "@/lib/message-media.functions";
 import { useAudioRecording } from "@/hooks/useAudioRecording";
@@ -207,7 +207,11 @@ export function CustomerChatInbox() {
             </header>
             <div className="flex-1 min-h-[35dvh] max-h-[62dvh] space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
               {messagesQ.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-5 w-5 animate-spin" /></div>}
-              {(messagesQ.data ?? []).map((message) => { const mine = message.sender_type === "member"; return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`min-w-0 max-w-[min(88%,42rem)] rounded-2xl border px-4 py-3 text-sm leading-relaxed shadow-sm ring-1 ring-black/[0.02] ${mine ? "rounded-br-md border-primary/20 bg-primary text-primary-foreground shadow-primary/10" : "rounded-bl-md border-border/70 bg-card text-card-foreground"}`}><MessageBody body={message.body} tenantId={tenant.id} conversationId={selected.id} className={`[overflow-wrap:anywhere] [&_a]:underline [&_p]:my-1 ${message.deleted_at ? "italic opacity-70" : ""}`} /><p className="mt-1 text-right text-[10px] opacity-70">{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p></div></div>; })}
+              {(messagesQ.data ?? []).map((message) => {
+                const mine = message.sender_type === "member";
+                return <MessageBubble key={message.id} body={message.body} mine={mine} createdAt={message.created_at}
+                  editedAt={message.edited_at} deletedAt={message.deleted_at} tenantId={tenant.id} conversationId={selected.id} />;
+              })}
               <div ref={bottomRef} />
             </div>
             <form onSubmit={(event) => void sendReply(event)} className="border-t p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))]">

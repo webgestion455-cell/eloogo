@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound, ExternalLink } from "lucide-react";
+import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
 import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
@@ -460,33 +460,36 @@ function Track() {
                   {(data.delivery_address || driver) && (
                 <div className="flex flex-wrap gap-2 pb-3">
                   {data.delivery_address && <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(data.delivery_address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><MapPin className="h-3.5 w-3.5" />Ouvrir l’adresse dans Google Maps</a>}
-                  {driver && <a href={"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + driver[0] + "," + driver[1]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"><ExternalLink className="h-3.5 w-3.5" />Vue immersive si disponible</a>}
                 </div>
               )}
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {data.driver_phone && (
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {data.driver_phone ? (
                   <>
                     <a
                       href={`https://wa.me/${data.driver_phone.replace(/[^0-9]/g, "")}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center gap-2 rounded-full border border-emerald-600/25 bg-emerald-600/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-600/15 dark:text-emerald-300"
-                      aria-label="Envoyer un message WhatsApp au coursier"
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-emerald-600/25 bg-emerald-600/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-600/15 dark:text-emerald-300"
+                      aria-label="Discuter avec le livreur sur WhatsApp"
                     >
                       <MessageCircle className="h-4 w-4" />
-                      <span className="hidden sm:inline">WhatsApp</span>
+                      <span>Discuter</span>
                     </a>
                     <a
                       href={`tel:${data.driver_phone}`}
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition hover:opacity-90"
-                      aria-label="Appeler le coursier"
-                      title="Appeler le coursier"
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
+                      aria-label="Appeler le livreur"
                     >
                       <Phone className="h-4 w-4" />
+                      <span>Appeler</span>
                     </a>
                   </>
+                ) : (
+                  <span className="max-w-52 text-right text-xs text-muted-foreground">
+                    Les coordonnées du livreur apparaîtront dès qu’elles seront disponibles.
+                  </span>
                 )}
               </div>
             </div>

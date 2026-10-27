@@ -1193,7 +1193,54 @@ function Checkout({
     zone: site.zones[0]?.id ?? "",
   });
   const [loc, setLoc] = useState<[number, number] | null>(null);
+  const [addressSuggestions, setAddressSuggestions] = useState<{ label: string; lat: number; lng: number }[]>([]);
+  const [addressSearching, setAddressSearching] = useState(false);
+  const [addressSelected, setAddressSelected] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Suggestions d'adresse à la frappe : la position GPS reste facultative et l'adresse libre reste acceptée.
+  useEffect(() => {
+    const query = f.address.trim();
+    if (addressSelected || query.length < 4) {
+      setAddressSuggestions([]);
+      setAddressSearching(false);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setAddressSearching(true);
+      try {
+        const response = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&lang=fr`);
+        if (!response.ok) throw new Error("Address suggestions unavailable");
+        const result = await response.json() as {
+          features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, unknown> }[];
+        };
+        const suggestions = (result.features ?? []).flatMap((feature) => {
+          const coordinates = feature.geometry?.coordinates;
+          const properties = feature.properties ?? {};
+          if (!coordinates || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])) return [];
+          const houseNumber = typeof properties.housenumber === "string" || typeof properties.housenumber === "number" ? String(properties.housenumber) : "";
+          const street = typeof properties.street === "string" ? properties.street : "";
+          const parts = [
+            typeof properties.name === "string" ? properties.name : "",
+            houseNumber && street ? `${houseNumber} ${street}` : street,
+            typeof properties.district === "string" ? properties.district : "",
+            typeof (properties.city || properties.locality) === "string" ? String(properties.city || properties.locality) : "",
+            typeof properties.state === "string" ? properties.state : "",
+            typeof properties.country === "string" ? properties.country : "",
+          ].filter((part) => Boolean(part.trim()));
+          const label = [...new Set(parts)].join(", ");
+          return label ? [{ label, lng: coordinates[0], lat: coordinates[1] }] : [];
+        });
+        if (active) setAddressSuggestions(suggestions);
+      } catch {
+        if (active) setAddressSuggestions([]);
+      } finally {
+        if (active) setAddressSearching(false);
+      }
+    }, 650);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [f.address, addressSelected]);
 
   // Ne proposer que les méthodes configurées par l'établissement ET disponibles côté serveur.
   const getAvailableMethods = useServerFn(getAvailableOrderPaymentMethods);
@@ -1289,6 +1336,8 @@ function Checkout({
           const clean = parts.length > 0 ? parts.join(", ") : data.display_name;
           if (clean) {
             setF((v) => ({ ...v, address: clean }));
+            setAddressSelected(true);
+            setAddressSuggestions([]);
             toast.success("Position GPS et adresse détectées !");
             setLocating(false);
             return;
@@ -1310,6 +1359,8 @@ function Checkout({
           ].filter(Boolean);
           if (parts2.length > 0) {
             setF((v) => ({ ...v, address: parts2.join(", ") }));
+            setAddressSelected(true);
+            setAddressSuggestions([]);
             toast.success("Position GPS détectée !");
             setLocating(false);
             return;
@@ -1566,15 +1617,52 @@ function Checkout({
                       Les tarifs de livraison ne sont pas encore définis pour cette boutique. Le total affiché couvre les articles ; l'établissement confirmera les frais de livraison avant l'expédition.
                     </p>
                   )}
-                  <div className="space-y-1">
-                    <Label className="text-xs">Précisions de livraison *</Label>
+                  <div className="relative space-y-1">
+                    <Label className="text-xs">Adresse de livraison *</Label>
                     <Input
                       required
-                      placeholder="Quartier, rue, numéro de maison, repère"
+                      autoComplete="street-address"
+                      placeholder="Saisissez une adresse, un quartier ou un repère"
                       value={f.address}
-                      onChange={(e) => setF({ ...f, address: e.target.value })}
-                      className="h-9 text-xs rounded-lg bg-background"
+                      onChange={(e) => {
+                        setAddressSelected(false);
+                        setLoc(null);
+                        setF({ ...f, address: e.target.value });
+                      }}
+                      className="h-10 rounded-lg bg-background text-xs"
+                      aria-autocomplete="list"
+                      aria-expanded={addressSuggestions.length > 0}
                     />
+                    {addressSearching && (
+                      <p role="status" className="flex items-center gap-2 px-1 py-1 text-[11px] text-muted-foreground">
+                        <Loader2 className="h-3 w-3 animate-spin" /> Recherche d’adresses…
+                      </p>
+                    )}
+                    {addressSuggestions.length > 0 && (
+                      <div role="listbox" aria-label="Suggestions d’adresses" className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-xl border bg-popover shadow-xl">
+                        {addressSuggestions.map((suggestion, index) => (
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            key={`${suggestion.lat}-${suggestion.lng}-${index}`}
+                            onClick={() => {
+                              setF((current) => ({ ...current, address: suggestion.label }));
+                              setLoc([suggestion.lat, suggestion.lng]);
+                              setAddressSelected(true);
+                              setAddressSuggestions([]);
+                            }}
+                            className="flex w-full items-start gap-2 border-b px-3 py-3 text-left text-xs last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                          >
+                            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                            <span>{suggestion.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      L’adresse se complète automatiquement pendant la saisie. Vous pouvez sélectionner une suggestion ou conserver votre adresse personnalisée (bâtiment, étage, porte, repère).
+                    </p>
                   </div>
                 </div>
               )}
