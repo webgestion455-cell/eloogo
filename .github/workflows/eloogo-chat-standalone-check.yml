@@ -1,0 +1,50 @@
+name: ElooGo Chat standalone checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/eloogo-chat/**"
+      - ".github/workflows/eloogo-chat-standalone-check.yml"
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check apps/eloogo-chat/app.js
+          node --check apps/eloogo-chat/saas.js
+          node --check apps/eloogo-chat/customer.js
+          node --check apps/eloogo-chat/invite.js
+          node --check apps/eloogo-chat/inbox.js
+          node --check apps/eloogo-chat/admin.js
+          node --check apps/eloogo-chat/supabase-config.js
+      - name: Validate routes, CSP and independent auth
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, readdirSync } from 'node:fs';
+          import { strict as assert } from 'node:assert';
+          const root = 'apps/eloogo-chat';
+          const pages = ['index.html','fonctionnalites.html','equipe.html','chat-clients.html','securite.html','acces.html','auth.html','workspace.html','customer.html','invite.html','inbox.html','admin.html'];
+          for (const file of pages) {
+            const html = readFileSync(root + '/' + file, 'utf8');
+            assert.match(html, /<html lang="fr">/, file + ' needs French language metadata');
+            assert.doesNotMatch(html, /\sstyle\s*=/i, file + ' must not use inline styles under CSP');
+          }
+          const marketing = pages.slice(0, 6).map(file => readFileSync(root + '/' + file, 'utf8')).join('\n');
+          assert.doesNotMatch(marketing, /eloogo\.app\/auth/i, 'Marketing signup must not route to ElooGo principal');
+          assert.match(readFileSync(root + '/_redirects', 'utf8'), /\/c\/\*\s+\/customer\.html\s+200/, 'Public chat route must be configured');
+          const headers = readFileSync(root + '/_headers', 'utf8');
+          assert.match(headers, /Content-Security-Policy:/);
+          assert.match(headers, /aowzgerusqptpggfeyzz\.supabase\.co/);
+          console.log('Standalone pages, routes and CSP checks passed.');
+          NODE
+      - name: Check whitespace
+        run: git diff --check
