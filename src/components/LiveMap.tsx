@@ -107,6 +107,10 @@ export function LiveMap({ driver, dest, path, className, onRoute }: { driver?: L
         s.pos = driver;
       } else {
         glide(driver);
+        // Keep the courier visible during long trips without constantly recentering the map.
+        if (map && s.fitted && !map.getBounds().pad(-0.12).contains(driver)) {
+          map.panTo(driver, { animate: true, duration: 0.6 });
+        }
       }
     }
     if (path && path.length > 1) {
