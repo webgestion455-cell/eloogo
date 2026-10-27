@@ -87,16 +87,25 @@ export function PlatformNotificationCenter() {
   const unread = items.filter((item) => !item.read_at).length;
 
   async function markRead(item: PlatformNotification) {
+    const target = item.action_url;
+    const safeInternal = typeof target === "string" && (
+      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/support(?:\/[a-z0-9_-]+)*$/.test(target)
+      || /^\/track\/[a-f0-9]{32}$/.test(target)
+      || /^\/s\/[a-z0-9-]+$/.test(target)
+    );
+    if (!safeInternal) {
+      setMessage("Cette notification ne contient pas de destination valide. Elle n’a pas été marquée comme lue.");
+      return;
+    }
     if (!item.read_at) {
       const readAt = new Date().toISOString();
       const { error } = await db.from("platform_notifications").update({ read_at: readAt }).eq("id", item.id).eq("user_id", userId);
       if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
     }
     setOpen(false);
-    const target = item.action_url;
-    if (typeof target === "string" && (
-      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target) || target === "/admin" || target === "/support"
-    )) window.location.assign(target);
+    window.location.assign(target);
   }
 
   async function savePreference(channel: "email_enabled" | "push_enabled", enabled: boolean) {

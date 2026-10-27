@@ -34,7 +34,10 @@ function Kitchen() {
               {data?.filter((o) => o.status === c.s).slice().reverse().map((o) => (
                 <div key={o.id} className={`rounded-xl border-2 bg-card p-4 ${minutes(o.created_at) > 20 ? "border-destructive" : "border-border"}`}>
                   <div className="flex justify-between"><p className="font-display text-xl font-semibold">#{o.number}</p><p className="text-sm text-muted-foreground">{t(`type.${o.type}`)}{o.table_label ? ` · ${o.table_label}` : ""} · {minutes(o.created_at)} min</p></div>
-                  <ul className="mt-2 text-lg">{o.items.map((i, k) => <li key={k}><b>{i.qty}×</b> {i.name}</li>)}</ul>
+                  <ul className="mt-3 space-y-2">{o.items.map((i, k) => <li key={k} className="flex min-w-0 items-center gap-3 rounded-lg border border-border/60 p-2">
+                    {(i.image_url || i.image) ? <img src={i.image_url || i.image || ""} alt={i.name} loading="lazy" decoding="async" className="h-16 w-16 shrink-0 rounded-md border object-cover" /> : <span aria-hidden="true" className="grid h-16 w-16 shrink-0 place-items-center rounded-md border bg-muted text-[10px] text-muted-foreground">Article</span>}
+                    <span className="min-w-0 flex-1 break-words text-base leading-snug [overflow-wrap:anywhere]"><b className="text-primary">{i.qty}×</b> {i.name}</span>
+                  </li>)}</ul>
                   {o.notes && <p className="mt-2 rounded bg-brass/20 p-2 text-sm">{o.notes}</p>}
                   <Button className="mt-3 w-full" size="lg" onClick={() => set(o.id, c.s === "received" ? "preparing" : "ready")}>{c.s === "received" ? "Commencer" : "Prête"}</Button>
                 </div>

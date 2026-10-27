@@ -67,6 +67,13 @@ describe("notification email template", () => {
     expect(email.html).toContain("Track my order");
   });
 
+  it("accepts valid admin and support destinations while keeping paths internal", () => {
+    expect(safeNotificationPath("/admin")).toBe("/admin");
+    expect(safeNotificationPath("/admin/tenants")).toBe("/admin/tenants");
+    expect(safeNotificationPath("/support/conversations")).toBe("/support/conversations");
+    expect(safeNotificationPath("/admin/../../auth")).toBeNull();
+  });
+
   it("rejects external URLs and unknown tracking tokens", () => {
     expect(safeNotificationPath("https://evil.example/")).toBeNull();
     expect(safeNotificationPath("//evil.example")).toBeNull();
