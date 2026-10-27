@@ -185,7 +185,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           {(messages.data ?? []).map((message) => {
             const mine = message.sender_type === "visitor";
             const author = mine ? (name.trim() || "Vous") : (config.data.businessName || "Entreprise");
-            const initials = author.trim().split(/\\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
+            const initials = author.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
             return <article key={message.id} className="w-full min-w-0 border-b border-dotted border-slate-200 px-1 py-3 last:border-b-0">
               <div className="flex min-w-0 items-start gap-3">
                 <span aria-label={`Profil de ${author}`} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-sm border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-600">{initials}</span>
