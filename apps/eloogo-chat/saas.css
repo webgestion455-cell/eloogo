@@ -4,3 +4,5 @@
 .brand-logo-preview{margin-top:10px;padding:10px;border:1px solid #e3e8f0;border-radius:12px;display:inline-flex;align-items:center;gap:12px;color:#667085;font-size:.85rem}.brand-logo-preview img{width:64px;height:64px;object-fit:contain;border-radius:10px;background:#f8fafc}
 
 .public-link-row{margin:18px 0 22px;padding:14px;border:1px solid #e3e8f0;border-radius:12px;background:#fbfcfe}.public-link-row label{margin-top:0!important}.public-link-row>div{display:flex;gap:8px;align-items:center}.public-link-row input{min-width:0;flex:1;background:#f2f4f7!important;font-size:.82rem!important}.public-link-row .button{white-space:nowrap}
+
+.detail-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
