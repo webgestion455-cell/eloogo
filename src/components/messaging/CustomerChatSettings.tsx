@@ -56,13 +56,10 @@ export function CustomerChatSettings() {
         brand_logo_path: form.brand_logo_path,
         updated_at: new Date().toISOString(),
       };
-      const { data: existing, error: readError } = await db.from("tenant_chat_settings")
-        .select("tenant_id").eq("tenant_id", tenant.id).maybeSingle();
-      if (readError) throw readError;
-      const result = existing
-        ? await db.from("tenant_chat_settings").update(payload).eq("tenant_id", tenant.id)
-        : await db.from("tenant_chat_settings").insert({ tenant_id: tenant.id, ...payload });
-      if (result.error) throw result.error;
+      // Atomic save: avoids a read/insert race and preserves the tenant's logo path.
+      const { error } = await db.from("tenant_chat_settings")
+        .upsert({ tenant_id: tenant.id, ...payload }, { onConflict: "tenant_id" });
+      if (error) throw error;
       await qc.invalidateQueries({ queryKey: ["customer-chat-settings", tenant.id] });
       toast.success(form.widget_enabled ? "Le chat client est activé sur votre site public." : "Le chat client est désactivé.");
     } catch (error) {
