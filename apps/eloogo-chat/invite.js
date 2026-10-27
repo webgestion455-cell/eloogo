@@ -13,7 +13,7 @@ async function hashToken(value) {
 async function boot() {
   if (!/^[a-f0-9]{64}$/i.test(token)) { show("Ce lien d'invitation est invalide.", "error"); return; }
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) { show("Connectez-vous avec l'adresse e-mail qui a reçu cette invitation, puis revenez sur ce lien.", "info"); $("invite-login").href = "/auth.html?mode=login&next=" + encodeURIComponent(location.pathname + location.search); return; }
+  if (!user) { show("Connectez-vous avec l'adresse e-mail qui a reçu cette invitation, puis revenez sur ce lien.", "info"); $("invite-login").href = "/auth?mode=login&next=" + encodeURIComponent(location.pathname + location.search); return; }
   show("Invitation prête pour " + (user.email || "votre compte") + ". Confirmez pour rejoindre l'équipe.", "success");
   $("accept-invite").disabled = false;
 }
@@ -25,7 +25,7 @@ $("accept-invite").addEventListener("click", async () => {
     if (error) throw error;
     if (data?.error) throw new Error(data.error);
     show("Invitation acceptée. Vous pouvez maintenant ouvrir votre espace.", "success");
-    setTimeout(() => location.assign("/workspace.html"), 1000);
+    setTimeout(() => location.assign("/workspace"), 1000);
   } catch (error) { show(error.message || "Impossible d'accepter cette invitation.", "error"); $("accept-invite").disabled = false; }
 });
 boot();
