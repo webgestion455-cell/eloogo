@@ -1,6 +1,4 @@
+# Cloudflare Pages already serves clean URLs for matching .html files.
+# Do not rewrite /auth -> /auth.html (or similar): clean-URL normalization
+# can redirect back to /auth and create ERR_TOO_MANY_REDIRECTS.
 /c/* /customer.html 200
-/auth /auth.html 200
-/workspace /workspace.html 200
-/admin /admin.html 200
-/inbox /inbox.html 200
-/invite /invite.html 200
