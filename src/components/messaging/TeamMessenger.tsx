@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { MessageBody } from "@/components/messaging/MessageBody";
+import { MessageBubble } from "@/components/messaging/MessageBubble";
 import { Input } from "@/components/ui/input";
 import { createMessageMediaUpload } from "@/lib/message-media.functions";
 import { useAudioRecording } from "@/hooks/useAudioRecording";
@@ -329,19 +329,20 @@ export function TeamMessenger() {
                 {(messagesQ.data ?? []).map((message) => {
                   const mine = message.sender_id === userId;
                   const deleted = Boolean(message.deleted_at);
-                  return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                    <div className={`min-w-0 max-w-[min(88%,42rem)] rounded-2xl border px-4 py-3 text-sm leading-relaxed shadow-sm ring-1 ring-black/[0.02] ${mine ? "rounded-br-md border-primary/20 bg-primary text-primary-foreground shadow-primary/10" : "rounded-bl-md border-border/70 bg-card text-card-foreground"}`}>
-                      <MessageBody body={message.body} tenantId={tenant.id} conversationId={selected.id} className={`[overflow-wrap:anywhere] [&_a]:underline [&_p]:my-1 ${deleted ? "italic opacity-70" : ""}`} />
-                      <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-70">
-                        {message.edited_at && !deleted && <span>modifié</span>}
-                        <span>{new Date(message.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
-                        {mine && !deleted && Date.now() - new Date(message.created_at).getTime() < 15 * 60 * 1000 && <>
-                          <button title="Modifier" aria-label="Modifier le message" onClick={() => { setEditingId(message.id); setDraft(message.body); }}><Edit2 className="h-3 w-3" /></button>
-                          <button title="Supprimer" aria-label="Supprimer le message" onClick={() => void removeMessage(message)}><X className="h-3 w-3" /></button>
-                        </>}
-                      </div>
-                    </div>
-                  </div>;
+                  return <MessageBubble
+                    key={message.id}
+                    body={message.body}
+                    mine={mine}
+                    createdAt={message.created_at}
+                    editedAt={message.edited_at}
+                    deletedAt={message.deleted_at}
+                    tenantId={tenant.id}
+                    conversationId={selected.id}
+                    actions={mine && !deleted && Date.now() - new Date(message.created_at).getTime() < 15 * 60 * 1000 ? <>
+                      <button title="Modifier" aria-label="Modifier le message" onClick={() => { setEditingId(message.id); setDraft(message.body); }}><Edit2 className="h-3 w-3" /></button>
+                      <button title="Supprimer" aria-label="Supprimer le message" onClick={() => void removeMessage(message)}><X className="h-3 w-3" /></button>
+                    </> : null}
+                  />;
                 })}
                 <div ref={bottomRef} />
               </div>
