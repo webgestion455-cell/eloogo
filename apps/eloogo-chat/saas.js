@@ -35,7 +35,7 @@ if ($("signup-form") && $("login-form")) {
     hideAlert("auth-alert");
     const next = new URLSearchParams(location.search).get("next");
     const nextParam = next && next.startsWith("/") && !next.startsWith("//") ? "&next=" + encodeURIComponent(next) : "";
-    history.replaceState(null, "", (mode === "login" ? "/auth.html?mode=login" : "/auth.html?mode=signup") + nextParam);
+    history.replaceState(null, "", (mode === "login" ? "/auth.html?mode=login" : mode === "reset" ? "/auth.html?mode=reset" : "/auth.html?mode=signup") + nextParam + (mode === "reset" ? location.hash : ""));
   };
   tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
   const initialMode = location.hash.includes("type=recovery") || new URLSearchParams(location.search).get("mode") === "reset" ? "reset" : new URLSearchParams(location.search).get("mode") === "login" ? "login" : "signup";
@@ -182,7 +182,7 @@ if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
         const payload = { organization_id: activeOrganization.id, brand_logo_path: logoPath, brand_name: $("brand-name").value.trim(), brand_primary_color: $("brand-color").value, public_chat_enabled: $("public-chat-enabled").checked, updated_at: new Date().toISOString() };
         const { error } = await supabase.from("organization_settings").update(payload).eq("organization_id", activeOrganization.id);
         if (error) throw error;
-        showAlert("workspace-alert", "Paramètres enregistrés. Le chat public ne sera accessible qu'après activation de son service sécurisé.", "success");
+        showAlert("workspace-alert", "Paramètres enregistrés. Votre identité de marque et les réglages de chat sont à jour.", "success");
       } catch (error) { showAlert("workspace-alert", error.message || "Impossible d’enregistrer les paramètres.", "error"); }
       finally { if (button) { button.disabled = false; button.textContent = "Enregistrer les paramètres"; } }
     });
