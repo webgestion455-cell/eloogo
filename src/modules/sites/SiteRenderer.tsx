@@ -27,12 +27,12 @@ type Cart = Record<string, number>;
 const HOME_TYPES = ["about", "testimonials", "reviews"];
 
 function readPublicHoneypot(event: React.FormEvent): string {
-  return event.currentTarget.querySelector<HTMLInputElement>('input[name="fax_number"]')?.value ?? "";
+  return event.currentTarget.querySelector<HTMLInputElement>("input[data-public-honeypot]")?.value ?? "";
 }
 
 function PublicHoneypot() {
   return <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}>
-    <input type="text" name="fax_number" tabIndex={-1} autoComplete="off" defaultValue="" />
+    <input type="text" name="public_form_trap_6f2d" data-public-honeypot="" tabIndex={-1} autoComplete="new-password" defaultValue="" aria-hidden="true" />
   </div>;
 }
 
