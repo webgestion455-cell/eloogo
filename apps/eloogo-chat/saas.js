@@ -1,0 +1,166 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-config.js";
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+});
+const $ = (id) => document.getElementById(id);
+const showAlert = (id, message, kind = "info") => {
+  const el = $(id); if (!el) return;
+  el.textContent = message; el.className = "saas-alert " + kind; el.hidden = false;
+};
+const hideAlert = (id) => { const el = $(id); if (el) el.hidden = true; };
+const normalizeSlug = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+const sha256 = async (value) => {
+  const bytes = new TextEncoder().encode(value);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+const safeText = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+
+if ($("year")) $("year").textContent = String(new Date().getFullYear());
+
+if ($("signup-form") && $("login-form")) {
+  const tabs = [...document.querySelectorAll(".auth-tab")];
+  const setMode = (mode) => {
+    $("signup-form").hidden = mode !== "signup";
+    $("login-form").hidden = mode !== "login";
+    tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.mode === mode));
+    hideAlert("auth-alert");
+    history.replaceState(null, "", mode === "login" ? "/auth.html?mode=login" : "/auth.html?mode=signup");
+  };
+  tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
+  const initialMode = new URLSearchParams(location.search).get("mode") === "login" ? "login" : "signup";
+  setMode(initialMode);
+  $("signup-form").addEventListener("submit", async (event) => {
+    event.preventDefault(); hideAlert("auth-alert");
+    const button = event.submitter; if (button) { button.disabled = true; button.textContent = "Création du compte…"; }
+    const name = $("signup-name").value.trim();
+    const email = $("signup-email").value.trim().toLowerCase();
+    const password = $("signup-password").value;
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email, password, options: { data: { full_name: name }, emailRedirectTo: location.origin + "/workspace.html" },
+      });
+      if (error) throw error;
+      if (data.session) location.assign("/workspace.html");
+      else showAlert("auth-alert", "Compte créé. Consultez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous. Pensez aussi à vérifier les courriers indésirables.", "success");
+      $("signup-form").reset();
+    } catch (error) { showAlert("auth-alert", error.message || "Impossible de créer le compte pour le moment.", "error"); }
+    finally { if (button) { button.disabled = false; button.innerHTML = 'Créer mon compte <span>→</span>'; } }
+  });
+  $("login-form").addEventListener("submit", async (event) => {
+    event.preventDefault(); hideAlert("auth-alert");
+    const button = event.submitter; if (button) { button.disabled = true; button.textContent = "Connexion…"; }
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: $("login-email").value.trim().toLowerCase(), password: $("login-password").value });
+      if (error) throw error;
+      location.assign("/workspace.html");
+    } catch (error) { showAlert("auth-alert", error.message || "Connexion impossible. Vérifiez vos identifiants.", "error"); }
+    finally { if (button) { button.disabled = false; button.innerHTML = "Se connecter <span>→</span>"; } }
+  });
+  $("forgot-password").addEventListener("click", async () => {
+    const email = $("login-email").value.trim().toLowerCase();
+    if (!email) { showAlert("auth-alert", "Saisissez votre adresse e-mail avant de demander la réinitialisation.", "error"); return; }
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/auth.html?mode=login" });
+    showAlert("auth-alert", error ? error.message : "Si un compte correspond à cette adresse, un e-mail de réinitialisation va être envoyé.", error ? "error" : "success");
+  });
+}
+
+if ($("workspace-wrap") || $("create-org-panel") || $("org-list-panel")) {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) location.replace("/auth.html?mode=login");
+  else {
+    const user = authData.user;
+    if ($("signed-in-email")) $("signed-in-email").textContent = user.email || "";
+    if ($("greeting-name")) $("greeting-name").textContent = (user.user_metadata?.full_name || user.email?.split("@")[0] || "bienvenue").split(" ")[0];
+    $("logout-button")?.addEventListener("click", async () => { await supabase.auth.signOut(); location.assign("/auth.html?mode=login"); });
+    let organizations = [];
+    let activeOrganization = null;
+    const roleLabels = { owner: "Propriétaire", admin: "Administrateur", supervisor: "Superviseur", agent: "Agent", viewer: "Lecture seule" };
+    const loadOrganizations = async () => {
+      hideAlert("workspace-alert");
+      const { data, error } = await supabase.from("organizations").select("id,name,slug,status,created_at").order("created_at", { ascending: false });
+      if (error) { showAlert("workspace-alert", "Impossible de charger vos espaces : " + error.message, "error"); return; }
+      organizations = data || [];
+      $("create-org-panel").hidden = organizations.length > 0;
+      $("org-list-panel").hidden = organizations.length === 0;
+      $("org-detail-panel").hidden = true;
+      $("org-list").innerHTML = organizations.map((org) => '<article class="org-card" role="button" tabindex="0" data-org="' + safeText(org.id) + '"><h3>' + safeText(org.name) + '</h3><p>chat.eloogo.app/c/' + safeText(org.slug) + '</p><div class="org-card-footer"><span>' + safeText(org.status === "active" ? "Actif" : org.status) + '</span><span class="role-pill">Ouvrir l’espace →</span></div></article>').join("");
+      $("org-list").querySelectorAll("[data-org]").forEach((card) => {
+        const open = () => openOrganization(card.dataset.org);
+        card.addEventListener("click", open);
+        card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
+      });
+    };
+    const openOrganization = async (id) => {
+      const org = organizations.find((item) => item.id === id); if (!org) return;
+      activeOrganization = org;
+      $("org-list-panel").hidden = true; $("create-org-panel").hidden = true; $("org-detail-panel").hidden = false;
+      $("detail-org-name").textContent = org.name; $("detail-org-meta").textContent = "Identifiant : " + org.id + " · Lien demandé : chat.eloogo.app/c/" + org.slug;
+      hideAlert("workspace-alert");
+      const { data: settings, error } = await supabase.from("organization_settings").select("*").eq("organization_id", id).maybeSingle();
+      if (error) { showAlert("workspace-alert", "Paramètres indisponibles : " + error.message, "error"); return; }
+      $("brand-name").value = settings?.brand_name || org.name;
+      $("brand-color").value = settings?.brand_primary_color || "#2563eb";
+      $("public-chat-enabled").checked = Boolean(settings?.public_chat_enabled);
+      const { data: subscription } = await supabase.from("organization_subscriptions").select("status,plan_id,plans(name,code,max_agents,max_conversations_month)").eq("organization_id", id).maybeSingle();
+      if (subscription?.plans) {
+        $("plan-name").textContent = subscription.plans.name;
+        $("plan-details").textContent = "Jusqu’à " + subscription.plans.max_agents + " agents · " + subscription.plans.max_conversations_month.toLocaleString("fr-FR") + " conversations/mois";
+      }
+      $("invite-result").hidden = true;
+      $("invite-form").dataset.orgId = id;
+    };
+    $("create-org-form").addEventListener("submit", async (event) => {
+      event.preventDefault(); hideAlert("workspace-alert");
+      const button = event.submitter; if (button) { button.disabled = true; button.textContent = "Création…"; }
+      const name = $("org-name").value.trim();
+      const slug = normalizeSlug($("org-slug").value || name);
+      if (slug.length < 3 || slug.length > 60) { showAlert("workspace-alert", "Le lien doit contenir au moins 3 caractères.", "error"); if (button) button.disabled = false; return; }
+      try {
+        const { error } = await supabase.from("organizations").insert({ name, slug, owner_id: user.id });
+        if (error) throw error;
+        $("create-org-form").reset();
+        showAlert("workspace-alert", "Votre espace entreprise a été créé.", "success");
+        await loadOrganizations();
+      } catch (error) { showAlert("workspace-alert", error.message || "Impossible de créer l’espace.", "error"); }
+      finally { if (button) { button.disabled = false; button.innerHTML = 'Créer mon espace <span>→</span>'; } }
+    });
+    $("org-name").addEventListener("input", () => { if (!$("org-slug").dataset.edited) $("org-slug").value = normalizeSlug($("org-name").value); });
+    $("org-slug").addEventListener("input", () => { $("org-slug").dataset.edited = "1"; $("org-slug").value = normalizeSlug($("org-slug").value); });
+    $("new-org-button")?.addEventListener("click", () => { $("org-list-panel").hidden = true; $("create-org-panel").hidden = false; });
+    $("back-orgs-button")?.addEventListener("click", () => { $("org-detail-panel").hidden = true; $("org-list-panel").hidden = false; });
+    $("org-settings-form").addEventListener("submit", async (event) => {
+      event.preventDefault(); if (!activeOrganization) return;
+      hideAlert("workspace-alert");
+      const button = event.submitter; if (button) { button.disabled = true; button.textContent = "Enregistrement…"; }
+      try {
+        const payload = { organization_id: activeOrganization.id, brand_name: $("brand-name").value.trim(), brand_primary_color: $("brand-color").value, public_chat_enabled: $("public-chat-enabled").checked, updated_at: new Date().toISOString() };
+        const { error } = await supabase.from("organization_settings").update(payload).eq("organization_id", activeOrganization.id);
+        if (error) throw error;
+        showAlert("workspace-alert", "Paramètres enregistrés. Le chat public ne sera accessible qu'après activation de son service sécurisé.", "success");
+      } catch (error) { showAlert("workspace-alert", error.message || "Impossible d’enregistrer les paramètres.", "error"); }
+      finally { if (button) { button.disabled = false; button.textContent = "Enregistrer les paramètres"; } }
+    });
+    $("invite-form").addEventListener("submit", async (event) => {
+      event.preventDefault(); const orgId = $("invite-form").dataset.orgId; if (!orgId) return;
+      hideAlert("workspace-alert");
+      const email = $("invite-email").value.trim().toLowerCase();
+      const role = $("invite-role").value;
+      const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+      const token = [...tokenBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const tokenHash = await sha256(token);
+      const { error } = await supabase.from("organization_invitations").insert({ organization_id: orgId, email, role, token_hash: tokenHash, invited_by: user.id, expires_at: new Date(Date.now() + 7 * 86400000).toISOString() });
+      if (error) { showAlert("workspace-alert", error.message || "Impossible de créer l’invitation.", "error"); return; }
+      $("invite-link").value = location.origin + "/invite.html?token=" + encodeURIComponent(token);
+      $("invite-result").hidden = false;
+      showAlert("workspace-alert", "Invitation préparée. L’acceptation sécurisée sera disponible dès l’activation du service d’invitations.", "success");
+    });
+    $("copy-invite")?.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText($("invite-link").value); $("copy-invite").textContent = "Lien copié ✓"; }
+      catch { $("invite-link").select(); document.execCommand("copy"); $("copy-invite").textContent = "Lien copié ✓"; }
+    });
+    await loadOrganizations();
+  }
+}
