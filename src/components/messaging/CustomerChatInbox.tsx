@@ -210,7 +210,9 @@ export function CustomerChatInbox() {
               {(messagesQ.data ?? []).map((message) => {
                 const mine = message.sender_type === "member";
                 return <MessageBubble key={message.id} body={message.body} mine={mine} createdAt={message.created_at}
-                  editedAt={message.edited_at} deletedAt={message.deleted_at} tenantId={tenant.id} conversationId={selected.id} />;
+                  editedAt={message.edited_at} deletedAt={message.deleted_at} tenantId={tenant.id} conversationId={selected.id}
+                  authorName={mine ? "Votre équipe" : (visitor?.display_name || selected.title || "Client")}
+                  authorSubtitle={mine ? tenant.name : (visitor?.contact_email || "Client du site public")} />;
               })}
               <div ref={bottomRef} />
             </div>
