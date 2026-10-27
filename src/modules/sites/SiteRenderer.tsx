@@ -385,7 +385,7 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
       </nav>
 
       {open && <Checkout site={site} cart={cart} setCart={setCart} onClose={() => setOpen(false)} money={money} table={table} />}
-      <PublicCustomerChatWidget slug={site.tenant.slug} />
+      {(!page || current?.type === "contact") && <PublicCustomerChatWidget slug={site.tenant.slug} />}
     </div>
   );
 }
