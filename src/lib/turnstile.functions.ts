@@ -218,6 +218,41 @@ export const completeOAuthDeviceApproval = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+const registerAuthenticatedDeviceInput = z.object({
+  accessToken: z.string().min(20).max(4096),
+  label: z.string().trim().min(1).max(120),
+  userAgent: z.string().max(500).optional().default(""),
+});
+
+/** Records the current authenticated session without granting the browser table write privileges. */
+export const registerAuthenticatedDevice = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => registerAuthenticatedDeviceInput.parse(input))
+  .handler(async ({ data }) => {
+    const url = process.env["SUPABASE_URL"];
+    const key = process.env["SUPABASE_PUBLISHABLE_KEY"] || process.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+    if (!url || !key) throw new Error("device_verification_unavailable");
+    const authClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    const { data: verified, error: authError } = await authClient.auth.getUser(data.accessToken);
+    if (authError || !verified.user) throw new Error("device_verification_unavailable");
+    let sessionId = "";
+    try {
+      const encoded = data.accessToken.split(".")[1];
+      if (!encoded) throw new Error("missing claims");
+      const claims = JSON.parse(atob(encoded.replace(/-/g, "+").replace(/_/g, "/"))) as { session_id?: unknown };
+      if (typeof claims.session_id !== "string" || !claims.session_id) throw new Error("missing session id");
+      sessionId = claims.session_id;
+    } catch { throw new Error("device_verification_unavailable"); }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const admin = supabaseAdmin as any;
+    const { error } = await admin.from("user_devices").upsert({
+      user_id: verified.user.id, session_id: sessionId, label: data.label,
+      user_agent: data.userAgent, last_seen_at: new Date().toISOString(),
+    }, { onConflict: "user_id,session_id" });
+    if (error) { console.error("registerAuthenticatedDevice:", error); throw new Error("device_verification_unavailable"); }
+    return { ok: true as const };
+  });
+
 const contactInput = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(200),
