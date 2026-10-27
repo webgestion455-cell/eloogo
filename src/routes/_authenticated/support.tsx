@@ -11,11 +11,13 @@ import { Link } from "@tanstack/react-router";
 import { Loader2, ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/support")({
+  validateSearch: z.object({ conversation: z.string().uuid().optional() }),
   head: () => ({ meta: [{ title: "Support ElooGo — ElooGo" }, { name: "description", content: "Traitement des demandes de support des entreprises clientes." }] }),
   component: () => <MfaGate><SupportWorkspace /></MfaGate>,
 });
 
 function SupportWorkspace() {
+  const { conversation } = Route.useSearch();
   const access = useQuery({
     queryKey: ["platform-support-access"],
     queryFn: async () => {
