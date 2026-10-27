@@ -42,7 +42,11 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
       return (data ?? []) as SupportAgentIdentity[];
     },
   });
-  useEffect(() => {\n    if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) setSelectedId(initialConversationId);\n  }, [initialConversationId, threads.data]);\n\n  const selected = (threads.data ?? []).find((thread) => thread.id === selectedId) ?? null;
+  useEffect(() => {
+    if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) setSelectedId(initialConversationId);
+  }, [initialConversationId, threads.data]);
+
+  const selected = (threads.data ?? []).find((thread) => thread.id === selectedId) ?? null;
   const messages = useQuery({
     queryKey: ["admin-eloogo-support-messages", selectedId],
     enabled: Boolean(selectedId),
