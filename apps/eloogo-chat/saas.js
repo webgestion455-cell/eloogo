@@ -29,6 +29,8 @@ if ($("signup-form") && $("login-form")) {
   const setMode = (mode) => {
     $("signup-form").hidden = mode !== "signup";
     $("login-form").hidden = mode !== "login";
+    $("reset-form").hidden = mode !== "reset";
+    document.querySelector(".auth-tabs").hidden = mode === "reset";
     tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.mode === mode));
     hideAlert("auth-alert");
     const next = new URLSearchParams(location.search).get("next");
@@ -36,7 +38,7 @@ if ($("signup-form") && $("login-form")) {
     history.replaceState(null, "", (mode === "login" ? "/auth.html?mode=login" : "/auth.html?mode=signup") + nextParam);
   };
   tabs.forEach((tab) => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
-  const initialMode = new URLSearchParams(location.search).get("mode") === "login" ? "login" : "signup";
+  const initialMode = location.hash.includes("type=recovery") || new URLSearchParams(location.search).get("mode") === "reset" ? "reset" : new URLSearchParams(location.search).get("mode") === "login" ? "login" : "signup";
   setMode(initialMode);
   $("signup-form").addEventListener("submit", async (event) => {
     event.preventDefault(); hideAlert("auth-alert");
@@ -65,10 +67,19 @@ if ($("signup-form") && $("login-form")) {
     } catch (error) { showAlert("auth-alert", error.message || "Connexion impossible. Vérifiez vos identifiants.", "error"); }
     finally { if (button) { button.disabled = false; button.innerHTML = "Se connecter <span>→</span>"; } }
   });
+  $("reset-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = $("reset-password").value;
+    if (password !== $("reset-password-confirm").value) { showAlert("auth-alert", "Les deux mots de passe ne correspondent pas.", "error"); return; }
+    const button = event.submitter; if (button) { button.disabled = true; button.textContent = "Mise à jour…"; }
+    try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; showAlert("auth-alert", "Mot de passe mis à jour. Votre compte ElooGo Chat est prêt.", "success"); setTimeout(() => location.assign("/workspace.html"), 700); }
+    catch (error) { showAlert("auth-alert", error.message || "Impossible de modifier le mot de passe.", "error"); }
+    finally { if (button) { button.disabled = false; button.textContent = "Mettre à jour le mot de passe"; } }
+  });
   $("forgot-password").addEventListener("click", async () => {
     const email = $("login-email").value.trim().toLowerCase();
     if (!email) { showAlert("auth-alert", "Saisissez votre adresse e-mail avant de demander la réinitialisation.", "error"); return; }
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/auth.html?mode=login" });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/auth.html?mode=reset" });
     showAlert("auth-alert", error ? error.message : "Si un compte correspond à cette adresse, un e-mail de réinitialisation va être envoyé.", error ? "error" : "success");
   });
 }
