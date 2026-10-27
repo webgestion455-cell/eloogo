@@ -128,12 +128,6 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
   const unread = items.filter((item) => !item.read_at).length;
 
   async function markRead(item: NotificationItem) {
-    if (!item.read_at) {
-      const readAt = new Date().toISOString();
-      const { error } = await db.from("notifications").update({ read_at: readAt }).eq("id", item.id).eq("user_id", userId);
-      if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
-    }
-    setOpen(false);
     const target = item.action_url;
     const safeInternal = typeof target === "string" && (
       /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(target)
@@ -146,6 +140,12 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
       toast.error("Cette notification ne contient pas de destination valide. Elle n’a pas été marquée comme lue.");
       return;
     }
+    if (!item.read_at) {
+      const readAt = new Date().toISOString();
+      const { error } = await db.from("notifications").update({ read_at: readAt }).eq("id", item.id).eq("user_id", userId);
+      if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
+    }
+    setOpen(false);
     window.location.assign(target);
   }
 
