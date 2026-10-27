@@ -17,6 +17,8 @@ export const Route = createFileRoute("/_authenticated/app/$slug/delivery")({
   component: Delivery,
 });
 
+type DriverProfile = { id: string; name: string; phone?: string | null; vehicle?: string | null; user_id?: string | null; avatar_path?: string | null };
+
 function Delivery() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
@@ -33,7 +35,7 @@ function Delivery() {
         db.from("delivery_zones").select("*").eq("tenant_id", tenant.id).order("name"),
         db.from("drivers").select("*").eq("tenant_id", tenant.id).order("created_at"),
       ]);
-      return { zones: z.data ?? [], drivers: d.data ?? [] };
+      return { zones: z.data ?? [], drivers: (d.data ?? []) as unknown as DriverProfile[] };
     },
   });
   if (!can("delivery.manage")) return <Forbidden />;
