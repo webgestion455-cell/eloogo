@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="Créez votre compte ElooGo Chat indépendant pour votre entreprise.">
+  <title>Créer un compte ou se connecter — ElooGo Chat</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/saas.css">
+  <script type="module" src="/saas.js"></script>
+</head>
+<body class="saas-body">
+  <header class="saas-topbar"><a class="brand" href="/index.html"><span class="brand-mark small-mark">E</span><span>ElooGo<span class="brand-light"> Chat</span></span></a><a href="/index.html" class="saas-back">← Retour au site</a></header>
+  <main class="auth-layout">
+    <section class="auth-pitch"><span class="eyebrow">VOTRE ESPACE, VOTRE ÉQUIPE</span><h1>Les conversations de votre entreprise, <span class="gradient-text">enfin réunies.</span></h1><p>Créez votre compte ElooGo Chat. Votre espace est indépendant d'ElooGo principal.</p><div class="auth-benefits"><span>✓ Un espace de travail privé</span><span>✓ Vos collaborateurs et vos rôles</span><span>✓ Votre identité de marque</span><span>✓ Messagerie d'équipe et support client</span></div><div class="auth-note"><strong>Vos données restent séparées.</strong><p>Cette inscription crée un compte dans le projet ElooGo Chat dédié, pas dans ElooGo principal.</p></div></section>
+    <section class="auth-card">
+      <div class="auth-tabs" role="tablist"><button class="auth-tab active" data-mode="signup" type="button">Créer un compte</button><button class="auth-tab" data-mode="login" type="button">Connexion</button></div>
+      <div id="auth-alert" class="saas-alert" role="status" aria-live="polite" hidden></div>
+      <form id="signup-form" class="auth-form">
+        <h2>Créez votre compte</h2><p class="muted-text">Commencez par votre adresse professionnelle.</p>
+        <label for="signup-name">Nom complet</label><input id="signup-name" name="name" autocomplete="name" minlength="2" maxlength="100" required>
+        <label for="signup-email">Adresse e-mail</label><input id="signup-email" name="email" type="email" autocomplete="email" required>
+        <label for="signup-password">Mot de passe</label><input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="10" required><small>10 caractères minimum.</small>
+        <button class="button button-primary full-button" type="submit">Créer mon compte <span>→</span></button>
+        <p class="auth-legal">En continuant, vous acceptez les conditions d'utilisation et la politique de confidentialité d'ElooGo Chat.</p>
+      </form>
+      <form id="login-form" class="auth-form" hidden>
+        <h2>Heureux de vous revoir</h2><p class="muted-text">Connectez-vous à votre espace ElooGo Chat.</p>
+        <label for="login-email">Adresse e-mail</label><input id="login-email" name="email" type="email" autocomplete="email" required>
+        <label for="login-password">Mot de passe</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        <button class="button button-primary full-button" type="submit">Se connecter <span>→</span></button>
+        <button class="link-button" id="forgot-password" type="button">Mot de passe oublié ?</button>
+      </form>
+    </section>
+  </main>
+  <footer class="saas-footer">© <span id="year"></span> ElooGo Chat · Messagerie professionnelle indépendante</footer>
+</body>
+</html>
