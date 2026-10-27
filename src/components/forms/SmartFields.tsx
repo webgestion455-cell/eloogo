@@ -30,53 +30,93 @@ export function PhoneInput({ country, onCountry, value, onChange }: { country: s
   );
 }
 
-type Place = { display_name: string; address?: Record<string, string>; lat: string; lon: string };
+type PhotonFeature = {
+  geometry?: { coordinates?: [number, number] };
+  properties?: {
+    name?: string; street?: string; housenumber?: string; postcode?: string;
+    city?: string; town?: string; village?: string; municipality?: string;
+    county?: string; state?: string; country?: string; countrycode?: string;
+  };
+};
 
-/** Address autocomplete via OpenStreetMap Nominatim (free, no key). */
+/** Address autocomplete with Photon/OSM, abortable requests and a country-aware query. */
 export function AddressAutocomplete({ value, country, onChange, onPick }: {
   value: string; country: string; onChange: (v: string) => void;
   onPick: (p: { address: string; city: string; lat: number; lon: number }) => void;
 }) {
-  const [items, setItems] = useState<Place[]>([]);
+  const [items, setItems] = useState<Array<{ id: string; label: string; address: string; city: string; lat: number; lon: number }>>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const skip = useRef(false);
+  const query = value.trim();
+
   useEffect(() => {
     if (skip.current) { skip.current = false; return; }
-    if (value.trim().length < 4) { setItems([]); return; }
+    if (query.length < 3) { setItems([]); setOpen(false); setSearchError(false); setLoading(false); return; }
     const ctl = new AbortController();
-    const t = setTimeout(async () => {
+    const timer = window.setTimeout(async () => {
       setLoading(true);
+      setSearchError(false);
       try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&accept-language=fr&countrycodes=${country.toLowerCase()}&q=${encodeURIComponent(value)}`, { signal: ctl.signal });
-        setItems(await r.json()); setOpen(true);
-      } catch { /* aborted or offline */ } finally { setLoading(false); }
-    }, 450);
-    return () => { clearTimeout(t); ctl.abort(); };
-  }, [value, country]);
+        const params = new URLSearchParams({ q: query, lang: "fr", limit: "6" });
+        const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, {
+          signal: ctl.signal,
+          headers: { Accept: "application/geo+json" },
+        });
+        if (!response.ok) throw new Error("address_lookup_failed");
+        const result = await response.json() as { features?: PhotonFeature[] };
+        const normalized = (result.features ?? []).flatMap((feature, index) => {
+          const p = feature.properties ?? {};
+          const coords = feature.geometry?.coordinates;
+          if (!coords || coords.length < 2 || !Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return [];
+          const countryCode = (p.countrycode ?? "").toLowerCase();
+          if (countryCode && country && countryCode !== country.toLowerCase()) return [];
+          const city = p.city || p.town || p.village || p.municipality || p.county || "";
+          const street = [p.housenumber, p.street].filter(Boolean).join(" ");
+          const address = [p.name, street, p.postcode, city, p.state, p.country]
+            .filter((part, i, all) => Boolean(part) && all.indexOf(part) === i).join(", ");
+          const label = [p.name, street, p.postcode, city, p.state, p.country]
+            .filter((part, i, all) => Boolean(part) && all.indexOf(part) === i).join(", ");
+          return [{ id: `${coords[0]}:${coords[1]}:${index}`, label: label || address, address: address || label, city, lon: coords[0], lat: coords[1] }];
+        });
+        setItems(normalized);
+        setOpen(normalized.length > 0);
+      } catch (error) {
+        if (!ctl.signal.aborted) { setItems([]); setOpen(false); setSearchError(true); }
+      } finally {
+        if (!ctl.signal.aborted) setLoading(false);
+      }
+    }, 500);
+    return () => { window.clearTimeout(timer); ctl.abort(); };
+  }, [query, country]);
 
   return (
     <div className="relative">
       <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-      <Input className="pl-9" placeholder="Commencez à taper votre adresse…" autoComplete="off" value={value}
-        onChange={(e) => onChange(e.target.value)} onFocus={() => items.length && setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
+      <Input className="pl-9" placeholder="Commencez à taper votre adresse…" autoComplete="street-address" value={value}
+        aria-autocomplete="list" aria-expanded={open && items.length > 0}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => { if (items.length) setOpen(true); }}
+        onBlur={() => window.setTimeout(() => setOpen(false), 180)} />
       {loading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
       {open && items.length > 0 && (
-        <ul className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-soft">
-          {items.map((p) => (
-            <li key={p.lat + p.lon}>
-              <button type="button" className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted" onMouseDown={(e) => e.preventDefault()} onClick={() => {
-                const a = p.address ?? {};
-                const city = a.city || a.town || a.village || a.municipality || a.county || "";
-                skip.current = true;
-                onPick({ address: p.display_name.split(",").slice(0, 3).join(",").trim(), city, lat: Number(p.lat), lon: Number(p.lon) });
-                setOpen(false);
-              }}>{p.display_name}</button>
+        <ul role="listbox" aria-label="Suggestions d’adresses" className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-lg">
+          {items.map((place) => (
+            <li key={place.id} role="option" aria-selected={false}>
+              <button type="button" className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  skip.current = true;
+                  onPick({ address: place.address, city: place.city, lat: place.lat, lon: place.lon });
+                  setOpen(false);
+                }}>{place.label}</button>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-1 text-[11px] text-muted-foreground">Suggestions © OpenStreetMap</p>
+      {searchError && <p role="status" className="mt-1 text-[11px] text-muted-foreground">Suggestions momentanément indisponibles. Vous pouvez continuer à saisir l’adresse manuellement.</p>}
+      <p className="mt-1 text-[11px] text-muted-foreground">Suggestions cartographiques © OpenStreetMap</p>
     </div>
   );
 }
