@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle } from "lucide-react";
+import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
 import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
@@ -426,30 +426,54 @@ function Track() {
             )}
             <div className="flex items-center justify-between gap-3 border-t bg-card p-3 sm:p-4">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary font-bold text-sm">
-                  {(data.driver_name ?? "L").slice(0, 1).toUpperCase()}
+                <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-primary/15 bg-primary/10 text-primary font-bold text-sm shadow-sm" aria-label="Profil du coursier">
+                  {(data.driver_name ?? "").trim() ? (data.driver_name ?? "").trim().split(/\\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() : <UserRound className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-sm text-foreground">
                     {data.driver_name ?? "Coursier en cours d'attribution"}
                   </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {data.driver_name ? "Votre coursier" : "En attente d’attribution"}
+                    {data.driver_updated_at && (
+                      <span className="ml-2 inline-flex items-center gap-1.5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        Position actualisée à {new Date(data.driver_updated_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                      </span>
+                    )}
+                  </p>
                   {data.delivery_address && (
-                    <p className="truncate text-xs text-muted-foreground flex items-center gap-1">
+                    <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted-foreground">
                       <MapPin className="h-3 w-3 shrink-0" />
                       <span>{data.delivery_address}</span>
                     </p>
                   )}
                 </div>
               </div>
-              {data.driver_phone && (
-                <a
-                  href={`tel:${data.driver_phone}`}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm hover:opacity-90"
-                  aria-label="Appeler le coursier"
-                >
-                  <Phone className="h-4 w-4" />
-                </a>
-              )}
+              <div className="flex shrink-0 items-center gap-2">
+                {data.driver_phone && (
+                  <>
+                    <a
+                      href={`https://wa.me/${data.driver_phone.replace(/[^0-9]/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-9 items-center gap-2 rounded-full border border-emerald-600/25 bg-emerald-600/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-600/15 dark:text-emerald-300"
+                      aria-label="Envoyer un message WhatsApp au coursier"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span className="hidden sm:inline">WhatsApp</span>
+                    </a>
+                    <a
+                      href={`tel:${data.driver_phone}`}
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition hover:opacity-90"
+                      aria-label="Appeler le coursier"
+                      title="Appeler le coursier"
+                    >
+                      <Phone className="h-4 w-4" />
+                    </a>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </section>
