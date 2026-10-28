@@ -22,11 +22,12 @@ function Opportunities() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cvUrls, setCvUrls] = useState<Record<string, string>>({});
   const localeQuery = useQuery({ queryKey: ["platform-staff-locale"], queryFn: async () => {
+    const fallbackLocale = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("en") ? "en" : "fr";
     const { data: auth } = await supabase.auth.getUser();
-    if (!auth.user) return "fr";
+    if (!auth.user) return fallbackLocale;
     const { data, error } = await db.from("profiles").select("locale").eq("id", auth.user.id).maybeSingle();
-    if (error) return navigator.language.toLowerCase().startsWith("en") ? "en" : "fr";
-    return data?.locale ?? (navigator.language.toLowerCase().startsWith("en") ? "en" : "fr");
+    if (error) return fallbackLocale;
+    return data?.locale ?? fallbackLocale;
   } });
   const access = useQuery({ queryKey: ["opportunities-admin-access"], queryFn: async () => {
     const { data: isAdmin, error: adminError } = await db.rpc("claim_platform_admin");
