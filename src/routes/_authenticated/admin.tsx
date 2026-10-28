@@ -89,6 +89,7 @@ function csv(name: string, rows: Record<string, unknown>[]) {
 function Admin() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<SectionId>("overview");
+  const [supportConversationId, setSupportConversationId] = useState<string | undefined>();
   const [drawer, setDrawer] = useState(false);
   const [navQuery, setNavQuery] = useState("");
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
@@ -153,7 +154,7 @@ function Admin() {
           <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
-          <PlatformNotificationCenter onNavigateToSection={(section) => { setTab(section); setDrawer(false); }} />
+          <PlatformNotificationCenter onNavigateToSection={(section, conversationId) => { setTab(section); setSupportConversationId(conversationId); setDrawer(false); }} />
           <Button size="sm" variant="outline" className="shrink-0 px-2 sm:px-3" title="Actualiser les données" aria-label="Actualiser les données" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
         </header>
         <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
@@ -170,7 +171,7 @@ function Admin() {
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
-          {tab === "support" && <div className="space-y-5"><SupportAgentProfile /><ElooGoSupportInbox /></div>}
+          {tab === "support" && <div className="space-y-5"><SupportAgentProfile /><ElooGoSupportInbox initialConversationId={supportConversationId} /></div>}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
