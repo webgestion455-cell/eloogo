@@ -4,6 +4,7 @@ import { Bell, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-reac
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { sanitizeTechnicalReferences } from "@/lib/i18n";
 
 type NotificationItem = {
   id: string;
@@ -16,7 +17,7 @@ type NotificationItem = {
   read_at: string | null;
 };
 
-type Props = { tenantId: string; slug: string; variant?: "desktop" | "mobile" };
+type Props = { tenantId: string; slug: string; locale?: string; variant?: "desktop" | "mobile" };
 
 function base64UrlToBytes(value: string) {
   const padded = value + "=".repeat((4 - value.length % 4) % 4);
@@ -25,13 +26,13 @@ function base64UrlToBytes(value: string) {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
 
-function timeLabel(value: string) {
+function timeLabel(value: string, locale = "fr") {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
+  return new Intl.DateTimeFormat(locale.toLowerCase().startsWith("en") ? "en" : "fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Props) {
+export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "desktop" }: Props) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -283,7 +284,7 @@ export function NotificationCenter({ tenantId, slug, variant = "desktop" }: Prop
             {items.map((item) => (
               <button key={item.id} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b p-4 text-left transition hover:bg-muted/60 ${item.read_at ? "" : "bg-primary/[0.045]"}`}>
                 <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.read_at ? "bg-muted" : "bg-primary"}`} />
-                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.body}</span><span className="mt-2 block text-[10px] text-muted-foreground">{timeLabel(item.created_at)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{sanitizeTechnicalReferences(item.title, locale)}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{sanitizeTechnicalReferences(item.body, locale)}</span><span className="mt-2 block text-[10px] text-muted-foreground">{timeLabel(item.created_at, locale)}</span></span>
               </button>
             ))}
           </div>
