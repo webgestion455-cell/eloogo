@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Search, Pencil, Trash2, Download, Globe, FileText, Printer, Copy } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
-import { formatMoney, formatDateTime, statusText } from "@/lib/i18n";
+import { formatMoney, formatDateTime, statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { getKind, type Field } from "@/modules/kinds";
 import { validateFieldValue } from "@/modules/field-validation";
@@ -638,7 +638,7 @@ function RefSelect({
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">Choisir {target ? `un(e) ${target.singular}` : ""}…</option>
-        {value && !data.some((record) => optionValue(record) === value) && <option value={value}>{value}</option>}
+        {value && !data.some((record) => optionValue(record) === value) && <option value={value}>{sanitizeTechnicalReferences(value, tenant.locale)}</option>}
         {data.map((record) => (
           <option key={optionValue(record)} value={optionValue(record)}>{record.label || record.title}</option>
         ))}
