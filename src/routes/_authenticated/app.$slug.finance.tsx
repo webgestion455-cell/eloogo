@@ -476,7 +476,7 @@ function Finance() {
                         <span className="font-bold text-foreground text-base tabular-nums">{money(Number(p.amount))}</span>
                         <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusCfg.color}`}>
                           <StatusIcon className="h-3 w-3" />
-                          {statusCfg.label}
+                          {statusText(p.status, tenant.locale)}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
