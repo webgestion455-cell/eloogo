@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ArrowUpRight, Globe, CreditCard, Link2, Receipt } from "lucide-react";
 import { db } from "@/lib/db";
-import { formatMoney, formatDateTime } from "@/lib/i18n";
+import { formatMoney, formatDateTime, statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { kindsFor, getKind } from "@/modules/kinds";
 import { SECTORS } from "@/modules/registry";
@@ -74,7 +74,7 @@ export function GenericDashboard() {
       const kind = getKind(row.kind);
       return {
         id: `record-${row.id}`, title: row.title, kindLabel: kind?.label ?? row.kind,
-        status: row.status, created_at: row.created_at, to: `/app/${tenant.slug}/m/${row.kind}`,
+        status: row.status ? statusText(row.status, tenant.locale) : null, created_at: row.created_at, to: `/app/${tenant.slug}/m/${row.kind}`,
         icon: (kind?.icon ?? Receipt) as typeof Receipt,
       };
     }),
@@ -82,7 +82,7 @@ export function GenericDashboard() {
       id: `order-${order.id}`,
       title: `Commande #${order.number} · ${order.customer_name || "Client"}`,
       kindLabel: "Commande client",
-      status: order.status.replace(/_/g, " "),
+      status: statusText(order.status, tenant.locale),
       created_at: order.created_at,
       to: `/app/${tenant.slug}/orders`,
       icon: Receipt,
@@ -122,7 +122,7 @@ export function GenericDashboard() {
               <li key={activity.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                 <Link to={activity.to as "/app/$slug"} params={{ slug: tenant.slug }} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:text-primary">
                   <activity.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0"><span className="block truncate font-medium">{activity.title}</span><span className="block text-xs text-muted-foreground">{activity.kindLabel} · {formatDateTime(activity.created_at)}</span></span>
+                  <span className="min-w-0"><span className="block truncate font-medium">{sanitizeTechnicalReferences(activity.title, tenant.locale)}</span><span className="block text-xs text-muted-foreground">{activity.kindLabel} · {formatDateTime(activity.created_at)}</span></span>
                 </Link>
                 {activity.status && <span className="max-w-[35%] shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs">{activity.status}</span>}
               </li>
@@ -140,7 +140,7 @@ export function GenericDashboard() {
           </section>
           <section className="space-y-3 rounded-2xl border bg-card p-5 text-sm">
             <h2 className="text-lg font-semibold">État</h2>
-            <p className="flex justify-between"><span className="flex items-center gap-2 text-muted-foreground"><CreditCard className="h-4 w-4" />Abonnement</span><span className="font-medium">{tenant.plan_code} · {data?.sub?.status === "trialing" ? "essai" : data?.sub?.status ?? "—"}</span></p>
+            <p className="flex justify-between"><span className="flex items-center gap-2 text-muted-foreground"><CreditCard className="h-4 w-4" />Abonnement</span><span className="font-medium">{tenant.plan_code} · {statusText(data?.sub?.status, tenant.locale)}</span></p>
             <p className="flex justify-between"><span className="flex items-center gap-2 text-muted-foreground"><Globe className="h-4 w-4" />Site</span><span className="font-medium">{data?.site?.published_at ? "En ligne" : "Non publié"}</span></p>
             <p className="flex justify-between gap-2"><span className="flex items-center gap-2 text-muted-foreground"><Link2 className="h-4 w-4" />Adresse</span><a href={`/s/${tenant.slug}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 truncate font-medium">/s/{tenant.slug}<ArrowUpRight className="h-3 w-3" /></a></p>
             <p className="text-xs text-muted-foreground">Domaine personnalisé : pas encore activé.</p>
