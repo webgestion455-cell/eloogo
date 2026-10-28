@@ -442,7 +442,7 @@ function RecordsPage() {
                 <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0">
                   {r.status && (
                     <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                      {r.status}
+                      {statusText(r.status, tenant.locale)}
                     </span>
                   )}
 
