@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
-import { formatDateTime } from "@/lib/i18n";
+import { formatDateTime, statusText } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,6 @@ export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
   component: Billing,
 });
 
-const STATUS: Record<string, string> = { trialing: "Essai", active: "Actif", past_due: "Paiement en retard (période de grâce)", canceled: "Annulé" };
 
 function Billing() {
   const { tenant, can } = useTenant();
@@ -102,7 +101,7 @@ function Billing() {
       {data && !data.stripe && !data.cfg.paypal && !data.cfg.fedapay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
       <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
         <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
-        <p><span className="block text-muted-foreground">Statut</span><b>{STATUS[data?.sub?.status ?? ""] ?? data?.sub?.status ?? "—"}</b></p>
+        <p><span className="block text-muted-foreground">Statut</span><b>{statusText(data?.sub?.status, tenant.locale)}</b></p>
         <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
         <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
       </section>
@@ -145,7 +144,7 @@ function Billing() {
       </div>
       <section className="mt-8 min-w-0 rounded-xl border bg-card p-4 shadow-soft sm:p-5">
         <h2 className="font-semibold">Factures</h2>
-        {data?.invoices.length ? <ul className="mt-3 divide-y text-sm">{data.invoices.map((i) => <li key={i.id} className="flex justify-between py-2"><span>{formatDateTime(i.created_at)} · {i.status}</span><span className="flex gap-3">{i.amount} {i.currency}{i.hosted_url && <a href={i.hosted_url} target="_blank" rel="noreferrer" className="underline">Voir</a>}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
+        {data?.invoices.length ? <ul className="mt-3 divide-y text-sm">{data.invoices.map((i) => <li key={i.id} className="flex justify-between py-2"><span>{formatDateTime(i.created_at, tenant.locale)} · {statusText(i.status, tenant.locale)}</span><span className="flex gap-3">{i.amount} {i.currency}{i.hosted_url && <a href={i.hosted_url} target="_blank" rel="noreferrer" className="underline">Voir</a>}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
       </section>
     </>
   );
