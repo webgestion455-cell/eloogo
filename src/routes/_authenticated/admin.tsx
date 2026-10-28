@@ -153,7 +153,7 @@ function Admin() {
           <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
-          <PlatformNotificationCenter />
+          <PlatformNotificationCenter onNavigateToSection={(section) => { setTab(section); setDrawer(false); }} />
           <Button size="sm" variant="outline" className="shrink-0 px-2 sm:px-3" title="Actualiser les données" aria-label="Actualiser les données" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
         </header>
         <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
