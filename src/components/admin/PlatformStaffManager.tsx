@@ -37,7 +37,7 @@ export function PlatformStaffManager() {
       if (data?.error) {
         const labels: Record<string, string> = {
           invalid_email: "Adresse e-mail invalide.", invalid_name: "Le nom doit contenir au moins 2 caractères.",
-          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Vous pouvez lui attribuer un département depuis la liste du personnel.",
+          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Aucune seconde invitation n’a été créée.",
           forbidden: "Seul le Super Admin peut recruter un collaborateur.", not_authenticated: "Votre session a expiré. Reconnectez-vous.",
         };
         throw new Error(labels[data.error] ?? "L’invitation n’a pas pu être envoyée.");
