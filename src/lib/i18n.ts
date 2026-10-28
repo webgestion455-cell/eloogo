@@ -32,6 +32,7 @@ const fr = {
   "res.no_show": "Absent",
   "status.paid": "Payé",
   "status.unpaid": "Non payé",
+  "status.partially_paid": "Partiellement payé",
   "status.pending": "En attente",
   "status.processing": "En cours",
   "status.approved": "Approuvé",
@@ -76,7 +77,7 @@ const en: Partial<Record<keyof typeof fr, string>> = {
   "status.out_for_delivery": "Out for delivery", "status.delivered": "Delivered", "status.completed": "Completed", "status.cancelled": "Cancelled",
   "type.dine_in": "Dine-in", "type.takeaway": "Takeaway", "type.delivery": "Delivery",
   "res.pending": "Pending", "res.confirmed": "Confirmed", "res.seated": "Seated", "res.completed": "Completed", "res.cancelled": "Cancelled", "res.no_show": "No-show",
-  "status.paid": "Paid", "status.unpaid": "Unpaid", "status.pending": "Pending", "status.processing": "Processing",
+  "status.paid": "Paid", "status.unpaid": "Unpaid", "status.partially_paid": "Partially paid", "status.pending": "Pending", "status.processing": "Processing",
   "status.approved": "Approved", "status.rejected": "Rejected", "status.failed": "Failed", "status.active": "Active",
   "status.inactive": "Inactive", "status.suspended": "Suspended", "status.trialing": "Trial", "status.past_due": "Past due",
   "status.expired": "Expired", "status.draft": "Draft", "status.published": "Published", "status.new": "New",
@@ -117,7 +118,7 @@ export function formatDateTime(d: string | Date, locale = "fr", timeZone?: strin
 
 // Display-safe translation for status codes returned by APIs and database enums.
 const STATUS_KEYS: Record<string, TKey> = {
-  paid: "status.paid", paye: "status.paid", payee: "status.paid", "payé": "status.paid", "payée": "status.paid", unpaid: "status.unpaid", pending: "status.pending", processing: "status.processing",
+  paid: "status.paid", paye: "status.paid", payee: "status.paid", "payé": "status.paid", "payée": "status.paid", unpaid: "status.unpaid", partially_paid: "status.partially_paid", partiallypaid: "status.partially_paid", payment_succeeded: "status.paid", payment_failed: "status.failed", awaiting_payment: "status.pending", pending_payment: "status.pending", pending: "status.pending", processing: "status.processing",
   approved: "status.approved", rejected: "status.rejected", failed: "status.failed", active: "status.active",
   inactive: "status.inactive", suspended: "status.suspended", trialing: "status.trialing", past_due: "status.past_due",
   expired: "status.expired", draft: "status.draft", published: "status.published", new: "status.new",
