@@ -15,6 +15,14 @@ export const Route = createFileRoute("/_authenticated")({
         throw redirect({ to: "/account-deletion", replace: true });
       }
     }
+
+    // Send platform staff to the workspace matching their active, server-validated department.
+    if (location.pathname === "/app") {
+      const { data: staffProfile } = await db.rpc("my_platform_staff_profile");
+      const profile = staffProfile as { department?: string } | null;
+      if (profile?.department === "support") throw redirect({ to: "/support", replace: true });
+      if (profile?.department === "recruitment") throw redirect({ to: "/admin-opportunites", replace: true });
+    }
     return { user: data.user };
   },
   component: () => <Outlet />,
