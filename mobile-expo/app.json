@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "ElooGo",
+    "slug": "eloogo-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "app.eloogo",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "icon": "../public/icon-512.png",
+    "splash": {
+      "image": "../public/icon-512.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#171519"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.eloogo.mobile"
+    },
+    "android": {
+      "package": "app.eloogo.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "../public/icon-512.png",
+        "backgroundColor": "#171519"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      ["expo-splash-screen", {
+        "image": "../public/icon-512.png",
+        "imageWidth": 160,
+        "resizeMode": "contain",
+        "backgroundColor": "#171519"
+      }]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}
