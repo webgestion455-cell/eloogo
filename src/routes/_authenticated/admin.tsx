@@ -59,14 +59,22 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]["id"];
 
 const sectorName = (s: string) => SECTORS.find((x) => x.id === s)?.name ?? s;
+function safeAuditValue(value: unknown): string {
+  return sanitizeTechnicalReferences(String(value ?? ""), "fr")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "adresse masquée")
+    .replace(/\\b[0-9a-f]{8}-[0-9a-f-]{27,}\\b/gi, "identifiant masqué")
+    .replace(/\\b[0-9a-f]{12,}\\b/gi, "référence masquée")
+    .replace(/\\+?\\d[\\d\\s().-]{7,}\\d/g, "coordonnée masquée")
+    .slice(0, 100);
+}
 function safeAuditSummary(value: unknown): string {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "Détails techniques masqués";
   const entries = Object.entries(value as Record<string, unknown>).filter(([key, item]) =>
-    !/(^id$|_id$|uuid|token|secret|email|phone|iban|endpoint|authorization|credential)/i.test(key)
+    !/(^id$|_id$|uuid|token|secret|email|phone|iban|endpoint|authorization|credential|ip_address|user_agent)/i.test(key)
     && (typeof item === "string" || typeof item === "number" || typeof item === "boolean")
   ).slice(0, 5);
   if (!entries.length) return "Détails techniques masqués";
-  return entries.map(([key, item]) => `${key.replace(/_/g, " ")} : ${sanitizeTechnicalReferences(item, "fr").slice(0, 100)}`).join(" · ");
+  return entries.map(([key, item]) => `${key.replace(/_/g, " ")} : ${safeAuditValue(item)}`).join(" · ");
 }
 const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const SUB: Record<string, string> = { trialing: "Essai", active: "Actif", past_due: "Impayé", canceled: "Annulé" };
@@ -509,7 +517,7 @@ function MessagesView({ onChange }: { onChange: () => void }) {
 function LogsView() {
   const logs = useQuery({ queryKey: ["platform-logs"], queryFn: async () => (await db.from("platform_audit_logs").select("*").order("created_at", { ascending: false }).limit(300)).data as { id: number; action: string; details: Record<string, unknown>; created_at: string }[] });
   return (
-    <ul className="divide-y rounded-2xl border bg-background">{logs.data?.map((l) => <li key={l.id} className="grid gap-1 p-4 text-sm sm:grid-cols-[180px_minmax(0,1fr)]"><span className="text-xs text-muted-foreground">{new Date(l.created_at).toLocaleString("fr-FR")}</span><div className="min-w-0"><p className="font-mono font-medium">{l.action}</p><p className="truncate text-xs text-muted-foreground">{JSON.stringify(l.details)}</p></div></li>)}
+    <ul className="divide-y rounded-2xl border bg-background">{logs.data?.map((l) => <li key={l.id} className="grid gap-1 p-4 text-sm sm:grid-cols-[180px_minmax(0,1fr)]"><span className="text-xs text-muted-foreground">{new Date(l.created_at).toLocaleString("fr-FR")}</span><div className="min-w-0"><p className="font-mono font-medium">{l.action}</p><p className="break-words text-xs text-muted-foreground">{safeAuditSummary(l.details)}</p></div></li>)}
       {logs.data?.length === 0 && <li className="p-10 text-center text-muted-foreground">Aucune action enregistrée.</li>}</ul>
   );
 }
