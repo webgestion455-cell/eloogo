@@ -18,7 +18,8 @@ function RouteGuard() {
   useEffect(() => {
     if (loading) return;
     const inAuth = segments[0] === "(auth)";
-    if (!session && !inAuth) router.replace("/(auth)/sign-in");
+    const isResetRoute = segments[0] === "reset-password";
+    if (!session && !inAuth && !isResetRoute) router.replace("/(auth)/sign-in");
     else if (session && inAuth) router.replace("/(tabs)");
     SplashScreen.hideAsync().catch(() => undefined);
   }, [session, loading, segments, router]);
