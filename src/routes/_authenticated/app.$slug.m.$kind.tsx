@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Search, Pencil, Trash2, Download, Globe, FileText, Printer, Copy } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
-import { formatMoney, formatDateTime } from "@/lib/i18n";
+import { formatMoney, formatDateTime, statusText } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { getKind, type Field } from "@/modules/kinds";
 import { validateFieldValue } from "@/modules/field-validation";
