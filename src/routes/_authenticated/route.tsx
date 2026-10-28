@@ -22,6 +22,7 @@ export const Route = createFileRoute("/_authenticated")({
       const profile = staffProfile as { department?: string } | null;
       if (profile?.department === "support") throw redirect({ to: "/support", replace: true });
       if (profile?.department === "recruitment") throw redirect({ to: "/admin-opportunites", replace: true });
+      if (profile?.department === "finance" || profile?.department === "operations") throw redirect({ to: "/staff", replace: true });
     }
     return { user: data.user };
   },
