@@ -28,15 +28,18 @@ function timeLabel(value: string) {
 }
 
 type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "messages" | "support" | "logs" | "payments" | "maintenance";
-type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection) => void };
+type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection, conversationId?: string) => void };
 
 function sectionForNotification(eventKey: string): PlatformAdminSection {
-  if (eventKey.startsWith("payout.")) return "payouts";
-  if (eventKey.startsWith("platform.subscription.")) return "billing";
-  if (eventKey.startsWith("platform.tenant.")) return "tenants";
-  if (eventKey.startsWith("platform.contact.")) return "messages";
-  if (eventKey.startsWith("platform.security.") || eventKey.startsWith("security.")) return "monitoring";
-  if (eventKey.startsWith("platform.user.")) return "users";
+  const key = eventKey.toLowerCase();
+  if (key.startsWith("support.") || key.startsWith("platform.support.")) return "support";
+  if (key.startsWith("payout.")) return "payouts";
+  if (key.startsWith("platform.subscription.") || key.startsWith("subscription.")) return "billing";
+  if (key.startsWith("platform.tenant.") || key.startsWith("tenant.")) return "tenants";
+  if (key.startsWith("platform.contact.") || key.startsWith("contact.")) return "messages";
+  if (key.startsWith("platform.security.") || key.startsWith("security.")) return "monitoring";
+  if (key.startsWith("platform.user.") || key.startsWith("user.")) return "users";
+  if (key.startsWith("platform.payment.") || key.startsWith("payment.")) return "payments";
   return "overview";
 }
 
@@ -115,7 +118,8 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
     setOpen(false);
     // Platform notification URLs are intentionally constrained to /admin in the database.
     // Use the event type to open the relevant Super Admin section instead of always landing on overview.
-    onNavigateToSection(sectionForNotification(item.event_key));
+    const conversationId = item.action_url.match(/[?&]conversation=([0-9a-f-]{36})/i)?.[1];
+    onNavigateToSection(sectionForNotification(item.event_key), conversationId);
   }
 
   async function markAllRead() {
