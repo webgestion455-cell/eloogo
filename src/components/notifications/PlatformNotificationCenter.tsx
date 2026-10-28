@@ -27,7 +27,20 @@ function timeLabel(value: string) {
   return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-export function PlatformNotificationCenter() {
+type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "messages" | "support" | "logs" | "payments" | "maintenance";
+type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection) => void };
+
+function sectionForNotification(eventKey: string): PlatformAdminSection {
+  if (eventKey.startsWith("payout.")) return "payouts";
+  if (eventKey.startsWith("platform.subscription.")) return "billing";
+  if (eventKey.startsWith("platform.tenant.")) return "tenants";
+  if (eventKey.startsWith("platform.contact.")) return "messages";
+  if (eventKey.startsWith("platform.security.") || eventKey.startsWith("security.")) return "monitoring";
+  if (eventKey.startsWith("platform.user.")) return "users";
+  return "overview";
+}
+
+export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNotificationCenterProps) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<PlatformNotification[]>([]);
@@ -90,27 +103,33 @@ export function PlatformNotificationCenter() {
   const unread = items.filter((item) => !item.read_at).length;
 
   async function markRead(item: PlatformNotification) {
-    const target = item.action_url;
-    const safeInternal = typeof target === "string" && (
-      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(target)
-      || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)
-      || /^\/support(?:\/[a-z0-9_-]+)*(?:\?conversation=[0-9a-f-]{36})?$/.test(target)
-      || /^\/track\/[a-f0-9]{32}$/.test(target)
-      || /^\/s\/[a-z0-9-]+$/.test(target)
-    );
-    if (!safeInternal) {
-      setMessage("Cette notification ne contient pas de destination valide. Elle n’a pas été marquée comme lue.");
-      return;
-    }
     if (!item.read_at) {
       const readAt = new Date().toISOString();
       const { error } = await db.from("platform_notifications").update({ read_at: readAt }).eq("id", item.id).eq("user_id", userId);
-      if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
+      if (error) {
+        setMessage("Impossible de mettre cette alerte à jour. Réessayez.");
+        return;
+      }
+      setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
     }
     setOpen(false);
-    // Keep the authenticated SPA session alive instead of forcing a full document reload.
-    // Platform notifications are constrained by the database to the canonical /admin route.
-    void navigate({ to: "/admin" });
+    // Platform notification URLs are intentionally constrained to /admin in the database.
+    // Use the event type to open the relevant Super Admin section instead of always landing on overview.
+    onNavigateToSection(sectionForNotification(item.event_key));
+  }
+
+  async function markAllRead() {
+    const unreadItems = items.filter((item) => !item.read_at);
+    if (!unreadItems.length || !userId) return;
+    const readAt = new Date().toISOString();
+    const { error } = await db.from("platform_notifications").update({ read_at: readAt })
+      .eq("user_id", userId).is("read_at", null);
+    if (error) {
+      setMessage("Impossible de marquer toutes les alertes comme lues. Réessayez.");
+      return;
+    }
+    setItems((previous) => previous.map((item) => item.read_at ? item : { ...item, read_at: readAt }));
+    // Marking all read is not a navigation action: stay on the current section.
   }
 
   async function savePreference(channel: "email_enabled" | "push_enabled", enabled: boolean) {
@@ -200,7 +219,7 @@ export function PlatformNotificationCenter() {
         <div className="flex items-center justify-between gap-3 border-b p-4">
           <div><h2 className="font-semibold">Alertes de la plateforme</h2><p className="mt-0.5 text-xs text-muted-foreground">{unread ? `${unread} non lue(s)` : "Vous êtes à jour"}</p></div>
           <div className="flex items-center gap-1">
-            {unread > 0 && <Button type="button" variant="ghost" size="icon" aria-label="Tout marquer comme lu" onClick={() => { void Promise.all(items.filter((x) => !x.read_at).map((x) => markRead(x))); }}><CheckCheck className="h-4 w-4" /></Button>}
+            {unread > 0 && <Button type="button" variant="ghost" size="icon" aria-label="Tout marquer comme lu" onClick={() => void markAllRead()}><CheckCheck className="h-4 w-4" /></Button>}
             <Button type="button" variant="ghost" size="icon" aria-label="Fermer" onClick={() => setOpen(false)}><X className="h-4 w-4" /></Button>
           </div>
         </div>
