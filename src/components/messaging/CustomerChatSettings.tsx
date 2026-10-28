@@ -56,10 +56,32 @@ export function CustomerChatSettings() {
         brand_logo_path: form.brand_logo_path,
         updated_at: new Date().toISOString(),
       };
-      // Atomic save: avoids a read/insert race and preserves the tenant's logo path.
-      const { error } = await db.from("tenant_chat_settings")
-        .upsert({ tenant_id: tenant.id, ...payload }, { onConflict: "tenant_id" });
-      if (error) throw error;
+      // Avoid upsert's implicit UPDATE of the primary-key tenant_id column.
+      // The database deliberately grants UPDATE only on editable settings columns.
+      const { data: existing, error: lookupError } = await db.from("tenant_chat_settings")
+        .select("tenant_id")
+        .eq("tenant_id", tenant.id)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+
+      if (existing) {
+        const { error } = await db.from("tenant_chat_settings")
+          .update(payload)
+          .eq("tenant_id", tenant.id);
+        if (error) throw error;
+      } else {
+        const { error } = await db.from("tenant_chat_settings")
+          .insert({ tenant_id: tenant.id, ...payload });
+        if (error?.code === "23505") {
+          // Another save may have created the row between the read and insert.
+          const { error: retryError } = await db.from("tenant_chat_settings")
+            .update(payload)
+            .eq("tenant_id", tenant.id);
+          if (retryError) throw retryError;
+        } else if (error) {
+          throw error;
+        }
+      }
       await qc.invalidateQueries({ queryKey: ["customer-chat-settings", tenant.id] });
       toast.success(form.widget_enabled ? "Le chat client est activé sur votre site public." : "Le chat client est désactivé.");
     } catch (error) {
