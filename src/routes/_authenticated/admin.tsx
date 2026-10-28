@@ -337,7 +337,16 @@ function Bars({ data }: { data: Record<string, number> }) {
 
 function OverviewView({ o, go }: { o?: Overview; go: (s: SectionId) => void }) {
   const max = Math.max(1, ...(o?.signups ?? []).map((s) => s.n));
-  const rev = Object.entries(o?.revenue ?? {}).map(([c, v]) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: c, maximumFractionDigits: 0 }).format(v)).join(" · ") || "0";
+  const rev = Object.entries(o?.revenue && typeof o.revenue === "object" ? o.revenue : {}).map(([currency, amount]) => {
+    const value = Number(amount);
+    if (!Number.isFinite(value)) return "";
+    try {
+      return new Intl.NumberFormat("fr-FR", { style: "currency", currency: currency.trim().toUpperCase(), maximumFractionDigits: 0 }).format(value);
+    } catch {
+      // Legacy or malformed currency labels must never crash the entire Super Admin page.
+      return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} ${currency}`.trim();
+    }
+  }).filter(Boolean).join(" · ") || "0";
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
