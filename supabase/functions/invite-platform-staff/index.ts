@@ -39,8 +39,8 @@ Deno.serve(async (req: Request) => {
   const email = String(payload.email ?? "").trim().toLowerCase();
   const displayName = String(payload.displayName ?? "").trim().slice(0, 120);
   const department = String(payload.department ?? "");
-  const allowed = new Set(["support", "recruitment"]);
-  const permissions = department === "support" ? ["support.manage"] : department === "recruitment" ? ["opportunities.manage"] : [];
+  const allowed = new Set(["support", "recruitment", "finance", "operations"]);
+  const permissions = department === "support" ? ["support.manage"] : department === "recruitment" ? ["opportunities.manage"] : department === "finance" ? ["finance.view"] : department === "operations" ? ["operations.view"] : [];
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(400, { error: "invalid_email" }, origin);
   if (displayName.length < 2) return json(400, { error: "invalid_name" }, origin);
   if (!allowed.has(department)) return json(400, { error: "invalid_department" }, origin);
