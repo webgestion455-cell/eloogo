@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated")({
     }
 
     // Send platform staff to the workspace matching their active, server-validated department.
-    if (location.pathname === "/app") {
+    if (location.pathname.replace(/\\/+$/, "") === "/app") {
       const { data: staffProfile } = await db.rpc("my_platform_staff_profile");
       const profile = staffProfile as { department?: string } | null;
       if (profile?.department === "support") throw redirect({ to: "/support", replace: true });
