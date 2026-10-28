@@ -3,6 +3,7 @@ import { Bell, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-reac
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { sanitizeTechnicalReferences } from "@/lib/i18n";
 
 type PlatformNotification = {
   id: string;
@@ -211,7 +212,7 @@ export function PlatformNotificationCenter() {
           {!loading && items.length === 0 && <div className="p-8 text-center"><Bell className="mx-auto h-8 w-8 text-muted-foreground/50" /><p className="mt-3 text-sm font-medium">Aucune alerte pour le moment</p><p className="mt-1 text-xs text-muted-foreground">Les nouvelles entreprises et les abonnements nécessitant une vérification apparaîtront ici.</p></div>}
           {items.map((item) => <button key={item.id} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b p-4 text-left transition hover:bg-muted/60 ${item.read_at ? "" : "bg-primary/[0.045]"}`}>
             <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.read_at ? "bg-muted" : "bg-primary"}`} />
-            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.body}</span><span className="mt-2 block text-[10px] text-muted-foreground">{timeLabel(item.created_at)}</span></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{sanitizeTechnicalReferences(item.title, "fr")}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{sanitizeTechnicalReferences(item.body, "fr")}</span><span className="mt-2 block text-[10px] text-muted-foreground">{timeLabel(item.created_at)}</span></span>
           </button>)}
         </div>
         <div className="border-t p-3 text-center"><span className="text-[10px] text-muted-foreground">Alertes système ElooGo · accès Super Admin</span></div>
