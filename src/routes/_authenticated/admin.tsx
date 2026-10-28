@@ -82,6 +82,7 @@ function Admin() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<SectionId>("overview");
   const [drawer, setDrawer] = useState(false);
+  const [navQuery, setNavQuery] = useState("");
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => { const { data, error } = await db.rpc("admin_overview"); if (error) throw error; return data as Overview; } });
   const ps = useQuery({ enabled: isAdmin.data === true, queryKey: ["platform"], queryFn: async () => { const { data, error } = await db.from("platform_settings").select("*").eq("id", 1).single(); if (error) throw error; return data as { maintenance: boolean; maintenance_message: string | null; theme_mode: ThemePolicy }; } });
@@ -96,22 +97,28 @@ function Admin() {
   );
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-overview"] });
   const current = SECTIONS.find((s) => s.id === tab)!;
+  const filteredSections = useMemo(() => SECTIONS.filter((s) => `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase())), [navQuery]);
   const badge = (id: SectionId) => id === "messages" ? ov.data?.open_messages : id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
 
   const nav = (
     <nav className="flex h-full flex-col p-4">
       <div className="mb-6 flex items-center justify-between"><Logo inverted /><button className="text-sidebar-foreground md:hidden" onClick={() => setDrawer(false)} aria-label="Fermer"><X className="h-5 w-5" /></button></div>
       <div className="mb-4 rounded-lg bg-sidebar-accent p-3"><p className="text-sm font-semibold text-sidebar-accent-foreground">Super Admin</p><p className="text-xs text-sidebar-foreground/60">Contrôle total de la plateforme</p></div>
+      <div className="relative mb-3">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sidebar-foreground/40" />
+        <Input value={navQuery} onChange={(e) => setNavQuery(e.target.value)} placeholder="Rechercher un module…" aria-label="Rechercher un module d’administration" className="h-9 border-sidebar-border bg-sidebar-accent pl-9 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/40" />
+      </div>
       <div className="flex-1 space-y-0.5 overflow-y-auto">
-        {SECTIONS.map((s, i) => (
+        {filteredSections.map((s, i) => (
           <div key={s.id}>
-            {SECTIONS[i - 1]?.group !== s.group && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{s.group}</p>}
+            {filteredSections[i - 1]?.group !== s.group && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{s.group}</p>}
             <button onClick={() => { setTab(s.id); setDrawer(false); }} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${tab === s.id ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/80 hover:bg-sidebar-accent"}`}>
               <s.icon className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{s.label}</span>
               {badge(s.id) ? <span className="rounded-full bg-pink px-1.5 text-[10px] font-semibold text-pink-foreground">{badge(s.id)}</span> : null}
             </button>
           </div>
         ))}
+        {filteredSections.length === 0 && <p className="px-3 py-5 text-xs text-sidebar-foreground/50">Aucun module trouvé.</p>}
       </div>
       <div className="mt-3 border-t border-sidebar-border pt-3">
         <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Recrutement</p>
