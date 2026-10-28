@@ -24,6 +24,8 @@ import { SECTORS } from "@/modules/registry";
 import { PlatformNotificationCenter } from "@/components/notifications/PlatformNotificationCenter";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
+import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
+import { statusText } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -41,6 +43,7 @@ const SECTIONS = [
   { id: "monitoring", label: "Surveillance", icon: Activity, group: "Pilotage" },
   { id: "tenants", label: "Entreprises", icon: Building2, group: "Pilotage" },
   { id: "users", label: "Utilisateurs", icon: Users, group: "Pilotage" },
+  { id: "staff", label: "Équipe ElooGo", icon: Users, group: "Organisation" },
   { id: "payouts", label: "Reversements (Payouts)", icon: Send, group: "Business" },
   { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Business" },
   { id: "plans", label: "Tarifs par région", icon: Tags, group: "Business" },
@@ -56,6 +59,15 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]["id"];
 
 const sectorName = (s: string) => SECTORS.find((x) => x.id === s)?.name ?? s;
+function safeAuditSummary(value: unknown): string {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "Détails techniques masqués";
+  const entries = Object.entries(value as Record<string, unknown>).filter(([key, item]) =>
+    !/(^id$|_id$|uuid|token|secret|email|phone|iban|endpoint|authorization|credential)/i.test(key)
+    && (typeof item === "string" || typeof item === "number" || typeof item === "boolean)
+  ).slice(0, 5);
+  if (!entries.length) return "Détails techniques masqués";
+  return entries.map(([key, item]) => `${key.replace(/_/g, " ")} : ${String(item).slice(0, 100)}`).join(" · ");
+}
 const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const SUB: Record<string, string> = { trialing: "Essai", active: "Actif", past_due: "Impayé", canceled: "Annulé" };
 
@@ -129,6 +141,7 @@ function Admin() {
           {tab === "monitoring" && <MonitoringView maintenance={Boolean(ps.data?.maintenance)} go={setTab} />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
+          {tab === "staff" && <PlatformStaffManager />}
           {tab === "payouts" && <AdminPayoutsView />}
           {tab === "billing" && <BillingView o={ov.data} />}
           {tab === "plans" && <RegionalPrices />}
@@ -223,7 +236,7 @@ function MonitoringView({ maintenance, go }: { maintenance: boolean; go: (s: Sec
   const fmtMoney = (amount: unknown, currency: unknown) => Number(amount ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " " + String(currency ?? "");
   const tenantName = (row: Record<string, unknown>) => {
     const tenant = row.tenants && typeof row.tenants === "object" ? row.tenants as Record<string, unknown> : null;
-    return String(tenant?.name ?? row.tenant_id ?? "Espace inconnu");
+    return String(tenant?.name ?? "Entreprise non identifiée");
   };
   const fmtTime = (value: unknown) => typeof value === "string" && value ? new Date(value).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
 
@@ -269,7 +282,7 @@ function MonitoringView({ maintenance, go }: { maintenance: boolean; go: (s: Sec
         </section>
 
         <section className="rounded-2xl border bg-background shadow-soft"><div className="border-b p-4"><h2 className="font-semibold">Activité administrative sensible</h2><p className="mt-1 text-xs text-muted-foreground">Dernières actions sensibles déjà inscrites au journal plateforme.</p></div>
-          <ul className="divide-y">{sensitiveLogs.map((log, i) => <li key={String(log.id ?? i)} className="p-3.5 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs font-semibold">{String(log.action ?? "Action")}</span><span className="text-xs text-muted-foreground">{fmtTime(log.created_at)}</span></div><p className="mt-1 break-words text-xs text-muted-foreground">{JSON.stringify(log.details ?? {})}</p></li>)}
+          <ul className="divide-y">{sensitiveLogs.map((log, i) => <li key={String(log.id ?? i)} className="p-3.5 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs font-semibold">{String(log.action ?? "Action")}</span><span className="text-xs text-muted-foreground">{fmtTime(log.created_at)}</span></div><p className="mt-1 break-words text-xs text-muted-foreground">{safeAuditSummary(log.details)}</p></li>)}
             {!sensitiveLogs.length && <li className="p-6 text-center text-sm text-muted-foreground">Aucune action sensible dans les 300 dernières entrées consultées.</li>}</ul>
         </section>
       </div>
@@ -287,7 +300,7 @@ function MonitoringView({ maintenance, go }: { maintenance: boolean; go: (s: Sec
         </div>
       </section>
 
-      {riskyDomains.length > 0 && <section className="rounded-2xl border bg-background shadow-soft"><div className="border-b p-4"><h2 className="font-semibold">Domaines à surveiller</h2></div><ul className="divide-y">{riskyDomains.slice(0, 10).map((row, i) => <li key={String(row.id ?? i)} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"><div><p className="font-medium">{String(row.hostname ?? "Domaine inconnu")}</p><p className="text-xs text-muted-foreground">{tenantName(row)} · {String(row.status ?? "statut inconnu")}</p></div><span className="text-xs text-muted-foreground">Expiration : {fmtTime(row.expires_at)}</span></li>)}</ul></section>}
+      {riskyDomains.length > 0 && <section className="rounded-2xl border bg-background shadow-soft"><div className="border-b p-4"><h2 className="font-semibold">Domaines à surveiller</h2></div><ul className="divide-y">{riskyDomains.slice(0, 10).map((row, i) => <li key={String(row.id ?? i)} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"><div><p className="font-medium">{String(row.hostname ?? "Domaine inconnu")}</p><p className="text-xs text-muted-foreground">{tenantName(row)} · {statusText(row.status ?? "unknown", "fr")}</p></div><span className="text-xs text-muted-foreground">Expiration : {fmtTime(row.expires_at)}</span></li>)}</ul></section>}
     </div>
   );
 }
@@ -436,8 +449,8 @@ function BillingView({ o }: { o?: Overview }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4"><Kpi icon={Crown} label="Payants actifs" value={o?.paid} /><Kpi icon={Gift} label="En essai" value={o?.trialing} /><Kpi icon={AlertTriangle} label="Impayés (grâce)" value={o?.past_due} /><Kpi icon={Receipt} label="Factures" value={inv.data?.length} /></div>
       <div className="rounded-2xl border bg-background"><p className="border-b p-4 font-semibold">Abonnements</p>
         <ul className="divide-y">{subs.map((t) => <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"><span className="min-w-0 truncate font-medium">{t.name}</span><span className="text-muted-foreground"><span className="capitalize">{t.plan_code}</span> · {SUB[t.sub_status ?? ""] ?? "—"} · échéance {fmtDate(t.current_period_end)}</span></li>)}{!subs.length && <li className="p-8 text-center text-muted-foreground">Aucun abonnement payant.</li>}</ul></div>
-      <div className="rounded-2xl border bg-background"><div className="flex items-center justify-between border-b p-4"><p className="font-semibold">Factures</p><Button size="sm" variant="outline" onClick={() => csv("factures.csv", (inv.data ?? []).map((i) => ({ date: i.created_at, entreprise: i.tenants?.name, montant: i.amount, devise: i.currency, statut: i.status })))}><Download className="mr-2 h-4 w-4" />CSV</Button></div>
-        <ul className="divide-y">{inv.data?.map((i) => <li key={i.id} className="flex flex-wrap justify-between gap-2 p-4 text-sm"><span className="min-w-0 truncate">{i.tenants?.name ?? "—"} · {fmtDate(i.created_at)}</span><span className="font-semibold">{i.amount} {i.currency} · {i.status}</span></li>)}{inv.data?.length === 0 && <li className="p-8 text-center text-muted-foreground">Aucune facture.</li>}</ul></div>
+      <div className="rounded-2xl border bg-background"><div className="flex items-center justify-between border-b p-4"><p className="font-semibold">Factures</p><Button size="sm" variant="outline" onClick={() => csv("factures.csv", (inv.data ?? []).map((i) => ({ date: i.created_at, entreprise: i.tenants?.name, montant: i.amount, devise: i.currency, statut: statusText(i.status, "fr") })))}><Download className="mr-2 h-4 w-4" />CSV</Button></div>
+        <ul className="divide-y">{inv.data?.map((i) => <li key={i.id} className="flex flex-wrap justify-between gap-2 p-4 text-sm"><span className="min-w-0 truncate">{i.tenants?.name ?? "—"} · {fmtDate(i.created_at)}</span><span className="font-semibold">{i.amount} {i.currency} · {statusText(i.status, "fr")}</span></li>)}{inv.data?.length === 0 && <li className="p-8 text-center text-muted-foreground">Aucune facture.</li>}</ul></div>
     </div>
   );
 }
@@ -666,7 +679,7 @@ function AdminPayoutsView() {
       `payouts-eloogo-${new Date().toISOString().slice(0, 10)}.csv`,
       (payouts.data ?? []).map((p: any) => ({
         Date: p.created_at,
-        Entreprise: p.tenants?.name ?? p.tenant_id,
+        Entreprise: p.tenants?.name ?? "Entreprise non identifiée",
         Montant: p.amount,
         Devise: p.currency,
         Méthode: p.method,
@@ -740,7 +753,7 @@ function AdminPayoutsView() {
                       : "bg-amber-500/10 text-amber-600 border-amber-500/20"
                   }`}
                 >
-                  {{ pending: "En attente", completed: "Payé", rejected: "Rejeté", approved: "Approuvé", processing: "En cours" }[p.status as string] ?? p.status}
+                  {statusText(p.status, "fr")}
                 </span>
                 <span className="text-xs font-semibold text-site">
                   {p.tenants?.name ?? "Entreprise inconnue"}
