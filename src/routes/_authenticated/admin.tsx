@@ -25,7 +25,7 @@ import { PlatformNotificationCenter } from "@/components/notifications/PlatformN
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
-import { statusText } from "@/lib/i18n";
+import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -66,7 +66,7 @@ function safeAuditSummary(value: unknown): string {
     && (typeof item === "string" || typeof item === "number" || typeof item === "boolean)
   ).slice(0, 5);
   if (!entries.length) return "Détails techniques masqués";
-  return entries.map(([key, item]) => `${key.replace(/_/g, " ")} : ${String(item).slice(0, 100)}`).join(" · ");
+  return entries.map(([key, item]) => `${key.replace(/_/g, " ")} : ${sanitizeTechnicalReferences(item, "fr").slice(0, 100)}`).join(" · ");
 }
 const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const SUB: Record<string, string> = { trialing: "Essai", active: "Actif", past_due: "Impayé", canceled: "Annulé" };
