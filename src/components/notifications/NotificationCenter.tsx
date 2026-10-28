@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Bell, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-react";
 import { db } from "@/lib/db";
@@ -13,6 +14,7 @@ type NotificationItem = {
   title: string;
   body: string;
   action_url: string;
+  event_key?: string;
   created_at: string;
   read_at: string | null;
 };
@@ -33,6 +35,7 @@ function timeLabel(value: string, locale = "fr") {
 }
 
 export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "desktop" }: Props) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -48,7 +51,7 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return;
     setUserId(auth.user.id);
-    const { data, error } = await db.from("notifications").select("id,tenant_id,user_id,title,body,action_url,created_at,read_at")
+    const { data, error } = await db.from("notifications").select("id,tenant_id,user_id,event_key,title,body,action_url,created_at,read_at")
       .eq("tenant_id", tenantId).eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(30);
     if (!error) setItems((data || []) as NotificationItem[]);
     const { data: prefs } = await db.from("notification_preferences").select("email_enabled,push_enabled,in_app_enabled")
@@ -165,7 +168,8 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
       if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
     }
     setOpen(false);
-    window.location.assign(target);
+    // SPA navigation preserves authentication and prevents a full-page route crash on notification clicks.
+    void navigate({ to: target as never });
   }
 
   async function markAllRead() {
