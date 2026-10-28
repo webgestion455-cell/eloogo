@@ -105,7 +105,9 @@ function Admin() {
   );
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-overview"] });
   const current = SECTIONS.find((s) => s.id === tab)!;
-  const filteredSections = useMemo(() => SECTIONS.filter((s) => `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase())), [navQuery]);
+  // Do not call hooks after the loading/authorization early returns above: once the admin check resolves,
+  // changing the hook count crashes the root route and displays “Cette page n’a pas pu se charger”.
+  const filteredSections = SECTIONS.filter((s) => `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase()));
   const badge = (id: SectionId) => id === "messages" ? ov.data?.open_messages : id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
 
   const nav = (
