@@ -10,4 +10,4 @@ export async function getNotifications(userId:string,limit=40):Promise<AppNotifi
  const {data,error}=await supabase.from("notifications").select("id,title,body,created_at,read_at,action_url,event_key").eq("user_id",userId).order("created_at",{ascending:false}).limit(limit);
  if(error)throw error;return (data??[]) as AppNotification[];
 }
-export async function markNotificationRead(id:string){const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("id",id);if(error)throw error;}
+export async function markNotificationRead(id:string,userId:string){const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("id",id).eq("user_id",userId);if(error)throw error;}
