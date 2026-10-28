@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MailPlus, Users, ShieldCheck, RefreshCw, UserX, LoaderCircle, Headset, BriefcaseBusiness } from "lucide-react";
+import { MailPlus, Users, ShieldCheck, RefreshCw, UserX, LoaderCircle, Headset, BriefcaseBusiness, Wallet, Activity } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
-type Staff = { user_id: string; email: string; display_name: string; department: "support" | "recruitment"; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null };
+type Staff = { user_id: string; email: string; display_name: string; department: "support" | "recruitment" | "finance" | "operations"; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null };
 const DEPARTMENTS = {
   support: { label: "Support entreprises", permission: "support.manage", access: "Boîte de réception du support ElooGo", icon: Headset },
   recruitment: { label: "Recrutement & partenariats", permission: "opportunities.manage", access: "Candidatures et partenariats", icon: BriefcaseBusiness },
+  finance: { label: "Finance (lecture seule)", permission: "finance.view", access: "Indicateurs agrégés des factures et versements", icon: Wallet },
+  operations: { label: "Opérations plateforme", permission: "operations.view", access: "Vue agrégée des entreprises, sites et dossiers", icon: Activity },
 } as const;
 const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "Jamais";
 
@@ -73,8 +75,8 @@ export function PlatformStaffManager() {
       <div className="mt-5 grid gap-3 md:grid-cols-2">
         <label className="space-y-1.5 text-sm font-medium">Nom complet<Input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Ex. Aïcha Mensah" maxLength={120}/></label>
         <label className="space-y-1.5 text-sm font-medium">Adresse e-mail professionnelle<Input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="prenom@entreprise.com" maxLength={254}/></label>
-        <label className="space-y-1.5 text-sm font-medium">Département<select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={department} onChange={e=>setDepartment(e.target.value as Staff["department"])}><option value="support">Support entreprises</option><option value="recruitment">Recrutement & partenariats</option></select></label>
-        <div className="rounded-xl border bg-muted/30 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Accès attribué</p><p className="mt-1 flex items-center gap-2 text-sm font-medium">{department === "support" ? <Headset className="h-4 w-4"/> : <BriefcaseBusiness className="h-4 w-4"/>}{DEPARTMENTS[department].access}</p><p className="mt-1 text-xs text-muted-foreground">Aucun accès au Super Admin, à la facturation globale ou aux comptes des entreprises n’est accordé.</p></div>
+        <label className="space-y-1.5 text-sm font-medium">Département<select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={department} onChange={e=>setDepartment(e.target.value as Staff["department"])}><option value="support">Support entreprises</option><option value="recruitment">Recrutement & partenariats</option><option value="finance">Finance (lecture seule)</option><option value="operations">Opérations plateforme</option></select></label>
+        <div className="rounded-xl border bg-muted/30 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Accès attribué</p><p className="mt-1 flex items-center gap-2 text-sm font-medium">{department === "support" ? <Headset className="h-4 w-4"/> : <BriefcaseBusiness className="h-4 w-4"/>}{DEPARTMENTS[department].access}</p><p className="mt-1 text-xs text-muted-foreground">Aucun accès au Super Admin ni aux données nominatives globales n’est accordé. Les rôles Finance et Opérations sont limités aux indicateurs agrégés.</p></div>
       </div>
       <div className="mt-4 flex justify-end"><Button onClick={()=>void invite()} disabled={sending || !email.trim() || !name.trim()}>{sending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <MailPlus className="mr-2 h-4 w-4"/>}Envoyer l’invitation</Button></div>
     </section>
@@ -85,7 +87,7 @@ export function PlatformStaffManager() {
       {staff.isLoading ? <div className="grid min-h-36 place-items-center"><LoaderCircle className="h-6 w-6 animate-spin"/></div> : <div className="divide-y">
         {(staff.data ?? []).map(item => { const DeptIcon=DEPARTMENTS[item.department]?.icon ?? ShieldCheck; return <article key={item.user_id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(190px,auto)] sm:items-center">
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><DeptIcon className="h-4 w-4 shrink-0 text-primary"/><p className="break-all font-semibold">{item.display_name}</p><span className={"rounded-full px-2 py-0.5 text-[11px] font-semibold "+(item.active?"bg-emerald-500/10 text-emerald-700":"bg-muted text-muted-foreground")}>{item.active?"Actif":"Accès désactivé"}</span></div><p className="mt-1 break-all text-sm text-muted-foreground">{item.email}</p><p className="mt-1 text-xs text-muted-foreground">{DEPARTMENTS[item.department]?.label ?? item.department} · Invité le {dateLabel(item.invited_at)} · Dernière connexion : {dateLabel(item.last_sign_in_at)}</p></div>
-          <div className="flex flex-wrap items-center gap-2"><select aria-label={"Département de "+item.display_name} className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm sm:w-48 sm:flex-none" value={item.department} onChange={e=>void update(item,{department:e.target.value as Staff["department"]})}><option value="support">Support entreprises</option><option value="recruitment">Recrutement & partenariats</option></select><label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={item.active} onCheckedChange={active=>void update(item,{active})}/>Actif</label><Button size="icon" variant="outline" aria-label={"Retirer "+item.display_name+" de l’équipe"} onClick={()=>void remove(item)}><UserX className="h-4 w-4"/></Button></div>
+          <div className="flex flex-wrap items-center gap-2"><select aria-label={"Département de "+item.display_name} className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm sm:w-48 sm:flex-none" value={item.department} onChange={e=>void update(item,{department:e.target.value as Staff["department"]})}><option value="support">Support entreprises</option><option value="recruitment">Recrutement & partenariats</option><option value="finance">Finance (lecture seule)</option><option value="operations">Opérations plateforme</option></select><label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={item.active} onCheckedChange={active=>void update(item,{active})}/>Actif</label><Button size="icon" variant="outline" aria-label={"Retirer "+item.display_name+" de l’équipe"} onClick={()=>void remove(item)}><UserX className="h-4 w-4"/></Button></div>
         </article>; })}
         {!staff.data?.length && !staff.isError && <div className="p-10 text-center"><Users className="mx-auto h-8 w-8 text-muted-foreground/50"/><p className="mt-3 font-medium">Aucun collaborateur recruté pour le moment</p><p className="mt-1 text-sm text-muted-foreground">Les invitations envoyées apparaîtront ici.</p></div>}
       </div>}
