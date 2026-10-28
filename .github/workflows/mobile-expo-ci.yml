@@ -1,0 +1,33 @@
+name: ElooGo Expo Mobile CI
+on:
+  pull_request:
+    paths:
+      - "mobile-expo/**"
+      - ".github/workflows/mobile-expo-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mobile-expo/**"
+      - ".github/workflows/mobile-expo-ci.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-expo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile-expo/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npx expo install --check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npx expo config --type public
