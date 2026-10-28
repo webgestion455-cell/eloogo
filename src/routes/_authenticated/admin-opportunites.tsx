@@ -28,7 +28,7 @@ function Opportunities() {
     if (error) throw error;
     return { allowed: Boolean(data), admin: false };
   } });
-  const query = useQuery({ enabled: access.data === true, queryKey: ["platform-opportunities", kind], queryFn: async () => { const { data, error } = await db.rpc("list_platform_opportunities", { p_kind: kind }); if (error) throw error; return (data ?? []) as Opportunity[]; } });
+  const query = useQuery({ enabled: access.data?.allowed === true, queryKey: ["platform-opportunities", kind], queryFn: async () => { const { data, error } = await db.rpc("list_platform_opportunities", { p_kind: kind }); if (error) throw error; return (data ?? []) as Opportunity[]; } });
   async function createCvLink(item: Opportunity) {
     if (!item.cv_url?.startsWith("storage:")) return;
     const path = item.cv_url.slice("storage:".length);
