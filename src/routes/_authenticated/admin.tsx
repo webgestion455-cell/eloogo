@@ -63,7 +63,7 @@ function safeAuditSummary(value: unknown): string {
   if (!value || typeof value !== "object" || Array.isArray(value)) return "Détails techniques masqués";
   const entries = Object.entries(value as Record<string, unknown>).filter(([key, item]) =>
     !/(^id$|_id$|uuid|token|secret|email|phone|iban|endpoint|authorization|credential)/i.test(key)
-    && (typeof item === "string" || typeof item === "number" || typeof item === "boolean)
+    && (typeof item === "string" || typeof item === "number" || typeof item === "boolean")
   ).slice(0, 5);
   if (!entries.length) return "Détails techniques masqués";
   return entries.map(([key, item]) => `${key.replace(/_/g, " ")} : ${sanitizeTechnicalReferences(item, "fr").slice(0, 100)}`).join(" · ");
