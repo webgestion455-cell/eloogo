@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { Bell, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +28,7 @@ function timeLabel(value: string) {
 }
 
 export function PlatformNotificationCenter() {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<PlatformNotification[]>([]);
   const [userId, setUserId] = useState("");
@@ -106,7 +108,9 @@ export function PlatformNotificationCenter() {
       if (!error) setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
     }
     setOpen(false);
-    window.location.assign(target);
+    // Keep the authenticated SPA session alive instead of forcing a full document reload.
+    // Platform notifications are constrained by the database to the canonical /admin route.
+    void navigate({ to: "/admin" });
   }
 
   async function savePreference(channel: "email_enabled" | "push_enabled", enabled: boolean) {
