@@ -117,7 +117,7 @@ export function formatDateTime(d: string | Date, locale = "fr", timeZone?: strin
 
 // Display-safe translation for status codes returned by APIs and database enums.
 const STATUS_KEYS: Record<string, TKey> = {
-  paid: "status.paid", unpaid: "status.unpaid", pending: "status.pending", processing: "status.processing",
+  paid: "status.paid", paye: "status.paid", payee: "status.paid", "payé": "status.paid", "payée": "status.paid", unpaid: "status.unpaid", pending: "status.pending", processing: "status.processing",
   approved: "status.approved", rejected: "status.rejected", failed: "status.failed", active: "status.active",
   inactive: "status.inactive", suspended: "status.suspended", trialing: "status.trialing", past_due: "status.past_due",
   expired: "status.expired", draft: "status.draft", published: "status.published", new: "status.new",
@@ -138,4 +138,12 @@ export function statusText(value: unknown, locale = "fr"): string {
   if (translationKey) return t(translationKey, locale);
   // Unknown codes are still presented as readable labels, never as machine enum syntax.
   return key.split("_").filter(Boolean).map((part) => part.charAt(0).toLocaleUpperCase(locale) + part.slice(1)).join(" ");
+}
+
+/** Remove database UUIDs and short hexadecimal implementation IDs from customer-facing copy. */
+export function sanitizeTechnicalReferences(value: unknown, locale = "fr"): string {
+  const replacement = locale.toLowerCase().startsWith("en") ? "internal reference" : "référence interne";
+  return String(value ?? "")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, replacement)
+    .replace(/\b(?=[0-9a-f]{8}\b)(?=[0-9a-f]*[a-f])[0-9a-f]{8}\b/gi, replacement);
 }
