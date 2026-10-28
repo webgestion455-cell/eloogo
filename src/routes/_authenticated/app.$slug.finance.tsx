@@ -24,7 +24,7 @@ import {
   Banknote,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
-import { formatMoney } from "@/lib/i18n";
+import { formatMoney, statusText } from "@/lib/i18n";
 import { exportTableToPdf } from "@/lib/pdf-export";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
