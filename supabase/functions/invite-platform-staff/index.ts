@@ -35,7 +35,7 @@ Deno.serve(async (req: Request) => {
   if (roleError || isAdmin !== true) return json(403, { error: "forbidden" }, origin);
 
   let payload: { email?: string; displayName?: string; department?: string; permissions?: string[] };
-  try { payload = await req.json(); } catch { return json(400, { error: "invalid_json" }); }
+  try { payload = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
   const email = String(payload.email ?? "").trim().toLowerCase();
   const displayName = String(payload.displayName ?? "").trim().slice(0, 120);
   const department = String(payload.department ?? "");
