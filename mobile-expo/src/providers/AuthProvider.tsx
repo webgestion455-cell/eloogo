@@ -8,6 +8,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 async function consumeAuthUrl(url: string) {
   try {
+    const query = url.split("?")[1]?.split("#")[0] ?? "";
+    const queryParams = new URLSearchParams(query);
+    const code = queryParams.get("code");
+    if (code) {
+      await supabase.auth.exchangeCodeForSession(code);
+      return;
+    }
     const hash = url.split("#")[1] ?? "";
     const params = new URLSearchParams(hash);
     const accessToken = params.get("access_token");
