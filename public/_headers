@@ -1,2 +1,7 @@
 /robots.txt
   Cache-Control: no-store, max-age=0, must-revalidate
+
+/eloogo-sw.js
+  Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  Pragma: no-cache
+  X-Content-Type-Options: nosniff

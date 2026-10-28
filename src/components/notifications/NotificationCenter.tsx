@@ -130,13 +130,31 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
 
   async function markRead(item: NotificationItem) {
     const target = item.action_url;
-    const safeInternal = typeof target === "string" && (
-      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*(?:\?supportConversation=[0-9a-f-]{36})?$/.test(target)
-      || /^\/track\/[a-f0-9]{32}$/.test(target)
-      || /^\/s\/[a-z0-9-]+$/.test(target)
-      || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(target)
-      || /^\/support(?:\/[a-z0-9_-]+)*(?:\?conversation=[0-9a-f-]{36})?$/.test(target)
-    );
+    let safeInternal = false;
+    if (typeof target === "string" && target.startsWith("/") && !target.startsWith("//")) {
+      try {
+        const url = new URL(target, window.location.origin);
+        const pathAllowed =
+          /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname)
+          || /^\/track\/[a-f0-9]{32}$/.test(url.pathname)
+          || /^\/s\/[a-z0-9-]+$/.test(url.pathname)
+          || /^\/admin(?:\/[a-z0-9_-]+)*$/.test(url.pathname)
+          || /^\/support(?:\/[a-z0-9_-]+)*$/.test(url.pathname);
+        const params = [...url.searchParams];
+        const validConversation = (value: string) =>
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+        const validParams = params.length === 0 || (
+          params.length === 1 &&
+          ((params[0][0] === "conversation" && validConversation(params[0][1]) &&
+            (/\/messages$|\/chat-clients$/.test(url.pathname) || url.pathname.startsWith("/support/"))) ||
+           (params[0][0] === "supportConversation" && validConversation(params[0][1]) &&
+            /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname)))
+        );
+        safeInternal = url.origin === window.location.origin && !url.hash && pathAllowed && validParams;
+      } catch {
+        safeInternal = false;
+      }
+    }
     if (!safeInternal) {
       toast.error("Cette notification ne contient pas de destination valide. Elle n’a pas été marquée comme lue.");
       return;
