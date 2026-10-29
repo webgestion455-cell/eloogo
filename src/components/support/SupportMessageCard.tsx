@@ -52,10 +52,11 @@ function LinkifiedMessage({ text }: { text: string }) {
 function cleanMessage(value: string) {
   return value.replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
 }
-function ProfileAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
+function ProfileAvatar({ name, src, business = false, brand = false }: { name: string; src?: string | null; business?: boolean; brand?: boolean }) {
   const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl sm:h-11 sm:w-11";
   const safeSrc = !business && src && /^https:\/\//i.test(src) ? src : null;
   if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={base + " object-cover"} />;
+  if (brand) return <span aria-label="Logo ElooGo" className={base}><LogoMark className="h-full w-full" /></span>;
   return (
     <span aria-label={"Profil de " + name} className={base + " text-slate-500"}>
       <svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full">
@@ -105,10 +106,10 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   return (
     <article data-sender-id={senderId} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
       <div className="flex min-w-0 items-start gap-3">
-        <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} />
+        <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{!isBusiness && <span className="ml-1 font-medium text-[#2b2e2f]">(ElooGo)</span>}</h3>
+            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-medium text-[#2b2e2f]">(ElooGo)</span>}</h3>
             {isBusiness && <span className="text-[11px] text-slate-500">Entreprise</span>}
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
