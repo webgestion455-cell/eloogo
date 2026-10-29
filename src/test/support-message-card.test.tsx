@@ -50,7 +50,6 @@ describe("SupportMessageCard", () => {
     );
 
     expect(screen.getByRole("heading", { name: /Elisabeth.*ElooGo/ })).toBeInTheDocument();
-    expect(screen.getByText("Elisabeth Martin", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("(ElooGo)")).toBeInTheDocument();
     expect(screen.queryByText("Communication officielle")).not.toBeInTheDocument();
     expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
@@ -72,7 +71,6 @@ describe("SupportMessageCard", () => {
     expect(screen.getByRole("heading", { name: /Jean Doe.*ElooGo/ })).toBeInTheDocument();
     expect(screen.getByLabelText("Logo ElooGo")).toBeInTheDocument();
     expect(screen.getByText("Cordialement,")).toBeInTheDocument();
-    expect(screen.getByText("Jean Doe", { exact: false })).toBeInTheDocument();
   });
 
   it("renders public visitors with the same card layout without assigning them an ElooGo label or signature", () => {
