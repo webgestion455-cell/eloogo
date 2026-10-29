@@ -1198,7 +1198,7 @@ function Checkout({
   const [addressSelected, setAddressSelected] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // Suggestions d'adresse à la frappe : la position GPS reste facultative et l'adresse libre reste acceptée.
+  // Address suggestions: debounce + abort stale requests; fall back to Nominatim if Photon is unavailable.
   useEffect(() => {
     const query = f.address.trim();
     if (addressSelected || query.length < 4) {
@@ -1206,40 +1206,80 @@ function Checkout({
       setAddressSearching(false);
       return;
     }
-    let active = true;
+
+    const controller = new AbortController();
+    setAddressSuggestions([]);
     const timer = window.setTimeout(async () => {
       setAddressSearching(true);
       try {
-        const response = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&lang=fr`);
-        if (!response.ok) throw new Error("Address suggestions unavailable");
-        const result = await response.json() as {
-          features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, unknown> }[];
-        };
-        const suggestions = (result.features ?? []).flatMap((feature) => {
-          const coordinates = feature.geometry?.coordinates;
-          const properties = feature.properties ?? {};
-          if (!coordinates || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])) return [];
-          const houseNumber = typeof properties.housenumber === "string" || typeof properties.housenumber === "number" ? String(properties.housenumber) : "";
-          const street = typeof properties.street === "string" ? properties.street : "";
-          const parts = [
-            typeof properties.name === "string" ? properties.name : "",
-            houseNumber && street ? `${houseNumber} ${street}` : street,
-            typeof properties.district === "string" ? properties.district : "",
-            typeof (properties.city || properties.locality) === "string" ? String(properties.city || properties.locality) : "",
-            typeof properties.state === "string" ? properties.state : "",
-            typeof properties.country === "string" ? properties.country : "",
-          ].filter((part) => Boolean(part.trim()));
-          const label = [...new Set(parts)].join(", ");
-          return label ? [{ label, lng: coordinates[0], lat: coordinates[1] }] : [];
-        });
-        if (active) setAddressSuggestions(suggestions);
+        const params = new URLSearchParams({ q: query, limit: "5", lang: "fr" });
+        let suggestions: { label: string; lat: number; lng: number }[] = [];
+        try {
+          const response = await fetch("https://photon.komoot.io/api/?" + params.toString(), {
+            signal: controller.signal,
+            headers: { Accept: "application/geo+json" },
+          });
+          if (!response.ok) throw new Error("photon_unavailable");
+          const result = await response.json() as {
+            features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, unknown> }[];
+          };
+          suggestions = (result.features ?? []).flatMap((feature) => {
+            const coordinates = feature.geometry?.coordinates;
+            const properties = feature.properties ?? {};
+            if (!coordinates || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])) return [];
+            const houseNumber = typeof properties.housenumber === "string" || typeof properties.housenumber === "number" ? String(properties.housenumber) : "";
+            const street = typeof properties.street === "string" ? properties.street : "";
+            const parts = [
+              typeof properties.name === "string" ? properties.name : "",
+              houseNumber && street ? houseNumber + " " + street : street,
+              typeof properties.district === "string" ? properties.district : "",
+              typeof (properties.city || properties.locality || properties.town || properties.village) === "string"
+                ? String(properties.city || properties.locality || properties.town || properties.village) : "",
+              typeof properties.state === "string" ? properties.state : "",
+              typeof properties.country === "string" ? properties.country : "",
+            ].filter((part) => Boolean(part.trim()));
+            const label = [...new Set(parts)].join(", ");
+            return label ? [{ label, lng: coordinates[0], lat: coordinates[1] }] : [];
+          });
+        } catch {
+          if (controller.signal.aborted) return;
+        }
+
+        // Photon coverage can be incomplete for some neighbourhoods. Use Nominatim only
+        // when Photon fails or returns no usable suggestions, and keep the request cancellable.
+        if (!suggestions.length) {
+          const fallbackParams = new URLSearchParams({
+            format: "jsonv2",
+            addressdetails: "1",
+            limit: "5",
+            "accept-language": "fr",
+            q: query,
+          });
+          const fallback = await fetch("https://nominatim.openstreetmap.org/search?" + fallbackParams.toString(), {
+            signal: controller.signal,
+            headers: { Accept: "application/json" },
+          });
+          if (!fallback.ok) throw new Error("address_suggestions_unavailable");
+          const results = await fallback.json() as { display_name?: string; lat?: string; lon?: string }[];
+          suggestions = results.flatMap((result) => {
+            const lat = Number(result.lat);
+            const lng = Number(result.lon);
+            if (!result.display_name || !Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+            return [{ label: result.display_name, lat, lng }];
+          });
+        }
+        if (!controller.signal.aborted) setAddressSuggestions(suggestions);
       } catch {
-        if (active) setAddressSuggestions([]);
+        if (!controller.signal.aborted) setAddressSuggestions([]);
       } finally {
-        if (active) setAddressSearching(false);
+        if (!controller.signal.aborted) setAddressSearching(false);
       }
-    }, 650);
-    return () => { active = false; window.clearTimeout(timer); };
+    }, 700);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [f.address, addressSelected]);
 
   // Ne proposer que les méthodes configurées par l'établissement ET disponibles côté serveur.
