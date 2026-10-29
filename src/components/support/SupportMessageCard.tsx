@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SafeSupportHtml, isSupportHtml } from "@/components/support/SafeSupportHtml";
+import { formatMessageDate } from "@/lib/message-date";
 
 export type SupportAgentIdentity = {
   user_id: string;
@@ -14,11 +15,12 @@ export type SupportAgentIdentity = {
 };
 
 type SupportMessageCardProps = {
-  senderType: "business" | "eloogo";
+  senderType: "business" | "eloogo" | "visitor";
   senderId: string;
   body: string;
   createdAt: string;
   businessName: string;
+  visitorName?: string;
   agent?: SupportAgentIdentity;
   compact?: boolean;
   attachmentPath?: string | null;
@@ -26,18 +28,6 @@ type SupportMessageCardProps = {
   attachmentMimeType?: string | null;
 };
 
-function firstName(value: string) {
-  return value.trim().split(/\s+/)[0] || "ElooGo";
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Date unavailable";
-  const datePart = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
-  const timePart = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
-  const zonePart = new Intl.DateTimeFormat("en-US", { timeZoneName: "shortOffset" }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
-  return datePart + ", " + timePart + " " + zonePart;
-}
 function LinkifiedMessage({ text }: { text: string }) {
   const urlPattern = /(?<![@\w.-])(?:https?:\/\/[^\s<>]+|www\.[^\s<>]+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>]*)?)/gi;
   const nodes: ReactNode[] = [];
@@ -62,10 +52,11 @@ function LinkifiedMessage({ text }: { text: string }) {
 function cleanMessage(value: string) {
   return value.replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
 }
-function ProfileAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
+function ProfileAvatar({ name, src, business = false, brand = false }: { name: string; src?: string | null; business?: boolean; brand?: boolean }) {
   const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl sm:h-11 sm:w-11";
   const safeSrc = !business && src && /^https:\/\//i.test(src) ? src : null;
   if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={base + " object-cover"} />;
+  if (brand) return <span aria-label="Logo ElooGo" className={base}><LogoMark className="h-full w-full" /></span>;
   return (
     <span aria-label={"Profil de " + name} className={base + " text-slate-500"}>
       <svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full">
@@ -77,13 +68,15 @@ function ProfileAvatar({ name, src, business = false }: { name: string; src?: st
   );
 }
 
-export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, agent, attachmentPath, attachmentName, attachmentMimeType }: SupportMessageCardProps) {
+export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, visitorName, agent, attachmentPath, attachmentName, attachmentMimeType }: SupportMessageCardProps) {
   const isBusiness = senderType === "business";
-  const author = isBusiness ? (businessName || "Entreprise") : firstName(agent?.display_name || "ElooGo");
+  const isVisitor = senderType === "visitor";
+  const isSupport = senderType === "eloogo";
+  const author = isBusiness ? (businessName || "Entreprise") : isVisitor ? (visitorName || "Visiteur") : (agent?.display_name?.trim() || "Équipe support ElooGo");
   const cleanBody = cleanMessage(body);
   const isAttachmentPlaceholder = Boolean(attachmentPath) && (cleanBody === "Image jointe" || cleanBody === "[[ELOOGO_HTML_V1]]:<p>Image jointe</p>");
   const displayBody = isAttachmentPlaceholder ? "" : cleanBody;
-  const showHtml = !isBusiness && Boolean(displayBody.trim()) && isSupportHtml(displayBody);
+  const showHtml = isSupport && Boolean(displayBody.trim()) && isSupportHtml(displayBody);
   const [signedImageUrl, setSignedImageUrl] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -113,13 +106,14 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   return (
     <article data-sender-id={senderId} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
       <div className="flex min-w-0 items-start gap-3">
-        <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} />
+        <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{!isBusiness && <span className="ml-1 font-medium text-[#2b2e2f]">(ElooGo)</span>}</h3>
+            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-medium text-[#2b2e2f]">(ElooGo)</span>}</h3>
             {isBusiness && <span className="text-[11px] text-slate-500">Entreprise</span>}
+            {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
-          <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatDate(createdAt)}</time>
+          <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(createdAt)}</time>
           <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
             {attachmentPath && (
@@ -137,7 +131,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
               </div>
             )}
           </div>
-          {!isBusiness && (
+          {isSupport && (
             <div className="mt-4 space-y-2 text-xs leading-5 text-[#2b2e2f]">
               <p>Cordialement,</p><p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p><p className="pt-1 font-semibold tracking-wide text-[#2b2e2f]">ELOOGO</p>
             </div>

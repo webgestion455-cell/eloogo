@@ -17,10 +17,10 @@ describe("SupportMessageCard", () => {
     expect(screen.getByRole("heading", { name: "École Horizon" })).toBeInTheDocument();
     expect(screen.getByText("Entreprise")).toBeInTheDocument();
     expect(screen.getByText(/Nous avons besoin d’aide/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Logo de École Horizon")).toHaveTextContent("É");
+    expect(screen.getByLabelText("Profil de École Horizon")).toHaveTextContent("É");
   });
 
-  it("formats timestamps in English with the recipient's local time zone", () => {
+  it("uses the shared message timestamp format in the recipient's local time zone", () => {
     render(
       <SupportMessageCard
         senderType="business"
@@ -50,11 +50,10 @@ describe("SupportMessageCard", () => {
     );
 
     expect(screen.getByRole("heading", { name: /Elisabeth.*ElooGo/ })).toBeInTheDocument();
-    expect(screen.queryByText("Elisabeth Martin")).not.toBeInTheDocument();
     expect(screen.getByText("(ElooGo)")).toBeInTheDocument();
     expect(screen.queryByText("Communication officielle")).not.toBeInTheDocument();
     expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
+    expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
     expect(screen.getByText(/Oct 20, 2026/)).toBeInTheDocument();
     expect(screen.getByText("Cordialement,")).toBeInTheDocument();
     expect(screen.getByText("ELOOGO")).toBeInTheDocument();
@@ -65,6 +64,21 @@ describe("SupportMessageCard", () => {
   it("uses the ElooGo logo when an agent has no profile photo", () => {
     render(<SupportMessageCard senderType="eloogo" senderId="agent-2" body="Bonjour" createdAt="2026-10-20T10:30:00.000Z" businessName="École Horizon" agent={{ user_id: "agent-2", display_name: "Jean Doe" }} />);
     expect(screen.getByLabelText("Logo ElooGo")).toBeInTheDocument();
+  });
+
+  it("shows the full support-agent name, branded avatar and signature", () => {
+    render(<SupportMessageCard senderType="eloogo" senderId="agent-2" body="Bonjour" createdAt="2026-10-20T10:30:00.000Z" businessName="École Horizon" agent={{ user_id: "agent-2", display_name: "Jean Doe" }} />);
+    expect(screen.getByRole("heading", { name: /Jean Doe.*ElooGo/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Logo ElooGo")).toBeInTheDocument();
+    expect(screen.getByText("Cordialement,")).toBeInTheDocument();
+  });
+
+  it("renders public visitors with the same card layout without assigning them an ElooGo label or signature", () => {
+    render(<SupportMessageCard senderType="visitor" senderId="" visitorName="Roony" body="Bonjour" createdAt="2026-10-20T10:30:00.000Z" businessName="ElooGo" />);
+    expect(screen.getByRole("heading", { name: "Roony" })).toBeInTheDocument();
+    expect(screen.getByText("Visiteur")).toBeInTheDocument();
+    expect(screen.queryByText("(ElooGo)")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cordialement,")).not.toBeInTheDocument();
   });
 
   it("removes drafting instructions accidentally included in old messages", () => {
