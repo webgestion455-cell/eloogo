@@ -1,16 +1,20 @@
-/* ElooGo push notifications: runs when the app is closed, subject to browser/OS permissions. */
+/* ElooGo push notifications: route notification taps to the intended same-origin page. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function safeNotificationUrl(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/app";
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\\\") || value.includes("\\\\") || value.includes("\\0")) return "/app";
   try {
     const url = new URL(value, self.location.origin);
     if (url.origin !== self.location.origin || url.hash || url.username || url.password) return "/app";
+    // Only accept the app's own routes. Query parameters are allowed only for known
+    // conversation deep-links, preventing arbitrary redirects or unsafe URL payloads.
     const pathAllowed =
+      url.pathname === "/" ||
+      /^\/(?:auth|login|register|forgot-password|reset-password|notifications|app)(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?$/.test(url.pathname) ||
       /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
       /^\/track\/[a-f0-9]{32}$/.test(url.pathname) ||
       /^\/chat\/[a-z0-9-]+$/.test(url.pathname) ||
-      url.pathname === "/admin" ||
+      /^\/admin(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
       /^\/support(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
       /^\/s\/[a-z0-9-]+$/.test(url.pathname);
     if (!pathAllowed || [...url.searchParams].length > 1) return "/app";
@@ -27,6 +31,13 @@ function safeNotificationUrl(value) {
     return "/app";
   }
 }
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
 
 self.addEventListener("push", (event) => {
   let payload = {};
@@ -49,17 +60,21 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const target = safeNotificationUrl(event.notification.data?.url || "/app");
   event.waitUntil((async () => {
+    const absoluteTarget = new URL(target, self.location.origin).href;
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const sameOrigin = windows.filter((client) => {
       try { return new URL(client.url).origin === self.location.origin; } catch { return false; }
     });
+    // Reuse an existing tab/PWA window if possible; if navigation fails, open a new one.
     for (const client of sameOrigin) {
       if ("focus" in client && "navigate" in client) {
-        await client.navigate(target);
-        await client.focus();
-        return;
+        try {
+          await client.navigate(absoluteTarget);
+          await client.focus();
+          return;
+        } catch { /* Fall through to openWindow; mobile browsers differ in Client.navigate support. */ }
       }
     }
-    if (self.clients.openWindow) await self.clients.openWindow(target);
+    if (self.clients.openWindow) await self.clients.openWindow(absoluteTarget);
   })());
 });
