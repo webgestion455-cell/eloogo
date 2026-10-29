@@ -32,3 +32,4 @@
 - Plan features live in `plans.features` and are mirrored in `src/lib/plan-features.ts`; the dashboard locks pages via `PAGE_FEATURE`, and DB triggers enforce user/domain limits through `tenant_features()` (trial counts as paid until expiry).
 - Tenant suspension is `tenants.status`; a trigger blocks new writes and `get_public_site` hides suspended sites; Super Admin actions are SECURITY DEFINER `admin_*` RPCs logged to `platform_audit_logs` (user bans via a server fn using the admin client).
 - Sign-up email verification uses 4-digit codes from `src/lib/otp.functions.ts` (hashed in service-only `email_otps`, sent via Resend from no-reply@); without RESEND_API_KEY it falls back to the standard confirmation link.
+- Notification content localization and safe action paths stay in `notification-email-content.ts`; the public template facade applies branding without changing event behavior.
