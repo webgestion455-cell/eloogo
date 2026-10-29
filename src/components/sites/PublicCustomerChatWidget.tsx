@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage, BellRing } from "lucide-react";
+import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage, BellRing, BellOff, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
 import { formatMessageDate } from "@/lib/message-date";
 import { Input } from "@/components/ui/input";
-import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat, savePublicChatPushSubscription, getPublicChatPushStatus } from "@/lib/customer-chat.functions";
+import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat, savePublicChatPushSubscription, getPublicChatPushStatus, disablePublicChatPush } from "@/lib/customer-chat.functions";
 import { supabase } from "@/integrations/supabase/client";
 
 function base64UrlToBytes(value: string) {
@@ -219,6 +219,23 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     }
   }
 
+  async function disablePublicChatNotifications() {
+    if (!token || pushBusy) return;
+    setPushBusy(true);
+    try {
+      await disablePublicChatPush({ data: { slug, token } });
+      const registration = await navigator.serviceWorker?.getRegistration("/");
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) await subscription.unsubscribe();
+      setPushEnabled(false);
+      toast.success("Notifications désactivées pour cette discussion.");
+    } catch {
+      toast.error("Impossible de désactiver les notifications. Réessayez.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function openChat() {
     setOpen(true);
     // When the business requires a name, let the visitor enter it before creating a session.
@@ -300,9 +317,10 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
         <header className="flex shrink-0 items-center gap-3 px-3 py-3 text-white sm:px-4" style={{ backgroundColor: accent }}>
           <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/15">{config.data.logoUrl ? <img src={config.data.logoUrl} alt="" className="h-full w-full object-contain" /> : <Headset className="h-5 w-5" />}</span>
           <div className="min-w-0 flex-1"><p className="font-semibold">{config.data.businessName || "Contactez-nous"}</p><p className="text-xs text-white/80">Réponse directement ici</p></div>
-          {token && typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window && <button type="button" onClick={() => void enablePublicChatPush()} disabled={pushBusy || pushEnabled} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg hover:bg-white/15 disabled:opacity-80" aria-label={pushEnabled ? "Notifications activées" : "Activer les notifications"} title={pushEnabled ? "Notifications activées" : "Recevoir une notification lors d’une réponse"}><BellRing className="h-4 w-4" />{pushEnabled && <span className="sr-only">Notifications activées</span>}</button>}
+          
           {mode !== "page" && <button type="button" onClick={() => setOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-white/15" aria-label="Fermer le chat"><X className="h-4 w-4" /></button>}
         </header>
+        {token && typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2 sm:px-4"><div className="flex min-w-0 items-center gap-2 text-xs"><BellRing className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0">{pushEnabled ? "Notifications de réponse activées" : "Recevoir les réponses même lorsque vous quittez le site"}</span></div><button type="button" onClick={() => void (pushEnabled ? disablePublicChatNotifications() : enablePublicChatPush())} disabled={pushBusy} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:bg-muted disabled:opacity-60" aria-pressed={pushEnabled}>{pushBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : pushEnabled ? <BellOff className="h-3.5 w-3.5" /> : <BellRing className="h-3.5 w-3.5" />}{pushEnabled ? "Désactiver" : "Activer"}</button></div>}
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
           {!(messages.data?.length) && <div className="rounded-xl border bg-background p-3 text-sm leading-relaxed">{config.data.welcomeMessage}</div>}
           {(!token || (config.data.requireName && name.trim().length < 2)) && <div className="space-y-2 rounded-xl border bg-background/80 p-3">
@@ -320,7 +338,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
             const initials = author.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
             return <article key={message.id} className="w-full min-w-0 border-b border-dotted border-slate-200 px-1 py-3 last:border-b-0">
               <div className="flex min-w-0 items-start gap-3">
-                <span aria-label={`Profil de ${author}`} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-sm border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-600">{initials}</span>
+                <span aria-label={`Profil de ${author}`} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100 text-slate-500 ring-1 ring-slate-200/70"><UserRound className="h-5 w-5" aria-hidden="true" /></span>
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                     <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}</h3>
