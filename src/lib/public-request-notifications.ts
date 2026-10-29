@@ -1,59 +1,25 @@
 export type PublicRequestNotificationInput = {
-  companyName: string;
-  slug: string;
-  kind: "lead" | "appointment" | "booking" | "student" | "custom_order";
-  requestName: string;
-  phone: string;
-  date?: string;
+  companyName: string; slug: string; kind: "lead" | "appointment" | "booking" | "student" | "custom_order";
+  requestName: string; phone: string; date?: string;
 };
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-/** Build a privacy-conscious notification: sensitive request details stay in the authenticated back-office. */
+function escapeHtml(value: string): string { return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+/** Sensitive request details remain in the authenticated back-office. */
 export function buildPublicRequestNotification(input: PublicRequestNotificationInput) {
-  const labels = {
-    lead: "Nouveau contact / demande de devis",
-    appointment: "Demande de rendez-vous médical",
-    booking: "Demande de réservation",
-    student: "Préinscription scolaire",
-    custom_order: "Demande de création sur mesure",
-  } as const;
+  const labels = { lead: "Nouveau contact / demande de devis", appointment: "Demande de rendez-vous médical", booking: "Demande de réservation", student: "Préinscription scolaire", custom_order: "Demande de création sur mesure" } as const;
   const companyName = input.companyName.replace(/[<>\r\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
   const label = labels[input.kind];
   const safeCompany = escapeHtml(companyName);
-  const safeName = escapeHtml(input.requestName);
-  const safePhone = escapeHtml(input.phone);
+  const initials = escapeHtml(companyName.split(/\s+/).map(w => w[0] ?? "").slice(0, 2).join("").toUpperCase());
+  const safeName = escapeHtml(input.requestName); const safePhone = escapeHtml(input.phone);
   const dateLabel = input.date ? new Date(input.date).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "Non précisée";
   const safeDate = escapeHtml(dateLabel);
   const backOfficeUrl = `https://eloogo.app/app/${encodeURIComponent(input.slug)}`;
-  return {
-    senderName: companyName,
-    subject: `${companyName} — ${label}`,
-    html: `<!doctype html>
-<html lang="fr"><body style="margin:0;background:#f4f6fb;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;color:#182230">
-  <main style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e4e8ee;border-radius:18px;overflow:hidden">
-    <header style="padding:26px 28px;background:#172554;border-top:4px solid #c6a15b;color:#fff">
-      <p style="margin:0 0 8px;color:#dbeafe;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase">ElooGo · Nouvelle demande</p>
-      <h1 style="margin:0;font-size:22px;line-height:1.3;font-weight:700">${safeCompany}</h1>
-      <p style="margin:9px 0 0;color:#eff6ff;font-size:14px">${escapeHtml(label)}</p>
-    </header>
-    <section style="padding:26px 28px">
-      <p style="margin:0 0 18px;font-size:15px;line-height:1.6">Une nouvelle demande a été enregistrée depuis votre site public.</p>
-      <div style="padding:16px;border:1px solid #e6eaf0;border-radius:12px;background:#fafbfc">
-        <p style="margin:0 0 10px;font-size:13px;color:#667085">Nom du demandeur</p>
-        <p style="margin:0 0 16px;font-size:16px;font-weight:700">${safeName}</p>
-        <p style="margin:0 0 8px;font-size:13px;color:#667085">Téléphone</p>
-        <p style="margin:0 0 16px;font-size:15px;font-weight:600">${safePhone}</p>
-        <p style="margin:0 0 8px;font-size:13px;color:#667085">Date souhaitée</p>
-        <p style="margin:0;font-size:15px;font-weight:600">${safeDate}</p>
-      </div>
-      <p style="margin:20px 0;color:#475467;font-size:13px;line-height:1.6">Pour protéger les informations personnelles, le dossier complet est consultable uniquement dans votre back-office ElooGo.</p>
-      <a href="${backOfficeUrl}" style="display:inline-block;padding:13px 18px;border-radius:10px;background:#1d4ed8;color:#fff;text-decoration:none;font-size:14px;font-weight:700">Ouvrir mon back-office</a>
-    </section>
-    <footer style="padding:16px 28px;border-top:1px solid #eef0f3;color:#98a2b3;font-size:11px">Notification automatique · ElooGo</footer>
-  </main>
-</body></html>`,
-  };
+  return { senderName: companyName, subject: `${companyName} — ${label}`,
+    html: `<!doctype html><html lang="fr" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>${escapeHtml(label)}</title><style>body{margin:0!important;padding:0!important;width:100%!important}table{border-collapse:collapse}@media screen and (max-width:480px){.eg-request-outer{padding:16px 8px!important}.eg-request-header{padding:24px 20px!important}.eg-request-content{padding:28px 20px!important}.eg-request-footer{padding:20px!important}.eg-request-cta{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:center!important}.eg-request-title{font-size:22px!important}}</style></head>
+<body style="margin:0;background:#ffffff;font-family:'Helvetica Neue',Arial,sans-serif;color:#0a0a0a"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="eg-request-outer" style="width:100%;padding:32px 12px"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:520px;background:#ffffff;border:1px solid #eeeeee;border-radius:24px;overflow:hidden">
+<tr><td class="eg-request-header" style="padding:28px 32px;background:#0a0a0a"><table role="presentation" cellspacing="0" cellpadding="0"><tr><td align="center" style="width:44px;height:44px;background:#ec4899;color:#ffffff;font-size:17px;font-weight:800;border-radius:12px">${initials}</td><td style="padding-left:14px;color:#ffffff;font-size:22px;line-height:1.3;font-weight:800;overflow-wrap:anywhere">${safeCompany}</td></tr></table></td></tr>
+<tr><td class="eg-request-content" style="padding:36px 32px 28px"><p style="margin:0 0 10px;color:#ec4899;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase">Nouvelle demande</p><h1 class="eg-request-title" style="margin:0 0 16px;font-size:24px;font-weight:800;line-height:1.3;overflow-wrap:anywhere">${escapeHtml(label)}</h1><p style="margin:0 0 24px;color:#555555;font-size:15px;line-height:1.7">Une nouvelle demande a été enregistrée depuis votre site public.</p>
+<div style="padding:20px;background:#fafafa;border:1px solid #eeeeee;border-radius:16px;overflow-wrap:anywhere"><p style="margin:0 0 6px;color:#777777;font-size:12px">Nom du demandeur</p><p style="margin:0 0 18px;font-size:15px;font-weight:700">${safeName}</p><p style="margin:0 0 6px;color:#777777;font-size:12px">Téléphone</p><p style="margin:0 0 18px;font-size:15px;font-weight:600">${safePhone}</p><p style="margin:0 0 6px;color:#777777;font-size:12px">Date souhaitée</p><p style="margin:0;font-size:15px;font-weight:600">${safeDate}</p></div>
+<p style="margin:22px 0;color:#777777;font-size:13px;line-height:1.7">Pour protéger les informations personnelles, le dossier complet est consultable uniquement dans votre espace de gestion sécurisé.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><a class="eg-request-cta" href="${backOfficeUrl}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:15px 28px;background:#0a0a0a;color:#ffffff;border-radius:14px;font-size:14px;font-weight:700;text-decoration:none">Consulter la demande &rarr;</a></td></tr></table></td></tr>
+<tr><td class="eg-request-footer" style="padding:0 32px 28px"><div style="border-top:1px solid #eeeeee;padding-top:20px;text-align:center;font-size:11px;color:#999999;line-height:1.6">Notification automatique de <strong>${safeCompany}</strong><br>Envoyée via l'infrastructure sécurisée ElooGo.</div></td></tr></table></td></tr></table></body></html>` };
 }
