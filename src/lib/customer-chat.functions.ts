@@ -441,3 +441,17 @@ export const getPublicChatPushStatus = createServerFn({ method: "POST" })
       .select("id").eq("tenant_id", chat.tenant.id).eq("visitor_id", visitor.id).limit(1);
     return { enabled: !error && Boolean(subscriptions?.length) };
   });
+
+
+export const disablePublicChatPush = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ slug: slugSchema, token: tokenSchema }).parse(input))
+  .handler(async ({ data }) => {
+    const chat = await loadPublicChat(data.slug);
+    if (!chat) return { ok: true };
+    const visitor = await findVisitor(chat.supabaseAdmin, chat.tenant.id, data.token);
+    if (!visitor) return { ok: true };
+    const { error } = await chat.supabaseAdmin.from("public_chat_push_subscriptions")
+      .delete().eq("tenant_id", chat.tenant.id).eq("visitor_id", visitor.id);
+    if (error) throw new Error("chat_push_unsubscribe_failed");
+    return { ok: true };
+  });
