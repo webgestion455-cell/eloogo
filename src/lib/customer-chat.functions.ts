@@ -406,3 +406,19 @@ export const savePublicChatPushSubscription = createServerFn({ method: "POST" })
     if (error) throw new Error("chat_push_subscription_failed");
     return { ok: true };
   });
+
+
+export const getPublicChatPushStatus = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    slug: slugSchema,
+    token: tokenSchema,
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const chat = await loadPublicChat(data.slug);
+    if (!chat) return { enabled: false };
+    const visitor = await findVisitor(chat.supabaseAdmin, chat.tenant.id, data.token);
+    if (!visitor) return { enabled: false };
+    const { data: subscriptions, error } = await chat.supabaseAdmin.from("public_chat_push_subscriptions")
+      .select("id").eq("tenant_id", chat.tenant.id).eq("visitor_id", visitor.id).limit(1);
+    return { enabled: !error && Boolean(subscriptions?.length) };
+  });
