@@ -36,6 +36,9 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   const [sending, setSending] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [lastReadAt, setLastReadAt] = useState<string | null>(null);
+  const [lastReadReady, setLastReadReady] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -82,16 +85,53 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     return () => { active = false; };
   }, [token, sessionReady, slug]);
 
+  useEffect(() => {
+    setLastReadReady(false);
+    setUnreadCount(0);
+    if (!token) {
+      setLastReadAt(null);
+      setLastReadReady(true);
+      return;
+    }
+    let stored: string | null = null;
+    try { stored = localStorage.getItem(`eloogo-chat-last-read:${slug}:${token}`); } catch { /* Storage may be blocked. */ }
+    setLastReadAt(stored);
+    setLastReadReady(true);
+  }, [slug, token]);
+
   const messages = useQuery({
     queryKey: ["public-customer-chat-messages", slug, token],
-    enabled: open && Boolean(token) && sessionReady,
-    refetchInterval: 4000,
+    enabled: Boolean(token) && sessionReady && lastReadReady,
+    refetchInterval: open ? 4000 : 15000,
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const result = await getMessages({ data: { slug, token: token! } });
       return result.messages as PublicMessage[];
     },
     retry: 1,
   });
+
+  useEffect(() => {
+    if (!lastReadReady || !messages.data?.length || !token) return;
+    const latest = messages.data[messages.data.length - 1]?.created_at;
+    if (!latest) return;
+    const storageKey = `eloogo-chat-last-read:${slug}:${token}`;
+    const saveReadTime = (value: string) => {
+      setLastReadAt(value);
+      try { localStorage.setItem(storageKey, value); } catch { /* In-memory unread state remains usable. */ }
+    };
+    if (!lastReadAt) {
+      saveReadTime(latest);
+      setUnreadCount(0);
+      return;
+    }
+    if (open) {
+      if (latest > lastReadAt) saveReadTime(latest);
+      setUnreadCount(0);
+      return;
+    }
+    setUnreadCount(messages.data.filter((message) => message.sender_type === "member" && message.created_at > lastReadAt).length);
+  }, [messages.data, lastReadAt, lastReadReady, open, slug, token]);
 
   useEffect(() => {
     if (!open || !token || !sessionReady) return;
@@ -314,7 +354,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           <p className="mt-1 text-right text-[10px] text-muted-foreground">Images JPG, PNG ou WebP · 5 Mo max · Messages protégés par ElooGo</p>
         </form>
       </section>}
-      {mode !== "page" && !open && <Button onClick={() => void openChat()} className="pointer-events-auto h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label="Ouvrir le chat" aria-expanded={open} style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" /></Button>}
+      {mode !== "page" && !open && <Button onClick={() => void openChat()} className="pointer-events-auto relative h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label={unreadCount > 0 ? `Ouvrir le chat, ${unreadCount} messages non lus` : "Ouvrir le chat"} aria-expanded={open} style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" />{unreadCount > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-background bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}</Button>}
     </div>
   );
 }
