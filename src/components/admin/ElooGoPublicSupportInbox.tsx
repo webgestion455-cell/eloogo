@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Loader2, MessageCircle, RotateCcw, Search, Send } from "lucide-react";
+import { toast } from "sonner";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type PublicThread = { id: string; visitor_name: string; visitor_email: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message_at: string; last_message_preview: string | null; created_at: string };
+type PublicMessage = { id: string; conversation_id: string; sender_type: "visitor" | "eloogo"; sender_id: string | null; body: string; created_at: string };
+const dbAny = db as any;
+
+export function ElooGoPublicSupportInbox() {
+  const qc = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const threads = useQuery({
+    queryKey: ["admin-eloogo-public-support-threads"],
+    refetchInterval: 5000,
+    queryFn: async () => {
+      const { data, error } = await dbAny.from("eloogo_public_support_conversations")
+        .select("id,visitor_name,visitor_email,subject,status,last_message_at,last_message_preview,created_at")
+        .order("last_message_at", { ascending: false }).limit(300);
+      if (error) throw error;
+      return (data ?? []) as PublicThread[];
+    },
+  });
+  const selected = (threads.data ?? []).find((item) => item.id === selectedId) ?? null;
+  const messages = useQuery({
+    queryKey: ["admin-eloogo-public-support-messages", selectedId],
+    enabled: Boolean(selectedId),
+    refetchInterval: 3000,
+    queryFn: async () => {
+      const { data, error } = await dbAny.from("eloogo_public_support_messages")
+        .select("id,conversation_id,sender_type,sender_id,body,created_at")
+        .eq("conversation_id", selectedId).order("created_at", { ascending: true }).limit(300);
+      if (error) throw error;
+      return (data ?? []) as PublicMessage[];
+    },
+  });
+  useEffect(() => {
+    if (!selectedId) return;
+    const channel = supabase.channel("eloogo-public-support-admin-" + selectedId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "eloogo_public_support_messages", filter: "conversation_id=eq." + selectedId }, () => {
+        void qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-messages", selectedId] });
+        void qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] });
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [selectedId, qc]);
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.data?.length, selectedId]);
+
+  async function reply(event: React.FormEvent) {
+    event.preventDefault();
+    const text = body.trim();
+    if (!selected || !text || sending || selected.status === "resolved") return;
+    setSending(true);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) throw new Error("Session expirée. Reconnectez-vous.");
+      const { error } = await dbAny.from("eloogo_public_support_messages").insert({
+        conversation_id: selected.id, sender_type: "eloogo", sender_id: userData.user.id, body: text,
+      });
+      if (error) throw error;
+      const now = new Date().toISOString();
+      const { error: updateError } = await dbAny.from("eloogo_public_support_conversations").update({
+        status: "in_progress", last_message_at: now, last_message_preview: text.slice(0, 180), updated_at: now,
+      }).eq("id", selected.id);
+      if (updateError) throw updateError;
+      setBody("");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-messages", selected.id] }),
+        qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] }),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d’envoyer la réponse.");
+    } finally { setSending(false); }
+  }
+  async function setStatus(status: PublicThread["status"]) {
+    if (!selected) return;
+    const { error } = await dbAny.from("eloogo_public_support_conversations")
+      .update({ status, updated_at: new Date().toISOString() }).eq("id", selected.id);
+    if (error) return toast.error("Impossible de modifier le statut.");
+    toast.success(status === "resolved" ? "Demande clôturée." : "Demande rouverte.");
+    await qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] });
+  }
+  const filtered = (threads.data ?? []).filter((thread) => !search || (thread.visitor_name + " " + (thread.visitor_email ?? "") + " " + thread.subject).toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  return <section className="overflow-hidden rounded-2xl border bg-background">
+    <div className="flex items-center gap-3 border-b p-4">
+      <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5"/></span>
+      <div><h2 className="font-semibold">Messages des visiteurs du site public</h2><p className="text-xs text-muted-foreground">File séparée des conversations des entreprises. Répondez directement aux visiteurs d’ElooGo.</p></div>
+    </div>
+    <div className="grid min-h-[440px] md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]">
+      <div className={selected ? "hidden md:block md:max-h-[calc(100dvh-13rem)] md:overflow-y-auto md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r"}>
+        <div className="sticky top-0 z-10 border-b bg-background p-3"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un visiteur…" aria-label="Rechercher un visiteur" className="pl-9"/></div><p className="mt-2 text-xs text-muted-foreground">{filtered.length} conversation(s)</p></div>
+        {filtered.map(thread=><button key={thread.id} type="button" onClick={()=>setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId===thread.id?"bg-muted":""}`}>
+          <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{thread.visitor_name}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${thread.status==="resolved"?"bg-muted text-muted-foreground":"bg-emerald-500/10 text-emerald-700"}`}>{thread.status==="resolved"?"Clôturée":thread.status==="in_progress"?"En cours":"Nouvelle"}</span></div>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</p>
+        </button>)}
+        {!filtered.length && <p className="p-6 text-center text-sm text-muted-foreground">{threads.isError?"Accès à la file indisponible. Vérifiez les droits support.":"Aucune conversation de visiteur."}</p>}
+      </div>
+      <div className={selected ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:inset-5 md:h-[calc(100dvh-2.5rem)] md:rounded-2xl md:border" : "flex min-h-[440px] min-w-0 flex-col"}>
+        {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageCircle className="h-8 w-8"/><p className="mt-3 text-sm">Sélectionnez un visiteur pour répondre.</p></div> : <>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3 sm:p-4">
+            <div className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.visitor_name}</p><p className="truncate text-xs text-muted-foreground">{selected.visitor_email ?? "Visiteur du site public"}</p></div></div>
+            {selected.status==="resolved" ? <Button size="sm" variant="outline" onClick={()=>void setStatus("open")}><RotateCcw className="mr-1.5 h-3.5 w-3.5"/>Rouvrir</Button> : <Button size="sm" variant="outline" onClick={()=>void setStatus("resolved")}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5"/>Clôturer</Button>}
+          </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+            {messages.isLoading&&<div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin"/></div>}
+            {(messages.data??[]).map(message=><div key={message.id} className={`flex ${message.sender_type==="eloogo"?"justify-end":"justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm ${message.sender_type==="eloogo"?"bg-primary text-primary-foreground":"border bg-muted/30"}`}><p className="whitespace-pre-wrap break-words">{message.body}</p><time className="mt-1 block text-[10px] opacity-65">{new Date(message.created_at).toLocaleString("fr-FR")}</time></div></div>)}
+            <div ref={bottomRef}/>
+          </div>
+          {selected.status!=="resolved"&&<form onSubmit={reply} className="flex shrink-0 items-end gap-2 border-t p-3"><textarea value={body} onChange={e=>setBody(e.target.value)} maxLength={4000} rows={2} placeholder="Répondre au visiteur…" aria-label="Réponse au visiteur" className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"/><Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending||!body.trim()} aria-label="Envoyer la réponse">{sending?<Loader2 className="h-4 w-4 animate-spin"/>:<Send className="h-4 w-4"/>}</Button></form>}
+        </>}
+      </div>
+    </div>
+  </section>;
+}
