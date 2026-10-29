@@ -376,3 +376,33 @@ export const createChatBrandLogoUpload = createServerFn({ method: "POST" })
     if (error || !signed?.token) throw new Error("chat_logo_upload_unavailable");
     return { path, token: signed.token };
   });
+
+
+const PublicChatPushSubscriptionSchema = z.object({
+  endpoint: z.string().url().refine((value) => value.startsWith("https://"), "invalid_push_endpoint"),
+  keys: z.object({
+    p256dh: z.string().min(1).max(512),
+    auth: z.string().min(1).max(256),
+  }),
+});
+
+export const savePublicChatPushSubscription = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    slug: slugSchema,
+    token: tokenSchema,
+    subscription: PublicChatPushSubscriptionSchema,
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const chat = await loadPublicChat(data.slug);
+    if (!chat) throw new Error("chat_unavailable");
+    const visitor = await findVisitor(chat.supabaseAdmin, chat.tenant.id, data.token);
+    if (!visitor) throw new Error("chat_session_expired");
+    const { error } = await chat.supabaseAdmin.from("public_chat_push_subscriptions").upsert({
+      tenant_id: chat.tenant.id,
+      visitor_id: visitor.id,
+      endpoint: data.subscription.endpoint,
+      subscription: data.subscription,
+    }, { onConflict: "visitor_id,endpoint" });
+    if (error) throw new Error("chat_push_subscription_failed");
+    return { ok: true };
+  });
