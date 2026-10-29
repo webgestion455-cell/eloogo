@@ -23,7 +23,7 @@ function safeNotificationUrl(value) {
       const isConversationRoute = /\/messages$|\/chat-clients$/.test(url.pathname);
       if (key === "conversation" && appPath && isConversationRoute && UUID.test(entry)) continue;
       if (key === "supportConversation" && appPath && UUID.test(entry)) continue;
-      if (key === "conversation" && url.pathname.startsWith("/support/") && UUID.test(entry)) continue;
+      if (key === "conversation" && (url.pathname === "/support" || url.pathname.startsWith("/support/")) && UUID.test(entry)) continue;
       return "/app";
     }
     return url.pathname + url.search;
@@ -61,20 +61,37 @@ self.addEventListener("notificationclick", (event) => {
   const target = safeNotificationUrl(event.notification.data?.url || "/app");
   event.waitUntil((async () => {
     const absoluteTarget = new URL(target, self.location.origin).href;
-    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    let windows = [];
+    try {
+      windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    } catch {
+      // Some mobile browsers can reject matchAll while the app is being suspended.
+    }
+
     const sameOrigin = windows.filter((client) => {
       try { return new URL(client.url).origin === self.location.origin; } catch { return false; }
     });
-    // Reuse an existing tab/PWA window if possible; if navigation fails, open a new one.
+
     for (const client of sameOrigin) {
-      if ("focus" in client && "navigate" in client) {
-        try {
-          await client.navigate(absoluteTarget);
-          await client.focus();
-          return;
-        } catch { /* Fall through to openWindow; mobile browsers differ in Client.navigate support. */ }
+      if (!("navigate" in client) || !("focus" in client)) continue;
+      let navigatedClient = null;
+      try {
+        // WindowClient.navigate() may RESOLVE to null on mobile if the window has
+        // already been suspended or closed. A null result is not a successful route.
+        navigatedClient = await client.navigate(absoluteTarget);
+      } catch {
+        // Continue to the next window and ultimately open a fresh one.
+      }
+      if (navigatedClient) {
+        try { await navigatedClient.focus(); } catch { /* Navigation already succeeded. */ }
+        return;
       }
     }
-    if (self.clients.openWindow) await self.clients.openWindow(absoluteTarget);
+
+    // Critical fallback: never return just because a stale WindowClient existed.
+    // If no live window accepted navigation, explicitly open the destination.
+    if (self.clients.openWindow) {
+      await self.clients.openWindow(absoluteTarget);
+    }
   })());
 });
