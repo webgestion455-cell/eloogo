@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
-import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat, savePublicChatPushSubscription } from "@/lib/customer-chat.functions";
+import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat, savePublicChatPushSubscription, getPublicChatPushStatus } from "@/lib/customer-chat.functions";
 import { supabase } from "@/integrations/supabase/client";
 
 function base64UrlToBytes(value: string) {
@@ -21,6 +21,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   const qc = useQueryClient();
   const getConfig = useServerFn(getPublicChatConfig);
   const startSession = useServerFn(startPublicChat);
+  const getPushStatus = useServerFn(getPublicChatPushStatus);
   const getMessages = useServerFn(getPublicChatMessages);
   const sendMessage = useServerFn(sendPublicChatMessage);
   const createAttachmentUpload = useServerFn(createPublicChatMediaUpload);
@@ -68,13 +69,18 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
       try {
         const registration = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/eloogo-sw.js");
         const subscription = await registration.pushManager.getSubscription();
-        if (active) setPushEnabled(Boolean(subscription && "Notification" in window && Notification.permission === "granted"));
+        if (!subscription || !( "Notification" in window) || Notification.permission !== "granted") {
+          if (active) setPushEnabled(false);
+          return;
+        }
+        const status = await getPushStatus({ data: { slug, token } });
+        if (active) setPushEnabled(Boolean(status.enabled));
       } catch {
         if (active) setPushEnabled(false);
       }
     })();
     return () => { active = false; };
-  }, [token, sessionReady]);
+  }, [token, sessionReady, slug]);
 
   const messages = useQuery({
     queryKey: ["public-customer-chat-messages", slug, token],
