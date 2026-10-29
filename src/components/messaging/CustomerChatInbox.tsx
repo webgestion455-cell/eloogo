@@ -54,6 +54,21 @@ export function CustomerChatInbox() {
     },
   });
 
+  const unreadCountsQ = useQuery({
+    queryKey: ["customer-chat-unread-counts", tenant.id, userId],
+    enabled: Boolean(userId && can("messages.manage")),
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const { data, error } = await (db as any).rpc("get_tenant_unread_message_counts", { p_tenant_id: tenant.id });
+      if (error) throw error;
+      return (data ?? []) as { conversation_id: string; unread_count: number }[];
+    },
+  });
+  const unreadCountByConversation = useMemo(
+    () => new Map((unreadCountsQ.data ?? []).map((row) => [row.conversation_id, Number(row.unread_count)])),
+    [unreadCountsQ.data],
+  );
+
   const membersQ = useQuery({
     queryKey: ["customer-chat-message-members", tenant.id],
     enabled: can("messages.manage"),
@@ -112,11 +127,12 @@ export function CustomerChatInbox() {
         const row = payload.new as { conversation_id?: string; tenant_id?: string };
         if (row.tenant_id !== tenant.id) return;
         void qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] });
+        void qc.invalidateQueries({ queryKey: ["customer-chat-unread-counts", tenant.id, userId] });
         if (row.conversation_id) void qc.invalidateQueries({ queryKey: ["customer-chat-messages", tenant.id, row.conversation_id] });
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [tenant.id, can, qc]);
+  }, [tenant.id, can, qc, userId]);
 
   useEffect(() => {
     if (!selectedId || !can("messages.manage")) return;
@@ -141,10 +157,13 @@ export function CustomerChatInbox() {
       if (error || cancelled) return;
       const seen = new Set((existing ?? []).map((row: { message_id: string }) => row.message_id));
       const rows = unread.filter((id) => !seen.has(id)).map((message_id) => ({ message_id, conversation_id: selected.id, tenant_id: tenant.id, user_id: userId }));
-      if (rows.length) await db.from("tenant_message_reads").insert(rows);
+      if (rows.length) {
+        await db.from("tenant_message_reads").insert(rows);
+        void qc.invalidateQueries({ queryKey: ["customer-chat-unread-counts", tenant.id, userId] });
+      }
     })();
     return () => { cancelled = true; };
-  }, [selected?.id, messagesQ.data, tenant.id, userId]);
+  }, [selected?.id, messagesQ.data, tenant.id, userId, qc]);
 
   async function sendReply(event: React.FormEvent) {
     event.preventDefault();
@@ -209,9 +228,10 @@ export function CustomerChatInbox() {
             {threadsQ.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /></div>}
             {filteredThreads.map((thread) => {
               const item = visitorById.get(thread.visitor_id);
+              const unreadCount = unreadCountByConversation.get(thread.id) ?? 0;
               return <button key={thread.id} onClick={() => setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
                 <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><UserRound className="h-4 w-4" /></span><span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{item?.display_name || thread.title || "Visiteur"}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${thread.status === "open" ? "bg-emerald-500/10 text-emerald-700" : thread.status === "pending" ? "bg-amber-500/10 text-amber-700" : "bg-muted text-muted-foreground"}`}>{thread.status === "open" ? "Ouverte" : thread.status === "pending" ? "En attente" : "Résolue"}</span></span>
+                  <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{item?.display_name || thread.title || "Visiteur"}</span><span className="flex shrink-0 items-center gap-1.5">{unreadCount > 0 && <span aria-label={`${unreadCount} messages non lus`} className="grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}<span className={`rounded-full px-2 py-0.5 text-[10px] ${thread.status === "open" ? "bg-emerald-500/10 text-emerald-700" : thread.status === "pending" ? "bg-amber-500/10 text-amber-700" : "bg-muted text-muted-foreground"}`}>{thread.status === "open" ? "Ouverte" : thread.status === "pending" ? "En attente" : "Résolue"}</span></span></span>
                   <span className="mt-1 block truncate text-xs text-muted-foreground">{item?.contact_email || "Visiteur du site"}</span><span className="mt-1 block text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</span>
                 </span></div>
               </button>;
