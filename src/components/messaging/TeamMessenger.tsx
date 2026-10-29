@@ -82,6 +82,21 @@ export function TeamMessenger() {
     },
   });
 
+  const unreadCountsQ = useQuery({
+    queryKey: ["messenger-unread-counts", tenant.id, userId],
+    enabled: Boolean(userId),
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const { data, error } = await (db as any).rpc("get_tenant_unread_message_counts", { p_tenant_id: tenant.id });
+      if (error) throw error;
+      return (data ?? []) as { conversation_id: string; unread_count: number }[];
+    },
+  });
+  const unreadCountByConversation = useMemo(
+    () => new Map((unreadCountsQ.data ?? []).map((row) => [row.conversation_id, Number(row.unread_count)])),
+    [unreadCountsQ.data],
+  );
+
   const participantsQ = useQuery({
     queryKey: ["messenger-participants", tenant.id],
     enabled: Boolean(userId),
@@ -145,6 +160,7 @@ export function TeamMessenger() {
         const row = payload.new as { conversation_id?: string; tenant_id?: string };
         if (row.tenant_id !== tenant.id) return;
         void qc.invalidateQueries({ queryKey: ["messenger-conversations", tenant.id] });
+        void qc.invalidateQueries({ queryKey: ["messenger-unread-counts", tenant.id, userId] });
         if (row.conversation_id) void qc.invalidateQueries({ queryKey: ["messenger-messages", tenant.id, row.conversation_id] });
       })
       .subscribe();
@@ -178,7 +194,10 @@ export function TeamMessenger() {
       const rows = unseen.filter((id) => !readSet.has(id)).map((message_id) => ({
         message_id, conversation_id: selectedId, tenant_id: tenant.id, user_id: userId,
       }));
-      if (rows.length) await db.from("tenant_message_reads").insert(rows);
+      if (rows.length) {
+        await db.from("tenant_message_reads").insert(rows);
+        void qc.invalidateQueries({ queryKey: ["messenger-unread-counts", tenant.id, userId] });
+      }
     })();
     return () => { cancelled = true; };
   }, [messagesQ.data, selectedId, tenant.id, userId]);
@@ -312,6 +331,7 @@ export function TeamMessenger() {
                   className={`block w-full border-b px-4 py-3 text-left transition hover:bg-muted/60 ${selectedId === conversation.id ? "bg-muted" : ""}`}>
                   <div className="flex items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><MessageCircle className="h-4 w-4" /></span>
                     <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{conversationTitle(conversation)}</p><p className="text-[11px] text-muted-foreground">{conversation.type === "internal_group" ? "Groupe" : "Conversation privée"} · {new Date(conversation.last_message_at).toLocaleDateString("fr-FR")}</p></div>
+                    {(unreadCountByConversation.get(conversation.id) ?? 0) > 0 && <span aria-label={`${unreadCountByConversation.get(conversation.id)} messages non lus`} className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{(unreadCountByConversation.get(conversation.id) ?? 0) > 99 ? "99+" : unreadCountByConversation.get(conversation.id)}</span>}
                   </div>
                 </button>
               ))}
