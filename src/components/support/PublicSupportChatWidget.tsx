@@ -5,16 +5,23 @@ import { Bell, BellOff, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getPublicSupportMessages, sendPublicSupportMessage, startPublicSupportChat } from "@/lib/public-support-chat.functions";
+import { disablePublicSupportPush, getPublicSupportMessages, getPublicSupportPushStatus, savePublicSupportPushSubscription, sendPublicSupportMessage, startPublicSupportChat } from "@/lib/public-support-chat.functions";
 
 type PublicSupportMessage = { id: string; sender_type: "visitor" | "eloogo"; body: string; created_at: string };
 const TOKEN_KEY = "eloogo-public-support-token";
-const NOTIFY_KEY = "eloogo-public-support-notifications";
+function base64UrlToBytes(value: string) {
+  const padded = value + "=".repeat((4 - value.length % 4) % 4);
+  const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
 export function PublicSupportChatWidget() {
   const qc = useQueryClient();
   const startChat = useServerFn(startPublicSupportChat);
   const getMessages = useServerFn(getPublicSupportMessages);
   const sendMessage = useServerFn(sendPublicSupportMessage);
+  const getPushStatus = useServerFn(getPublicSupportPushStatus);
+  const savePushSubscription = useServerFn(savePublicSupportPushSubscription);
+  const disablePushSubscription = useServerFn(disablePublicSupportPush);
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -25,11 +32,11 @@ export function PublicSupportChatWidget() {
   const [notifications, setNotifications] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const lastMessageId = useRef<string | null>(null);
+
   useEffect(() => {
     try {
       setToken(localStorage.getItem(TOKEN_KEY));
-      setNotifications(localStorage.getItem(NOTIFY_KEY) === "true");
+
     } catch { /* Browser storage can be disabled. */ }
   }, []);
   const messages = useQuery({
@@ -41,14 +48,22 @@ export function PublicSupportChatWidget() {
     retry: 1,
   });
   useEffect(() => {
-    const rows = messages.data?.messages as PublicSupportMessage[] | undefined;
-    if (!rows?.length) return;
-    const latest = rows[rows.length - 1]!;
-    if (lastMessageId.current && latest.id !== lastMessageId.current && latest.sender_type === "eloogo" && notifications && !open && "Notification" in window && Notification.permission === "granted") {
-      new Notification("Réponse du support ElooGo", { body: latest.body.slice(0, 140), tag: "eloogo-public-support" });
+    if (!token || !("Notification" in window) || Notification.permission !== "granted" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setNotifications(false);
+      return;
     }
-    lastMessageId.current = latest.id;
-  }, [messages.data?.messages, notifications, open]);
+    let active = true;
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/eloogo-sw.js");
+        const subscription = await registration.pushManager.getSubscription();
+        if (!subscription) { if (active) setNotifications(false); return; }
+        const status = await getPushStatus({ data: { token } });
+        if (active) setNotifications(Boolean(status.enabled));
+      } catch { if (active) setNotifications(false); }
+    })();
+    return () => { active = false; };
+  }, [token]);
   useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.messages.length]);
   async function begin() {
     if (starting) return;
