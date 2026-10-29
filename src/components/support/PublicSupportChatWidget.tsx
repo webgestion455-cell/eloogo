@@ -5,16 +5,23 @@ import { Bell, BellOff, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getPublicSupportMessages, sendPublicSupportMessage, startPublicSupportChat } from "@/lib/public-support-chat.functions";
+import { disablePublicSupportPush, getPublicSupportMessages, getPublicSupportPushStatus, savePublicSupportPushSubscription, sendPublicSupportMessage, startPublicSupportChat } from "@/lib/public-support-chat.functions";
 
 type PublicSupportMessage = { id: string; sender_type: "visitor" | "eloogo"; body: string; created_at: string };
 const TOKEN_KEY = "eloogo-public-support-token";
-const NOTIFY_KEY = "eloogo-public-support-notifications";
+function base64UrlToBytes(value: string) {
+  const padded = value + "=".repeat((4 - value.length % 4) % 4);
+  const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
 export function PublicSupportChatWidget() {
   const qc = useQueryClient();
   const startChat = useServerFn(startPublicSupportChat);
   const getMessages = useServerFn(getPublicSupportMessages);
   const sendMessage = useServerFn(sendPublicSupportMessage);
+  const getPushStatus = useServerFn(getPublicSupportPushStatus);
+  const savePushSubscription = useServerFn(savePublicSupportPushSubscription);
+  const disablePushSubscription = useServerFn(disablePublicSupportPush);
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -25,12 +32,15 @@ export function PublicSupportChatWidget() {
   const [notifications, setNotifications] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const lastMessageId = useRef<string | null>(null);
+
   useEffect(() => {
     try {
       setToken(localStorage.getItem(TOKEN_KEY));
-      setNotifications(localStorage.getItem(NOTIFY_KEY) === "true");
+
     } catch { /* Browser storage can be disabled. */ }
+  }, []);
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("supportChat") === "1") setOpen(true);
   }, []);
   const messages = useQuery({
     queryKey: ["eloogo-public-support-messages", token],
@@ -41,14 +51,22 @@ export function PublicSupportChatWidget() {
     retry: 1,
   });
   useEffect(() => {
-    const rows = messages.data?.messages as PublicSupportMessage[] | undefined;
-    if (!rows?.length) return;
-    const latest = rows[rows.length - 1]!;
-    if (lastMessageId.current && latest.id !== lastMessageId.current && latest.sender_type === "eloogo" && notifications && !open && "Notification" in window && Notification.permission === "granted") {
-      new Notification("Réponse du support ElooGo", { body: latest.body.slice(0, 140), tag: "eloogo-public-support" });
+    if (!token || !("Notification" in window) || Notification.permission !== "granted" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setNotifications(false);
+      return;
     }
-    lastMessageId.current = latest.id;
-  }, [messages.data?.messages, notifications, open]);
+    let active = true;
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/eloogo-sw.js");
+        const subscription = await registration.pushManager.getSubscription();
+        if (!subscription) { if (active) setNotifications(false); return; }
+        const status = await getPushStatus({ data: { token } });
+        if (active) setNotifications(Boolean(status.enabled));
+      } catch { if (active) setNotifications(false); }
+    })();
+    return () => { active = false; };
+  }, [token]);
   useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.messages.length]);
   async function begin() {
     if (starting) return;
@@ -63,20 +81,36 @@ export function PublicSupportChatWidget() {
     } finally { setStarting(false); }
   }
   async function toggleNotifications() {
+    if (!token) return toast.error("Commencez une discussion pour activer les notifications.");
     if (pushBusy) return;
     setPushBusy(true);
     try {
       if (!notifications) {
-        if (!("Notification" in window)) throw new Error("Les notifications ne sont pas prises en charge par ce navigateur.");
+        if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+          throw new Error("Les notifications push ne sont pas prises en charge par ce navigateur.");
+        }
+        if (Notification.permission === "denied") throw new Error("Les notifications sont bloquées dans les réglages du navigateur.");
         const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
         if (permission !== "granted") throw new Error("Autorisez les notifications dans votre navigateur.");
+        const registration = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/eloogo-sw.js");
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          const supabaseUrl = import.meta.env["VITE_SUPABASE_URL"] || "";
+          const publishableKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "";
+          if (!supabaseUrl || !publishableKey) throw new Error("Configuration des notifications indisponible.");
+          const response = await fetch(supabaseUrl + "/functions/v1/eloogo-notification-dispatch?publicKey=1", { headers: { apikey: publishableKey } });
+          if (!response.ok) throw new Error("Impossible de préparer les notifications. Réessayez.");
+          const result = await response.json() as { publicKey?: string };
+          if (!result.publicKey) throw new Error("La clé de notification est indisponible.");
+          subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(result.publicKey) });
+        }
+        await savePushSubscription({ data: { token, subscription: subscription.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } } } });
         setNotifications(true);
-        try { localStorage.setItem(NOTIFY_KEY, "true"); } catch { /* In-memory preference. */ }
-        toast.success("Notifications du support activées sur ce navigateur.");
+        toast.success("Notifications push activées pour les réponses du support ElooGo.");
       } else {
+        await disablePushSubscription({ data: { token } });
         setNotifications(false);
-        try { localStorage.setItem(NOTIFY_KEY, "false"); } catch { /* In-memory preference. */ }
-        toast.success("Notifications du support désactivées.");
+        toast.success("Notifications push désactivées pour cette discussion.");
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Impossible de modifier les notifications.");
@@ -120,8 +154,8 @@ export function PublicSupportChatWidget() {
         <button type="button" onClick={() => setOpen(false)} aria-label="Fermer la discussion" className="grid h-9 w-9 place-items-center rounded-lg hover:bg-sidebar-accent"><X className="h-4 w-4"/></button>
       </header>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2 sm:px-4">
-        <span className="text-xs text-muted-foreground">{notifications ? "Notifications activées sur ce navigateur" : "Notifications pendant que le site est ouvert"}</span>
-        <Button type="button" variant="outline" size="sm" className="min-h-9 rounded-full" disabled={pushBusy} aria-pressed={notifications} onClick={() => void toggleNotifications()}>{pushBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/> : notifications ? <BellOff className="mr-1.5 h-3.5 w-3.5"/> : <Bell className="mr-1.5 h-3.5 w-3.5"/>}{notifications ? "Désactiver" : "Activer"}</Button>
+        <span className="text-xs text-muted-foreground">{notifications ? "Notifications activées sur ce navigateur" : "Notifications push des réponses, même lorsque vous quittez le site"}</span>
+        <Button type="button" variant="outline" size="sm" className="min-h-9 rounded-full" disabled={pushBusy || !token} aria-pressed={notifications} onClick={() => void toggleNotifications()}>{pushBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/> : notifications ? <BellOff className="mr-1.5 h-3.5 w-3.5"/> : <Bell className="mr-1.5 h-3.5 w-3.5"/>}{notifications ? "Désactiver" : "Activer"}</Button>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3 sm:p-4">
         {!token && <div className="space-y-2 rounded-xl border bg-background p-3"><p className="text-sm font-medium">Comment pouvons-nous vous aider ?</p><Input value={name} onChange={e=>setName(e.target.value)} placeholder="Votre nom *" maxLength={100} aria-label="Votre nom" /><Input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} aria-label="Votre e-mail" /><Button type="button" className="w-full" disabled={starting || name.trim().length<2} onClick={()=>void begin()}>{starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Commencer la discussion</Button></div>}

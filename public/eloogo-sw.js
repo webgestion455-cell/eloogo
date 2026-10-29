@@ -10,7 +10,7 @@ function safeNotificationUrl(value) {
     // conversation deep-links, preventing arbitrary redirects or unsafe URL payloads.
     const pathAllowed =
       url.pathname === "/" ||
-      /^\/(?:auth|login|register|forgot-password|reset-password|notifications|app)(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?$/.test(url.pathname) ||
+      /^\/(?:auth|login|register|forgot-password|reset-password|notifications|app|assistance)(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?$/.test(url.pathname) ||
       /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
       /^\/track\/[a-f0-9]{32}$/.test(url.pathname) ||
       /^\/chat\/[a-z0-9-]+$/.test(url.pathname) ||
@@ -23,6 +23,7 @@ function safeNotificationUrl(value) {
       const isConversationRoute = /\/messages$|\/chat-clients$/.test(url.pathname);
       if (key === "conversation" && appPath && isConversationRoute && UUID.test(entry)) continue;
       if (key === "supportConversation" && appPath && UUID.test(entry)) continue;
+      if (key === "supportChat" && url.pathname === "/assistance" && entry === "1") continue;
       if (key === "conversation" && (url.pathname === "/support" || url.pathname.startsWith("/support/")) && UUID.test(entry)) continue;
       return "/app";
     }

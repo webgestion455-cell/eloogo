@@ -84,3 +84,45 @@ export const sendPublicSupportMessage = createServerFn({ method: "POST" })
     if (updateError) throw new Error("public_support_send_failed");
     return { ok: true };
   });
+
+const publicPushSubscriptionSchema = z.object({
+  endpoint: z.string().url().refine((value) => value.startsWith("https://"), "invalid_push_endpoint"),
+  keys: z.object({ p256dh: z.string().min(20).max(300), auth: z.string().min(10).max(200) }),
+});
+export const getPublicSupportPushStatus = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: tokenSchema }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await adminClient();
+    const conversation = await findConversation(admin, data.token);
+    if (!conversation) throw new Error("public_support_session_expired");
+    const { data: rows, error } = await admin.from("eloogo_public_support_push_subscriptions")
+      .select("id").eq("conversation_id", conversation.id).limit(1);
+    if (error) throw new Error("public_support_push_status_unavailable");
+    return { enabled: Boolean(rows?.length) };
+  });
+export const savePublicSupportPushSubscription = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: tokenSchema, subscription: publicPushSubscriptionSchema }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await adminClient();
+    const conversation = await findConversation(admin, data.token);
+    if (!conversation) throw new Error("public_support_session_expired");
+    const { error } = await admin.from("eloogo_public_support_push_subscriptions").upsert({
+      conversation_id: conversation.id,
+      endpoint: data.subscription.endpoint,
+      subscription: data.subscription,
+      last_used_at: new Date().toISOString(),
+    }, { onConflict: "conversation_id,endpoint" });
+    if (error) throw new Error("public_support_push_save_failed");
+    return { enabled: true };
+  });
+export const disablePublicSupportPush = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: tokenSchema }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await adminClient();
+    const conversation = await findConversation(admin, data.token);
+    if (!conversation) throw new Error("public_support_session_expired");
+    const { error } = await admin.from("eloogo_public_support_push_subscriptions")
+      .delete().eq("conversation_id", conversation.id);
+    if (error) throw new Error("public_support_push_disable_failed");
+    return { enabled: false };
+  });
