@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/Logo";
 import type { ReactNode } from "react";
-import { X, UserRound, Building2 } from "lucide-react";
+import { X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SafeSupportHtml, isSupportHtml } from "@/components/support/SafeSupportHtml";
 
@@ -63,11 +63,18 @@ function cleanMessage(value: string) {
   return value.replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
 }
 function ProfileAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
-  const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full sm:h-11 sm:w-11";
-  if (business) return <span aria-label={"Profil de " + name} className={base + " bg-slate-100 text-slate-500"}><Building2 className="h-5 w-5" aria-hidden="true" /></span>;
-  const safeSrc = src && /^https:\/\//i.test(src) ? src : null;
+  const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl sm:h-11 sm:w-11";
+  const safeSrc = !business && src && /^https:\/\//i.test(src) ? src : null;
   if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={base + " object-cover"} />;
-  return <span aria-label="Profil ElooGo" className={base + " bg-slate-100 text-slate-500"}><UserRound className="h-5 w-5" aria-hidden="true" /></span>;
+  return (
+    <span aria-label={"Profil de " + name} className={base + " text-slate-500"}>
+      <svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full">
+        <rect width="48" height="48" rx="12" fill="#f1f5f9" />
+        <circle cx="24" cy="17" r="7" fill="none" stroke="currentColor" strokeWidth="2.8" />
+        <path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
 }
 
 export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, agent, attachmentPath, attachmentName, attachmentMimeType }: SupportMessageCardProps) {

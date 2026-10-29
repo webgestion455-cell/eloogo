@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage, BellRing, BellOff, UserRound } from "lucide-react";
+import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage, BellRing, BellOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
@@ -37,9 +37,6 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   const [sending, setSending] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [lastReadAt, setLastReadAt] = useState<string | null>(null);
-  const [lastReadReady, setLastReadReady] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -86,23 +83,9 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     return () => { active = false; };
   }, [token, sessionReady, slug]);
 
-  useEffect(() => {
-    setLastReadReady(false);
-    setUnreadCount(0);
-    if (!token) {
-      setLastReadAt(null);
-      setLastReadReady(true);
-      return;
-    }
-    let stored: string | null = null;
-    try { stored = localStorage.getItem(`eloogo-chat-last-read:${slug}:${token}`); } catch { /* Storage may be blocked. */ }
-    setLastReadAt(stored);
-    setLastReadReady(true);
-  }, [slug, token]);
-
   const messages = useQuery({
     queryKey: ["public-customer-chat-messages", slug, token],
-    enabled: Boolean(token) && sessionReady && lastReadReady,
+    enabled: Boolean(token) && sessionReady,
     refetchInterval: open ? 4000 : 15000,
     refetchIntervalInBackground: false,
     queryFn: async () => {
@@ -111,28 +94,6 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     },
     retry: 1,
   });
-
-  useEffect(() => {
-    if (!lastReadReady || !messages.data?.length || !token) return;
-    const latest = messages.data[messages.data.length - 1]?.created_at;
-    if (!latest) return;
-    const storageKey = `eloogo-chat-last-read:${slug}:${token}`;
-    const saveReadTime = (value: string) => {
-      setLastReadAt(value);
-      try { localStorage.setItem(storageKey, value); } catch { /* In-memory unread state remains usable. */ }
-    };
-    if (!lastReadAt) {
-      saveReadTime(latest);
-      setUnreadCount(0);
-      return;
-    }
-    if (open) {
-      if (latest > lastReadAt) saveReadTime(latest);
-      setUnreadCount(0);
-      return;
-    }
-    setUnreadCount(messages.data.filter((message) => message.sender_type === "member" && message.created_at > lastReadAt).length);
-  }, [messages.data, lastReadAt, lastReadReady, open, slug, token]);
 
   useEffect(() => {
     if (!open || !token || !sessionReady) return;
@@ -338,7 +299,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
             const initials = author.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
             return <article key={message.id} className="w-full min-w-0 border-b border-dotted border-slate-200 px-1 py-3 last:border-b-0">
               <div className="flex min-w-0 items-start gap-3">
-                <span aria-label={`Profil de ${author}`} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100 text-slate-500 ring-1 ring-slate-200/70"><UserRound className="h-5 w-5" aria-hidden="true" /></span>
+                <span aria-label={`Profil de ${author}`} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl text-slate-500 sm:h-11 sm:w-11"><svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full"><rect width="48" height="48" rx="12" fill="#f1f5f9" /><circle cx="24" cy="17" r="7" fill="none" stroke="currentColor" strokeWidth="2.8" /><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" /></svg></span>
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                     <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}</h3>
@@ -375,7 +336,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           <p className="mt-1 text-right text-[10px] text-muted-foreground">Images JPG, PNG ou WebP · 5 Mo max · Messages protégés par ElooGo</p>
         </form>
       </section>}
-      {mode !== "page" && !open && <Button onClick={() => void openChat()} className="pointer-events-auto relative h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label={unreadCount > 0 ? `Ouvrir le chat, ${unreadCount} messages non lus` : "Ouvrir le chat"} aria-expanded={open} style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" />{unreadCount > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-background bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}</Button>}
+      {mode !== "page" && !open && <Button onClick={() => void openChat()} className="pointer-events-auto relative h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label="Ouvrir le chat" aria-expanded={open} style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" /></Button>}
     </div>
   );
 }

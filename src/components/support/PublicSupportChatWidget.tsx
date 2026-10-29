@@ -1,0 +1,137 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Bell, BellOff, Loader2, MessageCircle, Send, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { getPublicSupportMessages, sendPublicSupportMessage, startPublicSupportChat } from "@/lib/public-support-chat.functions";
+
+type PublicSupportMessage = { id: string; sender_type: "visitor" | "eloogo"; body: string; created_at: string };
+const TOKEN_KEY = "eloogo-public-support-token";
+const NOTIFY_KEY = "eloogo-public-support-notifications";
+export function PublicSupportChatWidget() {
+  const qc = useQueryClient();
+  const startChat = useServerFn(startPublicSupportChat);
+  const getMessages = useServerFn(getPublicSupportMessages);
+  const sendMessage = useServerFn(sendPublicSupportMessage);
+  const [open, setOpen] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [body, setBody] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notifications, setNotifications] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const lastMessageId = useRef<string | null>(null);
+  useEffect(() => {
+    try {
+      setToken(localStorage.getItem(TOKEN_KEY));
+      setNotifications(localStorage.getItem(NOTIFY_KEY) === "true");
+    } catch { /* Browser storage can be disabled. */ }
+  }, []);
+  const messages = useQuery({
+    queryKey: ["eloogo-public-support-messages", token],
+    enabled: Boolean(token),
+    refetchInterval: open ? 4000 : 15000,
+    refetchIntervalInBackground: false,
+    queryFn: () => getMessages({ data: { token: token! } }),
+    retry: 1,
+  });
+  useEffect(() => {
+    const rows = messages.data?.messages as PublicSupportMessage[] | undefined;
+    if (!rows?.length) return;
+    const latest = rows[rows.length - 1]!;
+    if (lastMessageId.current && latest.id !== lastMessageId.current && latest.sender_type === "eloogo" && notifications && !open && "Notification" in window && Notification.permission === "granted") {
+      new Notification("Réponse du support ElooGo", { body: latest.body.slice(0, 140), tag: "eloogo-public-support" });
+    }
+    lastMessageId.current = latest.id;
+  }, [messages.data?.messages, notifications, open]);
+  useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.messages.length]);
+  async function begin() {
+    if (starting) return;
+    setStarting(true);
+    try {
+      const result = await startChat({ data: { token: token ?? undefined, name: name.trim(), email: email.trim() || undefined } });
+      setToken(result.token);
+      try { localStorage.setItem(TOKEN_KEY, result.token); } catch { /* Session remains in memory. */ }
+      await qc.invalidateQueries({ queryKey: ["eloogo-public-support-messages", result.token] });
+    } catch {
+      toast.error("Impossible d’ouvrir la discussion. Réessayez.");
+    } finally { setStarting(false); }
+  }
+  async function toggleNotifications() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      if (!notifications) {
+        if (!("Notification" in window)) throw new Error("Les notifications ne sont pas prises en charge par ce navigateur.");
+        const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+        if (permission !== "granted") throw new Error("Autorisez les notifications dans votre navigateur.");
+        setNotifications(true);
+        try { localStorage.setItem(NOTIFY_KEY, "true"); } catch { /* In-memory preference. */ }
+        toast.success("Notifications du support activées sur ce navigateur.");
+      } else {
+        setNotifications(false);
+        try { localStorage.setItem(NOTIFY_KEY, "false"); } catch { /* In-memory preference. */ }
+        toast.success("Notifications du support désactivées.");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de modifier les notifications.");
+    } finally { setPushBusy(false); }
+  }
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const text = body.trim();
+    if (!text || sending) return;
+    if (!token) {
+      if (name.trim().length < 2) return toast.error("Indiquez votre nom pour commencer.");
+      setSending(true);
+      try {
+        const session = await startChat({ data: { name: name.trim(), email: email.trim() || undefined } });
+        setToken(session.token);
+        try { localStorage.setItem(TOKEN_KEY, session.token); } catch { /* Session remains in memory. */ }
+        await sendMessage({ data: { token: session.token, body: text } });
+        setBody("");
+        await qc.invalidateQueries({ queryKey: ["eloogo-public-support-messages", session.token] });
+      } catch { toast.error("Le message n’a pas pu être envoyé. Réessayez."); }
+      finally { setSending(false); }
+      return;
+    }
+    setSending(true);
+    try {
+      await sendMessage({ data: { token, body: text } });
+      setBody("");
+      await qc.invalidateQueries({ queryKey: ["eloogo-public-support-messages", token] });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      toast.error(message.includes("rate_limited") ? "Trop de messages. Patientez une minute." : message.includes("resolved") ? "Cette discussion est clôturée. Actualisez pour en ouvrir une nouvelle." : "Le message n’a pas pu être envoyé. Réessayez.");
+    } finally { setSending(false); }
+  }
+  const rows = (messages.data?.messages ?? []) as PublicSupportMessage[];
+  const conversation = messages.data?.conversation;
+  return <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[1100] sm:bottom-5 sm:right-5">
+    {open && <section aria-label="Discussion avec le support ElooGo" className="pointer-events-auto fixed inset-0 z-[1101] flex h-[100dvh] w-screen flex-col overflow-hidden bg-background shadow-2xl sm:inset-auto sm:bottom-20 sm:right-5 sm:h-[min(78dvh,650px)] sm:w-[min(94vw,410px)] sm:rounded-2xl sm:border">
+      <header className="flex shrink-0 items-center gap-3 bg-sidebar px-4 py-3 text-sidebar-foreground">
+        <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><path d="M14 17h20M14 24h14M14 31h10" stroke="#475569" strokeWidth="3" strokeLinecap="round"/></svg></span>
+        <div className="min-w-0 flex-1"><p className="font-semibold">Support ElooGo</p><p className="text-xs text-sidebar-foreground/70">Réponse de notre équipe</p></div>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Fermer la discussion" className="grid h-9 w-9 place-items-center rounded-lg hover:bg-sidebar-accent"><X className="h-4 w-4"/></button>
+      </header>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2 sm:px-4">
+        <span className="text-xs text-muted-foreground">{notifications ? "Notifications activées sur ce navigateur" : "Notifications pendant que le site est ouvert"}</span>
+        <Button type="button" variant="outline" size="sm" className="min-h-9 rounded-full" disabled={pushBusy} aria-pressed={notifications} onClick={() => void toggleNotifications()}>{pushBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/> : notifications ? <BellOff className="mr-1.5 h-3.5 w-3.5"/> : <Bell className="mr-1.5 h-3.5 w-3.5"/>}{notifications ? "Désactiver" : "Activer"}</Button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3 sm:p-4">
+        {!token && <div className="space-y-2 rounded-xl border bg-background p-3"><p className="text-sm font-medium">Comment pouvons-nous vous aider ?</p><Input value={name} onChange={e=>setName(e.target.value)} placeholder="Votre nom *" maxLength={100} aria-label="Votre nom" /><Input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} aria-label="Votre e-mail" /><Button type="button" className="w-full" disabled={starting || name.trim().length<2} onClick={()=>void begin()}>{starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Commencer la discussion</Button></div>}
+        {messages.isError && token && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
+        {rows.map(message => <div key={message.id} className={`flex ${message.sender_type === "visitor" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm ${message.sender_type === "visitor" ? "bg-primary text-primary-foreground" : "border bg-background"}`}><p className="whitespace-pre-wrap break-words">{message.body}</p><time className="mt-1 block text-[10px] opacity-65">{new Date(message.created_at).toLocaleString("fr-FR")}</time></div></div>)}
+        {conversation?.status === "resolved" && <div className="space-y-2 rounded-xl border bg-background p-3 text-sm"><p>Cette demande est clôturée.</p><Button type="button" size="sm" className="w-full" onClick={() => { setToken(null); setName(""); setEmail(""); try { localStorage.removeItem(TOKEN_KEY); } catch { /* Storage may be unavailable. */ } }}>Commencer une nouvelle discussion</Button></div>}
+        <div ref={bottomRef}/>
+      </div>
+      {token && conversation?.status !== "resolved" && <form onSubmit={submit} className="flex shrink-0 items-end gap-2 border-t bg-background p-3"><textarea value={body} onChange={e=>setBody(e.target.value)} maxLength={4000} rows={2} aria-label="Votre message au support" placeholder="Écrivez votre message…" className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"/><Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending || !body.trim()} aria-label="Envoyer le message">{sending ? <Loader2 className="h-4 w-4 animate-spin"/> : <Send className="h-4 w-4"/>}</Button></form>}
+    </section>}
+    {!open && <Button type="button" onClick={()=>setOpen(true)} className="pointer-events-auto h-14 w-14 rounded-full shadow-xl" aria-label="Contacter le support ElooGo"><MessageCircle className="h-6 w-6"/></Button>}
+  </div>;
+}
