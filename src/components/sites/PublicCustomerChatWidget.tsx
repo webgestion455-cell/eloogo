@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage } from "lucide-react";
+import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage, BellRing } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
 import { Input } from "@/components/ui/input";
-import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat } from "@/lib/customer-chat.functions";
+import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat, savePublicChatPushSubscription } from "@/lib/customer-chat.functions";
 import { supabase } from "@/integrations/supabase/client";
+
+function base64UrlToBytes(value: string) {
+  const padded = value + "=".repeat((4 - value.length % 4) % 4);
+  const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
 
 type PublicMessage = { id: string; sender_type: "member" | "visitor"; body: string; displayBody?: string; attachmentUrl?: string | null; attachmentName?: string | null; attachmentMimeType?: string | null; created_at: string; edited_at: string | null; deleted_at: string | null };
 
@@ -27,6 +33,8 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
   const [body, setBody] = useState("");
   const [starting, setStarting] = useState(false);
   const [sending, setSending] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -49,6 +57,24 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     if (stored) setToken(stored);
     setSessionReady(true);
   }, [slug]);
+
+  useEffect(() => {
+    if (!token || !sessionReady || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setPushEnabled(false);
+      return;
+    }
+    let active = true;
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration("/") ?? await navigator.serviceWorker.register("/eloogo-sw.js");
+        const subscription = await registration.pushManager.getSubscription();
+        if (active) setPushEnabled(Boolean(subscription && "Notification" in window && Notification.permission === "granted"));
+      } catch {
+        if (active) setPushEnabled(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [token, sessionReady]);
 
   const messages = useQuery({
     queryKey: ["public-customer-chat-messages", slug, token],
@@ -98,6 +124,51 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
       return null;
     } finally {
       setStarting(false);
+    }
+  }
+
+  async function enablePublicChatPush() {
+    if (!token || pushBusy) return;
+    setPushBusy(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("Les notifications push ne sont pas prises en charge par ce navigateur.");
+      }
+      if (Notification.permission === "denied") {
+        throw new Error("Les notifications sont bloquées dans les réglages du navigateur.");
+      }
+      const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Autorisez les notifications pour recevoir les réponses de l’entreprise.");
+      const registration = await navigator.serviceWorker.register("/eloogo-sw.js");
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        const supabaseUrl = import.meta.env["VITE_SUPABASE_URL"] || "";
+        const publishableKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "";
+        if (!supabaseUrl || !publishableKey) throw new Error("Configuration des notifications indisponible.");
+        const response = await fetch(`${supabaseUrl}/functions/v1/eloogo-notification-dispatch?publicKey=1`, {
+          headers: { apikey: publishableKey },
+        });
+        if (!response.ok) throw new Error("Impossible de préparer les notifications. Réessayez.");
+        const result = await response.json() as { publicKey?: string };
+        if (!result.publicKey) throw new Error("La clé de notification est indisponible.");
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlToBytes(result.publicKey),
+        });
+      }
+      await savePublicChatPushSubscription({
+        data: {
+          slug,
+          token,
+          subscription: subscription.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } },
+        },
+      });
+      setPushEnabled(true);
+      toast.success("Notifications activées : vous serez averti(e) quand l’entreprise répondra.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d’activer les notifications.");
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -182,6 +253,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
         <header className="flex shrink-0 items-center gap-3 px-3 py-3 text-white sm:px-4" style={{ backgroundColor: accent }}>
           <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/15">{config.data.logoUrl ? <img src={config.data.logoUrl} alt="" className="h-full w-full object-contain" /> : <Headset className="h-5 w-5" />}</span>
           <div className="min-w-0 flex-1"><p className="font-semibold">{config.data.businessName || "Contactez-nous"}</p><p className="text-xs text-white/80">Réponse directement ici</p></div>
+          {token && typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window && <button type="button" onClick={() => void enablePublicChatPush()} disabled={pushBusy || pushEnabled} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg hover:bg-white/15 disabled:opacity-80" aria-label={pushEnabled ? "Notifications activées" : "Activer les notifications"} title={pushEnabled ? "Notifications activées" : "Recevoir une notification lors d’une réponse"}><BellRing className="h-4 w-4" />{pushEnabled && <span className="sr-only">Notifications activées</span>}</button>}
           {mode !== "page" && <button type="button" onClick={() => setOpen(false)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-white/15" aria-label="Fermer le chat"><X className="h-4 w-4" /></button>}
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/20 p-3 sm:p-4">
