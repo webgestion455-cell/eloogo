@@ -89,6 +89,71 @@ Deno.serve(async (request) => {
     if (!token || !(await rpc("verify_notification_dispatch_token", { p_token: token }))) {
       return json({ error: "unauthorized" }, 401);
     }
+    if (payload?.action === "public_chat_reply") {
+      const conversationId = typeof payload?.conversation_id === "string" ? payload.conversation_id : "";
+      const messageId = typeof payload?.message_id === "string" ? payload.message_id : "";
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(conversationId) || !uuidPattern.test(messageId)) {
+        return json({ error: "invalid_public_chat_reference" }, 400);
+      }
+
+      const conversationResponse = await rest(`tenant_conversations?select=id,tenant_id,visitor_id,type&id=eq.${conversationId}`);
+      if (!conversationResponse.ok) return json({ error: "public_chat_conversation_read_failed" }, 502);
+      const conversations = await conversationResponse.json() as { id: string; tenant_id: string; visitor_id: string | null; type: string }[];
+      const conversation = conversations[0];
+      if (!conversation || conversation.type !== "customer_chat" || !conversation.visitor_id) {
+        return json({ ok: true, pushSent: false, skipped: "not_a_public_chat" });
+      }
+
+      const messageResponse = await rest(`tenant_messages?select=id,sender_type& id=eq.${messageId}&conversation_id=eq.${conversationId}`.replace("& id=", "&id="));
+      if (!messageResponse.ok) return json({ error: "public_chat_message_read_failed" }, 502);
+      const messages = await messageResponse.json() as { id: string; sender_type: string }[];
+      if (!messages[0] || messages[0].sender_type !== "member") {
+        return json({ ok: true, pushSent: false, skipped: "not_a_business_reply" });
+      }
+
+      const tenantResponse = await rest(`tenants?select=slug,name,status&id=eq.${conversation.tenant_id}`);
+      if (!tenantResponse.ok) return json({ error: "public_chat_tenant_read_failed" }, 502);
+      const tenants = await tenantResponse.json() as { slug: string; name: string; status: string }[];
+      const tenant = tenants[0];
+      if (!tenant || tenant.status !== "active" || !/^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])?$/.test(tenant.slug)) {
+        return json({ ok: true, pushSent: false, skipped: "tenant_unavailable" });
+      }
+
+      const subscriptionsResponse = await rest(
+        `public_chat_push_subscriptions?select=id,endpoint,subscription&tenant_id=eq.${conversation.tenant_id}&visitor_id=eq.${conversation.visitor_id}`,
+      );
+      if (!subscriptionsResponse.ok) return json({ error: "public_chat_subscriptions_read_failed" }, 502);
+      const subscriptions = await subscriptionsResponse.json() as { id: string; endpoint: string; subscription: unknown }[];
+      if (!subscriptions.length) return json({ ok: true, pushSent: false, skipped: "no_subscriptions" });
+
+      const keys = await ensureVapidKeys();
+      webpush.setVapidDetails("mailto:support@eloogo.app", keys.vapid_public_key, keys.vapid_private_key);
+      const outcomes = await Promise.allSettled(subscriptions.map(async (item) => {
+        try {
+          await webpush.sendNotification(item.subscription, JSON.stringify({
+            title: tenant.name || "Nouvelle réponse",
+            body: "L’entreprise vous a répondu dans votre discussion. Touchez pour lire le message.",
+            url: `/chat/${tenant.slug}`,
+            tag: `public-chat-${conversation.id}`,
+          }), { TTL: 86400, urgency: "high" });
+          await rest(`public_chat_push_subscriptions?id=eq.${item.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ last_used_at: new Date().toISOString() }),
+          });
+          return true;
+        } catch (error) {
+          const status = Number((error as { statusCode?: number })?.statusCode || 0);
+          if (status === 404 || status === 410) {
+            await rest(`public_chat_push_subscriptions?id=eq.${item.id}`, { method: "DELETE" });
+          }
+          throw error;
+        }
+      }));
+      const delivered = outcomes.filter((item) => item.status === "fulfilled").length;
+      return json({ ok: true, pushSent: delivered > 0, delivered, failed: outcomes.length - delivered });
+    }
+
     const notificationId = typeof payload?.notification_id === "string" ? payload.notification_id : "";
     const platform = payload?.platform === true;
     if (!notificationId) return json({ error: "notification_id_required" }, 400);
