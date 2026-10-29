@@ -1274,7 +1274,7 @@ function Checkout({
       } finally {
         if (!controller.signal.aborted) setAddressSearching(false);
       }
-    }, 700);
+    }, 1000);
 
     return () => {
       window.clearTimeout(timer);
