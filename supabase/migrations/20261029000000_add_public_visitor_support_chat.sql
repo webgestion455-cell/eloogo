@@ -26,7 +26,11 @@ revoke all on public.eloogo_public_support_conversations from anon, authenticate
 revoke all on public.eloogo_public_support_messages from anon, authenticated;
 grant select, update on public.eloogo_public_support_conversations to authenticated;
 grant select, insert on public.eloogo_public_support_messages to authenticated;
+drop policy if exists "platform support reads public support conversations" on public.eloogo_public_support_conversations;
 create policy "platform support reads public support conversations" on public.eloogo_public_support_conversations for select to authenticated using (claim_platform_support());
+drop policy if exists "platform support updates public support conversations" on public.eloogo_public_support_conversations;
 create policy "platform support updates public support conversations" on public.eloogo_public_support_conversations for update to authenticated using (claim_platform_support()) with check (claim_platform_support());
+drop policy if exists "platform support reads public support messages" on public.eloogo_public_support_messages;
 create policy "platform support reads public support messages" on public.eloogo_public_support_messages for select to authenticated using (claim_platform_support());
+drop policy if exists "platform support replies to public support messages" on public.eloogo_public_support_messages;
 create policy "platform support replies to public support messages" on public.eloogo_public_support_messages for insert to authenticated with check (sender_type = 'eloogo' and sender_id = auth.uid() and claim_platform_support());
