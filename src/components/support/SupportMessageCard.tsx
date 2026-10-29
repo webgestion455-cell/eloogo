@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/Logo";
 import type { ReactNode } from "react";
-import { X } from "lucide-react";
+import { X, UserRound, Building2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SafeSupportHtml, isSupportHtml } from "@/components/support/SafeSupportHtml";
 
@@ -29,9 +29,7 @@ type SupportMessageCardProps = {
 function firstName(value: string) {
   return value.trim().split(/\s+/)[0] || "ElooGo";
 }
-function firstLetter(value: string) {
-  return value.trim().charAt(0).toLocaleUpperCase("fr-FR") || "E";
-}
+
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
@@ -64,12 +62,12 @@ function LinkifiedMessage({ text }: { text: string }) {
 function cleanMessage(value: string) {
   return value.replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
 }
-function SquareAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
-  const square = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden border border-slate-200 sm:h-11 sm:w-11";
-  if (business) return <span aria-label={"Logo de " + name} className={square + " bg-slate-100 text-sm font-semibold text-slate-600"}>{firstLetter(name)}</span>;
+function ProfileAvatar({ name, src, business = false }: { name: string; src?: string | null; business?: boolean }) {
+  const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full sm:h-11 sm:w-11";
+  if (business) return <span aria-label={"Profil de " + name} className={base + " bg-slate-100 text-slate-500"}><Building2 className="h-5 w-5" aria-hidden="true" /></span>;
   const safeSrc = src && /^https:\/\//i.test(src) ? src : null;
-  if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={square + " object-cover"} />;
-  return <span aria-label="Logo ElooGo" className={square + " bg-white"}><LogoMark className="h-8 w-8" /></span>;
+  if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={base + " object-cover"} />;
+  return <span aria-label="Profil ElooGo" className={base + " bg-slate-100 text-slate-500"}><UserRound className="h-5 w-5" aria-hidden="true" /></span>;
 }
 
 export function SupportMessageCard({ senderType, senderId, body, createdAt, businessName, agent, attachmentPath, attachmentName, attachmentMimeType }: SupportMessageCardProps) {
@@ -108,7 +106,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   return (
     <article data-sender-id={senderId} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
       <div className="flex min-w-0 items-start gap-3">
-        <SquareAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} />
+        <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{!isBusiness && <span className="ml-1 font-medium text-[#2b2e2f]">(ElooGo)</span>}</h3>
