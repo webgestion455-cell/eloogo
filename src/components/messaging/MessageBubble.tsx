@@ -2,8 +2,16 @@ import type { ReactNode } from "react";
 import { MessageBody } from "@/components/messaging/MessageBody";
 import { formatMessageDate } from "@/lib/message-date";
 
-function initials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
+function ProfileAvatar({ name }: { name: string }) {
+  return (
+    <span aria-label={"Profil de " + name} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-slate-500 sm:h-11 sm:w-11">
+      <svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full">
+        <rect width="48" height="48" rx="12" fill="#f1f5f9" />
+        <circle cx="24" cy="17" r="7" fill="none" stroke="currentColor" strokeWidth="2.8" />
+        <path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
 }
 
 export function MessageBubble({
@@ -26,9 +34,7 @@ export function MessageBubble({
   return (
     <article className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
       <div className="flex min-w-0 items-start gap-3">
-        <span aria-label={"Profil de " + author} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-sm border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-600 sm:h-11 sm:w-11">
-          {initials(author)}
-        </span>
+        <ProfileAvatar name={author} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}</h3>
