@@ -10,6 +10,7 @@ import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { SupportImagePicker } from "@/components/support/SupportImagePicker";
 import { uploadSupportImage, removeUnattachedSupportImage } from "@/components/support/support-attachments";
 import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
+import { ElooGoPublicSupportInbox } from "@/components/admin/ElooGoPublicSupportInbox";
 
 const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
@@ -115,6 +116,8 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
   async function resolveThread() { await updateThread({ status: "resolved" }, "Demande résolue."); }
 
   return (
+    <div className="space-y-5">
+    <ElooGoPublicSupportInbox />
     <section className="overflow-hidden rounded-2xl border bg-background">
       <div className="flex items-center gap-3 border-b p-4">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageSquareText className="h-5 w-5" /></span>
@@ -164,5 +167,6 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
         </div>
       </div>
     </section>
+    </div>
   );
 }
