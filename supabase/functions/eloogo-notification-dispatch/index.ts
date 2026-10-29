@@ -105,7 +105,7 @@ Deno.serve(async (request) => {
         return json({ ok: true, pushSent: false, skipped: "not_a_public_chat" });
       }
 
-      const messageResponse = await rest(`tenant_messages?select=id,sender_type& id=eq.${messageId}&conversation_id=eq.${conversationId}`.replace("& id=", "&id="));
+      const messageResponse = await rest(`tenant_messages?select=id,sender_type&id=eq.${messageId}&conversation_id=eq.${conversationId}`);
       if (!messageResponse.ok) return json({ error: "public_chat_message_read_failed" }, 502);
       const messages = await messageResponse.json() as { id: string; sender_type: string }[];
       if (!messages[0] || messages[0].sender_type !== "member") {
