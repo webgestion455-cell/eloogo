@@ -49,7 +49,7 @@ export function SupportAgentProfile() {
     try {
       const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
       const path = userId + "/" + Date.now() + "." + ext;
-      const { error: uploadError } = await supabase.storage.from("eloogo-agent-avatars").upload(path, file, { upsert: true, contentType: file.type, cacheControl: "3600" });
+      const { error: uploadError } = await supabase.storage.from("eloogo-agent-avatars").upload(path, file, { upsert: false, contentType: file.type, cacheControl: "3600" });
       if (uploadError) throw uploadError;
       const { data } = supabase.storage.from("eloogo-agent-avatars").getPublicUrl(path);
       const { error: profileError } = await supabase.auth.updateUser({ data: { avatar_url: data.publicUrl } });
