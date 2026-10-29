@@ -17,7 +17,7 @@ describe("SupportMessageCard", () => {
     expect(screen.getByRole("heading", { name: "École Horizon" })).toBeInTheDocument();
     expect(screen.getByText("Entreprise")).toBeInTheDocument();
     expect(screen.getByText(/Nous avons besoin d’aide/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Logo de École Horizon")).toHaveTextContent("É");
+    expect(screen.getByLabelText("Profil de École Horizon")).toHaveTextContent("É");
   });
 
   it("uses the shared message timestamp format in the recipient's local time zone", () => {
