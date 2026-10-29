@@ -56,10 +56,38 @@ export const getPublicSupportMessages = createServerFn({ method: "POST" })
     const conversation = await findConversation(admin, data.token);
     if (!conversation) throw new Error("public_support_session_expired");
     const { data: messages, error } = await admin.from("eloogo_public_support_messages")
-      .select("id,sender_type,body,created_at").eq("conversation_id", conversation.id)
+      .select("id,sender_type,sender_id,body,created_at").eq("conversation_id", conversation.id)
       .order("created_at", { ascending: true }).limit(200);
     if (error) throw new Error("public_support_unavailable");
-    return { conversation, messages: messages ?? [] };
+    const supportSenderIds = [...new Set((messages ?? [])
+      .filter((message: any) => message.sender_type === "eloogo" && message.sender_id)
+      .map((message: any) => message.sender_id as string))];
+    const profiles = new Map<string, { display_name: string; avatar_url: string | null }>();
+    await Promise.all(supportSenderIds.map(async (senderId) => {
+      try {
+        const { data: result, error: profileError } = await admin.auth.admin.getUserById(senderId);
+        if (profileError || !result?.user) return;
+        const metadata = result.user.user_metadata ?? {};
+        const displayName = [metadata.full_name, metadata.name, result.user.email?.split("@")[0]]
+          .find((value) => typeof value === "string" && value.trim())?.trim() || "Équipe support ElooGo";
+        const candidateAvatar = metadata.avatar_url || metadata.picture;
+        const avatarUrl = typeof candidateAvatar === "string" && /^https:\/\//i.test(candidateAvatar) ? candidateAvatar : null;
+        profiles.set(senderId, { display_name: displayName, avatar_url: avatarUrl });
+      } catch {
+        // The message remains readable with the neutral ElooGo support fallback identity.
+      }
+    }));
+    return {
+      conversation,
+      messages: (messages ?? []).map((message: any) => {
+        const profile = message.sender_type === "eloogo" && message.sender_id ? profiles.get(message.sender_id) : undefined;
+        return {
+          ...message,
+          sender_name: profile?.display_name ?? (message.sender_type === "eloogo" ? "Équipe support ElooGo" : null),
+          sender_avatar_url: profile?.avatar_url ?? null,
+        };
+      }),
+    };
   });
 export const sendPublicSupportMessage = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({ token: tokenSchema, body: z.string().trim().min(1).max(4000) }).parse(input))
