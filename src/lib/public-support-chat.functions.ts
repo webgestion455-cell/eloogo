@@ -1,0 +1,86 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+const tokenSchema = z.string().regex(/^[0-9a-f]{64}$/i);
+const nameSchema = z.string().trim().min(2).max(100);
+const emailSchema = z.string().trim().email().max(254).optional();
+function randomToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+async function hashToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+async function adminClient() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin as any;
+}
+async function findConversation(admin: any, token: string) {
+  const { data, error } = await admin.from("eloogo_public_support_conversations")
+    .select("id,status,visitor_name,visitor_email,subject,last_message_at")
+    .eq("visitor_token_hash", await hashToken(token)).maybeSingle();
+  if (error) throw new Error("public_support_unavailable");
+  return data;
+}
+export const startPublicSupportChat = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: tokenSchema.optional(), name: nameSchema, email: emailSchema }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await adminClient();
+    if (data.token) {
+      const existing = await findConversation(admin, data.token);
+      if (existing && existing.status !== "resolved") {
+        const patch: Record<string, unknown> = {};
+        if (data.name !== existing.visitor_name) patch.visitor_name = data.name;
+        if (data.email && data.email !== existing.visitor_email) patch.visitor_email = data.email;
+        if (Object.keys(patch).length) await admin.from("eloogo_public_support_conversations").update(patch).eq("id", existing.id);
+        return { token: data.token, conversationId: existing.id, displayName: data.name, status: existing.status };
+      }
+    }
+    const token = randomToken();
+    const { data: conversation, error } = await admin.from("eloogo_public_support_conversations").insert({
+      visitor_token_hash: await hashToken(token), visitor_name: data.name, visitor_email: data.email ?? null,
+      subject: "Question d’un visiteur ElooGo", status: "open",
+    }).select("id,status").single();
+    if (error || !conversation) throw new Error("public_support_unavailable");
+    const { error: firstMessageError } = await admin.from("eloogo_public_support_messages").insert({
+      conversation_id: conversation.id, sender_type: "eloogo", sender_id: null,
+      body: "Bonjour ! Merci d’avoir contacté ElooGo. Votre message sera traité par notre équipe de support.",
+    });
+    if (firstMessageError) throw new Error("public_support_unavailable");
+    return { token, conversationId: conversation.id, displayName: data.name, status: conversation.status };
+  });
+export const getPublicSupportMessages = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: tokenSchema }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await adminClient();
+    const conversation = await findConversation(admin, data.token);
+    if (!conversation) throw new Error("public_support_session_expired");
+    const { data: messages, error } = await admin.from("eloogo_public_support_messages")
+      .select("id,sender_type,body,created_at").eq("conversation_id", conversation.id)
+      .order("created_at", { ascending: true }).limit(200);
+    if (error) throw new Error("public_support_unavailable");
+    return { conversation, messages: messages ?? [] };
+  });
+export const sendPublicSupportMessage = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: tokenSchema, body: z.string().trim().min(1).max(4000) }).parse(input))
+  .handler(async ({ data }) => {
+    const admin = await adminClient();
+    const conversation = await findConversation(admin, data.token);
+    if (!conversation) throw new Error("public_support_session_expired");
+    if (conversation.status === "resolved") throw new Error("public_support_resolved");
+    const { count, error: countError } = await admin.from("eloogo_public_support_messages")
+      .select("id", { count: "exact", head: true }).eq("conversation_id", conversation.id)
+      .eq("sender_type", "visitor").gte("created_at", new Date(Date.now() - 60_000).toISOString());
+    if (countError) throw new Error("public_support_unavailable");
+    if ((count ?? 0) >= 8) throw new Error("public_support_rate_limited");
+    const now = new Date().toISOString();
+    const { error } = await admin.from("eloogo_public_support_messages").insert({
+      conversation_id: conversation.id, sender_type: "visitor", sender_id: null, body: data.body,
+    });
+    if (error) throw new Error("public_support_send_failed");
+    const { error: updateError } = await admin.from("eloogo_public_support_conversations").update({
+      status: "open", last_message_at: now, last_message_preview: data.body.slice(0, 180), updated_at: now,
+    }).eq("id", conversation.id);
+    if (updateError) throw new Error("public_support_send_failed");
+    return { ok: true };
+  });
