@@ -5,6 +5,7 @@ import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage, BellRin
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
+import { formatMessageDate } from "@/lib/message-date";
 import { Input } from "@/components/ui/input";
 import { createPublicChatMediaUpload, getPublicChatConfig, getPublicChatMessages, sendPublicChatAttachment, sendPublicChatMessage, startPublicChat, savePublicChatPushSubscription, getPublicChatPushStatus } from "@/lib/customer-chat.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,7 +16,7 @@ function base64UrlToBytes(value: string) {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
 
-type PublicMessage = { id: string; sender_type: "member" | "visitor"; body: string; displayBody?: string; attachmentUrl?: string | null; attachmentName?: string | null; attachmentMimeType?: string | null; created_at: string; edited_at: string | null; deleted_at: string | null };
+type PublicMessage = { id: string; sender_type: "member" | "visitor"; senderName?: string | null; body: string; displayBody?: string; attachmentUrl?: string | null; attachmentName?: string | null; attachmentMimeType?: string | null; created_at: string; edited_at: string | null; deleted_at: string | null };
 
 export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: string; mode?: "widget" | "page" }) {
   const qc = useQueryClient();
@@ -313,7 +314,9 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           {messages.isError && <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">Impossible de récupérer les messages. Réessayez.</p>}
           {(messages.data ?? []).map((message) => {
             const mine = message.sender_type === "visitor";
-            const author = mine ? (name.trim() || "Vous") : (config.data.businessName || "Entreprise");
+            const businessName = config.data.businessName || "Entreprise";
+            const senderName = message.senderName?.trim();
+            const author = mine ? (name.trim() || "Vous") : (senderName ? `${senderName} (${businessName})` : businessName);
             const initials = author.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
             return <article key={message.id} className="w-full min-w-0 border-b border-dotted border-slate-200 px-1 py-3 last:border-b-0">
               <div className="flex min-w-0 items-start gap-3">
@@ -323,7 +326,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
                     <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}</h3>
                     <span className="text-[11px] text-slate-500">{mine ? "Client" : "Entreprise"}</span>
                   </div>
-                  <time dateTime={message.created_at} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{new Date(message.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</time>
+                  <time dateTime={message.created_at} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(message.created_at)}</time>
                   <div className={`mt-3 min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline ${message.deleted_at ? "italic opacity-70" : ""}`}>
                     {message.attachmentMimeType?.startsWith("image/") && (message.attachmentUrl
                       ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" className="mb-2 inline-block" aria-label={`Ouvrir l’image ${message.attachmentName || "jointe"}`}>
