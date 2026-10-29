@@ -160,7 +160,34 @@ export function PublicSupportChatWidget() {
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3 sm:p-4">
         {!token && <div className="space-y-2 rounded-xl border bg-background p-3"><p className="text-sm font-medium">Comment pouvons-nous vous aider ?</p><Input value={name} onChange={e=>setName(e.target.value)} placeholder="Votre nom *" maxLength={100} aria-label="Votre nom" /><Input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} aria-label="Votre e-mail" /><Button type="button" className="w-full" disabled={starting || name.trim().length<2} onClick={()=>void begin()}>{starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Commencer la discussion</Button></div>}
         {messages.isError && token && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
-        {rows.map(message => <div key={message.id} className={`flex ${message.sender_type === "visitor" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm ${message.sender_type === "visitor" ? "bg-primary text-primary-foreground" : "border bg-background"}`}><p className="whitespace-pre-wrap break-words">{message.body}</p><time className="mt-1 block text-[10px] opacity-65">{new Date(message.created_at).toLocaleString("fr-FR")}</time></div></div>)}
+        {rows.map(message => {
+          const isSupport = message.sender_type === "eloogo";
+          const author = isSupport ? "Support ElooGo" : (conversation?.visitor_name || name.trim() || "Vous");
+          const date = new Date(message.created_at);
+          const dateLabel = Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
+          return <article key={message.id} data-sender-type={message.sender_type} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-1 py-3 last:border-b-0 sm:px-0 sm:py-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <span aria-label={"Profil de " + author} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl text-slate-500 sm:h-11 sm:w-11">
+                <svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full">
+                  <rect width="48" height="48" rx="12" fill={isSupport ? "#e8f2ff" : "#f1f5f9"} />
+                  {isSupport
+                    ? <path d="M14 17h20M14 24h14M14 31h10" stroke="#2563eb" strokeWidth="3" strokeLinecap="round"/>
+                    : <><circle cx="24" cy="17" r="7" fill="none" stroke="#64748b" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#64748b" strokeWidth="2.8" strokeLinecap="round"/></>}
+                </svg>
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-medium text-[#2b2e2f]">(ElooGo)</span>}</h3>
+                  {!isSupport && <span className="text-[11px] text-slate-500">Visiteur</span>}
+                </div>
+                <time dateTime={message.created_at} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{dateLabel}</time>
+                <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere]">
+                  <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                </div>
+              </div>
+            </div>
+          </article>;
+        })}
         {conversation?.status === "resolved" && <div className="space-y-2 rounded-xl border bg-background p-3 text-sm"><p>Cette demande est clôturée.</p><Button type="button" size="sm" className="w-full" onClick={() => { setToken(null); setName(""); setEmail(""); try { localStorage.removeItem(TOKEN_KEY); } catch { /* Storage may be unavailable. */ } }}>Commencer une nouvelle discussion</Button></div>}
         <div ref={bottomRef}/>
       </div>
