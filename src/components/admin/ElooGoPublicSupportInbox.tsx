@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
+import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { Input } from "@/components/ui/input";
 
 type PublicThread = { id: string; visitor_name: string; visitor_email: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message_at: string; last_message_preview: string | null; created_at: string };
@@ -17,6 +19,7 @@ export function ElooGoPublicSupportInbox() {
   const [search, setSearch] = useState("");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const [composerResetKey, setComposerResetKey] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
     queryKey: ["admin-eloogo-public-support-threads"],
@@ -30,6 +33,15 @@ export function ElooGoPublicSupportInbox() {
     },
   });
   const selected = (threads.data ?? []).find((item) => item.id === selectedId) ?? null;
+  const agents = useQuery({
+    queryKey: ["platform-support-agents-public-visitor"],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("list_platform_support_agents");
+      if (error) throw error;
+      return (data ?? []) as SupportAgentIdentity[];
+    },
+  });
   const messages = useQuery({
     queryKey: ["admin-eloogo-public-support-messages", selectedId],
     enabled: Boolean(selectedId),
@@ -55,22 +67,29 @@ export function ElooGoPublicSupportInbox() {
 
   async function reply(event: React.FormEvent) {
     event.preventDefault();
-    const text = body.trim();
-    if (!selected || !text || sending || selected.status === "resolved") return;
+    const html = body.trim();
+    const plainText = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+    if (!selected || !plainText || sending || selected.status === "resolved") return;
+    const content = "[[ELOOGO_HTML_V1]]:" + html;
+    if (content.length > 20000) {
+      toast.error("Le message est trop long. Raccourcissez-le avant l’envoi.");
+      return;
+    }
     setSending(true);
     try {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) throw new Error("Session expirée. Reconnectez-vous.");
       const { error } = await dbAny.from("eloogo_public_support_messages").insert({
-        conversation_id: selected.id, sender_type: "eloogo", sender_id: userData.user.id, body: text,
+        conversation_id: selected.id, sender_type: "eloogo", sender_id: userData.user.id, body: content,
       });
       if (error) throw error;
       const now = new Date().toISOString();
       const { error: updateError } = await dbAny.from("eloogo_public_support_conversations").update({
-        status: "in_progress", last_message_at: now, last_message_preview: text.slice(0, 180), updated_at: now,
+        status: "in_progress", last_message_at: now, last_message_preview: plainText.slice(0, 180), updated_at: now,
       }).eq("id", selected.id);
       if (updateError) throw updateError;
       setBody("");
+      setComposerResetKey((key) => key + 1);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-messages", selected.id] }),
         qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] }),
@@ -110,10 +129,10 @@ export function ElooGoPublicSupportInbox() {
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
             {messages.isLoading&&<div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin"/></div>}
-            {(messages.data??[]).map(message=><div key={message.id} className={`flex ${message.sender_type==="eloogo"?"justify-end":"justify-start"}`}><div className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm ${message.sender_type==="eloogo"?"bg-primary text-primary-foreground":"border bg-muted/30"}`}><p className="whitespace-pre-wrap break-words">{message.body}</p><time className="mt-1 block text-[10px] opacity-65">{new Date(message.created_at).toLocaleString("fr-FR")}</time></div></div>)}
+            {(messages.data ?? []).map(message => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id ?? ""} body={message.body} createdAt={message.created_at} businessName="ElooGo" visitorName={selected.visitor_name} agent={(agents.data ?? []).find(agent => agent.user_id === message.sender_id)} />)}
             <div ref={bottomRef}/>
           </div>
-          {selected.status!=="resolved"&&<form onSubmit={reply} className="flex shrink-0 items-end gap-2 border-t p-3"><textarea value={body} onChange={e=>setBody(e.target.value)} maxLength={4000} rows={2} placeholder="Répondre au visiteur…" aria-label="Réponse au visiteur" className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"/><Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending||!body.trim()} aria-label="Envoyer la réponse">{sending?<Loader2 className="h-4 w-4 animate-spin"/>:<Send className="h-4 w-4"/>}</Button></form>}
+          {selected.status!=="resolved"&&<form onSubmit={reply} className="shrink-0 space-y-2 border-t p-3"><SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" size="sm" className="rounded-xl" disabled={sending || !body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}Envoyer</Button></div></form>}
         </>}
       </div>
     </div>
