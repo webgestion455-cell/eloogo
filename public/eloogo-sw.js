@@ -9,7 +9,8 @@ function safeNotificationUrl(value) {
     const pathAllowed =
       /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
       /^\/track\/[a-f0-9]{32}$/.test(url.pathname) ||
-      /^\\/chat\\/[a-z0-9-]+$/.test(url.pathname) ||\n      url.pathname === "/admin" ||
+      /^\/chat\/[a-z0-9-]+$/.test(url.pathname) ||
+      url.pathname === "/admin" ||
       /^\/support(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
       /^\/s\/[a-z0-9-]+$/.test(url.pathname);
     if (!pathAllowed || [...url.searchParams].length > 1) return "/app";
