@@ -162,21 +162,40 @@ export const getPublicChatMessages = createServerFn({ method: "POST" })
     if (conversationError) throw new Error("chat_messages_unavailable");
     if (!conversation) return { messages: [] };
     const { data: messages, error } = await chat.supabaseAdmin.from("tenant_messages")
-      .select("id,sender_type,body,created_at,edited_at,deleted_at")
+      .select("id,sender_type,sender_id,body,created_at,edited_at,deleted_at")
       .eq("tenant_id", chat.tenant.id).eq("conversation_id", conversation.id)
       .order("created_at", { ascending: false }).limit(100);
     if (error) throw new Error("chat_messages_unavailable");
+    const memberIds = [...new Set((messages ?? [])
+      .filter((message: any) => message.sender_type === "member" && typeof message.sender_id === "string")
+      .map((message: any) => message.sender_id as string))];
+    const memberNames = new Map<string, string>();
+    if (memberIds.length) {
+      const { data: members, error: membersError } = await chat.supabaseAdmin.from("tenant_members")
+        .select("user_id,display_name").eq("tenant_id", chat.tenant.id).in("user_id", memberIds);
+      if (!membersError) {
+        for (const member of members ?? []) {
+          if (typeof member.display_name === "string" && member.display_name.trim()) {
+            memberNames.set(member.user_id, member.display_name.trim());
+          }
+        }
+      }
+    }
     const hydrated = await Promise.all((messages ?? []).reverse().map(async (message: any) => {
+      const senderName = message.sender_type === "member" && typeof message.sender_id === "string"
+        ? memberNames.get(message.sender_id) ?? null
+        : null;
       const attachment = parsePublicMediaBody(message.body);
       if (!attachment || !attachment.path.startsWith(`${chat.tenant.id}/msg-${conversation.id}-`)
         || !/^[a-zA-Z0-9_./-]{1,240}$/.test(attachment.path)
         || attachment.path.split("/").length !== 2
         || !["image/jpeg", "image/png", "image/webp"].includes(attachment.mimeType)) {
-        return { ...message, displayBody: message.body, attachmentUrl: null, attachmentName: null, attachmentMimeType: null };
+        return { ...message, senderName, displayBody: message.body, attachmentUrl: null, attachmentName: null, attachmentMimeType: null };
       }
       const { data: signed } = await chat.supabaseAdmin.storage.from("media").createSignedUrl(attachment.path, 1800);
       return {
         ...message,
+        senderName,
         displayBody: attachment.text,
         attachmentUrl: signed?.signedUrl ?? null,
         attachmentName: attachment.fileName,
