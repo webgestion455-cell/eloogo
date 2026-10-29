@@ -1,17 +1,9 @@
 import type { ReactNode } from "react";
 import { MessageBody } from "@/components/messaging/MessageBody";
+import { formatMessageDate } from "@/lib/message-date";
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("fr-FR") || "E";
-}
-
-function formatMessageDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Date indisponible";
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit",
-  }).format(date);
 }
 
 export function MessageBubble({
