@@ -150,7 +150,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
         await dbAny.from("eloogo_support_conversations").delete().eq("id", conversation.id);
         throw messageError;
       }
-      setShowNewConversation(false); setNewTenantId(""); setNewSubject(""); setNewBody("");
+      setShowNewConversation(false); setNewTenantId(""); setNewSubject(""); setNewBody(""); setComposerResetKey((key) => key + 1);
       setSelectedId(conversation.id); setMobileShowConversation(true);
       await Promise.all([qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }), qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", conversation.id] })]);
       toast.success("Conversation initiée auprès de l’entreprise.");
@@ -185,7 +185,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
         <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={newTenantId} onChange={(e) => setNewTenantId(e.target.value)} required><option value="">Sélectionner une entreprise…</option>{(tenantChoices.data ?? []).map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.slug}</option>)}</select>
         <label className="block text-sm font-medium">Objet</label><Input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="Objet de la discussion" maxLength={180} required/>
         <label className="block text-sm font-medium">Premier message</label><SupportRichComposer onChange={setNewBody} resetKey={composerResetKey} disabled={creatingConversation}/>
-        <div className="mt-3 flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)}>Annuler</Button><Button type="submit" disabled={creatingConversation || !newTenantId || !newSubject.trim() || !newBody.replace(/<[^>]*>/g,"").trim()}>{creatingConversation?"Création…":<><Send className="mr-2 h-4 w-4"/>Démarrer la discussion</>}</Button></div>
+        <div className="mt-3 flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)}>Annuler</Button><Button type="submit" disabled={creatingConversation || tenantChoices.isLoading || tenantChoices.isError || !newTenantId || !newSubject.trim() || !newBody.replace(/<[^>]*>/g,"").trim()}>{creatingConversation?"Création…":<><Send className="mr-2 h-4 w-4"/>Démarrer la discussion</>}</Button></div>
       </form>}
       <TabsContent value="public" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoPublicSupportInbox fullScreen={fullScreen} /></TabsContent>
       <TabsContent value="contact" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoContactInbox /></TabsContent>
@@ -207,7 +207,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
               <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</p>
             </button>
           ))}
-          {!threads.data?.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune discussion pour le moment.</p>}
+          {threads.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /><span className="ml-2 text-sm text-muted-foreground">Chargement des conversations…</span></div>}\n          {threads.isError && <div className="p-5 text-sm text-destructive"><p className="font-semibold">Impossible de charger les conversations.</p><p className="mt-1 break-words">{threads.error instanceof Error ? threads.error.message : "Vérifiez les droits d’accès au centre de support."}</p><Button className="mt-3" size="sm" variant="outline" onClick={() => void threads.refetch()}>Réessayer</Button></div>}\n          {!threads.isLoading && !threads.isError && !threads.data?.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune discussion pour le moment.</p>}
         </div>
         <div className={selected && mobileShowConversation ? (fullScreen ? "fixed inset-0 z-[100] flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl" : "fixed inset-0 z-[100] flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:relative md:inset-auto md:z-auto md:h-full md:max-h-none md:rounded-none md:border-0 md:shadow-none") : selected ? "hidden min-h-[420px] min-w-0 flex-col md:flex" : "hidden"}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquareText className="h-8 w-8" /><p className="mt-3 text-sm">Sélectionnez une discussion pour répondre.</p></div> : <>
