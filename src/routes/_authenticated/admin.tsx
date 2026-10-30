@@ -152,20 +152,22 @@ function Admin() {
     </nav>
   );
 
+  const supportFullscreen = tab === "support";
+
   return (
-    <div className="min-h-screen bg-muted/30 md:flex">
-      <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>
-      {drawer && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8">
+    <div className={supportFullscreen ? "fixed inset-0 z-[60] flex h-[100dvh] w-full overflow-hidden bg-background" : "min-h-screen bg-muted/30 md:flex"}>
+      {!supportFullscreen && <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>}
+      {!supportFullscreen && drawer && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
+      <div className={supportFullscreen ? "flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "min-w-0 flex-1"}>
+        {!supportFullscreen && <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8">
           <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
           <PlatformNotificationCenter onNavigateToSection={(section, conversationId) => { setTab(section); setSupportConversationId(conversationId); setDrawer(false); }} />
           <Button size="sm" variant="outline" className="shrink-0 px-2 sm:px-3" title="Actualiser les données" aria-label="Actualiser les données" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
-        </header>
-        <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
-          {(ov.isError || ps.isError) && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><span>Une partie des données de la plateforme n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</span><Button size="sm" variant="outline" onClick={() => { void ov.refetch(); void ps.refetch(); }}>Réessayer</Button></div>}
+        </header>}
+        <main key={tab} className={supportFullscreen ? "app-main flex min-h-0 flex-1 flex-col overflow-hidden p-0" : "app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8"}>
+          {!supportFullscreen && (ov.isError || ps.isError) && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><span>Une partie des données de la plateforme n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</span><Button size="sm" variant="outline" onClick={() => { void ov.refetch(); void ps.refetch(); }}>Réessayer</Button></div>}
           {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} />)}
           {tab === "monitoring" && <MonitoringView maintenance={Boolean(ps.data?.maintenance)} go={setTab} />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
@@ -178,15 +180,15 @@ function Admin() {
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
-          {tab === "support" && <div className="space-y-5"><SupportAgentProfile /><ElooGoSupportInbox initialConversationId={supportConversationId} /></div>}
+          {tab === "support" && <div className="flex min-h-0 flex-1 flex-col overflow-hidden"><div className="shrink-0 border-b bg-background px-3 py-2 sm:px-4"><SupportAgentProfile /></div><div className="flex min-h-0 flex-1 flex-col overflow-hidden"><ElooGoSupportInbox initialConversationId={supportConversationId} fullScreen /></div></div>}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
         </main>
-        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation Super Admin">
+        {!supportFullscreen && <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation Super Admin">
           {SECTIONS.slice(0, 4).map((s) => <button key={s.id} onClick={() => setTab(s.id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === s.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}><s.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{s.label.split(" ")[0]}</span></button>)}
           <button onClick={() => setDrawer(true)} className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
-        </nav>
+        </nav>}
       </div>
     </div>
   );
