@@ -141,7 +141,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
         category: "general", priority: "normal", assigned_to: userData.user.id,
         last_message_at: now, last_message_preview: textContent.slice(0, 240), updated_at: now,
       }).select("id").single();
-      if (conversationError || !conversation) throw conversationError ?? new Error("Impossible de créer la conversation.");
+      if (conversationError || !conversation) throw new Error(conversationError?.message || "Impossible de créer la conversation.");
       const { error: messageError } = await dbAny.from("eloogo_support_messages").insert({
         conversation_id: conversation.id, tenant_id: newTenantId, sender_id: userData.user.id,
         sender_type: "eloogo", body: "[[ELOOGO_HTML_V1]]:" + html,
@@ -155,7 +155,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
       await Promise.all([qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }), qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", conversation.id] })]);
       toast.success("Conversation initiée auprès de l’entreprise.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Impossible de démarrer la conversation.");
+      toast.error(error instanceof Error ? error.message : (error && typeof error === "object" && "message" in error ? String(error.message) : "Impossible de démarrer la conversation."));
     } finally { setCreatingConversation(false); }
   }
 
@@ -179,13 +179,13 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
           <TabsTrigger value="contact" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Formulaire contact</TabsTrigger>
         </TabsList>
       </div>
-      {showNewConversation && <form onSubmit={startConversation} className="mx-3 mb-3 space-y-3 rounded-2xl border bg-card p-4 sm:mx-4">
-        <div><h3 className="font-semibold">Contacter une entreprise</h3><p className="text-xs text-muted-foreground">Démarrez une conversation sortante, même si l’entreprise n’a jamais contacté ElooGo.</p></div>
-        <label className="block text-xs font-medium">Entreprise</label>
+      {showNewConversation && <form onSubmit={startConversation} className="fixed inset-0 z-[100] flex min-h-0 flex-col overflow-y-auto bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+        <div className="mb-2 flex items-start justify-between gap-3 border-b pb-4"><div className="min-w-0"><h3 className="text-xl font-semibold">Contacter une entreprise</h3><p className="mt-1 text-sm text-muted-foreground">Démarrez une conversation privée avec une entreprise.</p></div><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)} aria-label="Fermer le formulaire">Fermer</Button></div>
+        <label className="mt-2 block text-sm font-medium">Entreprise</label>
         <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={newTenantId} onChange={(e) => setNewTenantId(e.target.value)} required><option value="">Sélectionner une entreprise…</option>{(tenantChoices.data ?? []).map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.slug}</option>)}</select>
-        <label className="block text-xs font-medium">Objet</label><Input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="Objet de la discussion" maxLength={180} required/>
-        <label className="block text-xs font-medium">Premier message</label><SupportRichComposer onChange={setNewBody} resetKey={composerResetKey} disabled={creatingConversation}/>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)}>Annuler</Button><Button type="submit" disabled={creatingConversation || !newTenantId || !newSubject.trim() || !newBody.replace(/<[^>]*>/g,"").trim()}>{creatingConversation?"Création…":<><Send className="mr-2 h-4 w-4"/>Démarrer la discussion</>}</Button></div>
+        <label className="block text-sm font-medium">Objet</label><Input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="Objet de la discussion" maxLength={180} required/>
+        <label className="block text-sm font-medium">Premier message</label><SupportRichComposer onChange={setNewBody} resetKey={composerResetKey} disabled={creatingConversation}/>
+        <div className="mt-3 flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)}>Annuler</Button><Button type="submit" disabled={creatingConversation || !newTenantId || !newSubject.trim() || !newBody.replace(/<[^>]*>/g,"").trim()}>{creatingConversation?"Création…":<><Send className="mr-2 h-4 w-4"/>Démarrer la discussion</>}</Button></div>
       </form>}
       <TabsContent value="public" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoPublicSupportInbox fullScreen={fullScreen} /></TabsContent>
       <TabsContent value="contact" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoContactInbox /></TabsContent>
@@ -209,10 +209,10 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
           ))}
           {!threads.data?.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune discussion pour le moment.</p>}
         </div>
-        <div className={selected && mobileShowConversation ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:relative md:inset-auto md:z-auto md:h-full md:max-h-none md:rounded-none md:border-0 md:shadow-none" : selected ? "hidden min-h-[420px] min-w-0 flex-col md:flex" : "hidden"}>
+        <div className={selected && mobileShowConversation ? (fullScreen ? "fixed inset-0 z-[100] flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl" : "fixed inset-0 z-[100] flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:relative md:inset-auto md:z-auto md:h-full md:max-h-none md:rounded-none md:border-0 md:shadow-none") : selected ? "hidden min-h-[420px] min-w-0 flex-col md:flex" : "hidden"}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquareText className="h-8 w-8" /><p className="mt-3 text-sm">Sélectionnez une discussion pour répondre.</p></div> : <>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3 sm:p-4">
-              <div className="flex min-w-0 items-center gap-3"><Button type="button" size="icon" variant="ghost" onClick={() => { setMobileShowConversation(false); setSelectedId(null); }} aria-label="Retour à la liste des entreprises" title="Retour à la liste" className="shrink-0 rounded-full md:hidden"><ArrowLeft className="h-5 w-5" /></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="truncate text-xs text-muted-foreground">{selected.tenant?.slug ? "@" + selected.tenant.slug : "Compte entreprise"} · {selected.status === "resolved" ? "Clôturée" : selected.status === "waiting" ? "En attente de réponse" : selected.status === "in_progress" ? "En cours" : "Ouverte"}</p></div></div>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4">
+              <div className="flex min-w-0 items-center gap-3"><Button type="button" size="icon" variant="ghost" onClick={() => { setMobileShowConversation(false); setSelectedId(null); }} aria-label="Quitter la conversation" title="Quitter la conversation" className="shrink-0 rounded-full"><ArrowLeft className="h-5 w-5" /></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="truncate text-xs text-muted-foreground">{selected.tenant?.slug ? "@" + selected.tenant.slug : "Compte entreprise"} · {selected.status === "resolved" ? "Clôturée" : selected.status === "waiting" ? "En attente de réponse" : selected.status === "in_progress" ? "En cours" : "Ouverte"}</p></div></div>
               <div className="flex flex-wrap items-center gap-2">
                 
                 <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className="hidden whitespace-nowrap sm:inline">Assigner à</span><select aria-label="Assigner la conversation à un agent" className="h-9 max-w-[180px] rounded-md border bg-background px-2 text-xs text-foreground" value={selected.assigned_to ?? ""} disabled={agents.isLoading || agents.isError} onChange={(event) => void updateThread({ assigned_to: event.target.value || null }, event.target.value ? "Conversation attribuée." : "Conversation remise dans la file de l’équipe.")}><option value="">File de l’équipe</option>{(agents.data ?? []).map((agent) => <option key={agent.user_id} value={agent.user_id}>{agent.display_name.split(/\s+/)[0]}</option>)}</select></label>
@@ -220,12 +220,12 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
                 {agents.isError && <span className="text-xs text-destructive">Agents indisponibles</span>}
               </div>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto bg-background p-1 sm:p-2">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-background p-1 pb-4 sm:p-2">
               {messages.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin" /></div>}
               {(messages.data ?? []).map((message) => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id} body={message.body} createdAt={message.created_at} businessName={selected.tenant?.name ?? "Entreprise"} agent={(agents.data ?? []).find((item) => item.user_id === message.sender_id)} compact attachmentPath={message.attachment_path} attachmentName={message.attachment_name} attachmentMimeType={message.attachment_mime_type} />)}
               <div ref={bottomRef} />
             </div>
-            <div className="border-t bg-background p-3 sm:p-4">
+            <div className="shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
               {selected.status !== "resolved" ? <form onSubmit={reply} className="space-y-2">
                 <SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending} />
                 <div className="flex flex-wrap items-end justify-between gap-3">
