@@ -136,7 +136,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false }: { fullScreen?: 
             {(messages.data ?? []).map(message => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id ?? ""} body={message.body} createdAt={message.created_at} businessName="ElooGo" visitorName={selected.visitor_name} agent={(agents.data ?? []).find(agent => agent.user_id === message.sender_id)} />)}
             <div ref={bottomRef}/>
           </div>
-          {selected.status!=="resolved"&&<form onSubmit={reply} className="shrink-0 space-y-2 border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-4"><SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" size="sm" className="rounded-xl" disabled={sending || !body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}Envoyer</Button></div></form>}
+          {selected.status!=="resolved"&&<form onSubmit={reply} className="max-h-[48dvh] shrink-0 space-y-2 overflow-y-auto overscroll-contain border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:max-h-[46dvh] sm:p-4"><SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" size="sm" className="rounded-xl" disabled={sending || !body.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}Envoyer</Button></div></form>}
         </>}
       </div>
     </div>
