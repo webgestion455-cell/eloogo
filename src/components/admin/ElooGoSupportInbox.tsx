@@ -11,6 +11,7 @@ import { SupportImagePicker } from "@/components/support/SupportImagePicker";
 import { uploadSupportImage, removeUnattachedSupportImage } from "@/components/support/support-attachments";
 import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
 import { ElooGoPublicSupportInbox } from "@/components/admin/ElooGoPublicSupportInbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
@@ -120,8 +121,16 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
   async function resolveThread() { await updateThread({ status: "resolved" }, "Demande résolue."); }
 
   return (
-    <div className="space-y-5">
-    <ElooGoPublicSupportInbox />
+    <Tabs defaultValue="business" className="w-full space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Deux files indépendantes, chacune avec ses propres conversations et son suivi.</p></div>
+        <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl p-1 sm:w-auto">
+          <TabsTrigger value="business" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Entreprises</TabsTrigger>
+          <TabsTrigger value="public" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Visiteurs du site</TabsTrigger>
+        </TabsList>
+      </div>
+      <TabsContent value="public" className="mt-0 focus-visible:outline-none"><ElooGoPublicSupportInbox /></TabsContent>
+      <TabsContent value="business" className="mt-0 focus-visible:outline-none">
     <section className="overflow-hidden rounded-2xl border bg-background">
       <div className="flex items-center gap-3 border-b p-4">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageSquareText className="h-5 w-5" /></span>
@@ -171,6 +180,7 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
         </div>
       </div>
     </section>
-    </div>
+      </TabsContent>
+    </Tabs>
   );
 }
