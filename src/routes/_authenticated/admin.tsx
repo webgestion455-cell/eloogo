@@ -88,7 +88,7 @@ function csv(name: string, rows: Record<string, unknown>[]) {
 
 function Admin() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<SectionId>("overview");
+  const [tab, setTab] = useState<SectionId>(() => {\n    if (typeof window === "undefined") return "overview";\n    const saved = window.localStorage.getItem("eloogo-superadmin-section");\n    return SECTIONS.some((section) => section.id === saved) ? saved as SectionId : "overview";\n  });\n  useEffect(() => {\n    window.localStorage.setItem("eloogo-superadmin-section", tab);\n  }, [tab]);
   const [supportConversationId, setSupportConversationId] = useState<string | undefined>();
   const [drawer, setDrawer] = useState(false);
   const [navQuery, setNavQuery] = useState("");
