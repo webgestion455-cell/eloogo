@@ -222,12 +222,12 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
                 {agents.isError && <span className="text-xs text-destructive">Agents indisponibles</span>}
               </div>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto bg-background p-1 pb-4 sm:p-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background p-1 pb-4 sm:p-2">
               {messages.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin" /></div>}
               {(messages.data ?? []).map((message) => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id} body={message.body} createdAt={message.created_at} businessName={selected.tenant?.name ?? "Entreprise"} agent={(agents.data ?? []).find((item) => item.user_id === message.sender_id)} compact attachmentPath={message.attachment_path} attachmentName={message.attachment_name} attachmentMimeType={message.attachment_mime_type} />)}
               <div ref={bottomRef} />
             </div>
-            <div className="shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+            <div className="shrink-0 border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-4">
               {selected.status !== "resolved" ? <form onSubmit={reply} className="space-y-2">
                 <SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending} />
                 <div className="flex flex-wrap items-end justify-between gap-3">
