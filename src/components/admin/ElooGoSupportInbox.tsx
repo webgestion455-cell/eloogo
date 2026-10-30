@@ -61,9 +61,9 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
     },
   });
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selectedId && mobileShowConversation) } }));
+    window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean((selectedId && mobileShowConversation) || showNewConversation) } }));
     return () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } }));
-  }, [selectedId, mobileShowConversation]);
+  }, [selectedId, mobileShowConversation, showNewConversation]);
 
   useEffect(() => {
     if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) {
@@ -184,7 +184,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
           <TabsTrigger value="contact" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Formulaire contact</TabsTrigger>
         </TabsList>
       </div>
-      {showNewConversation && <form onSubmit={startConversation} className="fixed inset-0 z-[100] flex min-h-0 flex-col overflow-y-auto bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+      {showNewConversation && <form onSubmit={startConversation} className="fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-y-auto overscroll-contain bg-background p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
         <div className="mb-2 flex items-start justify-between gap-3 border-b pb-4"><div className="min-w-0"><h3 className="text-xl font-semibold">Contacter une entreprise</h3><p className="mt-1 text-sm text-muted-foreground">Démarrez une conversation privée avec une entreprise.</p></div><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)} aria-label="Fermer le formulaire">Fermer</Button></div>
         <label className="mt-2 block text-sm font-medium">Entreprise</label>
         {tenantChoices.isLoading && <p className="text-sm text-muted-foreground">Chargement des entreprises…</p>}
@@ -232,7 +232,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
               {(messages.data ?? []).map((message) => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id} body={message.body} createdAt={message.created_at} businessName={selected.tenant?.name ?? "Entreprise"} agent={(agents.data ?? []).find((item) => item.user_id === message.sender_id)} compact attachmentPath={message.attachment_path} attachmentName={message.attachment_name} attachmentMimeType={message.attachment_mime_type} />)}
               <div ref={bottomRef} />
             </div>
-            <div className="shrink-0 border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-4">
+            <div className="max-h-[48dvh] shrink-0 overflow-y-auto overscroll-contain border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:max-h-[46dvh] sm:p-4">
               {selected.status !== "resolved" ? <form onSubmit={reply} className="space-y-2">
                 <SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending} />
                 <div className="flex flex-wrap items-end justify-between gap-3">
