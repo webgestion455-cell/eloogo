@@ -51,12 +51,11 @@ export function PlatformStaffManager() {
       toast.error(error instanceof Error ? error.message : friendlyError(error));
     } finally { setSending(false); }
   }
-  async function update(item: Staff, patch: Partial<Pick<Staff, "department" | "active">>) {
-    const nextDepartment = patch.department ?? item.department;
-    const permissions = [DEPARTMENTS[nextDepartment].permission];
+  async function update(item: Staff, patch: Partial<Pick<Staff, "department" | "departments" | "active">>) {
+    const nextDepartments = patch.departments ?? (patch.department ? [patch.department] : item.departments ?? [item.department]);
     try {
-      const { error } = await db.rpc("admin_update_platform_staff", {
-        p_user: item.user_id, p_department: nextDepartment, p_permissions: permissions, p_active: patch.active ?? item.active,
+      const { error } = await db.rpc("admin_update_platform_staff_multi", {
+        p_user: item.user_id, p_departments: nextDepartments, p_active: patch.active ?? item.active,
       });
       if (error) throw error;
     } catch (error) {
