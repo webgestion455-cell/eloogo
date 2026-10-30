@@ -23,7 +23,7 @@ import { ThemeToggle, applyThemePolicy, type ThemePolicy } from "@/lib/theme";
 import { SECTORS } from "@/modules/registry";
 import { PlatformNotificationCenter } from "@/components/notifications/PlatformNotificationCenter";
 import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
-import { ElooGoContactInbox } from "@/components/admin/ElooGoContactInbox";
+import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -530,7 +530,7 @@ function FlagsView() {
 }
 
 function MessagesView({ onChange }: { onChange: () => void }) {
-  return <div className="space-y-4"><ElooGoContactInbox /><p className="text-xs text-muted-foreground">Les réponses sont envoyées par Resend et conservées dans l’historique du contact.</p></div>;
+  return <div className="space-y-4"><ElooGoSupportInbox /><p className="text-xs text-muted-foreground">Centre unifié : messages du formulaire, visiteurs du site et conversations avec les entreprises. Les réponses au formulaire sont envoyées par Resend.</p></div>;
 }
 
 function LogsView() {
