@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessageSquareText, Send, X, Search, CheckCircle2, RotateCcw } from "lucide-react";
+import { Loader2, MessageSquareText, Send, X, Search, CheckCircle2, RotateCcw, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,6 +23,7 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState("");
+  const [mobileShowConversation, setMobileShowConversation] = useState(false);
   const [composerResetKey, setComposerResetKey] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
@@ -44,7 +45,10 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
     },
   });
   useEffect(() => {
-    if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) setSelectedId(initialConversationId);
+    if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) {
+      setSelectedId(initialConversationId);
+      setMobileShowConversation(true);
+    }
   }, [initialConversationId, threads.data]);
 
   const selected = (threads.data ?? []).find((thread) => thread.id === selectedId) ?? null;
@@ -124,25 +128,25 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
         <div><h2 className="font-semibold">Discussions avec les entreprises</h2><p className="text-xs text-muted-foreground">Répondez au nom d'ElooGo. Les entreprises ne voient pas votre identité personnelle.</p></div>
       </div>
       <div className="grid min-h-[420px] md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]">
-        <div className={selected ? "hidden md:block md:max-h-[calc(100dvh-13rem)] md:overflow-y-auto md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r"}>
+        <div className={selected && mobileShowConversation ? "hidden md:block md:max-h-[calc(100dvh-13rem)] md:overflow-y-auto md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r"}>
           <div className="sticky top-0 z-10 border-b bg-background p-3">
             <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une entreprise…" aria-label="Rechercher une conversation" className="pl-9" /></div>
             <p className="mt-2 text-xs text-muted-foreground">{(threads.data ?? []).filter((t) => !search || (t.tenant?.name ?? "").toLowerCase().includes(search.toLowerCase()) || (t.last_message_preview ?? t.subject).toLowerCase().includes(search.toLowerCase())).length} conversation(s)</p>
           </div>
           {(threads.data ?? []).filter((t) => !search || (t.tenant?.name ?? "").toLowerCase().includes(search.toLowerCase()) || (t.last_message_preview ?? t.subject).toLowerCase().includes(search.toLowerCase())).map((thread) => (
-            <button key={thread.id} onClick={() => setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
+            <button key={thread.id} onClick={() => { setSelectedId(thread.id); setMobileShowConversation(true); }} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
               <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{thread.tenant?.name ?? "Entreprise"}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${thread.status === "resolved" ? "bg-muted text-muted-foreground" : "bg-emerald-500/10 text-emerald-700"}`}>{({open:"Ouverte",in_progress:"En cours",waiting:"En attente",resolved:"Résolue"} as Record<string,string>)[thread.status]}</span></div>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</p>
             </button>
           ))}
           {!threads.data?.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune discussion pour le moment.</p>}
         </div>
-        <div className={selected ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:inset-5 md:h-[calc(100dvh-2.5rem)] md:rounded-2xl md:border" : "flex min-h-[420px] min-w-0 flex-col"}>
+        <div className={selected && mobileShowConversation ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:relative md:inset-auto md:z-auto md:h-auto md:max-h-[calc(100dvh-13rem)] md:rounded-none md:border-0 md:shadow-none" : selected ? "hidden min-h-[420px] min-w-0 flex-col md:flex" : "flex min-h-[420px] min-w-0 flex-col"}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquareText className="h-8 w-8" /><p className="mt-3 text-sm">Sélectionnez une discussion pour répondre.</p></div> : <>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-background p-3 sm:p-4">
               <div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center border bg-muted text-sm font-semibold">{(selected.tenant?.name ?? "E").trim().charAt(0).toLocaleUpperCase("fr-FR")}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="text-xs text-muted-foreground">{selected.status === "resolved" ? "Clôturée" : selected.status === "waiting" ? "En attente de réponse" : selected.status === "in_progress" ? "En cours" : "Ouverte"}</p></div></div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="icon" variant="outline" onClick={() => setSelectedId(null)} aria-label="Retour à la liste des conversations"><X className="h-4 w-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" onClick={() => { setMobileShowConversation(false); setSelectedId(null); }} aria-label="Retour à la liste des conversations" title="Retour à la liste" className="shrink-0 rounded-full"><ArrowLeft className="h-5 w-5" /></Button>
                 <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className="hidden whitespace-nowrap sm:inline">Assigner à</span><select aria-label="Assigner la conversation à un agent" className="h-9 max-w-[180px] rounded-md border bg-background px-2 text-xs text-foreground" value={selected.assigned_to ?? ""} disabled={agents.isLoading || agents.isError} onChange={(event) => void updateThread({ assigned_to: event.target.value || null }, event.target.value ? "Conversation attribuée." : "Conversation remise dans la file de l’équipe.")}><option value="">File de l’équipe</option>{(agents.data ?? []).map((agent) => <option key={agent.user_id} value={agent.user_id}>{agent.display_name.split(/\s+/)[0]}</option>)}</select></label>
                 {selected.status === "resolved" ? <Button type="button" size="sm" variant="outline" onClick={() => void updateThread({status:"open"}, "Conversation rouverte.")}><RotateCcw className="mr-1.5 h-3.5 w-3.5" />Rouvrir</Button> : <Button type="button" size="sm" variant="outline" onClick={() => void resolveThread()}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Clôturer</Button>}
                 {agents.isError && <span className="text-xs text-destructive">Agents indisponibles</span>}
