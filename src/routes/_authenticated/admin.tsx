@@ -88,14 +88,31 @@ function csv(name: string, rows: Record<string, unknown>[]) {
 
 function Admin() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<SectionId>(() => {
+  const [tab, setTabState] = useState<SectionId>(() => {
     if (typeof window === "undefined") return "overview";
+    const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
+    if (SECTIONS.some((section) => section.id === hashSection)) return hashSection as SectionId;
     const saved = window.localStorage.getItem("eloogo-superadmin-section");
     return SECTIONS.some((section) => section.id === saved) ? saved as SectionId : "overview";
   });
+  const setTab = (next: SectionId) => {
+    setTabState(next);
+    if (typeof window !== "undefined" && next !== tab) {
+      window.history.pushState({ eloogoAdminSection: next }, "", `#admin-${next}`);
+    }
+  };
   useEffect(() => {
     window.localStorage.setItem("eloogo-superadmin-section", tab);
   }, [tab]);
+  useEffect(() => {
+    const restoreSectionFromHistory = () => {
+      const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
+      setTabState(SECTIONS.some((section) => section.id === hashSection) ? hashSection as SectionId : "overview");
+      setDrawer(false);
+    };
+    window.addEventListener("popstate", restoreSectionFromHistory);
+    return () => window.removeEventListener("popstate", restoreSectionFromHistory);
+  }, []);
   const [supportConversationId, setSupportConversationId] = useState<string | undefined>();
   const [drawer, setDrawer] = useState(false);
   const [navQuery, setNavQuery] = useState("");
@@ -155,7 +172,7 @@ function Admin() {
   const supportFullscreen = tab === "support";
 
   return (
-    <div className={supportFullscreen ? "fixed inset-0 z-[60] flex h-[100dvh] w-full overflow-hidden bg-background" : "min-h-screen bg-muted/30 md:flex"}>
+    <div data-superadmin-root className={supportFullscreen ? "fixed inset-0 z-[60] flex h-[100dvh] w-full overflow-hidden bg-background" : "min-h-[100dvh] min-w-0 overflow-x-clip bg-muted/30 md:flex"}>
       {!supportFullscreen && <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>}
       {!supportFullscreen && drawer && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
       <div className={supportFullscreen ? "flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "min-w-0 flex-1"}>
