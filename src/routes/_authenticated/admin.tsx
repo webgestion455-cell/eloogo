@@ -112,6 +112,15 @@ function Admin() {
     return () => window.removeEventListener("popstate", restoreSectionFromHistory);
   }, []);
   const [drawer, setDrawer] = useState(false);
+  const [conversationOpen, setConversationOpen] = useState(false);
+  useEffect(() => {
+    const onConversationState = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      setConversationOpen(Boolean(detail?.open));
+    };
+    window.addEventListener("eloogo:conversation-state", onConversationState);
+    return () => window.removeEventListener("eloogo:conversation-state", onConversationState);
+  }, []);
   const [navQuery, setNavQuery] = useState("");
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => { const { data, error } = await db.rpc("admin_overview"); if (error) throw error; return data as Overview; } });
@@ -172,14 +181,14 @@ function Admin() {
       <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>
       {drawer && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8">
+        <header className={`sticky top-0 z-30 items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8 ${conversationOpen ? "hidden" : "flex"}`}>
           <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
           <PlatformNotificationCenter onNavigateToSection={(section) => { setTab(section); setDrawer(false); }} />
           <Button size="sm" variant="outline" className="shrink-0 px-2 sm:px-3" title="Actualiser les données" aria-label="Actualiser les données" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
         </header>
-        <main key={tab} className="app-main animate-rise mx-auto max-w-7xl p-3 pb-28 sm:p-4 md:p-8">
+        <main key={tab} className={`app-main mx-auto min-w-0 max-w-7xl p-3 pb-28 sm:p-4 md:p-8 ${tab === "messages" ? "" : "animate-rise"} ${conversationOpen ? "!p-0 !m-0 !max-w-none" : ""}`}>
           {(ov.isError || ps.isError) && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><span>Une partie des données de la plateforme n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</span><Button size="sm" variant="outline" onClick={() => { void ov.refetch(); void ps.refetch(); }}>Réessayer</Button></div>}
           {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} />)}
           {tab === "monitoring" && <MonitoringView maintenance={Boolean(ps.data?.maintenance)} go={setTab} />}
@@ -197,7 +206,7 @@ function Admin() {
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
         </main>
-        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Navigation Super Admin">
+        <nav className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${conversationOpen ? "hidden" : ""}`} aria-label="Navigation Super Admin">
           {SECTIONS.slice(0, 4).map((s) => <button key={s.id} onClick={() => setTab(s.id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === s.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}><s.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{s.label.split(" ")[0]}</span></button>)}
           <button onClick={() => setDrawer(true)} className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
         </nav>
