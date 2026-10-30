@@ -39,13 +39,13 @@ export function PlatformStaffManager() {
       if (data?.error) {
         const labels: Record<string, string> = {
           invalid_email: "Adresse e-mail invalide.", invalid_name: "Le nom doit contenir au moins 2 caractères.",
-          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Aucune seconde invitation n’a été créée.",
+          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Réessayez : il sera ajouté à l’équipe sans créer un second compte.", invite_delivery_failed: "Le compte n’a pas pu être invité. Vérifiez la configuration e-mail Supabase puis réessayez.", staff_setup_failed: "Le compte n’a pas pu être ajouté à l’équipe. Contactez le support technique.",
           forbidden: "Seul le Super Admin peut recruter un collaborateur.", not_authenticated: "Votre session a expiré. Reconnectez-vous.",
         };
         throw new Error(labels[data.error] ?? "L’invitation n’a pas pu être envoyée.");
       }
       setEmail(""); setName("");
-      toast.success("Invitation envoyée. Le collaborateur devra accepter l’e-mail pour accéder à son espace.");
+      toast.success(data?.existingUser ? "Compte existant ajouté à l’équipe. Le collaborateur peut se connecter avec son compte ElooGo." : "Invitation envoyée par e-mail. Le collaborateur devra suivre le lien reçu pour activer son accès.");
       await qc.invalidateQueries({ queryKey: ["platform-staff"] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : friendlyError(error));
