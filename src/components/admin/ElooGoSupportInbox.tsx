@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessageCircle, Send, Search, CheckCircle2, RotateCcw, ArrowLeft } from "lucide-react";
+import { Loader2, MessageCircle, MessageSquareText, Send, Search, CheckCircle2, RotateCcw, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -150,7 +150,7 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
           ))}
           {!threads.data?.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune discussion pour le moment.</p>}
         </div>
-        <div className={selected && mobileShowConversation ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:relative md:inset-auto md:z-auto md:h-auto md:max-h-[calc(100dvh-13rem)] md:rounded-none md:border-0 md:shadow-none" : selected ? "hidden min-h-[420px] min-w-0 flex-col md:flex" : "flex min-h-[420px] min-w-0 flex-col"}>
+        <div className={selected && mobileShowConversation ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:relative md:inset-auto md:z-auto md:h-auto md:max-h-[calc(100dvh-13rem)] md:rounded-none md:border-0 md:shadow-none" : selected ? "hidden min-h-[420px] min-w-0 flex-col md:flex" : "hidden"}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquareText className="h-8 w-8" /><p className="mt-3 text-sm">Sélectionnez une discussion pour répondre.</p></div> : <>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3 sm:p-4">
               <div className="flex min-w-0 items-center gap-3"><Button type="button" size="icon" variant="ghost" onClick={() => { setMobileShowConversation(false); setSelectedId(null); }} aria-label="Retour à la liste des entreprises" title="Retour à la liste" className="shrink-0 rounded-full md:hidden"><ArrowLeft className="h-5 w-5" /></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="truncate text-xs text-muted-foreground">{selected.tenant?.slug ? "@" + selected.tenant.slug : "Compte entreprise"} · {selected.status === "resolved" ? "Clôturée" : selected.status === "waiting" ? "En attente de réponse" : selected.status === "in_progress" ? "En cours" : "Ouverte"}</p></div></div>
