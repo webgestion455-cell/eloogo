@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessageSquareText, Send, X, Search, CheckCircle2, RotateCcw, ArrowLeft } from "lucide-react";
+import { Loader2, MessageCircle, Send, Search, CheckCircle2, RotateCcw, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -133,8 +133,8 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
       <TabsContent value="business" className="mt-0 focus-visible:outline-none">
     <section className="overflow-hidden rounded-2xl border bg-background">
       <div className="flex items-center gap-3 border-b p-4">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageSquareText className="h-5 w-5" /></span>
-        <div><h2 className="font-semibold">Discussions avec les entreprises</h2><p className="text-xs text-muted-foreground">Répondez au nom d'ElooGo. Les entreprises ne voient pas votre identité personnelle.</p></div>
+        <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
+        <div><h2 className="font-semibold">Support ElooGo · Entreprises</h2><p className="text-xs text-muted-foreground">Même interface de support ElooGo, dédiée aux entreprises.</p></div>
       </div>
       <div className="grid min-h-[420px] md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]">
         <div className={selected && mobileShowConversation ? "hidden md:block md:max-h-[calc(100dvh-13rem)] md:overflow-y-auto md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r"}>
@@ -152,10 +152,10 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
         </div>
         <div className={selected && mobileShowConversation ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:relative md:inset-auto md:z-auto md:h-auto md:max-h-[calc(100dvh-13rem)] md:rounded-none md:border-0 md:shadow-none" : selected ? "hidden min-h-[420px] min-w-0 flex-col md:flex" : "flex min-h-[420px] min-w-0 flex-col"}>
           {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageSquareText className="h-8 w-8" /><p className="mt-3 text-sm">Sélectionnez une discussion pour répondre.</p></div> : <>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-background p-3 sm:p-4">
-              <div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center border bg-muted text-sm font-semibold">{(selected.tenant?.name ?? "E").trim().charAt(0).toLocaleUpperCase("fr-FR")}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="text-xs text-muted-foreground">{selected.status === "resolved" ? "Clôturée" : selected.status === "waiting" ? "En attente de réponse" : selected.status === "in_progress" ? "En cours" : "Ouverte"}</p></div></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3 sm:p-4">
+              <div className="flex min-w-0 items-center gap-3"><Button type="button" size="icon" variant="ghost" onClick={() => { setMobileShowConversation(false); setSelectedId(null); }} aria-label="Retour à la liste des entreprises" title="Retour à la liste" className="shrink-0 rounded-full md:hidden"><ArrowLeft className="h-5 w-5" /></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.tenant?.name ?? "Entreprise"}</p><p className="truncate text-xs text-muted-foreground">{selected.tenant?.slug ? "@" + selected.tenant.slug : "Compte entreprise"} · {selected.status === "resolved" ? "Clôturée" : selected.status === "waiting" ? "En attente de réponse" : selected.status === "in_progress" ? "En cours" : "Ouverte"}</p></div></div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="icon" variant="ghost" onClick={() => { setMobileShowConversation(false); setSelectedId(null); }} aria-label="Retour à la liste des conversations" title="Retour à la liste" className="shrink-0 rounded-full"><ArrowLeft className="h-5 w-5" /></Button>
+                
                 <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className="hidden whitespace-nowrap sm:inline">Assigner à</span><select aria-label="Assigner la conversation à un agent" className="h-9 max-w-[180px] rounded-md border bg-background px-2 text-xs text-foreground" value={selected.assigned_to ?? ""} disabled={agents.isLoading || agents.isError} onChange={(event) => void updateThread({ assigned_to: event.target.value || null }, event.target.value ? "Conversation attribuée." : "Conversation remise dans la file de l’équipe.")}><option value="">File de l’équipe</option>{(agents.data ?? []).map((agent) => <option key={agent.user_id} value={agent.user_id}>{agent.display_name.split(/\s+/)[0]}</option>)}</select></label>
                 {selected.status === "resolved" ? <Button type="button" size="sm" variant="outline" onClick={() => void updateThread({status:"open"}, "Conversation rouverte.")}><RotateCcw className="mr-1.5 h-3.5 w-3.5" />Rouvrir</Button> : <Button type="button" size="sm" variant="outline" onClick={() => void resolveThread()}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Clôturer</Button>}
                 {agents.isError && <span className="text-xs text-destructive">Agents indisponibles</span>}
