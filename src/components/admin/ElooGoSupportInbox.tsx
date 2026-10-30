@@ -62,8 +62,8 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
   });
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean((selectedId && mobileShowConversation) || showNewConversation) } }));
-    return () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } }));
   }, [selectedId, mobileShowConversation, showNewConversation]);
+  useEffect(() => () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } })), []);
 
   useEffect(() => {
     if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) {
