@@ -1,96 +1,87 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { MailPlus, Users, ShieldCheck, RefreshCw, UserX, LoaderCircle, Headset, BriefcaseBusiness, Wallet, Activity } from "lucide-react";
-import { db, friendlyError } from "@/lib/db";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-type Staff = { user_id: string; email: string; display_name: string; department: "support" | "recruitment" | "finance" | "operations"; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null };
-const DEPARTMENTS = {
-  support: { label: "Support entreprises", permission: "support.manage", access: "Boîte de réception du support ElooGo", icon: Headset },
-  recruitment: { label: "Recrutement & partenariats", permission: "opportunities.manage", access: "Candidatures et partenariats", icon: BriefcaseBusiness },
-  finance: { label: "Finance (lecture seule)", permission: "finance.view", access: "Indicateurs agrégés des factures et versements", icon: Wallet },
-  operations: { label: "Opérations plateforme", permission: "operations.view", access: "Vue agrégée des entreprises, sites et dossiers", icon: Activity },
-} as const;
-const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "Jamais";
+const allowedOrigins = new Set(["https://eloogo.app", "https://www.eloogo.app"]);
+const corsHeaders = (origin: string) => ({
+  "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : "https://eloogo.app",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
+});
+const json = (status: number, body: Record<string, unknown>, origin = "") =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } });
 
-export function PlatformStaffManager() {
-  const qc = useQueryClient();
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [department, setDepartment] = useState<Staff["department"]>("support");
-  const [sending, setSending] = useState(false);
-  const staff = useQuery({
-    queryKey: ["platform-staff"],
-    queryFn: async () => {
-      const { data, error } = await db.rpc("admin_list_platform_staff");
-      if (error) throw error;
-      return (data ?? []) as Staff[];
-    },
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") ?? "";
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
+  if (origin && !allowedOrigins.has(origin)) return json(403, { error: "origin_not_allowed" }, origin);
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (!token) return json(401, { error: "not_authenticated" }, origin);
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!supabaseUrl || !anonKey || !serviceKey) return json(500, { error: "server_configuration_error" }, origin);
+  const caller = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: userData, error: userError } = await caller.auth.getUser(token);
+  if (userError || !userData.user) return json(401, { error: "not_authenticated" }, origin);
+  const { data: isAdmin, error: roleError } = await caller.rpc("claim_platform_admin");
+  if (roleError || isAdmin !== true) return json(403, { error: "forbidden" }, origin);
+  let payload: { email?: string; displayName?: string; department?: string };
+  try { payload = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
+  const email = String(payload.email ?? "").trim().toLowerCase();
+  const displayName = String(payload.displayName ?? "").trim().slice(0, 120);
+  const department = String(payload.department ?? "");
+  const allowed = new Set(["support", "recruitment", "finance", "operations"]);
+  const permissions = department === "support" ? ["support.manage"] : department === "recruitment" ? ["opportunities.manage"] : department === "finance" ? ["finance.view"] : department === "operations" ? ["operations.view"] : [];
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(400, { error: "invalid_email" }, origin);
+  if (displayName.length < 2) return json(400, { error: "invalid_name" }, origin);
+  if (!allowed.has(department)) return json(400, { error: "invalid_department" }, origin);
+
+  let targetUserId: string | null = null;
+  let existingUser = false;
+  const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo: "https://eloogo.app/auth",
+    data: { full_name: displayName, platform_staff_department: department },
   });
-  async function invite() {
-    if (!email.trim() || !name.trim()) return toast.error("Renseignez le nom complet et l’adresse e-mail.");
-    setSending(true);
-    try {
-      const { data, error } = await db.functions.invoke("invite-platform-staff", { body: { email: email.trim(), displayName: name.trim(), department } });
-      if (error) throw error;
-      if (data?.error) {
-        const labels: Record<string, string> = {
-          invalid_email: "Adresse e-mail invalide.", invalid_name: "Le nom doit contenir au moins 2 caractères.",
-          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Réessayez : il sera ajouté à l’équipe sans créer un second compte.", invite_delivery_failed: "Le compte n’a pas pu être invité. Vérifiez la configuration e-mail Supabase puis réessayez.", staff_setup_failed: "Le compte n’a pas pu être ajouté à l’équipe. Contactez le support technique.",
-          forbidden: "Seul le Super Admin peut recruter un collaborateur.", not_authenticated: "Votre session a expiré. Reconnectez-vous.",
-        };
-        throw new Error(labels[data.error] ?? "L’invitation n’a pas pu être envoyée.");
+  if (!inviteError && invited.user) {
+    targetUserId = invited.user.id;
+  } else {
+    const message = inviteError?.message ?? "invite_failed";
+    if (!/already|registered|exists/i.test(message)) {
+      console.error("invite-platform-staff: invite provider error", message);
+      return json(502, { error: "invite_delivery_failed" }, origin);
+    }
+    for (let page = 1; page <= 20 && !targetUserId; page++) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) {
+        console.error("invite-platform-staff: existing user lookup failed", error.message);
+        return json(500, { error: "existing_user_lookup_failed" }, origin);
       }
-      setEmail(""); setName("");
-      toast.success(data?.existingUser ? "Compte existant ajouté à l’équipe. Le collaborateur peut se connecter avec son compte ElooGo." : "Invitation envoyée par e-mail. Le collaborateur devra suivre le lien reçu pour activer son accès.");
-      await qc.invalidateQueries({ queryKey: ["platform-staff"] });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : friendlyError(error));
-    } finally { setSending(false); }
-  }
-  async function update(item: Staff, patch: Partial<Pick<Staff, "department" | "active">>) {
-    const nextDepartment = patch.department ?? item.department;
-    const permissions = [DEPARTMENTS[nextDepartment].permission];
-    const { error } = await db.rpc("admin_update_platform_staff", {
-      p_user: item.user_id, p_department: nextDepartment, p_permissions: permissions, p_active: patch.active ?? item.active,
+      const found = data.users.find((user) => user.email?.toLowerCase() === email);
+      if (found) targetUserId = found.id;
+      if (data.users.length < 1000) break;
+    }
+    if (!targetUserId) return json(409, { error: "user_exists_contact_support" }, origin);
+    existingUser = true;
+    const { error: metadataError } = await admin.auth.admin.updateUserById(targetUserId, {
+      user_metadata: { full_name: displayName, platform_staff_department: department },
     });
-    if (error) return toast.error(friendlyError(error));
-    toast.success(patch.active === false ? "Accès désactivé." : patch.active === true ? "Accès réactivé." : "Département mis à jour.");
-    await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+    if (metadataError) {
+      console.error("invite-platform-staff: metadata update failed", metadataError.message);
+      return json(500, { error: "staff_setup_failed" }, origin);
+    }
   }
-  async function remove(item: Staff) {
-    if (!window.confirm(`Retirer ${item.display_name} de l’équipe ElooGo ? Ses données et son compte ne seront pas supprimés.`)) return;
-    const { error } = await db.rpc("admin_remove_platform_staff", { p_user: item.user_id });
-    if (error) return toast.error(friendlyError(error));
-    toast.success("Collaborateur retiré de l’équipe ElooGo.");
-    await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+  const { error: staffError } = await caller.rpc("admin_update_platform_staff", {
+    p_user: targetUserId, p_department: department, p_permissions: permissions, p_active: true,
+  });
+  if (staffError) {
+    if (!existingUser && targetUserId) await admin.auth.admin.deleteUser(targetUserId);
+    console.error("invite-platform-staff: staff setup failed", staffError.message);
+    return json(500, { error: "staff_setup_failed" }, origin);
   }
-
-  return <div className="space-y-5">
-    <section className="rounded-2xl border bg-background p-4 shadow-soft sm:p-6">
-      <div className="flex items-start gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><MailPlus className="h-5 w-5" /></div><div><h2 className="text-lg font-semibold">Recruter un collaborateur</h2><p className="mt-1 text-sm text-muted-foreground">Une invitation sécurisée est envoyée par e-mail. Chaque département donne accès uniquement à ses outils métier autorisés.</p></div></div>
-      <div className="mt-5 grid gap-3 md:grid-cols-2">
-        <label className="space-y-1.5 text-sm font-medium">Nom complet<Input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Ex. Aïcha Mensah" maxLength={120}/></label>
-        <label className="space-y-1.5 text-sm font-medium">Adresse e-mail professionnelle<Input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="prenom@entreprise.com" maxLength={254}/></label>
-        <label className="space-y-1.5 text-sm font-medium">Département<select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={department} onChange={e=>setDepartment(e.target.value as Staff["department"])}><option value="support">Support entreprises</option><option value="recruitment">Recrutement & partenariats</option><option value="finance">Finance (lecture seule)</option><option value="operations">Opérations plateforme</option></select></label>
-        <div className="rounded-xl border bg-muted/30 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Accès attribué</p><p className="mt-1 flex items-center gap-2 text-sm font-medium">{department === "support" ? <Headset className="h-4 w-4"/> : <BriefcaseBusiness className="h-4 w-4"/>}{DEPARTMENTS[department].access}</p><p className="mt-1 text-xs text-muted-foreground">Aucun accès au Super Admin ni aux données nominatives globales n’est accordé. Les rôles Finance et Opérations sont limités aux indicateurs agrégés.</p></div>
-      </div>
-      <div className="mt-4 flex justify-end"><Button onClick={()=>void invite()} disabled={sending || !email.trim() || !name.trim()}>{sending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <MailPlus className="mr-2 h-4 w-4"/>}Envoyer l’invitation</Button></div>
-    </section>
-
-    <section className="overflow-hidden rounded-2xl border bg-background shadow-soft">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5"><div className="flex items-center gap-2"><Users className="h-5 w-5 text-primary"/><div><h2 className="font-semibold">Équipe ElooGo</h2><p className="text-xs text-muted-foreground">Accès nominatifs, révisables et révocables à tout moment.</p></div></div><Button variant="outline" size="sm" onClick={()=>void staff.refetch()} disabled={staff.isFetching}><RefreshCw className={"mr-2 h-4 w-4 "+(staff.isFetching?"animate-spin":"")}/>Actualiser</Button></div>
-      {staff.isError && <div role="alert" className="p-4 text-sm text-destructive">Impossible de charger l’équipe. Vérifiez vos droits puis réessayez.</div>}
-      {staff.isLoading ? <div className="grid min-h-36 place-items-center"><LoaderCircle className="h-6 w-6 animate-spin"/></div> : <div className="divide-y">
-        {(staff.data ?? []).map(item => { const DeptIcon=DEPARTMENTS[item.department]?.icon ?? ShieldCheck; return <article key={item.user_id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(190px,auto)] sm:items-center">
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><DeptIcon className="h-4 w-4 shrink-0 text-primary"/><p className="break-all font-semibold">{item.display_name}</p><span className={"rounded-full px-2 py-0.5 text-[11px] font-semibold "+(item.active?"bg-emerald-500/10 text-emerald-700":"bg-muted text-muted-foreground")}>{item.active ? (item.last_sign_in_at ? "Accès actif" : "Invitation en attente") : "Accès désactivé"}</span></div><p className="mt-1 break-all text-sm text-muted-foreground">{item.email}</p><p className="mt-1 text-xs text-muted-foreground">{DEPARTMENTS[item.department]?.label ?? item.department} · Invité le {dateLabel(item.invited_at)} · Dernière connexion : {dateLabel(item.last_sign_in_at)}</p></div>
-          <div className="flex flex-wrap items-center gap-2"><select aria-label={"Département de "+item.display_name} className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm sm:w-48 sm:flex-none" value={item.department} onChange={e=>void update(item,{department:e.target.value as Staff["department"]})}><option value="support">Support entreprises</option><option value="recruitment">Recrutement & partenariats</option><option value="finance">Finance (lecture seule)</option><option value="operations">Opérations plateforme</option></select><label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={item.active} onCheckedChange={active=>void update(item,{active})}/>Actif</label><Button size="icon" variant="outline" aria-label={"Retirer "+item.display_name+" de l’équipe"} onClick={()=>void remove(item)}><UserX className="h-4 w-4"/></Button></div>
-        </article>; })}
-        {!staff.data?.length && !staff.isError && <div className="p-10 text-center"><Users className="mx-auto h-8 w-8 text-muted-foreground/50"/><p className="mt-3 font-medium">Aucun collaborateur recruté pour le moment</p><p className="mt-1 text-sm text-muted-foreground">Les invitations envoyées apparaîtront ici.</p></div>}
-      </div>}
-    </section>
-  </div>;
-}
+  return json(200, { ok: true, existingUser, message: existingUser
+    ? "Compte existant ajouté à l’équipe. Le collaborateur peut se connecter avec son compte ElooGo."
+    : "Invitation envoyée par e-mail." }, origin);
+});
