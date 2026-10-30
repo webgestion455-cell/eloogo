@@ -11,6 +11,7 @@ import { SupportImagePicker } from "@/components/support/SupportImagePicker";
 import { uploadSupportImage, removeUnattachedSupportImage } from "@/components/support/support-attachments";
 import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
 import { ElooGoPublicSupportInbox } from "@/components/admin/ElooGoPublicSupportInbox";
+import { ElooGoContactInbox } from "@/components/admin/ElooGoContactInbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const dbAny = db as any;
@@ -124,12 +125,14 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
     <Tabs defaultValue="business" className={fullScreen ? "flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden" : "w-full space-y-4"}>
       <div className={fullScreen ? "flex shrink-0 flex-col gap-2 border-b px-3 pb-2 sm:flex-row sm:items-center sm:justify-between sm:px-4" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
         <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Deux files indépendantes, chacune avec ses propres conversations et son suivi.</p></div>
-        <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl p-1 sm:w-auto">
+        <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl p-1 sm:w-auto">
           <TabsTrigger value="business" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Entreprises</TabsTrigger>
           <TabsTrigger value="public" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Visiteurs du site</TabsTrigger>
+          <TabsTrigger value="contact" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Formulaire contact</TabsTrigger>
         </TabsList>
       </div>
       <TabsContent value="public" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoPublicSupportInbox fullScreen={fullScreen} /></TabsContent>
+      <TabsContent value="contact" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoContactInbox /></TabsContent>
       <TabsContent value="business" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}>
     <section className={fullScreen ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-background" : "overflow-hidden rounded-2xl border bg-background"}>
       <div className="flex items-center gap-3 border-b p-4">
