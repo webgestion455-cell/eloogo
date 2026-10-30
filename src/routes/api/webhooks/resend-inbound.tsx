@@ -52,8 +52,9 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
     handlers: {
       POST: async ({ request }) => {
         const rawBody = await request.text();
-        const secret = process.env.RESEND_WEBHOOK_SECRET;
         const apiKey = process.env.RESEND_API_KEY;
+        const { data: webhookConfig } = await db.from("resend_webhook_config").select("signing_secret").eq("id", 1).maybeSingle();
+        const secret = webhookConfig?.signing_secret;
         if (!secret || !apiKey) return Response.json({ error: "Webhook not configured" }, { status: 503 });
         if (!(await verifySignature(rawBody, request, secret))) return Response.json({ error: "Invalid signature" }, { status: 401 });
 
