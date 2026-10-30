@@ -23,8 +23,8 @@ export function ElooGoPublicSupportInbox({ fullScreen = false }: { fullScreen?: 
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selectedId) } }));
-    return () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } }));
   }, [selectedId]);
+  useEffect(() => () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } })), []);
   const threads = useQuery({
     queryKey: ["admin-eloogo-public-support-threads"],
     refetchInterval: 5000,
