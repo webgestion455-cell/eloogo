@@ -21,8 +21,8 @@ export function ElooGoContactInbox() {
   const [resetKey, setResetKey] = useState(0);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selectedId) } }));
-    return () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } }));
   }, [selectedId]);
+  useEffect(() => () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } })), []);
   const messages = useQuery({
     queryKey: ["platform-contact-messages"],
     refetchInterval: 10000,
