@@ -136,7 +136,7 @@ export function ElooGoSupportInbox({ initialConversationId }: { initialConversat
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
         <div><h2 className="font-semibold">Support ElooGo · Entreprises</h2><p className="text-xs text-muted-foreground">Même interface de support ElooGo, dédiée aux entreprises.</p></div>
       </div>
-      <div className="grid min-h-[420px] md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]">
+      <div className={`grid min-h-0 ${selected ? "md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]" : "grid-cols-1"}`}>
         <div className={selected && mobileShowConversation ? "hidden md:block md:max-h-[calc(100dvh-13rem)] md:overflow-y-auto md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r"}>
           <div className="sticky top-0 z-10 border-b bg-background p-3">
             <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une entreprise…" aria-label="Rechercher une conversation" className="pl-9" /></div>
