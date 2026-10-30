@@ -39,13 +39,13 @@ export function PlatformStaffManager() {
       if (data?.error) {
         const labels: Record<string, string> = {
           invalid_email: "Adresse e-mail invalide.", invalid_name: "Le nom doit contenir au moins 2 caractères.",
-          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Réessayez : il sera ajouté à l’équipe sans créer un second compte.", user_exists_contact_support: "Le compte existe mais n’a pas pu être retrouvé automatiquement. Vérifiez l’adresse e-mail et réessayez, ou contactez le support.", existing_user_lookup_failed: "Impossible de vérifier le compte existant pour le moment. Réessayez dans quelques instants.", invite_delivery_failed: "L’invitation n’a pas pu être envoyée. Vérifiez la configuration e-mail Supabase puis réessayez.", staff_setup_failed: "Le compte n’a pas pu être ajouté à l’équipe. Contactez le support technique.",
+          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Réessayez : il sera ajouté à l’équipe sans créer un second compte.", user_exists_contact_support: "Le compte existe mais n’a pas pu être retrouvé automatiquement. Vérifiez l’adresse e-mail et réessayez, ou contactez le support.", existing_user_lookup_failed: "Impossible de vérifier le compte existant pour le moment. Réessayez dans quelques instants.", invite_delivery_failed: "L’invitation ElooGo n’a pas pu être envoyée par e-mail. Vérifiez la configuration Resend puis réessayez.", invitation_store_failed: "Impossible d’enregistrer l’invitation sécurisée. Réessayez.", server_configuration_error: "Le service d’e-mail ElooGo n’est pas configuré. Contactez le support technique.", staff_setup_failed: "Le compte n’a pas pu être ajouté à l’équipe. Contactez le support technique.",
           forbidden: "Seul le Super Admin peut recruter un collaborateur.", not_authenticated: "Votre session a expiré. Reconnectez-vous.",
         };
         throw new Error(labels[data.error] ?? "L’invitation n’a pas pu être envoyée.");
       }
       setEmail(""); setName(""); setDepartments(["support"]);
-      toast.success(data?.existingUser ? "Compte existant ajouté à l’équipe. Le collaborateur peut se connecter avec son compte ElooGo." : "Invitation envoyée par e-mail. Le collaborateur devra suivre le lien reçu pour activer son accès.");
+      toast.success("Invitation ElooGo envoyée. Les accès seront activés après vérification de l’adresse e-mail.");
       await qc.invalidateQueries({ queryKey: ["platform-staff"] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : friendlyError(error));
