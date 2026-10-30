@@ -23,6 +23,7 @@ import { ThemeToggle, applyThemePolicy, type ThemePolicy } from "@/lib/theme";
 import { SECTORS } from "@/modules/registry";
 import { PlatformNotificationCenter } from "@/components/notifications/PlatformNotificationCenter";
 import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
+import { ElooGoContactInbox } from "@/components/admin/ElooGoContactInbox";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -529,21 +530,7 @@ function FlagsView() {
 }
 
 function MessagesView({ onChange }: { onChange: () => void }) {
-  const qc = useQueryClient(); const [only, setOnly] = useState(true);
-  const msgs = useQuery({ queryKey: ["contact-msgs"], queryFn: async () => (await db.from("contact_messages").select("*").order("created_at", { ascending: false }).limit(300)).data as { id: string; name: string; email: string; company: string | null; phone: string | null; topic: string | null; message: string; handled: boolean; created_at: string }[] });
-  const list = (msgs.data ?? []).filter((m) => !only || !m.handled);
-  return (
-    <div className="space-y-6">
-      <section className="space-y-3">
-      <div className="flex items-center gap-2 text-sm"><Switch checked={only} onCheckedChange={setOnly} id="only" /><label htmlFor="only">Seulement les messages de contact à traiter</label></div>
-      <ul className="divide-y rounded-2xl border bg-background">{list.map((m) => (
-        <li key={m.id} className="p-5 text-sm"><div className="flex flex-wrap justify-between gap-2"><p className="min-w-0 font-medium">{m.name} · <a className="break-all underline" href={`mailto:${m.email}`}>{m.email}</a>{m.company ? ` · ${m.company}` : ""}{m.phone ? ` · ${m.phone}` : ""}</p><span className="text-xs text-muted-foreground">{new Date(m.created_at).toLocaleString("fr-FR")} · {m.topic}</span></div>
-          <p className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{m.message}</p>
-          <div className="mt-3 flex gap-2"><Button size="sm" asChild variant="outline"><a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: votre message à ElooGo")}`}>Répondre</a></Button><Button size="sm" variant={m.handled ? "outline" : "default"} onClick={async () => { await db.from("contact_messages").update({ handled: !m.handled }).eq("id", m.id); qc.invalidateQueries({ queryKey: ["contact-msgs"] }); onChange(); }}>{m.handled ? "Rouvrir" : "Marquer comme traité"}</Button></div></li>))}
-        {!list.length && <li className="p-10 text-center text-muted-foreground">Aucun message.</li>}</ul>
-      </section>
-    </div>
-  );
+  return <div className="space-y-4"><ElooGoContactInbox /><p className="text-xs text-muted-foreground">Les réponses sont envoyées par Resend et conservées dans l’historique du contact.</p></div>;
 }
 
 function LogsView() {
