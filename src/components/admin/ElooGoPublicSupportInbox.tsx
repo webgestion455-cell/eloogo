@@ -112,7 +112,7 @@ export function ElooGoPublicSupportInbox() {
       <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5"/></span>
       <div><h2 className="font-semibold">Messages des visiteurs du site public</h2><p className="text-xs text-muted-foreground">File séparée des conversations des entreprises. Répondez directement aux visiteurs d’ElooGo.</p></div>
     </div>
-    <div className="grid min-h-[440px] md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]">
+    <div className={`grid min-h-0 ${selected ? "md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]" : "grid-cols-1"}`}>
       <div className={selected ? "hidden md:block md:max-h-[calc(100dvh-13rem)] md:overflow-y-auto md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r"}>
         <div className="sticky top-0 z-10 border-b bg-background p-3"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un visiteur…" aria-label="Rechercher un visiteur" className="pl-9"/></div><p className="mt-2 text-xs text-muted-foreground">{filtered.length} conversation(s)</p></div>
         {filtered.map(thread=><button key={thread.id} type="button" onClick={()=>setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId===thread.id?"bg-muted":""}`}>
