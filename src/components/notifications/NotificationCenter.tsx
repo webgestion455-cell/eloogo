@@ -310,7 +310,7 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
               </button>
             ))}
           </div>
-          <div className="border-t p-3 text-center"><span className="text-[10px] text-muted-foreground">Espace {slug} · notifications protégées par votre compte</span></div>
+          <div className="border-t p-3 text-center"><Button type="button" variant="link" size="sm" onClick={() => { setOpen(false); void navigate({ to: `/app/${slug}/notifications` as never }); }}>Voir toutes les notifications</Button><p className="text-[10px] text-muted-foreground">Espace {slug} · notifications protégées par votre compte</p></div>
         </div>
       )}
     </div>
