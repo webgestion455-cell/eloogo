@@ -530,7 +530,7 @@ function FlagsView() {
 }
 
 function MessagesView({ onChange }: { onChange: () => void }) {
-  return <div className="space-y-4"><ElooGoSupportInbox /><p className="text-xs text-muted-foreground">Centre unifié : messages du formulaire, visiteurs du site et conversations avec les entreprises. Les réponses au formulaire sont envoyées par Resend.</p></div>;
+  return <div className="min-w-0"><ElooGoSupportInbox fullScreen /></div>;
 }
 
 function LogsView() {
