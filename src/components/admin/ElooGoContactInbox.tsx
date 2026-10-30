@@ -1,0 +1,74 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Mail, Send, RefreshCw, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SupportRichComposer } from "@/components/support/SupportRichComposer";
+
+type ContactMessage = { id: string; name: string; email: string; company: string | null; topic: string | null; message: string; handled: boolean; created_at: string };
+type Reply = { id: string; contact_message_id: string; body_html: string; body_text: string; delivery_status: string; created_at: string };
+
+export function ElooGoContactInbox() {
+  const qc = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [body, setBody] = useState("");
+  const [subject, setSubject] = useState("");
+  const [search, setSearch] = useState("");
+  const [sending, setSending] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
+  const messages = useQuery({
+    queryKey: ["platform-contact-messages"],
+    refetchInterval: 10000,
+    queryFn: async () => {
+      const { data, error } = await db.from("contact_messages").select("*").order("created_at", { ascending: false }).limit(300);
+      if (error) throw error;
+      return (data ?? []) as ContactMessage[];
+    },
+  });
+  const selected = (messages.data ?? []).find((m) => m.id === selectedId) ?? null;
+  const replies = useQuery({
+    queryKey: ["platform-contact-replies", selectedId],
+    enabled: Boolean(selectedId),
+    queryFn: async () => {
+      const { data, error } = await db.from("contact_message_replies").select("*").eq("contact_message_id", selectedId).order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as Reply[];
+    },
+  });
+  async function sendReply(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selected || !body.replace(/<[^>]*>/g, "").trim() || sending) return;
+    setSending(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Session expirée. Reconnectez-vous.");
+      const response = await fetch("/api/internal/contact-reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ contactMessageId: selected.id, subject: subject.trim() || "Re: votre message à ElooGo", bodyHtml: body }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "L’envoi de l’e-mail a échoué.");
+      setBody(""); setSubject(""); setResetKey((v) => v + 1);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["platform-contact-messages"] }), qc.invalidateQueries({ queryKey: ["platform-contact-replies", selected.id] })]);
+      toast.success("Réponse envoyée par e-mail.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d’envoyer la réponse.");
+    } finally { setSending(false); }
+  }
+  const filtered = (messages.data ?? []).filter((m) => !search || [m.name,m.email,m.company,m.topic,m.message].some((v) => (v ?? "").toLowerCase().includes(search.toLowerCase())));
+  return <section className="overflow-hidden rounded-2xl border bg-background">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b p-4"><div className="flex items-center gap-3"><span className="rounded-xl bg-primary/10 p-2 text-primary"><Mail className="h-5 w-5"/></span><div><h2 className="font-semibold">Messages du formulaire de contact</h2><p className="text-xs text-muted-foreground">Réponses e-mail HTML et historique centralisé dans ElooGo.</p></div></div><Button variant="outline" size="sm" onClick={() => void messages.refetch()}><RefreshCw className="mr-2 h-4 w-4"/>Actualiser</Button></header>
+    <div className="grid min-h-[560px] md:grid-cols-[minmax(250px,0.8fr)_minmax(0,1.4fr)]">
+      <aside className={selected ? "hidden md:block md:border-r" : "border-r"}><div className="border-b p-3"><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un contact…"/></div><div className="max-h-[70vh] overflow-y-auto">{filtered.map((m) => <button key={m.id} onClick={() => {setSelectedId(m.id);setSubject("Re: votre message à ElooGo");}} className={"w-full border-b p-3 text-left hover:bg-muted/50 "+(selectedId===m.id?"bg-muted":"")}><div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{m.name}</span>{m.handled&&<CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600"/>}</div><p className="truncate text-xs text-muted-foreground">{m.email}</p><p className="mt-1 truncate text-sm">{m.topic || m.message}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(m.created_at).toLocaleString("fr-FR")}</p></button>)}{!filtered.length&&<p className="p-6 text-center text-sm text-muted-foreground">Aucun message.</p>}</div></aside>
+      <div className={selected ? "flex min-w-0 flex-col" : "hidden md:flex md:items-center md:justify-center"}>{selected ? <><div className="border-b p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold">{selected.name}</h3><p className="break-all text-sm text-muted-foreground">{selected.email}{selected.company ? " · "+selected.company : ""}</p><p className="mt-1 text-xs text-muted-foreground">{selected.topic || "Demande générale"} · {new Date(selected.created_at).toLocaleString("fr-FR")}</p></div><Button size="sm" variant="outline" onClick={() => setSelectedId(null)} className="md:hidden">Retour</Button></div></div>
+        <div className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-4"><article className="rounded-xl border bg-background p-4"><p className="mb-2 text-xs font-semibold text-muted-foreground">MESSAGE INITIAL</p><p className="whitespace-pre-wrap break-words text-sm">{selected.message}</p></article>{(replies.data ?? []).map((r) => <article key={r.id} className="ml-3 rounded-xl border border-primary/20 bg-primary/5 p-4"><div className="mb-2 flex justify-between gap-2"><p className="text-xs font-semibold">ElooGo · réponse par e-mail</p><p className="text-[10px] text-muted-foreground">{new Date(r.created_at).toLocaleString("fr-FR")}</p></div><div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html:r.body_html}}/><p className="mt-2 text-[10px] text-muted-foreground">Statut : {r.delivery_status === "sent" ? "Envoyé" : r.delivery_status}</p></article>)}</div>
+        <form onSubmit={sendReply} className="space-y-3 border-t p-3"><label className="block text-xs font-medium">Objet de l’e-mail</label><Input value={subject} onChange={(e)=>setSubject(e.target.value)} maxLength={180} required/><SupportRichComposer onChange={setBody} resetKey={resetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" disabled={sending || !body.replace(/<[^>]*>/g,"").trim()}>{sending?"Envoi…":<><Send className="mr-2 h-4 w-4"/>Envoyer par e-mail</>}</Button></div><p className="text-[11px] text-muted-foreground">L’e-mail est envoyé via Resend depuis l’adresse professionnelle configurée pour ElooGo.</p></form>
+      </> : <div className="p-8 text-center text-sm text-muted-foreground">Sélectionnez un message pour consulter l’échange et répondre.</div>}</div>
+    </div>
+  </section>;
+}
