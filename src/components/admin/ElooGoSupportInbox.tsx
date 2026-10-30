@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessageCircle, MessageSquareText, Send, Search, CheckCircle2, RotateCcw, ArrowLeft } from "lucide-react";
+import { Loader2, MessageCircle, MessageSquareText, Send, Search, CheckCircle2, RotateCcw, ArrowLeft, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +27,11 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
   const [search, setSearch] = useState("");
   const [mobileShowConversation, setMobileShowConversation] = useState(false);
   const [composerResetKey, setComposerResetKey] = useState(0);
+  const [showNewConversation, setShowNewConversation] = useState(false);
+  const [newTenantId, setNewTenantId] = useState("");
+  const [newSubject, setNewSubject] = useState("");
+  const [newBody, setNewBody] = useState("");
+  const [creatingConversation, setCreatingConversation] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
     queryKey: ["admin-eloogo-support-threads"],
@@ -35,6 +40,15 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
       const { data, error } = await dbAny.from("eloogo_support_conversations").select("id,tenant_id,subject,status,category,priority,assigned_to,last_message_at,last_message_preview,tenant:tenants(name,slug,sector)").order("last_message_at", { ascending: false }).limit(300);
       if (error) throw error;
       return (data ?? []) as Thread[];
+    },
+  });
+  const tenantChoices = useQuery({
+    queryKey: ["support-initiate-tenant-choices"],
+    enabled: showNewConversation,
+    queryFn: async () => {
+      const { data, error } = await dbAny.from("tenants").select("id,name,slug,sector").order("name").limit(1000);
+      if (error) throw error;
+      return (data ?? []) as { id: string; name: string; slug: string; sector: string }[];
     },
   });
   const agents = useQuery({
@@ -112,6 +126,39 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
     } finally { setSending(false); }
   }
 
+  async function startConversation(event: React.FormEvent) {
+    event.preventDefault();
+    const html = newBody.trim();
+    const textContent = html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+    if (!newTenantId || !newSubject.trim() || !textContent || creatingConversation) return;
+    setCreatingConversation(true);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) throw new Error("Session expirée. Reconnectez-vous.");
+      const now = new Date().toISOString();
+      const { data: conversation, error: conversationError } = await dbAny.from("eloogo_support_conversations").insert({
+        tenant_id: newTenantId, subject: newSubject.trim(), status: "open", created_by: userData.user.id,
+        category: "general", priority: "normal", assigned_to: userData.user.id,
+        last_message_at: now, last_message_preview: textContent.slice(0, 240), updated_at: now,
+      }).select("id").single();
+      if (conversationError || !conversation) throw conversationError ?? new Error("Impossible de créer la conversation.");
+      const { error: messageError } = await dbAny.from("eloogo_support_messages").insert({
+        conversation_id: conversation.id, tenant_id: newTenantId, sender_id: userData.user.id,
+        sender_type: "eloogo", body: "[[ELOOGO_HTML_V1]]:" + html,
+      });
+      if (messageError) {
+        await dbAny.from("eloogo_support_conversations").delete().eq("id", conversation.id);
+        throw messageError;
+      }
+      setShowNewConversation(false); setNewTenantId(""); setNewSubject(""); setNewBody("");
+      setSelectedId(conversation.id); setMobileShowConversation(true);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }), qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", conversation.id] })]);
+      toast.success("Conversation initiée auprès de l’entreprise.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de démarrer la conversation.");
+    } finally { setCreatingConversation(false); }
+  }
+
   async function updateThread(patch: Record<string, unknown>, success: string) {
     if (!selected) return;
     const { error } = await dbAny.from("eloogo_support_conversations").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", selected.id);
@@ -124,13 +171,22 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
   return (
     <Tabs defaultValue="business" className={fullScreen ? "flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden" : "w-full space-y-4"}>
       <div className={fullScreen ? "flex shrink-0 flex-col gap-2 border-b px-3 pb-2 sm:flex-row sm:items-center sm:justify-between sm:px-4" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
-        <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Deux files indépendantes, chacune avec ses propres conversations et son suivi.</p></div>
+        <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Conversations entreprises, visiteurs et demandes de contact.</p></div>
+        <Button size="sm" onClick={() => setShowNewConversation((v) => !v)}><Plus className="mr-2 h-4 w-4"/>Nouvelle discussion entreprise</Button>
         <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl p-1 sm:w-auto">
           <TabsTrigger value="business" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Entreprises</TabsTrigger>
           <TabsTrigger value="public" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Visiteurs du site</TabsTrigger>
           <TabsTrigger value="contact" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Formulaire contact</TabsTrigger>
         </TabsList>
       </div>
+      {showNewConversation && <form onSubmit={startConversation} className="mx-3 mb-3 space-y-3 rounded-2xl border bg-card p-4 sm:mx-4">
+        <div><h3 className="font-semibold">Contacter une entreprise</h3><p className="text-xs text-muted-foreground">Démarrez une conversation sortante, même si l’entreprise n’a jamais contacté ElooGo.</p></div>
+        <label className="block text-xs font-medium">Entreprise</label>
+        <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={newTenantId} onChange={(e) => setNewTenantId(e.target.value)} required><option value="">Sélectionner une entreprise…</option>{(tenantChoices.data ?? []).map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.slug}</option>)}</select>
+        <label className="block text-xs font-medium">Objet</label><Input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="Objet de la discussion" maxLength={180} required/>
+        <label className="block text-xs font-medium">Premier message</label><SupportRichComposer onChange={setNewBody} disabled={creatingConversation}/>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)}>Annuler</Button><Button type="submit" disabled={creatingConversation || !newTenantId || !newSubject.trim() || !newBody.replace(/<[^>]*>/g,"").trim()}>{creatingConversation?"Création…":<><Send className="mr-2 h-4 w-4"/>Démarrer la discussion</>}</Button></div>
+      </form>}
       <TabsContent value="public" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoPublicSupportInbox fullScreen={fullScreen} /></TabsContent>
       <TabsContent value="contact" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoContactInbox /></TabsContent>
       <TabsContent value="business" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}>
