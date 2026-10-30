@@ -38,6 +38,34 @@ function escapeHtml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+
+function stripQuotedReply(value: string) {
+  const normalized = value.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
+  const lines = normalized.split("\n");
+  const markers = [
+    /^\s*On .{1,240}wrote:\s*$/i,
+    /^\s*Le .{1,240}a écrit\s*:\s*$/i,
+    /^\s*From:\s*.+$/i,
+    /^\s*De\s*:\s*.+$/i,
+    /^\s*-{2,}\s*(Original Message|Forwarded message)\s*-*\s*$/i,
+    /^\s*_{5,}\s*$/,
+    /^\s*Le .{1,240}a écrit\s*$/i,
+  ];
+  let cutAt = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    if (markers.some((marker) => marker.test(lines[i]))) { cutAt = i; break; }
+  }
+  const kept = lines.slice(0, cutAt).filter((line) => !/^\s*>/.test(line));
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function stripQuotedHtml(html: string) {
+  return html
+    .replace(/<blockquote\b[^>]*>[\s\S]*?<\/blockquote\s*>/gi, "")
+    .replace(/<div\b[^>]*(?:class\s*=\s*["'][^"']*(?:gmail_quote|yahoo_quoted|protonmail_quote)[^"']*["']|id\s*=\s*["']divRplyFwdMsg["'])[^>]*>[\s\S]*$/gi, "")
+    .replace(/<div\b[^>]*class\s*=\s*["'][^"']*gmail_attr[^"']*["'][^>]*>[\s\S]*$/gi, "");
+}
+
 function safeEmailHtml(html: string, text: string) {
   if (!html) return "<p>" + escapeHtml(text).replace(/\r?\n/g, "<br>") + "</p>";
   return html
@@ -80,9 +108,11 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         if (contactError) return Response.json({ error: "Database lookup failed" }, { status: 500 });
         if (!contact || String(contact.email).trim().toLowerCase() !== sender) return Response.json({ ok: true, ignored: true });
 
-        const textBody = String(received.text || "").slice(0, 18000);
-        const htmlBody = safeEmailHtml(String(received.html || ""), textBody).slice(0, 18000);
-        if (!textBody.trim() && !String(received.html || "").trim()) return Response.json({ ok: true, ignored: true });
+        const rawText = String(received.text || "");
+        const rawHtml = stripQuotedHtml(String(received.html || ""));
+        const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+        const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
+        if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
 
         const { data: existing } = await db.from("contact_message_replies").select("id").eq("resend_email_id", emailId).maybeSingle();
         if (existing) return Response.json({ ok: true, duplicate: true });
@@ -91,7 +121,9 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           contact_message_id: contact.id,
           author_id: null,
           body_html: htmlBody,
-          body_text: textBody || "Réponse reçue par e-mail.",
+          body_text: textBody,
+          author_name: contact.name || "Visiteur",
+          author_avatar_url: null,
           resend_email_id: emailId,
           delivery_status: "received",
         });
