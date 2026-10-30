@@ -217,3 +217,43 @@ export const verifySignup = createServerFn({ method: "POST" })
     await supabaseAdmin.from("email_otps").delete().eq("email", data.email);
     return { ok: true as const };
   });
+
+
+// Platform staff invitation: isolated from company invitations and using the same Resend OTP verification.
+export const getPlatformStaffInvitation = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ token: z.string().min(32).max(128) }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const tokenHash = await sha(data.token);
+    const { data: invite, error } = await supabaseAdmin.from("platform_staff_invitations")
+      .select("email, display_name, departments, expires_at, accepted_at")
+      .eq("token_hash", tokenHash).maybeSingle();
+    if (error || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now())
+      return { valid: false as const };
+    return { valid: true as const, email: invite.email, displayName: invite.display_name, departments: invite.departments };
+  });
+
+export const startPlatformStaffInvitationSignup = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ token: z.string().min(32).max(128), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80) }).parse(d))
+  .handler(async ({ data }) => {
+    const key = process.env["RESEND_API_KEY"];
+    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const tokenHash = await sha(data.token);
+    const { data: invite } = await supabaseAdmin.from("platform_staff_invitations").select("email,display_name,expires_at,accepted_at").eq("token_hash", tokenHash).maybeSingle();
+    if (!invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) return { ok: false as const, reason: "invalid_invitation" as const };
+    const email = invite.email.toLowerCase();
+    const { data: prev } = await supabaseAdmin.from("email_otps").select("sent_count,updated_at").eq("email", email).maybeSingle();
+    if (prev && prev.sent_count >= 5 && Date.now() - new Date(prev.updated_at).getTime() < 3600000) return { ok: false as const, reason: "rate_limited" as const };
+    if (prev && Date.now() - new Date(prev.updated_at).getTime() < 30000) return { ok: false as const, reason: "rate_limited" as const };
+    const { data: link, error } = await supabaseAdmin.auth.admin.generateLink({ type: "signup", email, password: data.password, options: { data: { full_name: data.name, name: data.name } } });
+    if (error || !link?.user || link.user.email_confirmed_at) return { ok: false as const, reason: "account_exists" as const };
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
+    const codeHash = `${link.user.id}.${await sha(`${email}:${code}`)}`;
+    const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({ email, code_hash: codeHash, attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now()+600000).toISOString(), updated_at: new Date().toISOString() });
+    if (saveError) return { ok: false as const, reason: "provider_error" as const };
+    const safe = data.name.replace(/[<>&"']/g, "");
+    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"}, body:JSON.stringify({from:FROM(),to:[email],subject:`${code} est votre code ElooGo`,html:otpEmail(code,safe)}) });
+    if (!response.ok) { console.error("staff invitation OTP email failed",response.status,await response.text()); return {ok:false as const,reason:"provider_error" as const}; }
+    return { ok: true as const };
+  });
