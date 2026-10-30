@@ -1,0 +1,104 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+
+const encoder = new TextEncoder();
+
+function decodeBase64(value: string) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function constantTimeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifySignature(rawBody: string, request: Request, secret: string) {
+  const id = request.headers.get("svix-id") || "";
+  const timestamp = request.headers.get("svix-timestamp") || "";
+  const signatures = request.headers.get("svix-signature") || "";
+  if (!id || !timestamp || !signatures) return false;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return false;
+  const keyText = secret.startsWith("whsec_") ? secret.slice(6) : secret;
+  let keyBytes: Uint8Array;
+  try { keyBytes = decodeBase64(keyText); } catch { return false; }
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(id + "." + timestamp + "." + rawBody));
+  const expected = btoa(String.fromCharCode(...new Uint8Array(signature)));
+  return signatures.split(" ").some((part) => {
+    const [version, value] = part.split(",");
+    return version === "v1" && constantTimeEqual(value || "", expected);
+  });
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function safeEmailHtml(html: string, text: string) {
+  if (!html) return "<p>" + escapeHtml(text).replace(/\r?\n/g, "<br>") + "</p>";
+  return html
+    .replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "")
+    .slice(0, 18000);
+}
+
+export const Route = createFileRoute("/api/webhooks/resend-inbound")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const rawBody = await request.text();
+        const apiKey = process.env.RESEND_API_KEY;
+        const { data: webhookConfig } = await db.from("resend_webhook_config").select("signing_secret").eq("id", 1).maybeSingle();
+        const secret = webhookConfig?.signing_secret;
+        if (!secret || !apiKey) return Response.json({ error: "Webhook not configured" }, { status: 503 });
+        if (!(await verifySignature(rawBody, request, secret))) return Response.json({ error: "Invalid signature" }, { status: 401 });
+
+        let event: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; subject?: string } };
+        try { event = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid payload" }, { status: 400 }); }
+        if (event.type !== "email.received") return Response.json({ ok: true, ignored: true });
+
+        const emailId = event.data?.email_id;
+        if (!emailId) return Response.json({ error: "Missing email id" }, { status: 400 });
+        const receivedResponse = await fetch("https://api.resend.com/emails/receiving/" + encodeURIComponent(emailId), {
+          headers: { Authorization: "Bearer " + apiKey },
+        });
+        if (!receivedResponse.ok) return Response.json({ error: "Unable to retrieve received email" }, { status: 502 });
+        const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string };
+        const recipients = (Array.isArray(received.to) ? received.to : received.to ? [received.to] : event.data?.to || []).map((v) => String(v).toLowerCase());
+        const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
+        if (!target) return Response.json({ ok: true, ignored: true });
+        const contactId = target[1];
+        const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
+        if (!sender || sender.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
+
+        const { data: contact, error: contactError } = await db.from("contact_messages").select("id,email,name").eq("id", contactId).maybeSingle();
+        if (contactError) return Response.json({ error: "Database lookup failed" }, { status: 500 });
+        if (!contact || String(contact.email).trim().toLowerCase() !== sender) return Response.json({ ok: true, ignored: true });
+
+        const textBody = String(received.text || "").slice(0, 18000);
+        const htmlBody = safeEmailHtml(String(received.html || ""), textBody).slice(0, 18000);
+        if (!textBody.trim() && !String(received.html || "").trim()) return Response.json({ ok: true, ignored: true });
+
+        const { data: existing } = await db.from("contact_message_replies").select("id").eq("resend_email_id", emailId).maybeSingle();
+        if (existing) return Response.json({ ok: true, duplicate: true });
+
+        const { error: insertError } = await db.from("contact_message_replies").insert({
+          contact_message_id: contact.id,
+          author_id: null,
+          body_html: htmlBody,
+          body_text: textBody || "Réponse reçue par e-mail.",
+          resend_email_id: emailId,
+          delivery_status: "received",
+        });
+        if (insertError) return Response.json({ error: "Unable to save reply" }, { status: 500 });
+        await db.from("contact_messages").update({ handled: false }).eq("id", contact.id);
+        return Response.json({ ok: true });
+      },
+    },
+  },
+});
