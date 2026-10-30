@@ -96,7 +96,7 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
         onInput={(event) => { onChange(event.currentTarget.innerHTML); syncActiveFormats(); }}
         onKeyUp={syncActiveFormats}
         onMouseUp={syncActiveFormats}
-        className="min-h-24 max-h-56 overflow-y-auto px-3 py-3 text-sm leading-relaxed outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)] [&_a]:text-primary [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc"
+        className="min-h-20 max-h-36 overflow-y-auto px-3 py-3 text-sm leading-relaxed outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)] sm:min-h-24 sm:max-h-56 [&_a]:text-primary [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc"
       />
       <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">Mise en forme simple · liens sécurisés · affichage adapté au mobile</div>
     </div>
