@@ -27,12 +27,12 @@ function timeLabel(value: string) {
   return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "messages" | "support" | "logs" | "payments" | "maintenance";
+type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "messages" | "logs" | "payments" | "maintenance";
 type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection, conversationId?: string) => void };
 
 function sectionForNotification(eventKey: string): PlatformAdminSection {
   const key = eventKey.toLowerCase();
-  if (key.startsWith("support.") || key.startsWith("platform.support.")) return "support";
+  if (key.startsWith("support.") || key.startsWith("platform.support.")) return "overview";
   if (key.startsWith("payout.")) return "payouts";
   if (key.startsWith("platform.subscription.") || key.startsWith("subscription.")) return "billing";
   if (key.startsWith("platform.tenant.") || key.startsWith("tenant.")) return "tenants";
