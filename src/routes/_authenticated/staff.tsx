@@ -4,6 +4,7 @@ import { Activity, BriefcaseBusiness, Building2, FileText, Headset, LoaderCircle
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import { PlatformNotificationBell } from "@/components/notifications/PlatformNotificationBell";
 
 export const Route = createFileRoute("/_authenticated/staff")({
   head: () => ({ meta: [{ title: "Espace équipe — ElooGo" }, { name: "description", content: "Espace de travail sécurisé des collaborateurs ElooGo." }] }),
@@ -65,7 +66,7 @@ function PlatformStaffWorkspace() {
   const Icon = config.icon;
   const data = summary.data;
   return <main className="mx-auto min-h-screen w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:py-10">
-    <header className="rounded-3xl border bg-gradient-to-br from-primary/10 via-background to-background p-5 sm:p-8">
+    <header className="relative rounded-3xl border bg-gradient-to-br from-primary/10 via-background to-background p-5 pr-16 sm:p-8 sm:pr-20"><div className="absolute right-4 top-4 sm:right-6 sm:top-6"><PlatformNotificationBell /></div>
       <div className="flex items-start gap-4"><div className="rounded-2xl bg-primary/10 p-3 text-primary"><Icon className="h-6 w-6" /></div><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">ElooGo · Espace équipe</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{config.title}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{config.description}</p></div></div>
     </header>
 
