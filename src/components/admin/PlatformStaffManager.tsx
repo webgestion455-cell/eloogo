@@ -39,7 +39,7 @@ export function PlatformStaffManager() {
       if (data?.error) {
         const labels: Record<string, string> = {
           invalid_email: "Adresse e-mail invalide.", invalid_name: "Le nom doit contenir au moins 2 caractères.",
-          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Réessayez : il sera ajouté à l’équipe sans créer un second compte.", invite_delivery_failed: "Le compte n’a pas pu être invité. Vérifiez la configuration e-mail Supabase puis réessayez.", staff_setup_failed: "Le compte n’a pas pu être ajouté à l’équipe. Contactez le support technique.",
+          invalid_department: "Choisissez un département valide.", user_already_exists: "Ce compte existe déjà. Réessayez : il sera ajouté à l’équipe sans créer un second compte.", user_exists_contact_support: "Le compte existe mais n’a pas pu être retrouvé automatiquement. Vérifiez l’adresse e-mail et réessayez, ou contactez le support.", existing_user_lookup_failed: "Impossible de vérifier le compte existant pour le moment. Réessayez dans quelques instants.", invite_delivery_failed: "L’invitation n’a pas pu être envoyée. Vérifiez la configuration e-mail Supabase puis réessayez.", staff_setup_failed: "Le compte n’a pas pu être ajouté à l’équipe. Contactez le support technique.",
           forbidden: "Seul le Super Admin peut recruter un collaborateur.", not_authenticated: "Votre session a expiré. Reconnectez-vous.",
         };
         throw new Error(labels[data.error] ?? "L’invitation n’a pas pu être envoyée.");
@@ -54,19 +54,30 @@ export function PlatformStaffManager() {
   async function update(item: Staff, patch: Partial<Pick<Staff, "department" | "active">>) {
     const nextDepartment = patch.department ?? item.department;
     const permissions = [DEPARTMENTS[nextDepartment].permission];
-    const { error } = await db.rpc("admin_update_platform_staff", {
-      p_user: item.user_id, p_department: nextDepartment, p_permissions: permissions, p_active: patch.active ?? item.active,
-    });
-    if (error) return toast.error(friendlyError(error));
+    try {
+      const { error } = await db.rpc("admin_update_platform_staff", {
+        p_user: item.user_id, p_department: nextDepartment, p_permissions: permissions, p_active: patch.active ?? item.active,
+      });
+      if (error) throw error;
+    } catch (error) {
+      toast.error(friendlyError(error));
+      await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+      return;
+    }
     toast.success(patch.active === false ? "Accès désactivé." : patch.active === true ? "Accès réactivé." : "Département mis à jour.");
     await qc.invalidateQueries({ queryKey: ["platform-staff"] });
   }
   async function remove(item: Staff) {
     if (!window.confirm(`Retirer ${item.display_name} de l’équipe ElooGo ? Ses données et son compte ne seront pas supprimés.`)) return;
-    const { error } = await db.rpc("admin_remove_platform_staff", { p_user: item.user_id });
-    if (error) return toast.error(friendlyError(error));
-    toast.success("Collaborateur retiré de l’équipe ElooGo.");
-    await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+    try {
+      const { error } = await db.rpc("admin_remove_platform_staff", { p_user: item.user_id });
+      if (error) throw error;
+      toast.success("Collaborateur retiré de l’équipe ElooGo.");
+    } catch (error) {
+      toast.error(friendlyError(error));
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+    }
   }
 
   return <div className="space-y-5">
