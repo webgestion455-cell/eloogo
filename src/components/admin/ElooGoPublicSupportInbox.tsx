@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, MessageCircle, RotateCcw, Search, Send } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, MessageCircle, RotateCcw, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -124,7 +124,7 @@ export function ElooGoPublicSupportInbox() {
       <div className={selected ? "fixed inset-0 z-50 flex h-[100dvh] min-h-0 min-w-0 flex-col bg-background shadow-2xl md:inset-5 md:h-[calc(100dvh-2.5rem)] md:rounded-2xl md:border" : "flex min-h-[440px] min-w-0 flex-col"}>
         {!selected ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><MessageCircle className="h-8 w-8"/><p className="mt-3 text-sm">Sélectionnez un visiteur pour répondre.</p></div> : <>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3 sm:p-4">
-            <div className="flex min-w-0 items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.visitor_name}</p><p className="truncate text-xs text-muted-foreground">{selected.visitor_email ?? "Visiteur du site public"}</p></div></div>
+            <div className="flex min-w-0 items-center gap-3"><Button type="button" size="icon" variant="ghost" onClick={() => setSelectedId(null)} aria-label="Retour à la liste des visiteurs" title="Retour à la liste" className="shrink-0 rounded-full md:hidden"><ArrowLeft className="h-5 w-5"/></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><circle cx="24" cy="17" r="7" fill="none" stroke="#475569" strokeWidth="2.8"/><path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="#475569" strokeWidth="2.8" strokeLinecap="round"/></svg></span><div className="min-w-0"><p className="truncate text-sm font-semibold">{selected.visitor_name}</p><p className="truncate text-xs text-muted-foreground">{selected.visitor_email ?? "Visiteur du site public"}</p></div></div>
             {selected.status==="resolved" ? <Button size="sm" variant="outline" onClick={()=>void setStatus("open")}><RotateCcw className="mr-1.5 h-3.5 w-3.5"/>Rouvrir</Button> : <Button size="sm" variant="outline" onClick={()=>void setStatus("resolved")}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5"/>Clôturer</Button>}
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
