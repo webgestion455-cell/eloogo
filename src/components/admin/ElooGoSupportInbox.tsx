@@ -184,7 +184,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
         <label className="block text-xs font-medium">Entreprise</label>
         <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={newTenantId} onChange={(e) => setNewTenantId(e.target.value)} required><option value="">Sélectionner une entreprise…</option>{(tenantChoices.data ?? []).map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.slug}</option>)}</select>
         <label className="block text-xs font-medium">Objet</label><Input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="Objet de la discussion" maxLength={180} required/>
-        <label className="block text-xs font-medium">Premier message</label><SupportRichComposer onChange={setNewBody} disabled={creatingConversation}/>
+        <label className="block text-xs font-medium">Premier message</label><SupportRichComposer onChange={setNewBody} resetKey={composerResetKey} disabled={creatingConversation}/>
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)}>Annuler</Button><Button type="submit" disabled={creatingConversation || !newTenantId || !newSubject.trim() || !newBody.replace(/<[^>]*>/g,"").trim()}>{creatingConversation?"Création…":<><Send className="mr-2 h-4 w-4"/>Démarrer la discussion</>}</Button></div>
       </form>}
       <TabsContent value="public" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoPublicSupportInbox fullScreen={fullScreen} /></TabsContent>
