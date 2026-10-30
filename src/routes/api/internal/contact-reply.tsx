@@ -29,7 +29,7 @@ function sanitizeHtml(input: string) {
 }
 
 function plainText(html: string) {
-  return html.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li|blockquote|h[1-6])\s*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').trim();
+  return html.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li|blockquote|h[1-6])\s*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;|&#160;|&#xA0;/gi, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\u00a0/g, " ").trim();
 }
 
 export const Route = createFileRoute("/api/internal/contact-reply")({
@@ -55,31 +55,31 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) || contact.email.length > 320) return Response.json({ error: "Adresse e-mail du destinataire invalide." }, { status: 422 });
         const htmlBody = sanitizeHtml(parsed.data.bodyHtml).slice(0, 18000);
         const textBody = plainText(htmlBody).slice(0, 18000);
-        if (!textBody) return Response.json({ error: "Le message est vide." }, { status: 400 });
+        if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ error: "Le message est vide. Rédigez votre réponse avant de l’envoyer." }, { status: 400 });
         const key = process.env.RESEND_API_KEY;
         const fromAddress = (process.env.EMAIL_FROM || "support@eloogo.app").trim();
         if (!key || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) return Response.json({ error: "L’envoi d’e-mails n’est pas configuré sur le serveur." }, { status: 503 });
-        const { data: authorProfile } = await db.from("profiles").select("*").eq("id", user.id).maybeSingle();
-        const { data: staffProfile } = await db.from("platform_staff").select("*").eq("user_id", user.id).eq("active", true).maybeSingle();
-        const senderName = String(authorProfile?.full_name || user.email?.split("@")[0] || "Support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
+        const { data: authorProfile } = await db.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
+        const metadata = (user.user_metadata || {}) as Record<string, unknown>;
+        const senderName = String(metadata.display_name || metadata.full_name || metadata.name || authorProfile?.full_name || user.email?.split("@")[0] || "Équipe support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
+        const avatarCandidate = [metadata.avatar_url, metadata.picture, metadata.photo_url, metadata.profile_image_url].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
+        const senderAvatar = typeof avatarCandidate === "string" ? avatarCandidate.slice(0, 2000) : null;
         const safeName = String(contact.name || "Bonjour").replace(/[<>\r\n"]/g, " ").slice(0, 100);
         const safeSubject = parsed.data.subject.replace(/[\r\n]/g, " ").slice(0, 180);
-        const sentAtParts = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Porto-Novo" }).formatToParts(new Date());
-        const sentAt = sentAtParts.reduce((acc, part) => acc + (part.type === "literal" ? part.value : part.value), "").replace(",", ",");
-        const avatarCandidate = [authorProfile?.avatar_url, authorProfile?.avatar, authorProfile?.photo_url, authorProfile?.image_url, staffProfile?.avatar_url, staffProfile?.avatar, staffProfile?.photo_url, staffProfile?.image_url].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
-        const avatarUrl = typeof avatarCandidate === "string" ? avatarCandidate.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;") : "";
+        const sentAt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Porto-Novo" }).format(new Date());
+        const avatarUrl = senderAvatar ? senderAvatar.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;") : "";
         const avatarInitial = senderName.trim().charAt(0).toLocaleUpperCase("fr-FR") || "E";
         const avatarMarkup = avatarUrl
           ? '<img src="' + avatarUrl + '" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:10px;object-fit:cover;border:0;">'
           : '<table role="presentation" width="40" height="40" cellpadding="0" cellspacing="0" border="0" style="width:40px;height:40px;border-collapse:separate;border:1px solid #e2e5eb;border-radius:10px;background:#f1f2f6;"><tr><td width="40" height="40" align="center" valign="middle" style="font-size:16px;font-weight:700;color:#667085;">' + avatarInitial + '</td></tr></table>';
         const emailHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${safeSubject}</title></head><body style="margin:0;padding:0;background:#ffffff;color:#2b2e2f;font-family:Verdana,Geneva,sans-serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td style="padding:0 0 14px;border-bottom:1px solid #e5e7eb;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr><td width="52" valign="top" style="width:52px;padding:0 12px 0 0;">${avatarMarkup}</td><td valign="middle" style="font-family:Verdana,Geneva,sans-serif;"><div style="margin:0;font-size:14px;font-weight:700;line-height:1.4;color:#1b1d1e;">${senderName} <span style="font-size:13px;font-weight:500;color:#2b2e2f;">(ELOOGO)</span></div><div style="padding-top:3px;font-size:11px;line-height:1.5;color:#64748b;">${sentAt} GMT+1</div></td></tr></table></td></tr><tr><td style="padding:16px 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;"><tr><td width="52" style="width:52px;padding:0 12px 0 0;font-size:1px;line-height:1px;">&nbsp;</td><td valign="top" style="color:#2b2e2f;font-size:14px;line-height:1.65;overflow-wrap:anywhere;word-break:break-word;"><div style="margin:0;padding:0;overflow-wrap:anywhere;word-break:break-word;">${htmlBody}</div><div style="margin-top:20px;">Cordialement,</div><div style="margin-top:4px;">${senderName} | Spécialiste du Service Client</div><div style="margin-top:8px;font-weight:700;letter-spacing:.04em;">ELOOGO</div></td></tr></table></td></tr></table></td></tr></table></body></html>`;
-        const sent = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", "Idempotency-Key": "eloogo-contact-reply-" + parsed.data.contactMessageId + "-" + Date.now() }, body: JSON.stringify({ from: "Support ElooGo <" + fromAddress + ">", to: [contact.email], reply_to: "support+" + contact.id + "@eloogo.app", subject: safeSubject, html: emailHtml, text: "Bonjour " + safeName + ",\n\n" + textBody + "\n\nCordialement,\nL’équipe ElooGo" }) });
+        const sent = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", "Idempotency-Key": "eloogo-contact-reply-" + parsed.data.contactMessageId + "-" + Date.now() }, body: JSON.stringify({ from: "Support ElooGo <" + fromAddress + ">", to: [contact.email], reply_to: "support+" + contact.id + "@eloogo.app", subject: safeSubject, html: emailHtml, text: textBody + "\n\nCordialement,\n" + senderName + " | Spécialiste du service client\nELOOGO" }) });
         const result = await sent.json().catch(() => ({})) as { id?: string; message?: string };
         if (!sent.ok) {
           await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: htmlBody, body_text: textBody, delivery_status: "failed", delivery_error: String(result.message || "Échec Resend").slice(0, 500) });
           return Response.json({ error: "Resend n’a pas pu envoyer l’e-mail. Vérifiez la configuration et réessayez." }, { status: 502 });
         }
-        const { error: historyError } = await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, resend_email_id: result.id || null, delivery_status: "sent" });
+        const { error: historyError } = await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, resend_email_id: result.id || null, delivery_status: "sent" });
         if (historyError) return Response.json({ error: "E-mail envoyé, mais l’enregistrement de l’historique a échoué. Contactez l’administrateur." }, { status: 502 });
         await db.from("contact_messages").update({ handled: true }).eq("id", contact.id);
         return Response.json({ ok: true, emailId: result.id || null });
