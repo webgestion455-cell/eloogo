@@ -78,7 +78,8 @@ function TenantLayout() {
     void refreshUnread();
     const timer = window.setInterval(() => void refreshUnread(), 15000);
     channel = supabase.channel("tenant-unread-badges-" + data.tenant.id)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "tenant_messages", filter: "tenant_id=eq." + data.tenant.id }, () => void refreshUnread())
+      .on("postgres_changes", { event: "*", schema: "public", table: "tenant_messages", filter: "tenant_id=eq." + data.tenant.id }, () => void refreshUnread())
+      .on("postgres_changes", { event: "*", schema: "public", table: "tenant_message_reads", filter: "tenant_id=eq." + data.tenant.id }, () => void refreshUnread())
       .subscribe();
     return () => { active = false; window.clearInterval(timer); if (channel) void supabase.removeChannel(channel); };
   }, [data?.tenant.id]);
