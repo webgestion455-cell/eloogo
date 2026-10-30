@@ -121,6 +121,12 @@ function Admin() {
     window.addEventListener("eloogo:conversation-state", onConversationState);
     return () => window.removeEventListener("eloogo:conversation-state", onConversationState);
   }, []);
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    if (conversationOpen) document.body.style.overflow = "hidden";
+    else if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [conversationOpen]);
   const [navQuery, setNavQuery] = useState("");
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => { const { data, error } = await db.rpc("admin_overview"); if (error) throw error; return data as Overview; } });
