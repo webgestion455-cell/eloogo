@@ -54,7 +54,9 @@ export const TEMPLATES = [
   { id: "couture-premium", sector: "fashion", name: "Couture premium", desc: "Minimaliste, raffiné et orienté collection", theme: { primary: "#18181b", accent: "#d4af78", font: "sans", style: "modern" } },
   { id: "classique", sector: "*", name: "Classique", desc: "Sobre, rassurant, professionnel", theme: { primary: "#111111", accent: "#e5e5e5", font: "sans", style: "classic" } },
   { id: "azur", sector: "*", name: "Azur", desc: "Frais, lumineux, moderne", theme: { primary: "#1d4ed8", accent: "#dbeafe", font: "sans", style: "modern" } },
-  { id: "emeraude", sector: "*", name: "Émeraude", desc: "Naturel et premium", theme: { primary: "#065f46", accent: "#d1fae5", font: "serif", style: "classic" } },
+  { id: "live-support", sector: "live_chat", name: "Live Support", desc: "Support client moderne, clair et orienté conversation", theme: { primary: "#2563eb", accent: "#dbeafe", font: "sans", style: "modern" } },
+  { id: "service-client", sector: "live_chat", name: "Service Client", desc: "Accueil professionnel et contact rapide", theme: { primary: "#0f766e", accent: "#ccfbf1", font: "sans", style: "classic" } },
+  { id: "emeraude", sector: "*", name: "Émeraude", desc: "Naturel et premium", theme: { primary: "#065f46", accent: "#d1fae5", font: "serif", style: "classic" },
 ] as const;
 
 export function templatesFor(sector: string) {
