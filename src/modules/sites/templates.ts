@@ -48,6 +48,8 @@ export const TEMPLATES = [
   { id: "atelier-archi", sector: "construction", name: "Atelier Architecture", desc: "Architecture contemporaine, sobre et premium", theme: { primary: "#383a36", accent: "#d8d4ca", font: "serif", style: "classic" } },
   { id: "boutique", sector: "commerce", name: "Boutique", desc: "Vitrine produit claire et orientée conversion", theme: { primary: "#24324a", accent: "#e9a23b", font: "sans", style: "modern" } },
   { id: "marche", sector: "commerce", name: "Marché", desc: "Proximité, authenticité et convivialité", theme: { primary: "#35634b", accent: "#f2d49b", font: "serif", style: "classic" } },
+  { id: "live-support", sector: "live_chat", name: "Live Support", desc: "Support client moderne, clair et orienté conversation", theme: { primary: "#2563eb", accent: "#dbeafe", font: "sans", style: "modern" } },
+  { id: "service-client", sector: "live_chat", name: "Service Client", desc: "Accueil professionnel et contact rapide", theme: { primary: "#0f766e", accent: "#ccfbf1", font: "sans", style: "classic" } },
   { id: "atelier-mode", sector: "fashion", name: "Atelier de créateur", desc: "Éditorial, élégant et centré sur le savoir-faire", theme: { primary: "#30252b", accent: "#d7a6a0", font: "serif", style: "classic" } },
   { id: "couture-premium", sector: "fashion", name: "Couture premium", desc: "Minimaliste, raffiné et orienté collection", theme: { primary: "#18181b", accent: "#d4af78", font: "sans", style: "modern" } },
   { id: "classique", sector: "*", name: "Classique", desc: "Sobre, rassurant, professionnel", theme: { primary: "#111111", accent: "#e5e5e5", font: "sans", style: "classic" } },
@@ -59,7 +61,7 @@ export function templatesFor(sector: string) {
   return TEMPLATES.filter((t) => t.sector === sector || (sector !== "restaurant" && t.sector === "*"));
 }
 
-const SECTOR_COPY: Record<string, { tagline: string; subtitle: string; cta: string; about: string; main: SectionType; request: string; seo: string }> = {
+const SECTOR_COPY: Record<string, { tagline: string; subtitle: string; cta: string; about: string; main: SectionType; request: string; seo: string }> = {\n  live_chat: { tagline: "Toujours à votre écoute", subtitle: "Une équipe disponible pour répondre à vos questions et accompagner vos clients.", cta: "Discuter avec notre équipe", about: "Contactez notre équipe pour obtenir une réponse rapide, un conseil ou une aide personnalisée.", main: "contact", request: "Contacter le support", seo: "Service client" },
   school: { tagline: "Apprendre, grandir, réussir", subtitle: "Un établissement engagé pour la réussite de chaque élève.", cta: "Demander une inscription", about: "Notre établissement accompagne chaque élève avec une équipe pédagogique engagée.", main: "services", request: "Demande d'inscription", seo: "École" },
   clinic: { tagline: "Votre santé, notre priorité", subtitle: "Prenez rendez-vous en ligne avec nos praticiens.", cta: "Prendre rendez-vous", about: "Une équipe médicale à votre écoute, dans un cadre moderne et bienveillant.", main: "services", request: "Prendre rendez-vous", seo: "Clinique" },
   hotel: { tagline: "Séjournez en toute sérénité", subtitle: "Des chambres confortables et un accueil attentionné.", cta: "Réserver une chambre", about: "Un hôtel pensé pour votre confort, que vous voyagiez pour le travail ou le plaisir.", main: "rooms", request: "Demande de réservation", seo: "Hôtel" },
