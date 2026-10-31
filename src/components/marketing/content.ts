@@ -26,6 +26,7 @@ export const SECTOR_PAGES: { icon: LucideIcon; name: string; status: "Disponible
   { icon: HardHat, name: "BTP", status: "Disponible", roles: "Propriétaire · Chef de chantier · Commercial · Comptable", features: ["Chantiers et équipes", "Devis et factures", "Suivi d'avancement", "Documents"] },
   { icon: ShoppingBag, name: "Commerce", status: "Disponible", roles: "Propriétaire · Vendeur · Magasinier · Comptable", features: ["Catalogue produits", "Stock et alertes", "Boutique en ligne", "Commandes et livraisons"] },
   { icon: Shirt, name: "Mode & couture", status: "Disponible", roles: "Propriétaire · Responsable d’atelier · Styliste · Couturier · Commercial", features: ["Boutique et collections en ligne", "Fiches de mesures clients confidentielles", "Commandes sur mesure et essayages", "Suivi des tissus, fournitures et livraisons"] },
+  { icon: MessageCircle, name: "ElooGo Live", status: "Disponible", roles: "Propriétaire · Responsable support · Agent support", features: ["Boîte de réception unifiée", "Chat client intégrable aux sites et applications", "E-mails clients et historique des échanges", "Quota gratuit et achat de messages à la demande"] },
 ];
 
 export const PLANS = [
