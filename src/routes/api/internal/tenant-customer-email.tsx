@@ -1,0 +1,125 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+
+const startSchema = z.object({
+  action: z.literal("start"), tenantId: z.string().uuid(),
+  customerName: z.string().trim().max(120).optional().default(""),
+  customerEmail: z.string().trim().email().max(320),
+  subject: z.string().trim().min(1).max(180), bodyHtml: z.string().min(1).max(18000),
+});
+const replySchema = z.object({
+  action: z.literal("reply"), tenantId: z.string().uuid(),
+  conversationId: z.string().uuid(), bodyHtml: z.string().min(1).max(18000),
+});
+function esc(v: string) { return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+function sanitizeHtml(input: string) {
+  return input.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi,"")
+    .replace(/<!--([\s\S]*?)-->/g,"")
+    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,"")
+    .replace(/\s+(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi,"")
+    .replace(/<(?!\/?(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\b)[^>]*>/gi,"")
+    .slice(0,18000);
+}
+function plainText(html: string) { return html.replace(/<br\s*\/?\s*>/gi,"\n").replace(/<\/(p|div|li|blockquote|h[1-6])\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").trim().slice(0,18000); }
+function validEmail(v: string) { return v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+async function authorize(token: string, tenantId: string) {
+  const { data: auth, error } = await db.auth.getUser(token);
+  if (error || !auth.user) return { user: null, tenant: null };
+  const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by").eq("id",tenantId).maybeSingle();
+  if (!tenant) return { user: null, tenant: null };
+  if (tenant.created_by === auth.user.id) return { user: auth.user, tenant };
+  const { data: member } = await db.from("tenant_members").select("user_id").eq("tenant_id",tenantId).eq("user_id",auth.user.id).limit(1).maybeSingle();
+  return member ? { user: auth.user, tenant } : { user: null, tenant: null };
+}
+async function identity(user: any) {
+  const { data: profile } = await db.from("profiles").select("*").eq("id",user.id).maybeSingle();
+  const meta = { ...(user.app_metadata || {}), ...(user.user_metadata || {}) };
+  const profileFields = (profile || {}) as Record<string, unknown>;
+  const name = String(meta.display_name || meta.full_name || meta.name || profileFields.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\r\n"]/g," ").trim().slice(0,100);
+  const avatar = [meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profileFields.avatar_url,profileFields.photo_url,profileFields.avatar,profileFields.profile_image_url,profileFields.picture].find((v)=>typeof v==="string" && /^https:\/\//i.test(v));
+  const signature = String(meta.email_signature || meta.signature || profileFields.email_signature || profileFields.signature || profileFields.job_title || "").replace(/[<>\r\n]/g," ").trim().slice(0,500);
+  return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, profile };
+}
+function emailThread(tenantName: string, messages: any[]) {
+  const rows = [...messages].reverse().map((m) => {
+    const isBusiness = m.sender_type === "business";
+    const name = String(m.sender_name || (isBusiness ? tenantName : "Client")).slice(0,120);
+    const fallback = isBusiness ? "https://eloogo.app/avatars/business.svg" : "https://eloogo.app/avatars/eloogo-support.svg";
+    const avatar = typeof m.sender_avatar_url === "string" && /^https:\/\//i.test(m.sender_avatar_url) ? m.sender_avatar_url : fallback;
+    const raw = String(m.body_html || "");
+    const body = raw.startsWith("[[ELOOGO_HTML_V1]]:") ? raw.slice("[[ELOOGO_HTML_V1]]:".length) : esc(m.body_text || "").replace(/\r?\n/g,"<br>");
+    const date = new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Porto-Novo"}).format(new Date(m.created_at));
+    const label = isBusiness ? esc(tenantName) : "CLIENT";
+    const signature = String(m.sender_signature || "").trim();
+    return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="42" valign="top" style="width:42px;padding:0 12px 0 0;"><img src="'+esc(avatar)+'" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+(isBusiness?'<div style="padding-top:20px;font-size:12px;line-height:1.6;color:#2b2e2f;">Cordialement,<br>'+esc(name)+(signature?'<br>'+esc(signature):'')+'<br>'+esc(tenantName)+'</div>':"")+'</td></tr>';
+  }).join("");
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>'+esc(tenantName)+'</title></head><body style="margin:0;padding:0;background:#fff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;background:#fff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td style="padding:0 0 18px;font-size:12px;color:#667085;">Conversation avec '+esc(tenantName)+'</td></tr>'+rows+'</table></td></tr></table></body></html>';
+}
+export const Route = createFileRoute("/api/internal/tenant-customer-email")({
+  server: { handlers: {
+    GET: async ({ request }) => {
+      const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
+      if(!token||token.length>4096) return Response.json({error:"Authentification requise."},{status:401});
+      const url=new URL(request.url); const tenantId=url.searchParams.get("tenantId")||""; const conversationId=url.searchParams.get("conversationId");
+      if(!z.string().uuid().safeParse(tenantId).success) return Response.json({error:"Espace invalide."},{status:400});
+      const {user,tenant}=await authorize(token,tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé."},{status:403});
+      if(conversationId){
+        const {data:conversation,error}=await db.from("tenant_customer_email_conversations").select("*").eq("tenant_id",tenantId).eq("id",conversationId).maybeSingle();
+        if(error||!conversation) return Response.json({error:"Conversation introuvable."},{status:404});
+        const {data:messages,error:messagesError}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenantId).eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200);
+        if(messagesError) return Response.json({error:"Impossible de charger les messages."},{status:500});
+        return Response.json({conversation,messages:messages||[]});
+      }
+      const {data,error}=await db.from("tenant_customer_email_conversations").select("id,tenant_id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at").eq("tenant_id",tenantId).order("last_message_at",{ascending:false}).limit(300);
+      if(error) return Response.json({error:"Impossible de charger les conversations."},{status:500});
+      return Response.json({conversations:data||[]});
+    },
+    POST: async ({ request }) => {
+      const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
+      if(!token||token.length>4096) return Response.json({error:"Authentification requise."},{status:401});
+      const raw=await request.json().catch(()=>null);
+      const parsedStart=startSchema.safeParse(raw); const parsedReply=replySchema.safeParse(raw);
+      const input=parsedStart.success?parsedStart.data:parsedReply.success?parsedReply.data:null;
+      if(!input) return Response.json({error:"Vérifiez les informations du message."},{status:400});
+      const {user,tenant}=await authorize(token,input.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
+      const agent=await identity(user);
+      const html=sanitizeHtml(input.bodyHtml); const textBody=plainText(html);
+      if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")) return Response.json({error:"Le message est vide."},{status:400});
+      const apiKey=process.env.RESEND_API_KEY; const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
+      if(!apiKey||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
+      let conversation:any; let recipient:string; let safeSubject:string;
+      if(parsedStart.success){
+        recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
+        safeSubject=parsedStart.data.subject.replace(/[\r\n]/g," ").trim().slice(0,180);
+        const {data,error}=await db.from("tenant_customer_email_conversations").insert({tenant_id:tenant.id,customer_name:parsedStart.data.customerName.trim(),customer_email:recipient,subject:safeSubject,created_by:user.id}).select("*").single();
+        if(error||!data) return Response.json({error:"Impossible de créer la conversation."},{status:500}); conversation=data;
+      } else {
+        const {data,error}=await db.from("tenant_customer_email_conversations").select("*").eq("tenant_id",tenant.id).eq("id",parsedReply.data.conversationId).maybeSingle();
+        if(error||!data) return Response.json({error:"Conversation introuvable."},{status:404});
+        if(data.status!=="open") return Response.json({error:"Cette conversation est clôturée."},{status:409});
+        conversation=data; recipient=data.customer_email; safeSubject=data.subject;
+      }
+      const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
+        conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,
+        body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody,delivery_status:"pending"
+      }).select("*").single();
+      if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
+      const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
+      const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json","Idempotency-Key":"eloogo-tenant-email-"+message.id},body:JSON.stringify({
+        from:tenant.name.replace(/[<>\r\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
+        html:emailThread(tenant.name,history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
+        headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id}
+      })});
+      const result=await response.json().catch(()=>({})) as {id?:string;message?:string};
+      if(!response.ok){
+        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.message||"Échec Resend").slice(0,500)}).eq("id",message.id);
+        return Response.json({error:"Le message est enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});
+      }
+      await db.from("tenant_customer_email_messages").update({delivery_status:"sent",resend_email_id:result.id||null}).eq("id",message.id);
+      const preview=textBody.replace(/\s+/g," ").slice(0,240);
+      await db.from("tenant_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:preview,updated_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",tenant.id);
+      return Response.json({ok:true,conversationId:conversation.id,emailId:result.id||null});
+    }
+  }}
+});
