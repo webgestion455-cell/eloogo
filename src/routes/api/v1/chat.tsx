@@ -4,13 +4,9 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const hash = async (value: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
-const originSchema = z.string().url().refine((v) => { try { return ["https:", "http://localhost", "http://127.0.0.1"].some((prefix) => v.startsWith(prefix)); } catch { return false; } });
-
 function cors(origin: string | null, allowed: string[] = []) {
   const headers = new Headers({ "Vary": "Origin", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "600" });
-  if (origin && (allowed.includes(origin) || allowed.includes("*"))) {
-    headers.set("Access-Control-Allow-Origin", origin);
-  }
+  if (origin && allowed.includes(origin)) headers.set("Access-Control-Allow-Origin", origin);
   return headers;
 }
 function json(data: unknown, status = 200, headers = new Headers()) {
@@ -24,14 +20,14 @@ async function findKey(request: Request) {
   if (!match) return null;
   const key = match[1];
   const { data, error } = await db.from("tenant_public_api_keys")
-    .select("id,tenant_id,key_hash,scopes,allowed_origins,revoked_at,tenants:tenant_id(id,slug,name,status)")
+    .select("id,tenant_id,key_hash,scopes,allowed_origins,revoked_at")
     .eq("key_prefix", key.slice(0, 16)).maybeSingle();
   if (error || !data || data.revoked_at || await hash(key) !== data.key_hash) return null;
-  const tenant = Array.isArray(data.tenants) ? data.tenants[0] : data.tenants;
-  if (!tenant || tenant.status !== "active") return null;
+  const { data: tenant, error: tenantError } = await db.from("tenants").select("id,slug,name,status").eq("id", data.tenant_id).maybeSingle();
+  if (tenantError || !tenant || tenant.status !== "active") return null;
   const origin = request.headers.get("Origin");
   const allowed = (data.allowed_origins || []) as string[];
-  if (origin && allowed.length && !allowed.includes(origin)) return { forbiddenOrigin: true, allowed };
+  if (origin && !allowed.includes(origin)) return { forbiddenOrigin: true, allowed };
   await db.from("tenant_public_api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
   return { keyId: data.id, tenantId: data.tenant_id, tenant, scopes: data.scopes as string[], allowed };
 }
@@ -50,7 +46,7 @@ async function visitorFor(tenantId: string, token: string) {
   return data;
 }
 async function handler(request: Request) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request.headers.get("Origin"), ["*"]) });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request.headers.get("Origin"), []) });
   const auth = await findKey(request);
   if (!auth) return json({ error: "invalid_api_key", message: "Clé API absente, invalide, révoquée ou entreprise inactive." }, 401);
   const headers = cors(request.headers.get("Origin"), auth.allowed);
@@ -132,11 +128,8 @@ async function handler(request: Request) {
   }
   return json({ error: "unknown_action", allowedActions: ["session", "messages", "send"] }, 400, headers);
 }
-
-export const Route = createFileRoute("/api/v1/chat")({
-  server: { handlers: {
-    OPTIONS: async ({ request }) => handler(request),
-    GET: async ({ request }) => handler(request),
-    POST: async ({ request }) => handler(request),
-  } },
-});
+export const Route = createFileRoute("/api/v1/chat")({ server: { handlers: {
+  OPTIONS: async ({ request }) => handler(request),
+  GET: async ({ request }) => handler(request),
+  POST: async ({ request }) => handler(request),
+} } });
