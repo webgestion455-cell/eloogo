@@ -155,6 +155,20 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
         await dbAny.from("eloogo_support_conversations").delete().eq("id", conversation.id);
         throw messageError;
       }
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Session expirée. Reconnectez-vous.");
+      const emailResponse = await fetch("/api/internal/support-conversation-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+        body: JSON.stringify({ conversationId: conversation.id, bodyHtml: html }),
+      });
+      const emailResult = await emailResponse.json().catch(() => ({})) as { error?: string; sent?: boolean };
+      if (!emailResponse.ok) {
+        toast.error("Conversation enregistrée, mais l’e-mail n’a pas été envoyé : " + (emailResult.error || "erreur d’envoi"));
+      } else {
+        toast.success("Conversation créée et premier e-mail envoyé à l’entreprise.");
+      }
       setShowNewConversation(false); setNewTenantId(""); setNewSubject(""); setNewBody(""); setComposerResetKey((key) => key + 1);
       setSelectedId(conversation.id); setMobileShowConversation(true);
       await Promise.all([qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }), qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", conversation.id] })]);
