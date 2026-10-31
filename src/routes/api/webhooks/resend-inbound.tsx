@@ -105,6 +105,31 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
         if (!sender || sender.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
 
+        if (customerTarget) {
+          const conversationId = customerTarget[1];
+          const { data: conversation, error: conversationError } = await db.from("tenant_customer_email_conversations")
+            .select("id,tenant_id,customer_name,customer_email,subject").eq("id", conversationId).maybeSingle();
+          if (conversationError) return Response.json({ error: "Customer conversation lookup failed" }, { status: 500 });
+          if (!conversation || String(conversation.customer_email || "").trim().toLowerCase() !== sender) return Response.json({ ok: true, ignored: true });
+          const { data: duplicate } = await db.from("tenant_customer_email_messages").select("id").eq("resend_email_id", emailId).maybeSingle();
+          if (duplicate) return Response.json({ ok: true, duplicate: true });
+          const rawText = String(received.text || "");
+          const rawHtml = stripQuotedHtml(String(received.html || ""));
+          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\\s*\\/?\\s*>/gi, "\\n").replace(/<\\/(p|div|li)\\s*>/gi, "\\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
+          if (!textBody.replace(/[\\s\\u00a0\\u200B-\\u200D\\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
+          const { error: insertError } = await db.from("tenant_customer_email_messages").insert({
+            conversation_id: conversation.id, tenant_id: conversation.tenant_id, sender_id: null,
+            sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null,
+            body_html: htmlBody, body_text: textBody, delivery_status: "received", resend_email_id: emailId
+          });
+          if (insertError) return Response.json({ error: "Unable to save customer reply" }, { status: 500 });
+          await db.from("tenant_customer_email_conversations").update({
+            last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open"
+          }).eq("id", conversation.id).eq("tenant_id", conversation.tenant_id);
+          return Response.json({ ok: true });
+        }
+
         if (businessTarget) {
           const conversationId = businessTarget[1];
           const { data: conversation, error: conversationError } = await db.from("eloogo_support_conversations")
