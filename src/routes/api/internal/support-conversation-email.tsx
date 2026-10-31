@@ -104,10 +104,17 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       }
     }
     const dateFormat = (value: string) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" }).format(new Date(value));
-    const initialsFor = (name: string) => escapeEmail((name.trim().charAt(0) || "E").toLocaleUpperCase("fr-FR"));
-    const profileFor = (name: string, avatar: string | null) => avatar && /^https:\/\//i.test(avatar)
-      ? '<img src="' + escapeEmail(avatar) + '" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;">'
-      : '<table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-radius:12px;background:#eef2f7;border:1px solid #e4e7ec;"><tr><td align="center" valign="middle" style="font-family:Georgia,Times New Roman,serif;font-size:16px;font-weight:700;color:#475467;">' + initialsFor(name) + '</td></tr></table>';
+    // Email clients often strip inline SVG, so use hosted SVG files via <img>:
+    // support agents keep their real profile photo when available; otherwise use
+    // a professional SVG avatar. Company messages always use a building SVG.
+    const profileFor = (avatar: string | null, kind: "support" | "business") => {
+      const safeAvatar = avatar && /^https:\/\//i.test(avatar) ? avatar : null;
+      const fallback = kind === "support"
+        ? "https://eloogo.app/avatars/eloogo-support.svg"
+        : "https://eloogo.app/avatars/business.svg";
+      const src = safeAvatar || fallback;
+      return '<img src="' + escapeEmail(src) + '" width="42" height="42" alt="' + (kind === "support" ? "Profil du support ElooGo" : "Profil de l’entreprise") + '" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;">';
+    };
     const threadRows = messageRows.map((message: any, index: number) => {
       const isSupport = message.sender_type === "eloogo";
       const isCurrent = message.sender_id === user.id && message.body === "[[ELOOGO_HTML_V1]]:" + parsed.data.bodyHtml;
@@ -118,7 +125,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       const bodyHtml = isCurrent ? html : bodyLooksHtml ? sanitizeHtml(storedHtml) : "<p>" + esc(storedHtml).replace(/\r?\n/g, "<br>") + "</p>";
       const label = isSupport ? "ELOOGO" : "ENTREPRISE";
       const date = dateFormat(message.created_at);
-      const profile = profileFor(name, isCurrent ? senderAvatar : (isSupport ? profileAvatars.get(message.sender_id) || null : null));
+      const profile = profileFor(isCurrent ? senderAvatar : (isSupport ? profileAvatars.get(message.sender_id) || null : null), isSupport ? "support" : "business");
       const separator = index === 0 ? "" : '<tr><td colspan="2" style="padding:18px 0 16px;"><div style="height:1px;background:#e4e7ec;font-size:1px;line-height:1px;">&nbsp;</div></td></tr>';
       const signature = isSupport ? '<div style="padding:24px 0 0;font-size:12px;line-height:1.6;color:#2b2e2f;"><p style="margin:0 0 12px;">Cordialement,</p><p style="margin:0 0 12px;">' + escapeEmail(name) + ' | Spécialiste du Service Client</p><p style="margin:0;">ELOOGO</p></div>' : "";
       return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + escapeEmail(name) + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + ' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + bodyHtml + '</div>' + signature + '</td></tr>';
