@@ -83,6 +83,7 @@ export const NAV: NavItem[] = [
   { to: "marketing", key: "marketing", label: "Promos & avis", icon: Megaphone, perm: "marketing.manage", module: "marketing" },
   { to: "messages", key: "messages", label: "Messagerie", icon: MessageSquareText, perm: "messages.view", module: "core" },
   { to: "customer-email", key: "customer-email", label: "E-mails clients", icon: MessageSquareText, perm: "messages.manage", module: "core" },
+  { to: "live-messages", key: "live-messages", label: "Messages & crédits", icon: Wallet, perm: "billing.manage", module: "core" },
   { to: "chat-clients", key: "customer-chat", label: "Chat clients", icon: MessageCircle, perm: "messages.manage", module: "core" },
   { to: "team", key: "team", label: "Équipe", icon: UserCog, perm: "team.manage", module: "core" },
   { to: "finance", key: "finance", label: "Finance", icon: Wallet, perm: "billing.manage", module: "core" },
@@ -120,7 +121,7 @@ export function bottomNavFor<T extends { key: string }>(items: T[], sector: stri
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
   if (sector === "live_chat") {
-    const dedicated = new Set(["dashboard", "customer-chat", "customer-email", "team", "billing", "settings"]);
+    const dedicated = new Set(["dashboard", "customer-chat", "customer-email", "live-messages", "team", "billing", "settings"]);
     return NAV.filter((n) => dedicated.has(n.key) && (n.module === "core" || modules.includes(n.module)))
       .map((n) => ({ ...n, group: n.key === "billing" || n.key === "settings" || n.key === "team" ? "Gestion" : "Messagerie" }));
   }
