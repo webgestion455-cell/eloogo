@@ -11,7 +11,7 @@ const MOBILE_PRIMARY_DESTINATIONS: Record<string, string[]> = {
   construction: ["dashboard", "project", "material", "site_report"],
   commerce: ["dashboard", "commerce-orders", "product", "stock"],
   fashion: ["dashboard", "commerce-orders", "product", "custom_order"],
-  live_chat: ["dashboard", "customer-chat", "customer-email", "messages"],
+  live_chat: ["dashboard", "customer-chat", "customer-email", "live-messages"],
 };
 
 function enabledModulesForSector(sector: string): string[] {
