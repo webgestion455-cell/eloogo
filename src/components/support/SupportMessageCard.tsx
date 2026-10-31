@@ -105,7 +105,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   }, [expanded]);
 
   return (
-    <article data-sender-id={senderId} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
+    <article data-sender-id={senderId} className="w-full min-w-0 border-b border-solid border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
       <div className="flex min-w-0 items-start gap-3">
         <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
