@@ -42,6 +42,35 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
         if (ev.name === "transaction.approved") {
           const meta = ev.entity.custom_metadata ?? {};
 
+          if (meta.type === "live_chat_messages" && meta.purchase_id && meta.tenant_id) {
+            const purchaseId = String(meta.purchase_id);
+            const tenantId = String(meta.tenant_id);
+            const amount = Number(ev.entity.amount);
+            const quantity = Number(meta.quantity);
+            if (!/^[0-9a-f-]{36}$/i.test(purchaseId) || !/^[0-9a-f-]{36}$/i.test(tenantId)
+              || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000
+              || !Number.isSafeInteger(amount) || amount !== quantity * 25
+              || String(meta.currency ?? "").toUpperCase() !== "XOF") {
+              return new Response("invalid live message purchase", { status: 400 });
+            }
+            const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases")
+              .select("id,tenant_id,message_quantity,total_fcfa,status")
+              .eq("id", purchaseId).maybeSingle();
+            if (purchaseError || !purchase || purchase.tenant_id !== tenantId
+              || Number(purchase.message_quantity) !== quantity || Number(purchase.total_fcfa) !== amount) {
+              console.error("FedaPay live message purchase mismatch", { purchaseId, tenantId });
+              return new Response("live message purchase mismatch", { status: 400 });
+            }
+            const { error: creditError } = await db.rpc("confirm_live_message_purchase", {
+              p_purchase_id: purchaseId, p_provider_reference: `fedapay_${ev.entity.id}`, p_paid_amount: amount,
+            });
+            if (creditError) {
+              console.error("FedaPay live message credit failed", creditError.message);
+              return new Response("retry", { status: 500 });
+            }
+            return new Response("ok");
+          }
+
           // CAS 1 : C'est le paiement d'une commande client.
           // Record the provider event first; on processing errors remove it so the
           // provider retry can safely resume. Ledger references are checked too.
