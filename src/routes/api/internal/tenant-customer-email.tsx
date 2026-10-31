@@ -35,9 +35,10 @@ async function authorize(token: string, tenantId: string) {
 async function identity(user: any) {
   const { data: profile } = await db.from("profiles").select("*").eq("id",user.id).maybeSingle();
   const meta = { ...(user.app_metadata || {}), ...(user.user_metadata || {}) };
-  const name = String(meta.display_name || meta.full_name || meta.name || profile?.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\\r\\n"]/g," ").trim().slice(0,100);
-  const avatar = [meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profile?.avatar_url,profile?.photo_url,profile?.avatar,profile?.profile_image_url,profile?.picture].find((v)=>typeof v==="string" && /^https:\\/\\//i.test(v));
-  const signature = String(meta.email_signature || meta.signature || profile?.email_signature || profile?.signature || profile?.job_title || "").replace(/[<>\r\n]/g," ").trim().slice(0,500);
+  const profileFields = (profile || {}) as Record<string, unknown>;
+  const name = String(meta.display_name || meta.full_name || meta.name || profileFields.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\\r\\n"]/g," ").trim().slice(0,100);
+  const avatar = [meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profileFields.avatar_url,profileFields.photo_url,profileFields.avatar,profileFields.profile_image_url,profileFields.picture].find((v)=>typeof v==="string" && /^https:\\/\\//i.test(v));
+  const signature = String(meta.email_signature || meta.signature || profileFields.email_signature || profileFields.signature || profileFields.job_title || "").replace(/[<>\r\n]/g," ").trim().slice(0,500);
   return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, profile };
 }
 function emailThread(tenantName: string, messages: any[]) {
