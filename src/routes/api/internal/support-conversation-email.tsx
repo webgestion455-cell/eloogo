@@ -75,9 +75,10 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     // support label and must never overwrite the agent's real display name.
     const supportSenderIds = [...new Set(messageRows.filter((m: any) => m.sender_type === "eloogo" && typeof m.sender_id === "string").map((m: any) => m.sender_id))];
     const profileNames = new Map<string, string>();
+    const profileAvatars = new Map<string, string>();
     if (supportSenderIds.length) {
-      const { data: profiles } = await db.from("profiles").select("id,full_name").in("id", supportSenderIds);
-      const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile.full_name]));
+      const { data: profiles } = await db.from("profiles").select("*").in("id", supportSenderIds);
+      const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile]));
       for (const senderId of supportSenderIds) {
         const { data: historicalAuth } = await db.auth.admin.getUserById(senderId);
         const historicalUser = historicalAuth?.user;
@@ -85,15 +86,21 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
           ...((historicalUser?.app_metadata || {}) as Record<string, unknown>),
           ...((historicalUser?.user_metadata || {}) as Record<string, unknown>),
         };
-        const historicalProfileName = profileById.get(senderId);
+        const historicalProfile = profileById.get(senderId) || {};
         const historicalName = [
           historicalMetadata.display_name,
           historicalMetadata.full_name,
           historicalMetadata.name,
-          historicalProfileName,
+          historicalProfile.full_name,
+          historicalProfile.display_name,
           historicalUser?.email?.split("@")[0],
         ].find((value) => typeof value === "string" && value.trim() && value.trim().toLowerCase() !== "équipe support eloogo");
         if (historicalName) profileNames.set(senderId, String(historicalName).replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 100));
+        const historicalAvatar = [
+          historicalMetadata.avatar_url, historicalMetadata.picture, historicalMetadata.photo_url, historicalMetadata.profile_image_url,
+          historicalProfile.avatar_url, historicalProfile.photo_url, historicalProfile.avatar, historicalProfile.profile_image_url, historicalProfile.picture,
+        ].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
+        if (typeof historicalAvatar === "string") profileAvatars.set(senderId, historicalAvatar.slice(0, 2000));
       }
     }
     const dateFormat = (value: string) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" }).format(new Date(value));
@@ -105,12 +112,15 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       const isSupport = message.sender_type === "eloogo";
       const isCurrent = message.sender_id === user.id && message.body === "[[ELOOGO_HTML_V1]]:" + parsed.data.bodyHtml;
       const name = isSupport ? (isCurrent ? senderName : (profileNames.get(message.sender_id) || "Équipe support ElooGo")) : (tenant.name || "Entreprise");
-      const bodyHtml = isCurrent ? html : (String(message.body || "").startsWith("[[ELOOGO_HTML_V1]]:") ? sanitizeHtml(String(message.body).slice("[[ELOOGO_HTML_V1]]:".length)) : "<p>" + esc(String(message.body || "")).replace(/\r?\n/g, "<br>") + "</p>");
+      const storedBody = String(message.body || "");
+      const storedHtml = storedBody.startsWith("[[ELOOGO_HTML_V1]]:") ? storedBody.slice("[[ELOOGO_HTML_V1]]:".length) : storedBody;
+      const bodyLooksHtml = /<(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\b/i.test(storedHtml);
+      const bodyHtml = isCurrent ? html : bodyLooksHtml ? sanitizeHtml(storedHtml) : "<p>" + esc(storedHtml).replace(/\r?\n/g, "<br>") + "</p>";
       const label = isSupport ? "ELOOGO" : "ENTREPRISE";
       const date = dateFormat(message.created_at);
-      const profile = profileFor(name, isCurrent ? senderAvatar : null);
+      const profile = profileFor(name, isCurrent ? senderAvatar : (isSupport ? profileAvatars.get(message.sender_id) || null : null));
       const separator = index === 0 ? "" : '<tr><td colspan="2" style="padding:18px 0 16px;"><div style="height:1px;background:#e4e7ec;font-size:1px;line-height:1px;">&nbsp;</div></td></tr>';
-      const signature = isCurrent ? '<div style="padding:24px 0 0;font-size:12px;line-height:1.6;color:#2b2e2f;"><p style="margin:0 0 12px;">Cordialement,</p><p style="margin:0 0 12px;">' + escapeEmail(senderName) + ' | Spécialiste du Service Client</p><p style="margin:0;">ELOOGO</p></div>' : "";
+      const signature = isSupport ? '<div style="padding:24px 0 0;font-size:12px;line-height:1.6;color:#2b2e2f;"><p style="margin:0 0 12px;">Cordialement,</p><p style="margin:0 0 12px;">' + escapeEmail(name) + ' | Spécialiste du Service Client</p><p style="margin:0;">ELOOGO</p></div>' : "";
       return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + escapeEmail(name) + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + ' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + bodyHtml + '</div>' + signature + '</td></tr>';
     }).join("");
     if (!threadRows) return Response.json({ error: "Impossible de charger l’historique de la conversation." }, { status: 502 });
