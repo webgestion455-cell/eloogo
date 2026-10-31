@@ -46,7 +46,7 @@ async function visitorFor(tenantId: string, token: string) {
   return data;
 }
 async function handler(request: Request) {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request.headers.get("Origin"), []) });
+  if (request.method === "OPTIONS") { const origin = request.headers.get("Origin"); const headers = cors(origin, origin ? [origin] : []); return new Response(null, { status: 204, headers }); }
   const auth = await findKey(request);
   if (!auth) return json({ error: "invalid_api_key", message: "Clé API absente, invalide, révoquée ou entreprise inactive." }, 401);
   const headers = cors(request.headers.get("Origin"), auth.allowed);
