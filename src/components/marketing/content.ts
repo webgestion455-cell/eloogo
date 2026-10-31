@@ -1,6 +1,6 @@
 import {
   Globe, LayoutDashboard, Users, ShieldCheck, CreditCard, Link2, BarChart3, FileText, Bell, Languages, Puzzle, History,
-  UtensilsCrossed, GraduationCap, Stethoscope, Hotel, HardHat, ShoppingBag, type LucideIcon,
+  UtensilsCrossed, GraduationCap, Stethoscope, Hotel, HardHat, ShoppingBag, MessageCircle, type LucideIcon,
 } from "lucide-react";
 
 export const PILLARS: { icon: LucideIcon; title: string; text: string }[] = [
