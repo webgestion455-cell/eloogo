@@ -11,6 +11,7 @@ const MOBILE_PRIMARY_DESTINATIONS: Record<string, string[]> = {
   construction: ["dashboard", "project", "material", "site_report"],
   commerce: ["dashboard", "commerce-orders", "product", "stock"],
   fashion: ["dashboard", "commerce-orders", "product", "custom_order"],
+  live_chat: ["dashboard", "customer-chat", "customer-email", "messages"],
 };
 
 function enabledModulesForSector(sector: string): string[] {
@@ -27,7 +28,7 @@ describe("ElooGo sector capability matrix", () => {
     const runtimeSectors = SECTORS.filter((sector) => sector.available).map((sector) => sector.name).sort();
     const marketingSectors = SECTOR_PAGES.filter((sector) => sector.status === "Disponible").map((sector) => sector.name).sort();
     expect(marketingSectors).toEqual(runtimeSectors);
-    expect(runtimeSectors).toHaveLength(7);
+    expect(runtimeSectors).toHaveLength(8);
   });
 
   it("provides sector-specific roles and dedicated site templates for every available sector", () => {
