@@ -104,6 +104,48 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
         if (!sender || sender.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
 
+        const businessTarget = recipients.map((v) => v.match(/^business-support\\+([0-9a-f-]{36})@eloogo\\.app$/i)).find(Boolean);
+        if (businessTarget) {
+          const conversationId = businessTarget[1];
+          const { data: conversation, error: conversationError } = await db.from("eloogo_support_conversations")
+            .select("id,tenant_id,created_by,subject").eq("id", conversationId).maybeSingle();
+          if (conversationError) return Response.json({ error: "Conversation lookup failed" }, { status: 500 });
+          if (!conversation) return Response.json({ ok: true, ignored: true });
+          const { data: tenant, error: tenantError } = await db.from("tenants").select("id,email,created_by").eq("id", conversation.tenant_id).maybeSingle();
+          if (tenantError || !tenant) return Response.json({ error: "Tenant lookup failed" }, { status: 500 });
+          let expectedEmail = String(tenant.email || "").trim().toLowerCase();
+          let senderUserId = "";
+          if (tenant.created_by) {
+            const { data: owner } = await db.auth.admin.getUserById(tenant.created_by);
+            if (owner.user?.email?.trim().toLowerCase() === sender) { expectedEmail = sender; senderUserId = owner.user.id; }
+          }
+          if (expectedEmail !== sender) {
+            const { data: members } = await db.from("tenant_members").select("user_id,role").eq("tenant_id", tenant.id).in("role", ["owner","admin","proprietaire","administrateur"]).limit(20);
+            for (const member of members || []) {
+              const { data: account } = await db.auth.admin.getUserById(member.user_id);
+              if (account.user?.email?.trim().toLowerCase() === sender) { senderUserId = member.user_id; break; }
+            }
+          } else if (!senderUserId && tenant.created_by) senderUserId = tenant.created_by;
+          if (!senderUserId) return Response.json({ ok: true, ignored: true });
+          const marker = "<!--resend-inbound-id:" + emailId.replace(/[^a-zA-Z0-9_-]/g, "") + "-->";
+          const { data: duplicate } = await db.from("eloogo_support_messages").select("id").eq("conversation_id", conversationId).like("body", "%" + marker + "%").limit(1).maybeSingle();
+          if (duplicate) return Response.json({ ok: true, duplicate: true });
+          const rawText = String(received.text || "");
+          const rawHtml = stripQuotedHtml(String(received.html || ""));
+          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\\s*\\/?\\s*>/gi, "\\n").replace(/<\\/(p|div|li)\\s*>/gi, "\\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
+          if (!textBody.replace(/[\\s\\u00a0\\u200B-\\u200D\\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
+          const { error: insertError } = await db.from("eloogo_support_messages").insert({
+            conversation_id: conversationId, tenant_id: tenant.id, sender_id: senderUserId, sender_type: "business",
+            body: "[[ELOOGO_HTML_V1]]:" + marker + htmlBody,
+          });
+          if (insertError) return Response.json({ error: "Unable to save support reply" }, { status: 500 });
+          await db.from("eloogo_support_conversations").update({
+            last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open"
+          }).eq("id", conversationId);
+          return Response.json({ ok: true });
+        }
+
         const { data: contact, error: contactError } = await db.from("contact_messages").select("id,email,name").eq("id", contactId).maybeSingle();
         if (contactError) return Response.json({ error: "Database lookup failed" }, { status: 500 });
         if (!contact || String(contact.email).trim().toLowerCase() !== sender) return Response.json({ ok: true, ignored: true });
