@@ -105,7 +105,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   }, [expanded]);
 
   return (
-    <article data-sender-id={senderId} className="w-full min-w-0 border-b border-solid border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
+    <article data-sender-id={senderId} className="w-full min-w-0 border-b border-solid border-slate-300 bg-background px-3 py-4 last:border-b-0 sm:px-4 sm:py-5">
       <div className="flex min-w-0 items-start gap-3">
         <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
@@ -115,7 +115,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(createdAt)}</time>
-          <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
+          <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
             {attachmentPath && (
               <div className="mt-3 w-full max-w-full">
