@@ -100,7 +100,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     const initialsFor = (name: string) => escapeEmail((name.trim().charAt(0) || "E").toLocaleUpperCase("fr-FR"));
     const profileFor = (name: string, avatar: string | null) => avatar && /^https:\/\//i.test(avatar)
       ? '<img src="' + escapeEmail(avatar) + '" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;">'
-      : '<table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-radius:12px;background:#eef2f7;border:1px solid #e4e7ec;"><tr><td align="center" valign="middle" style="font-family:Verdana,Geneva,sans-serif;font-size:16px;font-weight:700;color:#475467;">' + initialsFor(name) + '</td></tr></table>';
+      : '<table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-radius:12px;background:#eef2f7;border:1px solid #e4e7ec;"><tr><td align="center" valign="middle" style="font-family:Georgia,Times New Roman,serif;font-size:16px;font-weight:700;color:#475467;">' + initialsFor(name) + '</td></tr></table>';
     const threadRows = messageRows.map((message: any, index: number) => {
       const isSupport = message.sender_type === "eloogo";
       const isCurrent = message.sender_id === user.id && message.body === "[[ELOOGO_HTML_V1]]:" + parsed.data.bodyHtml;
