@@ -175,8 +175,9 @@ Deno.serve(async (request) => {
     let pushAttemptDelta = 0;
     let emailEnabled = true;
     let pushEnabled = Boolean(notification.user_id);
-    // Conversation alerts are intentionally push + in-app only; never email message content.
-    const emailAllowed = !/^(message|chat|support)\./i.test(notification.event_key);
+    // Email business owners about incoming public-site chat messages as well as push/in-app.
+    // Other conversation events remain push/in-app only unless explicitly enabled here.
+    const emailAllowed = notification.event_key === "chat.customer" || !/^(message|chat|support)\./i.test(notification.event_key);
 
     if (notification.user_id) {
       const prefsPath = platform
