@@ -51,6 +51,7 @@ function TenantCustomerEmail() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const conversationMode = Boolean(selectedId || compose);
 
   async function request(path: string, init?: RequestInit) {
     const { data } = await supabase.auth.getSession();
@@ -64,7 +65,7 @@ function TenantCustomerEmail() {
 
   const conversations = useQuery({
     queryKey: ["tenant-customer-email-conversations", tenant.id],
-    refetchInterval: 10000,
+    refetchInterval: 3000,
     queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id))).conversations as Conversation[],
   });
   const selected = (conversations.data ?? []).find((item) => item.id === selectedId) ?? null;
@@ -76,10 +77,10 @@ function TenantCustomerEmail() {
   const messages = useQuery({
     queryKey: ["tenant-customer-email-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId),
-    refetchInterval: 5000,
+    refetchInterval: 1500,
     queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id) + "&conversationId=" + encodeURIComponent(selectedId!))).messages as Message[],
   });
-  if (!can("messages.manage")) return <Forbidden />;
+  useEffect(() => {\n    if (!conversationMode) return;\n    const previous = { htmlOverflow: document.documentElement.style.overflow, bodyOverflow: document.body.style.overflow };\n    document.documentElement.style.overflow = "hidden";\n    document.body.style.overflow = "hidden";\n    return () => { document.documentElement.style.overflow = previous.htmlOverflow; document.body.style.overflow = previous.bodyOverflow; };\n  }, [conversationMode]);\n  if (!can("messages.manage")) return <Forbidden />;
 
   const filtered = (conversations.data ?? []).filter((item) => !search || [item.customer_name, item.customer_email, item.subject, item.last_message_preview].some((value) => (value || "").toLowerCase().includes(search.toLowerCase())));
 
@@ -140,7 +141,7 @@ function TenantCustomerEmail() {
       <div className="flex justify-end border-t pt-3"><Button type="submit" disabled={savingProfile || uploadingAvatar || uploadingLogo}>{savingProfile ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}{savingProfile ? "Enregistrement…" : "Enregistrer mon identité e-mail"}</Button></div>
     </form>
     <section className="flex min-h-[min(72dvh,760px)] min-w-0 flex-col overflow-hidden rounded-2xl border bg-background shadow-sm md:flex-row">
-      <aside className={(selected && !compose ? "hidden md:flex" : "flex") + " w-full min-w-0 flex-col border-b md:w-[310px] md:shrink-0 md:border-b-0 md:border-r"}>
+      <aside className={(conversationMode ? "hidden" : selected && !compose ? "hidden md:flex" : "flex") + " w-full min-w-0 flex-col border-b md:w-[310px] md:shrink-0 md:border-b-0 md:border-r"}>
         <div className="flex items-center gap-2 border-b p-3"><Search className="h-4 w-4 text-muted-foreground"/><Input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Rechercher une conversation…" aria-label="Rechercher une conversation"/></div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {conversations.isLoading && <div className="flex justify-center p-8"><Loader2 className="h-5 w-5 animate-spin"/></div>}
@@ -152,9 +153,9 @@ function TenantCustomerEmail() {
           {!conversations.isLoading && !filtered.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation. Cliquez sur « Nouveau message » pour écrire à un client.</p>}
         </div>
       </aside>
-      <div className={(selected || compose ? "flex" : "hidden md:flex") + " min-h-[480px] min-w-0 flex-1 flex-col"}>
+      <div className={(conversationMode ? "flex" : selected || compose ? "flex" : "hidden md:flex") + " min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
         {compose ? <>
-          <header className="flex items-center gap-3 border-b p-4"><Button variant="ghost" size="icon" className="md:hidden" onClick={()=>setCompose(false)} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><Mail className="h-5 w-5"/></span><div><h2 className="font-semibold">Nouveau message</h2><p className="text-xs text-muted-foreground">Le client pourra répondre directement à l’e-mail reçu.</p></div></header>
+          <header className="flex shrink-0 items-center gap-3 border-b p-4"><Button variant="ghost" size="icon" onClick={()=>{setCompose(false);setBody("");}} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><Mail className="h-5 w-5"/></span><div><h2 className="font-semibold">Nouveau message</h2><p className="text-xs text-muted-foreground">Le client pourra répondre directement à l’e-mail reçu.</p></div></header>
           <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
             <label className="grid gap-1 text-sm font-medium">Adresse e-mail du client<Input type="email" required maxLength={320} value={customerEmail} onChange={(e)=>setCustomerEmail(e.target.value)} placeholder="client@exemple.com"/></label>
             <label className="grid gap-1 text-sm font-medium">Nom du client (facultatif)<Input maxLength={120} value={customerName} onChange={(e)=>setCustomerName(e.target.value)} placeholder="Nom et prénom"/></label>
@@ -163,7 +164,7 @@ function TenantCustomerEmail() {
             <div className="mt-auto flex justify-end border-t pt-3"><Button type="submit" disabled={sending || !body.replace(/<[^>]*>/g, "").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Envoyer l’e-mail"}</Button></div>
           </form>
         </> : selected ? <>
-          <header className="flex items-center gap-3 border-b p-4"><Button variant="ghost" size="icon" className="md:hidden" onClick={()=>setSelectedId(null)} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0"><h2 className="truncate font-semibold">{selected.customer_name || selected.customer_email}</h2><p className="break-all text-xs text-muted-foreground">{selected.customer_email} · {selected.subject}</p></div></header>
+          <header className="flex shrink-0 items-center gap-3 border-b p-4"><Button variant="ghost" size="icon" onClick={()=>{setSelectedId(null);setBody("");}} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0"><h2 className="truncate font-semibold">{selected.customer_name || selected.customer_email}</h2><p className="break-all text-xs text-muted-foreground">{selected.customer_email} · {selected.subject}</p></div></header>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {messages.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin"/></div>}
             {messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
