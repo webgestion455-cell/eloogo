@@ -172,7 +172,6 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
       setShowNewConversation(false); setNewTenantId(""); setNewSubject(""); setNewBody(""); setComposerResetKey((key) => key + 1);
       setSelectedId(conversation.id); setMobileShowConversation(true);
       await Promise.all([qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }), qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", conversation.id] })]);
-      toast.success("Conversation initiée auprès de l’entreprise.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (error && typeof error === "object" && "message" in error ? String(error.message) : "Impossible de démarrer la conversation."));
     } finally { setCreatingConversation(false); }
