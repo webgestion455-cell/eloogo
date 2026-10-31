@@ -128,7 +128,31 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           await db.from("tenant_customer_email_conversations").update({
             last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open"
           }).eq("id", conversation.id).eq("tenant_id", conversation.tenant_id);
-          return Response.json({ ok: true });
+
+          // Queue a phone push notification for the business owner and its team.
+          // The shared dispatcher respects each user's notification_preferences.push_enabled
+          // and only sends to devices that have an active browser push subscription.
+          const { data: tenant } = await db.from("tenants").select("id,name,slug,created_by").eq("id", conversation.tenant_id).maybeSingle();
+          if (tenant) {
+            const recipientIds = new Set<string>();
+            if (tenant.created_by) recipientIds.add(tenant.created_by);
+            const { data: members } = await db.from("tenant_members").select("user_id").eq("tenant_id", tenant.id);
+            for (const member of members || []) if (member.user_id) recipientIds.add(member.user_id);
+            if (recipientIds.size) {
+              const preview = textBody.replace(/\s+/g, " ").slice(0, 150);
+              await db.from("notifications").insert([...recipientIds].map((userId) => ({
+                tenant_id: tenant.id,
+                user_id: userId,
+                event_key: "message.customer_email_reply",
+                title: "Nouvelle réponse d’un client par e-mail",
+                body: (conversation.customer_name || sender) + " : " + preview,
+                action_url: "/app/" + String(tenant.slug || "") + "/customer-email",
+                entity_type: "tenant_customer_email_conversation",
+                entity_id: conversation.id,
+              })));
+            }
+          }
+          return Response.json({ ok: true, notificationQueued: true });
         }
 
         if (businessTarget) {
