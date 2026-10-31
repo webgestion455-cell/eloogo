@@ -62,12 +62,38 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     const senderAvatar = typeof avatarCandidate === "string" ? avatarCandidate.slice(0, 2000) : null;
     const safeSubject = "ElooGo | " + String(conversation.subject || "Suivi de votre demande").replace(/[\r\n]/g, " ").slice(0, 160);
     const escapeEmail = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-    const date = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" }).format(new Date());
-    const initials = escapeEmail((senderName.trim().charAt(0) || "E").toLocaleUpperCase("fr-FR"));
-    const profile = senderAvatar
-      ? '<img src="' + escapeEmail(senderAvatar) + '" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;">'
-      : '<table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-radius:12px;background:#eef2f7;border:1px solid #e4e7ec;"><tr><td align="center" valign="middle" style="font-family:Verdana,Geneva,sans-serif;font-size:16px;font-weight:700;color:#475467;">' + initials + '</td></tr></table>';
-    const threadRows = '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + escapeEmail(senderName) + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(ELOOGO)</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + ' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + html + '</div><div style="padding:24px 0 0;font-size:12px;line-height:1.6;color:#2b2e2f;"><p style="margin:0 0 12px;">Cordialement,</p><p style="margin:0 0 12px;">' + escapeEmail(senderName) + ' | Spécialiste du Service Client</p><p style="margin:0;">ELOOGO</p></div></td></tr>';
+    // Include the complete conversation in the email, newest message first,
+    // matching the public contact-form reply thread.
+    const { data: conversationMessages } = await db.from("eloogo_support_messages")
+      .select("id,sender_id,sender_type,body,created_at")
+      .eq("conversation_id", conversation.id)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    const messageRows = conversationMessages || [];
+    const profileIds = [...new Set(messageRows.filter((m: any) => m.sender_type === "eloogo" && m.sender_id !== user.id).map((m: any) => m.sender_id))];
+    const profileNames = new Map<string, string>();
+    if (profileIds.length) {
+      const { data: profiles } = await db.from("profiles").select("id,full_name").in("id", profileIds);
+      for (const profile of profiles || []) profileNames.set(profile.id, profile.full_name || "Équipe support ElooGo");
+    }
+    const dateFormat = (value: string) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" }).format(new Date(value));
+    const initialsFor = (name: string) => escapeEmail((name.trim().charAt(0) || "E").toLocaleUpperCase("fr-FR"));
+    const profileFor = (name: string, avatar: string | null) => avatar && /^https:\/\//i.test(avatar)
+      ? '<img src="' + escapeEmail(avatar) + '" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;">'
+      : '<table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-radius:12px;background:#eef2f7;border:1px solid #e4e7ec;"><tr><td align="center" valign="middle" style="font-family:Verdana,Geneva,sans-serif;font-size:16px;font-weight:700;color:#475467;">' + initialsFor(name) + '</td></tr></table>';
+    const threadRows = messageRows.map((message: any, index: number) => {
+      const isSupport = message.sender_type === "eloogo";
+      const isCurrent = message.sender_id === user.id && message.body === "[[ELOOGO_HTML_V1]]:" + parsed.data.bodyHtml;
+      const name = isSupport ? (isCurrent ? senderName : (profileNames.get(message.sender_id) || "Équipe support ElooGo")) : (tenant.name || "Entreprise");
+      const bodyHtml = isCurrent ? html : (String(message.body || "").startsWith("[[ELOOGO_HTML_V1]]:") ? sanitizeHtml(String(message.body).slice("[[ELOOGO_HTML_V1]]:".length)) : "<p>" + esc(String(message.body || "")).replace(/\r?\n/g, "<br>") + "</p>");
+      const label = isSupport ? "ELOOGO" : "ENTREPRISE";
+      const date = dateFormat(message.created_at);
+      const profile = profileFor(name, isCurrent ? senderAvatar : null);
+      const separator = index === 0 ? "" : '<tr><td colspan="2" style="padding:18px 0 16px;"><div style="height:1px;background:#e4e7ec;font-size:1px;line-height:1px;">&nbsp;</div></td></tr>';
+      const signature = isCurrent ? '<div style="padding:24px 0 0;font-size:12px;line-height:1.6;color:#2b2e2f;"><p style="margin:0 0 12px;">Cordialement,</p><p style="margin:0 0 12px;">' + escapeEmail(senderName) + ' | Spécialiste du Service Client</p><p style="margin:0;">ELOOGO</p></div>' : "";
+      return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + escapeEmail(name) + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + ' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + bodyHtml + '</div>' + signature + '</td></tr>';
+    }).join("");
+    if (!threadRows) return Response.json({ error: "Impossible de charger l’historique de la conversation." }, { status: 502 });
     const threadHtmlTable = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">' + threadRows + '</table>';
     const emailHtml = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>' + escapeEmail(safeSubject) + '</title></head><body style="margin:0;padding:0;background:#ffffff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td style="padding:0 0 18px;">' + threadHtmlTable + '</td></tr></table></td></tr></table></body></html>';
     const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"}, body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"business-support+"+conversation.id+"@eloogo.app",subject:safeSubject,html:emailHtml,text:textBody + "\\n\\nCordialement,\\n\\n" + senderName + " | Spécialiste du Service Client\\n\\nELOOGO",headers:{"X-ElooGo-Conversation-ID":conversation.id}}) });
