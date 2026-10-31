@@ -115,7 +115,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   return (
     <article data-sender-id={senderId} className="w-full min-w-0 border-b border-solid border-slate-300 bg-background px-3 py-4 last:border-b-0 sm:px-4 sm:py-5">
       <div className="flex min-w-0 items-start gap-3">
-        <ProfileAvatar name={author} src={isBusiness ? null : agent?.avatar_url} business={isBusiness} brand={isSupport} />
+        <ProfileAvatar name={author} src={isSupport ? agent?.avatar_url : null} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-normal uppercase text-[#2b2e2f]">(ELOOGO)</span>}</h3>
