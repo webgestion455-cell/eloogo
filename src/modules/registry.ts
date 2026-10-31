@@ -121,9 +121,9 @@ export function bottomNavFor<T extends { key: string }>(items: T[], sector: stri
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
   if (sector === "live_chat") {
-    const dedicated = new Set(["dashboard", "customer-chat", "customer-email", "live-messages", "team", "billing", "settings"]);
+    const dedicated = new Set(["dashboard", "customer-chat", "customer-email", "live-messages", "team", "domains", "billing", "settings"]);
     return NAV.filter((n) => dedicated.has(n.key) && (n.module === "core" || modules.includes(n.module)))
-      .map((n) => ({ ...n, group: n.key === "billing" || n.key === "settings" || n.key === "team" ? "Gestion" : "Messagerie" }));
+      .map((n) => ({ ...n, group: n.key === "billing" || n.key === "settings" || n.key === "team" || n.key === "domains" ? "Gestion" : "Messagerie" }));
   }
   const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module) || ((sector === "commerce" || sector === "fashion") && n.module === "delivery"));
   const head = fixed.filter((n) => !["site", "reviews", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
