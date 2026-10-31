@@ -19,7 +19,7 @@ type Conversation = { id: string; tenant_id: string; customer_name: string; cust
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string | null; sender_type: "business" | "customer"; sender_name: string; sender_avatar_url: string | null; body_html: string; body_text: string; delivery_status: string; created_at: string };
 const fallbackBusiness = "https://eloogo.app/avatars/business.svg";
 const fallbackCustomer = "https://eloogo.app/avatars/eloogo-support.svg";
-type EmailProfile = { display_name: string; avatar_url: string | null; signature: string };
+type EmailProfile = { display_name: string; avatar_url: string | null; signature: string; signoff: string };
 const imageFileUrl = async (file: File, tenantId: string) => {
   if (!file.type.startsWith("image/")) throw new Error("Choisissez un fichier image.");
   if (file.size > 4 * 1024 * 1024) throw new Error("L’image doit faire 4 Mo maximum.");
@@ -47,6 +47,7 @@ function TenantCustomerEmail() {
   const [profileName, setProfileName] = useState("");
   const [profileAvatar, setProfileAvatar] = useState("");
   const [profileSignature, setProfileSignature] = useState("");
+  const [profileSignoff, setProfileSignoff] = useState("Cordialement,");
   const [companyLogo, setCompanyLogo] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -72,7 +73,7 @@ function TenantCustomerEmail() {
   const emailSettings = useQuery({ queryKey: ["tenant-customer-email-profile", tenant.id], queryFn: async () => request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id)) });
   useEffect(() => {
     const profile = emailSettings.data?.emailProfile as EmailProfile | null | undefined;
-    setProfileName(profile?.display_name || ""); setProfileAvatar(profile?.avatar_url || ""); setProfileSignature(profile?.signature || ""); setCompanyLogo(emailSettings.data?.companyLogoUrl || "");
+    setProfileName(profile?.display_name || ""); setProfileAvatar(profile?.avatar_url || ""); setProfileSignature(profile?.signature || ""); setProfileSignoff(profile?.signoff ?? "Cordialement,"); setCompanyLogo(emailSettings.data?.companyLogoUrl || "");
   }, [emailSettings.data, tenant.id]);
   const messages = useQuery({
     queryKey: ["tenant-customer-email-messages", tenant.id, selectedId],
@@ -94,7 +95,7 @@ function TenantCustomerEmail() {
   async function saveEmailProfile(event: React.FormEvent) {
     event.preventDefault(); setSavingProfile(true);
     try {
-      await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "save-profile", tenantId: tenant.id, displayName: profileName, avatarUrl: profileAvatar || null, signature: profileSignature, companyLogoUrl: companyLogo || null }) });
+      await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "save-profile", tenantId: tenant.id, displayName: profileName, avatarUrl: profileAvatar || null, signature: profileSignature, signoff: profileSignoff, companyLogoUrl: companyLogo || null }) });
       await qc.invalidateQueries({ queryKey: ["tenant-customer-email-profile", tenant.id] });
       toast.success("Profil et signature e-mail enregistrés.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Impossible d’enregistrer le profil."); }
@@ -143,6 +144,7 @@ function TenantCustomerEmail() {
         <div className="space-y-2"><label className="text-sm font-medium">Photo de profil de l’agent</label><div className="flex items-center gap-3"><img src={profileAvatar || fallbackBusiness} alt="" className="h-12 w-12 rounded-xl border object-cover"/><label className="inline-flex cursor-pointer items-center rounded-lg border px-3 py-2 text-sm hover:bg-muted">{uploadingAvatar ? "Envoi…" : "Choisir une image"}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" disabled={uploadingAvatar} onChange={(e)=>{void chooseImage(e.target.files?.[0],"avatar");e.currentTarget.value="";}}/></label></div><p className="text-xs text-muted-foreground">PNG, JPG ou WebP · 4 Mo maximum.</p></div>
         <label className="grid content-start gap-1.5 text-sm font-medium">Nom affiché à côté de la photo<Input value={profileName} onChange={(e)=>setProfileName(e.target.value)} maxLength={120} placeholder="Bella Koné"/></label>
         <label className="grid gap-1.5 text-sm font-medium md:col-span-2">Fonction ou signature courte<Input value={profileSignature} onChange={(e)=>setProfileSignature(e.target.value)} maxLength={300} placeholder="Spécialiste senior du service client"/><span className="text-xs font-normal text-muted-foreground">Affichée après le nom : « Bella Koné | Spécialiste senior du service client ».</span></label>
+        <label className="grid gap-1.5 text-sm font-medium md:col-span-2">Formule de politesse de fin d’e-mail<Input value={profileSignoff} onChange={(e)=>setProfileSignoff(e.target.value)} maxLength={80} placeholder="Cordialement,"/><span className="text-xs font-normal text-muted-foreground">Personnalisez cette formule : « Cordialement », « Warm regards », « Bien à vous »… Laissez le champ vide pour ne mettre aucune formule.</span></label>
         <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">Logo de l’entreprise dans l’en-tête</label><div className="flex flex-wrap items-center gap-3">{companyLogo && <img src={companyLogo} alt="Aperçu du logo" className="max-h-12 max-w-40 rounded-lg border object-contain p-1"/>}<label className="inline-flex cursor-pointer items-center rounded-lg border px-3 py-2 text-sm hover:bg-muted">{uploadingLogo ? "Envoi…" : "Choisir le logo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" disabled={uploadingLogo} onChange={(e)=>{void chooseImage(e.target.files?.[0],"logo");e.currentTarget.value="";}}/></label><Button type="button" variant="ghost" size="sm" onClick={()=>setCompanyLogo("")}>Retirer le logo personnalisé</Button></div><p className="text-xs text-muted-foreground">Le logo sera centré et adapté à la largeur de l’e-mail.</p></div>
       </div>
       <div className="flex justify-end border-t pt-3"><Button type="submit" disabled={savingProfile || uploadingAvatar || uploadingLogo}>{savingProfile ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}{savingProfile ? "Enregistrement…" : "Enregistrer mon identité e-mail"}</Button></div>
