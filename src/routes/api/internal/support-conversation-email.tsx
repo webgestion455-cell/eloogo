@@ -70,11 +70,31 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       .order("created_at", { ascending: false })
       .limit(100);
     const messageRows = conversationMessages || [];
-    const profileIds = [...new Set(messageRows.filter((m: any) => m.sender_type === "eloogo" && m.sender_id !== user.id).map((m: any) => m.sender_id))];
+    // Resolve each historical ElooGo sender using the same identity precedence as
+    // the currently replying agent. profiles.full_name alone can contain a generic
+    // support label and must never overwrite the agent's real display name.
+    const supportSenderIds = [...new Set(messageRows.filter((m: any) => m.sender_type === "eloogo" && typeof m.sender_id === "string").map((m: any) => m.sender_id))];
     const profileNames = new Map<string, string>();
-    if (profileIds.length) {
-      const { data: profiles } = await db.from("profiles").select("id,full_name").in("id", profileIds);
-      for (const profile of profiles || []) profileNames.set(profile.id, profile.full_name || "Équipe support ElooGo");
+    if (supportSenderIds.length) {
+      const { data: profiles } = await db.from("profiles").select("id,full_name").in("id", supportSenderIds);
+      const profileById = new Map((profiles || []).map((profile: any) => [profile.id, profile.full_name]));
+      for (const senderId of supportSenderIds) {
+        const { data: historicalAuth } = await db.auth.admin.getUserById(senderId);
+        const historicalUser = historicalAuth?.user;
+        const historicalMetadata = {
+          ...((historicalUser?.app_metadata || {}) as Record<string, unknown>),
+          ...((historicalUser?.user_metadata || {}) as Record<string, unknown>),
+        };
+        const historicalProfileName = profileById.get(senderId);
+        const historicalName = [
+          historicalMetadata.display_name,
+          historicalMetadata.full_name,
+          historicalMetadata.name,
+          historicalProfileName,
+          historicalUser?.email?.split("@")[0],
+        ].find((value) => typeof value === "string" && value.trim() && value.trim().toLowerCase() !== "équipe support eloogo");
+        if (historicalName) profileNames.set(senderId, String(historicalName).replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 100));
+      }
     }
     const dateFormat = (value: string) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" }).format(new Date(value));
     const initialsFor = (name: string) => escapeEmail((name.trim().charAt(0) || "E").toLocaleUpperCase("fr-FR"));
