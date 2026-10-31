@@ -118,6 +118,28 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
         ...(attachment ?? {}),
       });
       if (error) throw error;
+
+      // Persist the reply first, then notify the business by email using the same
+      // delivery pipeline as the initial support conversation message.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Réponse enregistrée, mais session expirée : l’e-mail n’a pas été envoyé.");
+
+      let emailSent = false;
+      let emailError = "erreur d’envoi";
+      try {
+        const emailResponse = await fetch("/api/internal/support-conversation-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+          body: JSON.stringify({ conversationId: selected.id, bodyHtml: html || "<p>Image jointe dans votre espace ElooGo.</p>" }),
+        });
+        const emailResult = await emailResponse.json().catch(() => ({})) as { error?: string; sent?: boolean };
+        emailSent = emailResponse.ok && emailResult.sent === true;
+        if (!emailSent) emailError = emailResult.error || "erreur d’envoi";
+      } catch (emailFailure) {
+        emailError = emailFailure instanceof Error ? emailFailure.message : emailError;
+      }
+
       setBody("");
       setImageFile(null);
       setComposerResetKey((key) => key + 1);
@@ -125,6 +147,11 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
         qc.invalidateQueries({ queryKey: ["admin-eloogo-support-messages", selected.id] }),
         qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] }),
       ]);
+      if (emailSent) {
+        toast.success("Réponse envoyée et e-mail transmis à l’entreprise.");
+      } else {
+        toast.error("Réponse enregistrée dans ElooGo, mais l’e-mail n’a pas été envoyé : " + emailError);
+      }
     } catch (error) {
       if (uploadedPath) await removeUnattachedSupportImage(uploadedPath);
       toast.error(error instanceof Error ? error.message : "Impossible d'envoyer la réponse.");
