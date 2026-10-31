@@ -10,10 +10,18 @@ async function authorize(request: Request, tenantId: string) {
   if (!bearer) return null;
   const { data: result, error } = await db.auth.getUser(bearer);
   if (error || !result.user) return null;
-  const { data: permissions, error: pe } = await db.rpc("my_permissions", { _tenant: tenantId });
-  if (pe || !Array.isArray(permissions) || !(permissions.includes("*") || permissions.includes("settings.manage"))) return null;
-  const { data: tenant, error: te } = await db.from("tenants").select("id,status").eq("id", tenantId).maybeSingle();
+  const { data: tenant, error: te } = await db.from("tenants").select("id,status,created_by,sector").eq("id", tenantId).maybeSingle();
   if (te || !tenant || tenant.status !== "active") return null;
+  let permitted = tenant.created_by === result.user.id;
+  if (!permitted) {
+    const { data: member } = await db.from("tenant_members").select("user_id,role").eq("tenant_id", tenantId).eq("user_id", result.user.id).maybeSingle();
+    if (member && (member.role === "owner" || member.role === "admin")) permitted = true;
+    else if (member) {
+      const { data: permissions } = await db.from("role_permissions").select("permission").eq("sector", tenant.sector).eq("role", member.role).eq("permission", "settings.manage").limit(1);
+      permitted = Boolean(permissions?.length);
+    }
+  }
+  if (!permitted) return null;
   return { user: result.user, tenant };
 }
 async function handler(request: Request) {
