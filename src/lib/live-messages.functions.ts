@@ -1,0 +1,64 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
+import { resolveFedaPayBase } from "@/lib/fedapay-environment";
+import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+
+export const getLiveMessageWallet = createServerFn({ method: "GET" })
+.middleware([requireSupabaseAuth])
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+.handler(async ({ data, context }) => {
+ const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+ if (!allowed) throw new Error("forbidden");
+ const { data: tenant } = await context.supabase.from("tenants").select("sector").eq("id", data.tenantId).maybeSingle();
+ if (tenant?.sector !== "live_chat") throw new Error("wrong_sector");
+ const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+ const [w,p] = await Promise.all([
+  supabaseAdmin.from("tenant_live_message_wallets").select("free_sent_used,free_received_used,paid_message_balance").eq("tenant_id",data.tenantId).maybeSingle(),
+  supabaseAdmin.from("tenant_live_message_purchases").select("id,message_quantity,total_fcfa,status,created_at,paid_at").eq("tenant_id",data.tenantId).order("created_at",{ascending:false}).limit(25)
+ ]);
+ if(w.error||p.error) throw new Error("wallet_unavailable");
+ return {wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},purchases:p.data??[]};
+});
+
+export const createLiveMessageCheckout = createServerFn({ method: "POST" })
+.middleware([requireSupabaseAuth])
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) }).parse(d))
+.handler(async ({ data, context }) => {
+ const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+ if (!allowed) throw new Error("forbidden");
+ const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
+ if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
+ const key=process.env["FEDAPAY_SECRET_KEY"];
+ if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
+ const {visibleMethods}=await import("@/lib/payment-visibility.server");
+ if(!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
+ const email=context.claims?.email??"";
+ const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
+ const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
+ if(!email) throw new Error("payment_email_required");
+ if(!phone) throw new Error("payment_phone_required");
+ const total=data.quantity*25;
+ if(!Number.isSafeInteger(total)||total<25||total>25000000) throw new Error("invalid_message_quantity");
+ const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+ const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:25,provider:"fedapay",status:"pending"}).select("id").single();
+ if(error||!purchase) throw new Error("purchase_create_failed");
+ const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
+ const origin=trustedAppOrigin();
+ const response=await fetch(`${base}/v1/transactions`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),body:JSON.stringify({
+  description:`ElooGo Live — ${data.quantity} messages`,items:1,amount:total,currency:{iso:"XOF"},
+  callback_url:`${origin}/app/${tenant.slug}/billing?live_messages=return`,
+  customer:{email,firstname:"Client",lastname:"ElooGo",phone_number:phone},
+  custom_metadata:{type:"live_chat_messages",tenant_id:tenant.id,purchase_id:purchase.id,quantity:data.quantity,amount:total,currency:"XOF"}
+ })});
+ const json=await response.json().catch(()=>null) as Record<string,any>|null;
+ const tx=json?.["v1/transaction"]??json?.transaction??json?.data?.transaction??json?.data??json;
+ if(!response.ok||!tx?.id){await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id);throw new Error("payment_provider_error");}
+ const tokenResponse=await fetch(`${base}/v1/transactions/${tx.id}/token`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000)});
+ const tokenJson=await tokenResponse.json().catch(()=>null) as Record<string,any>|null;
+ const url=tokenJson?.["v1/transaction"]?.payment_url??tokenJson?.transaction?.payment_url??tokenJson?.payment_url??tokenJson?.url;
+ if(!tokenResponse.ok||typeof url!=="string"||!url.startsWith("https://")){await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed",provider_reference:String(tx.id)}).eq("id",purchase.id);throw new Error("payment_provider_error");}
+ await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:String(tx.id)}).eq("id",purchase.id);
+ return {status:"redirect" as const,url,total_fcfa:total,quantity:data.quantity};
+});
