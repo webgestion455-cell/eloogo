@@ -64,14 +64,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
         const senderName = String(metadata.display_name || metadata.full_name || metadata.name || authorProfile?.full_name || user.email?.split("@")[0] || "Équipe support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
         const avatarCandidate = [metadata.avatar_url, metadata.picture, metadata.photo_url, metadata.profile_image_url].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
         const senderAvatar = typeof avatarCandidate === "string" ? avatarCandidate.slice(0, 2000) : null;
-        const topic = String(contact.topic || "").replace(/[\\r\\n<>]/g, " ").trim().slice(0, 100);
         const safeSubject = "ElooGo | Suivi de votre demande";
-        const sentAt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Porto-Novo" }).format(new Date());
-        const avatarUrl = senderAvatar ? senderAvatar.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;") : "";
-        const avatarInitial = senderName.trim().charAt(0).toLocaleUpperCase("fr-FR") || "E";
-        const avatarMarkup = avatarUrl
-          ? '<img src="' + avatarUrl + '" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:10px;object-fit:cover;border:0;">'
-          : '<table role="presentation" width="40" height="40" cellpadding="0" cellspacing="0" border="0" style="width:40px;height:40px;border-collapse:separate;border:1px solid #e2e5eb;border-radius:10px;background:#f1f2f6;"><tr><td width="40" height="40" align="center" valign="middle" style="font-size:16px;font-weight:700;color:#667085;">' + avatarInitial + '</td></tr></table>';
         const escapeEmail = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
         const threadItems = [
           { name: senderName, avatar: senderAvatar, date: new Date().toISOString(), html: htmlBody, type: "support" as const },
