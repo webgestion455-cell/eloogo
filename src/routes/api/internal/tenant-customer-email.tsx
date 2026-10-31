@@ -8,7 +8,7 @@ const startSchema = z.object({
   customerEmail: z.string().trim().email().max(320),
   subject: z.string().trim().min(1).max(180), bodyHtml: z.string().min(1).max(18000),
 });
-const profileSchema = z.object({ action: z.literal("save-profile"), tenantId: z.string().uuid(), displayName: z.string().trim().max(120).default(""), avatarUrl: z.string().url().max(2000).nullable().optional(), signature: z.string().trim().max(300).default(""), companyLogoUrl: z.string().url().max(2000).nullable().optional() });
+const profileSchema = z.object({ action: z.literal("save-profile"), tenantId: z.string().uuid(), displayName: z.string().trim().max(120).default(""), avatarUrl: z.string().url().max(2000).nullable().optional(), signature: z.string().trim().max(300).default(""), signoff: z.string().trim().max(80).default("Cordialement,"), companyLogoUrl: z.string().url().max(2000).nullable().optional() });
 const replySchema = z.object({
   action: z.literal("reply"), tenantId: z.string().uuid(),
   conversationId: z.string().uuid(), bodyHtml: z.string().min(1).max(18000),
@@ -40,11 +40,12 @@ async function identity(user: any, tenantId: string) {
   const { data: profile } = await db.from("profiles").select("*").eq("id",user.id).maybeSingle();
   const meta = { ...(user.app_metadata || {}), ...(user.user_metadata || {}) };
   const profileFields = (profile || {}) as Record<string, unknown>;
-  const { data: configured } = await db.from("tenant_customer_email_profiles").select("display_name,avatar_url,signature").eq("tenant_id",tenantId).eq("user_id",user.id).maybeSingle();
+  const { data: configured } = await db.from("tenant_customer_email_profiles").select("display_name,avatar_url,signature,signoff").eq("tenant_id",tenantId).eq("user_id",user.id).maybeSingle();
   const name = String(configured?.display_name || meta.display_name || meta.full_name || meta.name || profileFields.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\r\n"]/g," ").trim().slice(0,120);
   const avatar = [configured?.avatar_url,meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profileFields.avatar_url,profileFields.photo_url,profileFields.avatar,profileFields.profile_image_url,profileFields.picture].find((v)=>typeof v==="string" && /^https:\/\//i.test(v));
   const signature = String(configured?.signature || "").replace(/[<>\r\n]/g," ").trim().slice(0,300);
-  return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, profile };
+  const signoff = String(configured?.signoff ?? "Cordialement,").replace(/[<>\r\n]/g," ").trim().slice(0,80);
+  return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, signoff, profile };
 }
 function emailThread(tenantName: string, logoUrl: string | null, messages: any[]) {
   const rows = [...messages].reverse().map((m) => {
@@ -57,7 +58,8 @@ function emailThread(tenantName: string, logoUrl: string | null, messages: any[]
     const date = new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Porto-Novo"}).format(new Date(m.created_at));
     const label = isBusiness ? esc(tenantName) : "CLIENT";
     const signature = String(m.sender_signature || "").trim();
-    return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="42" valign="top" style="width:42px;padding:0 12px 0 0;"><img src="'+esc(avatar)+'" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+(isBusiness?'<div style="padding-top:20px;font-size:12px;line-height:1.6;color:#2b2e2f;">Cordialement,</div><div style="height:12px;line-height:12px;">&nbsp;</div><div style="font-weight:400;font-weight:normal;">'+esc(name)+(signature?' | '+esc(signature):'')+'</div><div style="height:12px;line-height:12px;">&nbsp;</div><div>'+esc(tenantName)+'</div>':"")+'</td></tr>';
+    const signoff = String(m.sender_signoff ?? "Cordialement,").trim();
+    return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="42" valign="top" style="width:42px;padding:0 12px 0 0;"><img src="'+esc(avatar)+'" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+(isBusiness?(signoff?'<div style="padding-top:20px;font-size:12px;line-height:1.6;color:#2b2e2f;">'+esc(signoff)+'</div>':'')+'<div style="height:12px;line-height:12px;">&nbsp;</div><div style="font-weight:normal;">'+esc(name)+(signature?' | '+esc(signature):'')+'</div><div style="height:12px;line-height:12px;">&nbsp;</div><div>'+esc(tenantName)+'</div>':"")+'</td></tr>';
   }).join("");
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>'+esc(tenantName)+'</title></head><body style="margin:0;padding:0;background:#fff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;background:#fff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td align="center" style="padding:0 0 24px;text-align:center;">'+(logoUrl?'<img src="'+esc(logoUrl)+'" alt="'+esc(tenantName)+'" style="display:block;max-width:220px;max-height:72px;width:auto;height:auto;margin:0 auto;border:0;">':'<div style="font-family:Arial,sans-serif;font-size:22px;font-weight:700;line-height:1.3;color:#202124;text-align:center;">'+esc(tenantName)+'</div>')+'</td></tr>'+rows+'</table></td></tr></table></body></html>';
 }
@@ -91,7 +93,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       if(parsedProfile.success){
         const {user,tenant}=await authorize(token,parsedProfile.data.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
         const p=parsedProfile.data;
-        const {error}=await db.from("tenant_customer_email_profiles").upsert({tenant_id:tenant.id,user_id:user.id,display_name:p.displayName.trim().slice(0,120),avatar_url:p.avatarUrl||null,signature:p.signature.trim().slice(0,300),updated_at:new Date().toISOString()},{onConflict:"tenant_id,user_id"});
+        const {error}=await db.from("tenant_customer_email_profiles").upsert({tenant_id:tenant.id,user_id:user.id,display_name:p.displayName.trim().slice(0,120),avatar_url:p.avatarUrl||null,signature:p.signature.trim().slice(0,300),signoff:p.signoff.trim().slice(0,80),updated_at:new Date().toISOString()},{onConflict:"tenant_id,user_id"});
         if(error) return Response.json({error:"Impossible d’enregistrer le profil e-mail."},{status:500});
         const settings={...((tenant.settings&&typeof tenant.settings==="object")?tenant.settings:{})} as Record<string,unknown>;
         if(p.companyLogoUrl) settings.email_logo_url=p.companyLogoUrl; else delete settings.email_logo_url;
@@ -121,7 +123,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         conversation=data; recipient=data.customer_email; safeSubject=data.subject;
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
-        conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,
+        conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,sender_signoff:agent.signoff,
         body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody,delivery_status:"pending"
       }).select("*").single();
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
