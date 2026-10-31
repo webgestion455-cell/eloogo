@@ -128,8 +128,8 @@ function TenantCustomerEmail() {
     } finally { setSending(false); }
   }
 
-  return <div className="animate-rise max-w-full min-w-0">
-    <PageHeader title="E-mails clients" desc="Écrivez à vos clients depuis ElooGo. Vos e-mails utilisent un format professionnel avec le nom, la photo de profil et la signature de l’agent connecté." actions={<Button onClick={() => { setSelectedId(null); setCompose(true); setBody(""); setSubject(""); }}><Plus className="mr-2 h-4 w-4"/>Nouveau message</Button>} />
+  return <div className={conversationMode ? "fixed inset-0 z-[100] flex min-h-0 flex-col overflow-hidden bg-background p-0" : "animate-rise max-w-full min-w-0"}>
+    {!conversationMode && <PageHeader title="E-mails clients" desc="Écrivez à vos clients depuis ElooGo. Vos e-mails utilisent un format professionnel avec le nom, la photo de profil et la signature de l’agent connecté." actions={<Button onClick={() => { setSelectedId(null); setCompose(true); setBody(""); setSubject(""); }}><Plus className="mr-2 h-4 w-4"/>Nouveau message</Button>} />
     <form onSubmit={saveEmailProfile} className="mb-5 grid gap-4 rounded-2xl border bg-background p-4 shadow-sm sm:p-5">
       <div><h2 className="font-semibold">Identité e-mail de l’agent</h2><p className="mt-1 text-sm text-muted-foreground">Ces informations apparaissent dans les messages envoyés aux clients. Chaque membre dispose de son propre profil.</p></div>
       <div className="grid gap-4 md:grid-cols-2">
