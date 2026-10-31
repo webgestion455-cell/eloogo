@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mail, Send, Plus, Search, Loader2, ArrowLeft, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,6 +19,18 @@ type Conversation = { id: string; tenant_id: string; customer_name: string; cust
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string | null; sender_type: "business" | "customer"; sender_name: string; sender_avatar_url: string | null; body_html: string; body_text: string; delivery_status: string; created_at: string };
 const fallbackBusiness = "https://eloogo.app/avatars/business.svg";
 const fallbackCustomer = "https://eloogo.app/avatars/eloogo-support.svg";
+type EmailProfile = { display_name: string; avatar_url: string | null; signature: string };
+const imageFileUrl = async (file: File, tenantId: string) => {
+  if (!file.type.startsWith("image/")) throw new Error("Choisissez un fichier image.");
+  if (file.size > 4 * 1024 * 1024) throw new Error("L’image doit faire 4 Mo maximum.");
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("Session expirée. Reconnectez-vous.");
+  const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+  const path = `${auth.user.id}/tenant-email/${tenantId}-${Date.now()}.${extension}`;
+  const { error } = await supabase.storage.from("eloogo-agent-avatars").upload(path, file, { upsert: false, contentType: file.type, cacheControl: "3600" });
+  if (error) throw new Error("Impossible de téléverser l’image. Vérifiez les droits de stockage.");
+  return supabase.storage.from("eloogo-agent-avatars").getPublicUrl(path).data.publicUrl;
+};
 
 function TenantCustomerEmail() {
   const { tenant, can } = useTenant();
@@ -32,6 +44,13 @@ function TenantCustomerEmail() {
   const [body, setBody] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [sending, setSending] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profileAvatar, setProfileAvatar] = useState("");
+  const [profileSignature, setProfileSignature] = useState("");
+  const [companyLogo, setCompanyLogo] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   async function request(path: string, init?: RequestInit) {
     const { data } = await supabase.auth.getSession();
@@ -49,6 +68,11 @@ function TenantCustomerEmail() {
     queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id))).conversations as Conversation[],
   });
   const selected = (conversations.data ?? []).find((item) => item.id === selectedId) ?? null;
+  const emailSettings = useQuery({ queryKey: ["tenant-customer-email-profile", tenant.id], queryFn: async () => request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id)) });
+  useEffect(() => {
+    const profile = emailSettings.data?.emailProfile as EmailProfile | null | undefined;
+    setProfileName(profile?.display_name || ""); setProfileAvatar(profile?.avatar_url || ""); setProfileSignature(profile?.signature || ""); setCompanyLogo(emailSettings.data?.companyLogoUrl || "");
+  }, [emailSettings.data, tenant.id]);
   const messages = useQuery({
     queryKey: ["tenant-customer-email-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId),
@@ -58,6 +82,24 @@ function TenantCustomerEmail() {
   if (!can("messages.manage")) return <Forbidden />;
 
   const filtered = (conversations.data ?? []).filter((item) => !search || [item.customer_name, item.customer_email, item.subject, item.last_message_preview].some((value) => (value || "").toLowerCase().includes(search.toLowerCase())));
+
+  async function saveEmailProfile(event: React.FormEvent) {
+    event.preventDefault(); setSavingProfile(true);
+    try {
+      await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "save-profile", tenantId: tenant.id, displayName: profileName, avatarUrl: profileAvatar || null, signature: profileSignature, companyLogoUrl: companyLogo || null }) });
+      await qc.invalidateQueries({ queryKey: ["tenant-customer-email-profile", tenant.id] });
+      toast.success("Profil et signature e-mail enregistrés.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Impossible d’enregistrer le profil."); }
+    finally { setSavingProfile(false); }
+  }
+  async function chooseImage(file: File | undefined, kind: "avatar" | "logo") {
+    if (!file) return;
+    const setBusy = kind === "avatar" ? setUploadingAvatar : setUploadingLogo;
+    setBusy(true);
+    try { const url = await imageFileUrl(file, tenant.id); if (kind === "avatar") setProfileAvatar(url); else setCompanyLogo(url); toast.success(kind === "avatar" ? "Photo ajoutée. Enregistrez le profil pour l’utiliser." : "Logo ajouté. Enregistrez le profil pour l’utiliser."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Téléversement impossible."); }
+    finally { setBusy(false); }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -87,6 +129,16 @@ function TenantCustomerEmail() {
 
   return <div className="animate-rise max-w-full min-w-0">
     <PageHeader title="E-mails clients" desc="Écrivez à vos clients depuis ElooGo. Vos e-mails utilisent un format professionnel avec le nom, la photo de profil et la signature de l’agent connecté." actions={<Button onClick={() => { setSelectedId(null); setCompose(true); setBody(""); setSubject(""); }}><Plus className="mr-2 h-4 w-4"/>Nouveau message</Button>} />
+    <form onSubmit={saveEmailProfile} className="mb-5 grid gap-4 rounded-2xl border bg-background p-4 shadow-sm sm:p-5">
+      <div><h2 className="font-semibold">Identité e-mail de l’agent</h2><p className="mt-1 text-sm text-muted-foreground">Ces informations apparaissent dans les messages envoyés aux clients. Chaque membre dispose de son propre profil.</p></div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-2"><label className="text-sm font-medium">Photo de profil de l’agent</label><div className="flex items-center gap-3"><img src={profileAvatar || fallbackBusiness} alt="" className="h-12 w-12 rounded-xl border object-cover"/><label className="inline-flex cursor-pointer items-center rounded-lg border px-3 py-2 text-sm hover:bg-muted">{uploadingAvatar ? "Envoi…" : "Choisir une image"}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" disabled={uploadingAvatar} onChange={(e)=>{void chooseImage(e.target.files?.[0],"avatar");e.currentTarget.value="";}}/></label></div><p className="text-xs text-muted-foreground">PNG, JPG ou WebP · 4 Mo maximum.</p></div>
+        <label className="grid content-start gap-1.5 text-sm font-medium">Nom affiché à côté de la photo<Input value={profileName} onChange={(e)=>setProfileName(e.target.value)} maxLength={120} placeholder="Bella Koné"/></label>
+        <label className="grid gap-1.5 text-sm font-medium md:col-span-2">Fonction ou signature courte<Input value={profileSignature} onChange={(e)=>setProfileSignature(e.target.value)} maxLength={300} placeholder="Spécialiste senior du service client"/><span className="text-xs font-normal text-muted-foreground">Affichée après le nom : « Bella Koné | Spécialiste senior du service client ».</span></label>
+        <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">Logo de l’entreprise dans l’en-tête</label><div className="flex flex-wrap items-center gap-3">{companyLogo && <img src={companyLogo} alt="Aperçu du logo" className="max-h-12 max-w-40 rounded-lg border object-contain p-1"/>}<label className="inline-flex cursor-pointer items-center rounded-lg border px-3 py-2 text-sm hover:bg-muted">{uploadingLogo ? "Envoi…" : "Choisir le logo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" disabled={uploadingLogo} onChange={(e)=>{void chooseImage(e.target.files?.[0],"logo");e.currentTarget.value="";}}/></label><Button type="button" variant="ghost" size="sm" onClick={()=>setCompanyLogo("")}>Retirer le logo personnalisé</Button></div><p className="text-xs text-muted-foreground">Le logo sera centré et adapté à la largeur de l’e-mail.</p></div>
+      </div>
+      <div className="flex justify-end border-t pt-3"><Button type="submit" disabled={savingProfile || uploadingAvatar || uploadingLogo}>{savingProfile ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}{savingProfile ? "Enregistrement…" : "Enregistrer mon identité e-mail"}</Button></div>
+    </form>
     <section className="flex min-h-[min(72dvh,760px)] min-w-0 flex-col overflow-hidden rounded-2xl border bg-background shadow-sm md:flex-row">
       <aside className={(selected && !compose ? "hidden md:flex" : "flex") + " w-full min-w-0 flex-col border-b md:w-[310px] md:shrink-0 md:border-b-0 md:border-r"}>
         <div className="flex items-center gap-2 border-b p-3"><Search className="h-4 w-4 text-muted-foreground"/><Input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Rechercher une conversation…" aria-label="Rechercher une conversation"/></div>
