@@ -27,7 +27,7 @@ function validEmail(v: string) { return v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^
 async function authorize(token: string, tenantId: string) {
   const { data: auth, error } = await db.auth.getUser(token);
   if (error || !auth.user) return { user: null, tenant: null };
-  const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by,sector").eq("id",tenantId).maybeSingle();
+  const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by,sector,settings").eq("id",tenantId).maybeSingle();
   if (!tenant) return { user: null, tenant: null };
   if (tenant.created_by === auth.user.id) return { user: auth.user, tenant };
   const { data: member } = await db.from("tenant_members").select("user_id,role").eq("tenant_id",tenantId).eq("user_id",auth.user.id).limit(1).maybeSingle();
@@ -126,9 +126,11 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       }).select("*").single();
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
       const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
+      const tenantSettings = (tenant.settings && typeof tenant.settings === "object" ? tenant.settings : {}) as Record<string, any>;
+      const emailLogo = [tenantSettings.email_logo_url,tenantSettings.logo_url,tenantSettings.logoUrl,tenantSettings.brand_logo_url,tenantSettings.branding?.logo_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|undefined;
       const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json","Idempotency-Key":"eloogo-tenant-email-"+message.id},body:JSON.stringify({
         from:tenant.name.replace(/[<>\r\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
-        html:emailThread(tenant.name,([tenant.settings?.email_logo_url,tenant.settings?.logo_url,tenant.settings?.logoUrl,tenant.settings?.brand_logo_url,tenant.settings?.branding?.logo_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|undefined)||null,history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
+        html:emailThread(tenant.name,emailLogo||null,history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
         headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id}
       })});
       const result=await response.json().catch(()=>({})) as {id?:string;message?:string};
