@@ -37,7 +37,8 @@ async function identity(user: any) {
   const meta = { ...(user.app_metadata || {}), ...(user.user_metadata || {}) };
   const name = String(meta.display_name || meta.full_name || meta.name || profile?.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\\r\\n"]/g," ").trim().slice(0,100);
   const avatar = [meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profile?.avatar_url,profile?.photo_url,profile?.avatar,profile?.profile_image_url,profile?.picture].find((v)=>typeof v==="string" && /^https:\\/\\//i.test(v));
-  return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, profile };
+  const signature = String(meta.email_signature || meta.signature || profile?.email_signature || profile?.signature || profile?.job_title || "").replace(/[<>\r\n]/g," ").trim().slice(0,500);
+  return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, profile };
 }
 function emailThread(tenantName: string, messages: any[]) {
   const rows = [...messages].reverse().map((m) => {
@@ -49,6 +50,7 @@ function emailThread(tenantName: string, messages: any[]) {
     const body = raw.startsWith("[[ELOOGO_HTML_V1]]:") ? raw.slice("[[ELOOGO_HTML_V1]]:".length) : esc(m.body_text || "").replace(/\\r?\\n/g,"<br>");
     const date = new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Porto-Novo"}).format(new Date(m.created_at));
     const label = isBusiness ? esc(tenantName) : "CLIENT";
+    const signature = String(m.sender_signature || "").trim();
     return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="42" valign="top" style="width:42px;padding:0 12px 0 0;"><img src="'+esc(avatar)+'" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+(isBusiness?'<div style="padding-top:20px;font-size:12px;line-height:1.6;color:#2b2e2f;">Cordialement,<br>'+esc(name)+'<br>'+esc(tenantName)+'</div>':"")+'</td></tr>';
   }).join("");
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>'+esc(tenantName)+'</title></head><body style="margin:0;padding:0;background:#fff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;background:#fff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td style="padding:0 0 18px;font-size:12px;color:#667085;">Conversation avec '+esc(tenantName)+'</td></tr>'+rows+'</table></td></tr></table></body></html>';
@@ -98,7 +100,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         conversation=data; recipient=data.customer_email; safeSubject=data.subject;
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
-        conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,
+        conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,
         body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody,delivery_status:"pending"
       }).select("*").single();
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
