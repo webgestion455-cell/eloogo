@@ -13,6 +13,7 @@ export const SECTORS = [
   { id: "construction", name: "BTP", desc: "Chantiers, devis, équipes", available: true },
   { id: "commerce", name: "Commerce", desc: "Produits, stock, commandes", available: true },
   { id: "fashion", name: "Mode & couture", desc: "Collections, mesures clients, commandes sur mesure", available: true },
+  { id: "live_chat", name: "ElooGo Live", desc: "Messagerie clients, chat intégrable, e-mails et suivi des échanges", available: true },
 ] as const;
 
 /** Sector-specific roles (permissions live in the database, table role_permissions). */
@@ -44,6 +45,9 @@ export const SECTOR_ROLES: Record<string, { id: string; label: string }[]> = {
   commerce: [
     { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Manager" }, { id: "seller", label: "Vendeur" },
     { id: "stock", label: "Magasinier" }, { id: "driver", label: "Livreur" }, { id: "accountant", label: "Comptable" },
+  ],
+  live_chat: [
+    { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Responsable du support" }, { id: "agent", label: "Agent support" },
   ],
   fashion: [
     { id: "owner", label: "Propriétaire" }, { id: "manager", label: "Responsable d’atelier" },
@@ -99,6 +103,7 @@ const BOTTOM_NAV_PRIORITY: Record<string, string[]> = {
   clinic: ["dashboard", "appointment", "patient", "consultation", "prescription"],
   hotel: ["dashboard", "booking", "room", "housekeeping", "invoice", "payment"],
   construction: ["dashboard", "project", "material", "site_report", "expense", "quote", "material_movement"],
+  live_chat: ["dashboard", "customer-chat", "customer-email", "messages", "team"],
 };
 
 export function bottomNavFor<T extends { key: string }>(items: T[], sector: string, limit = 4): T[] {
