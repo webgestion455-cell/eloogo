@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS public.tenant_customer_email_messages (
   sender_type text NOT NULL CHECK (sender_type IN ('business','customer')),
   sender_name text NOT NULL,
   sender_avatar_url text,
+  sender_signature text,
   body_html text NOT NULL DEFAULT '',
   body_text text NOT NULL DEFAULT '',
   delivery_status text NOT NULL DEFAULT 'received' CHECK (delivery_status IN ('pending','sent','received','failed')),
