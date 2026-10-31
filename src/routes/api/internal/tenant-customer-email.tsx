@@ -26,11 +26,14 @@ function validEmail(v: string) { return v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^
 async function authorize(token: string, tenantId: string) {
   const { data: auth, error } = await db.auth.getUser(token);
   if (error || !auth.user) return { user: null, tenant: null };
-  const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by").eq("id",tenantId).maybeSingle();
+  const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by,sector").eq("id",tenantId).maybeSingle();
   if (!tenant) return { user: null, tenant: null };
   if (tenant.created_by === auth.user.id) return { user: auth.user, tenant };
-  const { data: member } = await db.from("tenant_members").select("user_id").eq("tenant_id",tenantId).eq("user_id",auth.user.id).limit(1).maybeSingle();
-  return member ? { user: auth.user, tenant } : { user: null, tenant: null };
+  const { data: member } = await db.from("tenant_members").select("user_id,role").eq("tenant_id",tenantId).eq("user_id",auth.user.id).limit(1).maybeSingle();
+  if (!member) return { user: null, tenant: null };
+  if (member.role === "owner" || member.role === "admin") return { user: auth.user, tenant };
+  const { data: permissions } = await db.from("role_permissions").select("permission").eq("sector",tenant.sector).eq("role",member.role).eq("permission","messages.manage").limit(1);
+  return permissions?.length ? { user: auth.user, tenant } : { user: null, tenant: null };
 }
 async function identity(user: any) {
   const { data: profile } = await db.from("profiles").select("*").eq("id",user.id).maybeSingle();
