@@ -57,13 +57,21 @@ function ProfileAvatar({ name, src, business = false, brand = false }: { name: s
   const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl sm:h-11 sm:w-11";
   const safeSrc = !business && src && /^https:\/\//i.test(src) ? src : null;
   if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={base + " object-cover"} />;
-  if (brand) return <span aria-label="Logo ElooGo" className={base}><LogoMark className="h-full w-full" /></span>;
+  if (brand) return <span aria-label="Profil de l’agent ElooGo" className={base}><LogoMark className="h-full w-full" /></span>;
   return (
-    <span aria-label={"Profil de " + name} className={base + " text-slate-500"}>
+    <span aria-label={business ? "Profil de l’entreprise " + name : "Profil de " + name} className={base + " text-slate-500"}>
       <svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full">
-        <rect width="48" height="48" rx="12" fill="#f1f5f9" />
-        <circle cx="24" cy="17" r="7" fill="none" stroke="currentColor" strokeWidth="2.8" />
-        <path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+        <rect width="48" height="48" rx="12" fill={business ? "#e8f1ff" : "#f1f5f9"} />
+        {business ? (
+          <g fill="none" stroke="#315b91" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 39h30M13 39V17l11-6 11 6v22M19 21h2m6 0h2M19 27h2m6 0h2M21 39V32h6v7" />
+          </g>
+        ) : (
+          <g fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
+            <circle cx="24" cy="17" r="7" />
+            <path d="M10.5 38c1.7-7.1 6.5-10.8 13.5-10.8S35.8 30.9 37.5 38" />
+          </g>
+        )}
       </svg>
     </span>
   );
