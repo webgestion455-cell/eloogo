@@ -98,12 +98,12 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         if (!receivedResponse.ok) return Response.json({ error: "Unable to retrieve received email" }, { status: 502 });
         const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string };
         const recipients = (Array.isArray(received.to) ? received.to : received.to ? [received.to] : event.data?.to || []).map((v) => String(v).toLowerCase());
-        const target = recipients.map((v) => v.match(/^support\\+([0-9a-f-]{36})@eloogo\\.app$/i)).find(Boolean);
-        const businessTarget = recipients.map((v) => v.match(/^business-support\\+([0-9a-f-]{36})@eloogo\\.app$/i)).find(Boolean);
+        const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
+        const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         if (!target && !businessTarget) return Response.json({ ok: true, ignored: true });
         const contactId = target?.[1] || "";
         const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
-        if (!sender || sender.length > 320 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
+        if (!sender || sender.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
 
         if (businessTarget) {
           const conversationId = businessTarget[1];
@@ -132,9 +132,9 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
-          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\\s*\\/?\\s*>/gi, "\\n").replace(/<\\/(p|div|li)\\s*>/gi, "\\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\\/?\s*>/gi, "\\n").replace(/<\\/(p|div|li)\s*>/gi, "\\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
-          if (!textBody.replace(/[\\s\\u00a0\\u200B-\\u200D\\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
+          if (!textBody.replace(/[\s\\u00a0\\u200B-\\u200D\\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
           const { error: insertError } = await db.from("eloogo_support_messages").insert({
             conversation_id: conversationId, tenant_id: tenant.id, sender_id: senderUserId, sender_type: "business",
             body: "[[ELOOGO_HTML_V1]]:" + marker + htmlBody,
