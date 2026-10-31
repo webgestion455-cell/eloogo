@@ -131,6 +131,16 @@ export function CustomerChatSettings() {
         <Button asChild variant="outline"><a href={`/chat/${tenant.slug}`} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Prévisualiser</a></Button>
       </div>
     </div>
+    <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+      <div><p className="font-medium">Intégrer le chat sur votre propre site web</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Copiez ce code dans le HTML de votre site (WordPress, Shopify, site sur mesure, etc.). Le chat s’affichera dans un cadre responsive et les messages arriveront dans votre espace ElooGo.</p></div>
+      <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border bg-background p-3 text-xs leading-relaxed"><code>{'<iframe src="' + (typeof window !== "undefined" ? window.location.origin : "https://eloogo.app") + '/chat/' + tenant.slug + '" title="Chat ElooGo" width="100%" height="620" style="max-width:420px;border:0;border-radius:16px;overflow:hidden;" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>'}</code></pre>
+      <Button type="button" variant="outline" onClick={async () => {
+        const code = '<iframe src="' + window.location.origin + '/chat/' + tenant.slug + '" title="Chat ElooGo" width="100%" height="620" style="max-width:420px;border:0;border-radius:16px;overflow:hidden;" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+        try { await navigator.clipboard.writeText(code); toast.success("Code d’intégration copié. Collez-le dans le HTML de votre site."); }
+        catch { toast.error("Copie impossible. Sélectionnez le code et copiez-le manuellement."); }
+      }}><Copy className="mr-2 h-4 w-4" />Copier le code d’intégration</Button>
+      <p className="text-xs text-muted-foreground">Avant l’intégration, activez le widget et enregistrez les paramètres. Vous pouvez aussi connecter votre propre domaine depuis la section « Domaines ».</p>
+    </div>
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-1.5 sm:col-span-2"><Label>Message d'accueil</Label><Input maxLength={500} value={form.welcome_message} onChange={(event) => setForm((previous) => ({ ...previous, welcome_message: event.target.value }))} /><p className="text-xs text-muted-foreground">{form.welcome_message.length}/500 caractères</p></div>
       <div className="space-y-1.5"><Label>Couleur du widget</Label><div className="flex items-center gap-3"><Input type="color" className="h-10 w-16 p-1" value={form.accent_color} onChange={(event) => setForm((previous) => ({ ...previous, accent_color: event.target.value }))} /><span className="text-sm text-muted-foreground">{form.accent_color}</span></div></div>
