@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { MessageCircle, Wallet, ArrowUpRight, Loader2 } from "lucide-react";
@@ -16,7 +16,6 @@ export const Route = createFileRoute("/_authenticated/app/$slug/live-messages")(
 });
 function LiveMessageWalletPage(){
  const {tenant,can}=useTenant();
- const qc=useQueryClient();
  const [quantity,setQuantity]=useState("100");
  const [busy,setBusy]=useState(false);
  const load=useServerFn(getLiveMessageWallet);
