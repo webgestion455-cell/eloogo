@@ -98,13 +98,13 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         if (!receivedResponse.ok) return Response.json({ error: "Unable to retrieve received email" }, { status: 502 });
         const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string };
         const recipients = (Array.isArray(received.to) ? received.to : received.to ? [received.to] : event.data?.to || []).map((v) => String(v).toLowerCase());
-        const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
-        if (!target) return Response.json({ ok: true, ignored: true });
-        const contactId = target[1];
-        const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
-        if (!sender || sender.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
-
+        const target = recipients.map((v) => v.match(/^support\\+([0-9a-f-]{36})@eloogo\\.app$/i)).find(Boolean);
         const businessTarget = recipients.map((v) => v.match(/^business-support\\+([0-9a-f-]{36})@eloogo\\.app$/i)).find(Boolean);
+        if (!target && !businessTarget) return Response.json({ ok: true, ignored: true });
+        const contactId = target?.[1] || "";
+        const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
+        if (!sender || sender.length > 320 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
+
         if (businessTarget) {
           const conversationId = businessTarget[1];
           const { data: conversation, error: conversationError } = await db.from("eloogo_support_conversations")
