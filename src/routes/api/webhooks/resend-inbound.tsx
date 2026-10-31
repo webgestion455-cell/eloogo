@@ -119,13 +119,15 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
             const { data: owner } = await db.auth.admin.getUserById(tenant.created_by);
             if (owner.user?.email?.trim().toLowerCase() === sender) { expectedEmail = sender; senderUserId = owner.user.id; }
           }
-          if (expectedEmail !== sender) {
+          if (!senderUserId && tenant.created_by && expectedEmail === sender) senderUserId = tenant.created_by;
+          if (!senderUserId) {
             const { data: members } = await db.from("tenant_members").select("user_id,role").eq("tenant_id", tenant.id).in("role", ["owner","admin","proprietaire","administrateur"]).limit(20);
             for (const member of members || []) {
               const { data: account } = await db.auth.admin.getUserById(member.user_id);
               if (account.user?.email?.trim().toLowerCase() === sender) { senderUserId = member.user_id; break; }
             }
-          } else if (!senderUserId && tenant.created_by) senderUserId = tenant.created_by;
+          }
+          if (expectedEmail !== sender && !senderUserId) return Response.json({ ok: true, ignored: true });
           if (!senderUserId) return Response.json({ ok: true, ignored: true });
           const marker = "<!--resend-inbound-id:" + emailId.replace(/[^a-zA-Z0-9_-]/g, "") + "-->";
           const { data: duplicate } = await db.from("eloogo_support_messages").select("id").eq("conversation_id", conversationId).like("body", "%" + marker + "%").limit(1).maybeSingle();
