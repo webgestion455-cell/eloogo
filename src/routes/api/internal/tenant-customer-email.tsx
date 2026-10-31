@@ -14,15 +14,15 @@ const replySchema = z.object({
 });
 function esc(v: string) { return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
 function sanitizeHtml(input: string) {
-  return input.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi,"")
-    .replace(/<!--([\\s\\S]*?)-->/g,"")
-    .replace(/\\s+on[a-z]+\\s*=\\s*("[^"]*"|'[^']*'|[^\\s>]+)/gi,"")
-    .replace(/\\s+(href|src)\\s*=\\s*(['"])\\s*javascript:[\\s\\S]*?\\2/gi,"")
-    .replace(/<(?!\\/?(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\\b)[^>]*>/gi,"")
+  return input.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi,"")
+    .replace(/<!--([\s\S]*?)-->/g,"")
+    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,"")
+    .replace(/\s+(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi,"")
+    .replace(/<(?!\/?(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\b)[^>]*>/gi,"")
     .slice(0,18000);
 }
-function plainText(html: string) { return html.replace(/<br\\s*\\/?\\s*>/gi,"\\n").replace(/<\\/(p|div|li|blockquote|h[1-6])\\s*>/gi,"\\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").trim().slice(0,18000); }
-function validEmail(v: string) { return v.length <= 320 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v); }
+function plainText(html: string) { return html.replace(/<br\s*\/?\s*>/gi,"\n").replace(/<\/(p|div|li|blockquote|h[1-6])\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").trim().slice(0,18000); }
+function validEmail(v: string) { return v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
 async function authorize(token: string, tenantId: string) {
   const { data: auth, error } = await db.auth.getUser(token);
   if (error || !auth.user) return { user: null, tenant: null };
@@ -36,8 +36,8 @@ async function identity(user: any) {
   const { data: profile } = await db.from("profiles").select("*").eq("id",user.id).maybeSingle();
   const meta = { ...(user.app_metadata || {}), ...(user.user_metadata || {}) };
   const profileFields = (profile || {}) as Record<string, unknown>;
-  const name = String(meta.display_name || meta.full_name || meta.name || profileFields.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\\r\\n"]/g," ").trim().slice(0,100);
-  const avatar = [meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profileFields.avatar_url,profileFields.photo_url,profileFields.avatar,profileFields.profile_image_url,profileFields.picture].find((v)=>typeof v==="string" && /^https:\\/\\//i.test(v));
+  const name = String(meta.display_name || meta.full_name || meta.name || profileFields.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\r\n"]/g," ").trim().slice(0,100);
+  const avatar = [meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profileFields.avatar_url,profileFields.photo_url,profileFields.avatar,profileFields.profile_image_url,profileFields.picture].find((v)=>typeof v==="string" && /^https:\/\//i.test(v));
   const signature = String(meta.email_signature || meta.signature || profileFields.email_signature || profileFields.signature || profileFields.job_title || "").replace(/[<>\r\n]/g," ").trim().slice(0,500);
   return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, profile };
 }
@@ -46,9 +46,9 @@ function emailThread(tenantName: string, messages: any[]) {
     const isBusiness = m.sender_type === "business";
     const name = String(m.sender_name || (isBusiness ? tenantName : "Client")).slice(0,120);
     const fallback = isBusiness ? "https://eloogo.app/avatars/business.svg" : "https://eloogo.app/avatars/eloogo-support.svg";
-    const avatar = typeof m.sender_avatar_url === "string" && /^https:\\/\\//i.test(m.sender_avatar_url) ? m.sender_avatar_url : fallback;
+    const avatar = typeof m.sender_avatar_url === "string" && /^https:\/\//i.test(m.sender_avatar_url) ? m.sender_avatar_url : fallback;
     const raw = String(m.body_html || "");
-    const body = raw.startsWith("[[ELOOGO_HTML_V1]]:") ? raw.slice("[[ELOOGO_HTML_V1]]:".length) : esc(m.body_text || "").replace(/\\r?\\n/g,"<br>");
+    const body = raw.startsWith("[[ELOOGO_HTML_V1]]:") ? raw.slice("[[ELOOGO_HTML_V1]]:".length) : esc(m.body_text || "").replace(/\r?\n/g,"<br>");
     const date = new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Porto-Novo"}).format(new Date(m.created_at));
     const label = isBusiness ? esc(tenantName) : "CLIENT";
     const signature = String(m.sender_signature || "").trim();
@@ -59,7 +59,7 @@ function emailThread(tenantName: string, messages: any[]) {
 export const Route = createFileRoute("/api/internal/tenant-customer-email")({
   server: { handlers: {
     GET: async ({ request }) => {
-      const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+      const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
       if(!token||token.length>4096) return Response.json({error:"Authentification requise."},{status:401});
       const url=new URL(request.url); const tenantId=url.searchParams.get("tenantId")||""; const conversationId=url.searchParams.get("conversationId");
       if(!z.string().uuid().safeParse(tenantId).success) return Response.json({error:"Espace invalide."},{status:400});
@@ -76,7 +76,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       return Response.json({conversations:data||[]});
     },
     POST: async ({ request }) => {
-      const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+      const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
       if(!token||token.length>4096) return Response.json({error:"Authentification requise."},{status:401});
       const raw=await request.json().catch(()=>null);
       const parsedStart=startSchema.safeParse(raw); const parsedReply=replySchema.safeParse(raw);
@@ -85,13 +85,13 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const {user,tenant}=await authorize(token,input.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
       const agent=await identity(user);
       const html=sanitizeHtml(input.bodyHtml); const textBody=plainText(html);
-      if(!textBody.replace(/[\\s\\u00a0\\u200B-\\u200D\\uFEFF]/g,"")) return Response.json({error:"Le message est vide."},{status:400});
+      if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")) return Response.json({error:"Le message est vide."},{status:400});
       const apiKey=process.env.RESEND_API_KEY; const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
       if(!apiKey||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
       if(parsedStart.success){
         recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
-        safeSubject=parsedStart.data.subject.replace(/[\\r\\n]/g," ").trim().slice(0,180);
+        safeSubject=parsedStart.data.subject.replace(/[\r\n]/g," ").trim().slice(0,180);
         const {data,error}=await db.from("tenant_customer_email_conversations").insert({tenant_id:tenant.id,customer_name:parsedStart.data.customerName.trim(),customer_email:recipient,subject:safeSubject,created_by:user.id}).select("*").single();
         if(error||!data) return Response.json({error:"Impossible de créer la conversation."},{status:500}); conversation=data;
       } else {
@@ -107,8 +107,8 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
       const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
       const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json","Idempotency-Key":"eloogo-tenant-email-"+message.id},body:JSON.stringify({
-        from:tenant.name.replace(/[<>\\r\\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
-        html:emailThread(tenant.name,history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\\n"+m.body_text).join("\\n\\n------------------------------\\n\\n"),
+        from:tenant.name.replace(/[<>\r\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
+        html:emailThread(tenant.name,history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
         headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id}
       })});
       const result=await response.json().catch(()=>({})) as {id?:string;message?:string};
@@ -117,7 +117,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         return Response.json({error:"Le message est enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});
       }
       await db.from("tenant_customer_email_messages").update({delivery_status:"sent",resend_email_id:result.id||null}).eq("id",message.id);
-      const preview=textBody.replace(/\\s+/g," ").slice(0,240);
+      const preview=textBody.replace(/\s+/g," ").slice(0,240);
       await db.from("tenant_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:preview,updated_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",tenant.id);
       return Response.json({ok:true,conversationId:conversation.id,emailId:result.id||null});
     }
