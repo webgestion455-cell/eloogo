@@ -77,7 +77,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   const cleanBody = cleanMessage(body);
   const isAttachmentPlaceholder = Boolean(attachmentPath) && (cleanBody === "Image jointe" || cleanBody === "[[ELOOGO_HTML_V1]]:<p>Image jointe</p>");
   const displayBody = isAttachmentPlaceholder ? "" : cleanBody;
-  const showHtml = isSupport && Boolean(displayBody.trim()) && isSupportHtml(displayBody);
+  const showHtml = (isSupport || isBusiness) && Boolean(displayBody.trim()) && isSupportHtml(displayBody);
   const [signedImageUrl, setSignedImageUrl] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
   const [expanded, setExpanded] = useState(false);
