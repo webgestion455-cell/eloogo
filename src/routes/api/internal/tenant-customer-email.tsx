@@ -8,6 +8,7 @@ const startSchema = z.object({
   customerEmail: z.string().trim().email().max(320),
   subject: z.string().trim().min(1).max(180), bodyHtml: z.string().min(1).max(18000),
 });
+const profileSchema = z.object({ action: z.literal("save-profile"), tenantId: z.string().uuid(), displayName: z.string().trim().max(120).default(""), avatarUrl: z.string().url().max(2000).nullable().optional(), signature: z.string().trim().max(300).default(""), companyLogoUrl: z.string().url().max(2000).nullable().optional() });
 const replySchema = z.object({
   action: z.literal("reply"), tenantId: z.string().uuid(),
   conversationId: z.string().uuid(), bodyHtml: z.string().min(1).max(18000),
@@ -35,13 +36,14 @@ async function authorize(token: string, tenantId: string) {
   const { data: permissions } = await db.from("role_permissions").select("permission").eq("sector",tenant.sector).eq("role",member.role).eq("permission","messages.manage").limit(1);
   return permissions?.length ? { user: auth.user, tenant } : { user: null, tenant: null };
 }
-async function identity(user: any) {
+async function identity(user: any, tenantId: string) {
   const { data: profile } = await db.from("profiles").select("*").eq("id",user.id).maybeSingle();
   const meta = { ...(user.app_metadata || {}), ...(user.user_metadata || {}) };
   const profileFields = (profile || {}) as Record<string, unknown>;
-  const name = String(meta.display_name || meta.full_name || meta.name || profileFields.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\r\n"]/g," ").trim().slice(0,100);
-  const avatar = [meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profileFields.avatar_url,profileFields.photo_url,profileFields.avatar,profileFields.profile_image_url,profileFields.picture].find((v)=>typeof v==="string" && /^https:\/\//i.test(v));
-  const signature = String(meta.email_signature || meta.signature || profileFields.email_signature || profileFields.signature || profileFields.job_title || "").replace(/[<>\r\n]/g," ").trim().slice(0,500);
+  const { data: configured } = await db.from("tenant_customer_email_profiles").select("display_name,avatar_url,signature").eq("tenant_id",tenantId).eq("user_id",user.id).maybeSingle();
+  const name = String(configured?.display_name || meta.display_name || meta.full_name || meta.name || profileFields.full_name || user.email?.split("@")[0] || "Agent").replace(/[<>\r\n"]/g," ").trim().slice(0,120);
+  const avatar = [configured?.avatar_url,meta.avatar_url,meta.picture,meta.photo_url,meta.profile_image_url,profileFields.avatar_url,profileFields.photo_url,profileFields.avatar,profileFields.profile_image_url,profileFields.picture].find((v)=>typeof v==="string" && /^https:\/\//i.test(v));
+  const signature = String(configured?.signature || "").replace(/[<>\r\n]/g," ").trim().slice(0,300);
   return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, profile };
 }
 function emailThread(tenantName: string, logoUrl: string | null, messages: any[]) {
@@ -67,26 +69,41 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const url=new URL(request.url); const tenantId=url.searchParams.get("tenantId")||""; const conversationId=url.searchParams.get("conversationId");
       if(!z.string().uuid().safeParse(tenantId).success) return Response.json({error:"Espace invalide."},{status:400});
       const {user,tenant}=await authorize(token,tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé."},{status:403});
+      const {data:emailProfile}=await db.from("tenant_customer_email_profiles").select("display_name,avatar_url,signature").eq("tenant_id",tenant.id).eq("user_id",user.id).maybeSingle();
+      const settings=(tenant.settings&&typeof tenant.settings==="object")?tenant.settings as Record<string,unknown>:{};
+      const logoUrl=[settings.email_logo_url,settings.logo_url,settings.logoUrl,settings.brand_logo_url,settings.branding&&typeof settings.branding==="object"?(settings.branding as Record<string,unknown>).logo_url:null].find((v)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|null|undefined;
       if(conversationId){
         const {data:conversation,error}=await db.from("tenant_customer_email_conversations").select("*").eq("tenant_id",tenantId).eq("id",conversationId).maybeSingle();
         if(error||!conversation) return Response.json({error:"Conversation introuvable."},{status:404});
         const {data:messages,error:messagesError}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenantId).eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200);
         if(messagesError) return Response.json({error:"Impossible de charger les messages."},{status:500});
-        return Response.json({conversation,messages:messages||[]});
+        return Response.json({conversation,messages:messages||[],emailProfile,companyLogoUrl:logoUrl||null});
       }
       const {data,error}=await db.from("tenant_customer_email_conversations").select("id,tenant_id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at").eq("tenant_id",tenantId).order("last_message_at",{ascending:false}).limit(300);
       if(error) return Response.json({error:"Impossible de charger les conversations."},{status:500});
-      return Response.json({conversations:data||[]});
+      return Response.json({conversations:data||[],emailProfile,companyLogoUrl:logoUrl||null});
     },
     POST: async ({ request }) => {
       const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
       if(!token||token.length>4096) return Response.json({error:"Authentification requise."},{status:401});
       const raw=await request.json().catch(()=>null);
+      const parsedProfile=profileSchema.safeParse(raw);
+      if(parsedProfile.success){
+        const {user,tenant}=await authorize(token,parsedProfile.data.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
+        const p=parsedProfile.data;
+        const {error}=await db.from("tenant_customer_email_profiles").upsert({tenant_id:tenant.id,user_id:user.id,display_name:p.displayName.trim().slice(0,120),avatar_url:p.avatarUrl||null,signature:p.signature.trim().slice(0,300),updated_at:new Date().toISOString()},{onConflict:"tenant_id,user_id"});
+        if(error) return Response.json({error:"Impossible d’enregistrer le profil e-mail."},{status:500});
+        const settings={...((tenant.settings&&typeof tenant.settings==="object")?tenant.settings:{})} as Record<string,unknown>;
+        if(p.companyLogoUrl) settings.email_logo_url=p.companyLogoUrl; else delete settings.email_logo_url;
+        const {error:logoError}=await db.from("tenants").update({settings}).eq("id",tenant.id);
+        if(logoError) return Response.json({error:"Profil enregistré, mais le logo n’a pas pu être enregistré."},{status:500});
+        return Response.json({ok:true});
+      }
       const parsedStart=startSchema.safeParse(raw); const parsedReply=replySchema.safeParse(raw);
       const input=parsedStart.success?parsedStart.data:parsedReply.success?parsedReply.data:null;
       if(!input) return Response.json({error:"Vérifiez les informations du message."},{status:400});
       const {user,tenant}=await authorize(token,input.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
-      const agent=await identity(user);
+      const agent=await identity(user,tenant.id);
       const html=sanitizeHtml(input.bodyHtml); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")) return Response.json({error:"Le message est vide."},{status:400});
       const apiKey=process.env.RESEND_API_KEY; const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
