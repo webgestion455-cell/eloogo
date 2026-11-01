@@ -31,7 +31,12 @@ function Reset() {
     setBusy(false);
     if (error) return toast.error("Lien expiré ou invalide. Redemandez un lien.");
     toast.success("Mot de passe mis à jour.");
-    navigate({ to: "/app" });
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//")) {
+      window.location.assign(next);
+    } else {
+      navigate({ to: "/app" });
+    }
   }
   return (
     <div className="flex min-h-screen items-center justify-center p-6">
