@@ -118,7 +118,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
       setItems((previous) => previous.map((x) => x.id === item.id ? { ...x, read_at: readAt } : x));
     }
     setOpen(false);
-    // Platform notification URLs are intentionally constrained to /admin in the database.
+    // Platform notification URLs are constrained to validated internal inbox routes in the database.
     // Use the event type to open the relevant Super Admin section instead of always landing on overview.
     const conversationId = item.action_url.match(/[?&](?:conversation|contact)=([0-9a-f-]{36})/i)?.[1];
     onNavigateToSection(sectionForNotification(item.event_key), conversationId);
