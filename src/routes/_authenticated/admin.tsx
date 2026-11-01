@@ -60,9 +60,9 @@ const SECTIONS = [
   { id: "site-visitors", label: "Assistance aux visiteurs", icon: Inbox, group: "Communication" },
   { id: "contact-forms", label: "Demandes du formulaire", icon: Mail, group: "Communication" },
   { id: "outreach", label: "Correspondance externe", icon: Send, group: "Communication" },
+  { id: "email-brand", label: "Identité des communications", icon: Mail, group: "Communication" },
   { id: "logs", label: "Journal d'activité", icon: ScrollText, group: "Sécurité & audit" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Configuration" },
-  { id: "email-brand", label: "Identité des communications", icon: Mail, group: "Communication" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
