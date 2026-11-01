@@ -111,8 +111,6 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
     const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
     const phoneNumber = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
-    const email = context.claims?.email ?? "";
-    if (!email) throw new Error("payment_email_required");
     if (!phoneNumber) throw new Error("payment_phone_required");
     let transactionResponse: Response;
     try {
@@ -126,7 +124,8 @@ export const createAltCheckout = createServerFn({ method: "POST" })
           amount: Math.round(amount),
           currency: { iso: "XOF" },
           callback_url: `${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent(retryTo)}`,
-          customer: { email, firstname: "Client", lastname: "ElooGo", phone_number: phoneNumber },
+          // No email is sent to FedaPay: ElooGo handles its own payment receipt.
+          customer: { firstname: "Client", lastname: "ElooGo", phone_number: phoneNumber },
           custom_metadata: { ref, plan: data.plan, cycle: data.cycle, region: data.region, amount: Math.round(amount), currency: "XOF" },
         }),
       });
