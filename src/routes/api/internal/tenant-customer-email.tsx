@@ -49,7 +49,11 @@ async function identity(user: any, tenantId: string) {
   const signoff = String(configured?.signoff ?? "Cordialement,").replace(/[<>\r\n]/g," ").trim().slice(0,80);
   return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, signoff, profile };
 }
-function renderAttachments(value:any) { const files=Array.isArray(value)?value.filter((f:any)=>typeof f.email_url==="string"&&typeof f.filename==="string"):[]; if(!files.length)return ""; return '<div style="margin-top:14px;padding:12px 14px;background:#f8fafc;border:1px solid #e4e7ec;border-radius:8px"><div style="font:12px Arial,sans-serif;color:#667085;margin-bottom:8px">Pièce(s) jointe(s)</div>'+files.map((f:any)=>'<div style="padding:4px 0;font:13px Arial,sans-serif"><a href="'+esc(f.email_url)+'" style="color:#2563eb;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a></div>').join("")+'</div>'; }
+function renderAttachments(value:any) {
+ const files=Array.isArray(value)?value.filter((f:any)=>typeof f.email_url==="string"&&typeof f.filename==="string"):[];
+ if(!files.length)return "";
+ return '<div style="margin-top:12px;font-family:Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0"><a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a></div>').join("")+'</div>';
+}
 function emailThread(tenantName: string, logoUrl: string | null, messages: any[], newestFirst = true) {
   const rows = (newestFirst ? [...messages].reverse() : messages).map((m) => {
     const isBusiness = m.sender_type === "business";
