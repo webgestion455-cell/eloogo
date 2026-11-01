@@ -79,7 +79,7 @@ export function MessageBody({ body, className = "", tenantId, conversationId }: 
   const paragraphs = text.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
   if (!paragraphs.length && !parsed) return null;
   return (
-    <div className={`min-w-0 space-y-2 [overflow-wrap:anywhere] ${className}`}>
+    <div className={`min-w-0 space-y-2 font-serif [overflow-wrap:anywhere] ${className}`}>
       {parsed && tenantId && conversationId
         ? <MessageAttachmentPreview attachment={parsed.attachment} tenantId={tenantId} conversationId={conversationId} />
         : parsed ? <div className="flex items-center gap-2 rounded-lg border p-2 text-xs"><FileImage className="h-4 w-4" />Pièce jointe : {parsed.attachment.fileName}</div>
