@@ -36,20 +36,12 @@ export function PublicSupportChatWidget() {
 
   useEffect(() => {
     try {
-      const params = new URLSearchParams(window.location.search);
-      const emailedToken = params.get("supportToken");
-      const storedToken = emailedToken || localStorage.getItem(TOKEN_KEY);
-      if (storedToken) {
-        setToken(storedToken);
-        if (emailedToken) {
-          localStorage.setItem(TOKEN_KEY, emailedToken);
-          params.delete("supportToken");
-          const cleanUrl = window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash;
-          window.history.replaceState({}, "", cleanUrl);
-        }
-      }
-      if (params.get("supportChat") === "1") setOpen(true);
-    } catch { /* Browser storage can be disabled; emailed token remains available in URL state when possible. */ }
+      setToken(localStorage.getItem(TOKEN_KEY));
+
+    } catch { /* Browser storage can be disabled. */ }
+  }, []);
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("supportChat") === "1") setOpen(true);
   }, []);
   const messages = useQuery({
     queryKey: ["eloogo-public-support-messages", token],
