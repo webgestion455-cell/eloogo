@@ -28,7 +28,11 @@ async function agentIdentity(user:any){
  avatar:[meta.avatar_url,meta.picture,profile?.avatar_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v))||null,
  signature:String(meta.signature||meta.job_title||"").replace(/[<>\r\n]/g," ").trim().slice(0,240), signoff:"Cordialement,"};
 }
-function renderAttachments(value:any) { const files=Array.isArray(value)?value.filter((f:any)=>typeof f.email_url==="string"&&typeof f.filename==="string"):[]; if(!files.length)return ""; return '<div style="margin-top:14px;padding:12px 14px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px"><div style="font:12px Arial;color:#667085;margin-bottom:8px">Pièce(s) jointe(s)</div>'+files.map((f:any)=>'<div style="padding:4px 0;font:13px Arial"><a href="'+esc(f.email_url)+'" style="color:#2563eb;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a></div>').join("")+'</div>'; }
+function renderAttachments(value:any) {
+ const files=Array.isArray(value)?value.filter((f:any)=>typeof f.email_url==="string"&&typeof f.filename==="string"):[];
+ if(!files.length)return "";
+ return '<div style="margin-top:12px;font-family:Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0"><a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a></div>').join("")+'</div>';
+}
 function renderThread(messages:any[], newestFirst=true){
  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#fff;font-family:Georgia,serif;color:#202124"><table role="presentation" width="100%" style="max-width:640px;margin:auto;border-collapse:collapse">'+(newestFirst?[...messages].reverse():messages).map(m=>{
   const fromTeam=m.sender_type==="eloogo";const name=esc(String(m.sender_name||"ElooGo").slice(0,120));const avatar=typeof m.sender_avatar_url==="string"&&/^https:\/\//i.test(m.sender_avatar_url)?m.sender_avatar_url:(fromTeam?"https://eloogo.app/avatars/eloogo-support.svg":"https://eloogo.app/avatars/business.svg");
