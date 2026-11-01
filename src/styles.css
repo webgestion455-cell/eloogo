@@ -493,3 +493,83 @@ img, video, svg, canvas { max-width: 100%; }
 @media (max-width: 640px) {
   [data-superadmin-root] .app-main { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 }
+
+
+/* Super Admin: viewport-specific refinements for compact phones, tablets and wide displays. */
+[data-superadmin-root] {
+  min-height: 100svh;
+  min-height: 100dvh;
+  isolation: isolate;
+}
+[data-superadmin-root] aside nav {
+  min-height: 0;
+}
+[data-superadmin-root] aside nav > :nth-child(3) {
+  flex: 1 1 auto;
+  min-height: 5rem;
+}
+[data-superadmin-root] [aria-label="Indicateurs globaux"] > button {
+  min-width: 0;
+  overflow: hidden;
+}
+[data-superadmin-root] [aria-label="Navigation principale"] button {
+  min-width: 0;
+}
+[data-superadmin-root] main {
+  padding-inline: clamp(.65rem, 2.3vw, 2rem);
+}
+[data-superadmin-root] header {
+  padding-left: clamp(.75rem, 2vw, 2rem);
+  padding-right: clamp(.75rem, 2vw, 2rem);
+}
+@media (max-width: 380px) {
+  [data-superadmin-root] [aria-label="Indicateurs globaux"] {
+    gap: .55rem;
+  }
+  [data-superadmin-root] [aria-label="Indicateurs globaux"] > button {
+    min-height: 142px;
+    padding: .7rem;
+    border-radius: 1rem;
+  }
+  [data-superadmin-root] [aria-label="Indicateurs globaux"] > button > span:first-child svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  [data-superadmin-root] [aria-label="Indicateurs globaux"] > button > span:first-child span {
+    font-size: .72rem;
+  }
+  [data-superadmin-root] [aria-label="Navigation principale"] button {
+    gap: .65rem;
+  }
+  [data-superadmin-root] [aria-label="Navigation principale"] button > span:nth-child(2) {
+    font-size: .92rem;
+    line-height: 1.35;
+  }
+  [data-superadmin-root] main > div > section:first-child h1 {
+    font-size: clamp(1.9rem, 9vw, 2.4rem);
+  }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  [data-superadmin-root] > aside {
+    width: 15rem;
+  }
+  [data-superadmin-root] main {
+    padding: 1.25rem;
+  }
+}
+@media (min-width: 1600px) {
+  [data-superadmin-root] main {
+    padding-top: 2.25rem;
+    padding-bottom: 2.25rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-superadmin-root] *,
+  [data-superadmin-root] *::before,
+  [data-superadmin-root] *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
