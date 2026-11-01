@@ -101,6 +101,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const customerTarget = recipients.map((v) => v.match(/^customer\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
+        const platformTarget = recipients.map((v) => v.match(/^platform\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         if (!target && !businessTarget && !customerTarget && !platformTarget) return Response.json({ ok: true, ignored: true });
         const contactId = target?.[1] || "";
         const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
