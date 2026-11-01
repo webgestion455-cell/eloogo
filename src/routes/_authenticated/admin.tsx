@@ -595,7 +595,9 @@ function FlagsView() {
 }
 
 function MessagesView({ initialTab, initialConversationId }: { initialTab: "business" | "public" | "contact"; initialConversationId?: string }) {
-  return <div className="min-w-0"><ElooGoSupportInbox fullScreen initialTab={initialTab} initialConversationId={initialConversationId} /></div>;
+  const titles = { business: "Discussions avec les entreprises", public: "Assistance aux visiteurs du site", contact: "Demandes du formulaire de contact" };
+  const descriptions = { business: "Échanges privés avec les entreprises et prises de contact initiées par ElooGo.", public: "Questions reçues depuis le widget public du site ElooGo.", contact: "Demandes reçues via le formulaire officiel de contact." };
+  return <section className="flex min-h-[min(78dvh,860px)] min-w-0 flex-col gap-3"><header className="min-w-0"><h1 className="text-xl font-semibold sm:text-2xl">{titles[initialTab]}</h1><p className="mt-1 text-sm text-muted-foreground">{descriptions[initialTab]}</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen hideTabs initialTab={initialTab} initialConversationId={initialConversationId} /></div></section>;
 }
 
 function LogsView() {
