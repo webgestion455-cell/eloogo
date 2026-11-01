@@ -35,7 +35,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
     queryKey: ["admin-eloogo-support-threads"],
-    refetchInterval: 5000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_conversations").select("id,tenant_id,subject,status,category,priority,assigned_to,last_message_at,last_message_preview,tenant:tenants(name,slug,sector)").order("last_message_at", { ascending: false }).limit(300);
       if (error) throw error;
@@ -76,7 +76,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
   const messages = useQuery({
     queryKey: ["admin-eloogo-support-messages", selectedId],
     enabled: Boolean(selectedId),
-    refetchInterval: 3000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_messages").select("id,conversation_id,tenant_id,sender_id,sender_type,body,created_at,attachment_path,attachment_name,attachment_mime_type").eq("conversation_id", selectedId).order("created_at", { ascending: true }).limit(300);
       if (error) throw error;
