@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MfaGate } from "@/components/security/MfaGate";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
-import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
+
 import { db } from "@/lib/db";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -57,7 +57,6 @@ function SupportWorkspace() {
       </nav>
     </header>
     <div><h1 className="text-2xl font-semibold">Espace support ElooGo</h1><p className="text-sm text-muted-foreground">Gérez les demandes des entreprises, attribuez les conversations, répondez et clôturez les demandes depuis cet espace.</p></div>
-    <SupportAgentProfile />
     <ElooGoSupportInbox initialConversationId={conversation} />
     <PlatformCustomerEmailInbox />
     <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-background/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
