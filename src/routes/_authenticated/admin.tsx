@@ -3,7 +3,7 @@ import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Building2, Users, BriefcaseBusiness, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench, Check, WalletCards,
@@ -133,6 +133,23 @@ function Admin() {
   }, [conversationOpen]);
   const [navQuery, setNavQuery] = useState("");
   const isAdmin = useQuery({ queryKey: ["is-admin"], queryFn: async () => { const { data, error } = await db.rpc("claim_platform_admin"); if (error) throw error; return Boolean(data); } });
+  const testAgentCleanupStarted = useRef(false);
+  useEffect(() => {
+    if (isAdmin.data !== true || testAgentCleanupStarted.current) return;
+    testAgentCleanupStarted.current = true;
+    void db.functions.invoke("cleanup-platform-staff-tests", { body: {} }).then(({ data, error }) => {
+      if (error || data?.error) {
+        toast.error("Le nettoyage sécurisé des invitations de test n’a pas pu être exécuté.");
+        return;
+      }
+      if ((data?.accountsDeleted ?? 0) > 0 || (data?.invitationsRemoved ?? 0) > 0) {
+        toast.success(`Nettoyage terminé : ${data.accountsDeleted ?? 0} compte(s) de test et ${data.invitationsRemoved ?? 0} invitation(s) supprimé(s).`);
+      }
+      if ((data?.protectedAccounts ?? 0) > 0) {
+        toast.warning(`${data.protectedAccounts} compte(s) ont été conservés car ils sont liés à un espace ou à une entreprise.`);
+      }
+    }).catch(() => toast.error("Le nettoyage sécurisé des invitations de test n’a pas pu être exécuté."));
+  }, [isAdmin.data]);
   const ov = useQuery({ enabled: isAdmin.data === true, queryKey: ["admin-overview"], queryFn: async () => { const { data, error } = await db.rpc("admin_overview"); if (error) throw error; return data as Overview; } });
   const ps = useQuery({ enabled: isAdmin.data === true, queryKey: ["platform"], queryFn: async () => { const { data, error } = await db.from("platform_settings").select("*").eq("id", 1).single(); if (error) throw error; return data as { maintenance: boolean; maintenance_message: string | null; theme_mode: ThemePolicy }; } });
 
