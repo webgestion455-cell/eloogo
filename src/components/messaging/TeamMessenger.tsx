@@ -71,7 +71,7 @@ export function TeamMessenger() {
   const conversationsQ = useQuery({
     queryKey: ["messenger-conversations", tenant.id],
     enabled: Boolean(userId),
-    refetchInterval: 15000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await db.from("tenant_conversations")
         .select("id,tenant_id,type,title,status,created_by,last_message_at,created_at")
@@ -85,7 +85,7 @@ export function TeamMessenger() {
   const unreadCountsQ = useQuery({
     queryKey: ["messenger-unread-counts", tenant.id, userId],
     enabled: Boolean(userId),
-    refetchInterval: 15000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await (db as any).rpc("get_tenant_unread_message_counts", { p_tenant_id: tenant.id });
       if (error) throw error;
@@ -112,6 +112,7 @@ export function TeamMessenger() {
   const messagesQ = useQuery({
     queryKey: ["messenger-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId && userId),
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await db.from("tenant_messages")
         .select("id,conversation_id,tenant_id,sender_type,sender_id,body,created_at,edited_at,deleted_at")
