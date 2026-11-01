@@ -30,7 +30,7 @@ function Spaces() {
   const admin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
   const support = useQuery({ queryKey: ["is-platform-support"], queryFn: async () => Boolean((await db.rpc("claim_platform_support")).data) });
 
-  if (admin.isLoading) return <div className="grid min-h-[60vh] place-items-center text-muted-foreground"><span className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent"/></div>;
+  if (admin.isLoading || (admin.data === true && typeof window !== "undefined" && window.location.search !== "?view=spaces")) return <div className="grid min-h-[60vh] place-items-center text-muted-foreground"><span className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent"/></div>;
 
   // Give platform administrators a direct route to their primary workspace.
   // The spaces directory remains available from the Super Admin navigation.
