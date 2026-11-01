@@ -18,10 +18,19 @@ begin
   from public.eloogo_public_support_conversations
   where id = new.conversation_id;
   for v_recipient in
-    select ur.user_id
-    from public.user_roles ur
-    left join public.platform_notification_preferences pref on pref.user_id = ur.user_id
-    where ur.role::text = 'admin' and coalesce(pref.in_app_enabled, true)
+    select distinct recipients.user_id
+    from (
+      select ur.user_id
+      from public.user_roles ur
+      where ur.role::text = 'admin'
+      union
+      select ps.user_id
+      from public.platform_staff ps
+      where ps.active = true
+        and ('support.manage' = any(ps.permissions) or 'support' = any(ps.departments))
+    ) recipients
+    left join public.platform_notification_preferences pref on pref.user_id = recipients.user_id
+    where coalesce(pref.in_app_enabled, true)
   loop
     insert into public.platform_notifications(user_id,event_key,title,body,action_url)
     values (
@@ -57,10 +66,19 @@ begin
   from public.platform_customer_email_conversations
   where id = new.conversation_id;
   for v_recipient in
-    select ur.user_id
-    from public.user_roles ur
-    left join public.platform_notification_preferences pref on pref.user_id = ur.user_id
-    where ur.role::text = 'admin' and coalesce(pref.in_app_enabled, true)
+    select distinct recipients.user_id
+    from (
+      select ur.user_id
+      from public.user_roles ur
+      where ur.role::text = 'admin'
+      union
+      select ps.user_id
+      from public.platform_staff ps
+      where ps.active = true
+        and ('support.manage' = any(ps.permissions) or 'support' = any(ps.departments))
+    ) recipients
+    left join public.platform_notification_preferences pref on pref.user_id = recipients.user_id
+    where coalesce(pref.in_app_enabled, true)
   loop
     insert into public.platform_notifications(user_id,event_key,title,body,action_url)
     values (
@@ -95,10 +113,19 @@ begin
   select name, topic into v_name, v_topic
   from public.contact_messages where id = new.contact_message_id;
   for v_recipient in
-    select ur.user_id
-    from public.user_roles ur
-    left join public.platform_notification_preferences pref on pref.user_id = ur.user_id
-    where ur.role::text = 'admin' and coalesce(pref.in_app_enabled, true)
+    select distinct recipients.user_id
+    from (
+      select ur.user_id
+      from public.user_roles ur
+      where ur.role::text = 'admin'
+      union
+      select ps.user_id
+      from public.platform_staff ps
+      where ps.active = true
+        and ('support.manage' = any(ps.permissions) or 'support' = any(ps.departments))
+    ) recipients
+    left join public.platform_notification_preferences pref on pref.user_id = recipients.user_id
+    where coalesce(pref.in_app_enabled, true)
   loop
     insert into public.platform_notifications(user_id,event_key,title,body,action_url)
     values (
@@ -128,10 +155,19 @@ declare
   v_recipient record;
 begin
   for v_recipient in
-    select ur.user_id
-    from public.user_roles ur
-    left join public.platform_notification_preferences pref on pref.user_id = ur.user_id
-    where ur.role::text = 'admin' and coalesce(pref.in_app_enabled, true)
+    select distinct recipients.user_id
+    from (
+      select ur.user_id
+      from public.user_roles ur
+      where ur.role::text = 'admin'
+      union
+      select ps.user_id
+      from public.platform_staff ps
+      where ps.active = true
+        and ('support.manage' = any(ps.permissions) or 'support' = any(ps.departments))
+    ) recipients
+    left join public.platform_notification_preferences pref on pref.user_id = recipients.user_id
+    where coalesce(pref.in_app_enabled, true)
   loop
     insert into public.platform_notifications(user_id,event_key,title,body,action_url)
     values (
