@@ -55,6 +55,7 @@ export function useOrders(tenantId: string, statuses?: string[], includeUnpaidOn
 
   return useQuery({
     queryKey: key,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       let q = db.from("orders").select("*").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(200);
       if (statuses) q = q.in("status", statuses);
