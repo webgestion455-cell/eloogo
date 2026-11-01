@@ -190,7 +190,7 @@ function Admin() {
   return (
     <div data-superadmin-root className="min-h-[100dvh] min-w-0 overflow-x-clip bg-muted/30 md:flex">
       <aside className={`${tab === "overview" ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-screen`}>{nav}</aside>
-      {drawer && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
+      {drawer && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
         {tab !== "overview" && <header className={`sticky top-0 z-30 items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8 ${conversationOpen ? "hidden" : "flex"}`}>
           <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
