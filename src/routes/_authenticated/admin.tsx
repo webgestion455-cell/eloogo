@@ -28,6 +28,7 @@ import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerE
 import { PlatformEmailBrandSettings } from "@/components/admin/PlatformEmailBrandSettings";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
+import { Opportunities } from "./admin-opportunites";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -46,6 +47,7 @@ const SECTIONS = [
   { id: "tenants", label: "Entreprises", icon: Building2, group: "Gestion" },
   { id: "users", label: "Utilisateurs", icon: Users, group: "Gestion" },
   { id: "staff", label: "Équipe ElooGo", icon: Users, group: "Gestion" },
+  { id: "opportunities", label: "Candidatures & partenariats", icon: BriefcaseBusiness, group: "Gestion" },
   { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Finance" },
   { id: "payouts", label: "Reversements", icon: Send, group: "Finance" },
   { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Finance" },
@@ -174,10 +176,6 @@ function Admin() {
         ))}
         {filteredSections.length === 0 && <p className="px-3 py-5 text-xs text-sidebar-foreground/50">Aucun module trouvé.</p>}
       </div>
-      <div className="mt-3 border-t border-sidebar-border pt-3">
-        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Développement & partenariats</p>
-        <Link to="/admin-opportunites" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><BriefcaseBusiness className="h-4 w-4" />Candidatures & partenariats</Link>
-      </div>
       <div className="space-y-1 border-t border-sidebar-border pt-3">
         <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Sécurité</p>
         <Link to="/sentinel" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Radar className="h-4 w-4" />Security Sentinel</Link>
@@ -209,6 +207,7 @@ function Admin() {
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
           {tab === "staff" && <PlatformStaffManager />}
+          {tab === "opportunities" && <Opportunities embedded />}
           {tab === "payouts" && <AdminPayoutsView />}
           {tab === "billing" && <BillingView o={ov.data} />}
           {tab === "plans" && <RegionalPrices />}
@@ -408,6 +407,7 @@ function OverviewView({ o, go }: { o?: Overview; go: (s: SectionId) => void }) {
     { label: "Vue générale", icon: LayoutDashboard, target: "overview" as SectionId },
     { label: "Entreprises", icon: Building2, target: "tenants" as SectionId },
     { label: "Utilisateurs et équipe", icon: Users, target: "users" as SectionId },
+    { label: "Candidatures et partenariats", icon: BriefcaseBusiness, target: "opportunities" as SectionId },
     { label: "Finance et abonnements", icon: CreditCard, target: "billing" as SectionId },
     { label: "Produit et secteurs", icon: LayoutTemplate, target: "templates" as SectionId },
     { label: "Discussions avec les entreprises", icon: Building2, target: "business-discussions" as SectionId },
