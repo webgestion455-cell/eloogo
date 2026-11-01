@@ -257,3 +257,47 @@ export const startPlatformStaffInvitationSignup = createServerFn({ method: "POST
     if (!response.ok) { console.error("staff invitation OTP email failed",response.status,await response.text()); return {ok:false as const,reason:"provider_error" as const}; }
     return { ok: true as const };
   });
+
+/** OTP-only password recovery for existing invited team members. */
+export const startInvitationPasswordReset = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ token: z.string().min(16).max(200) }).parse(d))
+  .handler(async ({ data }) => {
+    const key = process.env["RESEND_API_KEY"];
+    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: invite, error: inviteError } = await supabaseAdmin.from("invitations").select("email, expires_at, accepted_at").eq("token", data.token).maybeSingle();
+    if (inviteError || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) return { ok: false as const, reason: "invalid_invitation" as const };
+    const email = invite.email.toLowerCase().trim();
+    const { data: prev } = await supabaseAdmin.from("email_otps").select("sent_count, updated_at").eq("email", email).maybeSingle();
+    if (prev && prev.sent_count >= 5 && Date.now() - new Date(prev.updated_at).getTime() < 3600000) return { ok: false as const, reason: "rate_limited" as const };
+    if (prev && Date.now() - new Date(prev.updated_at).getTime() < 30000) return { ok: false as const, reason: "rate_limited" as const };
+    // Resolve the account server-side. The generated recovery URL is never returned or emailed.
+    const { data: recovery, error: lookupError } = await supabaseAdmin.auth.admin.generateLink({ type: "recovery", email });
+    if (lookupError || !recovery?.user?.id || !recovery.user.email_confirmed_at) return { ok: false as const, reason: "account_not_found" as const };
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
+    const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({ email, code_hash: recovery.user.id + "." + await sha(email + ":" + code), attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600000).toISOString(), updated_at: new Date().toISOString() });
+    if (saveError) { console.error("save invitation password reset OTP:", saveError); return { ok: false as const, reason: "provider_error" as const }; }
+    const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [email], subject: code + " est votre code de réinitialisation ElooGo", html: otpEmail(code, "") }) });
+    if (!response.ok) { console.error("invitation password reset OTP email failed", response.status, await response.text()); await supabaseAdmin.from("email_otps").delete().eq("email", email); return { ok: false as const, reason: "provider_error" as const }; }
+    return { ok: true as const };
+  });
+
+export const completeInvitationPasswordReset = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ token: z.string().min(16).max(200), code: z.string().regex(/^\d{4}$/), password: z.string().min(8).max(200) }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: invite, error: inviteError } = await supabaseAdmin.from("invitations").select("email, expires_at, accepted_at").eq("token", data.token).maybeSingle();
+    if (inviteError || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) return { ok: false as const, reason: "invalid_invitation" as const };
+    const email = invite.email.toLowerCase().trim();
+    const { data: row, error: rowError } = await supabaseAdmin.from("email_otps").select("code_hash, attempts, expires_at").eq("email", email).maybeSingle();
+    if (rowError || !row || new Date(row.expires_at).getTime() < Date.now()) return { ok: false as const, reason: "expired" as const };
+    if (row.attempts >= 5) return { ok: false as const, reason: "too_many" as const };
+    const parts = String(row.code_hash).split("."); const userId = parts[0]; const storedHash = parts[1];
+    if (!userId || storedHash !== await sha(email + ":" + data.code)) { await supabaseAdmin.from("email_otps").update({ attempts: row.attempts + 1 }).eq("email", email); return { ok: false as const, reason: "invalid" as const, left: Math.max(0, 4 - row.attempts) }; }
+    const { data: userResult, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (userError || userResult.user?.email?.toLowerCase() !== email || !userResult.user.email_confirmed_at) return { ok: false as const, reason: "account_not_found" as const };
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: data.password });
+    if (updateError) { console.error("update invited member password after OTP:", updateError); return { ok: false as const, reason: "provider_error" as const }; }
+    await supabaseAdmin.from("email_otps").delete().eq("email", email);
+    return { ok: true as const };
+  });
