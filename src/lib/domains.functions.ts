@@ -112,12 +112,12 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
     const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
     const phoneNumber = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
+    if (!email) throw new Error("payment_email_required");
     if (!phoneNumber) throw new Error("payment_phone_required");
     const h = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
     const r = await fetch(`${base}/v1/transactions`, { method: "POST", headers: h, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ description: label.slice(0, 100), items: 1, amount: reg.toXof(total), currency: { iso: "XOF" }, callback_url: `${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent(retryTo)}`,
-        // No email is sent to FedaPay: ElooGo handles its own payment receipt.
-        customer: { firstname: "Client", lastname: "ElooGo", phone_number: phoneNumber },
+        customer: { email, firstname: "Client", lastname: "ElooGo", phone_number: phoneNumber },
         custom_metadata: { type: "domain", domain_id: String(id), tenant_id: data.tenantId, years: data.years, ref, price_usd: total } }) });
     const j = (await r.json().catch(() => ({}))) as Record<string, any>;
     const transaction = j["v1/transaction"] ?? j["transaction"] ?? j["data"]?.transaction ?? j["data"] ?? j;
