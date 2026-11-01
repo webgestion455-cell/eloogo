@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import {
   Building2, Users, BriefcaseBusiness, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench, Check, WalletCards,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
-  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail, UserCircle2,
+  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail, UserCircle2, BellRing,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,6 +26,7 @@ import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
 import { PlatformEmailBrandSettings } from "@/components/admin/PlatformEmailBrandSettings";
+import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -52,8 +53,10 @@ const SECTIONS = [
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
   { id: "flags", label: "Fonctionnalités (Feature flags)", icon: Flag, group: "Produit" },
-  { id: "messages", label: "Centre de support", icon: Inbox, group: "Communication" },
-  { id: "outreach", label: "E-mails externes ElooGo", icon: Mail, group: "Communication" },
+  { id: "business-discussions", label: "Discussions avec les entreprises", icon: Building2, group: "Communication" },
+  { id: "site-visitors", label: "Assistance aux visiteurs", icon: Inbox, group: "Communication" },
+  { id: "contact-forms", label: "Demandes du formulaire", icon: Mail, group: "Communication" },
+  { id: "outreach", label: "Correspondance externe", icon: Send, group: "Communication" },
   { id: "logs", label: "Journal d'activité", icon: ScrollText, group: "Sécurité & audit" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Configuration" },
   { id: "email-brand", label: "Identité des e-mails", icon: Mail, group: "Configuration" },
@@ -93,9 +96,7 @@ function Admin() {
   const [tab, setTabState] = useState<SectionId>(() => {
     if (typeof window === "undefined") return "overview";
     const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
-    if (SECTIONS.some((section) => section.id === hashSection)) return hashSection as SectionId;
-    const saved = window.localStorage.getItem("eloogo-superadmin-section");
-    return SECTIONS.some((section) => section.id === saved) ? saved as SectionId : "overview";
+    return SECTIONS.some((section) => section.id === hashSection) ? hashSection as SectionId : "overview";
   });
   const setTab = (next: SectionId) => {
     setTabState(next);
@@ -116,6 +117,7 @@ function Admin() {
     return () => window.removeEventListener("popstate", restoreSectionFromHistory);
   }, []);
   const [drawer, setDrawer] = useState(false);
+  const [targetConversationId, setTargetConversationId] = useState<string | undefined>(undefined);
   const [conversationOpen, setConversationOpen] = useState(false);
   useEffect(() => {
     const onConversationState = (event: Event) => {
@@ -149,7 +151,7 @@ function Admin() {
   // Do not call hooks after the loading/authorization early returns above: once the admin check resolves,
   // changing the hook count crashes the root route and displays “Cette page n’a pas pu se charger”.
   const filteredSections = SECTIONS.filter((s) => `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase()));
-  const badge = (id: SectionId) => id === "messages" ? ov.data?.open_messages : id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
+  const badge = (id: SectionId) => id === "business-discussions" ? ov.data?.open_messages : id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
 
   const nav = (
     <nav className="flex h-full flex-col p-4">
@@ -159,7 +161,7 @@ function Admin() {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sidebar-foreground/40" />
         <Input value={navQuery} onChange={(e) => setNavQuery(e.target.value)} placeholder="Rechercher un module…" aria-label="Rechercher un module d’administration" className="h-9 border-sidebar-border bg-sidebar-accent pl-9 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/40" />
       </div>
-      <div className="flex-1 space-y-0.5 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-contain">
         {filteredSections.map((s, i) => (
           <div key={s.id}>
             {filteredSections[i - 1]?.group !== s.group && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{s.group}</p>}
@@ -192,16 +194,16 @@ function Admin() {
       <aside className={`${tab === "overview" ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-[100dvh]`}>{nav}</aside>
       {drawer && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-[100dvh] w-80 max-w-[min(88vw,22rem)] overflow-hidden bg-sidebar shadow-2xl animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
-        {tab !== "overview" && <header className={`sticky top-0 z-30 items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8 ${conversationOpen ? "hidden" : "flex"}`}>
-          <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
-          <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
-          {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
-          <PlatformNotificationCenter onNavigateToSection={(section) => { setTab(section); setDrawer(false); }} />
-          <Button size="sm" variant="outline" className="shrink-0 px-2 sm:px-3" title="Actualiser les données" aria-label="Actualiser les données" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
-        </header>}
+        <header className={`sticky top-0 z-40 flex min-w-0 items-center gap-2 border-b bg-background/95 px-3 py-2.5 shadow-sm backdrop-blur sm:gap-3 sm:px-5 md:px-7 ${conversationOpen ? "hidden" : ""}`}>
+          <button className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[#a855f7] transition hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu" title="Menu principal"><Menu className="h-6 w-6 sm:h-7 sm:w-7" strokeWidth={2.5}/><span className="text-[9px] font-bold tracking-[0.12em]">MENU</span></button>
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3"><Logo/><span className="hidden rounded-full bg-emerald-950 px-2.5 py-1 text-[10px] font-bold tracking-wide text-emerald-400 sm:inline-flex">ADMIN</span><div className="hidden min-w-0 border-l pl-3 sm:block"><p className="truncate text-[10px] text-muted-foreground">{current.group}</p><p className="truncate text-sm font-semibold">{current.label}</p></div></div>
+          {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold lg:inline">Maintenance active</span>}
+          <PlatformNotificationCenter onNavigateToSection={(section, conversationId) => { setTargetConversationId(conversationId); setTab(section); setDrawer(false); }} />
+          <Link to="/compte" aria-label="Mon compte" title="Mon profil" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><UserCircle2 className="h-7 w-7" strokeWidth={1.8}/></Link>
+        </header>
         <main key={tab} className={`app-main mx-auto min-w-0 max-w-7xl p-3 pb-28 sm:p-4 md:p-8 ${tab === "messages" ? "" : "animate-rise"} ${conversationOpen ? "!p-0 !m-0 !max-w-none" : ""}`}>
           {(ov.isError || ps.isError) && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><span>Une partie des données de la plateforme n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</span><Button size="sm" variant="outline" onClick={() => { void ov.refetch(); void ps.refetch(); }}>Réessayer</Button></div>}
-          {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} openMenu={() => setDrawer(true)} />)}
+          {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} />)}
           {tab === "monitoring" && <MonitoringView maintenance={Boolean(ps.data?.maintenance)} go={setTab} />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
@@ -212,9 +214,12 @@ function Admin() {
           {tab === "templates" && <TemplateEditor />}
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
-          {tab === "messages" && <MessagesView onChange={refresh} />}
+          {tab === "business-discussions" && <MessagesView initialTab="business" initialConversationId={targetConversationId} />}
+          {tab === "site-visitors" && <MessagesView initialTab="public" />}
+          {tab === "contact-forms" && <MessagesView initialTab="contact" />}
+          {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
           {tab === "outreach" && <PlatformCustomerEmailInbox />}
-          {tab === "email-brand" && <PlatformEmailBrandSettings />}
+          
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
@@ -381,7 +386,7 @@ function Bars({ data }: { data: Record<string, number> }) {
   return <ul className="space-y-2.5">{entries.map(([k, v]) => <li key={k} className="text-sm"><div className="flex justify-between gap-2"><span className="truncate">{k}</span><span className="font-semibold">{v}</span></div><div className="mt-1 h-1.5 rounded-full bg-muted"><div className="h-full rounded-full bg-pink transition-all duration-700" style={{ width: `${(v / max) * 100}%` }} /></div></li>)}</ul>;
 }
 
-function OverviewView({ o, go, openMenu }: { o?: Overview; go: (s: SectionId) => void; openMenu: () => void }) {
+function OverviewView({ o, go }: { o?: Overview; go: (s: SectionId) => void }) {
   const rev = Object.entries(o?.revenue && typeof o.revenue === "object" ? o.revenue : {}).map(([currency, amount]) => {
     const value = Number(amount);
     if (!Number.isFinite(value)) return "";
@@ -403,25 +408,17 @@ function OverviewView({ o, go, openMenu }: { o?: Overview; go: (s: SectionId) =>
     { label: "Utilisateurs et équipe", icon: Users, target: "users" as SectionId },
     { label: "Finance et abonnements", icon: CreditCard, target: "billing" as SectionId },
     { label: "Produit et secteurs", icon: LayoutTemplate, target: "templates" as SectionId },
-    { label: "Communication et support", icon: Inbox, target: "messages" as SectionId },
+    { label: "Discussions avec les entreprises", icon: Building2, target: "business-discussions" as SectionId },
+    { label: "Assistance aux visiteurs", icon: Inbox, target: "site-visitors" as SectionId },
+    { label: "Demandes du formulaire", icon: Mail, target: "contact-forms" as SectionId },
+    { label: "Correspondance externe", icon: Send, target: "outreach" as SectionId },
     { label: "Sécurité et audit", icon: ShieldCheck, target: "monitoring" as SectionId },
     { label: "Configuration", icon: Wrench, target: "maintenance" as SectionId },
   ];
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 pb-6">
       <section className="overflow-hidden rounded-b-[2rem] rounded-t-[2rem] bg-[#111827] text-white shadow-sm">
-        <div className="flex flex-wrap items-center gap-3 px-4 pt-4 sm:flex-nowrap sm:px-8 sm:pt-7">
-          <button onClick={openMenu} aria-label="Ouvrir la navigation Super Admin" className="grid h-14 w-14 shrink-0 place-items-center rounded-[1.35rem] bg-[#ec4899] text-white transition hover:bg-[#db2777] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-            <Menu className="h-8 w-8" strokeWidth={2.5} />
-          </button>
-          <span className="text-xl font-bold tracking-tight sm:text-3xl">ElooGo</span>
-          <span className="rounded-full bg-emerald-950/90 px-3 py-1.5 text-xs font-bold tracking-wide text-emerald-400 sm:px-4 sm:py-2 sm:text-base">ADMIN</span>
-          <div className="ml-auto flex items-center gap-2 sm:gap-5">
-            <PlatformNotificationCenter onNavigateToSection={go} />
-            <Link to="/compte" aria-label="Mon compte" className="rounded-full p-1 text-white transition hover:bg-white/10"><UserCircle2 className="h-8 w-8" /></Link>
-          </div>
-        </div>
-        <div className="px-4 pb-6 pt-6 sm:px-8 sm:pb-9 sm:pt-10">
+        <div className="px-4 pb-6 pt-7 sm:px-8 sm:pb-9 sm:pt-10">
           <p className="text-sm font-medium uppercase tracking-[0.08em] text-slate-400 sm:text-base">Espace de pilotage de la plateforme</p>
           <h1 className="mt-5 break-words text-3xl font-bold leading-tight tracking-tight sm:mt-8 sm:text-5xl lg:text-6xl">Vue d'ensemble</h1>
           <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-400 sm:mt-5 sm:text-xl sm:leading-7">Bienvenue dans votre centre de contrôle ElooGo.</p>
@@ -597,8 +594,8 @@ function FlagsView() {
   );
 }
 
-function MessagesView({ onChange }: { onChange: () => void }) {
-  return <div className="min-w-0"><ElooGoSupportInbox fullScreen /></div>;
+function MessagesView({ initialTab, initialConversationId }: { initialTab: "business" | "public" | "contact"; initialConversationId?: string }) {
+  return <div className="min-w-0"><ElooGoSupportInbox fullScreen initialTab={initialTab} initialConversationId={initialConversationId} /></div>;
 }
 
 function LogsView() {
