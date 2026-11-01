@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       db.from("user_roles").select("role").eq("user_id", user.id).in("role", ["admin","support"]).limit(1),
       db.from("platform_staff").select("department,departments,permissions,active,display_name,email_title,email_signoff").eq("user_id", user.id).eq("active", true).maybeSingle()
     ]);
-    const staff = staffResult.data as {department?:string;departments?:string[];permissions?:string[];active?:boolean}|null;
+    const staff = staffResult.data as {department?:string;departments?:string[];permissions?:string[];active?:boolean;display_name?:string;email_title?:string;email_signoff?:string}|null;
     if (!(roles.data?.length || (staff?.active && (staff.department==="support" || staff.departments?.includes("support") || staff.permissions?.includes("support.manage")))))
       return Response.json({ error: "Accès réservé au support ElooGo." }, { status: 403 });
     const parsed = schema.safeParse(await request.json().catch(()=>null));
