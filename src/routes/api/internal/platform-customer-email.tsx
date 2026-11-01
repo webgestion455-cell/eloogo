@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
-const startSchema=z.object({action:z.literal("start"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),bodyHtml:z.string().min(1).max(18000)});
+const startSchema=z.object({action:z.literal("start"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),bodyHtml:z.string().min(1).max(17980)});
 const replySchema=z.object({action:z.literal("reply"),conversationId:z.string().uuid(),bodyHtml:z.string().min(1).max(18000)});
 function esc(v:string){return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
 function sanitize(input:string){return input.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi,"").replace(/<!--([\s\S]*?)-->/g,"").replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,"").replace(/\s+(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi,"").replace(/<(?!\/?(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\b)[^>]*>/gi,"").slice(0,18000);}
@@ -44,7 +44,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
  POST:async({request})=>{
   const user=await authorize(request);if(!user)return Response.json({error:"Accès réservé à l’équipe ElooGo."},{status:403});
   const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\r?\n/g,"<br>");
-  const input=start.success?start.data:reply.data;const identity=await agentIdentity(user);const html=sanitize(input.bodyHtml);const text=plain(html);if(!text)return Response.json({error:"Le message est vide."},{status:400});
+  const input=start.success?start.data:reply.data;const identity=await agentIdentity(user);const html=sanitize(input.bodyHtml).slice(0,17980);const text=plain(html);if(!text)return Response.json({error:"Le message est vide."},{status:400});
   const key=process.env.RESEND_API_KEY,from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();if(!key||!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(from))return Response.json({error:"Le service e-mail ElooGo n’est pas configuré."},{status:503});
   let conversation:any,recipient:string,subject:string;
   if(start.success){recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\r\n]/g," ").slice(0,180);const {data,error}=await db.from("platform_customer_email_conversations").insert({customer_name:start.data.customerName,customer_email:recipient,subject,created_by:user.id}).select("*").single();if(error||!data)return Response.json({error:"Impossible de créer la conversation."},{status:500});conversation=data;}
