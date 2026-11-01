@@ -395,6 +395,26 @@ function OverviewView({ o, go }: { o?: Overview; go: (s: SectionId) => void }) {
   }).filter(Boolean).join(" · ") || "0";
   return (
     <div className="space-y-6">
+      <section className="overflow-hidden rounded-2xl border bg-background shadow-soft">
+        <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 px-5 py-6 text-white sm:px-7 sm:py-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">Centre de contrôle ElooGo</p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Pilotez votre plateforme</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-white/70">Retrouvez en un coup d’œil l’activité de vos entreprises, vos utilisateurs, vos revenus et les points qui nécessitent votre attention.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
+          {[
+            { label: "Entreprises", description: "Gérer les espaces", icon: Building2, target: "tenants" as SectionId },
+            { label: "Utilisateurs", description: "Comptes et accès", icon: Users, target: "users" as SectionId },
+            { label: "Finance", description: "Revenus et abonnements", icon: CreditCard, target: "billing" as SectionId },
+            { label: "Surveillance", description: "État de la plateforme", icon: Activity, target: "monitoring" as SectionId },
+          ].map((item) => (
+            <button key={item.target} onClick={() => go(item.target)} className="flex min-w-0 items-center gap-3 bg-background p-3 text-left transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-pink/10 text-pink"><item.icon className="h-4 w-4" /></span>
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{item.label}</span><span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.description}</span></span>
+            </button>
+          ))}
+        </div>
+      </section>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi icon={Building2} label="Entreprises" value={o?.tenants} hint={`${o?.suspended ?? 0} suspendue(s)`} />
         <Kpi icon={Users} label="Utilisateurs" value={o?.users} hint={`${o?.members ?? 0} rattachements`} />
