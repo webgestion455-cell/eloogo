@@ -34,10 +34,8 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");
  if(!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
- const email=context.claims?.email??"";
  const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
  const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
- if(!email) throw new Error("payment_email_required");
  if(!phone) throw new Error("payment_phone_required");
  const total=data.quantity*25;
  if(!Number.isSafeInteger(total)||total<25||total>25000000) throw new Error("invalid_message_quantity");
@@ -49,7 +47,8 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  const response=await fetch(`${base}/v1/transactions`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),body:JSON.stringify({
   description:`ElooGo Live — ${data.quantity} messages`,items:1,amount:total,currency:{iso:"XOF"},
   callback_url:`${origin}/app/${tenant.slug}/billing?live_messages=return`,
-  customer:{email,firstname:"Client",lastname:"ElooGo",phone_number:phone},
+  // No email is sent to FedaPay; ElooGo owns the customer receipt.
+  customer:{firstname:"Client",lastname:"ElooGo",phone_number:phone},
   custom_metadata:{type:"live_chat_messages",tenant_id:tenant.id,purchase_id:purchase.id,quantity:data.quantity,amount:total,currency:"XOF"}
  })});
  const json=await response.json().catch(()=>null) as Record<string,any>|null;
