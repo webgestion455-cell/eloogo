@@ -43,7 +43,7 @@ export function CustomerChatInbox() {
   const threadsQ = useQuery({
     queryKey: ["customer-chat-threads", tenant.id],
     enabled: can("messages.manage"),
-    refetchInterval: 15000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await db.from("tenant_conversations")
         .select("id,tenant_id,title,status,visitor_id,assigned_to,last_message_at,created_at")
@@ -106,6 +106,7 @@ export function CustomerChatInbox() {
   const messagesQ = useQuery({
     queryKey: ["customer-chat-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId && can("messages.manage")),
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await db.from("tenant_messages")
         .select("id,conversation_id,tenant_id,sender_type,sender_id,body,created_at,edited_at,deleted_at")
