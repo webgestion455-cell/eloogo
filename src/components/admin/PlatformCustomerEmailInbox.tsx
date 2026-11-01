@@ -11,12 +11,13 @@ import { EmailAttachmentList, type EmailAttachment } from "@/components/messagin
 type Thread={id:string;customer_name:string;customer_email:string;subject:string;status:"open"|"closed";last_message_at:string;last_message_preview:string|null};
 type Message={id:string;sender_type:"eloogo"|"customer";sender_name:string;body_html:string;body_text:string;attachments?:EmailAttachment[];delivery_status:string;created_at:string};
 type MessageResponse={messages:Message[];emailHtml:string};
-export function PlatformCustomerEmailInbox(){
+export function PlatformCustomerEmailInbox({ initialConversationId }: { initialConversationId?: string }){
  const qc=useQueryClient();const iframeRef=useRef<HTMLIFrameElement|null>(null);const [selectedId,setSelectedId]=useState<string|null>(null);const [compose,setCompose]=useState(false);const [search,setSearch]=useState("");
  const [name,setName]=useState("");const [email,setEmail]=useState("");const [subject,setSubject]=useState("");const [body,setBody]=useState("");const [resetKey,setResetKey]=useState(0);const [busy,setBusy]=useState(false);
  async function request(url:string,init?:RequestInit){const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)throw new Error("Session expirée. Reconnectez-vous.");const response=await fetch(url,{...init,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,...(init?.headers||{})}});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"La demande a échoué.");return result;}
  const threads=useQuery({queryKey:["platform-customer-email-threads"],meta:{liveUpdates:true},queryFn:async()=>(await request("/api/internal/platform-customer-email")).conversations as Thread[]});
  const messages=useQuery({queryKey:["platform-customer-email-messages",selectedId],enabled:Boolean(selectedId),meta:{liveUpdates:true},queryFn:async()=>(await request("/api/internal/platform-customer-email?conversationId="+encodeURIComponent(selectedId!))) as MessageResponse});
+ useEffect(()=>{if(initialConversationId&&threads.data?.some(t=>t.id===initialConversationId))setSelectedId(initialConversationId);},[initialConversationId,threads.data]);
  const selected=threads.data?.find(t=>t.id===selectedId)||null;
  useEffect(()=>{if(!selectedId||!messages.data||!iframeRef.current)return;const frame=iframeRef.current;try{const doc=frame.contentDocument;if(doc)frame.contentWindow?.scrollTo(0,Math.max(doc.documentElement.scrollHeight,doc.body?.scrollHeight||0));}catch{/* sandboxed preview */}},[selectedId,messages.data?.messages?.length,messages.data?.emailHtml]);
  const filtered=(threads.data||[]).filter(t=>!search||[t.customer_name,t.customer_email,t.subject,t.last_message_preview].some(v=>(v||"").toLowerCase().includes(search.toLowerCase())));

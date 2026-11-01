@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { PlatformNotificationBell } from "@/components/notifications/PlatformNotificationBell";
+import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 
 export const Route = createFileRoute("/_authenticated/staff")({
   head: () => ({ meta: [{ title: "Espace équipe — ElooGo" }, { name: "description", content: "Espace de travail sécurisé des collaborateurs ElooGo." }] }),
@@ -70,7 +71,7 @@ function PlatformStaffWorkspace() {
       <div className="flex items-start gap-4"><div className="rounded-2xl bg-primary/10 p-3 text-primary"><Icon className="h-6 w-6" /></div><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">ElooGo · Espace équipe</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{config.title}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{config.description}</p></div></div>
     </header>
 
-    {department === "support" && <section className="rounded-2xl border bg-card p-5 sm:p-6"><Headset className="h-6 w-6 text-primary"/><h2 className="mt-3 text-lg font-semibold">Boîte de réception du support</h2><p className="mt-1 text-sm text-muted-foreground">Ouvrez les conversations des entreprises et répondez depuis l’espace sécurisé.</p><Button asChild className="mt-4"><Link to="/support">Ouvrir le support</Link></Button></section>}
+    {department === "support" && <><section className="rounded-2xl border bg-card p-5 sm:p-6"><Headset className="h-6 w-6 text-primary"/><h2 className="mt-3 text-lg font-semibold">Boîte de réception du support</h2><p className="mt-1 text-sm text-muted-foreground">Ouvrez les conversations des entreprises et répondez depuis l’espace sécurisé.</p><Button asChild className="mt-4"><Link to="/support">Ouvrir le support</Link></Button></section><SupportAgentProfile /></>}
     {department === "recruitment" && <section className="rounded-2xl border bg-card p-5 sm:p-6"><BriefcaseBusiness className="h-6 w-6 text-primary"/><h2 className="mt-3 text-lg font-semibold">Candidatures & partenariats</h2><p className="mt-1 text-sm text-muted-foreground">Consultez les dossiers autorisés et mettez à jour leur statut.</p><Button asChild className="mt-4"><Link to="/admin-opportunites">Ouvrir les dossiers</Link></Button></section>}
 
     {summary.isError && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">Les indicateurs n’ont pas pu être chargés. Actualisez la page ou contactez le Super Admin.</div>}

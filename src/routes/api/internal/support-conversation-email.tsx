@@ -23,9 +23,9 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     if (authError || !user) return Response.json({ error: "Session invalide." }, { status: 401 });
     const [roles, staffResult] = await Promise.all([
       db.from("user_roles").select("role").eq("user_id", user.id).in("role", ["admin","support"]).limit(1),
-      db.from("platform_staff").select("department,departments,permissions,active").eq("user_id", user.id).eq("active", true).maybeSingle()
+      db.from("platform_staff").select("department,departments,permissions,active,display_name,email_title,email_signoff").eq("user_id", user.id).eq("active", true).maybeSingle()
     ]);
-    const staff = staffResult.data as {department?:string;departments?:string[];permissions?:string[];active?:boolean}|null;
+    const staff = staffResult.data as {department?:string;departments?:string[];permissions?:string[];active?:boolean;display_name?:string;email_title?:string;email_signoff?:string}|null;
     if (!(roles.data?.length || (staff?.active && (staff.department==="support" || staff.departments?.includes("support") || staff.permissions?.includes("support.manage")))))
       return Response.json({ error: "Accès réservé au support ElooGo." }, { status: 403 });
     const parsed = schema.safeParse(await request.json().catch(()=>null));
@@ -55,11 +55,17 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     const apiKey = process.env.RESEND_API_KEY;
     const from = (process.env.EMAIL_FROM || "support@eloogo.app").trim();
     if (!apiKey || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré sur le serveur."},{status:503});
-    const { data: authorProfile } = await db.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
+    const [{ data: authorProfile }, { data: platformSettings }] = await Promise.all([
+      db.from("profiles").select("full_name,avatar_url").eq("id", user.id).maybeSingle(),
+      db.from("platform_settings").select("email_brand_logo_url,email_default_title,email_default_signoff").eq("id", 1).maybeSingle(),
+    ]);
     const metadata = { ...((user.app_metadata || {}) as Record<string, unknown>), ...((user.user_metadata || {}) as Record<string, unknown>) };
-    const senderName = String(metadata.display_name || metadata.full_name || metadata.name || authorProfile?.full_name || user.email?.split("@")[0] || "Équipe support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
-    const avatarCandidate = [metadata.avatar_url, metadata.picture, metadata.photo_url, metadata.profile_image_url].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
+    const senderName = String(metadata.display_name || metadata.full_name || metadata.name || staff?.display_name || authorProfile?.full_name || user.email?.split("@")[0] || "Équipe support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
+    const avatarCandidate = [metadata.avatar_url, metadata.picture, metadata.photo_url, metadata.profile_image_url, authorProfile?.avatar_url].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
     const senderAvatar = typeof avatarCandidate === "string" ? avatarCandidate.slice(0, 2000) : null;
+    const senderTitle = String(staff?.email_title || platformSettings?.email_default_title || "Équipe ElooGo").replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 160);
+    const senderSignoff = String(staff?.email_signoff || platformSettings?.email_default_signoff || "Cordialement,").replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 160);
+    const brandLogo = typeof platformSettings?.email_brand_logo_url === "string" && /^https:\/\//i.test(platformSettings.email_brand_logo_url) ? platformSettings.email_brand_logo_url : "https://eloogo.app/icon-512.png";
     const safeSubject = "ElooGo | " + String(conversation.subject || "Suivi de votre demande").replace(/[\r\n]/g, " ").slice(0, 160);
     const escapeEmail = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     // Include the complete conversation in the email, newest message first,
@@ -132,7 +138,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       const profile = profileFor(isCurrent ? senderAvatar : (isSupport ? profileAvatars.get(message.sender_id) || null : null), isSupport ? "support" : "business");
       const separator = index === 0 ? "" : '<tr><td colspan="2" style="padding:18px 0 16px;"><div style="height:1px;background:#e4e7ec;font-size:1px;line-height:1px;">&nbsp;</div></td></tr>';
       const attachment = message.email_attachment_url ? '<div style="margin-top:12px;font-family:Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div><div style="font-size:13px;line-height:1.55"><a href="' + escapeEmail(message.email_attachment_url) + '" style="color:#1a73e8;text-decoration:underline">' + escapeEmail(String(message.attachment_name || "attachment").slice(0,180)) + '</a></div></div>' : "";
-      const signature = isSupport ? '<div style="padding:22px 0 0;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.7;color:#202124;font-weight:400;"><p style="margin:0 0 5px;font-weight:400;">Cordialement,</p><p style="margin:0 0 5px;font-weight:400;">' + escapeEmail(name) + ' | Spécialiste du Service Client</p><p style="margin:0;font-weight:400;">ELOOGO</p></div>' : "";
+      const signature = isSupport ? '<div style="padding:22px 0 0;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.7;color:#202124;font-weight:400;"><p style="margin:0 0 5px;font-weight:400;">' + escapeEmail(senderSignoff) + '</p><p style="margin:0 0 5px;font-weight:400;">' + escapeEmail(name) + ' | ' + escapeEmail(senderTitle) + '</p><p style="margin:0;font-weight:400;">ElooGo</p></div>' : "";
       return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + escapeEmail(name) + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + ' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + bodyHtml + '</div>' + attachment + signature + '</td></tr>';
     }).join("");
     if (!threadRows) return Response.json({ error: "Impossible de charger l’historique de la conversation." }, { status: 502 });
@@ -145,8 +151,8 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       return name + " (" + dateFormat(message.created_at) + ")\\n" + plainText(isCurrent ? html : readableBody);
     }).join("\\n\\n------------------------------\\n\\n");
     const threadHtmlTable = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">' + threadRows + '</table>';
-    const emailHtml = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>' + escapeEmail(safeSubject) + '</title></head><body style="margin:0;padding:0;background:#ffffff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td align="center" style="padding:0 0 22px;"><img src="https://eloogo.app/icon-512.png" width="48" height="48" alt="ElooGo" style="display:block;width:48px;height:48px;object-fit:contain;border:0;"></td></tr><tr><td style="padding:0 0 18px;">' + threadHtmlTable + '</td></tr></table></td></tr></table></body></html>';
-    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"}, body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"business-support+"+conversation.id+"@eloogo.app",subject:safeSubject,html:emailHtml,text:textThread + "\\n\\nCordialement,\\n\\n" + senderName + " | Spécialiste du Service Client\\n\\nELOOGO",headers:{"X-ElooGo-Conversation-ID":conversation.id}}) });
+    const emailHtml = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>' + escapeEmail(safeSubject) + '</title></head><body style="margin:0;padding:0;background:#ffffff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td align="center" style="padding:0 0 22px;"><img src="' + escapeEmail(brandLogo) + '" width="48" height="48" alt="ElooGo" style="display:block;width:48px;height:48px;object-fit:contain;border:0;"></td></tr><tr><td style="padding:0 0 18px;">' + threadHtmlTable + '</td></tr></table></td></tr></table></body></html>';
+    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"}, body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"business-support+"+conversation.id+"@eloogo.app",subject:safeSubject,html:emailHtml,text:textThread + "\\n\\n" + senderSignoff + "\\n\\n" + senderName + " | " + senderTitle + "\\n\\nElooGo",headers:{"X-ElooGo-Conversation-ID":conversation.id}}) });
     const result = await response.json().catch(()=>({}));
     if (!response.ok) return Response.json({error:"Resend a refusé l’envoi de l’e-mail."},{status:502});
     return Response.json({ok:true,sent:true,to:recipient,emailId:result.id||null});

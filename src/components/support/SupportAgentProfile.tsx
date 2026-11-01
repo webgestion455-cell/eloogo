@@ -84,8 +84,8 @@ export function SupportAgentProfile() {
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">Mon profil agent</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Ces informations identifient vos réponses dans les conversations ElooGo.</p>
+          <h2 className="font-semibold">Identité de l’expéditeur</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Votre nom et votre photo identifient vos réponses dans les discussions et les e-mails ElooGo. Le titre et la formule de clôture sont définis dans l’identité officielle des e-mails.</p>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-4">
