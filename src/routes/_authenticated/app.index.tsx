@@ -1,6 +1,7 @@
 import { MfaGate } from "@/components/security/MfaGate";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { Plus, ArrowRight, LogOut, Crown, Headset } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,6 +30,12 @@ function Spaces() {
   const admin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
   const support = useQuery({ queryKey: ["is-platform-support"], queryFn: async () => Boolean((await db.rpc("claim_platform_support")).data) });
 
+  // Give platform administrators a direct route to their primary workspace.
+  // The spaces directory remains available from the Super Admin navigation.
+  useEffect(() => {
+    if (admin.data === true && window.location.search !== "?view=spaces") navigate({ to: "/admin", replace: true });
+  }, [admin.data, navigate]);
+
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
@@ -36,7 +43,7 @@ function Spaces() {
     navigate({ to: "/auth", replace: true });
   }
 
-  const canCreateWorkspace = Boolean(admin.data) || Boolean(data?.some((m) => ["owner", "admin"].includes(m.role)));
+  const canCreateWorkspace = Boolean(data?.some((m) => ["owner", "admin"].includes(m.role)));
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 py-5 sm:px-5 sm:py-8">
