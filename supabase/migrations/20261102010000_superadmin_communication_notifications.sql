@@ -145,3 +145,9 @@ begin
   return new;
 end;
 $$;
+
+-- Trigger-only execution; prevent direct invocation from client roles.
+revoke all on function public.notify_platform_public_support_message() from public, anon, authenticated;
+revoke all on function public.notify_platform_customer_email_reply() from public, anon, authenticated;
+revoke all on function public.notify_platform_contact_reply() from public, anon, authenticated;
+revoke all on function public.notify_platform_contact_message() from public, anon, authenticated;
