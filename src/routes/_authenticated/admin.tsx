@@ -6,9 +6,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Building2, Users, BriefcaseBusiness, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench, Check,
+  Building2, Users, BriefcaseBusiness, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench, Check, WalletCards,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
-  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail,
+  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail, UserCircle2,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -189,19 +189,19 @@ function Admin() {
 
   return (
     <div data-superadmin-root className="min-h-[100dvh] min-w-0 overflow-x-clip bg-muted/30 md:flex">
-      <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>
-      {drawer && <div className="fixed inset-0 z-50 md:hidden"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
+      <aside className={`${tab === "overview" ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-screen`}>{nav}</aside>
+      {drawer && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
-        <header className={`sticky top-0 z-30 items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8 ${conversationOpen ? "hidden" : "flex"}`}>
+        {tab !== "overview" && <header className={`sticky top-0 z-30 items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8 ${conversationOpen ? "hidden" : "flex"}`}>
           <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
           <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{current.group}</p><h1 className="truncate text-lg font-semibold md:text-xl">{current.label}</h1></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold sm:inline">Maintenance active</span>}
           <PlatformNotificationCenter onNavigateToSection={(section) => { setTab(section); setDrawer(false); }} />
           <Button size="sm" variant="outline" className="shrink-0 px-2 sm:px-3" title="Actualiser les données" aria-label="Actualiser les données" onClick={() => { void qc.invalidateQueries({ queryKey: ["admin-overview"] }); void qc.invalidateQueries({ queryKey: ["platform"] }); void qc.invalidateQueries({ queryKey: ["admin-users"] }); void qc.invalidateQueries({ queryKey: ["admin-payouts"] }); void qc.invalidateQueries({ queryKey: ["admin-invoices"] }); }}><RefreshCw className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Actualiser</span></Button>
-        </header>
+        </header>}
         <main key={tab} className={`app-main mx-auto min-w-0 max-w-7xl p-3 pb-28 sm:p-4 md:p-8 ${tab === "messages" ? "" : "animate-rise"} ${conversationOpen ? "!p-0 !m-0 !max-w-none" : ""}`}>
           {(ov.isError || ps.isError) && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><span>Une partie des données de la plateforme n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</span><Button size="sm" variant="outline" onClick={() => { void ov.refetch(); void ps.refetch(); }}>Réessayer</Button></div>}
-          {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} />)}
+          {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} openMenu={() => setDrawer(true)} />)}
           {tab === "monitoring" && <MonitoringView maintenance={Boolean(ps.data?.maintenance)} go={setTab} />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
@@ -381,62 +381,88 @@ function Bars({ data }: { data: Record<string, number> }) {
   return <ul className="space-y-2.5">{entries.map(([k, v]) => <li key={k} className="text-sm"><div className="flex justify-between gap-2"><span className="truncate">{k}</span><span className="font-semibold">{v}</span></div><div className="mt-1 h-1.5 rounded-full bg-muted"><div className="h-full rounded-full bg-pink transition-all duration-700" style={{ width: `${(v / max) * 100}%` }} /></div></li>)}</ul>;
 }
 
-function OverviewView({ o, go }: { o?: Overview; go: (s: SectionId) => void }) {
-  const max = Math.max(1, ...(o?.signups ?? []).map((s) => s.n));
+function OverviewView({ o, go, openMenu }: { o?: Overview; go: (s: SectionId) => void; openMenu: () => void }) {
   const rev = Object.entries(o?.revenue && typeof o.revenue === "object" ? o.revenue : {}).map(([currency, amount]) => {
     const value = Number(amount);
     if (!Number.isFinite(value)) return "";
     try {
       return new Intl.NumberFormat("fr-FR", { style: "currency", currency: currency.trim().toUpperCase(), maximumFractionDigits: 0 }).format(value);
     } catch {
-      // Legacy or malformed currency labels must never crash the entire Super Admin page.
       return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} ${currency}`.trim();
     }
-  }).filter(Boolean).join(" · ") || "0";
+  }).filter(Boolean).join(" · ") || "—";
+  const metrics = [
+    { label: "Entreprises", value: o?.tenants, icon: Building2, target: "tenants" as SectionId },
+    { label: "Utilisateurs", value: o?.users, icon: Users, target: "users" as SectionId },
+    { label: "Revenus", value: rev, icon: WalletCards, target: "billing" as SectionId },
+    { label: "Alertes", value: o ? o.past_due + o.suspended : undefined, icon: ShieldAlert, target: "monitoring" as SectionId },
+  ];
+  const navigation = [
+    { label: "Vue générale", icon: LayoutDashboard, target: "overview" as SectionId },
+    { label: "Entreprises", icon: Building2, target: "tenants" as SectionId },
+    { label: "Utilisateurs et équipe", icon: Users, target: "users" as SectionId },
+    { label: "Finance et abonnements", icon: CreditCard, target: "billing" as SectionId },
+    { label: "Produit et secteurs", icon: LayoutTemplate, target: "templates" as SectionId },
+    { label: "Communication et support", icon: Inbox, target: "messages" as SectionId },
+    { label: "Sécurité et audit", icon: ShieldCheck, target: "monitoring" as SectionId },
+    { label: "Configuration", icon: Wrench, target: "maintenance" as SectionId },
+  ];
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-2xl border bg-background shadow-soft">
-        <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 px-5 py-6 text-white sm:px-7 sm:py-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/60">Centre de contrôle ElooGo</p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Pilotez votre plateforme</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-white/70">Retrouvez en un coup d’œil l’activité de vos entreprises, vos utilisateurs, vos revenus et les points qui nécessitent votre attention.</p>
+    <div className="mx-auto w-full max-w-6xl space-y-6 pb-6">
+      <section className="overflow-hidden rounded-b-[2rem] rounded-t-[2rem] bg-[#111827] text-white shadow-sm">
+        <div className="flex items-center gap-3 px-5 pt-5 sm:px-8 sm:pt-7">
+          <button onClick={openMenu} aria-label="Ouvrir la navigation Super Admin" className="grid h-14 w-14 shrink-0 place-items-center rounded-[1.35rem] bg-[#ec4899] text-white transition hover:bg-[#db2777] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+            <Menu className="h-8 w-8" strokeWidth={2.5} />
+          </button>
+          <span className="text-2xl font-bold tracking-tight sm:text-3xl">ElooGo</span>
+          <span className="rounded-full bg-emerald-950/90 px-4 py-2 text-sm font-bold tracking-wide text-emerald-400 sm:text-base">ADMIN</span>
+          <div className="ml-auto flex items-center gap-3 sm:gap-5">
+            <PlatformNotificationCenter onNavigateToSection={go} />
+            <Link to="/compte" aria-label="Mon compte" className="rounded-full p-1 text-white transition hover:bg-white/10"><UserCircle2 className="h-8 w-8" /></Link>
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-          {[
-            { label: "Entreprises", description: "Gérer les espaces", icon: Building2, target: "tenants" as SectionId },
-            { label: "Utilisateurs", description: "Comptes et accès", icon: Users, target: "users" as SectionId },
-            { label: "Finance", description: "Revenus et abonnements", icon: CreditCard, target: "billing" as SectionId },
-            { label: "Surveillance", description: "État de la plateforme", icon: Activity, target: "monitoring" as SectionId },
-          ].map((item) => (
-            <button key={item.target} onClick={() => go(item.target)} className="flex min-w-0 items-center gap-3 bg-background p-3 text-left transition hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-pink/10 text-pink"><item.icon className="h-4 w-4" /></span>
-              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{item.label}</span><span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.description}</span></span>
+        <div className="px-5 pb-7 pt-8 sm:px-8 sm:pb-9 sm:pt-10">
+          <p className="text-sm font-medium uppercase tracking-[0.08em] text-slate-400 sm:text-base">Espace de pilotage de la plateforme</p>
+          <h1 className="mt-7 text-4xl font-bold leading-tight tracking-tight sm:mt-8 sm:text-5xl lg:text-6xl">Vue d'ensemble</h1>
+          <p className="mt-5 max-w-3xl text-base leading-7 text-slate-400 sm:text-xl">Bienvenue dans votre centre de contrôle ElooGo.</p>
+        </div>
+      </section>
+
+      <section aria-label="Indicateurs globaux" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {metrics.map((metric) => (
+          <button key={metric.label} onClick={() => go(metric.target)} className="flex min-h-[190px] flex-col rounded-[1.65rem] border-2 border-slate-200 bg-white p-5 text-left text-slate-700 shadow-sm transition hover:border-slate-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 sm:min-h-[220px] sm:p-7">
+            <span className="flex w-full items-center justify-between gap-2">
+              <metric.icon className="h-7 w-7 shrink-0 text-slate-600" strokeWidth={2.2} />
+              <span className="text-sm text-slate-500 sm:text-lg">Global</span>
+            </span>
+            <span className="mt-7 block text-4xl font-bold leading-none text-slate-950 sm:mt-9 sm:text-5xl">{metric.value === undefined ? "—" : typeof metric.value === "number" ? metric.value.toLocaleString("fr-FR") : metric.value}</span>
+            <span className="mt-auto pt-6 text-base text-slate-600 sm:text-xl">{metric.label}</span>
+          </button>
+        ))}
+      </section>
+
+      <section className="rounded-[1.8rem] border-2 border-slate-200 bg-white p-5 text-slate-700 shadow-sm sm:p-8">
+        <h2 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Santé de la plateforme</h2>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-base text-slate-600 sm:text-xl">Surveillance technique</p>
+          <span className="rounded-full bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-700 sm:text-base">À connecter</span>
+        </div>
+        <div className="mt-5 h-3 rounded-full bg-slate-100" />
+        <p className="mt-5 text-base leading-7 text-slate-600 sm:text-xl">Les indicateurs seront alimentés par les données réelles, sans chiffres fictifs.</p>
+      </section>
+
+      <section className="rounded-[1.8rem] border-2 border-slate-200 bg-white p-5 text-slate-900 shadow-sm sm:p-8">
+        <h2 className="mb-5 text-2xl font-bold tracking-tight sm:mb-7 sm:text-3xl">Navigation principale</h2>
+        <div className="divide-y divide-slate-100">
+          {navigation.map((item) => (
+            <button key={item.label} onClick={() => go(item.target)} className="flex min-h-[64px] w-full items-center gap-4 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pink-500 sm:min-h-[76px] sm:gap-5 sm:py-4">
+              <item.icon className="h-7 w-7 shrink-0 text-slate-500" strokeWidth={2} />
+              <span className="min-w-0 flex-1 text-lg text-slate-950 sm:text-2xl">{item.label}</span>
+              <span aria-hidden="true" className="pr-1 text-3xl font-light text-slate-400">›</span>
             </button>
           ))}
         </div>
       </section>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi icon={Building2} label="Entreprises" value={o?.tenants} hint={`${o?.suspended ?? 0} suspendue(s)`} />
-        <Kpi icon={Users} label="Utilisateurs" value={o?.users} hint={`${o?.members ?? 0} rattachements`} />
-        <Kpi icon={Crown} label="Abonnés payants" value={o?.paid} hint={`${o?.trialing ?? 0} en essai · ${o?.past_due ?? 0} impayé(s)`} />
-        <Kpi icon={Receipt} label="Revenus encaissés" value={rev} hint="Toutes factures payées" />
-        <Kpi icon={Receipt} label="Commandes" value={o?.orders} />
-        <Kpi icon={ScrollText} label="Fiches métier" value={o?.records} />
-        <Kpi icon={Globe2} label="Domaines" value={o?.domains} />
-        <Kpi icon={Inbox} label="Messages à traiter" value={o?.open_messages} />
-      </div>
-      {(o?.past_due ?? 0) > 0 && <button onClick={() => go("billing")} className="flex w-full items-center gap-3 rounded-2xl border border-warning/50 bg-warning/10 p-4 text-left text-sm"><AlertTriangle className="h-5 w-5 shrink-0" />{o?.past_due} entreprise(s) en période de grâce pour paiement échoué. Voir les abonnements.</button>}
-      <div className="rounded-2xl border bg-background p-5 shadow-soft">
-        <div className="flex items-center justify-between"><p className="font-semibold">Nouvelles entreprises · 30 jours</p><p className="text-sm text-muted-foreground">{(o?.signups ?? []).reduce((a, b) => a + b.n, 0)} au total</p></div>
-        <div className="mt-6 flex h-40 items-end gap-[3px]">
-          {(o?.signups ?? []).map((s) => <div key={s.d} className="group relative flex-1"><div className="w-full rounded-t bg-pink/80 transition-all duration-700 group-hover:bg-pink" style={{ height: `${Math.max(3, (s.n / max) * 150)}px` }} /><span className="pointer-events-none absolute -top-7 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded bg-foreground px-1.5 py-0.5 text-[10px] text-background group-hover:block">{s.d.slice(5)} · {s.n}</span></div>)}
-        </div>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border bg-background p-5 shadow-soft"><p className="mb-4 font-semibold">Par plan</p><Bars data={o?.by_plan ?? {}} /></div>
-        <div className="rounded-2xl border bg-background p-5 shadow-soft"><p className="mb-4 font-semibold">Par secteur</p><Bars data={Object.fromEntries(Object.entries(o?.by_sector ?? {}).map(([k, v]) => [sectorName(k), v]))} /></div>
-        <div className="rounded-2xl border bg-background p-5 shadow-soft"><p className="mb-4 font-semibold">Par pays</p><Bars data={o?.by_country ?? {}} /></div>
-      </div>
     </div>
   );
 }
