@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160" role="img" aria-labelledby="title">
+<title id="title">ElooGo</title>
+<defs><linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ed4b9b"/><stop offset="1" stop-color="#6b5cff"/></linearGradient></defs>
+<rect x="8" y="8" width="144" height="144" rx="38" fill="#171827"/>
+<path d="M35 80c0-19 14-31 29-31 24 0 28 62 53 62 15 0 24-12 24-31s-9-31-24-31c-25 0-29 62-53 62-15 0-29-12-29-31Z" fill="none" stroke="url(#mark)" stroke-width="9" stroke-linecap="round"/>
+<circle cx="118" cy="49" r="8" fill="#ed4b9b"/>
+<text x="180" y="108" font-family="Inter,Arial,sans-serif" font-size="82" font-weight="700" letter-spacing="-4" fill="#171827">Eloo</text>
+<text x="346" y="108" font-family="Inter,Arial,sans-serif" font-size="82" font-weight="700" letter-spacing="-4" fill="#ed4b9b">Go</text>
+</svg>
