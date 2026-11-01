@@ -1,5 +1,5 @@
 # Default: always revalidate HTML/documents so deployments and auth state are not pinned by browser caches.
- /*
+/*
   Cache-Control: no-cache, must-revalidate
   X-Content-Type-Options: nosniff
 
