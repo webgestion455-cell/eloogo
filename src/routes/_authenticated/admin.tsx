@@ -51,7 +51,7 @@ const SECTIONS = [
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
   { id: "flags", label: "Feature flags", icon: Flag, group: "Produit" },
-  { id: "messages", label: "Formulaires de contact", icon: Inbox, group: "Support" },
+  { id: "messages", label: "Centre de support", icon: Inbox, group: "Support" },
   { id: "outreach", label: "E-mails externes ElooGo", icon: Mail, group: "Support" },
   { id: "logs", label: "Journal plateforme", icon: ScrollText, group: "Support" },
   { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Business" },
