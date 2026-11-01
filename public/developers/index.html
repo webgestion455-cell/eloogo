@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Documentation développeur ElooGo : intégrer le chat client à votre site ou application avec l’API publique.">
+<title>Développeurs — ElooGo</title>
+<style>
+:root{color-scheme:light;--ink:#172033;--muted:#667085;--line:#e6eaf0;--blue:#315efb;--bg:#f7f9fc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line)}.top{max-width:1120px;margin:auto;padding:18px 24px;display:flex;align-items:center;justify-content:space-between}.brand{font-size:21px;font-weight:800;letter-spacing:-.6px}.brand span{color:var(--blue)}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}.top a{font-weight:600}
+.hero{max-width:1120px;margin:54px auto 28px;padding:0 24px}.eyebrow{color:var(--blue);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:1.2px}.hero h1{font-size:clamp(34px,5vw,52px);line-height:1.08;letter-spacing:-1.8px;margin:12px 0}.hero p{max-width:700px;color:var(--muted);font-size:17px}
+.layout{max-width:1120px;margin:0 auto 70px;padding:0 24px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px}.side,.panel{background:#fff;border:1px solid var(--line);border-radius:14px}.side{padding:18px;height:max-content;position:sticky;top:18px}.side strong{display:block;margin:0 0 10px}.side a{display:block;color:#475467;padding:7px 0;font-size:14px}.panel{padding:clamp(20px,4vw,38px);min-width:0}.panel section+section{border-top:1px solid var(--line);margin-top:34px;padding-top:28px}h2{font-size:23px;letter-spacing:-.5px;margin:0 0 12px}h3{font-size:16px;margin:20px 0 8px}p{color:#475467;margin:8px 0 14px}pre{overflow:auto;background:#101828;color:#e5edff;border-radius:10px;padding:16px;font:13px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.92em}.note{background:#f1f5ff;border:1px solid #dbe5ff;border-radius:10px;padding:14px 16px;color:#344054}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.tile{border:1px solid var(--line);border-radius:10px;padding:15px}.tile b{display:block;margin-bottom:4px}.muted{font-size:13px;color:var(--muted)}footer{text-align:center;color:var(--muted);padding:25px;border-top:1px solid var(--line);background:#fff}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.side{position:static}.grid{grid-template-columns:1fr}.hero{margin-top:35px}}
+</style></head>
+<body>
+<header><div class="top"><div class="brand">Eloo<span>Go</span></div><a href="/">Retour à ElooGo&nbsp; ↗</a></div></header>
+<div class="hero"><div class="eyebrow">Espace développeurs</div><h1>Connectez ElooGo à vos outils.</h1><p>Intégrez la messagerie client ElooGo à votre site web ou à votre application. Consultez librement la documentation et préparez votre intégration avant même de créer un compte.</p></div>
+<div class="layout"><nav class="side"><strong>Documentation</strong><a href="#overview">Présentation</a><a href="#access">Accès à l’API</a><a href="#config">Configuration</a><a href="#session">Session visiteur</a><a href="#send">Envoyer un message</a><a href="#messages">Lire les messages</a><a href="#errors">Erreurs</a><a href="#security">Sécurité</a><a href="#start">Commencer avec ElooGo</a></nav>
+<main class="panel">
+<section id="overview"><h2>Présentation</h2><p>L’API publique ElooGo permet d’afficher et d’alimenter la messagerie client d’une entreprise depuis un site ou une application externe. Les conversations arrivent dans sa boîte de réception ElooGo habituelle.</p><div class="grid"><div class="tile"><b>Configuration du chat</b><span class="muted">Récupérer le nom de l’entreprise et l’apparence du chat.</span></div><div class="tile"><b>Messagerie visiteurs</b><span class="muted">Créer une session, envoyer et consulter des messages.</span></div></div><p class="note">L’entreprise doit disposer d’un espace ElooGo actif et avoir activé son chat client. La documentation est publique ; l’accès aux clés et aux données d’entreprise reste réservé aux utilisateurs autorisés.</p></section>
+<section id="access"><h2>Accès à l’API</h2><p>Adresse de base :</p><pre>https://eloogo.app/api/v1</pre><p>Les appels à l’API de chat utilisent une clé publique fournie depuis l’espace entreprise, dans l’en-tête suivant :</p><pre>Authorization: Bearer elg_pub_VOTRE_CLE</pre><p>La clé est associée à une entreprise et limitée aux fonctions de chat public.</p></section>
+<section id="config"><h2>Récupérer la configuration du chat</h2><pre>GET /chat
+Authorization: Bearer elg_pub_VOTRE_CLE</pre><p>Cette requête renvoie les informations publiques nécessaires à l’affichage du chat : nom de l’entreprise, message d’accueil, couleur et paramètres d’affichage.</p></section>
+<section id="session"><h2>Créer une session visiteur</h2><pre>POST /chat
+Authorization: Bearer elg_pub_VOTRE_CLE
+Content-Type: application/json
+
+{
+  "action": "session",
+  "name": "Awa",
+  "email": "awa@example.com"
+}</pre><p>Conservez le jeton visiteur retourné pour les appels suivants. Il permet de retrouver la session sans demander à nouveau les coordonnées du visiteur.</p></section>
+<section id="send"><h2>Envoyer un message</h2><pre>POST /chat
+Authorization: Bearer elg_pub_VOTRE_CLE
+Content-Type: application/json
+
+{
+  "action": "send",
+  "token": "JETON_VISITEUR",
+  "message": "Bonjour, j’ai une question."
+}</pre><p>Le message est transmis à la boîte de réception de l’entreprise dans ElooGo.</p></section>
+<section id="messages"><h2>Consulter les messages</h2><pre>POST /chat
+Authorization: Bearer elg_pub_VOTRE_CLE
+Content-Type: application/json
+
+{
+  "action": "messages",
+  "token": "JETON_VISITEUR"
+}</pre><p>La réponse contient les messages de la conversation active du visiteur.</p></section>
+<section id="errors"><h2>Réponses et erreurs</h2><p>L’API renvoie des réponses JSON. Les principaux codes HTTP sont :</p><div class="grid"><div class="tile"><b>400 · Requête incorrecte</b><span class="muted">Paramètre manquant ou invalide.</span></div><div class="tile"><b>401 · Accès non autorisé</b><span class="muted">Clé API ou session invalide.</span></div><div class="tile"><b>403 · Accès refusé</b><span class="muted">Origine ou autorisation non permise.</span></div><div class="tile"><b>404 · Service indisponible</b><span class="muted">Chat non activé pour l’entreprise.</span></div><div class="tile"><b>422 · Information requise</b><span class="muted">Nom du visiteur obligatoire.</span></div><div class="tile"><b>429 · Trop de requêtes</b><span class="muted">Limite temporaire atteinte.</span></div></div></section>
+<section id="security"><h2>Sécurité et bonnes pratiques</h2><ul><li>Utilisez uniquement HTTPS en production.</li><li>Déclarez les domaines autorisés dans les paramètres de la clé.</li><li>Une clé publique peut être visible dans le navigateur : elle ne doit jamais donner accès aux fonctions privées ou administratives.</li><li>Ne placez jamais de clé secrète, de mot de passe ou de clé de service dans le code du navigateur.</li><li>Révoquez une clé exposée depuis le back-office de l’entreprise.</li></ul><p class="note">Les restrictions d’origine aident à contrôler les intégrations depuis un navigateur, mais ne remplacent pas une authentification serveur pour les opérations sensibles.</p></section>
+<section id="start"><h2>Prêt à intégrer ElooGo ?</h2><p>Créez l’espace de votre entreprise, activez la messagerie client, puis générez une clé depuis votre espace sécurisé. Vous pourrez ensuite connecter votre site ou votre application.</p><a href="/auth">Créer un espace ElooGo&nbsp; →</a></section>
+</main></div>
+<footer>© ElooGo · Documentation développeur</footer>
+</body></html>
