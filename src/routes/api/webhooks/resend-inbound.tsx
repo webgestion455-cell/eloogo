@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { storeInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 
 const encoder = new TextEncoder();
 
@@ -96,7 +97,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           headers: { Authorization: "Bearer " + apiKey },
         });
         if (!receivedResponse.ok) return Response.json({ error: "Unable to retrieve received email" }, { status: 502 });
-        const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string };
+        const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string; attachments?: Array<{id:string;filename?:string;content_type?:string;size?:number}> };
         const recipients = (Array.isArray(received.to) ? received.to : received.to ? [received.to] : event.data?.to || []).map((v) => String(v).toLowerCase());
         const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
@@ -116,10 +117,14 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
-          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          let attachments:any[]=[];
+          try { attachments=await storeInboundEmailAttachments(emailId,"platform","eloogo",conversation.id); }
+          catch(error) { console.error("[resend-inbound] platform attachment persistence failed",error); return Response.json({error:"Unable to store email attachments; retry delivery"},{status:502}); }
+          if (!textBody.trim() && !attachments.length) return Response.json({ ok: true, ignored: true });
+          if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
-          if (!textBody.trim()) return Response.json({ ok: true, ignored: true });
-          const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, delivery_status: "received", resend_email_id: emailId });
+          const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", resend_email_id: emailId });
           if (insertError) return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
           await db.from("platform_customer_email_conversations").update({ last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open" }).eq("id", conversation.id);
           return Response.json({ ok: true });
@@ -135,13 +140,17 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
-          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          let attachments:any[]=[];
+          try { attachments=await storeInboundEmailAttachments(emailId,"tenant",conversation.tenant_id,conversation.id); }
+          catch(error) { console.error("[resend-inbound] tenant attachment persistence failed",error); return Response.json({error:"Unable to store email attachments; retry delivery"},{status:502}); }
+          if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "") && !attachments.length) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
+          if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
-          if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
           const { error: insertError } = await db.from("tenant_customer_email_messages").insert({
             conversation_id: conversation.id, tenant_id: conversation.tenant_id, sender_id: null,
             sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null,
-            body_html: htmlBody, body_text: textBody, delivery_status: "received", resend_email_id: emailId
+            body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", resend_email_id: emailId
           });
           if (insertError) return Response.json({ error: "Unable to save customer reply" }, { status: 500 });
           await db.from("tenant_customer_email_conversations").update({
