@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Bell, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-react";
+import { BellRing, CheckCheck, LoaderCircle, Mail, Smartphone, X } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -27,16 +27,18 @@ function timeLabel(value: string) {
   return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "messages" | "logs" | "payments" | "maintenance";
+type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "business-discussions" | "site-visitors" | "contact-forms" | "outreach" | "logs" | "payments" | "maintenance" | "email-brand";
 type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection, conversationId?: string) => void };
 
 function sectionForNotification(eventKey: string): PlatformAdminSection {
   const key = eventKey.toLowerCase();
-  if (key.startsWith("support.") || key.startsWith("platform.support.")) return "overview";
+  if (key.startsWith("platform.public.") || key.startsWith("public.support.")) return "site-visitors";
+  if (key.startsWith("support.") || key.startsWith("platform.support.")) return "business-discussions";
   if (key.startsWith("payout.")) return "payouts";
   if (key.startsWith("platform.subscription.") || key.startsWith("subscription.")) return "billing";
   if (key.startsWith("platform.tenant.") || key.startsWith("tenant.")) return "tenants";
-  if (key.startsWith("platform.contact.") || key.startsWith("contact.")) return "messages";
+  if (key.startsWith("platform.contact.") || key.startsWith("contact.")) return "contact-forms";
+  if (key.startsWith("platform.email.") || key.startsWith("email.reply.")) return "outreach";
   if (key.startsWith("platform.security.") || key.startsWith("security.")) return "monitoring";
   if (key.startsWith("platform.user.") || key.startsWith("user.")) return "users";
   if (key.startsWith("platform.payment.") || key.startsWith("payment.")) return "payments";
@@ -216,7 +218,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
   return (
     <div className="relative">
       <Button type="button" variant="outline" size="icon" className="relative rounded-full" aria-label={`Notifications plateforme ${unread ? `(${unread} non lues)` : ""}`} onClick={() => { setOpen((value) => !value); if (!open) void refresh(); }}>
-        <Bell className="h-4 w-4" />
+        <BellRing className="h-5 w-5" strokeWidth={1.9} />
         {unread > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread > 99 ? "99+" : unread}</span>}
       </Button>
       {open && <div className="fixed right-2 top-16 z-[100] flex max-h-[calc(100dvh-5.5rem)] w-[min(96vw,410px)] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:right-4">
