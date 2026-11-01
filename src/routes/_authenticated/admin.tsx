@@ -218,7 +218,7 @@ function Admin() {
           {tab === "site-visitors" && <MessagesView initialTab="public" />}
           {tab === "contact-forms" && <MessagesView initialTab="contact" />}
           {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
-          {tab === "outreach" && <PlatformCustomerEmailInbox />}
+          {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} />}
           
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
