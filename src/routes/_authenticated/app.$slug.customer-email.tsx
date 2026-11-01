@@ -17,7 +17,8 @@ export const Route = createFileRoute("/_authenticated/app/$slug/customer-email")
 });
 
 type Conversation = { id: string; tenant_id: string; customer_name: string; customer_email: string; subject: string; status: "open" | "closed"; last_message_at: string; last_message_preview: string | null; created_at: string };
-type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string | null; sender_type: "business" | "customer"; sender_name: string; sender_avatar_url: string | null; body_html: string; body_text: string; attachments?: EmailAttachment[]; delivery_status: string; created_at: string };\ntype MessageResponse = { messages: Message[]; emailHtml: string };
+type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string | null; sender_type: "business" | "customer"; sender_name: string; sender_avatar_url: string | null; body_html: string; body_text: string; attachments?: EmailAttachment[]; delivery_status: string; created_at: string };
+type MessageResponse = { messages: Message[]; emailHtml: string };
 const fallbackBusiness = "https://eloogo.app/avatars/business.svg";
 const fallbackCustomer = "https://eloogo.app/avatars/eloogo-support.svg";
 type EmailProfile = { display_name: string; avatar_url: string | null; signature: string; signoff: string };
