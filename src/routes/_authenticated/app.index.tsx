@@ -33,7 +33,7 @@ function Spaces() {
   // Give platform administrators a direct route to their primary workspace.
   // The spaces directory remains available from the Super Admin navigation.
   useEffect(() => {
-    if (admin.data === true) navigate({ to: "/admin", replace: true });
+    if (admin.data === true && window.location.search !== "?view=spaces") navigate({ to: "/admin", replace: true });
   }, [admin.data, navigate]);
 
   async function signOut() {
