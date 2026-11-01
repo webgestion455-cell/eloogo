@@ -234,8 +234,8 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
         <label className="block text-sm font-medium">Premier message</label><SupportRichComposer onChange={setNewBody} resetKey={composerResetKey} disabled={creatingConversation}/>
         <div className="mt-3 flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)}>Annuler</Button><Button type="submit" disabled={creatingConversation || tenantChoices.isLoading || tenantChoices.isError || !newTenantId || !newSubject.trim() || !newBody.replace(/<[^>]*>/g,"").trim()}>{creatingConversation?"Création…":<><Send className="mr-2 h-4 w-4"/>Démarrer la discussion</>}</Button></div>
       </form>}
-      <TabsContent value="public" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoPublicSupportInbox fullScreen={fullScreen} /></TabsContent>
-      <TabsContent value="contact" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoContactInbox /></TabsContent>
+      <TabsContent value="public" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoPublicSupportInbox fullScreen={fullScreen} initialConversationId={initialConversationId} /></TabsContent>
+      <TabsContent value="contact" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoContactInbox initialConversationId={initialConversationId} /></TabsContent>
       <TabsContent value="business" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}>
     <section className={fullScreen ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-background" : "overflow-hidden rounded-2xl border bg-background"}>
       <div className="flex items-center gap-3 border-b p-4">
