@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
 import { AuthOrb, MailFly } from "@/components/motion/Anim";
 import { OtpPanel } from "@/components/auth/OtpPanel";
-import { startSignup, verifySignup } from "@/lib/otp.functions";
+import { startSignup, verifySignup, startPasswordReset, completePasswordReset } from "@/lib/otp.functions";
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
@@ -41,6 +41,10 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
+  const [resetStage, setResetStage] = useState<"email" | "code" | "password" | "done">("email");
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   async function checkCode(code: string) {
     setOtp({ code, state: "checking" });
@@ -82,8 +86,9 @@ function AuthPage() {
         if (error) throw error;
         setSent("Si cette adresse est valide, un email de confirmation vient d'être envoyé. Cliquez sur le lien pour activer votre compte.");
       } else if (mode === "forgot") {
-        await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
-        setSent("Si un compte existe pour cette adresse, vous recevrez un lien de réinitialisation.");
+        const result = await startPasswordReset({ data: { email } });
+        if (!result.ok) throw new Error(result.reason === "rate_limited" ? "Trop de demandes. Patientez 30 secondes avant de réessayer." : "Le service de vérification est temporairement indisponible.");
+        setResetStage("code");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw new Error("Identifiants incorrects ou compte non confirmé.");
@@ -93,6 +98,20 @@ function AuthPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function finishPasswordReset() {
+    if (newPassword.length < 8) { toast.error("Le mot de passe doit contenir au moins 8 caractères."); return; }
+    if (newPassword !== confirmPassword) { toast.error("Les deux mots de passe ne correspondent pas."); return; }
+    setBusy(true);
+    try {
+      const result = await completePasswordReset({ data: { email, code: resetCode, password: newPassword } });
+      if (!result.ok) {
+        const msg = result.reason === "invalid" ? "Code incorrect. " + (result.left ?? 0) + " essai(s) restant(s)." : result.reason === "too_many" ? "Trop d’essais. Demandez un nouveau code." : result.reason === "expired" ? "Code expiré. Recommencez la demande." : "Impossible de modifier le mot de passe pour le moment.";
+        toast.error(msg); if (result.reason === "expired" || result.reason === "too_many") setResetStage("email"); return;
+      }
+      setResetStage("done"); setPassword(""); setNewPassword(""); setConfirmPassword(""); toast.success("Mot de passe réinitialisé. Vous pouvez vous connecter.");
+    } catch { toast.error("La réinitialisation a échoué. Réessayez."); } finally { setBusy(false); }
   }
 
   async function google() {
@@ -123,8 +142,20 @@ function AuthPage() {
           <div className="flex items-center justify-between"><span className="md:hidden"><Logo /></span><ThemeToggle className="ml-auto" /></div>
           <div className="mt-6 flex justify-center text-foreground">{sent || mode === "forgot" ? <MailFly className="h-24 w-24" /> : <AuthOrb className="h-24 w-24" />}</div>
           <h1 className="mt-4 text-center text-3xl font-semibold text-foreground">{title}</h1>
-          <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Indiquez l'email de votre compte, nous vous envoyons un lien." : "Connectez-vous pour accéder à vos espaces."}</p>
-          {otp ? (
+          <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Récupérez votre accès avec un code sécurisé envoyé par e-mail." : "Connectez-vous pour accéder à vos espaces."}</p>
+          {mode === "forgot" && resetStage === "code" ? (
+            <OtpPanel email={email} state="idle" onComplete={(code) => { setResetCode(code); setResetStage("password"); }} onResend={async () => { const r = await startPasswordReset({ data: { email } }); toast[r.ok ? "success" : "error"](r.ok ? "Nouveau code envoyé." : "Patientez avant de redemander un code."); }} onBack={() => setResetStage("email")} />
+          ) : mode === "forgot" && resetStage === "password" ? (
+            <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); void finishPasswordReset(); }}>
+              <p className="text-sm text-muted-foreground">Code saisi pour <strong>{email}</strong>. Choisissez votre nouveau mot de passe.</p>
+              <div className="space-y-1.5"><Label htmlFor="new-pw">Nouveau mot de passe</Label><Input id="new-pw" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /></div>
+              <div className="space-y-1.5"><Label htmlFor="confirm-pw">Confirmer le mot de passe</Label><Input id="confirm-pw" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required /></div>
+              <Button className="w-full" disabled={busy}>{busy ? "Mise à jour…" : "Enregistrer le nouveau mot de passe"}</Button>
+              <Button type="button" variant="link" className="w-full" onClick={() => setResetStage("email")}>Recommencer</Button>
+            </form>
+          ) : mode === "forgot" && resetStage === "done" ? (
+            <div className="mt-6 rounded-xl border bg-card p-5 text-center"><ShieldCheck className="mx-auto h-10 w-10 text-primary"/><p className="mt-3 font-semibold">Mot de passe mis à jour</p><p className="mt-1 text-sm text-muted-foreground">Votre compte est prêt. Connectez-vous avec votre nouveau mot de passe.</p><Button className="mt-4 w-full" onClick={() => { setMode("signin"); setResetStage("email"); }}>Retour à la connexion</Button></div>
+          ) : otp ? (
             <OtpPanel email={email} state={otp.state} msg={otp.msg} onComplete={checkCode}
               onResend={async () => { const r = await startSignup({ data: { email, password, name } }); toast[r.ok ? "success" : "error"](r.ok ? "Nouveau code envoyé." : "Patientez avant de redemander un code."); setOtp({ code: "", state: "idle" }); }}
               onBack={() => setOtp(null)} />
@@ -148,10 +179,10 @@ function AuthPage() {
                 {mode !== "forgot" && (
                   <div className="space-y-1.5"><Label htmlFor="pw">Mot de passe</Label><Input id="pw" type="password" placeholder={mode === "signup" ? "8 caractères minimum" : "Votre mot de passe"} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === "signup" ? 8 : 1} /></div>
                 )}
-                <Button type="submit" className="w-full" disabled={busy}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le lien" : "Se connecter"}</Button>
+                <Button type="submit" className="w-full" disabled={busy}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le code" : "Se connecter"}</Button>
               </form>
               <div className="mt-6 flex flex-col gap-1 text-sm">
-                {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => setMode("forgot")}>Mot de passe oublié ?</button>}
+                {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => { setResetStage("email"); setResetCode(""); setMode("forgot"); }}>Mot de passe oublié ?</button>}
                 {mode !== "signup" ? (
                   <button type="button" className="text-left font-medium text-primary" onClick={() => setMode("signup")}>Pas encore de compte ? Créer un espace</button>
                 ) : (
