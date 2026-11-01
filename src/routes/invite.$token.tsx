@@ -446,7 +446,6 @@ export default function PublicInviteAcceptancePage() {
                     )}
                     Créer mon compte & Rejoindre l'équipe
                   </Button>
-                  <button type="button" className="w-full text-left text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setMode("forgot")}>Mot de passe oublié ?</button>
                 </form>
               ) : (
                 <form onSubmit={handleLogin} className="space-y-4">
@@ -490,6 +489,7 @@ export default function PublicInviteAcceptancePage() {
                     )}
                     Se connecter & Accéder à l'espace
                   </Button>
+                  <button type="button" className="w-full text-left text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setMode("forgot")}>Mot de passe oublié ?</button>
                 </form>
               )}
             </div>
