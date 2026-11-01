@@ -42,21 +42,21 @@ type Flag = { id: string; key: string; scope: string; scope_value: string | null
 const SECTIONS = [
   { id: "overview", label: "Vue d'ensemble", icon: LayoutDashboard, group: "Pilotage" },
   { id: "monitoring", label: "Surveillance", icon: Activity, group: "Pilotage" },
-  { id: "tenants", label: "Entreprises", icon: Building2, group: "Pilotage" },
-  { id: "users", label: "Utilisateurs", icon: Users, group: "Pilotage" },
-  { id: "staff", label: "Équipe ElooGo", icon: Users, group: "Organisation" },
-  { id: "payouts", label: "Reversements (Payouts)", icon: Send, group: "Business" },
-  { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Business" },
-  { id: "plans", label: "Tarifs par région", icon: Tags, group: "Business" },
+  { id: "tenants", label: "Entreprises", icon: Building2, group: "Gestion" },
+  { id: "users", label: "Utilisateurs", icon: Users, group: "Gestion" },
+  { id: "staff", label: "Équipe ElooGo", icon: Users, group: "Gestion" },
+  { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Finance" },
+  { id: "payouts", label: "Reversements", icon: Send, group: "Finance" },
+  { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Finance" },
+  { id: "plans", label: "Tarifs par région", icon: Tags, group: "Finance" },
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
-  { id: "flags", label: "Feature flags", icon: Flag, group: "Produit" },
-  { id: "messages", label: "Centre de support", icon: Inbox, group: "Support" },
-  { id: "outreach", label: "E-mails externes ElooGo", icon: Mail, group: "Support" },
-  { id: "email-brand", label: "Identité des e-mails", icon: Mail, group: "Paramètres" },
-  { id: "logs", label: "Journal plateforme", icon: ScrollText, group: "Support" },
-  { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Business" },
-  { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Support" },
+  { id: "flags", label: "Fonctionnalités (Feature flags)", icon: Flag, group: "Produit" },
+  { id: "messages", label: "Centre de support", icon: Inbox, group: "Communication" },
+  { id: "outreach", label: "E-mails externes ElooGo", icon: Mail, group: "Communication" },
+  { id: "logs", label: "Journal d'activité", icon: ScrollText, group: "Sécurité & audit" },
+  { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Configuration" },
+  { id: "email-brand", label: "Identité des e-mails", icon: Mail, group: "Configuration" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -172,10 +172,11 @@ function Admin() {
         {filteredSections.length === 0 && <p className="px-3 py-5 text-xs text-sidebar-foreground/50">Aucun module trouvé.</p>}
       </div>
       <div className="mt-3 border-t border-sidebar-border pt-3">
-        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Recrutement</p>
+        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Développement & partenariats</p>
         <Link to="/admin-opportunites" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><BriefcaseBusiness className="h-4 w-4" />Candidatures & partenariats</Link>
       </div>
       <div className="space-y-1 border-t border-sidebar-border pt-3">
+        <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Sécurité</p>
         <Link to="/sentinel" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Radar className="h-4 w-4" />Security Sentinel</Link>
         <Link to="/app" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Building2 className="h-4 w-4" />Mes espaces</Link>
         <Link to="/compte" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ShieldCheck className="h-4 w-4" />Mon compte</Link>
