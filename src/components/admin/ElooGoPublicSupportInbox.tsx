@@ -13,7 +13,7 @@ type PublicThread = { id: string; visitor_name: string; visitor_email: string | 
 type PublicMessage = { id: string; conversation_id: string; sender_type: "visitor" | "eloogo"; sender_id: string | null; body: string; created_at: string };
 const dbAny = db as any;
 
-export function ElooGoPublicSupportInbox({ fullScreen = false }: { fullScreen?: boolean }) {
+export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversationId }: { fullScreen?: boolean; initialConversationId?: string }) {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -36,6 +36,9 @@ export function ElooGoPublicSupportInbox({ fullScreen = false }: { fullScreen?: 
       return (data ?? []) as PublicThread[];
     },
   });
+  useEffect(() => {
+    if (initialConversationId && threads.data?.some((thread) => thread.id === initialConversationId)) setSelectedId(initialConversationId);
+  }, [initialConversationId, threads.data]);
   const selected = (threads.data ?? []).find((item) => item.id === selectedId) ?? null;
   const agents = useQuery({
     queryKey: ["platform-support-agents-public-visitor"],
