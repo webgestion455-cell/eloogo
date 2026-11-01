@@ -41,32 +41,46 @@ function escapeHtml(value: string) {
 
 
 function stripQuotedReply(value: string) {
-  const normalized = value.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
-  const lines = normalized.split("\n");
+  const normalized = value.replace(/\\r\\n?/g, "\\n").replace(/\\u00a0/g, " ").replace(/[\\u200B-\\u200D\\uFEFF]/g, "");
+  const lines = normalized.split("\\n");
   const markers = [
-    /^\s*On .{1,240}wrote:\s*$/i,
-    /^\s*Le .{1,240}a écrit\s*:\s*$/i,
-    /^\s*From:\s*.+$/i,
-    /^\s*De\s*:\s*.+$/i,
-    /^\s*-{2,}\s*(Original Message|Forwarded message)\s*-*\s*$/i,
-    /^\s*_{5,}\s*$/,
-    /^\s*Le .{1,240}a écrit\s*$/i,
+    /^\\s*On .{1,300}wrote:\\s*$/i,
+    /^\\s*Le .{1,300}a écrit\\s*:?\\s*$/i,
+    /^\\s*Am .{1,300}schrieb .{1,180}:?\\s*$/i,
+    /^\\s*Il .{1,300}ha scritto .{0,180}:?\\s*$/i,
+    /^\\s*El .{1,300}escribió:?\\s*$/i,
+    /^\\s*From:\\s*.+$/i, /^\\s*De\\s*:\\s*.+$/i,
+    /^\\s*Von:\\s*.+$/i, /^\\s*Sent:\\s*.+$/i, /^\\s*Envoyé\\s*:\\s*.+$/i,
+    /^\\s*-{2,}\\s*(Original Message|Forwarded message|Message d'origine|Ursprüngliche Nachricht)\\s*-*\\s*$/i,
+    /^\\s*_{5,}\\s*$/,
+    /^\\s*>/
+  ];
+  const footer = [
+    /^\\s*Gesendet mit der GMX Mail App\\s*$/i,
+    /^\\s*Sent from my (iPhone|iPad|Android|Samsung Galaxy).{0,80}$/i,
+    /^\\s*Envoyé depuis mon (iPhone|iPad|Android).{0,80}$/i,
+    /^\\s*Envoyé de mon (iPhone|iPad).{0,80}$/i,
+    /^\\s*Get Outlook for (iOS|Android)\\s*$/i,
+    /^\\s*Sent from Yahoo Mail\\s*$/i,
+    /^\\s*Télécharger Outlook pour (iOS|Android)\\s*$/i,
+    /^\\s*Diese Nachricht wurde mit der GMX Mail App gesendet\\s*$/i
   ];
   let cutAt = lines.length;
   for (let i = 0; i < lines.length; i++) {
-    if (markers.some((marker) => marker.test(lines[i]))) { cutAt = i; break; }
+    if (markers.some((marker) => marker.test(lines[i])) || footer.some((marker) => marker.test(lines[i]))) { cutAt = i; break; }
   }
-  const kept = lines.slice(0, cutAt).filter((line) => !/^\s*>/.test(line));
-  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const kept = lines.slice(0, cutAt);
+  while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
+  return kept.join("\\n").replace(/\\n{3,}/g, "\\n\\n").trim();
 }
 
 function stripQuotedHtml(html: string) {
   return html
-    .replace(/<blockquote\b[^>]*>[\s\S]*?<\/blockquote\s*>/gi, "")
-    .replace(/<div\b[^>]*(?:class\s*=\s*["'][^"']*(?:gmail_quote|yahoo_quoted|protonmail_quote)[^"']*["']|id\s*=\s*["']divRplyFwdMsg["'])[^>]*>[\s\S]*$/gi, "")
-    .replace(/<div\b[^>]*class\s*=\s*["'][^"']*gmail_attr[^"']*["'][^>]*>[\s\S]*$/gi, "");
+    .replace(/<blockquote\\b[^>]*>[\\s\\S]*?<\\/blockquote\\s*>/gi, "")
+    .replace(/<div\\b[^>]*(?:class\\s*=\\s*["'][^"']*(?:gmail_quote|yahoo_quoted|protonmail_quote)[^"']*["']|id\\s*=\\s*["']divRplyFwdMsg["'])[^>]*>[\\s\\S]*$/gi, "")
+    .replace(/<div\\b[^>]*class\\s*=\\s*["'][^"']*gmail_attr[^"']*["'][^>]*>[\\s\\S]*$/gi, "")
+    .replace(/(?:<br\\s*\\/?\\s*>|<\\/p\\s*>|<\\/div\\s*>|<\\/td\\s*>|<\\/tr\\s*>|<\\/li\\s*>|<\\/span\\s*>|<\\/font\\s*>|<\\/a\\s*>|<\\/strong\\s*>|<\\/b\\s*>|<\\/i\\s*>|<\\/u\\s*>|<\\/small\\s*>|<\\/section\\s*>|<\\/table\\s*>|<\\/tbody\\s*>|<\\/html\\s*>)[^<]*?(?:Gesendet mit der GMX Mail App|Sent from my (?:iPhone|iPad|Android|Samsung Galaxy)|Envoyé depuis mon (?:iPhone|iPad|Android)|Get Outlook for (?:iOS|Android)|Sent from Yahoo Mail)[\\s\\S]*$/i, "");
 }
-
 function safeEmailHtml(html: string, text: string) {
   if (!html) return "<p>" + escapeHtml(text).replace(/\r?\n/g, "<br>") + "</p>";
   return html
