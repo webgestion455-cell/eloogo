@@ -53,6 +53,7 @@ const SECTIONS = [
   { id: "flags", label: "Feature flags", icon: Flag, group: "Produit" },
   { id: "messages", label: "Centre de support", icon: Inbox, group: "Support" },
   { id: "outreach", label: "E-mails externes ElooGo", icon: Mail, group: "Support" },
+  { id: "email-brand", label: "Identité des e-mails", icon: Mail, group: "Paramètres" },
   { id: "logs", label: "Journal plateforme", icon: ScrollText, group: "Support" },
   { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Business" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Support" },
@@ -211,7 +212,8 @@ function Admin() {
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
-          {tab === "outreach" && <><PlatformEmailBrandSettings /><PlatformCustomerEmailInbox /></>}
+          {tab === "outreach" && <PlatformCustomerEmailInbox />}
+          {tab === "email-brand" && <PlatformEmailBrandSettings />}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
