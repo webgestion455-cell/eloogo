@@ -43,17 +43,36 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
  },
  POST:async({request})=>{
   const user=await authorize(request);if(!user)return Response.json({error:"Accès réservé à l’équipe ElooGo."},{status:403});
-  const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\r?\n/g,"<br>");
-  const input=start.success?start.data:reply.data;const identity=await agentIdentity(user);const html=sanitize(input.bodyHtml).slice(0,17980);const text=plain(html);if(!text)return Response.json({error:"Le message est vide."},{status:400});
-  const key=process.env.RESEND_API_KEY,from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();if(!key||!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(from))return Response.json({error:"Le service e-mail ElooGo n’est pas configuré."},{status:503});
+  const payload=await request.json().catch(()=>null);
+  const start=startSchema.safeParse(payload);
+  const reply=replySchema.safeParse(payload);
+  if(!start.success&&!reply.success)return Response.json({error:"Données du message invalides. Vérifiez le destinataire, l’objet et le contenu."},{status:400});
+  const input=start.success?start.data:reply.data;
+  const identity=await agentIdentity(user);
+  const html=sanitize(input.bodyHtml).slice(0,17980);
+  const text=plain(html);
+  if(!text)return Response.json({error:"Le message est vide."},{status:400});
+  const key=process.env.RESEND_API_KEY,from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
+  if(!key||!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from))return Response.json({error:"Le service e-mail ElooGo n’est pas configuré."},{status:503});
   let conversation:any,recipient:string,subject:string;
-  if(start.success){recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\r\n]/g," ").slice(0,180);const {data,error}=await db.from("platform_customer_email_conversations").insert({customer_name:start.data.customerName,customer_email:recipient,subject,created_by:user.id}).select("*").single();if(error||!data)return Response.json({error:"Impossible de créer la conversation."},{status:500});conversation=data;}
-  else{const {data,error}=await db.from("platform_customer_email_conversations").select("*").eq("id",reply.data.conversationId).maybeSingle();if(error||!data)return Response.json({error:"Conversation introuvable."},{status:404});if(data.status!=="open")return Response.json({error:"Cette conversation est clôturée."},{status:409});conversation=data;recipient=data.customer_email;subject=data.subject;}
+  if(start.success){
+   recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\r\n]/g," ").slice(0,180);
+   const {data,error}=await db.from("platform_customer_email_conversations").insert({customer_name:start.data.customerName,customer_email:recipient,subject,created_by:user.id}).select("*").single();
+   if(error||!data)return Response.json({error:"Impossible de créer la conversation."},{status:500});
+   conversation=data;
+  }else{
+   const {data,error}=await db.from("platform_customer_email_conversations").select("*").eq("id",reply.data.conversationId).maybeSingle();
+   if(error||!data)return Response.json({error:"Conversation introuvable."},{status:404});
+   if(data.status!=="open")return Response.json({error:"Cette conversation est clôturée."},{status:409});
+   conversation=data;recipient=data.customer_email;subject=data.subject;
+  }
   const {data:message,error:insertError}=await db.from("platform_customer_email_messages").insert({conversation_id:conversation.id,sender_id:user.id,sender_type:"eloogo",sender_name:identity.name,sender_avatar_url:identity.avatar,body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:text,delivery_status:"pending"}).select("*").single();
   if(insertError||!message)return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
   const {data:history}=await db.from("platform_customer_email_messages").select("*").eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
-  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"eloogo-platform-email-"+message.id},body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"platform+"+conversation.id+"@eloogo.app",subject,html:renderThread(history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\\n"+m.body_text).join("\\n\\n------------------------------\\n\\n"),headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id}}),signal:AbortSignal.timeout(15000)});
-  const result=await response.json().catch(()=>({})) as any;if(!response.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.message||"Échec Resend").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});}
+  const thread=history||[message];
+  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"eloogo-platform-email-"+message.id},body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"platform+"+conversation.id+"@eloogo.app",subject,html:renderThread(thread),text:thread.map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id}}),signal:AbortSignal.timeout(15000)});
+  const result=await response.json().catch(()=>({})) as any;
+  if(!response.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.message||"Échec Resend").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué : "+String(result.message||"erreur du fournisseur").slice(0,240)},{status:502});}
   await db.from("platform_customer_email_messages").update({delivery_status:"sent",resend_email_id:result.id||null}).eq("id",message.id);
   await db.from("platform_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:text.replace(/\s+/g," ").slice(0,240),updated_at:new Date().toISOString(),status:"open"}).eq("id",conversation.id);
   await db.from("platform_audit_logs").insert({actor_id:user.id,action:start.success?"platform.email_conversation_started":"platform.email_conversation_replied",details:{conversation_id:conversation.id,recipient}});
