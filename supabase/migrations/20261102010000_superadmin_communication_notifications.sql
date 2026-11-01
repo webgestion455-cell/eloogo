@@ -151,3 +151,12 @@ revoke all on function public.notify_platform_public_support_message() from publ
 revoke all on function public.notify_platform_customer_email_reply() from public, anon, authenticated;
 revoke all on function public.notify_platform_contact_reply() from public, anon, authenticated;
 revoke all on function public.notify_platform_contact_message() from public, anon, authenticated;
+
+-- Permit validated deep links to the correct Super Admin communication thread.
+alter table public.platform_notifications drop constraint if exists platform_notifications_action_url_check;
+alter table public.platform_notifications add constraint platform_notifications_action_url_check
+check (
+ action_url = any (array['/admin'::text, '/support'::text])
+ or action_url ~ '^/support[?]conversation=[0-9a-f-]{36}$'
+ or action_url ~ '^/admin[?](conversation|contact)=[0-9a-f-]{36}$'
+);
