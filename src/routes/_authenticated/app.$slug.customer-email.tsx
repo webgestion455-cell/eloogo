@@ -37,7 +37,7 @@ const imageFileUrl = async (file: File, tenantId: string) => {
 function TenantCustomerEmail() {
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [compose, setCompose] = useState(false);
@@ -85,9 +85,11 @@ function TenantCustomerEmail() {
     queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id) + "&conversationId=" + encodeURIComponent(selectedId!))) as MessageResponse,
   });
   useEffect(() => {
-    if (!selectedId || !messages.data || !scrollRef.current) return;
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [selectedId, messages.data?.messages?.length]);
+    if (!selectedId || !messages.data || !iframeRef.current) return;
+    const frame = iframeRef.current;
+    const scrollToLatest = () => { try { const doc = frame.contentDocument; if (doc) frame.contentWindow?.scrollTo(0, Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight || 0)); } catch { /* sandboxed preview */ } };
+    scrollToLatest();
+  }, [selectedId, messages.data?.messages?.length, messages.data?.emailHtml]);
   useEffect(() => {
     if (!conversationMode) return;
     const previous = { htmlOverflow: document.documentElement.style.overflow, bodyOverflow: document.body.style.overflow };
@@ -182,7 +184,11 @@ function TenantCustomerEmail() {
           </form>
         </> : selected ? <>
           <header className="flex shrink-0 items-center gap-3 border-b p-4"><Button variant="ghost" size="icon" onClick={()=>{setSelectedId(null);setBody("");}} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0"><h2 className="truncate font-semibold">{selected.customer_name || selected.customer_email}</h2><p className="break-all text-xs text-muted-foreground">{selected.customer_email} · {selected.subject}</p></div></header>
-          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-muted/20 p-3 sm:p-4"><div className="mx-auto flex w-full max-w-3xl flex-col gap-3">{(messages.data?.messages||[]).map(message=><article key={message.id} className={"rounded-xl border p-4 shadow-sm "+(message.sender_type==="business"?"ml-3 border-primary/15 bg-background sm:ml-10":"mr-3 bg-background sm:mr-10")}><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{message.sender_name}</p><time className="text-[11px] text-muted-foreground">{new Date(message.created_at).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"})}</time></div><div className="break-words text-sm leading-relaxed [&_img]:max-w-full [&_a]:break-all" dangerouslySetInnerHTML={{__html:message.body_html?.startsWith("[[ELOOGO_HTML_V1]]:")?message.body_html.slice("[[ELOOGO_HTML_V1]]:".length):(message.body_text||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>")}}/>{message.attachments?.length?<div className="mt-3 border-t pt-3"><EmailAttachmentList attachments={message.attachments}/></div>:null}</article>)}{messages.isLoading?<div className="py-8 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin"/></div>:null}{messages.isError?<p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>:null}</div></div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {messages.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin"/></div>}
+            {messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
+            {messages.data?.emailHtml ? <iframe ref={iframeRef} title="Aperçu fidèle de l’e-mail reçu" srcDoc={messages.data.emailHtml} sandbox="allow-same-origin" onLoad={() => { try { const doc = iframeRef.current?.contentDocument; if (doc) iframeRef.current?.contentWindow?.scrollTo(0, Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight || 0)); } catch { /* sandboxed preview */ } }} className="h-[min(68dvh,720px)] min-h-[420px] w-full bg-white" /> : messages.isLoading ? <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin"/></div> : null}{(messages.data?.messages || []).some(message=>message.attachments?.length) && <div className="border-t p-3"><p className="mb-2 text-xs font-semibold text-muted-foreground">PIÈCES JOINTES</p>{(messages.data?.messages || []).map(message=><EmailAttachmentList key={message.id} attachments={message.attachments}/>)}</div>}{messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
+          </div>
                     {selected.status==="open" ? <form onSubmit={submit} className="shrink-0 space-y-3 border-t p-3 sm:p-4"><SupportRichComposer onChange={setBody} resetKey={resetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" disabled={sending||!body.replace(/<[^>]*>/g,"").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Répondre par e-mail"}</Button></div></form> : <p className="border-t p-4 text-center text-xs text-muted-foreground">Conversation clôturée.</p>}
         </> : <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><Mail className="h-9 w-9"/><p className="mt-3 text-sm">Sélectionnez une conversation ou démarrez un nouveau message.</p></div>}
       </div>
