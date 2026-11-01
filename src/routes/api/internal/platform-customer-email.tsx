@@ -42,7 +42,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const user=await authorize(request);if(!user)return Response.json({error:"Accès réservé à l’équipe ElooGo."},{status:403});
   const id=new URL(request.url).searchParams.get("conversationId");
   if(id){const {data:conversation,error}=await db.from("platform_customer_email_conversations").select("*").eq("id",id).maybeSingle();if(error||!conversation)return Response.json({error:"Conversation introuvable."},{status:404});const {data:messages,error:me}=await db.from("platform_customer_email_messages").select("*").eq("conversation_id",id).order("created_at",{ascending:true}).limit(200);if(me)return Response.json({error:"Impossible de charger les messages."},{status:500});const enriched=await Promise.all((messages||[]).map(async (message:any)=>({...message,attachments:await signInboundEmailAttachments(message.attachments)})));
-  return Response.json({conversation,messages:enriched});}
+  return Response.json({conversation,messages:enriched,emailHtml:renderThread(messages||[])});}
   const {data,error}=await db.from("platform_customer_email_conversations").select("id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at").order("last_message_at",{ascending:false}).limit(500);
   if(error)return Response.json({error:"Impossible de charger la boîte e-mail."},{status:500});return Response.json({conversations:data||[]});
  },
