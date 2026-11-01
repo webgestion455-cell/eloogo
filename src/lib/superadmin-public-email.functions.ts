@@ -9,6 +9,9 @@ const schema = z.discriminatedUnion("action", [
 ]);
 function token(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");}
 async function hash(value:string){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
+async function tokenKey(){const secret=process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.RESEND_API_KEY;if(!secret)throw new Error("token_encryption_unavailable");const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));return crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);}
+async function encryptToken(value:string){const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},await tokenKey(),new TextEncoder().encode(value));const to64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");return to64(iv)+"."+to64(new Uint8Array(encrypted));}
+async function decryptToken(value:string){const [ivPart,dataPart]=value.split(".");const from64=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:from64(ivPart)},await tokenKey(),from64(dataPart));return new TextDecoder().decode(plain);}
 function esc(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));}
 async function deliver(to:string,subject:string,name:string,body:string,url:string){
  const key=process.env.RESEND_API_KEY, from=(process.env.EMAIL_FROM||"no-reply@eloogo.app").trim();
@@ -25,7 +28,7 @@ export const sendSuperadminPublicEmail=createServerFn({method:"POST"}).middlewar
  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");const admin=supabaseAdmin as any;
  if(data.action==="start"){
   const secret=token(),now=new Date().toISOString();
-  const {data:conv,error}=await admin.from("eloogo_public_support_conversations").insert({visitor_token_hash:await hash(secret),visitor_name:data.name,visitor_email:data.email,subject:data.subject,status:"open",last_message_at:now,last_message_preview:data.body.slice(0,180)}).select("id").single();
+  const {data:conv,error}=await admin.from("eloogo_public_support_conversations").insert({visitor_token_hash:await hash(secret),visitor_token_ciphertext:await encryptToken(secret),visitor_name:data.name,visitor_email:data.email,subject:data.subject,status:"open",last_message_at:now,last_message_preview:data.body.slice(0,180)}).select("id").single();
   if(error||!conv)throw new Error("conversation_create_failed");
   const {error:msgError}=await admin.from("eloogo_public_support_messages").insert({conversation_id:conv.id,sender_type:"eloogo",sender_id:context.userId,body:data.body});
   if(msgError){await admin.from("eloogo_public_support_conversations").delete().eq("id",conv.id);throw new Error("message_create_failed");}
@@ -34,7 +37,7 @@ export const sendSuperadminPublicEmail=createServerFn({method:"POST"}).middlewar
   await admin.from("platform_audit_logs").insert({actor_id:context.userId,action:"support.public_email_started",details:{conversation_id:conv.id,recipient:data.email}});
   return {ok:true,sent,conversationId:conv.id};
  }
- const {data:conv,error}=await admin.from("eloogo_public_support_conversations").select("visitor_name,visitor_email,subject").eq("id",data.conversationId).maybeSingle();
+ const {data:conv,error}=await admin.from("eloogo_public_support_conversations").select("visitor_name,visitor_email,subject,visitor_token_ciphertext").eq("id",data.conversationId).maybeSingle();
  if(error||!conv?.visitor_email)throw new Error("recipient_not_found");
  const link=trustedAppOrigin()+"/?supportChat=1";
  const sent=await deliver(conv.visitor_email,conv.subject,conv.visitor_name,data.body,link);
