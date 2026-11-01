@@ -22,6 +22,7 @@ export function PlatformStaffManager() {
   const [name, setName] = useState("");
   const [departments, setDepartments] = useState<Staff["departments"]>(["support"]);
   const [sending, setSending] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
   const staff = useQuery({
     queryKey: ["platform-staff"],
     queryFn: async () => {
@@ -51,6 +52,23 @@ export function PlatformStaffManager() {
       toast.error(error instanceof Error ? error.message : friendlyError(error));
     } finally { setSending(false); }
   }
+  async function cleanupTestAgents() {
+    if (!window.confirm("Confirmer le nettoyage des invitations de test créées par votre compte Super Admin et des comptes associés ? Les comptes liés à un espace d’entreprise seront protégés.")) return;
+    setCleaning(true);
+    try {
+      const { data, error } = await db.functions.invoke("cleanup-platform-staff-tests", { body: {} });
+      if (error) throw error;
+      if (data?.error) throw new Error("Le nettoyage n’a pas pu être terminé.");
+      toast.success(`Nettoyage terminé : ${data?.accountsDeleted ?? 0} compte(s) traité(s), ${data?.invitationsRemoved ?? 0} invitation(s) retirée(s).`);
+      if ((data?.protectedAccounts ?? 0) > 0) toast.warning(`${data.protectedAccounts} compte(s) conservé(s) par sécurité.`);
+      await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : friendlyError(error));
+    } finally {
+      setCleaning(false);
+    }
+  }
+
   async function update(item: Staff, patch: Partial<Pick<Staff, "department" | "departments" | "active">>) {
     const nextDepartments = patch.departments ?? (patch.department ? [patch.department] : item.departments ?? [item.department]);
     try {
@@ -92,7 +110,7 @@ export function PlatformStaffManager() {
     </section>
 
     <section className="overflow-hidden rounded-2xl border bg-background shadow-soft">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5"><div className="flex items-center gap-2"><Users className="h-5 w-5 text-primary"/><div><h2 className="font-semibold">Équipe ElooGo</h2><p className="text-xs text-muted-foreground">Accès nominatifs, révisables et révocables à tout moment.</p></div></div><Button variant="outline" size="sm" onClick={()=>void staff.refetch()} disabled={staff.isFetching}><RefreshCw className={"mr-2 h-4 w-4 "+(staff.isFetching?"animate-spin":"")}/>Actualiser</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5"><div className="flex min-w-0 items-center gap-2"><Users className="h-5 w-5 shrink-0 text-primary"/><div className="min-w-0"><h2 className="font-semibold">Équipe ElooGo</h2><p className="text-xs text-muted-foreground">Accès nominatifs, révisables et révocables à tout moment.</p></div></div><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={()=>void cleanupTestAgents()} disabled={cleaning}>{cleaning ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <UserX className="mr-2 h-4 w-4"/>}Nettoyer les agents de test</Button><Button variant="outline" size="sm" onClick={()=>void staff.refetch()} disabled={staff.isFetching}><RefreshCw className={"mr-2 h-4 w-4 "+(staff.isFetching?"animate-spin":"")}/>Actualiser</Button></div></div>
       {staff.isError && <div role="alert" className="p-4 text-sm text-destructive">Impossible de charger l’équipe. Vérifiez vos droits puis réessayez.</div>}
       {staff.isLoading ? <div className="grid min-h-36 place-items-center"><LoaderCircle className="h-6 w-6 animate-spin"/></div> : <div className="divide-y">
         {(staff.data ?? []).map(item => { const DeptIcon=DEPARTMENTS[item.department]?.icon ?? ShieldCheck; return <article key={item.user_id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(190px,auto)] sm:items-center">
