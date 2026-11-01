@@ -18,7 +18,7 @@ const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string; attachment_path: string | null; attachment_name: string | null; attachment_mime_type: string | null };
 
-export function ElooGoSupportInbox({ initialConversationId, initialTab = "business", fullScreen = false, hideTabs = false }: { initialConversationId?: string; initialTab?: "business" | "public" | "contact"; fullScreen?: boolean; hideTabs?: boolean }) {
+export function ElooGoSupportInbox({ initialConversationId, initialTab = "business", fullScreen = false, hideTabs = false, startNewConversation = false }: { initialConversationId?: string; initialTab?: "business" | "public" | "contact"; fullScreen?: boolean; hideTabs?: boolean; startNewConversation?: boolean }) {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
@@ -32,6 +32,7 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
   const [newSubject, setNewSubject] = useState("");
   const [newBody, setNewBody] = useState("");
   const [creatingConversation, setCreatingConversation] = useState(false);
+  useEffect(() => { if (startNewConversation) setShowNewConversation(true); }, [startNewConversation]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
     queryKey: ["admin-eloogo-support-threads"],
