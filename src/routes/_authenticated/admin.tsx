@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import {
   Building2, Users, BriefcaseBusiness, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench, Check, WalletCards,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
-  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail, UserCircle2, BellRing,
+  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail, UserCircle2,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
