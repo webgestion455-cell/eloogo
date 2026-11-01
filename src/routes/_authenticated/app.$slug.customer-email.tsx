@@ -56,7 +56,6 @@ function TenantCustomerEmail() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const conversationMode = Boolean(selectedId || compose);
-  useEffect(() => { if (!conversationMode) return; const previous = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = previous; }; }, [conversationMode]);
 
   async function request(path: string, init?: RequestInit) {
     const { data } = await supabase.auth.getSession();
