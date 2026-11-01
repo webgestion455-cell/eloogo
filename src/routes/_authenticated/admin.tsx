@@ -54,6 +54,7 @@ const SECTIONS = [
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
   { id: "flags", label: "Fonctionnalités (Feature flags)", icon: Flag, group: "Produit" },
   { id: "business-discussions", label: "Discussions avec les entreprises", icon: Building2, group: "Communication" },
+  { id: "business-outreach", label: "Prise de contact entreprises", icon: Send, group: "Communication" },
   { id: "site-visitors", label: "Assistance aux visiteurs", icon: Inbox, group: "Communication" },
   { id: "contact-forms", label: "Demandes du formulaire", icon: Mail, group: "Communication" },
   { id: "outreach", label: "Correspondance externe", icon: Send, group: "Communication" },
@@ -215,6 +216,7 @@ function Admin() {
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "business-discussions" && <MessagesView initialTab="business" initialConversationId={targetConversationId} />}
+          {tab === "business-outreach" && <MessagesView initialTab="business" startNewConversation /> }
           {tab === "site-visitors" && <MessagesView initialTab="public" />}
           {tab === "contact-forms" && <MessagesView initialTab="contact" />}
           {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
@@ -594,10 +596,10 @@ function FlagsView() {
   );
 }
 
-function MessagesView({ initialTab, initialConversationId }: { initialTab: "business" | "public" | "contact"; initialConversationId?: string }) {
-  const titles = { business: "Discussions avec les entreprises", public: "Assistance aux visiteurs du site", contact: "Demandes du formulaire de contact" };
-  const descriptions = { business: "Échanges privés avec les entreprises et prises de contact initiées par ElooGo.", public: "Questions reçues depuis le widget public du site ElooGo.", contact: "Demandes reçues via le formulaire officiel de contact." };
-  return <section className="flex min-h-[min(78dvh,860px)] min-w-0 flex-col gap-3"><header className="min-w-0"><h1 className="text-xl font-semibold sm:text-2xl">{titles[initialTab]}</h1><p className="mt-1 text-sm text-muted-foreground">{descriptions[initialTab]}</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen hideTabs initialTab={initialTab} initialConversationId={initialConversationId} /></div></section>;
+function MessagesView({ initialTab, initialConversationId, startNewConversation = false }: { initialTab: "business" | "public" | "contact"; initialConversationId?: string; startNewConversation?: boolean }) {
+  const titles = { business: startNewConversation ? "Prise de contact avec une entreprise" : "Discussions avec les entreprises", public: "Assistance aux visiteurs du site", contact: "Demandes du formulaire de contact" };
+  const descriptions = { business: startNewConversation ? "Initiez un échange officiel avec une entreprise. Les réponses seront ensuite suivies dans les discussions entreprises." : "Échanges privés entrants et sortants avec les entreprises.", public: "Questions reçues depuis le widget public du site ElooGo.", contact: "Demandes reçues via le formulaire officiel de contact." };
+  return <section className="flex min-h-[min(78dvh,860px)] min-w-0 flex-col gap-3"><header className="min-w-0"><h1 className="text-xl font-semibold sm:text-2xl">{titles[initialTab]}</h1><p className="mt-1 text-sm text-muted-foreground">{descriptions[initialTab]}</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen hideTabs initialTab={initialTab} initialConversationId={initialConversationId} startNewConversation={startNewConversation} /></div></section>;
 }
 
 function LogsView() {
