@@ -12,7 +12,7 @@ import { SupportMessageCard } from "@/components/support/SupportMessageCard";
 type ContactMessage = { id: string; name: string; email: string; company: string | null; topic: string | null; message: string; handled: boolean; created_at: string };
 type Reply = { id: string; contact_message_id: string; author_id: string | null; author_name: string | null; author_avatar_url: string | null; body_html: string; body_text: string; delivery_status: string; created_at: string };
 
-export function ElooGoContactInbox() {
+export function ElooGoContactInbox({ initialConversationId }: { initialConversationId?: string }) {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
@@ -32,6 +32,9 @@ export function ElooGoContactInbox() {
       return (data ?? []) as ContactMessage[];
     },
   });
+  useEffect(() => {
+    if (initialConversationId && messages.data?.some((message) => message.id === initialConversationId)) setSelectedId(initialConversationId);
+  }, [initialConversationId, messages.data]);
   const selected = (messages.data ?? []).find((m) => m.id === selectedId) ?? null;
   const replies = useQuery({
     queryKey: ["platform-contact-replies", selectedId],
