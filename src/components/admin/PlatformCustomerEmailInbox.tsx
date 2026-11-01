@@ -9,7 +9,8 @@ import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { EmailAttachmentList, type EmailAttachment } from "@/components/messaging/EmailAttachmentList";
 
 type Thread={id:string;customer_name:string;customer_email:string;subject:string;status:"open"|"closed";last_message_at:string;last_message_preview:string|null};
-type Message={id:string;sender_type:"eloogo"|"customer";sender_name:string;body_html:string;body_text:string;attachments?:EmailAttachment[];delivery_status:string;created_at:string};\ntype MessageResponse={messages:Message[];emailHtml:string};
+type Message={id:string;sender_type:"eloogo"|"customer";sender_name:string;body_html:string;body_text:string;attachments?:EmailAttachment[];delivery_status:string;created_at:string};
+type MessageResponse={messages:Message[];emailHtml:string};
 export function PlatformCustomerEmailInbox(){
  const qc=useQueryClient();const [selectedId,setSelectedId]=useState<string|null>(null);const [compose,setCompose]=useState(false);const [search,setSearch]=useState("");
  const [name,setName]=useState("");const [email,setEmail]=useState("");const [subject,setSubject]=useState("");const [body,setBody]=useState("");const [resetKey,setResetKey]=useState(0);const [busy,setBusy]=useState(false);
