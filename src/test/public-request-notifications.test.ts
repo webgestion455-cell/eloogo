@@ -12,7 +12,7 @@ describe("buildPublicRequestNotification", () => {
       date: "2026-11-20T09:00:00.000Z",
     });
     expect(result.subject).toContain("Demande de rendez-vous médical");
-    expect(result.html).toContain("Ouvrir mon back-office");
+    expect(result.html).toContain("Consulter la demande");
     expect(result.html).toContain("Clinique Exemple");
   });
 
