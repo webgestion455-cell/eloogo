@@ -189,8 +189,8 @@ function Admin() {
 
   return (
     <div data-superadmin-root className="min-h-[100dvh] min-w-0 overflow-x-clip bg-muted/30 md:flex">
-      <aside className={`${tab === "overview" ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-screen`}>{nav}</aside>
-      {drawer && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar animate-in slide-in-from-left">{nav}</aside></div>}
+      <aside className={`${tab === "overview" ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-[100dvh]`}>{nav}</aside>
+      {drawer && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-[100dvh] w-80 max-w-[min(88vw,22rem)] overflow-hidden bg-sidebar shadow-2xl animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
         {tab !== "overview" && <header className={`sticky top-0 z-30 items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:px-8 ${conversationOpen ? "hidden" : "flex"}`}>
           <button className="flex flex-col items-center justify-center gap-0.5 rounded-lg md:hidden" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
@@ -410,38 +410,38 @@ function OverviewView({ o, go, openMenu }: { o?: Overview; go: (s: SectionId) =>
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 pb-6">
       <section className="overflow-hidden rounded-b-[2rem] rounded-t-[2rem] bg-[#111827] text-white shadow-sm">
-        <div className="flex items-center gap-3 px-5 pt-5 sm:px-8 sm:pt-7">
+        <div className="flex flex-wrap items-center gap-3 px-4 pt-4 sm:flex-nowrap sm:px-8 sm:pt-7">
           <button onClick={openMenu} aria-label="Ouvrir la navigation Super Admin" className="grid h-14 w-14 shrink-0 place-items-center rounded-[1.35rem] bg-[#ec4899] text-white transition hover:bg-[#db2777] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Menu className="h-8 w-8" strokeWidth={2.5} />
           </button>
-          <span className="text-2xl font-bold tracking-tight sm:text-3xl">ElooGo</span>
-          <span className="rounded-full bg-emerald-950/90 px-4 py-2 text-sm font-bold tracking-wide text-emerald-400 sm:text-base">ADMIN</span>
-          <div className="ml-auto flex items-center gap-3 sm:gap-5">
+          <span className="text-xl font-bold tracking-tight sm:text-3xl">ElooGo</span>
+          <span className="rounded-full bg-emerald-950/90 px-3 py-1.5 text-xs font-bold tracking-wide text-emerald-400 sm:px-4 sm:py-2 sm:text-base">ADMIN</span>
+          <div className="ml-auto flex items-center gap-2 sm:gap-5">
             <PlatformNotificationCenter onNavigateToSection={go} />
             <Link to="/compte" aria-label="Mon compte" className="rounded-full p-1 text-white transition hover:bg-white/10"><UserCircle2 className="h-8 w-8" /></Link>
           </div>
         </div>
-        <div className="px-5 pb-7 pt-8 sm:px-8 sm:pb-9 sm:pt-10">
+        <div className="px-4 pb-6 pt-6 sm:px-8 sm:pb-9 sm:pt-10">
           <p className="text-sm font-medium uppercase tracking-[0.08em] text-slate-400 sm:text-base">Espace de pilotage de la plateforme</p>
-          <h1 className="mt-7 text-4xl font-bold leading-tight tracking-tight sm:mt-8 sm:text-5xl lg:text-6xl">Vue d'ensemble</h1>
-          <p className="mt-5 max-w-3xl text-base leading-7 text-slate-400 sm:text-xl">Bienvenue dans votre centre de contrôle ElooGo.</p>
+          <h1 className="mt-5 break-words text-3xl font-bold leading-tight tracking-tight sm:mt-8 sm:text-5xl lg:text-6xl">Vue d'ensemble</h1>
+          <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-400 sm:mt-5 sm:text-xl sm:leading-7">Bienvenue dans votre centre de contrôle ElooGo.</p>
         </div>
       </section>
 
       <section aria-label="Indicateurs globaux" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {metrics.map((metric) => (
-          <button key={metric.label} onClick={() => go(metric.target)} className="flex min-h-[190px] flex-col rounded-[1.65rem] border-2 border-slate-200 bg-white p-5 text-left text-slate-700 shadow-sm transition hover:border-slate-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 sm:min-h-[220px] sm:p-7">
+          <button key={metric.label} onClick={() => go(metric.target)} className="flex min-h-[158px] min-w-0 flex-col rounded-[1.35rem] border-2 border-slate-200 bg-white p-3.5 text-left text-slate-700 shadow-sm transition hover:border-slate-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 min-[400px]:min-h-[175px] min-[400px]:p-4 sm:min-h-[220px] sm:rounded-[1.65rem] sm:p-7">
             <span className="flex w-full items-center justify-between gap-2">
               <metric.icon className="h-7 w-7 shrink-0 text-slate-600" strokeWidth={2.2} />
               <span className="text-sm text-slate-500 sm:text-lg">Global</span>
             </span>
-            <span className="mt-7 block text-4xl font-bold leading-none text-slate-950 sm:mt-9 sm:text-5xl">{metric.value === undefined ? "—" : typeof metric.value === "number" ? metric.value.toLocaleString("fr-FR") : metric.value}</span>
-            <span className="mt-auto pt-6 text-base text-slate-600 sm:text-xl">{metric.label}</span>
+            <span className="mt-5 block break-words text-3xl font-bold leading-tight text-slate-950 sm:mt-9 sm:text-5xl">{metric.value === undefined ? "—" : typeof metric.value === "number" ? metric.value.toLocaleString("fr-FR") : metric.value}</span>
+            <span className="mt-auto break-words pt-4 text-sm text-slate-600 min-[400px]:text-base sm:pt-6 sm:text-xl">{metric.label}</span>
           </button>
         ))}
       </section>
 
-      <section className="rounded-[1.8rem] border-2 border-slate-200 bg-white p-5 text-slate-700 shadow-sm sm:p-8">
+      <section className="min-w-0 rounded-[1.4rem] border-2 border-slate-200 bg-white p-4 text-slate-700 shadow-sm sm:rounded-[1.8rem] sm:p-8">
         <h2 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Santé de la plateforme</h2>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-base text-slate-600 sm:text-xl">Surveillance technique</p>
@@ -451,13 +451,13 @@ function OverviewView({ o, go, openMenu }: { o?: Overview; go: (s: SectionId) =>
         <p className="mt-5 text-base leading-7 text-slate-600 sm:text-xl">Les indicateurs seront alimentés par les données réelles, sans chiffres fictifs.</p>
       </section>
 
-      <section className="rounded-[1.8rem] border-2 border-slate-200 bg-white p-5 text-slate-900 shadow-sm sm:p-8">
+      <section className="min-w-0 rounded-[1.4rem] border-2 border-slate-200 bg-white p-4 text-slate-900 shadow-sm sm:rounded-[1.8rem] sm:p-8">
         <h2 className="mb-5 text-2xl font-bold tracking-tight sm:mb-7 sm:text-3xl">Navigation principale</h2>
         <div className="divide-y divide-slate-100">
           {navigation.map((item) => (
-            <button key={item.label} onClick={() => go(item.target)} className="flex min-h-[64px] w-full items-center gap-4 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pink-500 sm:min-h-[76px] sm:gap-5 sm:py-4">
+            <button key={item.label} onClick={() => go(item.target)} className="flex min-h-[58px] w-full min-w-0 items-center gap-3 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pink-500 sm:min-h-[76px] sm:gap-5 sm:py-4">
               <item.icon className="h-7 w-7 shrink-0 text-slate-500" strokeWidth={2} />
-              <span className="min-w-0 flex-1 text-lg text-slate-950 sm:text-2xl">{item.label}</span>
+              <span className="min-w-0 flex-1 break-words text-base text-slate-950 sm:text-2xl">{item.label}</span>
               <span aria-hidden="true" className="pr-1 text-3xl font-light text-slate-400">›</span>
             </button>
           ))}
