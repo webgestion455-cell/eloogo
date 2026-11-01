@@ -116,7 +116,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
-          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\\s*\\/?\\s*>/gi, "\\n").replace(/<\\/(p|div|li)\\s*>/gi, "\\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
           if (!textBody.trim()) return Response.json({ ok: true, ignored: true });
           const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, delivery_status: "received", resend_email_id: emailId });
