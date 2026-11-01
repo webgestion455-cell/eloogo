@@ -48,8 +48,8 @@ async function identity(user: any, tenantId: string) {
   const signoff = String(configured?.signoff ?? "Cordialement,").replace(/[<>\r\n]/g," ").trim().slice(0,80);
   return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, signoff, profile };
 }
-function emailThread(tenantName: string, logoUrl: string | null, messages: any[]) {
-  const rows = [...messages].reverse().map((m) => {
+function emailThread(tenantName: string, logoUrl: string | null, messages: any[], newestFirst = true) {
+  const rows = (newestFirst ? [...messages].reverse() : messages).map((m) => {
     const isBusiness = m.sender_type === "business";
     const name = String(m.sender_name || (isBusiness ? tenantName : "Client")).slice(0,120);
     const fallback = isBusiness ? "https://eloogo.app/avatars/business.svg" : "https://eloogo.app/avatars/eloogo-support.svg";
@@ -81,7 +81,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         const {data:messages,error:messagesError}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenantId).eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200);
         if(messagesError) return Response.json({error:"Impossible de charger les messages."},{status:500});
         const enriched=await Promise.all((messages||[]).map(async (message:any)=>({...message,attachments:await signInboundEmailAttachments(message.attachments)})));
-        return Response.json({conversation,messages:enriched,emailHtml:emailThread(tenant.name,logoUrl||null,messages||[]),emailProfile,companyLogoUrl:logoUrl||null});
+        return Response.json({conversation,messages:enriched,emailHtml:emailThread(tenant.name,logoUrl||null,messages||[],false),emailProfile,companyLogoUrl:logoUrl||null});
       }
       const {data,error}=await db.from("tenant_customer_email_conversations").select("id,tenant_id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at").eq("tenant_id",tenantId).order("last_message_at",{ascending:false}).limit(300);
       if(error) return Response.json({error:"Impossible de charger les conversations."},{status:500});
