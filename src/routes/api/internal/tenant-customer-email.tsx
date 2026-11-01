@@ -81,7 +81,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         const {data:messages,error:messagesError}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenantId).eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200);
         if(messagesError) return Response.json({error:"Impossible de charger les messages."},{status:500});
         const enriched=await Promise.all((messages||[]).map(async (message:any)=>({...message,attachments:await signInboundEmailAttachments(message.attachments)})));
-        return Response.json({conversation,messages:enriched,emailProfile,companyLogoUrl:logoUrl||null});
+        return Response.json({conversation,messages:enriched,emailHtml:emailThread(tenant.name,logoUrl||null,messages||[]),emailProfile,companyLogoUrl:logoUrl||null});
       }
       const {data,error}=await db.from("tenant_customer_email_conversations").select("id,tenant_id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at").eq("tenant_id",tenantId).order("last_message_at",{ascending:false}).limit(300);
       if(error) return Response.json({error:"Impossible de charger les conversations."},{status:500});
