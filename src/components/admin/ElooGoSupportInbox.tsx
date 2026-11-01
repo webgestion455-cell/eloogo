@@ -18,7 +18,7 @@ const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string; attachment_path: string | null; attachment_name: string | null; attachment_mime_type: string | null };
 
-export function ElooGoSupportInbox({ initialConversationId, initialTab = "business", fullScreen = false }: { initialConversationId?: string; initialTab?: "business" | "public" | "contact"; fullScreen?: boolean }) {
+export function ElooGoSupportInbox({ initialConversationId, initialTab = "business", fullScreen = false, hideTabs = false }: { initialConversationId?: string; initialTab?: "business" | "public" | "contact"; fullScreen?: boolean; hideTabs?: boolean }) {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
@@ -217,12 +217,12 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
     <Tabs key={initialTab} defaultValue={initialTab} className={fullScreen ? "flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden" : "w-full space-y-4"}>
       <div className={fullScreen ? "flex shrink-0 flex-col gap-2 border-b px-3 pb-2 sm:flex-row sm:items-center sm:justify-between sm:px-4" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
         <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Conversations entreprises, visiteurs et demandes de contact.</p></div>
-        <Button size="sm" onClick={() => setShowNewConversation((v) => !v)}><Plus className="mr-2 h-4 w-4"/>Nouvelle discussion entreprise</Button>
-        <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl p-1 sm:w-auto">
+        {initialTab === "business" && <Button size="sm" onClick={() => setShowNewConversation((v) => !v)}><Plus className="mr-2 h-4 w-4"/>Contacter une entreprise</Button>}
+        {!hideTabs && <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl p-1 sm:w-auto">
           <TabsTrigger value="business" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Entreprises</TabsTrigger>
           <TabsTrigger value="public" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Visiteurs du site</TabsTrigger>
           <TabsTrigger value="contact" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Formulaire contact</TabsTrigger>
-        </TabsList>
+        </TabsList>}
       </div>
       {showNewConversation && <form onSubmit={startConversation} className="fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-y-auto overscroll-contain bg-background p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
         <div className="mb-2 flex items-start justify-between gap-3 border-b pb-4"><div className="min-w-0"><h3 className="text-xl font-semibold">Contacter une entreprise</h3><p className="mt-1 text-sm text-muted-foreground">Démarrez une conversation privée avec une entreprise.</p></div><Button type="button" variant="outline" onClick={() => setShowNewConversation(false)} aria-label="Fermer le formulaire">Fermer</Button></div>
