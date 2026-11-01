@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/app/$slug/customer-email")
 });
 
 type Conversation = { id: string; tenant_id: string; customer_name: string; customer_email: string; subject: string; status: "open" | "closed"; last_message_at: string; last_message_preview: string | null; created_at: string };
-type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string | null; sender_type: "business" | "customer"; sender_name: string; sender_avatar_url: string | null; body_html: string; body_text: string; attachments?: EmailAttachment[]; delivery_status: string; created_at: string };
+type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string | null; sender_type: "business" | "customer"; sender_name: string; sender_avatar_url: string | null; body_html: string; body_text: string; attachments?: EmailAttachment[]; delivery_status: string; created_at: string };\ntype MessageResponse = { messages: Message[]; emailHtml: string };
 const fallbackBusiness = "https://eloogo.app/avatars/business.svg";
 const fallbackCustomer = "https://eloogo.app/avatars/eloogo-support.svg";
 type EmailProfile = { display_name: string; avatar_url: string | null; signature: string; signoff: string };
@@ -80,7 +80,7 @@ function TenantCustomerEmail() {
     queryKey: ["tenant-customer-email-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId),
     refetchInterval: 1500,
-    queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id) + "&conversationId=" + encodeURIComponent(selectedId!))).messages as Message[],
+    queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id) + "&conversationId=" + encodeURIComponent(selectedId!))) as MessageResponse,
   });
   useEffect(() => {
     if (!conversationMode) return;
@@ -179,12 +179,7 @@ function TenantCustomerEmail() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {messages.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin"/></div>}
             {messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
-            {(messages.data ?? []).map((message) => {
-              const mine = message.sender_type === "business";
-              const avatar = message.sender_avatar_url && /^https:\/\//i.test(message.sender_avatar_url) ? message.sender_avatar_url : (mine ? fallbackBusiness : fallbackCustomer);
-              const html = message.body_html.startsWith("[[ELOOGO_HTML_V1]]:") ? message.body_html.slice("[[ELOOGO_HTML_V1]]:".length) : message.body_text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
-              return <article key={message.id} className="border-b px-4 py-5 last:border-b-0"><div className="flex min-w-0 items-start gap-3"><img src={avatar} alt="" className="h-10 w-10 shrink-0 rounded-xl border object-cover"/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2"><strong className="break-words text-sm">{message.sender_name}</strong><span className="text-[10px] uppercase tracking-wide text-muted-foreground">{mine ? tenant.name : "CLIENT"}</span></div><time className="mt-0.5 block text-[11px] text-muted-foreground">{new Date(message.created_at).toLocaleString("fr-FR")}</time><div className="mt-3 break-words font-serif text-sm leading-7 text-foreground" dangerouslySetInnerHTML={{ __html: html }}/><EmailAttachmentList attachments={message.attachments}/><p className="mt-2 text-[10px] text-muted-foreground">{message.delivery_status === "sent" ? "E-mail envoyé" : message.delivery_status === "received" ? "Réponse reçue par e-mail" : message.delivery_status === "failed" ? "Échec d’envoi" : "En cours"}</p></div></div></article>;
-            })}
+            {messages.data?.emailHtml ? <iframe title="Aperçu fidèle de l’e-mail reçu" srcDoc={messages.data.emailHtml} sandbox="" className="h-[min(68dvh,720px)] min-h-[420px] w-full bg-white" /> : messages.isLoading ? <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin"/></div> : null}{(messages.data?.messages || []).some(message=>message.attachments?.length) && <div className="border-t p-3"><p className="mb-2 text-xs font-semibold text-muted-foreground">PIÈCES JOINTES</p>{(messages.data?.messages || []).map(message=><EmailAttachmentList key={message.id} attachments={message.attachments}/>)}</div>}{messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
           </div>
                     {selected.status==="open" ? <form onSubmit={submit} className="shrink-0 space-y-3 border-t p-3 sm:p-4"><SupportRichComposer onChange={setBody} resetKey={resetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" disabled={sending||!body.replace(/<[^>]*>/g,"").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Répondre par e-mail"}</Button></div></form> : <p className="border-t p-4 text-center text-xs text-muted-foreground">Conversation clôturée.</p>}
         </> : <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><Mail className="h-9 w-9"/><p className="mt-3 text-sm">Sélectionnez une conversation ou démarrez un nouveau message.</p></div>}
