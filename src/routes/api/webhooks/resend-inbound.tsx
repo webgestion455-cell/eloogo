@@ -70,6 +70,12 @@ function stripQuotedReply(value: string) {
     if (markers.some((marker) => marker.test(lines[i])) || footer.some((marker) => marker.test(lines[i]))) { cutAt = i; break; }
   }
   const kept = lines.slice(0, cutAt);
+  // Remove a standalone all-caps organisation footer immediately before a quoted reply header.
+  if (cutAt < lines.length) {
+    let previous = kept.length - 1;
+    while (previous >= 0 && !kept[previous].trim()) previous--;
+    if (previous >= 0 && /^[A-ZÀ-ÖØ-Þ0-9 &'’().-]{3,60}$/.test(kept[previous].trim())) kept.splice(previous);
+  }
   while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
   return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
