@@ -271,11 +271,17 @@ export const startInvitationPasswordReset = createServerFn({ method: "POST" })
     const { data: prev } = await supabaseAdmin.from("email_otps").select("sent_count, updated_at").eq("email", email).maybeSingle();
     if (prev && prev.sent_count >= 5 && Date.now() - new Date(prev.updated_at).getTime() < 3600000) return { ok: false as const, reason: "rate_limited" as const };
     if (prev && Date.now() - new Date(prev.updated_at).getTime() < 30000) return { ok: false as const, reason: "rate_limited" as const };
-    // Resolve the account server-side. The generated recovery URL is never returned or emailed.
-    const { data: recovery, error: lookupError } = await supabaseAdmin.auth.admin.generateLink({ type: "recovery", email });
-    if (lookupError || !recovery?.user?.id || !recovery.user.email_confirmed_at) return { ok: false as const, reason: "account_not_found" as const };
+    // Find the confirmed account through the Admin user list. No recovery link or
+    // Supabase Auth recovery token is generated at any point in this OTP flow.
+    const { data: usersPage, error: lookupError } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (lookupError) {
+      console.error("list users for invitation OTP reset:", lookupError);
+      return { ok: false as const, reason: "provider_error" as const };
+    }
+    const account = usersPage.users.find((user) => user.email?.toLowerCase().trim() === email && !!user.email_confirmed_at);
+    if (!account) return { ok: false as const, reason: "account_not_found" as const };
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
-    const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({ email, code_hash: recovery.user.id + "." + await sha(email + ":" + code), attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600000).toISOString(), updated_at: new Date().toISOString() });
+    const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({ email, code_hash: account.id + "." + await sha(email + ":" + code), attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600000).toISOString(), updated_at: new Date().toISOString() });
     if (saveError) { console.error("save invitation password reset OTP:", saveError); return { ok: false as const, reason: "provider_error" as const }; }
     const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [email], subject: code + " est votre code de réinitialisation ElooGo", html: otpEmail(code, "") }) });
     if (!response.ok) { console.error("invitation password reset OTP email failed", response.status, await response.text()); await supabaseAdmin.from("email_otps").delete().eq("email", email); return { ok: false as const, reason: "provider_error" as const }; }
