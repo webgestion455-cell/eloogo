@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
+import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
 
 const startSchema = z.object({
   action: z.literal("start"), tenantId: z.string().uuid(),
@@ -48,6 +49,7 @@ async function identity(user: any, tenantId: string) {
   const signoff = String(configured?.signoff ?? "Cordialement,").replace(/[<>\r\n]/g," ").trim().slice(0,80);
   return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, signoff, profile };
 }
+function renderAttachments(value:any) { const files=Array.isArray(value)?value.filter((f:any)=>typeof f.email_url==="string"&&typeof f.filename==="string"):[]; if(!files.length)return ""; return '<div style="margin-top:14px;padding:12px 14px;background:#f8fafc;border:1px solid #e4e7ec;border-radius:8px"><div style="font:12px Arial,sans-serif;color:#667085;margin-bottom:8px">Pièce(s) jointe(s)</div>'+files.map((f:any)=>'<div style="padding:4px 0;font:13px Arial,sans-serif"><a href="'+esc(f.email_url)+'" style="color:#2563eb;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a></div>').join("")+'</div>'; }
 function emailThread(tenantName: string, logoUrl: string | null, messages: any[], newestFirst = true) {
   const rows = (newestFirst ? [...messages].reverse() : messages).map((m) => {
     const isBusiness = m.sender_type === "business";
@@ -60,7 +62,7 @@ function emailThread(tenantName: string, logoUrl: string | null, messages: any[]
     const label = isBusiness ? esc(tenantName) : "CLIENT";
     const signature = String(m.sender_signature || "").trim();
     const signoff = String(m.sender_signoff ?? "Cordialement,").trim();
-    return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="54" valign="top" style="width:54px;padding:0 14px 0 0;"><img src="'+esc(avatar)+'" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:5px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+(isBusiness?(signoff?'<div style="padding-top:20px;font-size:12px;line-height:1.6;color:#2b2e2f;">'+esc(signoff)+'</div>':'')+'<div style="height:12px;line-height:12px;">&nbsp;</div><div style="font-weight:normal;">'+esc(name)+(signature?' | '+esc(signature):'')+'</div><div style="height:12px;line-height:12px;">&nbsp;</div><div>'+esc(tenantName)+'</div>':"")+'</td></tr>';
+    return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="54" valign="top" style="width:54px;padding:0 14px 0 0;"><img src="'+esc(avatar)+'" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:5px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+renderAttachments(m.attachments)+(isBusiness?(signoff?'<div style="padding-top:20px;font-size:12px;line-height:1.6;color:#2b2e2f;">'+esc(signoff)+'</div>':'')+'<div style="height:12px;line-height:12px;">&nbsp;</div><div style="font-weight:normal;">'+esc(name)+(signature?' | '+esc(signature):'')+'</div><div style="height:12px;line-height:12px;">&nbsp;</div><div>'+esc(tenantName)+'</div>':"")+'</td></tr>';
   }).join("");
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>'+esc(tenantName)+'</title></head><body style="margin:0;padding:0;background:#fff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;background:#fff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td align="center" style="padding:0 0 24px;text-align:center;">'+(logoUrl?'<img src="'+esc(logoUrl)+'" alt="'+esc(tenantName)+'" width="120" height="40" style="display:block;width:auto;max-width:120px;height:auto;max-height:40px;object-fit:contain;margin:0 auto;border:0;">':'<div style="font-family:Arial,sans-serif;font-size:22px;font-weight:700;line-height:1.3;color:#202124;text-align:center;">'+esc(tenantName)+'</div>')+'</td></tr>'+rows+'</table></td></tr></table></body></html>';
 }
@@ -81,7 +83,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         const {data:messages,error:messagesError}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenantId).eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200);
         if(messagesError) return Response.json({error:"Impossible de charger les messages."},{status:500});
         const enriched=await Promise.all((messages||[]).map(async (message:any)=>({...message,attachments:await signInboundEmailAttachments(message.attachments)})));
-        return Response.json({conversation,messages:enriched,emailHtml:emailThread(tenant.name,logoUrl||null,messages||[],false),emailProfile,companyLogoUrl:logoUrl||null});
+        return Response.json({conversation,messages:enriched,emailHtml:emailThread(tenant.name,logoUrl||null,await createCustomerAttachmentLinks(messages||[],"tenant"),false),emailProfile,companyLogoUrl:logoUrl||null});
       }
       const {data,error}=await db.from("tenant_customer_email_conversations").select("id,tenant_id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at").eq("tenant_id",tenantId).order("last_message_at",{ascending:false}).limit(300);
       if(error) return Response.json({error:"Impossible de charger les conversations."},{status:500});
@@ -130,11 +132,12 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       }).select("*").single();
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
       const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
+      const emailHistory=await createCustomerAttachmentLinks(history||[message],"tenant");
       const tenantSettings = (tenant.settings && typeof tenant.settings === "object" ? tenant.settings : {}) as Record<string, any>;
       const emailLogo = [tenantSettings.email_logo_url,tenantSettings.logo_url,tenantSettings.logoUrl,tenantSettings.brand_logo_url,tenantSettings.branding?.logo_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|undefined;
       const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json","Idempotency-Key":"eloogo-tenant-email-"+message.id},body:JSON.stringify({
         from:tenant.name.replace(/[<>\r\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
-        html:emailThread(tenant.name,emailLogo||null,history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
+        html:emailThread(tenant.name,emailLogo||null,emailHistory),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
         headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id}
       })});
       const result=await response.json().catch(()=>({})) as {id?:string;message?:string};
