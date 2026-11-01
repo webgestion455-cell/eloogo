@@ -50,7 +50,7 @@ describe("SupportMessageCard", () => {
     );
 
     expect(screen.getByRole("heading", { name: /Elisabeth.*ELOOGO/ })).toBeInTheDocument();
-    expect(screen.getByText("(ElooGo)")).toBeInTheDocument();
+    expect(screen.getByText("(ELOOGO)")).toBeInTheDocument();
     expect(screen.queryByText("Communication officielle")).not.toBeInTheDocument();
     expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
@@ -69,7 +69,7 @@ describe("SupportMessageCard", () => {
   it("shows the full support-agent name, branded avatar and signature", () => {
     render(<SupportMessageCard senderType="eloogo" senderId="agent-2" body="Bonjour" createdAt="2026-10-20T10:30:00.000Z" businessName="École Horizon" agent={{ user_id: "agent-2", display_name: "Jean Doe" }} />);
     expect(screen.getByRole("heading", { name: /Jean Doe.*ELOOGO/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Logo ElooGo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Profil de l’agent ElooGo")).toBeInTheDocument();
     expect(screen.getByText("Cordialement,")).toBeInTheDocument();
   });
 
