@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { OtpPanel } from "@/components/auth/OtpPanel";
-import { startInvitationSignup, resendInvitationSignupCode, verifySignup } from "@/lib/otp.functions";
+import { startInvitationSignup, resendInvitationSignupCode, verifySignup, startInvitationPasswordReset, completeInvitationPasswordReset } from "@/lib/otp.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,7 +49,8 @@ export default function PublicInviteAcceptancePage() {
 
   const [currentUser, setCurrentUser] = useState<any | null>(null);
   const [mode, setMode] = useState<"register" | "login" | "forgot">("register");
-  const [resetSent, setResetSent] = useState(false);
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetOtp, setResetOtp] = useState<{ state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
@@ -115,18 +116,34 @@ export default function PublicInviteAcceptancePage() {
 
 
   async function sendPasswordReset() {
-    if (!invitation?.email) return;
+    if (resetPassword.length < 8) { toast.error("Le nouveau mot de passe doit comporter au moins 8 caractères."); return; }
     setSubmitting(true);
     try {
-      const redirectTo = window.location.origin + "/reset-password?next=" + encodeURIComponent("/invite/" + token);
-      const { error } = await supabase.auth.resetPasswordForEmail(invitation.email, { redirectTo });
-      if (error) throw error;
-      setResetSent(true);
-    } catch (error) {
-      console.error("Erreur demande de réinitialisation invité :", error);
-      toast.error("Impossible d’envoyer le lien pour le moment. Réessayez dans quelques instants.");
-    } finally { setSubmitting(false); }
+      const result = await startInvitationPasswordReset({ data: { token } });
+      if (!result.ok) {
+        const messages: Record<string, string> = { rate_limited: "Trop de demandes. Patientez avant de demander un nouveau code.", invalid_invitation: "Cette invitation est expirée ou déjà utilisée.", account_not_found: "Aucun compte confirmé ne correspond à cette invitation.", not_configured: "La vérification par e-mail est temporairement indisponible.", provider_error: "Impossible d’envoyer le code. Réessayez dans quelques instants." };
+        toast.error(messages[result.reason] ?? "Impossible d’envoyer le code."); return;
+      }
+      setResetOtp({ state: "idle" });
+      toast.success("Un code à 4 chiffres a été envoyé à votre adresse e-mail.");
+    } catch (error) { console.error("Demande OTP mot de passe oublié invité :", error); toast.error("Impossible d’envoyer le code pour le moment."); }
+    finally { setSubmitting(false); }
   }
+
+  async function checkPasswordResetCode(code: string) {
+    setResetOtp({ state: "checking" });
+    try {
+      const result = await completeInvitationPasswordReset({ data: { token, code, password: resetPassword } });
+      if (!result.ok) {
+        const msg = result.reason === "invalid" ? "Code incorrect. " + (result.left ?? 0) + " essai(s) restant(s)." : result.reason === "too_many" ? "Trop d’essais. Demandez un nouveau code." : result.reason === "expired" ? "Code expiré. Demandez un nouveau code." : "Impossible de réinitialiser ce mot de passe. Vérifiez votre invitation.";
+        setResetOtp({ state: "error", msg }); return;
+      }
+      setResetOtp({ state: "success" });
+      toast.success("Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.");
+      setTimeout(() => { setResetOtp(null); setResetPassword(""); setMode("login"); }, 1400);
+    } catch (error) { console.error("Validation OTP mot de passe oublié invité :", error); setResetOtp({ state: "error", msg: "Vérification impossible. Réessayez." }); }
+  }
+
 
   // Création du compte invité, vérification OTP Resend puis adhésion à l'entreprise.
   async function handleRegister(e: React.FormEvent) {
@@ -371,22 +388,27 @@ export default function PublicInviteAcceptancePage() {
                 </button>
               </div>
 
-              {resetSent ? (
-                <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4 text-sm">
-                  <p>Si un compte existe pour cette adresse, un lien sécurisé vient d’être envoyé à <strong className="break-all">{invitation.email}</strong>.</p>
-                  <p className="text-xs text-muted-foreground">Après avoir choisi votre nouveau mot de passe, vous reviendrez à cette invitation.</p>
-                  <Button type="button" variant="outline" className="w-full" onClick={() => { setResetSent(false); setMode("login"); }}>Retour à la connexion</Button>
+              {resetOtp ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">Saisissez le code reçu à <strong className="break-all text-foreground">{invitation.email}</strong> pour confirmer votre nouveau mot de passe.</p>
+                  <OtpPanel email={invitation.email} state={resetOtp.state} msg={resetOtp.msg}
+                    onComplete={checkPasswordResetCode} onResend={sendPasswordReset}
+                    onBack={() => setResetOtp(null)} />
                 </div>
               ) : otp ? (
                 <OtpPanel email={invitation.email} state={otp.state} msg={otp.msg} showBack={false}
                   onComplete={checkInvitationCode} onResend={resendInvitationCode}
                   onBack={() => { setOtp(null); setMode("register"); }} />
               ) : mode === "forgot" ? (
-                <div className="space-y-3">
-                  <p className="text-sm text-muted-foreground">Un lien sera envoyé à l’adresse e-mail de cette invitation : <strong className="break-all text-foreground">{invitation.email}</strong>.</p>
-                  <Button type="button" className="w-full" onClick={sendPasswordReset} disabled={submitting}>{submitting ? "Envoi en cours…" : "Envoyer le lien de réinitialisation"}</Button>
+                <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void sendPasswordReset(); }}>
+                  <p className="text-sm text-muted-foreground">Choisissez un nouveau mot de passe. Un code à usage unique sera envoyé à <strong className="break-all text-foreground">{invitation.email}</strong>.</p>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Nouveau mot de passe</Label>
+                    <Input type="password" autoComplete="new-password" minLength={8} required value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} placeholder="8 caractères minimum" className="rounded-xl" />
+                  </div>
+                  <Button type="submit" className="w-full" disabled={submitting}>{submitting ? "Envoi du code…" : "Recevoir mon code de vérification"}</Button>
                   <button type="button" className="w-full text-sm text-muted-foreground underline" onClick={() => setMode("login")}>Retour à la connexion</button>
-                </div>
+                </form>
               ) : mode === "register" ? (
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-1.5">
