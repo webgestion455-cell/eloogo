@@ -22,11 +22,11 @@ function otpEmail(code: string, name: string) {
 <tr><td style="padding:36px 32px 8px">
 <p style="margin:0 0 8px;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#ec4899;font-weight:700">Vérification</p>
 <h1 style="margin:0 0 12px;font-size:26px;line-height:1.2">Votre code de confirmation</h1>
-<p style="margin:0 0 28px;font-size:15px;line-height:1.6;color:#555">Bonjour ${name || ""}, saisissez ce code sur ElooGo pour activer votre compte.</p>
+<p style="margin:0 0 28px;font-size:15px;line-height:1.6;color:#555">Bonjour ${name || ""}, saisissez ce code sur ElooGo pour sécuriser votre compte.</p>
 <table role="presentation" align="center"><tr>${digits}</tr></table>
 <p style="margin:28px 0 0;font-size:13px;color:#777;text-align:center">Ce code expire dans <b>10 minutes</b>. Ne le partagez avec personne.</p>
 </td></tr>
-<tr><td style="padding:28px 32px"><div style="border-top:1px solid #eeeeee;padding-top:20px;font-size:12px;line-height:1.6;color:#999">Vous n'êtes pas à l'origine de cette demande ? Ignorez simplement cet email, aucun compte ne sera activé.<br>ElooGo — l'espace numérique de votre entreprise · <a href="https://eloogo.app" style="color:#999">eloogo.app</a></div></td></tr>
+<tr><td style="padding:28px 32px"><div style="border-top:1px solid #eeeeee;padding-top:20px;font-size:12px;line-height:1.6;color:#999">Vous n'êtes pas à l'origine de cette demande ? Ignorez simplement cet email, aucune modification ne sera effectuée.<br>ElooGo — l'espace numérique de votre entreprise · <a href="https://eloogo.app" style="color:#999">eloogo.app</a></div></td></tr>
 </table></td></tr></table></body></html>`;
 }
 
