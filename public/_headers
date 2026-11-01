@@ -1,3 +1,33 @@
+# Default: always revalidate HTML/documents so deployments and auth state are not pinned by browser caches.
+ /*
+  Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
+
+# Hashed build assets are immutable and safe to cache for a long time.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Authenticated application, admin, support and API responses must never be stored by shared or browser caches.
+/api/*
+  Cache-Control: private, no-store, max-age=0, must-revalidate
+  Pragma: no-cache
+
+/app/*
+  Cache-Control: private, no-store, max-age=0, must-revalidate
+  Pragma: no-cache
+
+/admin/*
+  Cache-Control: private, no-store, max-age=0, must-revalidate
+  Pragma: no-cache
+
+/support/*
+  Cache-Control: private, no-store, max-age=0, must-revalidate
+  Pragma: no-cache
+
+/auth/*
+  Cache-Control: private, no-store, max-age=0, must-revalidate
+  Pragma: no-cache
+
 /robots.txt
   Cache-Control: no-store, max-age=0, must-revalidate
 
