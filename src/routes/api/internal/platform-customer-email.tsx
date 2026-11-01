@@ -27,8 +27,8 @@ async function agentIdentity(user:any){
  avatar:[meta.avatar_url,meta.picture,profile?.avatar_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v))||null,
  signature:String(meta.signature||meta.job_title||"").replace(/[<>\r\n]/g," ").trim().slice(0,240), signoff:"Cordialement,"};
 }
-function renderThread(messages:any[]){
- return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#fff;font-family:Georgia,serif;color:#202124"><table role="presentation" width="100%" style="max-width:640px;margin:auto;border-collapse:collapse">'+[...messages].reverse().map(m=>{
+function renderThread(messages:any[], newestFirst=true){
+ return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#fff;font-family:Georgia,serif;color:#202124"><table role="presentation" width="100%" style="max-width:640px;margin:auto;border-collapse:collapse">'+(newestFirst?[...messages].reverse():messages).map(m=>{
   const fromTeam=m.sender_type==="eloogo";const name=esc(String(m.sender_name||"ElooGo").slice(0,120));const avatar=typeof m.sender_avatar_url==="string"&&/^https:\/\//i.test(m.sender_avatar_url)?m.sender_avatar_url:(fromTeam?"https://eloogo.app/avatars/eloogo-support.svg":"https://eloogo.app/avatars/business.svg");
   const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\r?\n/g,"<br>");
   const date=new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Porto-Novo"}).format(new Date(m.created_at));
@@ -42,7 +42,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const user=await authorize(request);if(!user)return Response.json({error:"Accès réservé à l’équipe ElooGo."},{status:403});
   const id=new URL(request.url).searchParams.get("conversationId");
   if(id){const {data:conversation,error}=await db.from("platform_customer_email_conversations").select("*").eq("id",id).maybeSingle();if(error||!conversation)return Response.json({error:"Conversation introuvable."},{status:404});const {data:messages,error:me}=await db.from("platform_customer_email_messages").select("*").eq("conversation_id",id).order("created_at",{ascending:true}).limit(200);if(me)return Response.json({error:"Impossible de charger les messages."},{status:500});const enriched=await Promise.all((messages||[]).map(async (message:any)=>({...message,attachments:await signInboundEmailAttachments(message.attachments)})));
-  return Response.json({conversation,messages:enriched,emailHtml:renderThread(messages||[])});}
+  return Response.json({conversation,messages:enriched,emailHtml:renderThread(messages||[],false)});}
   const {data,error}=await db.from("platform_customer_email_conversations").select("id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at").order("last_message_at",{ascending:false}).limit(500);
   if(error)return Response.json({error:"Impossible de charger la boîte e-mail."},{status:500});return Response.json({conversations:data||[]});
  },
