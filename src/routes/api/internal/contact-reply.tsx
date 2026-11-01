@@ -65,7 +65,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
           db.from("platform_staff").select("display_name,email_title,email_signoff").eq("user_id", user.id).eq("active", true).maybeSingle(),
         ]);
         const metadata = { ...((user.app_metadata || {}) as Record<string, unknown>), ...((user.user_metadata || {}) as Record<string, unknown>) };
-        const senderName = String(platformStaff?.display_name || metadata.display_name || metadata.full_name || metadata.name || authorProfile?.full_name || user.email?.split("@")[0] || "Équipe support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
+        const senderName = String(metadata.display_name || metadata.full_name || metadata.name || platformStaff?.display_name || authorProfile?.full_name || user.email?.split("@")[0] || "Équipe support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
         const avatarCandidate = [metadata.avatar_url, metadata.picture, metadata.photo_url, metadata.profile_image_url, authorProfile?.avatar_url].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
         const senderAvatar = typeof avatarCandidate === "string" ? avatarCandidate.slice(0, 2000) : null;
         const senderTitle = String(platformStaff?.email_title || platformSettings?.email_default_title || "Équipe ElooGo").replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 160);
