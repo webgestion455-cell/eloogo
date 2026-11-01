@@ -119,7 +119,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-normal uppercase text-[#2b2e2f]">(ELOOGO)</span>}</h3>
-            {isBusiness && <span className="text-[11px] text-slate-500">{viewer === "business" ? "Vous" : "Entreprise"}</span>}
+            {isBusiness && <span className="text-[11px] text-[#2b2e2f]">{viewer === "business" ? "Vous" : "Entreprise"}</span>}
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(createdAt)}</time>
