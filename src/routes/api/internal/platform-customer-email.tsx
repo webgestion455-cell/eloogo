@@ -5,10 +5,10 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 const startSchema=z.object({action:z.literal("start"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),bodyHtml:z.string().min(1).max(18000)});
 const replySchema=z.object({action:z.literal("reply"),conversationId:z.string().uuid(),bodyHtml:z.string().min(1).max(18000)});
 function esc(v:string){return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
-function sanitize(input:string){return input.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi,"").replace(/<!--([\\s\\S]*?)-->/g,"").replace(/\\s+on[a-z]+\\s*=\\s*("[^"]*"|'[^']*'|[^\\s>]+)/gi,"").replace(/\\s+(href|src)\\s*=\\s*(['"])\\s*javascript:[\\s\\S]*?\\2/gi,"").replace(/<(?!\\/?(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\\b)[^>]*>/gi,"").slice(0,18000);}
-function plain(html:string){return html.replace(/<br\\s*\\/?\\s*>/gi,"\\n").replace(/<\\/(p|div|li|blockquote|h[1-6])\\s*>/gi,"\\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").trim().slice(0,18000);}
+function sanitize(input:string){return input.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi,"").replace(/<!--([\s\S]*?)-->/g,"").replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,"").replace(/\s+(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi,"").replace(/<(?!\/?(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\b)[^>]*>/gi,"").slice(0,18000);}
+function plain(html:string){return html.replace(/<br\s*\/?\s*>/gi,"\n").replace(/<\/(p|div|li|blockquote|h[1-6])\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").trim().slice(0,18000);}
 async function authorize(request:Request){
- const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+ const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
  if(!token||token.length>4096)return null;
  const {data,error}=await db.auth.getUser(token);const user=data.user;if(error||!user)return null;
  const [roleResult,staffResult]=await Promise.all([
@@ -23,12 +23,12 @@ async function agentIdentity(user:any){
  const {data:profile}=await db.from("profiles").select("full_name,avatar_url").eq("id",user.id).maybeSingle();
  const meta={...(user.app_metadata||{}),...(user.user_metadata||{})};
  return {name:String(meta.display_name||meta.full_name||meta.name||profile?.full_name||user.email?.split("@")[0]||"Équipe ElooGo").replace(/[<>\\r\\n"]/g," ").slice(0,120),
- avatar:[meta.avatar_url,meta.picture,profile?.avatar_url].find((v:any)=>typeof v==="string"&&/^https:\\/\\//i.test(v))||null};
+ avatar:[meta.avatar_url,meta.picture,profile?.avatar_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v))||null};
 }
 function renderThread(messages:any[]){
  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px 12px;background:#fff;font-family:Georgia,serif;color:#202124"><table role="presentation" width="100%" style="max-width:640px;margin:auto;border-collapse:collapse">'+[...messages].reverse().map(m=>{
-  const fromTeam=m.sender_type==="eloogo";const name=esc(String(m.sender_name||"ElooGo").slice(0,120));const avatar=typeof m.sender_avatar_url==="string"&&/^https:\\/\\//i.test(m.sender_avatar_url)?m.sender_avatar_url:(fromTeam?"https://eloogo.app/avatars/eloogo-support.svg":"https://eloogo.app/avatars/business.svg");
-  const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\\r?\\n/g,"<br>");
+  const fromTeam=m.sender_type==="eloogo";const name=esc(String(m.sender_name||"ElooGo").slice(0,120));const avatar=typeof m.sender_avatar_url==="string"&&/^https:\/\//i.test(m.sender_avatar_url)?m.sender_avatar_url:(fromTeam?"https://eloogo.app/avatars/eloogo-support.svg":"https://eloogo.app/avatars/business.svg");
+  const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\r?\n/g,"<br>");
   const date=new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Porto-Novo"}).format(new Date(m.created_at));
   return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e5e7eb"></td></tr><tr><td width="48" valign="top"><img src="'+esc(avatar)+'" width="40" height="40" style="width:40px;height:40px;border-radius:10px;object-fit:cover"></td><td valign="top"><strong style="font:700 13px Arial">'+name+'</strong><div style="font:11px Arial;color:#667085;padding:4px 0 10px">'+esc(date)+' GMT+1</div><div style="font:14px/1.7 Arial;color:#344054;overflow-wrap:anywhere">'+body+'</div></td></tr>';
  }).join("")+'</table></body></html>';
@@ -43,11 +43,11 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
  },
  POST:async({request})=>{
   const user=await authorize(request);if(!user)return Response.json({error:"Accès réservé à l’équipe ElooGo."},{status:403});
-  const raw=await request.json().catch(()=>null);const start=startSchema.safeParse(raw);const reply=replySchema.safeParse(raw);if(!start.success&&!reply.success)return Response.json({error:"Vérifiez les informations du message."},{status:400});
+  const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\r?\n/g,"<br>");
   const input=start.success?start.data:reply.data;const identity=await agentIdentity(user);const html=sanitize(input.bodyHtml);const text=plain(html);if(!text)return Response.json({error:"Le message est vide."},{status:400});
   const key=process.env.RESEND_API_KEY,from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();if(!key||!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(from))return Response.json({error:"Le service e-mail ElooGo n’est pas configuré."},{status:503});
   let conversation:any,recipient:string,subject:string;
-  if(start.success){recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\\r\\n]/g," ").slice(0,180);const {data,error}=await db.from("platform_customer_email_conversations").insert({customer_name:start.data.customerName,customer_email:recipient,subject,created_by:user.id}).select("*").single();if(error||!data)return Response.json({error:"Impossible de créer la conversation."},{status:500});conversation=data;}
+  if(start.success){recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\r\n]/g," ").slice(0,180);const {data,error}=await db.from("platform_customer_email_conversations").insert({customer_name:start.data.customerName,customer_email:recipient,subject,created_by:user.id}).select("*").single();if(error||!data)return Response.json({error:"Impossible de créer la conversation."},{status:500});conversation=data;}
   else{const {data,error}=await db.from("platform_customer_email_conversations").select("*").eq("id",reply.data.conversationId).maybeSingle();if(error||!data)return Response.json({error:"Conversation introuvable."},{status:404});if(data.status!=="open")return Response.json({error:"Cette conversation est clôturée."},{status:409});conversation=data;recipient=data.customer_email;subject=data.subject;}
   const {data:message,error:insertError}=await db.from("platform_customer_email_messages").insert({conversation_id:conversation.id,sender_id:user.id,sender_type:"eloogo",sender_name:identity.name,sender_avatar_url:identity.avatar,body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:text,delivery_status:"pending"}).select("*").single();
   if(insertError||!message)return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
@@ -55,7 +55,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"eloogo-platform-email-"+message.id},body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"platform+"+conversation.id+"@eloogo.app",subject,html:renderThread(history||[message]),text:(history||[message]).map((m:any)=>m.sender_name+"\\n"+m.body_text).join("\\n\\n------------------------------\\n\\n"),headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id}}),signal:AbortSignal.timeout(15000)});
   const result=await response.json().catch(()=>({})) as any;if(!response.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.message||"Échec Resend").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});}
   await db.from("platform_customer_email_messages").update({delivery_status:"sent",resend_email_id:result.id||null}).eq("id",message.id);
-  await db.from("platform_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:text.replace(/\\s+/g," ").slice(0,240),updated_at:new Date().toISOString(),status:"open"}).eq("id",conversation.id);
+  await db.from("platform_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:text.replace(/\s+/g," ").slice(0,240),updated_at:new Date().toISOString(),status:"open"}).eq("id",conversation.id);
   await db.from("platform_audit_logs").insert({actor_id:user.id,action:start.success?"platform.email_conversation_started":"platform.email_conversation_replied",details:{conversation_id:conversation.id,recipient}});
   return Response.json({ok:true,conversationId:conversation.id,emailId:result.id||null});
  }
