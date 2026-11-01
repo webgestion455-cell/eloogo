@@ -22,7 +22,7 @@ async function authorize(request:Request){
 async function agentIdentity(user:any){
  const {data:profile}=await db.from("profiles").select("full_name,avatar_url").eq("id",user.id).maybeSingle();
  const meta={...(user.app_metadata||{}),...(user.user_metadata||{})};
- return {name:String(meta.display_name||meta.full_name||meta.name||profile?.full_name||user.email?.split("@")[0]||"Équipe ElooGo").replace(/[<>\\r\\n"]/g," ").slice(0,120),
+ return {name:String(meta.display_name||meta.full_name||meta.name||profile?.full_name||user.email?.split("@")[0]||"Équipe ElooGo").replace(/[<>\r\n"]/g," ").slice(0,120),
  avatar:[meta.avatar_url,meta.picture,profile?.avatar_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v))||null};
 }
 function renderThread(messages:any[]){
