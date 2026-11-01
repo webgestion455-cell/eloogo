@@ -31,7 +31,7 @@ describe("public request policy by sector", () => {
     });
     expect(notification.subject).toContain("Demande de création sur mesure");
     expect(notification.html).toContain("Demande de création sur mesure");
-    expect(notification.html).toContain("Ouvrir mon back-office");
+    expect(notification.html).toContain("Consulter la demande");
     expect(notification.html).not.toContain("mesures corporelles");
   });
 });
