@@ -98,6 +98,9 @@ function Admin() {
   const qc = useQueryClient();
   const [tab, setTabState] = useState<SectionId>(() => {
     if (typeof window === "undefined") return "overview";
+    const params = new URLSearchParams(window.location.search);
+    const querySection = params.get("section") || "";
+    if (SECTIONS.some((section) => section.id === querySection)) return querySection as SectionId;
     const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
     return SECTIONS.some((section) => section.id === hashSection) ? hashSection as SectionId : "overview";
   });
@@ -120,7 +123,12 @@ function Admin() {
     return () => window.removeEventListener("popstate", restoreSectionFromHistory);
   }, []);
   const [drawer, setDrawer] = useState(false);
-  const [targetConversationId, setTargetConversationId] = useState<string | undefined>(undefined);
+  const [targetConversationId, setTargetConversationId] = useState<string | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("conversation") || params.get("contact") || undefined;
+    return id && /^[0-9a-f-]{36}$/i.test(id) ? id : undefined;
+  });
   const [conversationOpen, setConversationOpen] = useState(false);
   useEffect(() => {
     const onConversationState = (event: Event) => {
