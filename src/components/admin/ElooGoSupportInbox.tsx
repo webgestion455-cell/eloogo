@@ -18,7 +18,7 @@ const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
 type Message = { id: string; conversation_id: string; tenant_id: string; sender_id: string; sender_type: "business" | "eloogo"; body: string; created_at: string; attachment_path: string | null; attachment_name: string | null; attachment_mime_type: string | null };
 
-export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }: { initialConversationId?: string; fullScreen?: boolean }) {
+export function ElooGoSupportInbox({ initialConversationId, initialTab = "business", fullScreen = false }: { initialConversationId?: string; initialTab?: "business" | "public" | "contact"; fullScreen?: boolean }) {
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [body, setBody] = useState("");
@@ -214,7 +214,7 @@ export function ElooGoSupportInbox({ initialConversationId, fullScreen = false }
   async function resolveThread() { await updateThread({ status: "resolved" }, "Demande résolue."); }
 
   return (
-    <Tabs defaultValue="business" className={fullScreen ? "flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden" : "w-full space-y-4"}>
+    <Tabs key={initialTab} defaultValue={initialTab} className={fullScreen ? "flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden" : "w-full space-y-4"}>
       <div className={fullScreen ? "flex shrink-0 flex-col gap-2 border-b px-3 pb-2 sm:flex-row sm:items-center sm:justify-between sm:px-4" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
         <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Conversations entreprises, visiteurs et demandes de contact.</p></div>
         <Button size="sm" onClick={() => setShowNewConversation((v) => !v)}><Plus className="mr-2 h-4 w-4"/>Nouvelle discussion entreprise</Button>
