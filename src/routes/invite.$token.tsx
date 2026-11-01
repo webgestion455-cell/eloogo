@@ -48,7 +48,8 @@ export default function PublicInviteAcceptancePage() {
   } | null>(null);
 
   const [currentUser, setCurrentUser] = useState<any | null>(null);
-  const [mode, setMode] = useState<"register" | "login">("register");
+  const [mode, setMode] = useState<"register" | "login" | "forgot">("register");
+  const [resetSent, setResetSent] = useState(false);
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
@@ -112,6 +113,20 @@ export default function PublicInviteAcceptancePage() {
     }
   }
 
+
+  async function sendPasswordReset() {
+    if (!invitation?.email) return;
+    setSubmitting(true);
+    try {
+      const redirectTo = window.location.origin + "/reset-password?next=" + encodeURIComponent("/invite/" + token);
+      const { error } = await supabase.auth.resetPasswordForEmail(invitation.email, { redirectTo });
+      if (error) throw error;
+      setResetSent(true);
+    } catch (error) {
+      console.error("Erreur demande de réinitialisation invité :", error);
+      toast.error("Impossible d’envoyer le lien pour le moment. Réessayez dans quelques instants.");
+    } finally { setSubmitting(false); }
+  }
 
   // Création du compte invité, vérification OTP Resend puis adhésion à l'entreprise.
   async function handleRegister(e: React.FormEvent) {
@@ -356,10 +371,22 @@ export default function PublicInviteAcceptancePage() {
                 </button>
               </div>
 
-              {otp ? (
+              {resetSent ? (
+                <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4 text-sm">
+                  <p>Si un compte existe pour cette adresse, un lien sécurisé vient d’être envoyé à <strong className="break-all">{invitation.email}</strong>.</p>
+                  <p className="text-xs text-muted-foreground">Après avoir choisi votre nouveau mot de passe, vous reviendrez à cette invitation.</p>
+                  <Button type="button" variant="outline" className="w-full" onClick={() => { setResetSent(false); setMode("login"); }}>Retour à la connexion</Button>
+                </div>
+              ) : otp ? (
                 <OtpPanel email={invitation.email} state={otp.state} msg={otp.msg} showBack={false}
                   onComplete={checkInvitationCode} onResend={resendInvitationCode}
                   onBack={() => { setOtp(null); setMode("register"); }} />
+              ) : mode === "forgot" ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">Un lien sera envoyé à l’adresse e-mail de cette invitation : <strong className="break-all text-foreground">{invitation.email}</strong>.</p>
+                  <Button type="button" className="w-full" onClick={sendPasswordReset} disabled={submitting}>{submitting ? "Envoi en cours…" : "Envoyer le lien de réinitialisation"}</Button>
+                  <button type="button" className="w-full text-sm text-muted-foreground underline" onClick={() => setMode("login")}>Retour à la connexion</button>
+                </div>
               ) : mode === "register" ? (
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-1.5">
@@ -419,6 +446,7 @@ export default function PublicInviteAcceptancePage() {
                     )}
                     Créer mon compte & Rejoindre l'équipe
                   </Button>
+                  <button type="button" className="w-full text-left text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={() => setMode("forgot")}>Mot de passe oublié ?</button>
                 </form>
               ) : (
                 <form onSubmit={handleLogin} className="space-y-4">
