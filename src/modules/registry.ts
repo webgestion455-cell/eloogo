@@ -104,7 +104,7 @@ const BOTTOM_NAV_PRIORITY: Record<string, string[]> = {
   clinic: ["dashboard", "appointment", "patient", "consultation", "prescription"],
   hotel: ["dashboard", "booking", "room", "housekeeping", "invoice", "payment"],
   construction: ["dashboard", "project", "material", "site_report", "expense", "quote", "material_movement"],
-  live_chat: ["dashboard", "customer-chat", "customer-email", "messages", "team"],
+  live_chat: ["dashboard", "customer-chat", "customer-email", "live-messages", "team"],
 };
 
 export function bottomNavFor<T extends { key: string }>(items: T[], sector: string, limit = 4): T[] {
