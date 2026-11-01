@@ -25,6 +25,7 @@ import { PlatformNotificationCenter } from "@/components/notifications/PlatformN
 import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
+import { PlatformEmailBrandSettings } from "@/components/admin/PlatformEmailBrandSettings";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -210,7 +211,7 @@ function Admin() {
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
-          {tab === "outreach" && <PlatformCustomerEmailInbox />}
+          {tab === "outreach" && <><PlatformEmailBrandSettings /><PlatformCustomerEmailInbox /></>}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
