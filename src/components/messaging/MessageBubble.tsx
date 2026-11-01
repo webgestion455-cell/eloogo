@@ -41,7 +41,7 @@ export function MessageBubble({
             {authorSubtitle && <span className="text-[11px] text-[#2b2e2f]">{authorSubtitle}</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(createdAt)}</time>
-          <div className={`mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc ${deleted ? "italic opacity-70" : ""}`}>
+          <div className={`mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc ${deleted ? "italic opacity-70" : ""}`}>
             <MessageBody body={body} tenantId={tenantId} conversationId={conversationId} />
           </div>
           <footer className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
