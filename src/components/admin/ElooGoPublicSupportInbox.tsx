@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
 import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { Input } from "@/components/ui/input";
+import { useServerFn } from "@tanstack/react-start";
+import { sendSuperadminPublicEmail } from "@/lib/superadmin-public-email.functions";
 
 type PublicThread = { id: string; visitor_name: string; visitor_email: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message_at: string; last_message_preview: string | null; created_at: string };
 type PublicMessage = { id: string; conversation_id: string; sender_type: "visitor" | "eloogo"; sender_id: string | null; body: string; created_at: string };
@@ -21,6 +23,13 @@ export function ElooGoPublicSupportInbox({ fullScreen = false }: { fullScreen?: 
   const [sending, setSending] = useState(false);
   const [composerResetKey, setComposerResetKey] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const sendOutbound = useServerFn(sendSuperadminPublicEmail);
+  const [showNewContact, setShowNewContact] = useState(false);
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [recipientSubject, setRecipientSubject] = useState("");
+  const [recipientBody, setRecipientBody] = useState("");
+  const [creatingContact, setCreatingContact] = useState(false);
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selectedId) } }));
   }, [selectedId]);
@@ -92,6 +101,11 @@ export function ElooGoPublicSupportInbox({ fullScreen = false }: { fullScreen?: 
         status: "in_progress", last_message_at: now, last_message_preview: plainText.slice(0, 180), updated_at: now,
       }).eq("id", selected.id);
       if (updateError) throw updateError;
+      try {
+        await sendOutbound({ data: { action: "notify", conversationId: selected.id, body: plainText } });
+      } catch {
+        toast.error("Message enregistré, mais l’e-mail de notification n’a pas été transmis.");
+      }
       setBody("");
       setComposerResetKey((key) => key + 1);
       await Promise.all([
@@ -112,10 +126,26 @@ export function ElooGoPublicSupportInbox({ fullScreen = false }: { fullScreen?: 
   }
   const filtered = (threads.data ?? []).filter((thread) => !search || (thread.visitor_name + " " + (thread.visitor_email ?? "") + " " + thread.subject).toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   return <section className={fullScreen ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-background" : "overflow-hidden rounded-2xl border bg-background"}>
-    <div className="flex items-center gap-3 border-b p-4">
-      <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5"/></span>
-      <div><h2 className="font-semibold">Messages des visiteurs du site public</h2><p className="text-xs text-muted-foreground">File séparée des conversations des entreprises. Répondez directement aux visiteurs d’ElooGo.</p></div>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
+      <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5"/></span><div><h2 className="font-semibold">Messages des visiteurs du site public</h2><p className="text-xs text-muted-foreground">Contactez toute adresse e-mail, sans compte ni crédits d’entreprise.</p></div></div>
+      <Button size="sm" onClick={()=>setShowNewContact(v=>!v)}>Nouvelle conversation</Button>
     </div>
+    {showNewContact && <form onSubmit={async event=>{
+      event.preventDefault(); if(creatingContact)return; setCreatingContact(true);
+      try{
+        const result=await sendOutbound({data:{action:"start",name:recipientName.trim(),email:recipientEmail.trim(),subject:recipientSubject.trim(),body:recipientBody.trim()}});
+        setShowNewContact(false);setRecipientName("");setRecipientEmail("");setRecipientSubject("");setRecipientBody("");
+        await qc.invalidateQueries({queryKey:["admin-eloogo-public-support-threads"]});
+        toast.success(result.sent?"Conversation créée et e-mail envoyé.":"Conversation créée, mais e-mail non envoyé : vérifiez le service e-mail.");
+      }catch(error){toast.error(error instanceof Error?error.message:"Impossible de démarrer la conversation.");}
+      finally{setCreatingContact(false);}
+    }} className="grid gap-3 border-b bg-muted/20 p-4 sm:grid-cols-2">
+      <label className="space-y-1 text-sm font-medium">Nom du destinataire<Input value={recipientName} onChange={e=>setRecipientName(e.target.value)} placeholder="Nom complet" maxLength={100} required/></label>
+      <label className="space-y-1 text-sm font-medium">Adresse e-mail<Input type="email" value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} placeholder="contact@exemple.com" maxLength={254} required/></label>
+      <label className="space-y-1 text-sm font-medium sm:col-span-2">Objet<Input value={recipientSubject} onChange={e=>setRecipientSubject(e.target.value)} placeholder="Objet du message" maxLength={160} required/></label>
+      <label className="space-y-1 text-sm font-medium sm:col-span-2">Premier message<textarea value={recipientBody} onChange={e=>setRecipientBody(e.target.value)} placeholder="Rédigez votre message…" maxLength={3500} rows={5} required className="w-full rounded-md border bg-background px-3 py-2 text-sm"/></label>
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><p className="text-xs text-muted-foreground">Le destinataire reçoit un lien privé pour poursuivre la discussion sans créer de compte. Aucun crédit ElooGo Live n’est consommé.</p><div className="flex gap-2"><Button type="button" variant="outline" onClick={()=>setShowNewContact(false)}>Annuler</Button><Button type="submit" disabled={creatingContact||!recipientName.trim()||!recipientEmail.trim()||!recipientSubject.trim()||!recipientBody.trim()}>{creatingContact?"Envoi…":"Envoyer le premier message"}</Button></div></div>
+    </form>}
     <div className={`grid min-h-0 flex-1 ${selected ? "md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]" : "grid-cols-1"}`}>
       <div className={selected ? "hidden md:block md:overflow-y-auto md:border-r" : (fullScreen ? "min-h-0 overflow-y-auto border-b md:border-b-0 md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r")}>
         <div className="sticky top-0 z-10 border-b bg-background p-3"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un visiteur…" aria-label="Rechercher un visiteur" className="pl-9"/></div><p className="mt-2 text-xs text-muted-foreground">{filtered.length} conversation(s)</p></div>
