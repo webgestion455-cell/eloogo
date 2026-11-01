@@ -24,6 +24,7 @@ import { SECTORS } from "@/modules/registry";
 import { PlatformNotificationCenter } from "@/components/notifications/PlatformNotificationCenter";
 import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
+import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -50,6 +51,7 @@ const SECTIONS = [
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
   { id: "flags", label: "Feature flags", icon: Flag, group: "Produit" },
   { id: "messages", label: "Formulaires de contact", icon: Inbox, group: "Support" },
+  { id: "outreach", label: "E-mails externes ElooGo", icon: Mail, group: "Support" },
   { id: "logs", label: "Journal plateforme", icon: ScrollText, group: "Support" },
   { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Business" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Support" },
@@ -208,6 +210,7 @@ function Admin() {
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
           {tab === "messages" && <MessagesView onChange={refresh} />}
+          {tab === "outreach" && <PlatformCustomerEmailInbox />}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
