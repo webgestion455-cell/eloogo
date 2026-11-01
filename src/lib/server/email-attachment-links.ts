@@ -50,7 +50,7 @@ export async function resolveCustomerAttachmentToken(token: string) {
   try { data = JSON.parse(fromBase64url(payload)); } catch { return null; }
   if (!["platform", "tenant"].includes(data.s) || !data.c || !data.m || !data.a) return null;
   const table = data.s === "platform" ? "platform_customer_email_messages" : "tenant_customer_email_messages";
-  let query = db.from(table).select("id,conversation_id,tenant_id,sender_type,attachments").eq("id", data.m).eq("conversation_id", data.c).eq("sender_type", "customer");
+  let query: any = db.from(table).select("id,conversation_id,tenant_id,sender_type,attachments").eq("id", data.m).eq("conversation_id", data.c).eq("sender_type", "customer");
   if (data.s === "tenant") {
     if (!data.t) return null;
     query = query.eq("tenant_id", data.t);
