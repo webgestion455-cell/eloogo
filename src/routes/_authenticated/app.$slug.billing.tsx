@@ -83,8 +83,6 @@ function Billing() {
         toast.error("Le tarif ou le moyen de paiement de cette région n’est pas disponible. Vérifiez la région sélectionnée.");
       } else if (detail.includes("payment_phone_required")) {
         toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace pour utiliser Mobile Money.");
-      } else if (detail.includes("payment_email_required")) {
-        toast.error("Une adresse e-mail valide est nécessaire pour ouvrir le paiement sécurisé.");
       } else if (detail.includes("payment_provider")) {
         toast.error("Le prestataire de paiement ne répond pas correctement. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
       } else if (detail.includes("forbidden")) {
