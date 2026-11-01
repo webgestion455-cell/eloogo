@@ -38,7 +38,7 @@ export function MessageBubble({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}</h3>
-            {authorSubtitle && <span className="text-[11px] text-slate-500">{authorSubtitle}</span>}
+            {authorSubtitle && <span className="text-[11px] text-[#2b2e2f]">{authorSubtitle}</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(createdAt)}</time>
           <div className={`mt-3 w-full min-w-0 max-w-full overflow-hidden text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc ${deleted ? "italic opacity-70" : ""}`}>
