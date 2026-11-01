@@ -46,8 +46,8 @@ function LiveMessageWalletPage(){
    <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
    <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={e=>setQuantity(e.target.value)} />
    <div className="rounded-lg bg-muted/50 p-4 flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × 25 FCFA</p></div>
-   <Button onClick={buy} disabled={busy||query.isLoading||!Number.isInteger(Number(quantity))||Number(quantity)<1||Number(quantity)>1000000} className="w-full sm:w-auto">{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Payer avec FedaPay / Mobile Money</Button>
-   <p className="text-xs text-muted-foreground">Les crédits ne sont ajoutés qu’après confirmation du paiement par le webhook sécurisé.</p>
+   <Button onClick={buy} disabled={busy||query.isLoading||!Number.isInteger(Number(quantity))||Number(quantity)<1||Number(quantity)>1000000} className="w-full sm:w-auto">{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Acheter des crédits</Button>
+   <p className="text-xs text-muted-foreground">Vos crédits sont ajoutés automatiquement après validation du paiement. Vous pourrez suivre chaque achat dans votre historique.</p>
   </section>
   <section className="rounded-xl border p-5">
    <h2 className="font-semibold mb-3">Historique des achats</h2>
