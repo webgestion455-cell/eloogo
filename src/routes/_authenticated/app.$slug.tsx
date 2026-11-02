@@ -164,7 +164,7 @@ function TenantLayout() {
         ))}
       </div>
       <div className="space-y-0.5 border-t border-sidebar-border pt-3">
-        <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ExternalLink className="h-4 w-4" />Voir le site</a>
+        {data.tenant.sector !== "live_chat" && <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ExternalLink className="h-4 w-4" />Voir le site</a>}
         <Link to="/app" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ArrowLeftRight className="h-4 w-4" />Changer d'espace</Link>
         <Link to="/compte" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ShieldCheck className="h-4 w-4" />Mon compte et sécurité</Link>
         <ThemeToggle className="mb-2 border-sidebar-border bg-transparent" />
