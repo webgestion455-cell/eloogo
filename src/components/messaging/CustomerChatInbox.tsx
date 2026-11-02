@@ -12,6 +12,7 @@ import { MessageBubble } from "@/components/messaging/MessageBubble";
 import { Input } from "@/components/ui/input";
 import { createMessageMediaUpload } from "@/lib/message-media.functions";
 import { useAudioRecording } from "@/hooks/useAudioRecording";
+import { formatMessageDate } from "@/lib/message-date";
 
 type Thread = { id: string; tenant_id: string; title: string | null; status: "open" | "pending" | "resolved"; visitor_id: string; assigned_to: string | null; last_message_at: string; created_at: string };
 type Visitor = { id: string; tenant_id: string; display_name: string | null; contact_email: string | null; last_seen_at: string };
@@ -233,7 +234,7 @@ export function CustomerChatInbox() {
               return <button key={thread.id} onClick={() => setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
                 <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><UserRound className="h-4 w-4" /></span><span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{item?.display_name || thread.title || "Visiteur"}</span><span className="flex shrink-0 items-center gap-1.5">{unreadCount > 0 && <span aria-label={`${unreadCount} messages non lus`} className="grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}<span className={`rounded-full px-2 py-0.5 text-[10px] ${thread.status === "open" ? "bg-emerald-500/10 text-emerald-700" : thread.status === "pending" ? "bg-amber-500/10 text-amber-700" : "bg-muted text-muted-foreground"}`}>{thread.status === "open" ? "Ouverte" : thread.status === "pending" ? "En attente" : "Résolue"}</span></span></span>
-                  <span className="mt-1 block truncate text-xs text-muted-foreground">{item?.contact_email || "Visiteur du site"}</span><span className="mt-1 block text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</span>
+                  <span className="mt-1 block truncate text-xs text-muted-foreground">{item?.contact_email || "Visiteur du site"}</span><span className="mt-1 block text-[10px] text-muted-foreground">{formatMessageDate(thread.last_message_at)}</span>
                 </span></div>
               </button>;
             })}
