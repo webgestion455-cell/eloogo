@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
+import { formatMessageDateUtc } from "@/lib/message-date";
 
 const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(["image/jpeg","image/png","image/webp"]),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
 const startSchema=z.object({action:z.literal("start"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),bodyHtml:z.string().max(17980).default(""),attachments:z.array(outgoingImageSchema).max(3).default([])});
@@ -39,19 +40,19 @@ async function agentIdentity(user:any){
 function renderAttachments(value:any) {
  const files=Array.isArray(value)?value.filter((f:any)=>typeof f.filename==="string"):[];
  if(!files.length)return "";
- return '<div style="margin-top:12px;font-family:Verdana,Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Pièces jointes</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0">'+(typeof f.email_url==="string"?'<a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a>':esc(String(f.filename).slice(0,180)))+'</div>').join("")+'</div>';
+ return '<div style="margin-top:12px;font-family:Verdana,Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0">'+(typeof f.email_url==="string"?'<a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a>':esc(String(f.filename).slice(0,180)))+'</div>').join("")+'</div>';
 }
 function renderThread(messages:any[], newestFirst=true, brandLogo="https://eloogo.app/icon-512.png"){
  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:20px 12px;background:#fff;font-family:Verdana,Arial,sans-serif;color:#202124"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;margin:auto;border-collapse:collapse"><tr><td align="center" style="padding:0 0 22px"><img src="'+esc(brandLogo)+'" width="48" height="48" alt="ElooGo" style="display:block;width:48px;height:48px;object-fit:contain;border:0"></td></tr>'+(newestFirst?[...messages].reverse():messages).map(m=>{
   const fromTeam=m.sender_type==="eloogo";const name=esc(String(m.sender_name||"ElooGo").slice(0,120));const avatar=typeof m.sender_avatar_url==="string"&&/^https:\/\//i.test(m.sender_avatar_url)?m.sender_avatar_url:(fromTeam?"https://eloogo.app/avatars/eloogo-support.svg":"https://eloogo.app/avatars/business.svg");
   const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\r?\n/g,"<br>"); const label=fromTeam?"ELOOGO":"CLIENT";
-  const date=new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Porto-Novo"}).format(new Date(m.created_at));
+  const date=formatMessageDateUtc(m.created_at);
   const signature=String(m.sender_signature||"").trim();
   const title=String(m.sender_title||"").trim();
   const signoff=String(m.sender_signoff||"Cordialement,").trim();
   const professionalTitle=title || signature;
   const signatureBlock=fromTeam?'<div style="padding-top:22px;font:14px/1.7 Georgia,Times New Roman,serif;color:#202124"><p style="margin:0 0 8px 0">'+esc(signoff)+'</p><p style="margin:0 0 8px 0">'+esc(String(m.sender_name||"ElooGo"))+(professionalTitle?' <span style="white-space:nowrap">| '+esc(professionalTitle)+'</span>':'')+'</p><p style="margin:0;font-weight:400">ELOOGO</p></div>':"";
-  return '<tr><td colspan="2" style="padding:16px 0 14px;border-top:1px solid #e4e7ec"></td></tr><tr><td width="54" valign="top" style="width:54px;padding:0 14px 0 0"><img src="'+esc(avatar)+'" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc"></td><td valign="top"><div style="font:600 15px/1.5 Verdana,Arial,sans-serif;color:#202124"><strong>'+name+'</strong> <span style="font:11px Verdana,Arial,sans-serif;color:#667085;text-transform:uppercase">('+label+')</span></div><div style="font:13px/1.5 Verdana,Arial,sans-serif;color:#667085;padding:3px 0 10px">'+esc(date)+' GMT+1</div><div style="font:14px/1.7 Georgia,Times New Roman,serif;color:#202124;overflow-wrap:anywhere">'+body+'</div>'+renderAttachments(m.attachments)+signatureBlock+'</td></tr>';
+  return '<tr><td colspan="2" style="padding:16px 0 14px;border-top:1px solid #e4e7ec"></td></tr><tr><td width="54" valign="top" style="width:54px;padding:0 14px 0 0"><img src="'+esc(avatar)+'" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc"></td><td valign="top"><div style="font:600 15px/1.5 Verdana,Arial,sans-serif;color:#202124"><strong>'+name+'</strong> <span style="font:11px Verdana,Arial,sans-serif;color:#667085;text-transform:uppercase">('+label+')</span></div><div style="font:13px/1.5 Verdana,Arial,sans-serif;color:#667085;padding:3px 0 10px">'+esc(date)+'</div><div style="font:14px/1.7 Georgia,Times New Roman,serif;color:#202124;overflow-wrap:anywhere">'+body+'</div>'+renderAttachments(m.attachments)+signatureBlock+'</td></tr>';
  }).join("")+'</table></body></html>';
 }
 export const Route=createFileRoute("/api/internal/platform-customer-email")({server:{handlers:{

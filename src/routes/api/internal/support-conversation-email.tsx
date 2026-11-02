@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { formatMessageDateUtc } from "@/lib/message-date";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
@@ -113,7 +114,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
         if (typeof historicalAvatar === "string") profileAvatars.set(senderId, historicalAvatar.slice(0, 2000));
       }
     }
-    const dateFormat = (value: string) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" }).format(new Date(value));
+    const dateFormat = (value: string) => formatMessageDateUtc(value);
     // Email clients often strip inline SVG, so use hosted SVG files via <img>:
     // support agents keep their real profile photo when available; otherwise use
     // a professional SVG avatar. Company messages always use a building SVG.
@@ -139,7 +140,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       const separator = index === 0 ? "" : '<tr><td colspan="2" style="padding:18px 0 16px;"><div style="height:1px;background:#e4e7ec;font-size:1px;line-height:1px;">&nbsp;</div></td></tr>';
       const attachment = message.email_attachment_url ? '<div style="margin-top:12px;font-family:Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div><div style="font-size:13px;line-height:1.55"><a href="' + escapeEmail(message.email_attachment_url) + '" style="color:#1a73e8;text-decoration:underline">' + escapeEmail(String(message.attachment_name || "attachment").slice(0,180)) + '</a></div></div>' : "";
       const signature = isSupport ? '<div style="padding:22px 0 0;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.7;color:#202124;font-weight:400;"><p style="margin:0 0 5px;font-weight:400;">' + escapeEmail(senderSignoff) + '</p><p style="margin:0 0 5px;font-weight:400;">' + escapeEmail(name) + ' | ' + escapeEmail(senderTitle) + '</p><p style="margin:0;font-weight:400;">ElooGo</p></div>' : "";
-      return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + escapeEmail(name) + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + ' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + bodyHtml + '</div>' + attachment + signature + '</td></tr>';
+      return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + escapeEmail(name) + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + '</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + bodyHtml + '</div>' + attachment + signature + '</td></tr>';
     }).join("");
     if (!threadRows) return Response.json({ error: "Impossible de charger l’historique de la conversation." }, { status: 502 });
     const textThread = messageRows.map((message: any) => {

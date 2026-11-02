@@ -13,6 +13,7 @@ import { SupportMessageCard, type SupportAgentIdentity } from "@/components/supp
 import { ElooGoPublicSupportInbox } from "@/components/admin/ElooGoPublicSupportInbox";
 import { ElooGoContactInbox } from "@/components/admin/ElooGoContactInbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatMessageDate } from "@/lib/message-date";
 
 const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
@@ -252,7 +253,7 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
           {(threads.data ?? []).filter((t) => !search || (t.tenant?.name ?? "").toLowerCase().includes(search.toLowerCase()) || (t.last_message_preview ?? t.subject).toLowerCase().includes(search.toLowerCase())).map((thread) => (
             <button key={thread.id} onClick={() => { setSelectedId(thread.id); setMobileShowConversation(true); }} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId === thread.id ? "bg-muted" : ""}`}>
               <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{thread.tenant?.name ?? "Entreprise"}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${thread.status === "resolved" ? "bg-muted text-muted-foreground" : "bg-emerald-500/10 text-emerald-700"}`}>{({open:"Ouverte",in_progress:"En cours",waiting:"En attente",resolved:"Résolue"} as Record<string,string>)[thread.status]}</span></div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</p>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p><p className="mt-1 text-[10px] text-muted-foreground">{formatMessageDate(thread.last_message_at)}</p>
             </button>
           ))}
           {threads.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin" /><span className="ml-2 text-sm text-muted-foreground">Chargement des conversations…</span></div>}

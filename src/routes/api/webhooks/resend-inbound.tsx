@@ -147,7 +147,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", resend_email_id: emailId });
           if (insertError) return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
           await db.from("platform_customer_email_conversations").update({ last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open" }).eq("id", conversation.id);
-          return Response.json({ ok: true });
+          return Response.json({ ok: true, notificationQueued: true });
         }
 
         if (customerTarget) {
@@ -194,7 +194,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
                 event_key: "message.customer_email_reply",
                 title: "Nouvelle réponse d’un client par e-mail",
                 body: (conversation.customer_name || sender) + " : " + preview,
-                action_url: "/app/" + String(tenant.slug || "") + "/customer-email",
+                action_url: "/app/" + String(tenant.slug || "") + "/customer-email?conversation=" + conversation.id,
                 entity_type: "tenant_customer_email_conversation",
                 entity_id: conversation.id,
               })));
@@ -271,7 +271,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         });
         if (insertError) return Response.json({ error: "Unable to save reply" }, { status: 500 });
         await db.from("contact_messages").update({ handled: false }).eq("id", contact.id);
-        return Response.json({ ok: true });
+        return Response.json({ ok: true, notificationQueued: true });
       },
     },
   },

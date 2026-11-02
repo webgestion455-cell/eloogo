@@ -10,8 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { EmailAttachmentList, type EmailAttachment } from "@/components/messaging/EmailAttachmentList";
+import { formatMessageDate } from "@/lib/message-date";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/customer-email")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    conversation: typeof search.conversation === "string" ? search.conversation : undefined,
+  }),
   head: () => ({ meta: [{ title: "E-mails clients — ElooGo" }, { name: "description", content: "Conversations e-mail professionnelles avec les clients de votre entreprise." }] }),
   component: TenantCustomerEmail,
 });
@@ -35,10 +39,14 @@ const imageFileUrl = async (file: File, tenantId: string) => {
 };
 
 function TenantCustomerEmail() {
+  const { conversation: initialConversationId } = Route.useSearch();
   const { tenant, can } = useTenant();
   const qc = useQueryClient();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    initialConversationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(initialConversationId)
+      ? initialConversationId : null
+  );
   const [search, setSearch] = useState("");
   const [compose, setCompose] = useState(false);
   const [customerName, setCustomerName] = useState("");
@@ -49,6 +57,12 @@ function TenantCustomerEmail() {
   const [sending, setSending] = useState(false);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (initialConversationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(initialConversationId)) {
+      setSelectedId(initialConversationId);
+      setCompose(false);
+    }
+  }, [initialConversationId]);
   async function fileToBase64(file:File){const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
   function chooseEmailImages(files:FileList|null){if(!files)return;const next=[...imageFiles];for(const file of Array.from(files)){if(!["image/jpeg","image/png","image/webp"].includes(file.type)){toast.error("Images acceptées : JPG, PNG ou WebP.");continue;}if(file.size<1||file.size>5*1024*1024){toast.error("Chaque image doit peser 5 Mo maximum.");continue;}if(next.length>=3){toast.error("Vous pouvez joindre 3 images maximum par e-mail.");break;}if(!next.some(item=>item.name===file.name&&item.size===file.size))next.push(file);}if(next.reduce((sum,file)=>sum+file.size,0)>8*1024*1024){toast.error("Le poids total des images ne peut pas dépasser 8 Mo.");return;}setImageFiles(next);}
   const [profileName, setProfileName] = useState("");
@@ -174,7 +188,7 @@ function TenantCustomerEmail() {
           {conversations.isError && <div className="p-4 text-sm text-destructive"><p>Impossible de charger les conversations.</p><Button className="mt-2" variant="outline" size="sm" onClick={()=>void conversations.refetch()}><RefreshCw className="mr-2 h-3.5 w-3.5"/>Réessayer</Button></div>}
           {filtered.map((item)=><button key={item.id} onClick={()=>{setSelectedId(item.id);setCompose(false);setBody("");setImageFiles([]);}} className={"w-full border-b p-3 text-left hover:bg-muted/50 "+(selectedId===item.id&&!compose?"bg-muted":"")}>
             <div className="flex items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{item.customer_name || item.customer_email}</p><p className="truncate text-xs text-muted-foreground">{item.customer_email}</p></div></div>
-            <p className="mt-2 truncate text-xs font-medium">{item.subject}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.last_message_preview || "Aucun aperçu"}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(item.last_message_at).toLocaleString("fr-FR")}</p>
+            <p className="mt-2 truncate text-xs font-medium">{item.subject}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.last_message_preview || "Aucun aperçu"}</p><p className="mt-1 text-[10px] text-muted-foreground">{formatMessageDate(item.last_message_at)}</p>
           </button>)}
           {!conversations.isLoading && !filtered.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation. Cliquez sur « Nouveau message » pour écrire à un client.</p>}
         </div>

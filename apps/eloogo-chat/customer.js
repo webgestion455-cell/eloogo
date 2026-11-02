@@ -25,7 +25,15 @@ function renderMessages(messages) {
   for (const item of messages) {
     const bubble = document.createElement("div"); bubble.className = "customer-message" + (item.sender_kind === "customer" ? " mine" : "");
     const body = document.createElement("div"); body.textContent = escapeText(item.body); bubble.append(body);
-    const time = document.createElement("time"); const date = new Date(item.created_at); time.textContent = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); bubble.append(time); list.append(bubble);
+    const time = document.createElement("time");
+    const date = new Date(item.created_at);
+    if (!Number.isNaN(date.getTime())) {
+      const datePart = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
+      const timePart = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+      const zonePart = new Intl.DateTimeFormat("en-US", { timeZoneName: "shortOffset" }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
+      time.textContent = `${datePart}, ${timePart} ${zonePart}`;
+    }
+    bubble.append(time); list.append(bubble);
   }
   list.scrollTop = list.scrollHeight;
 }
