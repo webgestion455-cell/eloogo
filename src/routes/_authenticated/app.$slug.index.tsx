@@ -7,6 +7,7 @@ import { PageHeader, Stat, Pill } from "@/components/PageHeader";
 import { GenericDashboard } from "@/modules/GenericDashboard";
 import { GettingStarted, WelcomeTour } from "@/components/onboarding/GettingStarted";
 import { Button } from "@/components/ui/button";
+import { LiveChatDashboard } from "@/modules/LiveChatDashboard";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/")({
   head: () => ({ meta: [{ title: "Tableau de bord — ElooGo" }, { name: "description", content: "Vue d'ensemble de votre activité." }, { property: "og:title", content: "Tableau de bord — ElooGo" }, { property: "og:description", content: "Vue d'ensemble." }] }),
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/app/$slug/")({
 
 function DashboardSwitch() {
   const { tenant, can } = useTenant();
-  return <>{can("settings.manage") && <><WelcomeTour /><GettingStarted /></>}{tenant.sector === "restaurant" ? <Dashboard /> : <GenericDashboard />}</>;
+  return <>{tenant.sector === "live_chat" ? <LiveChatDashboard /> : <>{can("settings.manage") && <><WelcomeTour /><GettingStarted /></>}{tenant.sector === "restaurant" ? <Dashboard /> : <GenericDashboard />}</>}</>;
 }
 
 function Dashboard() {
