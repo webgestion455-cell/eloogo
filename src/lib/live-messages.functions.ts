@@ -66,3 +66,24 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:String(tx.id)}).eq("id",purchase.id);
  return {status:"redirect" as const,url,total_fcfa:total,quantity:data.quantity};
 });
+
+
+export const getLiveDashboardStats = createServerFn({ method: "GET" })
+.middleware([requireSupabaseAuth])
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+.handler(async ({ data, context }) => {
+ const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "messages.view" });
+ if (!allowed) throw new Error("forbidden");
+ const { data: tenant } = await context.supabase.from("tenants").select("sector").eq("id", data.tenantId).maybeSingle();
+ if (tenant?.sector !== "live_chat") throw new Error("wrong_sector");
+ const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+ const [customerChats, teamChats, members, customerEmails, wallet] = await Promise.all([
+  supabaseAdmin.from("tenant_conversations").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId).eq("type", "customer_chat"),
+  supabaseAdmin.from("tenant_conversations").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId).neq("type", "customer_chat"),
+  supabaseAdmin.from("tenant_members").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId).eq("status", "active"),
+  supabaseAdmin.from("tenant_customer_email_conversations").select("id", { count: "exact", head: true }).eq("tenant_id", data.tenantId),
+  supabaseAdmin.from("tenant_live_message_wallets").select("paid_message_balance").eq("tenant_id", data.tenantId).maybeSingle(),
+ ]);
+ for (const result of [customerChats, teamChats, members, customerEmails, wallet]) if (result.error) throw new Error("live_dashboard_unavailable");
+ return { customerChats: customerChats.count ?? 0, teamChats: teamChats.count ?? 0, members: members.count ?? 0, customerEmails: customerEmails.count ?? 0, paidCredits: wallet.data?.paid_message_balance ?? 0 };
+});
