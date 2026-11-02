@@ -11,9 +11,10 @@ describe("conversation date formatting", () => {
     const timePart = new Intl.DateTimeFormat("en-GB", {
       hour: "2-digit", minute: "2-digit", hourCycle: "h23",
     }).format(date);
-    const zonePart = new Intl.DateTimeFormat("en-US", {
+    const rawZonePart = new Intl.DateTimeFormat("en-US", {
       timeZoneName: "shortOffset",
     }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
+    const zonePart = rawZonePart === "GMT+0" || rawZonePart === "GMT-0" ? "GMT" : rawZonePart;
 
     expect(formatMessageDate(value)).toBe(`${datePart}, ${timePart} ${zonePart}`);
   });
