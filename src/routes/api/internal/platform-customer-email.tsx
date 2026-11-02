@@ -23,6 +23,7 @@ async function authorize(request:Request){
  return allowed?user:null;
 }
 function base64ByteLength(value:string){const padding=value.endsWith("==")?2:value.endsWith("=")?1:0;return Math.max(0,Math.floor(value.length*3/4)-padding);}
+function base64ByteLength(value:string){const padding=value.endsWith("==")?2:value.endsWith("=")?1:0;return Math.max(0,Math.floor(value.length*3/4)-padding);}
 async function platformEmailLogo(){const {data}=await db.from("platform_settings").select("email_brand_logo_url").eq("id",1).maybeSingle();return typeof data?.email_brand_logo_url==="string"&&/^https:\/\//i.test(data.email_brand_logo_url)?data.email_brand_logo_url:"https://eloogo.app/icon-512.png";}
 async function agentIdentity(user:any){
  const [{data:profile},{data:staff},{data:settings}]=await Promise.all([
@@ -97,7 +98,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
    if(data.status!=="open")return Response.json({error:"Cette conversation est clôturée."},{status:409});
    conversation=data;recipient=data.customer_email;subject=data.subject;
   }
-  const {data:message,error:insertError}=await db.from("platform_customer_email_messages").insert({conversation_id:conversation.id,sender_id:user.id,sender_type:"eloogo",sender_name:identity.name,sender_avatar_url:identity.avatar,sender_signature:identity.title,sender_title:identity.title,sender_signoff:identity.signoff,body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:text||"Image jointe",attachments:imageFiles.map((file:any)=>({filename:file.filename,content_type:file.contentType,size:Buffer.from(file.content,"base64").byteLength})),delivery_status:"pending"}).select("*").single();
+  const {data:message,error:insertError}=await db.from("platform_customer_email_messages").insert({conversation_id:conversation.id,sender_id:user.id,sender_type:"eloogo",sender_name:identity.name,sender_avatar_url:identity.avatar,sender_signature:identity.title,sender_title:identity.title,sender_signoff:identity.signoff,body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:text||"Image jointe",attachments:imageFiles.map((file:any)=>({id:crypto.randomUUID(),filename:file.filename,content_type:file.contentType,size:base64ByteLength(file.content),is_image:true,sent_as_email:true})),delivery_status:"pending"}).select("*").single();
   if(insertError||!message)return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
   const {data:history}=await db.from("platform_customer_email_messages").select("*").eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
   const thread=history||[message];
