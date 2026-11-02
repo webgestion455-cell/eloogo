@@ -130,11 +130,11 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
         <ProfileAvatar name={author} src={isSupport ? agent?.avatar_url : null} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="break-words text-sm font-semibold text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-normal uppercase text-[#2b2e2f]">(ELOOGO)</span>}</h3>
+            <h3 className="break-words text-base font-semibold leading-6 text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-normal uppercase text-[#2b2e2f]">(ELOOGO)</span>}</h3>
             {isBusiness && <span className="text-[11px] text-[#2b2e2f]">{viewer === "business" ? "Vous" : "Entreprise"}</span>}
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
-          <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(createdAt)}</time>
+          <time dateTime={createdAt} className="mt-1 block text-sm leading-5 text-slate-500">{formatMessageDate(createdAt)}</time>
           <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
             {attachmentPath && (
@@ -156,7 +156,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-4 space-y-2 text-sm leading-6 text-[#2b2e2f]">
               <p className="m-0">Cordialement,</p>
               <p className="m-0 font-medium">{author}<span className="font-normal"> | {agent?.professional_title?.trim() || "Spécialiste Senior du Service Client"}</span></p>
-              <p className="m-0 font-semibold">ELOOGO</p>
+              <p className="m-0 font-normal">ELOOGO</p>
             </div>
           )}
         </div>
