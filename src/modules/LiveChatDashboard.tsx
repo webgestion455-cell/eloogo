@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Inbox, MessageCircle, Mail, Wallet, Users, ArrowUpRight, MessagesSquare, Headphones, Sparkles } from "lucide-react";
+import { Inbox, MessageCircle, Mail, Wallet, Users, ArrowUpRight, MessagesSquare, Headphones, Sparkles, CreditCard } from "lucide-react";
 import { db } from "@/lib/db";
 import { useTenant } from "@/modules/tenant-context";
 
@@ -10,12 +10,15 @@ export function LiveChatDashboard() {
     queryKey: ["live-chat-dashboard", tenant.id],
     refetchInterval: 15000,
     queryFn: async () => {
-      const [customerChats, teamChats, members] = await Promise.all([
+      const [customerChats, teamChats, members, customerEmails, wallet] = await Promise.all([
         db.from("tenant_conversations").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id).eq("type", "customer_chat"),
         db.from("tenant_conversations").select("id", { count: "exact", head: true }).neq("type", "customer_chat").eq("tenant_id", tenant.id),
         db.from("tenant_members").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id).eq("status", "active"),
+        db.from("tenant_customer_email_conversations").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id),
+        db.from("tenant_live_message_wallets").select("paid_message_balance").eq("tenant_id", tenant.id).maybeSingle(),
       ]);
-      return { customerChats: customerChats.count ?? 0, teamChats: teamChats.count ?? 0, members: members.count ?? 0 };
+      for (const result of [customerChats, teamChats, members, customerEmails, wallet]) if (result.error) throw result.error;
+      return { customerChats: customerChats.count ?? 0, teamChats: teamChats.count ?? 0, members: members.count ?? 0, customerEmails: customerEmails.count ?? 0, paidCredits: wallet.data?.paid_message_balance ?? 0 };
     },
   });
   const links = [
@@ -37,10 +40,12 @@ export function LiveChatDashboard() {
         {can("messages.manage") && <Link to="/app/$slug/chat-clients" params={{ slug: tenant.slug }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90">Ouvrir les conversations <ArrowUpRight className="h-4 w-4" /></Link>}
       </div>
     </section>
-    <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
       <div className="rounded-2xl border bg-card p-4 sm:p-5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span><p className="mt-4 text-sm text-muted-foreground">Conversations clients</p><p className="mt-1 text-2xl font-semibold">{isPending ? "—" : data?.customerChats ?? 0}</p></div>
       <div className="rounded-2xl border bg-card p-4 sm:p-5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-500/10 text-violet-600"><MessagesSquare className="h-5 w-5" /></span><p className="mt-4 text-sm text-muted-foreground">Conversations d'équipe</p><p className="mt-1 text-2xl font-semibold">{isPending ? "—" : data?.teamChats ?? 0}</p></div>
       <div className="rounded-2xl border bg-card p-4 sm:p-5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600"><Users className="h-5 w-5" /></span><p className="mt-4 text-sm text-muted-foreground">Membres actifs</p><p className="mt-1 text-2xl font-semibold">{isPending ? "—" : data?.members ?? 0}</p></div>
+      <div className="rounded-2xl border bg-card p-4 sm:p-5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-500/10 text-sky-600"><Mail className="h-5 w-5" /></span><p className="mt-4 text-sm text-muted-foreground">Conversations e-mail</p><p className="mt-1 text-2xl font-semibold">{isPending ? "—" : data?.customerEmails ?? 0}</p></div>
+      <div className="rounded-2xl border bg-card p-4 sm:p-5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/10 text-amber-600"><CreditCard className="h-5 w-5" /></span><p className="mt-4 text-sm text-muted-foreground">Crédits disponibles</p><p className="mt-1 text-2xl font-semibold">{isPending ? "—" : data?.paidCredits ?? 0}</p></div>
     </section>
     <section className="space-y-3">
       <div><h2 className="text-lg font-semibold">Votre espace de communication</h2><p className="text-sm text-muted-foreground">Accédez rapidement à vos outils ElooGo Live.</p></div>
