@@ -8,21 +8,21 @@ function safeNotificationUrl(value) {
     if (url.origin !== self.location.origin || url.hash || url.username || url.password) return "/app";
     const pathAllowed =
       url.pathname === "/" ||
-      /^\\/(?:auth|login|register|forgot-password|reset-password|notifications|app|assistance)(?:\\/[a-z0-9_-]+(?:\\/[a-z0-9_-]+)*)?$/.test(url.pathname) ||
-      /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-      /^\\/track\\/[a-f0-9]{32}$/.test(url.pathname) ||
-      /^\\/chat\\/[a-z0-9-]+$/.test(url.pathname) ||
-      /^\\/admin(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-      /^\\/support(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-      /^\\/staff(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-      /^\\/s\\/[a-z0-9-]+$/.test(url.pathname);
+      /^\/(?:auth|login|register|forgot-password|reset-password|notifications|app|assistance)(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?$/.test(url.pathname) ||
+      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\/track\/[a-f0-9]{32}$/.test(url.pathname) ||
+      /^\/chat\/[a-z0-9-]+$/.test(url.pathname) ||
+      /^\/admin(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\/support(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\/staff(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\/s\/[a-z0-9-]+$/.test(url.pathname);
     if (!pathAllowed) return "/app";
     const entries = [...url.searchParams];
     if (entries.length === 0) return url.pathname;
     if (entries.length > 2) return "/app";
     const uuid = (v) => UUID.test(v);
-    const appPath = /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname);
-    const isConversationRoute = /\\/messages$|\\/chat-clients$/.test(url.pathname);
+    const appPath = /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname);
+    const isConversationRoute = /\/messages$|\/chat-clients$/.test(url.pathname);
     if (url.pathname === "/admin") {
       const section = url.searchParams.getAll("section");
       const conversations = url.searchParams.getAll("conversation");
@@ -44,7 +44,7 @@ function safeNotificationUrl(value) {
       if (isConversationRoute && url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
       if (url.searchParams.getAll("supportConversation").length === 1 && uuid(url.searchParams.get("supportConversation"))) return url.pathname + url.search;
     }
-    if (/^\\/chat\\/[a-z0-9-]+$/.test(url.pathname) && entries.length === 1 &&
+    if (/^\/chat\/[a-z0-9-]+$/.test(url.pathname) && entries.length === 1 &&
         url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
     return "/app";
   } catch {
