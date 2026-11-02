@@ -56,7 +56,12 @@ describe("SupportMessageCard", () => {
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
     expect(screen.getByText(/Oct 20, 2026/)).toBeInTheDocument();
     expect(screen.getByText("Cordialement,")).toBeInTheDocument();
-    expect(screen.getByText("ELOOGO", { exact: true })).toBeInTheDocument();
+    const companySignature = screen.getByText("ELOOGO", { exact: true });
+    expect(companySignature).toBeInTheDocument();
+    expect(companySignature).toHaveClass("font-normal");
+    expect(screen.getByRole("heading", { name: /Elisabeth.*ELOOGO/ })).toHaveClass("text-base");
+    expect(document.querySelector("time")).toHaveClass("text-sm");
+    expect(screen.getByText("Votre demande a bien été prise en compte.").parentElement).toHaveStyle({ fontFamily: 'Georgia, "Times New Roman", serif' });
     expect(screen.queryByText(/Tous droits réservés/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "ElooGo — Site officiel" })).not.toBeInTheDocument();
   });
