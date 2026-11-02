@@ -62,7 +62,7 @@ describe("SupportMessageCard", () => {
   });
 
   it("decodes HTML apostrophe entities in support conversations", () => {
-    render(<SupportMessageCard senderType="visitor" senderId="" visitorName="Roony" body="Bell&#39;Aube" createdAt="2026-10-20T10:30:00.000Z" businessName="ElooGo" />);
+    render(<SupportMessageCard senderType="visitor" senderId="" visitorName="Roony" body={"Bell&#39;Aube"} createdAt="2026-10-20T10:30:00.000Z" businessName="ElooGo" />);
     expect(screen.getByText("Bell'Aube")).toBeInTheDocument();
   });
 
