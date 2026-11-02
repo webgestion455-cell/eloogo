@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, Mail, Plus, Search, Send } from "lucide-react";
+import { ArrowLeft, Loader2, Mail, Plus, Search, Send, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,9 @@ type MessageResponse={messages:Message[];emailHtml:string};
 export function PlatformCustomerEmailInbox({ initialConversationId }: { initialConversationId?: string }){
  const qc=useQueryClient();const iframeRef=useRef<HTMLIFrameElement|null>(null);const [selectedId,setSelectedId]=useState<string|null>(null);const [compose,setCompose]=useState(false);const [search,setSearch]=useState("");
  const [name,setName]=useState("");const [email,setEmail]=useState("");const [subject,setSubject]=useState("");const [body,setBody]=useState("");const [resetKey,setResetKey]=useState(0);const [busy,setBusy]=useState(false);
+ const [imageFiles,setImageFiles]=useState<File[]>([]);const imageInputRef=useRef<HTMLInputElement|null>(null);
+ async function fileToBase64(file:File){const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
+ function chooseImages(files:FileList|null){if(!files)return;const next=[...imageFiles];for(const file of Array.from(files)){if(!["image/jpeg","image/png","image/webp"].includes(file.type)){toast.error("Images acceptées : JPG, PNG ou WebP.");continue;}if(file.size<1||file.size>5*1024*1024){toast.error("Chaque image doit peser 5 Mo maximum.");continue;}if(next.length>=3){toast.error("Vous pouvez joindre 3 images maximum par e-mail.");break;}if(next.some(item=>item.name===file.name&&item.size===file.size)){continue;}next.push(file);}if(next.reduce((sum,file)=>sum+file.size,0)>8*1024*1024){toast.error("Le poids total des images ne peut pas dépasser 8 Mo.");return;}setImageFiles(next);}
  async function request(url:string,init?:RequestInit){const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)throw new Error("Session expirée. Reconnectez-vous.");const response=await fetch(url,{...init,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,...(init?.headers||{})}});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"La demande a échoué.");return result;}
  const threads=useQuery({queryKey:["platform-customer-email-threads"],meta:{liveUpdates:true},queryFn:async()=>(await request("/api/internal/platform-customer-email")).conversations as Thread[]});
  const messages=useQuery({queryKey:["platform-customer-email-messages",selectedId],enabled:Boolean(selectedId),meta:{liveUpdates:true},queryFn:async()=>(await request("/api/internal/platform-customer-email?conversationId="+encodeURIComponent(selectedId!))) as MessageResponse});
@@ -21,9 +24,11 @@ export function PlatformCustomerEmailInbox({ initialConversationId }: { initialC
  const selected=threads.data?.find(t=>t.id===selectedId)||null;
  useEffect(()=>{if(!selectedId||!messages.data||!iframeRef.current)return;const frame=iframeRef.current;try{const doc=frame.contentDocument;if(doc)frame.contentWindow?.scrollTo(0,Math.max(doc.documentElement.scrollHeight,doc.body?.scrollHeight||0));}catch{/* sandboxed preview */}},[selectedId,messages.data?.messages?.length,messages.data?.emailHtml]);
  const filtered=(threads.data||[]).filter(t=>!search||[t.customer_name,t.customer_email,t.subject,t.last_message_preview].some(v=>(v||"").toLowerCase().includes(search.toLowerCase())));
- async function submit(event:React.FormEvent){event.preventDefault();if(!body.replace(/<[^>]*>/g,"").trim()||busy)return;setBusy(true);try{
-  if(compose){await request("/api/internal/platform-customer-email",{method:"POST",body:JSON.stringify({action:"start",customerName:name,customerEmail:email,subject,bodyHtml:body})});setName("");setEmail("");setSubject("");setBody("");setResetKey(v=>v+1);setCompose(false);toast.success("Message envoyé depuis ElooGo.");}
-  else if(selected){await request("/api/internal/platform-customer-email",{method:"POST",body:JSON.stringify({action:"reply",conversationId:selected.id,bodyHtml:body})});setBody("");setResetKey(v=>v+1);toast.success("Réponse envoyée par e-mail.");}
+ async function submit(event:React.FormEvent){event.preventDefault();if((!body.replace(/<[^>]*>/g,"").trim()&&!imageFiles.length)||busy)return;setBusy(true);try{
+  const attachments=await Promise.all(imageFiles.map(async file=>({filename:file.name,contentType:file.type,content:await fileToBase64(file)})));
+  if(compose){await request("/api/internal/platform-customer-email",{method:"POST",body:JSON.stringify({action:"start",customerName:name,customerEmail:email,subject,bodyHtml:body||"<p>Image jointe</p>",attachments})});setName("");setEmail("");setSubject("");setBody("");setImageFiles([]);setResetKey(v=>v+1);setCompose(false);toast.success("E-mail et pièces jointes envoyés.");}
+  else if(selected){await request("/api/internal/platform-customer-email",{method:"POST",body:JSON.stringify({action:"reply",conversationId:selected.id,bodyHtml:body||"<p>Image jointe</p>",attachments})});setBody("");setImageFiles([]);setResetKey(v=>v+1);toast.success("Réponse et pièces jointes envoyées.");}
+  if(imageInputRef.current)imageInputRef.current.value="";
   await Promise.all([qc.invalidateQueries({queryKey:["platform-customer-email-threads"]}),qc.invalidateQueries({queryKey:["platform-customer-email-messages",selectedId]})]);
  }catch(e){toast.error(e instanceof Error?e.message:"Impossible d’envoyer le message.");}finally{setBusy(false);}}
  return <section className="flex min-h-[min(76dvh,820px)] min-w-0 flex-col overflow-hidden rounded-2xl border bg-background">
@@ -36,7 +41,10 @@ export function PlatformCustomerEmailInbox({ initialConversationId }: { initialC
     <form onSubmit={submit} className="shrink-0 space-y-3 border-t p-3 sm:p-4">
      {compose&&<div className="grid gap-2 sm:grid-cols-2"><Input value={name} onChange={e=>setName(e.target.value)} placeholder="Nom du destinataire (facultatif)" maxLength={120}/><Input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Adresse e-mail" required/><Input className="sm:col-span-2" value={subject} onChange={e=>setSubject(e.target.value)} placeholder="Objet du message" maxLength={180} required/></div>}
      <SupportRichComposer onChange={setBody} resetKey={resetKey} disabled={busy}/>
-     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Envoi pris en charge par ElooGo, sans quota de crédits entreprise.</p><Button type="submit" disabled={busy||!body.replace(/<[^>]*>/g,"").trim()||(compose&&(!email.trim()||!subject.trim()))}>{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{compose?"Envoyer le message":"Répondre par e-mail"}</Button></div>
+     <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" disabled={busy} onChange={event=>chooseImages(event.currentTarget.files)}/>
+     <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" disabled={busy||imageFiles.length>=3} onClick={()=>imageInputRef.current?.click()}><Paperclip className="mr-2 h-4 w-4"/>Joindre des images</Button><span className="text-[11px] text-muted-foreground">JPG, PNG, WebP · 3 images · 5 Mo chacune</span></div>
+     {imageFiles.length>0&&<div className="flex flex-wrap gap-2">{imageFiles.map((file,index)=><div key={file.name+file.size} className="flex max-w-full items-center gap-2 rounded-lg border bg-muted/30 px-2 py-1.5 text-xs"><span className="max-w-[180px] truncate">{file.name}</span><button type="button" disabled={busy} aria-label={"Retirer "+file.name} onClick={()=>setImageFiles(current=>current.filter((_,i)=>i!==index))}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
+     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Envoi pris en charge par ElooGo, sans quota de crédits entreprise.</p><Button type="submit" disabled={busy||(!body.replace(/<[^>]*>/g,"").trim()&&!imageFiles.length)||(compose&&(!email.trim()||!subject.trim()))}>{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{compose?"Envoyer le message":"Répondre par e-mail"}</Button></div>
     </form></>:<div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><Mail className="h-9 w-9"/><p className="mt-3 text-sm">Sélectionnez une conversation ou démarrez un nouvel e-mail.</p></div>}
    </div>
   </div>
