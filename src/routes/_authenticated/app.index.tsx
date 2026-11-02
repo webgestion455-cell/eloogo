@@ -30,12 +30,6 @@ function Spaces() {
   const admin = useQuery({ queryKey: ["is-admin"], queryFn: async () => Boolean((await db.rpc("claim_platform_admin")).data) });
   const support = useQuery({ queryKey: ["is-platform-support"], queryFn: async () => Boolean((await db.rpc("claim_platform_support")).data) });
 
-  // Give platform administrators a direct route to their primary workspace.
-  // The spaces directory remains available from the Super Admin navigation.
-  useEffect(() => {
-    if (admin.data === true && window.location.search !== "?view=spaces") navigate({ to: "/admin", replace: true });
-  }, [admin.data, navigate]);
-
   const explicitSpacesView = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "spaces";
   useEffect(() => {
     if (admin.data === true && !explicitSpacesView) {
