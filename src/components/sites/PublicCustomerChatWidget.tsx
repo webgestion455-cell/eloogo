@@ -306,7 +306,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
                     <span className="text-[11px] text-slate-500">{mine ? "Client" : "Entreprise"}</span>
                   </div>
                   <time dateTime={message.created_at} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(message.created_at)}</time>
-                  <div className={`mt-3 min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline ${message.deleted_at ? "italic opacity-70" : ""}`}>
+                  <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className={`mt-3 min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline ${message.deleted_at ? "italic opacity-70" : ""}`}>
                     {message.attachmentMimeType?.startsWith("image/") && (message.attachmentUrl
                       ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" className="mb-2 inline-block" aria-label={`Ouvrir l’image ${message.attachmentName || "jointe"}`}>
                           <img src={message.attachmentUrl} alt={message.attachmentName || "Image jointe"} loading="lazy" decoding="async" className="max-h-48 max-w-full rounded-lg object-contain" />
