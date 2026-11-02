@@ -104,6 +104,10 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
           }
         } catch { /* Storage may be disabled; notification settings remain available from the bell. */ }
       }
+      // The shell mounts desktop and mobile bells together for responsive layout.
+      // Only the currently visible bell may own the realtime subscription, otherwise
+      // every database event is delivered twice to the same browser session.
+      if (!isVisibleInstance) return;
       channel = supabase.channel(`eloogo-notifications-${auth.user.id}-${tenantId}`)
         .on("postgres_changes", {
           event: "INSERT", schema: "public", table: "notifications",
