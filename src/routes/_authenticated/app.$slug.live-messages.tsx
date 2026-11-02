@@ -22,7 +22,8 @@ function LiveMessageWalletPage(){
  const checkout=useServerFn(createLiveMessageCheckout);
  const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
  const count=Math.max(1,Math.min(1000000,Math.floor(Number(quantity)||1)));
- const total=count*25;
+ const unitPrice=query.data?.pricing.unit_price_fcfa ?? 25;
+ const total=count*unitPrice;
  if(tenant.sector!=="live_chat"||!can("billing.manage")) return <Forbidden/>;
  async function buy(){
   setBusy(true);
@@ -37,15 +38,15 @@ function LiveMessageWalletPage(){
  return <div className="space-y-6">
   <PageHeader title="Messages & crédits" description="Suivez votre quota gratuit et achetez des messages supplémentaires."/>
   <div className="grid gap-4 sm:grid-cols-3">
-   <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits envoyés</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_sent_used??0}<span className="text-base text-muted-foreground"> / 5</span></p></div>
-   <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits reçus</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_received_used??0}<span className="text-base text-muted-foreground"> / 5</span></p></div>
+   <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits envoyés</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_sent_used??0}<span className="text-base text-muted-foreground"> / {query.data?.pricing.free_sent_quota ?? 5}</span></p></div>
+   <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits reçus</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_received_used??0}<span className="text-base text-muted-foreground"> / {query.data?.pricing.free_received_quota ?? 5}</span></p></div>
    <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Crédits disponibles</p><p className="mt-2 text-3xl font-semibold">{wallet?.paid_message_balance??0}</p></div>
   </div>
   <section className="rounded-xl border p-5 sm:p-6 space-y-4">
-   <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-3"><Wallet className="h-5 w-5"/></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">25 FCFA par message prépayé, sans abonnement supplémentaire.</p></div></div>
+   <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-3"><Wallet className="h-5 w-5"/></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">{unitPrice.toLocaleString("fr-FR")} FCFA par message prépayé, sans abonnement supplémentaire.</p></div></div>
    <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
    <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={e=>setQuantity(e.target.value)} />
-   <div className="rounded-lg bg-muted/50 p-4 flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × 25 FCFA</p></div>
+   <div className="rounded-lg bg-muted/50 p-4 flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × {unitPrice.toLocaleString("fr-FR")} FCFA</p></div>
    <Button onClick={buy} disabled={busy||query.isLoading||!Number.isInteger(Number(quantity))||Number(quantity)<1||Number(quantity)>1000000} className="w-full sm:w-auto">{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Acheter des crédits</Button>
    <p className="text-xs text-muted-foreground">Vos crédits sont ajoutés automatiquement après validation du paiement. Vous pourrez suivre chaque achat dans votre historique.</p>
   </section>
