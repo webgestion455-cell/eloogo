@@ -142,7 +142,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
           </div>
           {isSupport && (
             <div className="mt-4 space-y-2 text-xs leading-5 text-[#2b2e2f]">
-              <p>Cordialement,</p><p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p><p className="pt-1 font-normal uppercase tracking-wide text-[#2b2e2f]">ELOOGO</p>
+              <p>Cordialement,</p><p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
             </div>
           )}
         </div>
