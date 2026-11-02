@@ -24,12 +24,11 @@ export function LiveMessageAdmin() {
     queryKey: ["admin-live-message-analytics"],
     refetchInterval: 30000,
     queryFn: async () => {
-      const [settingsRes, tenantsRes, walletsRes, purchasesRes, subsRes, chatsRes, emailsRes] = await Promise.all([
+      const [settingsRes, tenantsRes, walletsRes, purchasesRes, chatsRes, emailsRes] = await Promise.all([
         db.from("platform_live_message_settings").select("unit_price_fcfa,free_sent_quota,free_received_quota").eq("id", true).single(),
         db.from("tenants").select("id,name,slug,created_at,plan_code").eq("sector", "live_chat").order("created_at", { ascending: false }),
         db.from("tenant_live_message_wallets").select("tenant_id,free_sent_used,free_received_used,paid_message_balance"),
         db.from("tenant_live_message_purchases").select("tenant_id,message_quantity,total_fcfa,status"),
-        db.from("subscriptions").select("tenant_id,status,plan_code").in("tenant_id", []),
         db.from("tenant_conversations").select("id,tenant_id", { count: "exact" }).eq("type", "customer_chat"),
         db.from("tenant_customer_email_conversations").select("id,tenant_id", { count: "exact" }),
       ]);
