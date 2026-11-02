@@ -42,6 +42,8 @@ function safeNotificationUrl(value) {
     }
     if (url.pathname === "/support" && entries.length === 1 &&
         url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
+    if (url.pathname === "/assistance" && entries.length === 1 &&
+        url.searchParams.getAll("supportChat").length === 1 && url.searchParams.get("supportChat") === "1") return url.pathname + url.search;
     if (appPath && entries.length === 1) {
       if (isConversationRoute && url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
       if (url.searchParams.getAll("supportConversation").length === 1 && uuid(url.searchParams.get("supportConversation"))) return url.pathname + url.search;
