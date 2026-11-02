@@ -141,7 +141,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
         conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,sender_signoff:agent.signoff,
-        body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody||"Image jointe",attachments:imageFiles.map((file:any)=>({id:crypto.randomUUID(),filename:file.filename,content_type:file.contentType,size:base64ByteLength(file.content),is_image:true,sent_as_email:true})),delivery_status:"pending"
+        body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody||"Image jointe",attachments:imageFiles.map((file:any)=>({id:crypto.randomUUID(),filename:file.filename,content_type:file.contentType,size:base64ByteLength(file.content),is_image:true,sent_as_email:true,signed_url:null})),delivery_status:"pending"
       }).select("*").single();
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
       const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
