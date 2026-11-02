@@ -5,7 +5,15 @@ const $ = (id) => document.getElementById(id);
 const app = document.querySelector(".inbox-app");
 const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const show = (message, kind = "info") => { const el = $("inbox-alert"); el.textContent = message; el.className = "saas-alert " + kind; el.hidden = false; };
-const timeText = (value) => value ? new Date(value).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+const timeText = (value) => {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "";
+  const datePart = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
+  const timePart = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  const rawZone = new Intl.DateTimeFormat("en-US", { timeZoneName: "shortOffset" }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value || "GMT";
+  const zonePart = rawZone === "GMT+0" || rawZone === "GMT-0" ? "GMT" : rawZone;
+  return `${datePart}, ${timePart} ${zonePart}`;
+};
 let user = null, organizations = [], organization = null, conversations = [], members = [], activeConversation = null, filter = "all", pollTimer = null, lastMessageSignature = "";
 async function boot() {
   const { data: { user: currentUser }, error } = await supabase.auth.getUser();
