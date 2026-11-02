@@ -161,7 +161,7 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
         const validParams = params.length === 0 || (
           params.length === 1 &&
           ((params[0][0] === "conversation" && validConversation(params[0][1]) &&
-            (/\/messages$|\/chat-clients$/.test(url.pathname) || url.pathname.startsWith("/support/"))) ||
+            (/\/messages$|\/chat-clients$|\/customer-email$/.test(url.pathname) || url.pathname.startsWith("/support/"))) ||
            (params[0][0] === "supportConversation" && validConversation(params[0][1]) &&
             /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname)))
         );
