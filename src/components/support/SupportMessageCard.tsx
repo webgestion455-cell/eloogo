@@ -12,6 +12,7 @@ export type SupportAgentIdentity = {
   email?: string;
   role?: string;
   avatar_url?: string | null;
+  professional_title?: string | null;
 };
 
 type SupportMessageCardProps = {
@@ -124,7 +125,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   }, [expanded]);
 
   return (
-    <article data-sender-id={senderId} style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="w-full min-w-0 border-b border-solid border-slate-300 bg-background px-3 py-4 last:border-b-0 sm:px-4 sm:py-5">
+    <article data-sender-id={senderId} style={{ fontFamily: 'Verdana, Arial, sans-serif' }} className="w-full min-w-0 border-b border-solid border-slate-300 bg-background px-3 py-4 last:border-b-0 sm:px-4 sm:py-5">
       <div className="flex min-w-0 items-start gap-3">
         <ProfileAvatar name={author} src={isSupport ? agent?.avatar_url : null} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
@@ -152,8 +153,10 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             )}
           </div>
           {isSupport && (
-            <div className="mt-4 space-y-2 text-xs leading-5 text-[#2b2e2f]">
-              <p>Cordialement,</p><p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
+            <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-4 space-y-2 text-sm leading-6 text-[#2b2e2f]">
+              <p className="m-0">Cordialement,</p>
+              <p className="m-0 font-medium">{author}<span className="font-normal"> | {agent?.professional_title?.trim() || "Spécialiste Senior du Service Client"}</span></p>
+              <p className="m-0 font-semibold">ELOOGO</p>
             </div>
           )}
         </div>

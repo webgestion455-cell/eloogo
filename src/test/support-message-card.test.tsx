@@ -52,11 +52,11 @@ describe("SupportMessageCard", () => {
     expect(screen.getByRole("heading", { name: /Elisabeth.*ELOOGO/ })).toBeInTheDocument();
     expect(screen.getByText("(ELOOGO)")).toBeInTheDocument();
     expect(screen.queryByText("Communication officielle")).not.toBeInTheDocument();
-    expect(screen.getByText(/Spécialiste du service client/)).toBeInTheDocument();
+    expect(screen.getByText(/Spécialiste Senior du Service Client/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
     expect(screen.getByText(/Oct 20, 2026/)).toBeInTheDocument();
     expect(screen.getByText("Cordialement,")).toBeInTheDocument();
-    expect(screen.queryByText("ELOOGO", { exact: true })).not.toBeInTheDocument();
+    expect(screen.getByText("ELOOGO", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(/Tous droits réservés/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "ElooGo — Site officiel" })).not.toBeInTheDocument();
   });
