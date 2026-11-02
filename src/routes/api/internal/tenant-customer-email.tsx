@@ -4,16 +4,19 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
 
+const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(["image/jpeg","image/png","image/webp"]),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
 const startSchema = z.object({
   action: z.literal("start"), tenantId: z.string().uuid(),
   customerName: z.string().trim().max(120).optional().default(""),
   customerEmail: z.string().trim().email().max(320),
-  subject: z.string().trim().min(1).max(180), bodyHtml: z.string().min(1).max(18000),
+  subject: z.string().trim().min(1).max(180), bodyHtml: z.string().max(18000).default(""),
+  attachments:z.array(outgoingImageSchema).max(3).default([]),
 });
 const profileSchema = z.object({ action: z.literal("save-profile"), tenantId: z.string().uuid(), displayName: z.string().trim().max(120).default(""), avatarUrl: z.string().url().max(2000).nullable().optional(), signature: z.string().trim().max(300).default(""), signoff: z.string().trim().max(80).default("Cordialement,"), companyLogoUrl: z.string().url().max(2000).nullable().optional() });
 const replySchema = z.object({
   action: z.literal("reply"), tenantId: z.string().uuid(),
-  conversationId: z.string().uuid(), bodyHtml: z.string().min(1).max(18000),
+  conversationId: z.string().uuid(), bodyHtml: z.string().max(18000).default(""),
+  attachments:z.array(outgoingImageSchema).max(3).default([]),
 });
 function esc(v: string) { return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
 function sanitizeHtml(input: string) {
@@ -25,6 +28,7 @@ function sanitizeHtml(input: string) {
     .slice(0,18000);
 }
 function plainText(html: string) { return html.replace(/<br\s*\/?\s*>/gi,"\n").replace(/<\/(p|div|li|blockquote|h[1-6])\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").trim().slice(0,18000); }
+function base64ByteLength(value:string){const padding=value.endsWith("==")?2:value.endsWith("=")?1:0;return Math.max(0,Math.floor(value.length*3/4)-padding);}
 function validEmail(v: string) { return v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
 async function authorize(token: string, tenantId: string) {
   const { data: auth, error } = await db.auth.getUser(token);
@@ -50,9 +54,9 @@ async function identity(user: any, tenantId: string) {
   return { name, avatar: typeof avatar === "string" ? avatar.slice(0,2000) : null, signature, signoff, profile };
 }
 function renderAttachments(value:any) {
- const files=Array.isArray(value)?value.filter((f:any)=>typeof f.email_url==="string"&&typeof f.filename==="string"):[];
+ const files=Array.isArray(value)?value.filter((f:any)=>typeof f.filename==="string"):[];
  if(!files.length)return "";
- return '<div style="margin-top:12px;font-family:Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0"><a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a></div>').join("")+'</div>';
+ return '<div style="margin-top:12px;font-family:Georgia,Times New Roman,serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Pièces jointes</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0">'+(typeof f.email_url==="string"?'<a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a>':esc(String(f.filename).slice(0,180)))+'</div>').join("")+'</div>';
 }
 function emailThread(tenantName: string, logoUrl: string | null, messages: any[], newestFirst = true) {
   const rows = (newestFirst ? [...messages].reverse() : messages).map((m) => {
@@ -66,7 +70,9 @@ function emailThread(tenantName: string, logoUrl: string | null, messages: any[]
     const label = isBusiness ? esc(tenantName) : "CLIENT";
     const signature = String(m.sender_signature || "").trim();
     const signoff = String(m.sender_signoff ?? "Cordialement,").trim();
-    return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="54" valign="top" style="width:54px;padding:0 14px 0 0;"><img src="'+esc(avatar)+'" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:5px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+renderAttachments(m.attachments)+(isBusiness?(signoff?'<div style="margin-top:20px;margin-bottom:10px;font-size:12px;line-height:1.6;color:#2b2e2f;">'+esc(signoff)+'</div>':'')+'<div style="margin:0 0 10px;font-weight:normal;">'+esc(name)+(signature?' | '+esc(signature):'')+'</div><div style="margin:0;">'+esc(tenantName)+'</div>':"")+'</td></tr>';
+    const signatureTitle = signature && signature.toLocaleLowerCase() !== name.toLocaleLowerCase() && !signature.toLocaleLowerCase().includes(tenantName.toLocaleLowerCase()) ? " | "+signature : "";
+    const signatureBlock = isBusiness ? (signoff?'<div style="margin-top:20px;margin-bottom:10px;font-size:12px;line-height:1.6;color:#2b2e2f;">'+esc(signoff)+'</div>':'')+'<div style="margin:0 0 10px;font-weight:normal;">'+esc(name)+esc(signatureTitle)+'</div>' : "";
+    return '<tr><td colspan="2" style="padding:14px 0;border-top:1px solid #e4e7ec;font-size:1px;line-height:1px;">&nbsp;</td></tr><tr><td width="54" valign="top" style="width:54px;padding:0 14px 0 0;"><img src="'+esc(avatar)+'" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:5px;object-fit:cover;border:1px solid #e4e7ec;background:#f8fafc;"></td><td valign="top" style="font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong>'+esc(name)+'</strong> <span style="font-size:11px;color:#667085;text-transform:uppercase;">('+label+')</span></div><div style="font-size:11px;color:#667085;padding:2px 0 9px;">'+esc(date)+' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">'+body+'</div>'+renderAttachments(m.attachments)+signatureBlock+'</td></tr>';
   }).join("");
   return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>'+esc(tenantName)+'</title></head><body style="margin:0;padding:0;background:#fff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;background:#fff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td align="center" style="padding:0 0 24px;text-align:center;">'+(logoUrl?'<img src="'+esc(logoUrl)+'" alt="'+esc(tenantName)+'" width="120" height="40" style="display:block;width:auto;max-width:120px;height:auto;max-height:40px;object-fit:contain;margin:0 auto;border:0;">':'<div style="font-family:Arial,sans-serif;font-size:22px;font-weight:700;line-height:1.3;color:#202124;text-align:center;">'+esc(tenantName)+'</div>')+'</td></tr>'+rows+'</table></td></tr></table></body></html>';
 }
@@ -114,8 +120,11 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       if(!input) return Response.json({error:"Vérifiez les informations du message."},{status:400});
       const {user,tenant}=await authorize(token,input.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
       const agent=await identity(user,tenant.id);
-      const html=sanitizeHtml(input.bodyHtml); const textBody=plainText(html);
-      if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")) return Response.json({error:"Le message est vide."},{status:400});
+      const imageFiles=input.attachments||[];
+      let totalImageBytes=0;
+      for(const file of imageFiles){const size=base64ByteLength(file.content);totalImageBytes+=size;if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Les images doivent peser 5 Mo maximum chacune et 8 Mo au total."},{status:400});}
+      const html=sanitizeHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
+      if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
       const apiKey=process.env.RESEND_API_KEY; const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
       if(!apiKey||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
@@ -132,7 +141,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
         conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,sender_signoff:agent.signoff,
-        body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody,delivery_status:"pending"
+        body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody||"Image jointe",attachments:imageFiles.map((file:any)=>({id:crypto.randomUUID(),filename:file.filename,content_type:file.contentType,size:base64ByteLength(file.content),is_image:true,sent_as_email:true})),delivery_status:"pending"
       }).select("*").single();
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
       const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
@@ -142,6 +151,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json","Idempotency-Key":"eloogo-tenant-email-"+message.id},body:JSON.stringify({
         from:tenant.name.replace(/[<>\r\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
         html:emailThread(tenant.name,emailLogo||null,emailHistory),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
+        attachments:imageFiles.map((file:any)=>({filename:file.filename,content:file.content,content_type:file.contentType})),
         headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id}
       })});
       const result=await response.json().catch(()=>({})) as {id?:string;message?:string};
