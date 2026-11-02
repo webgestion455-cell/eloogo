@@ -19,7 +19,7 @@ describe("MessageBody", () => {
   });
 
   it("decodes HTML apostrophe entities in conversation text", () => {
-    const { container } = render(<MessageBody body="Bell&#39;Aube" />);
+    const { container } = render(<MessageBody body={"Bell&#39;Aube"} />);
     expect(container.textContent).toBe("Bell'Aube");
   });
 
