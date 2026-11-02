@@ -99,7 +99,7 @@ export function MessageBody({ body, className = "", tenantId, conversationId }: 
     <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className={`min-w-0 space-y-2 font-serif [overflow-wrap:anywhere] ${className}`}>
       {parsed && tenantId && conversationId
         ? <MessageAttachmentPreview attachment={parsed.attachment} tenantId={tenantId} conversationId={conversationId} />
-        : parsed ? <div className="flex items-center gap-2 rounded-lg border p-2 text-xs"><FileImage className="h-4 w-4" />Pièce jointe : {parsed.attachment.fileName}</div>
+        : parsed ? <div className="flex items-center gap-2 rounded-lg border p-2 text-xs"><FileImage className="h-4 w-4" />Attachment: {parsed.attachment.fileName}</div>
         : null}
       {paragraphs.map((paragraph, index) => (
         <p key={`paragraph-${index}`} className="whitespace-pre-wrap break-words leading-relaxed">
