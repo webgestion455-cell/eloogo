@@ -29,6 +29,8 @@ function safeNotificationUrl(value) {
       const contacts = url.searchParams.getAll("contact");
       if (section.length === 0 && conversations.length === 1 && entries.length === 1 && uuid(conversations[0])) return url.pathname + url.search;
       if (section.length === 0 && contacts.length === 1 && entries.length === 1 && uuid(contacts[0])) return url.pathname + url.search;
+      if (section.length === 1 && entries.length === 1 &&
+          ["overview", "monitoring", "tenants", "users", "staff", "payouts", "billing", "plans", "templates", "appearance", "flags", "business-discussions", "site-visitors", "contact-forms", "outreach", "logs", "payments", "maintenance", "email-brand"].includes(section[0])) return url.pathname + url.search;
       if (section.length === 1 && entries.length === 2) {
         const value = section[0];
         if (conversations.length === 1 && contacts.length === 0 && uuid(conversations[0]) &&
