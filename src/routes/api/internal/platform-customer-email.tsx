@@ -22,6 +22,7 @@ async function authorize(request:Request){
  const allowed=Boolean(roleResult.data?.length||(staff&&(staff.department==="support"||staff.departments?.includes("support")||staff.permissions?.includes("support.manage"))));
  return allowed?user:null;
 }
+function base64ByteLength(value:string){const padding=value.endsWith("==")?2:value.endsWith("=")?1:0;return Math.max(0,Math.floor(value.length*3/4)-padding);}
 async function platformEmailLogo(){const {data}=await db.from("platform_settings").select("email_brand_logo_url").eq("id",1).maybeSingle();return typeof data?.email_brand_logo_url==="string"&&/^https:\/\//i.test(data.email_brand_logo_url)?data.email_brand_logo_url:"https://eloogo.app/icon-512.png";}
 async function agentIdentity(user:any){
  const [{data:profile},{data:staff},{data:settings}]=await Promise.all([
@@ -75,7 +76,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const imageFiles=input.attachments||[];
   let totalImageBytes=0;
   for(const file of imageFiles){
-   const size=Buffer.from(file.content,"base64").byteLength;
+   const size=base64ByteLength(file.content);
    totalImageBytes+=size;
    if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Les images doivent peser 5 Mo maximum chacune et 8 Mo au total."},{status:400});
   }
