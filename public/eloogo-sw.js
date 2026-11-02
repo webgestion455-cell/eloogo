@@ -6,28 +6,47 @@ function safeNotificationUrl(value) {
   try {
     const url = new URL(value, self.location.origin);
     if (url.origin !== self.location.origin || url.hash || url.username || url.password) return "/app";
-    // Only accept the app's own routes. Query parameters are allowed only for known
-    // conversation deep-links, preventing arbitrary redirects or unsafe URL payloads.
     const pathAllowed =
       url.pathname === "/" ||
-      /^\/(?:auth|login|register|forgot-password|reset-password|notifications|app|assistance)(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?$/.test(url.pathname) ||
-      /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-      /^\/track\/[a-f0-9]{32}$/.test(url.pathname) ||
-      /^\/chat\/[a-z0-9-]+$/.test(url.pathname) ||
-      /^\/admin(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-      /^\/support(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-      /^\/s\/[a-z0-9-]+$/.test(url.pathname);
-    if (!pathAllowed || [...url.searchParams].length > 1) return "/app";
-    for (const [key, entry] of url.searchParams) {
-      const appPath = /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname);
-      const isConversationRoute = /\/messages$|\/chat-clients$/.test(url.pathname);
-      if (key === "conversation" && appPath && isConversationRoute && UUID.test(entry)) continue;
-      if (key === "supportConversation" && appPath && UUID.test(entry)) continue;
-      if (key === "supportChat" && url.pathname === "/assistance" && entry === "1") continue;
-      if (key === "conversation" && (url.pathname === "/support" || url.pathname.startsWith("/support/")) && UUID.test(entry)) continue;
+      /^\\/(?:auth|login|register|forgot-password|reset-password|notifications|app|assistance)(?:\\/[a-z0-9_-]+(?:\\/[a-z0-9_-]+)*)?$/.test(url.pathname) ||
+      /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\\/track\\/[a-f0-9]{32}$/.test(url.pathname) ||
+      /^\\/chat\\/[a-z0-9-]+$/.test(url.pathname) ||
+      /^\\/admin(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\\/support(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\\/staff(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+      /^\\/s\\/[a-z0-9-]+$/.test(url.pathname);
+    if (!pathAllowed) return "/app";
+    const entries = [...url.searchParams];
+    if (entries.length === 0) return url.pathname;
+    if (entries.length > 2) return "/app";
+    const uuid = (v) => UUID.test(v);
+    const appPath = /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname);
+    const isConversationRoute = /\\/messages$|\\/chat-clients$/.test(url.pathname);
+    if (url.pathname === "/admin") {
+      const section = url.searchParams.getAll("section");
+      const conversations = url.searchParams.getAll("conversation");
+      const contacts = url.searchParams.getAll("contact");
+      if (section.length === 0 && conversations.length === 1 && entries.length === 1 && uuid(conversations[0])) return url.pathname + url.search;
+      if (section.length === 0 && contacts.length === 1 && entries.length === 1 && uuid(contacts[0])) return url.pathname + url.search;
+      if (section.length === 1 && entries.length === 2) {
+        const value = section[0];
+        if (conversations.length === 1 && contacts.length === 0 && uuid(conversations[0]) &&
+            ["business-discussions", "site-visitors", "outreach"].includes(value)) return url.pathname + url.search;
+        if (contacts.length === 1 && conversations.length === 0 && uuid(contacts[0]) &&
+            value === "contact-forms") return url.pathname + url.search;
+      }
       return "/app";
     }
-    return url.pathname + url.search;
+    if (url.pathname === "/support" && entries.length === 1 &&
+        url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
+    if (appPath && entries.length === 1) {
+      if (isConversationRoute && url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
+      if (url.searchParams.getAll("supportConversation").length === 1 && uuid(url.searchParams.get("supportConversation"))) return url.pathname + url.search;
+    }
+    if (/^\\/chat\\/[a-z0-9-]+$/.test(url.pathname) && entries.length === 1 &&
+        url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
+    return "/app";
   } catch {
     return "/app";
   }
