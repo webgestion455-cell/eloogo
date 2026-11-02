@@ -32,7 +32,7 @@ export function MessageBubble({
   const deleted = Boolean(deletedAt);
   const author = authorName?.trim() || (mine ? "Vous" : "Membre de l’équipe");
   return (
-    <article className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
+    <article style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="w-full min-w-0 border-b border-dotted border-slate-200 bg-background px-3 py-3 last:border-b-0 sm:px-4 sm:py-4">
       <div className="flex min-w-0 items-start gap-3">
         <ProfileAvatar name={author} />
         <div className="min-w-0 flex-1">
