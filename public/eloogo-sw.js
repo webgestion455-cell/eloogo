@@ -22,7 +22,7 @@ function safeNotificationUrl(value) {
     if (entries.length > 2) return "/app";
     const uuid = (v) => UUID.test(v);
     const appPath = /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname);
-    const isConversationRoute = /\/messages$|\/chat-clients$/.test(url.pathname);
+    const isConversationRoute = /\/messages$|\/chat-clients$|\/customer-email$/.test(url.pathname);
     if (url.pathname === "/admin") {
       const section = url.searchParams.getAll("section");
       const conversations = url.searchParams.getAll("conversation");
