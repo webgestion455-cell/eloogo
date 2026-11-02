@@ -170,7 +170,7 @@ export function ElooGoSupportChat() {
               <select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="technical">Problème technique</option><option value="account">Compte</option><option value="subscription">Abonnement</option><option value="billing">Facturation</option><option value="general">Demande générale</option></select>
             </label>}
             <div className="space-y-2">
-              <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à l’équipe ElooGo…" maxLength={4000} rows={2} aria-label="Votre message à ElooGo" className="min-h-11 max-h-32 min-w-0 w-full resize-y rounded-xl border bg-background px-3 py-2 text-sm leading-relaxed text-foreground" />
+              <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Écrire à l’équipe ElooGo…" maxLength={4000} rows={2} aria-label="Votre message à ElooGo" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="min-h-11 max-h-32 min-w-0 w-full resize-y rounded-xl border bg-background px-3 py-2 text-sm leading-relaxed text-foreground" />
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <SupportImagePicker file={imageFile} onChange={setImageFile} disabled={sending} />
                 <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={sending || (!body.trim() && !imageFile) || thread.isLoading} aria-label="Envoyer le message">

@@ -306,7 +306,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
                     <span className="text-[11px] text-slate-500">{mine ? "Client" : "Entreprise"}</span>
                   </div>
                   <time dateTime={message.created_at} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(message.created_at)}</time>
-                  <div className={`mt-3 min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline ${message.deleted_at ? "italic opacity-70" : ""}`}>
+                  <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className={`mt-3 min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline ${message.deleted_at ? "italic opacity-70" : ""}`}>
                     {message.attachmentMimeType?.startsWith("image/") && (message.attachmentUrl
                       ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" className="mb-2 inline-block" aria-label={`Ouvrir l’image ${message.attachmentName || "jointe"}`}>
                           <img src={message.attachmentUrl} alt={message.attachmentName || "Image jointe"} loading="lazy" decoding="async" className="max-h-48 max-w-full rounded-lg object-contain" />
@@ -330,7 +330,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           </div>}
           <div className="flex items-end gap-2">
             <Button type="button" variant="outline" size="icon" disabled={sending || starting} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image"><ImagePlus className="h-4 w-4" /></Button>
-            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             <Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || starting} aria-label="Envoyer le message" style={{ backgroundColor: accent }} className="text-white hover:opacity-90">{sending || starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button>
           </div>
           <p className="mt-1 text-right text-[10px] text-muted-foreground">Images JPG, PNG ou WebP · 5 Mo max · Messages protégés par ElooGo</p>

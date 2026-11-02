@@ -50,8 +50,19 @@ function LinkifiedMessage({ text }: { text: string }) {
   if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
   return <>{nodes}</>;
 }
+function decodeMessageEntities(value: string) {
+  const named: Record<string, string> = { amp: "&", apos: "'", quot: '"', lt: "<", gt: ">", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", eacute: "é", Eacute: "É", egrave: "è", agrave: "à", ccedil: "ç" };
+  return value.replace(/&(#(?:x[0-9a-f]+|[0-9]+)|[a-z][a-z0-9]+);/gi, (entity, code: string) => {
+    if (code[0] === "#") {
+      const hex = code[1]?.toLowerCase() === "x";
+      const point = Number.parseInt(code.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return Number.isFinite(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+    }
+    return named[code] ?? named[code.toLowerCase()] ?? entity;
+  });
+}
 function cleanMessage(value: string) {
-  return value.replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
+  return decodeMessageEntities(value).replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
 }
 function ProfileAvatar({ name, src, business = false, brand = false }: { name: string; src?: string | null; business?: boolean; brand?: boolean }) {
   const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl sm:h-11 sm:w-11";
@@ -113,7 +124,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   }, [expanded]);
 
   return (
-    <article data-sender-id={senderId} className="w-full min-w-0 border-b border-solid border-slate-300 bg-background px-3 py-4 last:border-b-0 sm:px-4 sm:py-5">
+    <article data-sender-id={senderId} style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="w-full min-w-0 border-b border-solid border-slate-300 bg-background px-3 py-4 last:border-b-0 sm:px-4 sm:py-5">
       <div className="flex min-w-0 items-start gap-3">
         <ProfileAvatar name={author} src={isSupport ? agent?.avatar_url : null} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
@@ -123,7 +134,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
           <time dateTime={createdAt} className="mt-0.5 block text-[11px] leading-4 text-slate-500">{formatMessageDate(createdAt)}</time>
-          <div className="mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
+          <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-sm leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
             {attachmentPath && (
               <div className="mt-3 w-full max-w-full">
@@ -142,7 +153,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
           </div>
           {isSupport && (
             <div className="mt-4 space-y-2 text-xs leading-5 text-[#2b2e2f]">
-              <p>Cordialement,</p><p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p><p className="pt-1 font-normal uppercase tracking-wide text-[#2b2e2f]">ELOOGO</p>
+              <p>Cordialement,</p><p className="font-medium">{author} <span className="font-normal">| Spécialiste du service client</span></p>
             </div>
           )}
         </div>

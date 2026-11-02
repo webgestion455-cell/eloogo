@@ -18,6 +18,11 @@ describe("MessageBody", () => {
     expect(container.textContent).toContain("Deuxième paragraphe");
   });
 
+  it("decodes HTML apostrophe entities in conversation text", () => {
+    const { container } = render(<MessageBody body={"Bell&#39;Aube"} />);
+    expect(container.textContent).toBe("Bell'Aube");
+  });
+
   it("does not convert unsafe protocols into links", () => {
     render(<MessageBody body="javascript:alert(1)" />);
     expect(screen.queryByRole("link")).not.toBeInTheDocument();

@@ -44,6 +44,15 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
   const [pushEnabled, setPushEnabled] = useState(false);
   const [emailEnabled, setEmailEnabled] = useState(true);
   const [message, setMessage] = useState("");
+  const [desktopViewport, setDesktopViewport] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 768px)");
+    const syncViewport = () => setDesktopViewport(media.matches);
+    syncViewport();
+    media.addEventListener("change", syncViewport);
+    return () => media.removeEventListener("change", syncViewport);
+  }, []);
 
   async function refresh() {
     setLoading(true);
@@ -78,8 +87,7 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
       if (!alive || !auth.user) return;
       setUserId(auth.user.id);
       await refresh();
-      const isDesktopViewport = typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
-      const isVisibleInstance = variant === "desktop" ? isDesktopViewport : !isDesktopViewport;
+      const isVisibleInstance = variant === "desktop" ? desktopViewport : !desktopViewport;
       if (isVisibleInstance && typeof window !== "undefined" && "Notification" in window && Notification.permission !== "denied") {
         try {
           // Browser permission must be requested from a user gesture. We may show our own
@@ -104,6 +112,10 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
           }
         } catch { /* Storage may be disabled; notification settings remain available from the bell. */ }
       }
+      // The shell mounts desktop and mobile bells together for responsive layout.
+      // Only the currently visible bell may own the realtime subscription, otherwise
+      // every database event is delivered twice to the same browser session.
+      if (!isVisibleInstance) return;
       channel = supabase.channel(`eloogo-notifications-${auth.user.id}-${tenantId}`)
         .on("postgres_changes", {
           event: "INSERT", schema: "public", table: "notifications",
@@ -127,7 +139,7 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
       alive = false;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [tenantId, variant]);
+  }, [tenantId, variant, desktopViewport]);
 
   const unread = items.filter((item) => !item.read_at).length;
 

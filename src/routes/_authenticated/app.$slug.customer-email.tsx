@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Mail, Send, Plus, Search, Loader2, ArrowLeft, RefreshCw } from "lucide-react";
+import { Mail, Send, Plus, Search, Loader2, ArrowLeft, RefreshCw, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
@@ -47,6 +47,10 @@ function TenantCustomerEmail() {
   const [body, setBody] = useState("");
   const [resetKey, setResetKey] = useState(0);
   const [sending, setSending] = useState(false);
+  const [imageFiles, setImageFiles] = useState<File[]>([]);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  async function fileToBase64(file:File){const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
+  function chooseEmailImages(files:FileList|null){if(!files)return;const next=[...imageFiles];for(const file of Array.from(files)){if(!["image/jpeg","image/png","image/webp"].includes(file.type)){toast.error("Images acceptées : JPG, PNG ou WebP.");continue;}if(file.size<1||file.size>5*1024*1024){toast.error("Chaque image doit peser 5 Mo maximum.");continue;}if(next.length>=3){toast.error("Vous pouvez joindre 3 images maximum par e-mail.");break;}if(!next.some(item=>item.name===file.name&&item.size===file.size))next.push(file);}if(next.reduce((sum,file)=>sum+file.size,0)>8*1024*1024){toast.error("Le poids total des images ne peut pas dépasser 8 Mo.");return;}setImageFiles(next);}
   const [profileName, setProfileName] = useState("");
   const [profileAvatar, setProfileAvatar] = useState("");
   const [profileSignature, setProfileSignature] = useState("");
@@ -121,17 +125,20 @@ function TenantCustomerEmail() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!body.replace(/<[^>]*>/g, "").trim() || sending) return;
+    if ((!body.replace(/<[^>]*>/g, "").trim() && !imageFiles.length) || sending) return;
     setSending(true);
     try {
+      const attachments=await Promise.all(imageFiles.map(async file=>({filename:file.name,contentType:file.type,content:await fileToBase64(file)})));
       if (compose) {
-        await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "start", tenantId: tenant.id, customerName, customerEmail, subject, bodyHtml: body }) });
-        setCompose(false); setCustomerName(""); setCustomerEmail(""); setSubject(""); setBody(""); setResetKey((value) => value + 1);
+        await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "start", tenantId: tenant.id, customerName, customerEmail, subject, bodyHtml: body || "<p>Image jointe</p>", attachments }) });
+        setCompose(false); setCustomerName(""); setCustomerEmail(""); setSubject(""); setBody(""); setImageFiles([]); setResetKey((value) => value + 1);
+        if(imageInputRef.current)imageInputRef.current.value="";
         await qc.invalidateQueries({ queryKey: ["tenant-customer-email-conversations", tenant.id] });
-        toast.success("E-mail envoyé au client.");
+        toast.success("E-mail et images envoyés au client.");
       } else if (selected) {
-        await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "reply", tenantId: tenant.id, conversationId: selected.id, bodyHtml: body }) });
-        setBody(""); setResetKey((value) => value + 1);
+        await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "reply", tenantId: tenant.id, conversationId: selected.id, bodyHtml: body || "<p>Image jointe</p>", attachments }) });
+        setBody(""); setImageFiles([]); setResetKey((value) => value + 1);
+        if(imageInputRef.current)imageInputRef.current.value="";
         await Promise.all([
           qc.invalidateQueries({ queryKey: ["tenant-customer-email-conversations", tenant.id] }),
           qc.invalidateQueries({ queryKey: ["tenant-customer-email-messages", tenant.id, selected.id] }),
@@ -146,7 +153,7 @@ function TenantCustomerEmail() {
   }
 
   return <div className={conversationMode ? "fixed inset-0 z-[100] flex min-h-0 flex-col overflow-hidden bg-background p-0" : "animate-rise max-w-full min-w-0"}>
-    {!conversationMode && <PageHeader title="E-mails clients" desc="Écrivez à vos clients depuis ElooGo. Vos e-mails utilisent un format professionnel avec le nom, la photo de profil et la signature de l’agent connecté." actions={<Button onClick={() => { setSelectedId(null); setCompose(true); setBody(""); setSubject(""); }}><Plus className="mr-2 h-4 w-4"/>Nouveau message</Button>} /> }
+    {!conversationMode && <PageHeader title="E-mails clients" desc="Écrivez à vos clients depuis ElooGo. Vos e-mails utilisent un format professionnel avec le nom, la photo de profil et la signature de l’agent connecté." actions={<Button onClick={() => { setSelectedId(null); setCompose(true); setBody(""); setSubject(""); setImageFiles([]); }}><Plus className="mr-2 h-4 w-4"/>Nouveau message</Button>} /> }
     {!conversationMode && <form onSubmit={saveEmailProfile} className="mb-5 grid gap-4 rounded-2xl border bg-background p-4 shadow-sm sm:p-5">
       <div><h2 className="font-semibold">Identité e-mail de l’agent</h2><p className="mt-1 text-sm text-muted-foreground">Ces informations apparaissent dans les messages envoyés aux clients. Chaque membre dispose de son propre profil.</p></div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -165,7 +172,7 @@ function TenantCustomerEmail() {
         <div className="min-h-0 flex-1 overflow-y-auto">
           {conversations.isLoading && <div className="flex justify-center p-8"><Loader2 className="h-5 w-5 animate-spin"/></div>}
           {conversations.isError && <div className="p-4 text-sm text-destructive"><p>Impossible de charger les conversations.</p><Button className="mt-2" variant="outline" size="sm" onClick={()=>void conversations.refetch()}><RefreshCw className="mr-2 h-3.5 w-3.5"/>Réessayer</Button></div>}
-          {filtered.map((item)=><button key={item.id} onClick={()=>{setSelectedId(item.id);setCompose(false);setBody("");}} className={"w-full border-b p-3 text-left hover:bg-muted/50 "+(selectedId===item.id&&!compose?"bg-muted":"")}>
+          {filtered.map((item)=><button key={item.id} onClick={()=>{setSelectedId(item.id);setCompose(false);setBody("");setImageFiles([]);}} className={"w-full border-b p-3 text-left hover:bg-muted/50 "+(selectedId===item.id&&!compose?"bg-muted":"")}>
             <div className="flex items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{item.customer_name || item.customer_email}</p><p className="truncate text-xs text-muted-foreground">{item.customer_email}</p></div></div>
             <p className="mt-2 truncate text-xs font-medium">{item.subject}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.last_message_preview || "Aucun aperçu"}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(item.last_message_at).toLocaleString("fr-FR")}</p>
           </button>)}
@@ -180,7 +187,10 @@ function TenantCustomerEmail() {
             <label className="grid gap-1 text-sm font-medium">Nom du client (facultatif)<Input maxLength={120} value={customerName} onChange={(e)=>setCustomerName(e.target.value)} placeholder="Nom et prénom"/></label>
             <label className="grid gap-1 text-sm font-medium">Objet<Input required maxLength={180} value={subject} onChange={(e)=>setSubject(e.target.value)} placeholder="Objet du message"/></label>
             <div className="min-h-[180px]"><p className="mb-2 text-sm font-medium">Message</p><SupportRichComposer onChange={setBody} resetKey={resetKey} disabled={sending}/></div>
-            <div className="mt-auto flex justify-end border-t pt-3"><Button type="submit" disabled={sending || !body.replace(/<[^>]*>/g, "").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Envoyer l’e-mail"}</Button></div>
+            <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" disabled={sending} onChange={event=>chooseEmailImages(event.currentTarget.files)}/>
+            <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" disabled={sending||imageFiles.length>=3} onClick={()=>imageInputRef.current?.click()}><Paperclip className="mr-2 h-4 w-4"/>Joindre des images</Button><span className="text-xs text-muted-foreground">JPG, PNG ou WebP · 3 images · 5 Mo chacune</span></div>
+            {imageFiles.length>0&&<div className="flex flex-wrap gap-2">{imageFiles.map((file,index)=><div key={file.name+file.size} className="flex max-w-full items-center gap-2 rounded-lg border bg-muted/30 px-2 py-1.5 text-xs"><span className="max-w-[180px] truncate">{file.name}</span><button type="button" disabled={sending} onClick={()=>setImageFiles(current=>current.filter((_,i)=>i!==index))} aria-label={"Retirer "+file.name}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
+            <div className="mt-auto flex justify-end border-t pt-3"><Button type="submit" disabled={sending || (!body.replace(/<[^>]*>/g, "").trim()&&!imageFiles.length)}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Envoyer l’e-mail"}</Button></div>
           </form>
         </> : selected ? <>
           <header className="flex shrink-0 items-center gap-3 border-b p-4"><Button variant="ghost" size="icon" onClick={()=>{setSelectedId(null);setBody("");}} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0"><h2 className="truncate font-semibold">{selected.customer_name || selected.customer_email}</h2><p className="break-all text-xs text-muted-foreground">{selected.customer_email} · {selected.subject}</p></div></header>
@@ -189,7 +199,7 @@ function TenantCustomerEmail() {
             {messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
             {messages.data?.emailHtml ? <iframe ref={iframeRef} title="Aperçu fidèle de l’e-mail reçu" srcDoc={messages.data.emailHtml} sandbox="allow-same-origin" onLoad={() => { try { const doc = iframeRef.current?.contentDocument; if (doc) iframeRef.current?.contentWindow?.scrollTo(0, Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight || 0)); } catch { /* sandboxed preview */ } }} className="h-[min(68dvh,720px)] min-h-[420px] w-full bg-white" /> : messages.isLoading ? <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin"/></div> : null}{(messages.data?.messages || []).some(message=>message.attachments?.length) && <div className="border-t p-3"><p className="mb-2 text-xs font-semibold text-muted-foreground">PIÈCES JOINTES</p>{(messages.data?.messages || []).map(message=><EmailAttachmentList key={message.id} attachments={message.attachments}/>)}</div>}{messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
           </div>
-                    {selected.status==="open" ? <form onSubmit={submit} className="shrink-0 space-y-3 border-t p-3 sm:p-4"><SupportRichComposer onChange={setBody} resetKey={resetKey} disabled={sending}/><div className="flex justify-end"><Button type="submit" disabled={sending||!body.replace(/<[^>]*>/g,"").trim()}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Répondre par e-mail"}</Button></div></form> : <p className="border-t p-4 text-center text-xs text-muted-foreground">Conversation clôturée.</p>}
+                    {selected.status==="open" ? <form onSubmit={submit} className="shrink-0 space-y-3 border-t p-3 sm:p-4"><SupportRichComposer onChange={setBody} resetKey={resetKey} disabled={sending}/><input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" disabled={sending} onChange={event=>chooseEmailImages(event.currentTarget.files)}/><div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" disabled={sending||imageFiles.length>=3} onClick={()=>imageInputRef.current?.click()}><Paperclip className="mr-2 h-4 w-4"/>Joindre des images</Button><span className="text-xs text-muted-foreground">JPG, PNG ou WebP · 3 images · 5 Mo chacune</span></div>{imageFiles.length>0&&<div className="flex flex-wrap gap-2">{imageFiles.map((file,index)=><div key={file.name+file.size} className="flex max-w-full items-center gap-2 rounded-lg border bg-muted/30 px-2 py-1.5 text-xs"><span className="max-w-[180px] truncate">{file.name}</span><button type="button" disabled={sending} onClick={()=>setImageFiles(current=>current.filter((_,i)=>i!==index))} aria-label={"Retirer "+file.name}><X className="h-3.5 w-3.5"/></button></div>)}</div>}<div className="flex justify-end"><Button type="submit" disabled={sending||(!body.replace(/<[^>]*>/g,"").trim()&&!imageFiles.length)}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Répondre par e-mail"}</Button></div></form> : <p className="border-t p-4 text-center text-xs text-muted-foreground">Conversation clôturée.</p>}
         </> : <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground"><Mail className="h-9 w-9"/><p className="mt-3 text-sm">Sélectionnez une conversation ou démarrez un nouveau message.</p></div>}
       </div>
     </section>
