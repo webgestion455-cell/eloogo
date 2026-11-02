@@ -155,6 +155,8 @@ function Settings() {
       <CustomerChatSettings />
 
       <div className="grid gap-6">
+        {tenant.sector !== "live_chat" && (
+          <>
         {/* SECTION 1 : ENCAISSEMENTS & REVERSEMENTS */}
         <div className="rounded-2xl border bg-card p-6 shadow-soft space-y-6">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b pb-4">
@@ -428,6 +430,8 @@ function Settings() {
           </div>
 
         </div>
+          </>
+        )}
 
         {/* SECTION 2 : ENTREPRISE & COORDONNÉES */}
         <div className="grid gap-6 lg:grid-cols-2">
