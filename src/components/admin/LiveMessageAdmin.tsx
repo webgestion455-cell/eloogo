@@ -24,49 +24,33 @@ export function LiveMessageAdmin() {
     queryKey: ["admin-live-message-analytics"],
     refetchInterval: 30000,
     queryFn: async () => {
-      const [settingsRes, tenantsRes, walletsRes, purchasesRes, chatsRes, emailsRes] = await Promise.all([
+      const [settingsRes, analyticsRes] = await Promise.all([
         db.from("platform_live_message_settings").select("unit_price_fcfa,free_sent_quota,free_received_quota").eq("id", true).single(),
-        db.from("tenants").select("id,name,slug,created_at,plan_code").eq("sector", "live_chat").order("created_at", { ascending: false }),
-        db.from("tenant_live_message_wallets").select("tenant_id,free_sent_used,free_received_used,paid_message_balance"),
-        db.from("tenant_live_message_purchases").select("tenant_id,message_quantity,total_fcfa,status"),
-        db.from("tenant_conversations").select("id,tenant_id", { count: "exact" }).eq("type", "customer_chat"),
-        db.from("tenant_customer_email_conversations").select("id,tenant_id", { count: "exact" }),
+        db.rpc("admin_live_message_analytics"),
       ]);
       if (settingsRes.error) throw settingsRes.error;
-      if (tenantsRes.error) throw tenantsRes.error;
-      if (walletsRes.error) throw walletsRes.error;
-      if (purchasesRes.error) throw purchasesRes.error;
-      if (chatsRes.error) throw chatsRes.error;
-      if (emailsRes.error) throw emailsRes.error;
-      const tenants = (tenantsRes.data ?? []) as Tenant[];
-      const ids = tenants.map(t => t.id);
-      let subscriptions: { tenant_id: string; status: string; plan_code: string }[] = [];
-      if (ids.length) {
-        const sub = await db.from("subscriptions").select("tenant_id,status,plan_code").in("tenant_id", ids);
-        if (sub.error) throw sub.error;
-        subscriptions = sub.data ?? [];
-      }
-      const wallets = (walletsRes.data ?? []) as WalletRow[];
-      const purchases = (purchasesRes.data ?? []) as Purchase[];
-      const walletByTenant = new Map(wallets.map(w => [w.tenant_id, w]));
-      const subByTenant = new Map(subscriptions.map(s => [s.tenant_id, s]));
-      const purchaseByTenant = new Map<string, Purchase[]>();
-      purchases.forEach(p => purchaseByTenant.set(p.tenant_id, [...(purchaseByTenant.get(p.tenant_id) ?? []), p]));
-      const paid = purchases.filter(p => p.status === "paid");
+      if (analyticsRes.error) throw analyticsRes.error;
+      const a = analyticsRes.data as {
+        totalTenants:number; paidAmount:number; paidCredits:number; pending:number; failed:number;
+        remainingCredits:number; freeSent:number; freeReceived:number; customerChats:number; customerEmails:number;
+        tenants:Array<{id:string;name:string;slug:string;created_at:string;plan_code:string;wallet:WalletRow|null;
+          subscription:{status:string;plan_code:string}|null;purchases:Purchase[]}>;
+      };
       return {
         settings: settingsRes.data as Settings,
-        tenants: tenants.map(t => ({ ...t, wallet: walletByTenant.get(t.id), subscription: subByTenant.get(t.id), purchases: purchaseByTenant.get(t.id) ?? [] })),
-        totalTenants: tenants.length,
-        paidAmount: paid.reduce((sum, p) => sum + Number(p.total_fcfa), 0),
-        paidCredits: paid.reduce((sum, p) => sum + Number(p.message_quantity), 0),
-        pending: purchases.filter(p => p.status === "pending").length,
-        failed: purchases.filter(p => p.status === "failed").length,
-        remainingCredits: wallets.reduce((sum, w) => sum + Number(w.paid_message_balance || 0), 0),
-        freeSent: wallets.reduce((sum, w) => sum + Number(w.free_sent_used || 0), 0),
-        freeReceived: wallets.reduce((sum, w) => sum + Number(w.free_received_used || 0), 0),
-        customerChats: chatsRes.count ?? 0,
-        customerEmails: emailsRes.count ?? 0,
+        tenants: a.tenants ?? [],
+        totalTenants: a.totalTenants ?? 0,
+        paidAmount: Number(a.paidAmount ?? 0),
+        paidCredits: Number(a.paidCredits ?? 0),
+        pending: a.pending ?? 0,
+        failed: a.failed ?? 0,
+        remainingCredits: Number(a.remainingCredits ?? 0),
+        freeSent: Number(a.freeSent ?? 0),
+        freeReceived: Number(a.freeReceived ?? 0),
+        customerChats: a.customerChats ?? 0,
+        customerEmails: a.customerEmails ?? 0,
       };
+
     },
   });
 
