@@ -18,6 +18,11 @@ describe("MessageBody", () => {
     expect(container.textContent).toContain("Deuxième paragraphe");
   });
 
+  it("keeps the signature separator attached to the sender name while the title can wrap", () => {
+    const { container } = render(<MessageBody body={"Elisabeth | Spécialiste senior du service client"} />);
+    expect(container.textContent).toBe("Elisabeth\u00a0| Spécialiste senior du service client");
+  });
+
   it("decodes HTML apostrophe entities in conversation text", () => {
     const { container } = render(<MessageBody body={"Bell&#39;Aube"} />);
     expect(container.textContent).toBe("Bell'Aube");
