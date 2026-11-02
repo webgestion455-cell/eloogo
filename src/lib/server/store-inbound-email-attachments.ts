@@ -48,7 +48,10 @@ export async function storeInboundEmailAttachments(emailId: string, scope: "plat
 
 export async function signInboundEmailAttachments(value: unknown) {
   if (!Array.isArray(value)) return [];
-  return Promise.all(value.filter((item: any) => item && typeof item.storage_path === "string").map(async (item: any) => {
+  return Promise.all(value.filter((item: any) => item && typeof item === "object").map(async (item: any) => {
+    // Outbound files are sent through Resend and keep metadata only; inbound files
+    // have a private storage_path and receive a short-lived signed download URL.
+    if (typeof item.storage_path !== "string") return item;
     const { data } = await db.storage.from(BUCKET).createSignedUrl(item.storage_path, 60 * 60);
     return { ...item, signed_url: data?.signedUrl || null };
   }));
