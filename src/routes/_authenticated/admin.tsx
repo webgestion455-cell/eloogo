@@ -224,8 +224,8 @@ function Admin() {
           {tab === "flags" && <FlagsView />}
           {tab === "business-discussions" && <MessagesView initialTab="business" initialConversationId={targetConversationId} />}
           {tab === "business-outreach" && <MessagesView initialTab="business" startNewConversation /> }
-          {tab === "site-visitors" && <MessagesView initialTab="public" />}
-          {tab === "contact-forms" && <MessagesView initialTab="contact" />}
+          {tab === "site-visitors" && <MessagesView initialTab="public" initialConversationId={targetConversationId} />}
+          {tab === "contact-forms" && <MessagesView initialTab="contact" initialConversationId={targetConversationId} />}
           {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
           {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} />}
           
