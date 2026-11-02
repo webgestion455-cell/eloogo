@@ -59,7 +59,7 @@ function sanitizeDocument(body: string) {
 }
 
 const BASE_CSS = [
-  'html,body{margin:0;padding:0;width:auto!important;max-width:100%!important;min-width:0!important;overflow-wrap:anywhere;word-break:normal;font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#2b2e2f}',
+  'html,body{margin:0;padding:0;width:auto!important;max-width:100%!important;min-width:0!important;overflow-wrap:anywhere;word-break:normal;font:14px/1.6 Georgia,"Times New Roman",serif;color:#2b2e2f}',
   'body{padding:0!important}',
   '*,*:before,*:after{box-sizing:border-box;max-width:100%!important}',
   'img,video{display:block;max-width:100%!important;height:auto!important}',
