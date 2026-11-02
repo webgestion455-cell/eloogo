@@ -56,7 +56,7 @@ async function identity(user: any, tenantId: string) {
 function renderAttachments(value:any) {
  const files=Array.isArray(value)?value.filter((f:any)=>typeof f.filename==="string"):[];
  if(!files.length)return "";
- return '<div style="margin-top:12px;font-family:Georgia,Times New Roman,serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Pièces jointes</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0">'+(typeof f.email_url==="string"?'<a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a>':esc(String(f.filename).slice(0,180)))+'</div>').join("")+'</div>';
+ return '<div style="margin-top:12px;font-family:Verdana,Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Pièces jointes</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0">'+(typeof f.email_url==="string"?'<a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a>':esc(String(f.filename).slice(0,180)))+'</div>').join("")+'</div>';
 }
 function emailThread(tenantName: string, logoUrl: string | null, messages: any[], newestFirst = true) {
   const rows = (newestFirst ? [...messages].reverse() : messages).map((m) => {
