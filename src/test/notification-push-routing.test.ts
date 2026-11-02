@@ -53,6 +53,10 @@ describe.each(["public/eloogo-sw.js", "public/sw.js"])("mobile push deep links: 
     await click(tenant, `/app/acme/messages?conversation=${conversationId}`);
     expect(tenant.opened[0]).toContain(`/app/acme/messages?conversation=${conversationId}`);
 
+    const email = createWorker(path);
+    await click(email, `/app/acme/customer-email?conversation=${conversationId}`);
+    expect(email.opened[0]).toContain(`/app/acme/customer-email?conversation=${conversationId}`);
+
     const support = createWorker(path);
     await click(support, "/assistance?supportChat=1");
     expect(support.opened[0]).toBe("https://eloogo.app/assistance?supportChat=1");
