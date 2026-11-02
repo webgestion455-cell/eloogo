@@ -6,6 +6,23 @@ import { getMessageMediaUrl } from "@/lib/message-media.functions";
 
 type Attachment = { path: string; mimeType: string; fileName: string };
 
+function decodeMessageEntities(value: string): string {
+  const named: Record<string, string> = {
+    amp: "&", apos: "'", quot: '"', lt: "<", gt: ">", nbsp: " ", rsquo: "’", lsquo: "‘",
+    rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…", eacute: "é", Eacute: "É",
+    egrave: "è", Egrave: "È", agrave: "à", Agrave: "À", ugrave: "ù", Ugrave: "Ù",
+    ccedil: "ç", Ccedil: "Ç", ocirc: "ô", ecirc: "ê", icirc: "î", ucirc: "û",
+  };
+  return value.replace(/&(#(?:x[0-9a-f]+|[0-9]+)|[a-z][a-z0-9]+);/gi, (entity, code: string) => {
+    if (code[0] === "#") {
+      const hex = code[1]?.toLowerCase() === "x";
+      const point = Number.parseInt(code.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return Number.isFinite(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+    }
+    return named[code] ?? named[code.toLowerCase()] ?? entity;
+  });
+}
+
 function parseAttachment(body: string): { attachment: Attachment; text: string } | null {
   const match = body.match(/^ELGOMEDIA1:([^\n]+)(?:\n\n([\s\S]*))?$/);
   if (!match) return null;
@@ -75,7 +92,7 @@ export function MessageBody({ body, className = "", tenantId, conversationId }: 
   body: string; className?: string; tenantId?: string; conversationId?: string;
 }) {
   const parsed = parseAttachment(body);
-  const text = parsed?.text ?? body;
+  const text = decodeMessageEntities(parsed?.text ?? body);
   const paragraphs = text.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
   if (!paragraphs.length && !parsed) return null;
   return (
