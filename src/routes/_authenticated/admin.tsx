@@ -29,6 +29,7 @@ import { PlatformEmailBrandSettings } from "@/components/admin/PlatformEmailBran
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 import { Opportunities } from "./admin-opportunites";
+import { LiveMessageAdmin } from "@/components/admin/LiveMessageAdmin";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -49,6 +50,7 @@ const SECTIONS = [
   { id: "staff", label: "Équipe ElooGo", icon: Users, group: "Gestion" },
   { id: "opportunities", label: "Candidatures & partenariats", icon: BriefcaseBusiness, group: "Gestion" },
   { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Finance" },
+  { id: "live-billing", label: "ElooGo Live · Crédits & revenus", icon: WalletCards, group: "Finance" },
   { id: "payouts", label: "Reversements", icon: Send, group: "Finance" },
   { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Finance" },
   { id: "plans", label: "Tarifs par région", icon: Tags, group: "Finance" },
@@ -218,6 +220,7 @@ function Admin() {
           {tab === "opportunities" && <Opportunities embedded />}
           {tab === "payouts" && <AdminPayoutsView />}
           {tab === "billing" && <BillingView o={ov.data} />}
+          {tab === "live-billing" && <LiveMessageAdmin />}
           {tab === "plans" && <RegionalPrices />}
           {tab === "templates" && <TemplateEditor />}
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
