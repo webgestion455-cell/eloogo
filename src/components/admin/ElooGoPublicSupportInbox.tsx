@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SupportMessageCard, type SupportAgentIdentity } from "@/components/support/SupportMessageCard";
 import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { Input } from "@/components/ui/input";
+import { formatMessageDate } from "@/lib/message-date";
 
 type PublicThread = { id: string; visitor_name: string; visitor_email: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message_at: string; last_message_preview: string | null; created_at: string };
 type PublicMessage = { id: string; conversation_id: string; sender_type: "visitor" | "eloogo"; sender_id: string | null; body: string; created_at: string };
@@ -124,7 +125,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
         <div className="sticky top-0 z-10 border-b bg-background p-3"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un visiteur…" aria-label="Rechercher un visiteur" className="pl-9"/></div><p className="mt-2 text-xs text-muted-foreground">{filtered.length} conversation(s)</p></div>
         {filtered.map(thread=><button key={thread.id} type="button" onClick={()=>setSelectedId(thread.id)} className={`block w-full border-b p-3 text-left transition hover:bg-muted/60 ${selectedId===thread.id?"bg-muted":""}`}>
           <div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{thread.visitor_name}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${thread.status==="resolved"?"bg-muted text-muted-foreground":"bg-emerald-500/10 text-emerald-700"}`}>{thread.status==="resolved"?"Clôturée":thread.status==="in_progress"?"En cours":"Nouvelle"}</span></div>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(thread.last_message_at).toLocaleString("fr-FR")}</p>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{thread.last_message_preview ?? thread.subject}</p><p className="mt-1 text-[10px] text-muted-foreground">{formatMessageDate(thread.last_message_at)}</p>
         </button>)}
         {!filtered.length && <p className="p-6 text-center text-sm text-muted-foreground">{threads.isError?"Accès à la file indisponible. Vérifiez les droits support.":"Aucune conversation de visiteur."}</p>}
       </div>
