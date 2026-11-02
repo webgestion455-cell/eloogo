@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { formatMessageDateUtc } from "@/lib/message-date";
 
 const schema = z.object({
   contactMessageId: z.string().uuid(),
@@ -85,7 +86,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
           { name: contact.name || "Vous", avatar: null, date: contact.created_at || new Date().toISOString(), html: "<p>" + escapeEmail(contact.message || "").replace(/\r?\n/g, "<br>") + "</p>", type: "customer" as const },
         ];
         const threadHtml = threadItems.map((item, index) => {
-          const date = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" }).format(new Date(item.date));
+          const date = formatMessageDateUtc(item.date);
           const label = item.type === "support" ? "ELOOGO" : "CLIENT";
           const name = escapeEmail(item.name);
           const initials = escapeEmail((item.name.trim().charAt(0) || (item.type === "support" ? "E" : "C")).toLocaleUpperCase("fr-FR"));
@@ -93,7 +94,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
             ? '<img src="' + escapeEmail(item.avatar) + '" width="42" height="42" alt="" style="display:block;width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #e4e7ec;">'
             : '<table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-radius:12px;background:#eef2f7;border:1px solid #e4e7ec;"><tr><td align="center" valign="middle" style="font-family:Verdana,Geneva,sans-serif;font-size:16px;font-weight:700;color:#475467;">' + initials + '</td></tr></table>';
           const separator = index === 0 ? "" : '<tr><td colspan="2" style="padding:18px 0 16px;"><div style="height:1px;background:#e4e7ec;font-size:1px;line-height:1px;">&nbsp;</div></td></tr>';
-          return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + name + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + ' GMT+1</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + item.html + '</div>' + (item.type === "support" ? '<div style="padding:22px 0 0;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.7;color:#202124;font-weight:400;"><p style="margin:0 0 5px;font-weight:400;">' + escapeEmail(senderSignoff) + '</p><p style="margin:0 0 5px;font-weight:400;">' + name + ' | ' + escapeEmail(senderTitle) + '</p><p style="margin:0;font-weight:400;">ElooGo</p></div>' : '') + '</td></tr>';
+          return separator + '<tr><td style="padding:0 12px 0 0;width:42px;vertical-align:top;">' + profile + '</td><td style="padding:0;vertical-align:top;font-family:Georgia,Times New Roman,serif;"><div style="font-size:13px;line-height:1.5;color:#202124;"><strong style="font-weight:700;">' + name + '</strong> <span style="font-weight:400;text-transform:uppercase;color:#667085;font-size:11px;">(' + label + ')</span></div><div style="font-size:11px;color:#667085;font-weight:400;padding-top:2px;padding-bottom:9px;">' + date + '</div><div style="font-size:14px;line-height:1.65;color:#2b2e2f;overflow-wrap:anywhere;word-break:break-word;">' + item.html + '</div>' + (item.type === "support" ? '<div style="padding:22px 0 0;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.7;color:#202124;font-weight:400;"><p style="margin:0 0 5px;font-weight:400;">' + escapeEmail(senderSignoff) + '</p><p style="margin:0 0 5px;font-weight:400;">' + name + ' | ' + escapeEmail(senderTitle) + '</p><p style="margin:0;font-weight:400;">ElooGo</p></div>' : '') + '</td></tr>';
         }).join("");
         const threadRows = threadHtml;
         const threadHtmlTable = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">' + threadRows + '</table>';
