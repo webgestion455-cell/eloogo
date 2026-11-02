@@ -92,7 +92,8 @@ export function MessageBody({ body, className = "", tenantId, conversationId }: 
   body: string; className?: string; tenantId?: string; conversationId?: string;
 }) {
   const parsed = parseAttachment(body);
-  const text = decodeMessageEntities(parsed?.text ?? body);
+  // Keep a signature separator attached to the sender name; the title remains free to wrap on narrow screens.
+  const text = decodeMessageEntities(parsed?.text ?? body).replace(/[ \t]+\|(?=[ \t])/g, "\u00a0|");
   const paragraphs = text.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
   if (!paragraphs.length && !parsed) return null;
   return (
