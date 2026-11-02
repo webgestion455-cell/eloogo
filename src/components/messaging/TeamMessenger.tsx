@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { createMessageMediaUpload } from "@/lib/message-media.functions";
 import { useAudioRecording } from "@/hooks/useAudioRecording";
 import { ConversationCallControls } from "@/components/messaging/ConversationCallControls";
+import { formatMessageDate } from "@/lib/message-date";
 
 type Member = { user_id: string; display_name: string | null; role: string };
 type Conversation = {
@@ -331,7 +332,7 @@ export function TeamMessenger() {
                 <button key={conversation.id} onClick={() => { setSelectedId(conversation.id); setEditingId(null); setDraft(""); }}
                   className={`block w-full border-b px-4 py-3 text-left transition hover:bg-muted/60 ${selectedId === conversation.id ? "bg-muted" : ""}`}>
                   <div className="flex items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><MessageCircle className="h-4 w-4" /></span>
-                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{conversationTitle(conversation)}</p><p className="text-[11px] text-muted-foreground">{conversation.type === "internal_group" ? "Groupe" : "Conversation privée"} · {new Date(conversation.last_message_at).toLocaleDateString("fr-FR")}</p></div>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{conversationTitle(conversation)}</p><p className="text-[11px] text-muted-foreground">{conversation.type === "internal_group" ? "Groupe" : "Conversation privée"} · {formatMessageDate(conversation.last_message_at)}</p></div>
                     {(unreadCountByConversation.get(conversation.id) ?? 0) > 0 && <span aria-label={`${unreadCountByConversation.get(conversation.id)} messages non lus`} className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{(unreadCountByConversation.get(conversation.id) ?? 0) > 99 ? "99+" : unreadCountByConversation.get(conversation.id)}</span>}
                   </div>
                 </button>
