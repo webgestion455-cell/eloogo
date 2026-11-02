@@ -1,24 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Inbox, MessageCircle, Mail, Wallet, Users, ArrowUpRight, MessagesSquare, Headphones, Sparkles, CreditCard } from "lucide-react";
-import { db } from "@/lib/db";
+import { getLiveDashboardStats } from "@/lib/live-messages.functions";
 import { useTenant } from "@/modules/tenant-context";
 
 export function LiveChatDashboard() {
   const { tenant, can } = useTenant();
+  const loadStats = useServerFn(getLiveDashboardStats);
   const { data, isPending } = useQuery({
     queryKey: ["live-chat-dashboard", tenant.id],
     refetchInterval: 15000,
     queryFn: async () => {
-      const [customerChats, teamChats, members, customerEmails, wallet] = await Promise.all([
-        db.from("tenant_conversations").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id).eq("type", "customer_chat"),
-        db.from("tenant_conversations").select("id", { count: "exact", head: true }).neq("type", "customer_chat").eq("tenant_id", tenant.id),
-        db.from("tenant_members").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id).eq("status", "active"),
-        db.from("tenant_customer_email_conversations").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id),
-        db.from("tenant_live_message_wallets").select("paid_message_balance").eq("tenant_id", tenant.id).maybeSingle(),
-      ]);
-      for (const result of [customerChats, teamChats, members, customerEmails, wallet]) if (result.error) throw result.error;
-      return { customerChats: customerChats.count ?? 0, teamChats: teamChats.count ?? 0, members: members.count ?? 0, customerEmails: customerEmails.count ?? 0, paidCredits: wallet.data?.paid_message_balance ?? 0 };
+      return loadStats({ data: { tenantId: tenant.id } });
     },
   });
   const links = [
