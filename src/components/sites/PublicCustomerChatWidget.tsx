@@ -330,7 +330,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           </div>}
           <div className="flex items-end gap-2">
             <Button type="button" variant="outline" size="icon" disabled={sending || starting} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image"><ImagePlus className="h-4 w-4" /></Button>
-            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             <Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || starting} aria-label="Envoyer le message" style={{ backgroundColor: accent }} className="text-white hover:opacity-90">{sending || starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button>
           </div>
           <p className="mt-1 text-right text-[10px] text-muted-foreground">Images JPG, PNG ou WebP · 5 Mo max · Messages protégés par ElooGo</p>
