@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { EmailAttachmentList, type EmailAttachment } from "@/components/messaging/EmailAttachmentList";
+import { formatMessageDate } from "@/lib/message-date";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/customer-email")({
   head: () => ({ meta: [{ title: "E-mails clients — ElooGo" }, { name: "description", content: "Conversations e-mail professionnelles avec les clients de votre entreprise." }] }),
@@ -174,7 +175,7 @@ function TenantCustomerEmail() {
           {conversations.isError && <div className="p-4 text-sm text-destructive"><p>Impossible de charger les conversations.</p><Button className="mt-2" variant="outline" size="sm" onClick={()=>void conversations.refetch()}><RefreshCw className="mr-2 h-3.5 w-3.5"/>Réessayer</Button></div>}
           {filtered.map((item)=><button key={item.id} onClick={()=>{setSelectedId(item.id);setCompose(false);setBody("");setImageFiles([]);}} className={"w-full border-b p-3 text-left hover:bg-muted/50 "+(selectedId===item.id&&!compose?"bg-muted":"")}>
             <div className="flex items-center gap-2"><span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{item.customer_name || item.customer_email}</p><p className="truncate text-xs text-muted-foreground">{item.customer_email}</p></div></div>
-            <p className="mt-2 truncate text-xs font-medium">{item.subject}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.last_message_preview || "Aucun aperçu"}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(item.last_message_at).toLocaleString("fr-FR")}</p>
+            <p className="mt-2 truncate text-xs font-medium">{item.subject}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.last_message_preview || "Aucun aperçu"}</p><p className="mt-1 text-[10px] text-muted-foreground">{formatMessageDate(item.last_message_at)}</p>
           </button>)}
           {!conversations.isLoading && !filtered.length && <p className="p-6 text-center text-sm text-muted-foreground">Aucune conversation. Cliquez sur « Nouveau message » pour écrire à un client.</p>}
         </div>
