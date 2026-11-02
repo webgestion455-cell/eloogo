@@ -42,10 +42,18 @@ describe.each(["public/eloogo-sw.js", "public/sw.js"])("mobile push deep links: 
     expect(worker.opened).toEqual([`https://eloogo.app/admin?section=outreach&conversation=${conversationId}`]);
   });
 
-  it("opens a validated Super Admin module destination", async () => {
+  it("opens validated Super Admin module and exact visitor/contact threads", async () => {
     const worker = createWorker(path);
     await click(worker, "/admin?section=billing");
     expect(worker.opened).toEqual(["https://eloogo.app/admin?section=billing"]);
+
+    const visitor = createWorker(path);
+    await click(visitor, `/admin?section=site-visitors&conversation=${conversationId}`);
+    expect(visitor.opened[0]).toContain(`/admin?section=site-visitors&conversation=${conversationId}`);
+
+    const contact = createWorker(path);
+    await click(contact, `/admin?section=contact-forms&contact=${conversationId}`);
+    expect(contact.opened[0]).toContain(`/admin?section=contact-forms&contact=${conversationId}`);
   });
 
   it("keeps tenant conversation deep links and the public support shortcut", async () => {
