@@ -56,9 +56,14 @@ describe("SupportMessageCard", () => {
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
     expect(screen.getByText(/Oct 20, 2026/)).toBeInTheDocument();
     expect(screen.getByText("Cordialement,")).toBeInTheDocument();
-    expect(screen.getByText("ELOOGO")).toBeInTheDocument();
+    expect(screen.queryByText("ELOOGO", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByText(/Tous droits réservés/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "ElooGo — Site officiel" })).not.toBeInTheDocument();
+  });
+
+  it("decodes HTML apostrophe entities in support conversations", () => {
+    render(<SupportMessageCard senderType="visitor" senderId="" visitorName="Roony" body="Bell&#39;Aube" createdAt="2026-10-20T10:30:00.000Z" businessName="ElooGo" />);
+    expect(screen.getByText("Bell'Aube")).toBeInTheDocument();
   });
 
   it("uses the ElooGo logo when an agent has no profile photo", () => {
