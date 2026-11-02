@@ -121,18 +121,10 @@ alter table public.platform_notifications
   add constraint platform_notifications_action_url_check
   check (
     action_url = any (array['/admin'::text, '/support'::text])
-    or action_url ~ '^/support[?]conversation=[0-9a-f-]{36} from public, anon, authenticated;
-revoke all on function public.notify_platform_live_message_purchase_activity() from public, anon, authenticated;
-
-    or action_url ~ '^/admin[?](conversation|contact)=[0-9a-f-]{36} from public, anon, authenticated;
-revoke all on function public.notify_platform_live_message_purchase_activity() from public, anon, authenticated;
-
-    or action_url ~ '^/admin[?]section=(business-discussions|site-visitors|contact-forms|outreach)&(conversation|contact)=[0-9a-f-]{36} from public, anon, authenticated;
-revoke all on function public.notify_platform_live_message_purchase_activity() from public, anon, authenticated;
-
-    or action_url ~ '^/admin[?]section=(overview|monitoring|tenants|users|staff|payouts|billing|plans|templates|appearance|flags|business-discussions|site-visitors|contact-forms|outreach|logs|payments|maintenance|email-brand) from public, anon, authenticated;
-revoke all on function public.notify_platform_live_message_purchase_activity() from public, anon, authenticated;
-
+    or action_url ~ '^/support[?]conversation=[0-9a-f-]{36}$'
+    or action_url ~ '^/admin[?](conversation|contact)=[0-9a-f-]{36}$'
+    or action_url ~ '^/admin[?]section=(business-discussions|site-visitors|contact-forms|outreach)&(conversation|contact)=[0-9a-f-]{36}$'
+    or action_url ~ '^/admin[?]section=(overview|monitoring|tenants|users|staff|payouts|billing|plans|templates|appearance|flags|business-discussions|site-visitors|contact-forms|outreach|logs|payments|maintenance|email-brand)$'
   );
 
 create or replace function public.notify_platform_admins(p_event_key text, p_title text, p_body text)
@@ -140,7 +132,7 @@ returns void
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   a record;
   v_url text := '/admin';
@@ -176,7 +168,7 @@ begin
     values(a.user_id, left(p_event_key,120), left(p_title,140), left(p_body,400), v_url);
   end loop;
 end;
-$;
+$$;
 
 revoke all on function public.notify_platform_domain_purchase_activity() from public, anon, authenticated;
 revoke all on function public.notify_platform_live_message_purchase_activity() from public, anon, authenticated;
