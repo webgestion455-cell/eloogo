@@ -96,6 +96,36 @@ function safeEmailHtml(html: string, text: string) {
     .slice(0, 18000);
 }
 
+async function notifyPlatformConversation(eventKey: string, title: string, body: string, actionUrl: string) {
+  const [{ data: roles }, { data: staff }] = await Promise.all([
+    db.from("user_roles").select("user_id,role").in("role", ["admin", "support"]),
+    db.from("platform_staff").select("user_id,department,departments,permissions").eq("active", true),
+  ]);
+  const recipients = new Set<string>((roles || []).map((row: any) => row.user_id).filter(Boolean));
+  for (const member of staff || []) {
+    if (member.user_id && (
+      member.department === "support" ||
+      (Array.isArray(member.departments) && member.departments.includes("support")) ||
+      (Array.isArray(member.permissions) && (member.permissions.includes("support.manage") || member.permissions.includes("email.manage")))
+    )) recipients.add(member.user_id);
+  }
+  if (!recipients.size) return;
+  const ids = [...recipients];
+  const { data: preferences } = await db.from("platform_notification_preferences")
+    .select("user_id,in_app_enabled").in("user_id", ids);
+  const disabled = new Set((preferences || []).filter((row: any) => row.in_app_enabled === false).map((row: any) => row.user_id));
+  const enabled = ids.filter((id) => !disabled.has(id));
+  if (!enabled.length) return;
+  const { error } = await db.from("platform_notifications").insert(enabled.map((userId) => ({
+    user_id: userId,
+    event_key: eventKey,
+    title: title.slice(0, 140),
+    body: body.slice(0, 400),
+    action_url: actionUrl,
+  })));
+  if (error) console.error("[resend-inbound] platform notification insert failed", eventKey, error.message);
+}
+
 export const Route = createFileRoute("/api/webhooks/resend-inbound")({
   server: {
     handlers: {
@@ -147,7 +177,13 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", resend_email_id: emailId });
           if (insertError) return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
           await db.from("platform_customer_email_conversations").update({ last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open" }).eq("id", conversation.id);
-          return Response.json({ ok: true });
+          await notifyPlatformConversation(
+            "platform.email.reply",
+            "Nouvelle réponse à un e-mail externe",
+            (conversation.customer_name || sender) + " : " + textBody.replace(/\s+/g, " ").slice(0, 160),
+            "/admin?section=outreach&conversation=" + conversation.id,
+          );
+          return Response.json({ ok: true, notificationQueued: true });
         }
 
         if (customerTarget) {
@@ -194,7 +230,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
                 event_key: "message.customer_email_reply",
                 title: "Nouvelle réponse d’un client par e-mail",
                 body: (conversation.customer_name || sender) + " : " + preview,
-                action_url: "/app/" + String(tenant.slug || "") + "/customer-email",
+                action_url: "/app/" + String(tenant.slug || "") + "/customer-email?conversation=" + conversation.id,
                 entity_type: "tenant_customer_email_conversation",
                 entity_id: conversation.id,
               })));
@@ -271,7 +307,13 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         });
         if (insertError) return Response.json({ error: "Unable to save reply" }, { status: 500 });
         await db.from("contact_messages").update({ handled: false }).eq("id", contact.id);
-        return Response.json({ ok: true });
+        await notifyPlatformConversation(
+          "platform.contact.reply",
+          "Nouvelle réponse au formulaire de contact",
+          (contact.name || sender) + " : " + textBody.replace(/\s+/g, " ").slice(0, 160),
+          "/admin?section=contact-forms&contact=" + contact.id,
+        );
+        return Response.json({ ok: true, notificationQueued: true });
       },
     },
   },
