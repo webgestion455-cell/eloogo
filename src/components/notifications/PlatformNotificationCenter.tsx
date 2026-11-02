@@ -36,6 +36,7 @@ function sectionForNotification(eventKey: string): PlatformAdminSection {
   if (key.startsWith("support.") || key.startsWith("platform.support.")) return "business-discussions";
   if (key.startsWith("payout.")) return "payouts";
   if (key.startsWith("platform.subscription.") || key.startsWith("subscription.")) return "billing";
+  if (key.startsWith("platform.domain.") || key.startsWith("platform.live_messages.")) return "billing";
   if (key.startsWith("platform.tenant.") || key.startsWith("tenant.")) return "tenants";
   if (key.startsWith("platform.contact.") || key.startsWith("contact.")) return "contact-forms";
   if (key.startsWith("platform.email.") || key.startsWith("email.reply.")) return "outreach";
