@@ -36,12 +36,9 @@ begin
     )::text,
     coalesce(u.email, '')::text,
     r.role::text,
-    coalesce(nullif(btrim(ps.email_default_title), ''), 'Équipe ElooGo')::text
+    coalesce((select nullif(btrim(email_default_title), '') from public.platform_settings where id = 1), 'Équipe ElooGo')::text
   from auth.users u
   join public.user_roles r on r.user_id = u.id
-  cross join lateral (
-    select email_default_title from public.platform_settings where id = 1
-  ) ps
   where r.role::text in ('admin', 'support')
   order by
     case r.role::text when 'support' then 0 else 1 end,
