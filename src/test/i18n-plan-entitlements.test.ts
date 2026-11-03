@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { t } from "@/lib/i18n";
-import { PLAN_MATRIX } from "@/lib/plan-features";
+import { isFeatureLocked, PLAN_MATRIX } from "@/lib/plan-features";
 
 describe("localized operational statuses and plan entitlements", () => {
   it("translates the order lifecycle into English instead of exposing database enum values", () => {
@@ -9,6 +9,13 @@ describe("localized operational statuses and plan entitlements", () => {
     expect(t("status.out_for_delivery", "en")).toBe("Out for delivery");
     expect(t("status.delivered", "en")).toBe("Delivered");
     expect(t("status.cancelled", "en")).toBe("Cancelled");
+  });
+
+  it("fails closed for paid features until entitlement data is verified", () => {
+    expect(isFeatureLocked(undefined, "finance")).toBe(true);
+    expect(isFeatureLocked({ plan: "essentiel", finance: false }, "finance")).toBe(true);
+    expect(isFeatureLocked({ plan: "pro", finance: true }, "finance")).toBe(false);
+    expect(isFeatureLocked({ plan: "essentiel" }, "custom_domain")).toBe(true);
   });
 
   it("keeps the published plan matrix aligned with configured feature flags", () => {
