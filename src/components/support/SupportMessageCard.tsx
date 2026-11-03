@@ -149,7 +149,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
           <time dateTime={createdAt} className="mt-1 block text-sm leading-5 text-slate-500">{formatMessageDate(createdAt)}</time>
-          <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-lg leading-[1.8] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
+          <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-base leading-[1.7] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
             {attachmentPath && (
               <div className="mt-3 w-full max-w-full">
