@@ -35,7 +35,7 @@ async function agentIdentity(user:any){
  const clean=(v:any,max:number)=>String(v||"").replace(/[<>\r\n]/g," ").trim().slice(0,max);
  const avatar=[meta.avatar_url,meta.picture,profile?.avatar_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v))||null;
  const logo=typeof settings?.email_brand_logo_url==="string"&&/^https:\/\//i.test(settings.email_brand_logo_url)?settings.email_brand_logo_url:"https://eloogo.app/icon-512.png";
- return {name:clean(meta.display_name||meta.full_name||meta.name||staff?.display_name||profile?.full_name||user.email?.split("@")[0]||"Équipe ElooGo",120),avatar,title:clean(staff?.email_title||settings?.email_default_title||"Équipe ElooGo",160),signoff:clean(staff?.email_signoff||settings?.email_default_signoff||"Cordialement,",160),logo};
+ return {name:clean(meta.display_name||meta.full_name||meta.name||staff?.display_name||profile?.full_name||user.email?.split("@")[0]||"Équipe ElooGo",120),avatar,title:clean(settings?.email_default_title||"Équipe ElooGo",160),signoff:clean(staff?.email_signoff||settings?.email_default_signoff||"Cordialement,",160),logo};
 }
 function renderAttachments(value:any) {
  const files=Array.isArray(value)?value.filter((f:any)=>typeof f.filename==="string"):[];
