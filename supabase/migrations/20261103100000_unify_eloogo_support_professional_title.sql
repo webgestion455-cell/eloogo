@@ -8,7 +8,8 @@ returns table (
   display_name text,
   email text,
   role text,
-  professional_title text
+  professional_title text,
+  avatar_url text
 )
 language plpgsql
 stable
@@ -36,7 +37,8 @@ begin
     )::text,
     coalesce(u.email, '')::text,
     r.role::text,
-    coalesce((select nullif(btrim(email_default_title), '') from public.platform_settings where id = 1), 'Équipe ElooGo')::text
+    coalesce((select nullif(btrim(email_default_title), '') from public.platform_settings where id = 1), 'Équipe ElooGo')::text,
+    coalesce(nullif(btrim(u.raw_user_meta_data ->> 'avatar_url'), ''), nullif(btrim(u.raw_user_meta_data ->> 'picture'), ''))::text
   from auth.users u
   join public.user_roles r on r.user_id = u.id
   where r.role::text in ('admin', 'support')
