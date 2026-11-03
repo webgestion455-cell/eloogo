@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
@@ -8,11 +8,12 @@ const conversationId = "7a1873d7-c9d2-407c-9347-6c6e7c3c1b91";
 function createWorker(path: string) {
   const listeners = new Map<string, (event: any) => void>();
   const opened: string[] = [];
+  const shown: Array<{ title: string; options: Record<string, any> }> = [];
   const self = {
     location: { origin: "https://eloogo.app" },
     addEventListener: (type: string, handler: (event: any) => void) => listeners.set(type, handler),
     skipWaiting: async () => undefined,
-    registration: { showNotification: async () => undefined },
+    registration: { showNotification: async (title: string, options: Record<string, any>) => { shown.push({ title, options }); } },
     clients: {
       claim: async () => undefined,
       matchAll: async () => [],
@@ -21,7 +22,7 @@ function createWorker(path: string) {
   };
   const source = readFileSync(resolve(process.cwd(), path), "utf8");
   runInNewContext(source, { self, URL, Promise, Boolean, String });
-  return { listeners, opened };
+  return { listeners, opened, shown };
 }
 
 async function click(worker: ReturnType<typeof createWorker>, url: string) {
@@ -35,7 +36,33 @@ async function click(worker: ReturnType<typeof createWorker>, url: string) {
   await completion;
 }
 
-describe.each(["public/eloogo-sw.js", "public/sw.js"])("mobile push deep links: %s", (path) => {
+async function push(worker: ReturnType<typeof createWorker>, payload: Record<string, unknown>) {
+  let completion: Promise<void> | undefined;
+  const handler = worker.listeners.get("push");
+  if (!handler) throw new Error("push listener missing");
+  handler({
+    data: { json: () => payload },
+    waitUntil: (promise: Promise<void>) => { completion = promise; },
+  });
+  await completion;
+}
+
+describe.each(["public/eloogo-sw.js", "public/sw.js"])("mobile push notifications: %s", (path) => {
+  it("uses the ElooGo brand mark as the monochrome Android notification badge", async () => {
+    const worker = createWorker(path);
+    await push(worker, {
+      title: "Nouvelle commande",
+      body: "Une commande vient d'arriver.",
+      url: "/app/acme/orders",
+      tag: "order-created",
+    });
+    expect(worker.shown).toHaveLength(1);
+    expect(worker.shown[0].options.icon).toBe("/icon-512.png");
+    expect(worker.shown[0].options.badge).toBe("/notification-badge.svg");
+    expect(existsSync(resolve(process.cwd(), "public/notification-badge.svg"))).toBe(true);
+    expect(worker.shown[0].options.data.url).toBe("/app/acme/orders");
+  });
+
   it("opens a precise Super Admin conversation when the URL has section + conversation", async () => {
     const worker = createWorker(path);
     await click(worker, `/admin?section=outreach&conversation=${conversationId}`);

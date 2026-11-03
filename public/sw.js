@@ -70,7 +70,7 @@ self.addEventListener("push", (event) => {
   const options = {
     body: String(payload.body || "Une nouvelle activité nécessite votre attention."),
     icon: "/icon-512.png",
-    badge: "/icon-512.png",
+    badge: "/notification-badge.svg",
     tag: String(payload.tag || payload.notification_id || "eloogo-notification"),
     renotify: true,
     requireInteraction: Boolean(payload.requireInteraction),
