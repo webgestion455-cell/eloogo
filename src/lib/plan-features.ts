@@ -33,6 +33,11 @@ export const PAGE_FEATURE: Record<string, FeatureKey> = {
   driver: "delivery_tracking",
 };
 
+/** Fail closed while entitlement data is unavailable: paid routes must not flash open. */
+export function isFeatureLocked(features: Features | undefined, feature: FeatureKey) {
+  return !features || features[feature] !== true;
+}
+
 export function minPlanFor(f: FeatureKey) {
   return PLAN_MATRIX.find((p) => p.features[f])?.name ?? "Pro";
 }

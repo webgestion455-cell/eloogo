@@ -110,7 +110,7 @@ function TenantLayout() {
   }
 
   const feats = featsQ.data;
-  const locked = (key: string) => { const f = PAGE_FEATURE[key]; return Boolean(f && feats && !feats[f]); };
+  const locked = (key: string) => { const f = PAGE_FEATURE[key]; return Boolean(f && (!featsQ.isSuccess || !feats || feats[f] !== true)); };
   const seg = pathname.split("/")[3] ?? "";
   const lockedFeature = PAGE_FEATURE[seg] && locked(seg) ? PAGE_FEATURE[seg] : null;
   const tenantStatus = (data.tenant as Tenant & { status?: string }).status;
