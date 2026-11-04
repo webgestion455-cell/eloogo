@@ -3,7 +3,8 @@ import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
-import { formatMessageDateUtc } from "@/lib/message-date";
+import { formatMessageDateInTimeZone } from "@/lib/message-date";
+import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 
 const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(["image/jpeg","image/png","image/webp"]),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
 const startSchema = z.object({
@@ -59,7 +60,7 @@ function renderAttachments(value:any) {
  if(!files.length)return "";
  return '<div style="margin-top:12px;font-family:Verdana,Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0">'+(typeof f.email_url==="string"?'<a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a>':esc(String(f.filename).slice(0,180)))+'</div>').join("")+'</div>';
 }
-function emailThread(tenantName: string, logoUrl: string | null, messages: any[], newestFirst = true) {
+function emailThread(tenantName: string, logoUrl: string | null, messages: any[], newestFirst = true, recipientTimeZone = "UTC") {
   const rows = (newestFirst ? [...messages].reverse() : messages).map((m) => {
     const isBusiness = m.sender_type === "business";
     const name = String(m.sender_name || (isBusiness ? tenantName : "Client")).slice(0,120);
@@ -67,7 +68,7 @@ function emailThread(tenantName: string, logoUrl: string | null, messages: any[]
     const avatar = typeof m.sender_avatar_url === "string" && /^https:\/\//i.test(m.sender_avatar_url) ? m.sender_avatar_url : fallback;
     const raw = String(m.body_html || "");
     const body = raw.startsWith("[[ELOOGO_HTML_V1]]:") ? raw.slice("[[ELOOGO_HTML_V1]]:".length) : esc(m.body_text || "").replace(/\r?\n/g,"<br>");
-    const date = formatMessageDateUtc(m.created_at);
+    const date = formatMessageDateInTimeZone(m.created_at, recipientTimeZone);
     const label = isBusiness ? esc(tenantName) : "CLIENT";
     const signature = String(m.sender_signature || "").trim();
     const signoff = String(m.sender_signoff ?? "Cordialement,").trim();
@@ -147,11 +148,12 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
       const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
       const emailHistory=await createCustomerAttachmentLinks(history||[message],"tenant");
+      const recipientTimeZone = await resolveRecipientTimeZone(null, recipient, tenant.id);
       const tenantSettings = (tenant.settings && typeof tenant.settings === "object" ? tenant.settings : {}) as Record<string, any>;
       const emailLogo = [tenantSettings.email_logo_url,tenantSettings.logo_url,tenantSettings.logoUrl,tenantSettings.brand_logo_url,tenantSettings.branding?.logo_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|undefined;
       const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json","Idempotency-Key":"eloogo-tenant-email-"+message.id},body:JSON.stringify({
         from:tenant.name.replace(/[<>\r\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
-        html:emailThread(tenant.name,emailLogo||null,emailHistory),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
+        html:emailThread(tenant.name,emailLogo||null,emailHistory,true,recipientTimeZone),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
         attachments:imageFiles.map((file:any)=>({filename:file.filename,content:file.content,content_type:file.contentType})),
         headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id}
       })});
