@@ -683,7 +683,14 @@ function SchoolRegistrationForm({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const successRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (sent) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [sent]);
+  useEffect(() => {
+    if (!sent || !successRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      successRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [sent]);
 
   const currentClasses = cycles.find((c) => c.id === f.cycle)?.classes || ["Générale"];
 
@@ -742,7 +749,7 @@ function SchoolRegistrationForm({
 
   if (sent) {
     return (
-      <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-8 scroll-mt-24 rounded-3xl border border-primary/20 bg-primary/5 p-4 text-center shadow-sm sm:mx-auto sm:max-w-2xl sm:p-8">
+      <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="mt-8 scroll-mt-24 rounded-3xl border border-primary/20 bg-primary/5 p-4 text-center shadow-sm sm:mx-auto sm:max-w-2xl sm:p-8">
         <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
           <GraduationCap className="w-8 h-8" />
         </div>
@@ -896,7 +903,14 @@ function RequestForm({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const successRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (sent) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [sent]);
+  useEffect(() => {
+    if (!sent || !successRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      successRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [sent]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -950,7 +964,7 @@ function RequestForm({
 
   if (sent) {
     return (
-      <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-6 scroll-mt-24 rounded-2xl border bg-card p-4 sm:p-6">
+      <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="mt-6 scroll-mt-24 rounded-2xl border bg-card p-4 sm:p-6">
         <p className="font-semibold">Merci ! Votre demande a bien été envoyée.</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {kind === "booking"
@@ -1100,7 +1114,7 @@ function ReservationForm({ slug }: { slug: string }) {
       setBusy(false);
     }
   }
-  if (ok) return <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" className="mt-6 scroll-mt-24 rounded-xl border bg-card p-4 sm:p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</div>;
+  if (ok) return <div ref={successRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="mt-6 scroll-mt-24 rounded-xl border bg-card p-4 sm:p-6">Merci ! Votre demande de réservation est enregistrée. Le restaurant vous confirmera rapidement.</div>;
   return (
     <form onSubmit={submit} className="relative mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
       <PublicHoneypot />
