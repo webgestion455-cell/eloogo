@@ -122,6 +122,10 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
     // Platform notification URLs are constrained to validated internal inbox routes in the database.
     // Use the event type to open the relevant Super Admin section instead of always landing on overview.
     const conversationId = item.action_url.match(/[?&](?:conversation|contact)=([0-9a-f-]{36})/i)?.[1];
+    if (item.event_key === "platform.opportunity.new") {
+      void navigate({ to: "/admin-opportunites" });
+      return;
+    }
     onNavigateToSection(sectionForNotification(item.event_key), conversationId);
   }
 
