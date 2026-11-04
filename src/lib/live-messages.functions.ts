@@ -40,12 +40,12 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
  if(!email) throw new Error("payment_email_required");
  if(!phone) throw new Error("payment_phone_required");
+ const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
  const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
  if(pricingError) throw new Error("pricing_unavailable");
  const unitPrice=pricing?.unit_price_fcfa??25;
  const total=data.quantity*unitPrice;
  if(!Number.isSafeInteger(total)||total<25||total>25000000) throw new Error("invalid_message_quantity");
- const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
  const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"fedapay",status:"pending"}).select("id").single();
  if(error||!purchase) throw new Error("purchase_create_failed");
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
