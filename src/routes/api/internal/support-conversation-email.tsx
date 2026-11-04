@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { formatMessageDateUtc } from "@/lib/message-date";
+import { formatMessageDateInTimeZone } from "@/lib/message-date";
+import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     if (convError || !conversation) return Response.json({ error: "Conversation introuvable." }, { status: 404 });
     const { data: tenant, error: tenantError } = await db.from("tenants").select("id,name,email,created_by").eq("id", conversation.tenant_id).maybeSingle();
     if (tenantError || !tenant) return Response.json({ error: "Entreprise introuvable." }, { status: 404 });
+    let recipientUserId: string | null = tenant.created_by || null;
     let recipient = String(tenant.email || "").trim().toLowerCase();
     if (!recipient && tenant.created_by) {
       const { data } = await db.auth.admin.getUserById(tenant.created_by);
@@ -45,7 +47,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
       const { data: members } = await db.from("tenant_members").select("user_id,role").eq("tenant_id", tenant.id).in("role", ["owner","admin","proprietaire","administrateur"]).limit(10);
       for (const member of members || []) {
         const { data } = await db.auth.admin.getUserById(member.user_id);
-        if (data.user?.email) { recipient = data.user.email.trim().toLowerCase(); break; }
+        if (data.user?.email) { recipient = data.user.email.trim().toLowerCase(); recipientUserId = member.user_id; break; }
       }
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) || recipient.length > 320)
@@ -114,7 +116,8 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
         if (typeof historicalAvatar === "string") profileAvatars.set(senderId, historicalAvatar.slice(0, 2000));
       }
     }
-    const dateFormat = (value: string) => formatMessageDateUtc(value);
+    const recipientTimeZone = await resolveRecipientTimeZone(recipientUserId);
+    const dateFormat = (value: string) => formatMessageDateInTimeZone(value, recipientTimeZone);
     // Email clients often strip inline SVG, so use hosted SVG files via <img>:
     // support agents keep their real profile photo when available; otherwise use
     // a professional SVG avatar. Company messages always use a building SVG.
