@@ -3,7 +3,8 @@ import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
-import { formatMessageDateUtc } from "@/lib/message-date";
+import { formatMessageDateInTimeZone } from "@/lib/message-date";
+import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 
 const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(["image/jpeg","image/png","image/webp"]),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
 const startSchema=z.object({action:z.literal("start"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),bodyHtml:z.string().max(17980).default(""),attachments:z.array(outgoingImageSchema).max(3).default([])});
@@ -42,11 +43,11 @@ function renderAttachments(value:any) {
  if(!files.length)return "";
  return '<div style="margin-top:12px;font-family:Verdana,Arial,sans-serif"><div style="font-size:12px;line-height:1.5;color:#202124;margin-bottom:3px">Attachments</div>'+files.map((f:any)=>'<div style="font-size:13px;line-height:1.55;padding:1px 0">'+(typeof f.email_url==="string"?'<a href="'+esc(f.email_url)+'" style="color:#1a73e8;text-decoration:underline">'+esc(String(f.filename).slice(0,180))+'</a>':esc(String(f.filename).slice(0,180)))+'</div>').join("")+'</div>';
 }
-function renderThread(messages:any[], newestFirst=true, brandLogo="https://eloogo.app/icon-512.png"){
+function renderThread(messages:any[], newestFirst=true, brandLogo="https://eloogo.app/icon-512.png", recipientTimeZone="UTC"){
  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:20px 12px;background:#fff;font-family:Verdana,Arial,sans-serif;color:#202124"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;margin:auto;border-collapse:collapse"><tr><td align="center" style="padding:0 0 22px"><img src="'+esc(brandLogo)+'" width="48" height="48" alt="ElooGo" style="display:block;width:48px;height:48px;object-fit:contain;border:0"></td></tr>'+(newestFirst?[...messages].reverse():messages).map(m=>{
   const fromTeam=m.sender_type==="eloogo";const name=esc(String(m.sender_name||"ElooGo").slice(0,120));const avatar=typeof m.sender_avatar_url==="string"&&/^https:\/\//i.test(m.sender_avatar_url)?m.sender_avatar_url:(fromTeam?"https://eloogo.app/avatars/eloogo-support.svg":"https://eloogo.app/avatars/business.svg");
   const raw=String(m.body_html||"");const body=raw.startsWith("[[ELOOGO_HTML_V1]]:")?raw.slice("[[ELOOGO_HTML_V1]]:".length):esc(m.body_text||"").replace(/\r?\n/g,"<br>"); const label=fromTeam?"ELOOGO":"CLIENT";
-  const date=formatMessageDateUtc(m.created_at);
+  const date=formatMessageDateInTimeZone(m.created_at, recipientTimeZone);
   const signature=String(m.sender_signature||"").trim();
   const title=String(m.sender_title||"").trim();
   const signoff=String(m.sender_signoff||"Cordialement,").trim();
@@ -100,8 +101,9 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   if(insertError||!message)return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
   const {data:history}=await db.from("platform_customer_email_messages").select("*").eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
   const thread=history||[message];
+  const recipientTimeZone = await resolveRecipientTimeZone(null, recipient);
   const emailThread=await createCustomerAttachmentLinks(thread,"platform");
-  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"eloogo-platform-email-"+message.id},body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"platform+"+conversation.id+"@eloogo.app",subject,html:renderThread(emailThread,true,identity.logo),text:thread.map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),attachments:imageFiles.map((file:any)=>({filename:file.filename,content:file.content,content_type:file.contentType})),headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id}}),signal:AbortSignal.timeout(15000)});
+  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"eloogo-platform-email-"+message.id},body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"platform+"+conversation.id+"@eloogo.app",subject,html:renderThread(emailThread,true,identity.logo,recipientTimeZone),text:thread.map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),attachments:imageFiles.map((file:any)=>({filename:file.filename,content:file.content,content_type:file.contentType})),headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id}}),signal:AbortSignal.timeout(15000)});
   const result=await response.json().catch(()=>({})) as any;
   if(!response.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.message||"Échec Resend").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué : "+String(result.message||"erreur du fournisseur").slice(0,240)},{status:502});}
   await db.from("platform_customer_email_messages").update({delivery_status:"sent",resend_email_id:result.id||null}).eq("id",message.id);
