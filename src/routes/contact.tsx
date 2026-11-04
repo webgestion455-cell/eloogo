@@ -1,6 +1,6 @@
 import { sendContactNotification } from "@/lib/email.functions";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Mail, Clock, ShieldCheck, Loader2 } from "lucide-react";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
@@ -31,6 +31,15 @@ function Page() {
   const [f, setF] = useState({ name: "", email: "", company: "", phone: "", topic: TOPICS[0]!, message: "", consent: false });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!done || !resultRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      resultRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [done]);
   const set = (k: keyof typeof f, v: string | boolean) => setF({ ...f, [k]: v });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,7 +64,7 @@ function Page() {
         </Reveal>
         <Reveal delay={100} className="rounded-3xl border bg-card p-6 shadow-soft md:p-8">
           {done ? (
-            <div className="py-10 text-center"><StatusAnim status="success" className="mx-auto h-32 w-32" /><h2 className="mt-4 text-2xl font-semibold">Message envoyé</h2><p className="mt-2 text-muted-foreground">Merci {f.name.split(" ")[0]}, nous revenons vers vous très vite.</p>
+            <div ref={resultRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="scroll-mt-24 py-10 text-center outline-none"><StatusAnim status="success" className="mx-auto h-32 w-32" /><h2 className="mt-4 text-2xl font-semibold">Message envoyé</h2><p className="mt-2 text-muted-foreground">Merci {f.name.split(" ")[0]}, nous revenons vers vous très vite.</p>
               <Button variant="outline" className="mt-6 rounded-full" onClick={() => { setDone(false); setF({ ...f, message: "" }); }}>Envoyer un autre message</Button></div>
           ) : (
             <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
@@ -67,7 +76,7 @@ function Page() {
                 <div className="flex flex-wrap gap-2">{TOPICS.map((t) => <button type="button" key={t} onClick={() => set("topic", t)} className={`rounded-full border px-3 py-1.5 text-sm transition ${f.topic === t ? "border-foreground bg-foreground text-background" : "hover:border-foreground/40"}`}>{t}</button>)}</div>
               </div>
               <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-msg">Votre message *</Label><Textarea id="c-msg" required minLength={10} maxLength={3000} rows={6} placeholder="Décrivez votre activité, votre besoin et vos délais." value={f.message} onChange={(e) => set("message", e.target.value)} /><p className="text-right text-xs text-muted-foreground">{f.message.length}/3000</p></div>
-              <label className="flex items-start gap-2 text-sm text-muted-foreground sm:col-span-2"><input type="checkbox" className="mt-1" checked={f.consent} onChange={(e) => set("consent", e.target.checked)} />J'accepte que ElooGo utilise ces informations pour me recontacter.</label>
+              <label className="flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border-2 border-border bg-muted/30 p-4 text-sm leading-6 text-foreground transition-colors hover:border-primary/60 has-[:checked]:border-primary has-[:checked]:bg-primary/5 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 sm:col-span-2"><input type="checkbox" className="mt-0.5 h-5 w-5 min-h-5 min-w-5 shrink-0 cursor-pointer appearance-auto accent-primary" checked={f.consent} onChange={(e) => set("consent", e.target.checked)} /><span className="min-w-0 flex-1">J'accepte que ElooGo utilise ces informations pour me recontacter.</span></label>
               <Button type="submit" disabled={busy} className="rounded-full sm:col-span-2">{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Envoyer le message</Button>
             </form>
           )}
