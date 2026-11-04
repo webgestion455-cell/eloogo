@@ -13,6 +13,7 @@ const LINKS = [
   { to: "/secteurs", label: "Secteurs" },
   { to: "/tarifs", label: "Tarifs" },
   { to: "/securite", label: "Sécurité" },
+  { to: "/developers/", label: "Développeurs & API" },
   { to: "/assistance", label: "Assistance" },
   { to: "/carrieres", label: "Carrières" },
   { to: "/partenaires", label: "Partenaires" },
