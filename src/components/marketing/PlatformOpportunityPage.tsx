@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, BriefcaseBusiness, Building2, CheckCircle2, Handshake, Loader2, Mail, ShieldCheck, Sparkles, UploadCloud, FileText } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,15 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [pendingCvId, setPendingCvId] = useState<string | null>(null);
   const [cvUploadFailed, setCvUploadFailed] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!done || !resultRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      resultRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [done]);
   const update = (key: keyof FormState, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
   async function uploadCv(submissionId: string, file: File) {
     const path = `${submissionId}/cv.pdf`;
@@ -104,7 +113,7 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
         </Reveal>
         <Reveal delay={80} className="rounded-3xl border bg-card p-5 shadow-soft sm:p-8">
           {done ? (
-            <div className="flex min-h-80 flex-col items-center justify-center py-10 text-center">
+            <div ref={resultRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="flex min-h-80 scroll-mt-24 flex-col items-center justify-center py-10 text-center outline-none">
               <span className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="h-8 w-8" /></span>
               <h2 className="mt-5 text-2xl font-semibold">Demande bien reçue</h2>
               <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">{cvUploadFailed ? "Votre dossier est enregistré. Le CV n’a pas encore pu être joint ; utilisez le bouton ci-dessous pour réessayer." : "Merci. Votre dossier a été transmis à l’équipe ElooGo. Nous reviendrons vers vous si une suite est nécessaire."}</p>
@@ -125,7 +134,7 @@ export function PlatformOpportunityPage({ kind }: { kind: OpportunityKind }) {
               </div>
               <div className="space-y-2"><Label htmlFor="opp-message">{career ? "Présentez votre motivation *" : "Votre proposition *"}</Label><Textarea id="opp-message" required minLength={20} maxLength={6000} rows={5} value={form.message} onChange={(e) => update("message", e.target.value)} placeholder={career ? "Parlez-nous de votre parcours, de votre motivation et de vos disponibilités…" : "Décrivez votre organisation, la valeur proposée et la collaboration envisagée…"} /></div>
               <div className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true"><Label htmlFor="opp-website">Ne pas remplir</Label><Input id="opp-website" tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => update("website", e.target.value)} /></div>
-              <label className="flex items-start gap-3 text-sm leading-5"><input type="checkbox" checked={form.consent} onChange={(e) => update("consent", e.target.checked)} className="mt-1 h-4 w-4 accent-primary" required /><span>J’accepte que l’équipe ElooGo utilise ces informations pour traiter ma demande et me recontacter. Consultez notre <Link to="/privacy" className="font-medium text-primary underline">politique de confidentialité</Link>.</span></label>
+              <label className="flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border-2 border-border bg-muted/30 p-4 text-sm leading-6 transition-colors hover:border-primary/60 has-[:checked]:border-primary has-[:checked]:bg-primary/5 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2"><input type="checkbox" checked={form.consent} onChange={(e) => update("consent", e.target.checked)} className="mt-0.5 h-5 w-5 min-h-5 min-w-5 shrink-0 cursor-pointer appearance-auto accent-primary" required /><span className="min-w-0 flex-1 text-foreground">J’accepte que l’équipe ElooGo utilise ces informations pour traiter ma demande et me recontacter. Consultez notre <Link to="/privacy" className="font-semibold text-primary underline underline-offset-2">politique de confidentialité</Link>.</span></label>
               <Button type="submit" disabled={busy} className="h-12 w-full rounded-xl">{busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Envoi en cours…</> : <>Envoyer ma demande <ArrowRight className="ml-2 h-4 w-4" /></>}</Button>
             </form>
           )}
