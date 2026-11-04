@@ -19,11 +19,14 @@ export async function resolveRecipientTimeZone(userId?: string | null, email?: s
       resolvedUserId ? db.from("profiles").select("*").eq("id", resolvedUserId).maybeSingle() : Promise.resolve({ data: null }),
     ]);
     const authUser = authResult?.user;
-    const metadata = {
+    if (email && authUser?.email && authUser.email.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      resolvedUserId = null;
+    }
+    const metadata = resolvedUserId ? {
       ...((authUser?.app_metadata || {}) as Record<string, unknown>),
       ...((authUser?.user_metadata || {}) as Record<string, unknown>),
-    };
-    const profileFields = (profile || {}) as Record<string, unknown>;
+    } : {};
+    const profileFields = (resolvedUserId ? profile : null || {}) as Record<string, unknown>;
     const candidate = [
       customer.time_zone, customer.timezone, customer.iana_timezone,
       metadata.time_zone, metadata.timezone, metadata.iana_timezone,
