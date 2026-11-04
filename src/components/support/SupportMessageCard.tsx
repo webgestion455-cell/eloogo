@@ -167,7 +167,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             )}
           </div>
           {isSupport && (
-            <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-[20px] flex flex-col text-[14px] leading-[1.7] text-[#2b2e2f]">
+            <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-[55px] flex flex-col text-[14px] leading-[1.7] text-[#2b2e2f]">
               <p className="m-0 mb-[8px]">{platformIdentity?.signoff || "Cordialement,"}</p>
               <p className="m-0 mb-[8px] font-medium">{author}<span className="font-normal"> | {platformIdentity?.title || agent?.professional_title?.trim() || "Spécialiste Senior du Service Client"}</span></p>
               <p className="m-0 font-normal">ELOOGO</p>
