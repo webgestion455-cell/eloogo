@@ -69,18 +69,6 @@ export function PublicSupportChatWidget() {
     return () => { active = false; };
   }, [token]);
   useEffect(() => { if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [open, messages.data?.messages.length]);
-  async function begin() {
-    if (starting) return;
-    setStarting(true);
-    try {
-      const result = await startChat({ data: { token: token ?? undefined, name: name.trim(), email: email.trim() || undefined } });
-      setToken(result.token);
-      try { localStorage.setItem(TOKEN_KEY, result.token); } catch { /* Session remains in memory. */ }
-      await qc.invalidateQueries({ queryKey: ["eloogo-public-support-messages", result.token] });
-    } catch {
-      toast.error("Impossible d’ouvrir la discussion. Réessayez.");
-    } finally { setStarting(false); }
-  }
   async function toggleNotifications() {
     if (!token) return toast.error("Commencez une discussion pour activer les notifications.");
     if (pushBusy) return;
@@ -159,7 +147,21 @@ export function PublicSupportChatWidget() {
         <Button type="button" variant="outline" size="sm" className="min-h-9 rounded-full" disabled={pushBusy || !token} aria-pressed={notifications} onClick={() => void toggleNotifications()}>{pushBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/> : notifications ? <BellOff className="mr-1.5 h-3.5 w-3.5"/> : <Bell className="mr-1.5 h-3.5 w-3.5"/>}{notifications ? "Désactiver" : "Activer"}</Button>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3 sm:p-4">
-        {!token && <div className="space-y-2 rounded-xl border bg-background p-3"><p className="text-sm font-medium">Comment pouvons-nous vous aider ?</p><Input value={name} onChange={e=>setName(e.target.value)} placeholder="Votre nom *" maxLength={100} aria-label="Votre nom" /><Input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} aria-label="Votre e-mail" /><Button type="button" className="w-full" disabled={starting || name.trim().length<2} onClick={()=>void begin()}>{starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}Commencer la discussion</Button></div>}
+        {!token && <form onSubmit={submit} className="space-y-3 rounded-xl border bg-background p-4 shadow-sm">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold">Comment pouvons-nous vous aider ?</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">Présentez votre demande. Notre équipe ElooGo vous répondra directement dans cette discussion.</p>
+          </div>
+          <div className="grid gap-2">
+            <Input value={name} onChange={e=>setName(e.target.value)} placeholder="Votre nom *" maxLength={100} aria-label="Votre nom" autoComplete="name" required />
+            <Input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Votre e-mail (facultatif)" maxLength={254} aria-label="Votre e-mail" autoComplete="email" />
+            <textarea value={body} onChange={e=>setBody(e.target.value)} maxLength={4000} rows={4} aria-label="Votre message au support" placeholder="Écrivez votre message ici…" required className="min-h-28 w-full min-w-0 resize-y rounded-xl border bg-background px-3 py-2.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-muted-foreground">{body.length}/4 000 caractères</span>
+              <Button type="submit" className="min-h-11 shrink-0 rounded-xl px-5" disabled={sending || starting || name.trim().length<2 || !body.trim()}>{sending || starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Send className="mr-2 h-4 w-4"/>}Envoyer mon message</Button>
+            </div>
+          </div>
+        </form>}
         {messages.isError && token && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
         {rows.map(message => <SupportMessageCard
           key={message.id}
