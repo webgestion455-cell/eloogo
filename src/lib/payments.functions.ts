@@ -74,14 +74,12 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
   .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
-    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
-    if (!tenant?.country) return [];
     try {
-      const groups = qosPayCollectionGroups(await listQosPayOperators(), tenant.country);
+      const groups = qosPayCollectionGroups(await listQosPayOperators());
       return groups.flatMap((group) => (group.operators ?? []).map((operator) => ({
         countryCode: group.countryCode,
         name: group.name,
-        currencyCode: group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF",
+        currencyCode: group.currencies?.[0] ?? "",
         operatorId: operator.operatorId,
         description: operator.description || operator.operatorId,
       })));
@@ -170,7 +168,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
           msisdn: phone.number.replace(/[^0-9]/g, ""),
           operatorId: selected.operator.operatorId,
           countryCode: selected.group.countryCode,
-          currencyCode: selected.group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF",
+          currencyCode: selected.group.currencies?.[0] ?? "",
           firstName: names[0] || "Client",
           lastName: names.slice(1).join(" ") || "ElooGo",
           ...(context.claims?.email ? { customerEmail: context.claims.email } : {}),
