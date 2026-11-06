@@ -127,7 +127,7 @@ function Billing() {
       {method === "mobile_money" && data?.cfg.qospay && (data.cfg.qosPayOperators?.length ?? 0) > 0 && (
         <div className="mx-auto mt-3 max-w-xl rounded-xl border bg-card p-4">
           <label className="mb-2 block text-sm font-medium" htmlFor="billing-qos-operator">Opérateur Mobile Money</label>
-          <select id="billing-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={qosOperatorId || data.cfg.qosPayOperators[0]?.operatorId ?? ""} onChange={(event) => setQosOperatorId(event.target.value)}>
+          <select id="billing-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId || data.cfg.qosPayOperators[0]?.operatorId || "")} onChange={(event) => setQosOperatorId(event.target.value)}>
             {data.cfg.qosPayOperators.map((operator: { countryCode: string; operatorId: string; description: string; name: string }) => <option key={operator.countryCode + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
           </select>
           <p className="mt-2 text-xs text-muted-foreground">La demande sera envoyée au numéro de téléphone enregistré dans les coordonnées de votre espace.</p>
