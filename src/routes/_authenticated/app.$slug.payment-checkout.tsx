@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
+import { ArrowLeft, Check, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
@@ -89,7 +89,7 @@ function UnifiedPaymentCheckout() {
   const providerOptions = (() => {
     if (method === "mobile_money") return [
       ...(config?.fedapay ? [{ id: "fedapay" as const, title: "FedaPay", description: "Paiement Mobile Money via FedaPay", logo: "fedapay" }] : []),
-      ...(config?.qospay ? [{ id: "qospay" as const, title: "QOSPAY", description: operatorList.length ? "Paiement Mobile Money via QOSPAY" : "Compte QOSPAY activé · routes opérateur en cours de vérification", logo: "qospay" }] : []),
+      ...(config?.qospay && operatorList.length > 0 ? [{ id: "qospay" as const, title: "QOSPAY", description: "Paiement Mobile Money via QOSPAY", logo: "qospay" }] : []),
     ];
     if (method === "card" && config?.stripe) return [{ id: "stripe" as const, title: "Stripe", description: "Paiement sécurisé par carte bancaire", logo: "stripe" }];
     if (method === "paypal" && config?.paypal) return [{ id: "paypal" as const, title: "PayPal", description: "Paiement avec votre compte PayPal", logo: "paypal" }];
@@ -182,7 +182,7 @@ function UnifiedPaymentCheckout() {
                 </div>
                 <span className="mt-3 block text-sm font-semibold sm:mt-4 sm:text-base">{item === "mobile_money" ? "Mobile Money" : item === "card" ? "Carte bancaire" : "PayPal"}</span>
                 <span className="mt-1 text-xs leading-5 text-muted-foreground sm:text-sm">{item === "mobile_money" ? "Opérateurs disponibles dans le pays du client" : item === "card" ? "Visa, Mastercard et cartes compatibles" : "Lorsque PayPal est activé"}</span>
-                <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-pink">Continuer <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></span>
+                
               </button>)}
             </div>}
           </> : <>
@@ -196,15 +196,15 @@ function UnifiedPaymentCheckout() {
               </button>)}
             </div> : <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">{method === "mobile_money" ? "Aucun prestataire Mobile Money ne dispose actuellement d'une route active pour ce pays." : "Ce prestataire n'est pas activé pour cette opération."}</div>}
             {provider === "qospay" && <div className="min-w-0 rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
-              <p className="text-sm font-semibold">Choisissez votre opérateur</p>
+              <p className="text-sm font-semibold">Choisissez votre opérateur QOSPAY</p>
               <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
                 {operatorList.map((item) => <button key={item.countryCode + item.operatorId} type="button" onClick={() => setOperatorId(item.operatorId)} className={`flex items-center gap-3 rounded-xl border p-3 text-left ${(operatorId || operatorList[0]?.operatorId) === item.operatorId ? "border-pink bg-pink/5" : "hover:border-foreground/30"}`}>
                   <PaymentLogo method={item.description + " " + item.name} className="h-9 w-14" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.description || item.name}</span><span className="block text-xs text-muted-foreground">{item.name}</span></span>
                   {(operatorId || operatorList[0]?.operatorId) === item.operatorId && <Check className="h-4 w-4 text-pink" />}
                 </button>)}
               </div>
-              {!operatorList.length && <p className="text-sm text-muted-foreground">Aucun opérateur actif n'est disponible.</p>}
-              <div className="mt-4 space-y-2"><label htmlFor="qospay-phone" className="block text-sm font-medium">Numéro Mobile Money</label><input id="qospay-phone" type="tel" inputMode="tel" autoComplete="tel" value={qosPhone} onChange={(event) => setQosPhone(event.target.value)} placeholder="Ex. +229 01 23 45 67 89" className="h-11 w-full rounded-xl border bg-background px-3 text-base outline-none transition focus:border-pink focus:ring-2 focus:ring-pink/20" /><p className="text-xs text-muted-foreground">Le numéro enregistré est proposé par défaut. Vous pouvez le modifier et saisir celui qui recevra la demande de paiement.</p></div>
+              {!operatorList.length && <p className="text-sm text-muted-foreground">Aucune route QOSPAY compatible n’est disponible pour le pays de cet espace. Le paiement reste bloqué pour éviter une demande vers un mauvais opérateur.</p>}
+              {operatorList.length > 0 && <div className="mt-4 space-y-2"><label htmlFor="qospay-phone" className="block text-sm font-medium">Numéro Mobile Money</label><input id="qospay-phone" type="tel" inputMode="tel" autoComplete="tel" value={qosPhone} onChange={(event) => setQosPhone(event.target.value)} placeholder="Ex. +229 01 23 45 67 89" className="h-11 w-full rounded-xl border bg-background px-3 text-base outline-none transition focus:border-pink focus:ring-2 focus:ring-pink/20" /><p className="text-xs text-muted-foreground">Le numéro enregistré est proposé par défaut. Vous pouvez le modifier et saisir celui qui recevra la demande de paiement.</p></div>}
             </div>}
           </>}
           {step === "method" && <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><span>Paiement confirmé uniquement après validation du prestataire.</span></div>}
