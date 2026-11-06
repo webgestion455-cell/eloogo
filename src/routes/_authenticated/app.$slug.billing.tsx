@@ -116,7 +116,7 @@ function Billing() {
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 text-[10px] text-pink-foreground">-17 %</span></button>
       </div></div>
       <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">{REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 ${region === r.id ? "border-pink bg-pink/10 font-semibold" : "text-muted-foreground"}`}>{r.label}</button>)}</div>
-      {data && regionReady && methods.length === 0 && (
+      {data && regionReady && !operatorsQuery.isLoading && methods.length === 0 && (
         <div role="status" className="mx-auto mt-4 max-w-2xl rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
           <p className="font-semibold">Aucun moyen de paiement n’est activé pour {REGIONS.find((item) => item.id === region)?.label ?? "cette région"}.</p>
           <p className="mt-1 text-muted-foreground">Le paiement Mobile Money dépend du prestataire activé pour votre région. Sélectionnez l’Afrique (FCFA) ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
