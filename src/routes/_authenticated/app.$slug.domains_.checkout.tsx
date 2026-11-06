@@ -45,7 +45,7 @@ function Checkout() {
   const [qosOperatorId, setQosOperatorId] = useState("");
   if (!can("settings.manage")) return <Forbidden />;
 
-  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : m.id === "qospay" ? Boolean(pay.data?.qospay && qosOperators.length > 0) : pay.data?.fedapay }));
+  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : m.id === "qospay" ? Boolean(pay.data?.qospay) : pay.data?.fedapay }));
   const chosen = method && methods.some((m) => m.id === method && m.on)
     ? method
     : methods.find((m) => m.on)?.id ?? null;
