@@ -8,7 +8,6 @@ import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, 
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
-const QOSPAY_ONLY_MODE = true;
 
 /** Search: live Cloudflare availability + real price × 1.35. Never from the browser. */
 export const searchDomains = createServerFn({ method: "POST" })
@@ -48,7 +47,6 @@ export const purchaseDomain = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
-    if (QOSPAY_ONLY_MODE && data.provider !== "qospay") return { status: "provider_not_configured" as const };
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;

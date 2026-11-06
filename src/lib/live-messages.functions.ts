@@ -6,8 +6,6 @@ import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
 import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
-const QOSPAY_ONLY_MODE = true;
-
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
 .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
@@ -36,8 +34,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
- if (QOSPAY_ONLY_MODE && data.provider === "fedapay") return { status: "not_configured" as const };
- const useQosPay = QOSPAY_ONLY_MODE || (data.provider ? data.provider === "qospay" : Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]))));
+ const useQosPay = data.provider ? data.provider === "qospay" : Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
  if (useQosPay) {
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
   if (!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
