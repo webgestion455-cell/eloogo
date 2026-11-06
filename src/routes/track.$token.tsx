@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
-import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions } from "@/lib/order-checkout.functions";
+import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions, reconcileQosPayOrder } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
@@ -74,11 +74,18 @@ function Track() {
   const [paymentBusy, setPaymentBusy] = useState(false);
   const destinationAttempted = useRef<string | null>(null);
   const resumePayment = useServerFn(resumeOrderPayment);
+  const reconcileQosPay = useServerFn(reconcileQosPayOrder);
+  const isQosPayOrder = useRef(false);
   const resolveDestination = useServerFn(resolveOrderDestination);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["track", token],
-    queryFn: async () => (await db.rpc("get_order_tracking", { p_token: token })).data as Tracking | null,
+    queryFn: async () => {
+      if (isQosPayOrder.current) await reconcileQosPay({ data: { trackingToken: token } }).catch(() => null);
+      const tracking = (await db.rpc("get_order_tracking", { p_token: token })).data as Tracking | null;
+      isQosPayOrder.current = Boolean(tracking?.payment_reference?.startsWith("ELOOGO_"));
+      return tracking;
+    },
     refetchInterval: (q) =>
       ["delivered", "completed", "cancelled"].includes(q.state.data?.status ?? "") ? false : 5000,
   });
