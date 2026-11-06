@@ -175,6 +175,17 @@ export async function getQosPayTransactionStatus(transRef: string): Promise<QosT
   return result.data;
 }
 
+/** Accept only secure provider continuation URLs before redirecting a customer. */
+export function getQosPayContinuationUrl(result: QosCollectionResult): string | null {
+  if (!result.continuationUrl) return null;
+  try {
+    const url = new URL(result.continuationUrl);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Exposed for tests and diagnostics; contains no credentials. */
 export function getQosPayApiBaseUrl(): string {
   return apiBaseUrl();
