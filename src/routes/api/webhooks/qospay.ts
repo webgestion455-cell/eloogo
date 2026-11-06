@@ -46,8 +46,10 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("status lookup unavailable", { status: 503 });
         }
         const normalized = String(status.status ?? "").toUpperCase();
+        if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) return new Response("pending", { status: 202 });
         const planMatch = /^ELOOGO_PLAN_([0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{16})$/i.exec(transRef);
         if (planMatch) {
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({
             eventId: `qospay_${transRef}`,
             provider: "qospay",
@@ -61,6 +63,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
 
         const domainMatch = /^ELOOGO_DOMAIN_([0-9a-f-]{36})_([1-5])_([a-z0-9]{16})$/i.exec(transRef);
         if (domainMatch) {
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({ eventId: `qospay_${transRef}`, provider: "qospay", ref: `dom:${domainMatch[1]}:${domainMatch[2]}`, amount: Number(status.amount), currency: String(status.currencyCode ?? ""), payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } });
           return activated ? new Response("ok") : new Response("domain fulfillment failed", { status: 500 });
         }
@@ -68,6 +71,13 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const liveMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(transRef);
         if (liveMatch) {
           const purchaseId = liveMatch[1];
+          if (normalized !== "SUCCESSFUL") {
+            if (["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized)) {
+              await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchaseId).eq("status", "pending");
+              return new Response("failed");
+            }
+            return new Response("unrecognized status", { status: 202 });
+          }
           const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status").eq("id", purchaseId).maybeSingle();
           if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
           if (purchase.status === "paid") return new Response("ok");
