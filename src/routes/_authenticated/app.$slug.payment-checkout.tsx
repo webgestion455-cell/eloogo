@@ -46,9 +46,9 @@ function UnifiedPaymentCheckout() {
   const subscriptionAltFn = useServerFn(createAltCheckout);
   const liveWalletFn = useServerFn(getLiveMessageWallet);
   const liveBuyFn = useServerFn(createLiveMessageCheckout);
-  const [method, setMethod] = useState<Method | null>(search.method ?? null);
+  const method: Method | null = search.method ?? null;
   const [provider, setProvider] = useState<Provider | null>(null);
-  const [step, setStep] = useState<"method" | "provider">(search.step === "provider" && search.method ? "provider" : "method");
+  const step: "method" | "provider" = search.step === "provider" && search.method ? "provider" : "method";
   const [operatorId, setOperatorId] = useState("");
   const [busy, setBusy] = useState(false);
   const [years, setYears] = useState(search.years ?? 1);
