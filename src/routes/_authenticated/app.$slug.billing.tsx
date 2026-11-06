@@ -111,7 +111,13 @@ function Billing() {
     } catch (error) {
       console.error("Subscription checkout failed", error);
       const detail = error instanceof Error ? error.message : "";
-      if (detail.includes("qospay_operator_discovery_failed")) {\n        toast.error("QOSPAY ne parvient pas à charger les opérateurs de votre pays. Vérifiez l’activation des routes de collecte auprès de QOSIC.");\n      } else if (detail.includes("qospay_operator_unavailable")) {\n        toast.error("Aucun opérateur QOSPAY de collecte en XOF n’est configuré pour le pays de cet espace.");\n      } else if (detail.includes("qospay_collection_failed")) {\n        toast.error("QOSPAY a refusé ou n’a pas pu démarrer la collecte. Vérifiez le compte marchand, le portefeuille et les opérateurs activés.");\n      } else if (detail.includes("invalid_plan") || detail.includes("invalid_payment_region")) {
+      if (detail.includes("qospay_operator_discovery_failed")) {
+        toast.error("QOSPAY ne parvient pas à charger les opérateurs de votre pays. Vérifiez l’activation des routes de collecte auprès de QOSIC.");
+      } else if (detail.includes("qospay_operator_unavailable")) {
+        toast.error("Aucun opérateur QOSPAY de collecte en XOF n’est configuré pour le pays de cet espace.");
+      } else if (detail.includes("qospay_collection_failed")) {
+        toast.error("QOSPAY a refusé ou n’a pas pu démarrer la collecte. Vérifiez le compte marchand, le portefeuille et les opérateurs activés.");
+      } else if (detail.includes("invalid_plan") || detail.includes("invalid_payment_region")) {
         toast.error("Le tarif ou le moyen de paiement de cette région n’est pas disponible. Vérifiez la région sélectionnée.");
       } else if (detail.includes("payment_phone_required")) {
         toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace pour utiliser Mobile Money.");
