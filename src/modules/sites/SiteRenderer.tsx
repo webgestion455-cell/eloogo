@@ -1304,6 +1304,8 @@ function Checkout({
     bank: { name: string; account: string; holder: string } | null;
   } | null>(null);
   const [methodsLoading, setMethodsLoading] = useState(true);
+  const [qosPayOperators, setQosPayOperators] = useState<Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }>>([]);
+  const [qosOperatorId, setQosOperatorId] = useState("");
   useEffect(() => {
     let alive = true;
     setMethodsLoading(true);
@@ -1314,6 +1316,9 @@ function Checkout({
         if (!alive) return;
         setServerMethods(result.methods);
         setServerPaymentDetails(result.paymentDetails ?? null);
+        const operators = result.qosPayOperators ?? [];
+        setQosPayOperators(operators);
+        setQosOperatorId((current) => operators.some((operator: { operatorId: string }) => operator.operatorId === current) ? current : (operators[0]?.operatorId ?? ""));
       })
       .catch(() => { if (alive) setServerMethods([]); })
       .finally(() => { if (alive) setMethodsLoading(false); });
@@ -1483,6 +1488,7 @@ function Checkout({
           items: payloadItems,
           promo: f.promo.trim() || undefined,
           paymentMethod,
+          ...(paymentMethod === "mobile_money" && qosOperatorId ? { qosOperatorId } : {}),
         },
       });
 
