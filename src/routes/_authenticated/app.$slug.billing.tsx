@@ -13,7 +13,7 @@ import { formatDateTime, statusText } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { createSubscriptionCheckout, createAltCheckout, paymentsConfigured } from "@/lib/payments.functions";
+import { createSubscriptionCheckout, createAltCheckout, paymentsConfigured, getQosPayOperators } from "@/lib/payments.functions";
 import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
@@ -31,6 +31,8 @@ function Billing() {
   const [busy, setBusy] = useState<string | null>(null);
   const checkout = useServerFn(createSubscriptionCheckout);
   const cfg = useServerFn(paymentsConfigured);
+  const loadOperators = useServerFn(getQosPayOperators);
+  const { data: qosOperators = [] } = useQuery({ queryKey: ["qospay-operators", tenant.id], queryFn: () => loadOperators(), staleTime: 60_000, retry: 1 });
   const alt = useServerFn(createAltCheckout);
   const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
@@ -45,7 +47,7 @@ function Billing() {
     },
   });
 
-  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (data.cfg.fedapay || data.cfg.qospay))) : [];
+  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (data.cfg.fedapay || (data.cfg.qospay && qosOperators.length > 0)))) : [];
 
   const methodsKey = methods.join(",");
   useEffect(() => {
@@ -74,8 +76,8 @@ function Billing() {
     try {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
       const m = methods.includes(method) ? method : methods[0];
-      const provider = m === "paypal" ? "paypal" : (data?.cfg.qospay ? "qospay" : "fedapay");
-      const selectedQosOperatorId = qosOperatorId || data?.cfg.qosPayOperators?.[0]?.operatorId;
+      const provider = m === "paypal" ? "paypal" : (data?.cfg.qospay && qosOperators.length > 0 ? "qospay" : "fedapay");
+      const selectedQosOperatorId = qosOperatorId || qosOperators[0]?.operatorId;
       const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider, ...(provider === "qospay" && selectedQosOperatorId ? { qosOperatorId: selectedQosOperatorId } : {}) } });
       if (r.status === "redirect") window.location.href = r.url;
       else if (r.status === "pending") toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone ; l’abonnement sera activé après confirmation.");
@@ -121,14 +123,14 @@ function Billing() {
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : (data?.cfg.fedapay || data?.cfg.qospay); const label = m === "mobile_money" && data?.cfg.qospay ? "Mobile Money (QOSPAY)" : { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (FedaPay)" }[m]; return (
+        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : (data?.cfg.fedapay || data?.cfg.qospay); const label = m === "mobile_money" && data?.cfg.qospay && qosOperators.length > 0 ? "Mobile Money (QOSPAY)" : { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (FedaPay)" }[m]; return (
           <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
       </div>
-      {method === "mobile_money" && data?.cfg.qospay && (data.cfg.qosPayOperators?.length ?? 0) > 0 && (
+      {method === "mobile_money" && data?.cfg.qospay && qosOperators.length > 0 && (
         <div className="mx-auto mt-3 max-w-xl rounded-xl border bg-card p-4">
           <label className="mb-2 block text-sm font-medium" htmlFor="billing-qos-operator">Opérateur Mobile Money</label>
-          <select id="billing-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId || data.cfg.qosPayOperators[0]?.operatorId || "")} onChange={(event) => setQosOperatorId(event.target.value)}>
-            {data.cfg.qosPayOperators.map((operator: { countryCode: string; operatorId: string; description: string; name: string }) => <option key={operator.countryCode + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
+          <select id="billing-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId || qosOperators[0]?.operatorId || "")} onChange={(event) => setQosOperatorId(event.target.value)}>
+            {qosOperators.map((operator: { countryCode: string; operatorId: string; description: string; name: string }) => <option key={operator.countryCode + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
           </select>
           <p className="mt-2 text-xs text-muted-foreground">La demande sera envoyée au numéro de téléphone enregistré dans les coordonnées de votre espace.</p>
         </div>
