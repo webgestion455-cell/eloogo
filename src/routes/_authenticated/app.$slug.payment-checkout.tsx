@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
+import { ArrowLeft, Check, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
@@ -182,7 +182,7 @@ function UnifiedPaymentCheckout() {
                 </div>
                 <span className="mt-3 block text-sm font-semibold sm:mt-4 sm:text-base">{item === "mobile_money" ? "Mobile Money" : item === "card" ? "Carte bancaire" : "PayPal"}</span>
                 <span className="mt-1 text-xs leading-5 text-muted-foreground sm:text-sm">{item === "mobile_money" ? "Opérateurs disponibles dans le pays du client" : item === "card" ? "Visa, Mastercard et cartes compatibles" : "Lorsque PayPal est activé"}</span>
-                <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-pink">Sélectionner <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></span>
+                
               </button>)}
             </div>}
           </> : <>
