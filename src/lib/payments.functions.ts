@@ -74,10 +74,8 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
   .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
-    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
-    if (!tenant?.country) return [];
     try {
-      const groups = qosPayCollectionGroups(await listQosPayOperators(), tenant.country);
+      const groups = qosPayCollectionGroups(await listQosPayOperators());
       return groups.flatMap((group) => (group.operators ?? []).map((operator) => ({
         countryCode: group.countryCode,
         name: group.name,
