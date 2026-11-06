@@ -18,7 +18,7 @@ function Mark({ brand }: { brand: Brand }) {
     case "visa": return <svg {...common}><text x="90" y="47" textAnchor="middle" fontFamily="Arial" fontSize="52" fontStyle="italic" fontWeight="900" letterSpacing="-3" fill="#173B7A">VISA</text></svg>;
     case "mastercard": return <svg {...common}><circle cx="73" cy="31" r="23" fill="#EB001B"/><circle cx="107" cy="31" r="23" fill="#F79E1B" fillOpacity=".95"/><text x="90" y="61" textAnchor="middle" fontFamily="Arial" fontSize="10" fontWeight="700" fill="#333">mastercard</text></svg>;
     case "paypal": return <svg {...common}><path d="M45 10h35c19 0 27 10 23 27-4 16-14 22-31 22H56l-4 5H31l10-47c1-5 2-7 4-7Z" fill="#003087"/><path d="M65 17h35c18 0 25 10 21 26-4 15-14 21-30 21H76l-4 5H52l10-45c1-5 1-7 3-7Z" fill="#009CDE"/></svg>;
-    case "fedapay": return <svg {...common}><path d="M24 13h42c17 0 25 9 22 23-3 14-13 21-29 21H43l-4 7H18l10-44c1-5 2-7  -4-7Z" fill="#E83E8C"/><text x="119" y="42" textAnchor="middle" fontFamily="Arial" fontSize="25" fontWeight="800" fill="#26213B">FedaPay</text></svg>;
+    case "fedapay": return <svg {...common}><path d="M28 10h35c15 0 22 8 19 21-3 13-12 19-26 19H43l-4 7H18l10-40c1-4 1-7 0-7Z" fill="#E83E8C"/><text x="119" y="42" textAnchor="middle" fontFamily="Arial" fontSize="25" fontWeight="800" fill="#26213B">FedaPay</text></svg>;
     case "qospay": return <svg {...common}><rect x="8" y="7" width="164" height="50" rx="12" fill="#F1F5FA"/><path d="M27 32a14 14 0 1 1 28 0 14 14 0 0 1-28 0Zm22 10 10 9" fill="none" stroke="#173B70" strokeWidth="5" strokeLinecap="round"/><text x="112" y="41" textAnchor="middle" fontFamily="Arial" fontSize="25" fontWeight="900" letterSpacing="1" fill="#173B70">QOSPAY</text></svg>;
     case "stripe": return word("stripe", "#635BFF");
   }
