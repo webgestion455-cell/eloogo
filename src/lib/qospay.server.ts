@@ -46,14 +46,26 @@ export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue:
   if (!country) return [];
   const code = country.code.toUpperCase();
   const dial = country.dial;
+  const countryName = normalize(country.name);
   return groups.filter((group) => {
-    const service = String(group.providerServiceType ?? "").toLowerCase();
+    // QOSPAY responses may identify a country by ISO-2, international dial code,
+    // or its display name. Compare all three without matching other countries
+    // that happen to share the same currency.
     const providerCountry = String(group.countryCode ?? "").trim().toUpperCase();
     const providerDial = providerCountry.replace(/\D/g, "");
-    const countryMatches = providerCountry === code || providerDial === dial;
-    return countryMatches &&
-      (service === "collection" || service === "collectionandfundstransfer" || service.includes("collection")) &&
-      Array.isArray(group.currencies) && group.currencies.some((currency) => String(currency).toUpperCase() === country.currency);
+    const providerName = normalize(String(group.name ?? ""));
+    const countryMatches = providerCountry === code ||
+      providerDial === dial ||
+      providerName === countryName;
+    // Normalize separators/case in provider service labels (e.g. "Collection -
+    // Funds Transfer") while still requiring a collection-capable route.
+    const service = normalize(String(group.providerServiceType ?? "")).replace(/[^a-z]/g, "");
+    const currencies = Array.isArray(group.currencies) ? group.currencies : [];
+    const currencyMatches = currencies.some((currency) =>
+      String(currency).trim().toUpperCase() === country.currency
+    );
+    return countryMatches && service.includes("collection") && currencyMatches &&
+      Array.isArray(group.operators) && group.operators.length > 0;
   });
 }
 
