@@ -97,7 +97,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("retry", { status: 500 });
         }
         if (!order) return new Response("unknown reference", { status: 404 });
-        if (order.payment_status === "paid") return new Response("ok");
+        if (order.payment_status === "paid" && normalized !== "SUCCESSFUL") return new Response("ok");
         if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) {
           return new Response("pending", { status: 202 });
         }
