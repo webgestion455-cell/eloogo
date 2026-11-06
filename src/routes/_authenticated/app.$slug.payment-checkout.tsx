@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { PaymentLogo } from "@/components/payments/PaymentLogos";
+import { PaymentLogo } from "@/components/payments/PaymentNetworkLogos";
 import { paymentsConfigured, getQosPayOperators, createSubscriptionCheckout, createAltCheckout } from "@/lib/payments.functions";
 import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
 import { getLiveMessageWallet, createLiveMessageCheckout } from "@/lib/live-messages.functions";
