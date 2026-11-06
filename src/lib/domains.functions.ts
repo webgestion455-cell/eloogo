@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
 import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
@@ -43,7 +43,7 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay", "qospay"]), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay", "qospay"]), qosOperatorId: z.string().trim().min(1).max(80).optional(), qosPhone: z.string().trim().min(8).max(20).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
@@ -112,7 +112,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (data.provider === "qospay") {
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
-      const phone = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
+      const phone = data.qosPhone ? resolveFedaPayPhone(data.qosPhone, tenantContact?.country) : resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
       if (!phone) throw new Error("payment_phone_required");
       let groups;
       try {
