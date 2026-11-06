@@ -70,7 +70,7 @@ function UnifiedPaymentCheckout() {
   if (search.type === "live" && tenant.sector !== "live_chat") return <InvalidCheckout />;
 
   const config = cfg.data;
-  const mobileAvailable = Boolean(config?.visible.mobile_money && (config.qospay || config.fedapay));
+  const mobileAvailable = Boolean(config?.visible.mobile_money && ((config.qospay && operatorListAvailable(operators.data)) || config.fedapay));
   const cardAvailable = Boolean(config?.visible.card && config.stripe);
   const paypalAvailable = Boolean(config?.visible.paypal && config.paypal);
   const isLive = search.type === "live";
@@ -82,7 +82,7 @@ function UnifiedPaymentCheckout() {
   const activeMethod = methods.includes(method) ? method : methods[0];
   const operatorList = operators.data ?? [];
   const selectedOperator = operatorList.find((item) => item.operatorId === operatorId) ?? operatorList[0];
-  const mobileProvider = config?.qospay && selectedOperator ? "qospay" : "fedapay";
+  const mobileProvider = config?.qospay ? "qospay" : "fedapay";
   const priceRow = prices.data?.find((item) => item.plan_code === search.plan && item.region === search.region);
   const subscriptionAmount = priceRow ? Number(search.cycle === "yearly" ? priceRow.yearly : priceRow.monthly) : null;
   const domainPrice = domainQuote.data?.status === "ok" ? domainQuote.data.price * years : null;
@@ -149,7 +149,7 @@ function UnifiedPaymentCheckout() {
       <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="space-y-5 p-5 sm:p-8">
           <div><h2 className="font-semibold">Moyen de paiement</h2><p className="mt-1 text-sm text-muted-foreground">Les options affichées sont celles activées pour cette opération.</p></div>
-          {cfg.isLoading ? <Loading /> : methods.length === 0 ? <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">Aucun moyen de paiement n'est actuellement disponible.</div> : <div className="grid gap-3 sm:grid-cols-2">
+          {cfg.isLoading || (config?.qospay && !config.fedapay && operators.isLoading) ? <Loading /> : methods.length === 0 ? <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">Aucun moyen de paiement n'est actuellement disponible.</div> : <div className="grid gap-3 sm:grid-cols-2">
             {methods.map((item) => <button key={item} type="button" onClick={() => setMethod(item)} className={`flex min-h-20 items-center gap-3 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-soft ${activeMethod === item ? "border-pink bg-pink/5 ring-2 ring-pink/20" : "bg-background hover:border-foreground/30"}`}>
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted">{item === "mobile_money" ? <Wallet className="h-5 w-5" /> : item === "card" ? <CreditCard className="h-5 w-5" /> : <PaymentLogo method="paypal" className="h-8 w-12" />}</span>
               <span className="min-w-0 flex-1"><span className="block font-semibold">{item === "mobile_money" ? "Mobile Money" : item === "card" ? "Carte bancaire" : "PayPal"}</span><span className="block text-xs text-muted-foreground">{item === "mobile_money" ? "Paiement par votre opérateur" : item === "card" ? "Visa · Mastercard" : "Compte PayPal"}</span></span>
@@ -179,6 +179,8 @@ function UnifiedPaymentCheckout() {
     </div>
   </main>;
 }
+
+function operatorListAvailable(items: unknown) { return Array.isArray(items) && items.length > 0; }
 
 function Loading() { return <div className="grid min-h-24 place-items-center rounded-xl border p-5 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Chargement…</div>; }
 function InvalidCheckout() { return <div className="mx-auto max-w-xl rounded-2xl border bg-card p-8 text-center"><h1 className="text-lg font-semibold">Lien de paiement incomplet</h1><p className="mt-2 text-sm text-muted-foreground">Retournez à votre espace et relancez l'opération.</p></div>; }
