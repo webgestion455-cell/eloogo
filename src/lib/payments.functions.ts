@@ -153,7 +153,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
         .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
       if (!selected) throw new Error("qospay_operator_unavailable");
-      const transRef = "ELOOGO_PLAN_" + data.tenantId + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      const transRef = "ELOOGO_PLAN_" + data.tenantId.replace(/-/g, "") + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
       const names = String(context.claims?.email ?? "Client").split("@")[0]?.split(/[._-]/).filter(Boolean) ?? ["Client"];
       try {
         const collection = await requestQosPayCollection({
