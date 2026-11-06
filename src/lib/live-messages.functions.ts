@@ -72,7 +72,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
    const continuationUrl=getQosPayContinuationUrl(collection);
    if(continuationUrl) return {status:"redirect" as const,url:continuationUrl,reference:transRef,total_fcfa:total,quantity:data.quantity};
   }
-  catch (error) { console.error("QOSPAY Live purchase outcome requires reconciliation:",{transRef,error:error instanceof Error?error.name:"unknown"}); throw new Error("La demande de paiement est en cours de vérification. Ne relancez pas avant confirmation du statut."); }
+  catch (error) { console.error("QOSPAY Live purchase outcome requires reconciliation:",{transRef,errorName:error instanceof Error?error.name:"unknown",httpStatus:error && typeof error==="object" && "httpStatus" in error ? error.httpStatus : undefined,responseCode:error && typeof error==="object" && "responseCode" in error ? error.responseCode : undefined}); throw new Error("La demande de paiement est en cours de vérification. Ne relancez pas avant confirmation du statut."); }
   return {status:"pending" as const,reference:transRef,total_fcfa:total,quantity:data.quantity};
  }
  const key=process.env["FEDAPAY_SECRET_KEY"];
