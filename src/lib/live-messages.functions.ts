@@ -53,7 +53,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
    });
    throw new Error("qospay_operator_discovery_failed");
   }
-  const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator }))
+  const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
     .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
   if (!selected) throw new Error("qospay_operator_unavailable");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
