@@ -28,13 +28,13 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
 
 export const createLiveMessageCheckout = createServerFn({ method: "POST" })
 .middleware([requireSupabaseAuth])
-.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), provider: z.enum(["fedapay", "qospay"]).optional(), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
 .handler(async ({ data, context }) => {
  const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
- const useQosPay = Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
+ const useQosPay = data.provider ? data.provider === "qospay" : Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
  if (useQosPay) {
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
   if (!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
