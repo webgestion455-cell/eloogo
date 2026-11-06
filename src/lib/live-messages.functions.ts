@@ -34,12 +34,13 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
- if (data.qosOperatorId) {
+ const useQosPay = Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
+ if (useQosPay) {
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
   if (!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
   if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return {status:"not_configured" as const};
   const groups = await listQosPayOperators();
-  const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => operator.operatorId === data.qosOperatorId);
+  const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
   if (!selected) throw new Error("qospay_operator_unavailable");
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
   const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
