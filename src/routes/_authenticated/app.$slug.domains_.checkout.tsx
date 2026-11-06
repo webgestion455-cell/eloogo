@@ -109,7 +109,7 @@ function Checkout() {
             {chosen === "qospay" && (pay.data?.qosPayOperators?.length ?? 0) > 0 && (
               <section className="rounded-2xl border bg-card p-5 shadow-soft">
                 <label className="mb-2 block text-sm font-medium" htmlFor="domain-qos-operator">Opérateur Mobile Money</label>
-                <select id="domain-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={qosOperatorId || pay.data.qosPayOperators[0]?.operatorId ?? ""} onChange={(event) => setQosOperatorId(event.target.value)}>
+                <select id="domain-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId || pay.data.qosPayOperators[0]?.operatorId || "")} onChange={(event) => setQosOperatorId(event.target.value)}>
                   {pay.data.qosPayOperators.map((operator: { countryCode: string; operatorId: string; description: string; name: string }) => <option key={operator.countryCode + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
                 </select>
                 <p className="mt-2 text-xs text-muted-foreground">Le paiement sera demandé au numéro de téléphone enregistré dans votre espace.</p>
