@@ -89,7 +89,7 @@ function UnifiedPaymentCheckout() {
   const providerOptions = (() => {
     if (method === "mobile_money") return [
       ...(config?.fedapay ? [{ id: "fedapay" as const, title: "FedaPay", description: "Paiement Mobile Money via FedaPay", logo: "fedapay" }] : []),
-      ...(config?.qospay ? [{ id: "qospay" as const, title: "QOSPAY", description: operatorList.length ? "Paiement Mobile Money via QOSPAY" : "Compte QOSPAY activé · routes opérateur en cours de vérification", logo: "qospay" }] : []),
+      ...(config?.qospay && operatorList.length > 0 ? [{ id: "qospay" as const, title: "QOSPAY", description: "Paiement Mobile Money via QOSPAY", logo: "qospay" }] : []),
     ];
     if (method === "card" && config?.stripe) return [{ id: "stripe" as const, title: "Stripe", description: "Paiement sécurisé par carte bancaire", logo: "stripe" }];
     if (method === "paypal" && config?.paypal) return [{ id: "paypal" as const, title: "PayPal", description: "Paiement avec votre compte PayPal", logo: "paypal" }];
