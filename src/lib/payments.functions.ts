@@ -5,7 +5,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -71,20 +71,20 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
 
 export const getQosPayOperators = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => {
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
     if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
+    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
+    if (!tenant?.country) return [];
     try {
-      const groups = await listQosPayOperators();
-      return groups
-        .filter((group) => String(group.providerServiceType ?? "").toLowerCase().includes("collection")
-          && Array.isArray(group.currencies) && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
-        .flatMap((group) => (group.operators ?? []).map((operator) => ({
-          countryCode: group.countryCode,
-          name: group.name,
-          currencyCode: "XOF",
-          operatorId: operator.operatorId,
-          description: operator.description || operator.operatorId,
-        })));
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), tenant.country);
+      return groups.flatMap((group) => (group.operators ?? []).map((operator) => ({
+        countryCode: group.countryCode,
+        name: group.name,
+        currencyCode: group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF",
+        operatorId: operator.operatorId,
+        description: operator.description || operator.operatorId,
+      })));
     } catch (error) {
       console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown");
       return [];
