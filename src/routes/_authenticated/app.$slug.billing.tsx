@@ -91,6 +91,8 @@ function Billing() {
 
   
   if (!can("billing.manage")) return <Forbidden />;
+  if (billingQuery.isLoading) return <><PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." /><div className="grid min-h-48 place-items-center rounded-xl border bg-card p-6 text-sm text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" />Chargement de vos offres et de votre facturation…</div></>;
+  if (billingQuery.isError) return <><PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." /><div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm"><p className="font-semibold">Les informations de facturation ne sont pas disponibles pour le moment.</p><p className="mt-1 text-muted-foreground">Vos abonnements et factures n’ont pas été modifiés. Réessayez le chargement.</p><Button className="mt-4 rounded-full" onClick={() => void billingQuery.refetch()}>Réessayer</Button></div></>;
   async function choose(code: string) {
     if (!methods.length) {
       toast.info("Aucun moyen de paiement opérationnel n’est actuellement configuré.");
