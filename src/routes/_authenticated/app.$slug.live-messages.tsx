@@ -28,7 +28,7 @@ function LiveMessageWalletPage(){
  const configQuery=useQuery({queryKey:["live-payment-config",tenant.id],queryFn:()=>loadPaymentConfig(),staleTime:60_000,retry:1});
  const availableProviders=(["qospay","fedapay"] as const).filter((name)=>name==="qospay"?configQuery.data?.qospay:configQuery.data?.fedapay);
  const operatorsQuery=useQuery({queryKey:["qospay-operators",tenant.id],queryFn:()=>loadOperators({data:{tenantId:tenant.id}}),staleTime:60_000,retry:1});
- useEffect(()=>{if(availableProviders.length&&!availableProviders.includes(provider))setProvider(availableProviders[0]!);},[availableProviders.join("|"),provider]);
+ useEffect(()=>{if(provider==="qospay"&&!configQuery.data?.qospay&&configQuery.data?.fedapay)setProvider("fedapay");else if(provider==="fedapay"&&!configQuery.data?.fedapay&&configQuery.data?.qospay)setProvider("qospay");},[configQuery.data?.qospay,configQuery.data?.fedapay,provider]);
  const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
  const count=Math.max(1,Math.min(1000000,Math.floor(Number(quantity)||1)));
  const unitPrice=query.data?.pricing.unit_price_fcfa ?? 25;
@@ -42,7 +42,7 @@ function LiveMessageWalletPage(){
    if(result.status==="not_configured"){toast.error("Le prestataire sélectionné n’est pas activé sur la plateforme.");return;}
    if(result.status==="pending"){toast.success("Demande de paiement envoyée. Confirmez-la sur votre téléphone ; vos crédits seront ajoutés après confirmation.");return;}
    window.location.assign(result.url);
-  }catch(e){const message=e instanceof Error?e.message:""; if(message.includes("qospay_operator_unavailable"))toast.error("Aucun opérateur QOSPAY de collecte en XOF n’est actif pour le pays de cet espace. Contactez QOSIC pour activer les routes.");else if(message.includes("payment_phone_required"))toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.");else toast.error(message||"Impossible d’initialiser le paiement.");}
+  }catch(e){const message=e instanceof Error?e.message:""; if(message.includes("qospay_operator_discovery_failed"))toast.error("QOSPAY ne parvient pas à charger les opérateurs. Vérifiez l’activation des routes de collecte auprès de QOSIC.");else if(message.includes("qospay_operator_unavailable"))toast.error("Aucun opérateur QOSPAY de collecte en XOF n’est actif pour le pays de cet espace. Contactez QOSIC pour activer les routes.");else if(message.includes("payment_phone_required"))toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.");else toast.error(message||"Impossible d’initialiser le paiement.");}
   finally{setBusy(false);}
  }
  const wallet=query.data?.wallet;
