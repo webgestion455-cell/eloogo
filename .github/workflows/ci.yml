@@ -13,6 +13,13 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Isolated placeholders prevent UI tests from requiring production Supabase
+    # credentials. They are never used by Cloudflare deployments.
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      SUPABASE_URL: http://127.0.0.1:54321
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
     services:
       postgres:
         image: postgres:17
