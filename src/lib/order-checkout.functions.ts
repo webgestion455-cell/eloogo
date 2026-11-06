@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
-import { listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
 
 const ItemSchema = z.object({
   item_id: z.string().uuid(),
@@ -336,7 +336,9 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       if (refError) throw new Error("Impossible de préparer la référence de paiement QOSPAY.");
       const parts = data.name.trim().split(" ").filter(Boolean);
       try {
-        await requestQosPayCollection({ amount: Number(total).toFixed(decimalPlaces), transRef, msisdn: data.phone.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: currency, firstName: parts[0] || "Client", lastName: parts.slice(1).join(" ") || "Client", ...(data.email ? { customerEmail: data.email.trim() } : {}) });
+        const collection = await requestQosPayCollection({ amount: Number(total).toFixed(decimalPlaces), transRef, msisdn: data.phone.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: currency, firstName: parts[0] || "Client", lastName: parts.slice(1).join(" ") || "Client", ...(data.email ? { customerEmail: data.email.trim() } : {}) });
+        const continuationUrl = getQosPayContinuationUrl(collection);
+        if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, token: tracking_token, number, provider: "qospay" as const };
       } catch (error) {
         console.error("QOSPAY collection outcome requires reconciliation:", { transRef, error: error instanceof Error ? error.name : "unknown" });
         // Keep the order and return its tracking link. The tracking page polls the authenticated status endpoint.
