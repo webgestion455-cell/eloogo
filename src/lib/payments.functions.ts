@@ -5,7 +5,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -129,7 +129,9 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       if (!phone) throw new Error("payment_phone_required");
       const transRef = "ELOOGO_PLAN_" + data.tenantId + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
       const names = String(context.claims?.email ?? "Client").split("@")[0]?.split(/[._-]/).filter(Boolean) ?? ["Client"];
-      await requestQosPayCollection({ amount: amount.toFixed(0), transRef, msisdn: phone.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: "XOF", firstName: names[0] || "Client", lastName: names.slice(1).join(" ") || "ElooGo", ...(context.claims?.email ? { customerEmail: context.claims.email } : {}) });
+      const collection = await requestQosPayCollection({ amount: amount.toFixed(0), transRef, msisdn: phone.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: "XOF", firstName: names[0] || "Client", lastName: names.slice(1).join(" ") || "ElooGo", ...(context.claims?.email ? { customerEmail: context.claims.email } : {}) });
+      const continuationUrl = getQosPayContinuationUrl(collection);
+      if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
       return { status: "pending" as const, reference: transRef };
     }
     const key = process.env["FEDAPAY_SECRET_KEY"];
