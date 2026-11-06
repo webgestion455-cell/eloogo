@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 type Brand = "mtn" | "moov" | "orange" | "wave" | "celtiis" | "visa" | "mastercard" | "paypal" | "fedapay" | "qospay" | "stripe";
 
 const BRAND_LABEL: Record<Brand, string> = {
