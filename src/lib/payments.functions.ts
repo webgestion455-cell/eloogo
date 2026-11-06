@@ -114,7 +114,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
-    if (data.provider === "qospay" && (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"] || !data.qosOperatorId)) return { status: "not_configured" as const };
+    if (data.provider === "qospay" && (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"])) return { status: "not_configured" as const };
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
@@ -137,7 +137,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       const groups = await listQosPayOperators();
       const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
         .flatMap((group) => group.operators.map((operator) => ({ group, operator })))
-        .find(({ operator }) => operator.operatorId === data.qosOperatorId);
+        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
       if (!selected) throw new Error("qospay_operator_unavailable");
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
