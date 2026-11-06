@@ -30,13 +30,13 @@ function Billing() {
   const billingQuery = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
-      const [s, p, inv] = await Promise.all([
+      const [s, inv] = await Promise.all([
         db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(),
-        db.from("plans").select("*").order("sort"),
         db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }),
       ]);
-      if (p.error) throw p.error;
-      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [] };
+      if (s.error) throw s.error;
+      // Invoices are supplementary: an unavailable invoice table must never hide plans or subscription.
+      return { sub: s.data, plans: PLAN_MATRIX, invoices: inv.error ? [] : inv.data ?? [] };
     },
     retry: 1,
   });
@@ -75,7 +75,7 @@ function Billing() {
               <p className="font-semibold">{p.name}</p>
               <p className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{formatPrice(price, cur)}<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
               <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted-foreground">
-                <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features.max_users} utilisateurs · {p.features.commission ?? 0} % de commission</li>
+                <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features.max_users ?? "—"} utilisateurs · {p.features.commission ?? 0} % de commission</li>
                 {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
               </ul>
               <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || !regionReady} onClick={() => choose(p.code)}>
