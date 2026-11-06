@@ -86,8 +86,15 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
         description: operator.description || operator.operatorId,
       })));
     } catch (error) {
-      console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown");
-      return [];
+      console.error("QOSPAY operator discovery unavailable:", {
+        errorName: error instanceof Error ? error.name : "unknown",
+        httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+        responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
+      });
+      // Preserve the distinction between a successful empty operator list and
+      // an API/authentication/network failure. The checkout UI can then explain
+      // that discovery failed instead of falsely claiming no routes exist.
+      throw new Error("qospay_operator_discovery_failed");
     }
   });
 
