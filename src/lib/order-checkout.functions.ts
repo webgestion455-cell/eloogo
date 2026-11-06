@@ -76,6 +76,38 @@ export const getManualOrderPaymentInstructions = createServerFn({ method: "GET" 
     return null;
   });
 
+/** Public-safe QOSPAY operator discovery, loaded independently from checkout availability. */
+export const getAvailableOrderQosPayOperators = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ slug: z.string().trim().min(1).max(100) }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: tenant, error } = await db.from("tenants")
+      .select("id,currency,settings,status")
+      .eq("slug", data.slug.toLowerCase())
+      .maybeSingle();
+    if (error || !tenant || tenant.status !== "active") return [];
+    const settings = (tenant.settings ?? {}) as Record<string, unknown>;
+    if (settings.payment_collection_mode === "direct"
+      || !process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
+    try {
+      const groups = await listQosPayOperators();
+      const currency = String(tenant.currency ?? "XOF").toUpperCase();
+      return groups
+        .filter((group) => String(group.providerServiceType ?? "").toLowerCase().includes("collection")
+          && Array.isArray(group.currencies) && group.currencies.some((value) => value.toUpperCase() === currency))
+        .flatMap((group) => (group.operators ?? []).map((operator) => ({
+          countryCode: group.countryCode,
+          name: group.name,
+          currencyCode: currency,
+          operatorId: operator.operatorId,
+          description: operator.description || operator.operatorId,
+        })));
+    } catch (error) {
+      console.error("Public QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown");
+      return [];
+    }
+  });
+
 /** Public-safe list of payment methods that are enabled AND actually configured on the server. */
 export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
   .inputValidator((d: unknown) => z.object({ slug: z.string().trim().min(1).max(100) }).parse(d))
@@ -96,14 +128,10 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     ]);
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
-    let qosPayOperators: Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> = [];
-    if (collectionMode === "platform" && process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
-      try {
-        const groups = await listQosPayOperators();
-        qosPayOperators = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((value) => value.toUpperCase() === String(tenant.currency ?? "XOF").toUpperCase())).flatMap((group) => group.operators.map((operator) => ({ countryCode: group.countryCode, name: group.name, currencyCode: String(tenant.currency ?? "XOF").toUpperCase(), operatorId: operator.operatorId, description: operator.description || operator.operatorId })));
-      } catch (error) { console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown"); }
-    }
-    const qosPayConfigured = qosPayOperators.length > 0;
+    // Operator discovery is deliberately separate: public checkout methods must render
+    // even if the QOSPAY API is slow or temporarily unavailable.
+    const qosPayConfigured = collectionMode === "platform"
+      && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]);
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && !fedapayKey
       && typeof settings.direct_mobile_money_phone === "string"
@@ -119,7 +147,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     }).filter((method) => method !== "transfer" || manualBankConfigured);
     return {
       methods,
-      qosPayOperators,
+      qosPayOperators: [],
       paymentDetails: {
         mobileMoney: manualMobileMoneyConfigured ? {
           operator: String(settings.direct_mobile_money_operator ?? ""),
@@ -326,11 +354,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const successUrl = `${originUrl}/track/${encodeURIComponent(tracking_token)}?payment_pending=1`;
 
     // CAS 2 : QOSPAY Mobile Money. Persist the unique reference before the financial request.
-    if (data.paymentMethod === "mobile_money" && data.qosOperatorId) {
+    if (data.paymentMethod === "mobile_money" && (data.qosOperatorId || (qosPayConfigured && !fedapayKey))) {
       if (!qosPayConfigured || collectionMode !== "platform") throw new Error("QOSPAY indisponible pour ce mode d’encaissement.");
       const groups = await listQosPayOperators();
       const currency = String(tenant.currency ?? "XOF").toUpperCase();
-      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((value) => value.toUpperCase() === currency)).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => operator.operatorId === data.qosOperatorId);
+      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((value) => value.toUpperCase() === currency)).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
       if (!selected) throw new Error("Cet opérateur QOSPAY n’est plus disponible. Actualisez la page.");
       const transRef = `ELOOGO_${order_id.replace(/-/g, "")}`;
       const { error: refError } = await db.from("orders").update({ payment_reference: transRef, payment_status: "pending", updated_at: new Date().toISOString() }).eq("id", order_id).eq("payment_status", "unpaid");
