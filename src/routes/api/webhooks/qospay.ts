@@ -30,7 +30,12 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
       POST: async ({ request }) => {
         const url = new URL(request.url);
         let payload: unknown = null;
-        try { payload = await request.json(); } catch { payload = null; }
+        const rawBody = await request.text();
+        try { payload = rawBody ? JSON.parse(rawBody) : null; }
+        catch {
+          const form = new URLSearchParams(rawBody);
+          payload = Object.fromEntries(form.entries());
+        }
         const transRef = findTransRef(payload) ?? url.searchParams.get("transRef");
         if (!transRef || !/^ELOOGO_[A-Za-z0-9_-]{8,80}$/.test(transRef)) {
           return new Response("missing transaction reference", { status: 400 });
