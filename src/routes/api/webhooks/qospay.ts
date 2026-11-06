@@ -59,6 +59,12 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return activated ? new Response("ok") : new Response("subscription activation failed", { status: 500 });
         }
 
+        const domainMatch = /^ELOOGO_DOMAIN_([0-9a-f-]{36})_([1-5])_([a-z0-9]{16})$/i.exec(transRef);
+        if (domainMatch) {
+          const activated = await activatePaidPeriod({ eventId: `qospay_${transRef}`, provider: "qospay", ref: `dom:${domainMatch[1]}:${domainMatch[2]}`, amount: Number(status.amount), currency: String(status.currencyCode ?? ""), payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } });
+          return activated ? new Response("ok") : new Response("domain fulfillment failed", { status: 500 });
+        }
+
         const { data: order, error: orderError } = await db.from("orders")
           .select("id,number,tenant_id,total,commission_amount,net_amount,commission_rate,payment_mode,payment_status")
           .eq("payment_reference", transRef)
