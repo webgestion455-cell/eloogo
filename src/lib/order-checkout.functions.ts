@@ -339,7 +339,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         await requestQosPayCollection({ amount: Number(total).toFixed(decimalPlaces), transRef, msisdn: data.phone.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: currency, firstName: parts[0] || "Client", lastName: parts.slice(1).join(" ") || "Client", ...(data.email ? { customerEmail: data.email.trim() } : {}) });
       } catch (error) {
         console.error("QOSPAY collection outcome requires reconciliation:", { transRef, error: error instanceof Error ? error.name : "unknown" });
-        throw new Error("La demande QOSPAY est en cours de vérification. Ne relancez pas le paiement avant confirmation de son statut.");
+        // Keep the order and return its tracking link. The tracking page polls the authenticated status endpoint.
+        return { status: "pending" as const, token: tracking_token, number, provider: "qospay" as const, uncertain: true as const };
       }
       return { status: "pending" as const, token: tracking_token, number, provider: "qospay" as const };
     }
