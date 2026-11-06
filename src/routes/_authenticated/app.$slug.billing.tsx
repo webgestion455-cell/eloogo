@@ -117,11 +117,11 @@ function Billing() {
       {data && regionReady && methods.length === 0 && (
         <div role="status" className="mx-auto mt-4 max-w-2xl rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
           <p className="font-semibold">Aucun moyen de paiement n’est activé pour {REGIONS.find((item) => item.id === region)?.label ?? "cette région"}.</p>
-          <p className="mt-1 text-muted-foreground">Le paiement Mobile Money FedaPay est actuellement disponible en Afrique (FCFA). Sélectionnez cette région ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
+          <p className="mt-1 text-muted-foreground">Le paiement Mobile Money QOSPAY est disponible en Afrique (FCFA) lorsque des opérateurs sont activés pour votre compte marchand. Sélectionnez cette région ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : (data?.cfg.fedapay || data?.cfg.qospay); const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
+        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : (data?.cfg.fedapay || data?.cfg.qospay); const label = m === "mobile_money" && data?.cfg.qospay ? "Mobile Money (QOSPAY)" : { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (FedaPay)" }[m]; return (
           <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
       </div>
       {method === "mobile_money" && data?.cfg.qospay && (data.cfg.qosPayOperators?.length ?? 0) > 0 && (
