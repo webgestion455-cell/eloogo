@@ -160,43 +160,43 @@ function UnifiedPaymentCheckout() {
   }
 
   const description = search.type === "subscription" ? `Offre ${search.plan === "business" ? "Business" : "Pro"} · ${search.cycle === "yearly" ? "Facturation annuelle" : "Facturation mensuelle"}` : search.type === "domain" ? search.domain : `${liveQuantity.toLocaleString("fr-FR")} messages prépayés`;
-  const providerTitle = method === "mobile_money" ? "Choisissez votre prestataire Mobile Money" : method === "card" ? "Choisissez le prestataire de carte" : "Choisissez votre prestataire";
+  const providerTitle = method === "mobile_money" ? "Choisir un prestataire" : method === "card" ? "Choisir le paiement par carte" : "Choisir PayPal";
   
 
-  return <main className="mx-auto w-full max-w-5xl px-1 pb-10">
+  return <main className="mx-auto w-full max-w-5xl px-3 pb-6 pt-2 sm:px-5 sm:pb-10 md:px-6">
     <Link to="/app/$slug" params={{ slug: tenant.slug }} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Retour à l'espace</Link>
-    <div className="mt-5 overflow-hidden rounded-3xl border bg-card shadow-soft">
-      <div className="border-b bg-gradient-to-br from-pink/10 via-background to-background px-5 py-7 sm:px-8">
-        <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-pink/15 text-pink"><LockKeyhole className="h-5 w-5" /></div><div><p className="text-xs font-semibold uppercase tracking-[.16em] text-pink">ElooGo · Paiement sécurisé</p><h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{step === "method" ? "Comment souhaitez-vous payer ?" : providerTitle}</h1></div></div>
-        <p className="mt-3 text-sm text-muted-foreground">{step === "method" ? "Sélectionnez votre moyen de paiement. Vous choisirez ensuite le prestataire." : "Choisissez le prestataire qui traitera votre paiement. ElooGo ne changera jamais votre choix automatiquement."}</p>
+    <div className="mt-3 overflow-hidden rounded-2xl border bg-card shadow-soft sm:mt-5 sm:rounded-3xl">
+      <div className="border-b bg-gradient-to-br from-pink/10 via-background to-background px-4 py-5 sm:px-7 sm:py-7">
+        <div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-pink/15 text-pink sm:h-11 sm:w-11 sm:rounded-2xl"><LockKeyhole className="h-5 w-5" /></div><div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-pink sm:text-xs">ElooGo · Paiement sécurisé</p><h1 className="mt-1 break-words text-xl font-semibold tracking-tight sm:text-2xl md:text-3xl">{step === "method" ? "Comment souhaitez-vous payer ?" : providerTitle}</h1></div></div>
+        {step === "method" && <p className="mt-2 text-xs text-muted-foreground sm:text-sm">Sélectionnez un moyen de paiement.</p>}
       </div>
-      <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="space-y-5 p-5 sm:p-8">
+      <div className="grid min-w-0 gap-0 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="min-w-0 space-y-4 p-4 sm:space-y-5 sm:p-6 md:p-8">
           {step === "method" ? <>
-            <div><h2 className="font-semibold">Moyens de paiement disponibles</h2><p className="mt-1 text-sm text-muted-foreground">Les options affichées sont compatibles avec votre opération et votre pays.</p></div>
+            <div><h2 className="font-semibold">Moyens de paiement</h2></div>
             {cfg.isLoading ? <Loading /> : methods.length === 0 ? <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">Aucun moyen de paiement n'est actuellement disponible pour cette opération.</div> : <div className="grid gap-3 sm:grid-cols-2">
-              {methods.map((item) => <button key={item} type="button" onClick={() => chooseMethod(item)} className="group flex min-h-36 flex-col items-start rounded-2xl border bg-background p-4 text-left transition hover:-translate-y-0.5 hover:border-pink/60 hover:shadow-soft sm:p-5">
-                <div className="flex h-20 w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3">
-                  {item === "mobile_money" ? <PaymentLogo method="mobile-money" className="h-16 w-full max-w-[270px]" /> : item === "card" ? <PaymentLogo method="card" className="h-16 w-full max-w-[270px]" /> : <PaymentLogo method="paypal" className="h-10 w-36" />}
+              {methods.map((item) => <button key={item} type="button" onClick={() => chooseMethod(item)} className="group flex min-h-32 min-w-0 flex-col items-start rounded-xl border bg-background p-3 text-left transition hover:border-pink/60 hover:shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink sm:min-h-36 sm:rounded-2xl sm:p-5">
+                <div className="flex h-16 w-full min-w-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white px-2 sm:h-20 sm:rounded-xl sm:px-3">
+                  {item === "mobile_money" ? <PaymentLogo method="mobile-money" className="h-12 w-full max-w-[250px] sm:h-16" /> : item === "card" ? <PaymentLogo method="card" className="h-12 w-full max-w-[250px] sm:h-16" /> : <PaymentLogo method="paypal" className="h-9 w-32 sm:h-10 sm:w-36" />}
                 </div>
-                <span className="mt-4 block font-semibold">{item === "mobile_money" ? "Mobile Money" : item === "card" ? "Carte bancaire" : "PayPal"}</span>
-                <span className="mt-1 text-sm leading-5 text-muted-foreground">{item === "mobile_money" ? "Opérateurs disponibles dans le pays du client" : item === "card" ? "Visa, Mastercard et cartes compatibles" : "Lorsque PayPal est activé"}</span>
+                <span className="mt-3 block text-sm font-semibold sm:mt-4 sm:text-base">{item === "mobile_money" ? "Mobile Money" : item === "card" ? "Carte bancaire" : "PayPal"}</span>
+                <span className="mt-1 text-xs leading-5 text-muted-foreground sm:text-sm">{item === "mobile_money" ? "Opérateurs disponibles dans le pays du client" : item === "card" ? "Visa, Mastercard et cartes compatibles" : "Lorsque PayPal est activé"}</span>
                 <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-pink">Continuer <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></span>
               </button>)}
             </div>}
           </> : <>
             <button type="button" onClick={() => { const params = new URLSearchParams(window.location.search); params.delete("step"); params.delete("method"); window.location.assign(`/app/${tenant.slug}/payment-checkout?${params.toString()}`); }} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Changer de moyen de paiement</button>
-            <div><h2 className="font-semibold">{providerTitle}</h2><p className="mt-1 text-sm text-muted-foreground">Votre sélection reste sous votre contrôle à chaque étape.</p></div>
+            <div><h2 className="font-semibold">{providerTitle}</h2></div>
             {method === "mobile_money" && config?.qospay && operators.isLoading ? <Loading /> : providerOptions.length ? <div className="grid gap-3 sm:grid-cols-2">
-              {providerOptions.map((item) => <button key={item.id} type="button" onClick={() => setProvider(item.id)} className={`flex min-h-28 items-center gap-4 rounded-2xl border p-4 text-left transition hover:border-pink/60 ${provider === item.id ? "border-pink bg-pink/5 ring-2 ring-pink/15" : "bg-background"}`}>
-                <div className="flex h-14 w-28 shrink-0 items-center justify-center rounded-xl border bg-white p-2"><PaymentLogo method={item.logo} className="h-10 w-full" /></div>
-                <span className="min-w-0 flex-1"><span className="block font-semibold">{item.title}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{item.description}</span></span>
+              {providerOptions.map((item) => <button key={item.id} type="button" onClick={() => setProvider(item.id)} className={`flex min-h-20 min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition hover:border-pink/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink sm:min-h-24 sm:gap-4 sm:rounded-2xl sm:p-4 ${provider === item.id ? "border-pink bg-pink/5 ring-2 ring-pink/15" : "bg-background"}`}>
+                <div className="flex h-12 w-24 shrink-0 items-center justify-center rounded-lg border bg-white p-2 sm:h-14 sm:w-28 sm:rounded-xl"><PaymentLogo method={item.logo} className="h-9 w-full sm:h-10" /></div>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold sm:text-base">{item.title}</span></span>
                 <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${provider === item.id ? "border-pink bg-pink text-white" : ""}`}>{provider === item.id && <Check className="h-3 w-3" />}</span>
               </button>)}
             </div> : <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">{method === "mobile_money" ? "Aucun prestataire Mobile Money ne dispose actuellement d'une route active pour ce pays." : "Ce prestataire n'est pas activé pour cette opération."}</div>}
-            {provider === "qospay" && <div className="rounded-2xl border bg-background p-4">
+            {provider === "qospay" && <div className="min-w-0 rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
               <p className="text-sm font-semibold">Choisissez votre opérateur</p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
                 {operatorList.map((item) => <button key={item.countryCode + item.operatorId} type="button" onClick={() => setOperatorId(item.operatorId)} className={`flex items-center gap-3 rounded-xl border p-3 text-left ${(operatorId || operatorList[0]?.operatorId) === item.operatorId ? "border-pink bg-pink/5" : "hover:border-foreground/30"}`}>
                   <PaymentLogo method={item.description + " " + item.name} className="h-9 w-14" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.description || item.name}</span><span className="block text-xs text-muted-foreground">{item.name}</span></span>
                   {(operatorId || operatorList[0]?.operatorId) === item.operatorId && <Check className="h-4 w-4 text-pink" />}
@@ -206,16 +206,16 @@ function UnifiedPaymentCheckout() {
               <p className="mt-3 text-xs text-muted-foreground">La demande sera envoyée au numéro de téléphone enregistré dans votre espace.</p>
             </div>}
           </>}
-          <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><span>Ne partagez jamais votre code secret. ElooGo ne considère un paiement comme réglé qu'après confirmation du prestataire.</span></div>
+          {step === "method" && <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><span>Paiement confirmé uniquement après validation du prestataire.</span></div>}
         </section>
-        <aside className="border-t bg-muted/20 p-5 sm:p-8 lg:border-l lg:border-t-0">
+        <aside className="min-w-0 border-t bg-muted/20 p-4 sm:p-6 md:p-8 lg:border-l lg:border-t-0">
           <h2 className="font-semibold">Récapitulatif</h2>
-          <p className="mt-3 break-words rounded-xl bg-background p-3 text-sm font-medium">{description}</p>
+          <p className="mt-3 break-all rounded-xl bg-background p-3 text-sm font-medium [overflow-wrap:anywhere]">{description}</p>
           {search.type === "domain" && <div className="mt-4"><p className="text-xs text-muted-foreground">Durée d'enregistrement</p><div className="mt-2 grid grid-cols-5 gap-1">{[1,2,3,4,5].map((n) => <button key={n} onClick={() => setYears(n)} className={`rounded-lg border py-2 text-sm ${years === n ? "border-pink bg-pink/10 font-semibold" : "bg-background"}`}>{n} an{n > 1 ? "s" : ""}</button>)}</div></div>}
-          <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Montant</dt><dd className="font-semibold tabular-nums">{amount == null ? "—" : currency === "XOF" ? amount.toLocaleString("fr-FR") + " FCFA" : formatPrice(amount, currency)}</dd></div></dl>
+          <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Montant</dt><dd className="max-w-full break-words text-right font-semibold tabular-nums">{amount == null ? "—" : currency === "XOF" ? amount.toLocaleString("fr-FR") + " FCFA" : formatPrice(amount, currency)}</dd></div></dl>
           {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (!selectedOperator || operators.isLoading))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Continuer avec QOSPAY" : provider === "fedapay" ? "Continuer avec FedaPay" : provider === "stripe" ? "Continuer vers le paiement par carte" : "Continuer avec PayPal"}</Button>}
           {step === "method" && <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" />Vous choisirez ensuite le prestataire</p>}
-          <p className="mt-3 text-center text-[11px] text-muted-foreground">Connexion chiffrée · Paiement sécurisé</p>
+          <p className="mt-3 text-center text-[11px] text-muted-foreground">Paiement sécurisé</p>
         </aside>
       </div>
     </div>
