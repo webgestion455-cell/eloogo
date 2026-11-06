@@ -27,8 +27,8 @@ const ERR: Record<string, string> = {
   qospay_collection_failed: "QOSPAY n’a pas accepté la demande. Vérifiez l’activation du compte marchand, les routes de collecte et le portefeuille QOSPAY.",
 };
 const METHODS = [
-  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money (FedaPay)", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
   { id: "qospay" as const, logo: "mobile_money", label: "Mobile Money (QOSPAY)", desc: "Paiement direct par opérateur", key: "mobile_money" as const },
+  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money (FedaPay)", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
   { id: "stripe" as const, logo: "card", label: "Carte bancaire", desc: "Visa, Mastercard", key: "card" as const },
   { id: "paypal" as const, logo: "paypal", label: "PayPal", desc: "Compte PayPal ou carte", key: "paypal" as const },
 ];
