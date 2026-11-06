@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { getQosPayTransactionStatus } from "@/lib/qospay.server";
+import { activatePaidPeriod } from "@/lib/activate-plan.server";
 
 function findTransRef(value: unknown, depth = 0): string | null {
   if (depth > 5 || !value || typeof value !== "object") return null;
@@ -45,6 +46,19 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("status lookup unavailable", { status: 503 });
         }
         const normalized = String(status.status ?? "").toUpperCase();
+        const planMatch = /^ELOOGO_PLAN_([0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{16})$/i.exec(transRef);
+        if (planMatch) {
+          const activated = await activatePaidPeriod({
+            eventId: `qospay_${transRef}`,
+            provider: "qospay",
+            ref: `${planMatch[1]}:${planMatch[2]}:${planMatch[3]}`,
+            amount: Number(status.amount),
+            currency: String(status.currencyCode ?? ""),
+            payload: { transRef, status: normalized, providerReference: status.providerReference ?? null },
+          });
+          return activated ? new Response("ok") : new Response("subscription activation failed", { status: 500 });
+        }
+
         const { data: order, error: orderError } = await db.from("orders")
           .select("id,number,tenant_id,total,commission_amount,net_amount,commission_rate,payment_mode,payment_status")
           .eq("payment_reference", transRef)
