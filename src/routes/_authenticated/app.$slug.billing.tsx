@@ -39,18 +39,34 @@ function Billing() {
   const [method, setMethod] = useState<string>("card");
   const [qosOperatorId, setQosOperatorId] = useState("");
   
-  const { data } = useQuery({
+  // Keep plans and subscription data independent from provider configuration.
+  const billingQuery = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
-      const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
-      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
+      const [s, p, inv] = await Promise.all([
+        db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(),
+        db.from("plans").select("*").order("sort"),
+        db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }),
+      ]);
+      if (p.error) throw p.error;
+      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [] };
     },
+    retry: 1,
   });
+  const cfgQuery = useQuery({ queryKey: ["billing-payment-config", tenant.id], queryFn: () => cfg(), staleTime: 60_000, retry: 0 });
+  const data = billingQuery.data ? {
+    ...billingQuery.data,
+    stripe: cfgQuery.data?.stripe ?? false,
+    cfg: cfgQuery.data ?? {
+      stripe: false, paypal: false, fedapay: false, qospay: false, qosPayOperators: [],
+      visible: { card: true, paypal: true, mobile_money: true },
+    },
+  } : undefined;
 
   const regionMethods = methodsFor(region);
   // Expose FedaPay and QOSPAY as distinct choices. A shared "Mobile Money"
   // option silently preferred FedaPay whenever QOSPAY discovery was delayed.
-  const methods = data?.cfg ? [
+  const methods: Array<"fedapay" | "qospay" | "card" | "paypal"> = data?.cfg ? [
     ...(regionMethods.includes("mobile_money") && data.cfg.visible.mobile_money && data.cfg.fedapay ? ["fedapay"] : []),
     ...(regionMethods.includes("mobile_money") && data.cfg.visible.mobile_money && data.cfg.qospay ? ["qospay"] : []),
     ...(regionMethods.includes("card") && data.cfg.visible.card && data.cfg.stripe ? ["card"] : []),
@@ -59,7 +75,7 @@ function Billing() {
 
   const methodsKey = methods.join(",");
   useEffect(() => {
-    if (!methods.length || methods.includes(method)) return;
+    if (!methods.length || methods.includes(method as (typeof methods)[number])) return;
     setMethod(methods[0]!);
   }, [methodsKey, method]);
 
@@ -131,8 +147,8 @@ function Billing() {
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const logo = m === "fedapay" || m === "qospay" ? "mobile_money" : m; const label = { card: "Carte bancaire", paypal: "PayPal", fedapay: "Mobile Money (FedaPay)", qospay: "Mobile Money (QOSPAY)" }[m]; return (
-          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={logo} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>Disponible</span></span></button>); })}
+        {methods.map((m) => { const logo: "mobile_money" | "card" | "paypal" = m === "fedapay" || m === "qospay" ? "mobile_money" : m; const labels: Record<typeof m, string> = { card: "Carte bancaire", paypal: "PayPal", fedapay: "Mobile Money (FedaPay)", qospay: "Mobile Money (QOSPAY)" }; const label = labels[m]; return (
+          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={logo} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className="text-xs text-success">Disponible</span></span></button>); })}
       </div>
       {method === "qospay" && qosOperators.length > 0 && (
         <div className="mx-auto mt-3 max-w-xl rounded-xl border bg-card p-4">
