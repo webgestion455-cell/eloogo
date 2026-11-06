@@ -1,67 +1,8 @@
-type Brand = "mtn" | "moov" | "orange" | "wave" | "celtiis" | "visa" | "mastercard" | "paypal";
+import { type CSSProperties } from "react";
 
-const BRAND_META: Record<Brand, { label: string; color: string }> = {
-  mtn: { label: "MTN MoMo", color: "#FFCC00" },
-  moov: { label: "Moov Money", color: "#1476C6" },
-  orange: { label: "Orange Money", color: "#F58220" },
-  wave: { label: "Wave", color: "#1B70E8" },
-  celtiis: { label: "Celtiis", color: "#00A99D" },
-  visa: { label: "Visa", color: "#1A1F71" },
-  mastercard: { label: "Mastercard", color: "#EB001B" },
-  paypal: { label: "PayPal", color: "#003087" },
-};
-
-/** Compact, crisp vector mark for a single payment network. */
-export function PaymentBrandLogo({
-  brand,
-  className = "h-9 w-14",
-}: {
-  brand: Brand;
-  className?: string;
-}) {
-  const meta = BRAND_META[brand];
-  return (
-    <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200/80 bg-white ${className}`}
-      role="img" aria-label={meta.label}>
-      <svg viewBox="0 0 112 64" className="h-full w-full" xmlns="http://www.w3.org/2000/svg">
-        {brand === "mtn" && <>
-          <rect x="5" y="5" width="102" height="54" rx="12" fill="#FFCC00" />
-          <text x="56" y="39" textAnchor="middle" fontFamily="Arial,sans-serif" fontSize="27" fontWeight="900" fill="#111">MTN</text>
-        </>}
-        {brand === "moov" && <>
-          <text x="56" y="34" textAnchor="middle" fontFamily="Arial,sans-serif" fontSize="25" fontWeight="800" fill="#1476C6">moov</text>
-          <text x="56" y="48" textAnchor="middle" fontFamily="Arial,sans-serif" fontSize="8" fontWeight="700" letterSpacing="1.4" fill="#344054">MONEY</text>
-        </>}
-        {brand === "orange" && <>
-          <circle cx="56" cy="32" r="24" fill="#F58220" />
-          <text x="56" y="38" textAnchor="middle" fontFamily="Arial,sans-serif" fontSize="15" fontWeight="800" fill="white">orange</text>
-        </>}
-        {brand === "wave" && <>
-          <path d="M13 34c10-17 20-17 30 0s20 17 30 0 16-15 26-2" fill="none" stroke="#1B70E8" strokeWidth="7" strokeLinecap="round"/>
-          <text x="56" y="54" textAnchor="middle" fontFamily="Arial,sans-serif" fontSize="10" fontWeight="800" fill="#1B70E8">WAVE</text>
-        </>}
-        {brand === "celtiis" && <>
-          <circle cx="56" cy="26" r="13" fill="#00A99D"/>
-          <path d="M42 38c8 8 20 8 28 0" fill="none" stroke="#00A99D" strokeWidth="5" strokeLinecap="round"/>
-          <text x="56" y="54" textAnchor="middle" fontFamily="Arial,sans-serif" fontSize="15" fontWeight="800" fill="#087F78">celtiis</text>
-        </>}
-        {brand === "visa" && <text x="56" y="43" textAnchor="middle" fontFamily="Arial,sans-serif" fontSize="34" fontWeight="900" fontStyle="italic" fill="#1A1F71">VISA</text>}
-        {brand === "mastercard" && <>
-          <circle cx="47" cy="32" r="19" fill="#EB001B"/>
-          <circle cx="65" cy="32" r="19" fill="#F79E1B"/>
-          <path d="M56 17a19 19 0 0 1 0 30 19 19 0 0 1 0-30" fill="#FF5F00"/>
-        </>}
-        {brand === "paypal" && <>
-          <path d="M38 13h23c12 0 17 7 15 17-2 9-8 14-18 14H48l-3 9H31l7-40Z" fill="#003087"/>
-          <path d="M48 19h19c10 0 14 6 12 14-2 8-7 12-16 12h-9l-2 8H41l7-34Z" fill="#009CDE"/>
-        </>}
-      </svg>
-    </span>
-  );
-}
-
-/** Payment-network marks used by checkout surfaces. Provider names are intentionally
- * not presented as payment methods: customers choose the network they recognize. */
+/**
+ * Logos SVG officiels avec micro-animations CSS modernes.
+ */
 export function PaymentLogo({
   method,
   className = "h-8 w-14",
@@ -70,38 +11,237 @@ export function PaymentLogo({
   className?: string;
 }) {
   const m = method.toLowerCase();
-  if (m.includes("paypal")) return <PaymentBrandLogo brand="paypal" className={className} />;
-  if (m.includes("mtn")) return <PaymentBrandLogo brand="mtn" className={className} />;
-  if (m.includes("moov")) return <PaymentBrandLogo brand="moov" className={className} />;
-  if (m.includes("orange")) return <PaymentBrandLogo brand="orange" className={className} />;
-  if (m.includes("wave")) return <PaymentBrandLogo brand="wave" className={className} />;
-  if (m.includes("celtiis") || m.includes("sbin")) return <PaymentBrandLogo brand="celtiis" className={className} />;
-  if (m.includes("visa")) return <PaymentBrandLogo brand="visa" className={className} />;
-  if (m.includes("mastercard")) return <PaymentBrandLogo brand="mastercard" className={className} />;
 
-  const brands: Brand[] = m === "card" ? ["visa", "mastercard"] : ["mtn", "moov", "orange", "wave", "celtiis"];
+  // 1. PAYPAL (Logo officiel animé avec double P superposé)
+  if (m === "paypal") {
+    return (
+      <div className="group relative inline-flex transition-transform duration-300 hover:scale-105">
+        <svg
+          viewBox="0 0 64 40"
+          className={`${className} drop-shadow-sm transition-all duration-300 group-hover:drop-shadow-md`}
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-label="PayPal"
+        >
+          <rect
+            width="64"
+            height="40"
+            rx="8"
+            fill="#F8FAFC"
+            stroke="#E2E8F0"
+            strokeWidth="1"
+          />
+          <g transform="translate(14, 8)">
+            {/* Premier P Bleu foncé */}
+            <path
+              d="M5.5 0H16.2C21.8 0 25.2 3.1 24.3 8.3C23.6 12.7 20.3 15.6 15.6 15.6H10.8L8.6 24H3L5.5 0Z"
+              fill="#003087"
+              className="transition-colors duration-300 group-hover:fill-[#002060]"
+            />
+            {/* Deuxième P Bleu ciel superposé */}
+            <path
+              d="M10.8 4.2H19.5C24 4.2 26.8 6.7 26 11C25.4 14.5 22.7 16.8 18.9 16.8H15.1L13.3 24H8.8L10.8 4.2Z"
+              fill="#0079C1"
+              className="transition-colors duration-300 group-hover:fill-[#0094e8]"
+            />
+            {/* Zone d'intersection */}
+            <path
+              d="M15.1 16.8H18.9C22.7 16.8 25.4 14.5 26 11C26.1 10.3 26.1 9.6 25.9 9C25.1 13 22 15.6 17.5 15.6H13.6L12.5 20H15.1L15.1 16.8Z"
+              fill="#002169"
+              opacity="0.35"
+            />
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  // 2. MOBILE MONEY (MTN, Moov, Orange, Wave) avec ondes pulsantes
+  if (
+    m === "mobile_money" ||
+    m === "fedapay" ||
+    m === "momo" ||
+    m === "mtn" ||
+    m === "moov" ||
+    m === "wave" ||
+    m === "orange"
+  ) {
+    return (
+      <div className="group relative inline-flex transition-transform duration-300 hover:scale-105">
+        <svg
+          viewBox="0 0 64 40"
+          className={`${className} drop-shadow-sm transition-all duration-300 group-hover:drop-shadow-md`}
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-label="Mobile Money"
+        >
+          <rect
+            width="64"
+            height="40"
+            rx="8"
+            fill="#FFFBEB"
+            stroke="#FDE68A"
+            strokeWidth="1"
+          />
+          <g transform="translate(6, 6)">
+            {/* Téléphone portable */}
+            <rect x="2" y="1" width="16" height="26" rx="4" fill="#0F172A" />
+            <rect x="4" y="3" width="12" height="18" rx="2" fill="#F8FAFC" />
+            <circle cx="10" cy="23.5" r="1.3" fill="#64748B" />
+            <circle cx="10" cy="10" r="3.5" fill="#FFCC00" />
+            <path
+              d="M8 10L12 10"
+              stroke="#000"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M10 8L10 12"
+              stroke="#000"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+
+            {/* Ondes radio avec animation d'impulsion */}
+            <path
+              d="M24 7C29 10.5 29 18.5 24 22"
+              stroke="#FFCC00"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              className="animate-pulse"
+            />
+            <path
+              d="M29 4C36 8.5 36 21.5 29 25"
+              stroke="#0284C7"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              style={{
+                animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+                animationDelay: "200ms",
+              }}
+            />
+            <path
+              d="M34 1C43 6.5 43 24.5 34 29"
+              stroke="#10B981"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              style={{
+                animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+                animationDelay: "400ms",
+              }}
+            />
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  // 3. CARTE BANCAIRE (Visa / Mastercard luxe avec puce dorée)
   return (
-    <span className={`inline-flex min-w-0 items-center gap-1 ${className}`} role="group"
-      aria-label={m === "card" ? "Visa et Mastercard" : "Réseaux Mobile Money"}>
-      {brands.map((brand) => <PaymentBrandLogo key={brand} brand={brand} className="h-full min-w-0 flex-1" />)}
-    </span>
+    <div className="group relative inline-flex transition-transform duration-300 hover:scale-105">
+      <svg
+        viewBox="0 0 64 40"
+        className={`${className} drop-shadow-sm transition-all duration-300 group-hover:drop-shadow-md`}
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-label="Carte Bancaire"
+      >
+        <defs>
+          <linearGradient
+            id="card-grad"
+            x1="0"
+            y1="0"
+            x2="64"
+            y2="40"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop stopColor="#1E293B" />
+            <stop offset="1" stopColor="#090D16" />
+          </linearGradient>
+        </defs>
+
+        <rect
+          width="64"
+          height="40"
+          rx="8"
+          fill="url(#card-grad)"
+          stroke="#334155"
+          strokeWidth="0.8"
+        />
+
+        {/* Puce EMV dorée */}
+        <g transform="translate(8, 10)">
+          <rect width="10" height="8" rx="1.5" fill="#FBBF24" />
+          <path
+            d="M0 4H10M5 0V8M2.5 0V8M7.5 0V8"
+            stroke="#B45309"
+            strokeWidth="0.5"
+          />
+        </g>
+
+        {/* Pastilles Mastercard superposées */}
+        <circle cx="43" cy="26" r="6" fill="#EB001B" />
+        <circle
+          cx="51"
+          cy="26"
+          r="6"
+          fill="#F79E1B"
+          fillOpacity="0.9"
+        />
+        <path
+          d="M47 21.8C48.6 23 49.6 24.8 49.6 26C49.6 27.2 48.6 29 47 30.2C45.4 29 44.4 27.2 44.4 26C44.4 24.8 45.4 23 47 21.8Z"
+          fill="#FF5F00"
+        />
+      </svg>
+    </div>
   );
 }
 
-/** Compact badge for identifying the settlement mode in order history. */
-export function PaymentMethodBadge({ method }: { method: string }) {
+/**
+ * Badge compact pour identifier le mode de règlement
+ * dans le checkout public.
+ */
+export function PaymentMethodBadge({
+  method,
+}: {
+  method: string;
+}) {
   const normalizedMethod = method.toLowerCase();
+
   const labels: Record<string, string> = {
     cash: "Espèces",
     mobile_money: "Mobile Money",
     card: "Carte bancaire",
     transfer: "Virement",
   };
+
   const label = labels[normalizedMethod] ?? method;
-  if (normalizedMethod === "mobile_money" || normalizedMethod === "card") {
-    return <span className="inline-flex shrink-0 items-center" aria-label={label} title={label}>
-      <PaymentLogo method={normalizedMethod} className="h-7 w-24" />
-    </span>;
+
+  if (
+    normalizedMethod === "mobile_money" ||
+    normalizedMethod === "card"
+  ) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center"
+        aria-label={label}
+        title={label}
+      >
+        <PaymentLogo
+          method={normalizedMethod}
+          className="h-7 w-11"
+        />
+      </span>
+    );
   }
-  return <span className="inline-flex shrink-0 items-center rounded-full border bg-background px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">{label}</span>;
+
+  return (
+    <span
+      className="inline-flex shrink-0 items-center rounded-full border bg-background px-2.5 py-1 text-[10px] font-semibold text-muted-foreground"
+      aria-label={label}
+      title={label}
+    >
+      {label}
+    </span>
+  );
 }
