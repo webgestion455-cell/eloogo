@@ -39,13 +39,14 @@ export function PaymentBrandLogo({ brand, className = "h-10 w-28" }: { brand: Br
 export function PaymentLogo({ method, className = "h-10 w-28" }: { method: string; className?: string }) {
   const m = method.toLowerCase();
   if (m.includes("fedapay")) return <PaymentBrandLogo brand="fedapay" className={className} />;
+  if (m.includes("qospay")) return <span className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-white px-2 font-black tracking-[.12em] text-[#173B70] ${className}`} role="img" aria-label="QOSPAY">QOSPAY</span>;
   if (m.includes("qospay")) return <PaymentBrandLogo brand="qospay" className={className} />;
   if (m.includes("stripe")) return <PaymentBrandLogo brand="stripe" className={className} />;
   if (m.includes("paypal")) return <PaymentBrandLogo brand="paypal" className={className} />;
   if (m.includes("mtn")) return <PaymentBrandLogo brand="mtn" className={className} />;
   if (m.includes("moov")) return <PaymentBrandLogo brand="moov" className={className} />;
-  if (m.includes("orange")) return <PaymentBrandLogo brand="orange" className={className} />;
-  if (m.includes("wave")) return <PaymentBrandLogo brand="wave" className={className} />;
+  if (m.includes("orange")) return <span className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-white px-2 font-bold text-[#F36F21] ${className}`} role="img" aria-label="Orange Money">orange</span>;
+  if (m.includes("wave")) return <span className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-white px-2 font-bold text-[#1687F8] ${className}`} role="img" aria-label="Wave">wave</span>;
   if (m.includes("celtiis") || m.includes("sbin")) return <PaymentBrandLogo brand="celtiis" className={className} />;
   if (m.includes("visa")) return <PaymentBrandLogo brand="visa" className={className} />;
   if (m.includes("mastercard")) return <PaymentBrandLogo brand="mastercard" className={className} />;
