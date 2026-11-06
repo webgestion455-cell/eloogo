@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, Check, CreditCard, LockKeyhole, ShieldCheck, Wallet, Loader2 } from "lucide-react";
+import { ArrowLeft, Check, LockKeyhole, ShieldCheck, Wallet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
@@ -82,7 +82,7 @@ function UnifiedPaymentCheckout() {
   const activeMethod = methods.includes(method) ? method : methods[0];
   const operatorList = operators.data ?? [];
   const selectedOperator = operatorList.find((item) => item.operatorId === operatorId) ?? operatorList[0];
-  const mobileProvider = config?.qospay ? "qospay" : "fedapay";
+  const mobileProvider = config?.qospay && operatorListAvailable(operatorList) ? "qospay" : "fedapay";
   const priceRow = prices.data?.find((item) => item.plan_code === search.plan && item.region === search.region);
   const subscriptionAmount = priceRow ? Number(search.cycle === "yearly" ? priceRow.yearly : priceRow.monthly) : null;
   const domainPrice = domainQuote.data?.status === "ok" ? domainQuote.data.price * years : null;
