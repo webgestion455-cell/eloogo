@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Wallet, Loader2, CreditCard, Globe2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Wallet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
@@ -83,7 +83,7 @@ function UnifiedPaymentCheckout() {
     ...(!isLive && cardAvailable ? ["card" as const] : []),
     ...(!isLive && paypalAvailable ? ["paypal" as const] : []),
   ];
-  const providerOptions = useMemo(() => {
+  const providerOptions = (() => {
     if (method === "mobile_money") return [
       ...(config?.fedapay ? [{ id: "fedapay" as const, title: "FedaPay", description: "Paiement Mobile Money via FedaPay", logo: "fedapay" }] : []),
       ...(config?.qospay && operatorList.length ? [{ id: "qospay" as const, title: "QOSPAY", description: "Paiement Mobile Money via QOSPAY", logo: "qospay" }] : []),
@@ -91,7 +91,7 @@ function UnifiedPaymentCheckout() {
     if (method === "card" && config?.stripe) return [{ id: "stripe" as const, title: "Stripe", description: "Paiement sécurisé par carte bancaire", logo: "stripe" }];
     if (method === "paypal" && config?.paypal) return [{ id: "paypal" as const, title: "PayPal", description: "Paiement avec votre compte PayPal", logo: "paypal" }];
     return [];
-  }, [method, config, operatorList.length]);
+  })();
   const selectedOperator = operatorList.find((item) => item.operatorId === operatorId) ?? operatorList[0];
   const priceRow = prices.data?.find((item) => item.plan_code === search.plan && item.region === search.region);
   const subscriptionAmount = priceRow ? Number(search.cycle === "yearly" ? priceRow.yearly : priceRow.monthly) : null;
