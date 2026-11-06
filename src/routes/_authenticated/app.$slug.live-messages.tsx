@@ -29,7 +29,8 @@ function LiveMessageWalletPage(){
  async function buy(){
   setBusy(true);
   try{
-   const result=await checkout({data:{tenantId:tenant.id,quantity:count,...(qosOperatorId?{qosOperatorId}:{})}});
+   const selectedOperatorId=qosOperatorId||query.data?.qosPayOperators?.[0]?.operatorId;
+   const result=await checkout({data:{tenantId:tenant.id,quantity:count,...(selectedOperatorId?{qosOperatorId:selectedOperatorId}:{})}});
    if(result.status==="not_configured"){toast.error("Le paiement Mobile Money n’est pas configuré sur cette plateforme.");return;}
    if(result.status==="pending"){toast.success("Demande de paiement envoyée. Confirmez-la sur votre téléphone ; vos crédits seront ajoutés après confirmation.");return;}
    window.location.assign(result.url);
