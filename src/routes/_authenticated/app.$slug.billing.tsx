@@ -47,7 +47,7 @@ function Billing() {
     },
   });
 
-  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (data.cfg.fedapay || (data.cfg.qospay && qosOperators.length > 0)))) : [];
+  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (data.cfg.fedapay || data.cfg.qospay))) : [];
 
   const methodsKey = methods.join(",");
   useEffect(() => {
@@ -76,7 +76,7 @@ function Billing() {
     try {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
       const m = methods.includes(method) ? method : methods[0];
-      const provider = m === "paypal" ? "paypal" : (data?.cfg.qospay && qosOperators.length > 0 ? "qospay" : "fedapay");
+      const provider = m === "paypal" ? "paypal" : (data?.cfg.qospay && (qosOperators.length > 0 || !data.cfg.fedapay) ? "qospay" : "fedapay");
       const selectedQosOperatorId = qosOperatorId || qosOperators[0]?.operatorId;
       const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider, ...(provider === "qospay" && selectedQosOperatorId ? { qosOperatorId: selectedQosOperatorId } : {}) } });
       if (r.status === "redirect") window.location.href = r.url;
