@@ -54,7 +54,8 @@ function Checkout() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
     try {
-      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen, ...(chosen === "qospay" && qosOperatorId ? { qosOperatorId } : {}) } });
+      const selectedQosOperatorId = qosOperatorId || pay.data?.qosPayOperators?.[0]?.operatorId;
+      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen, ...(chosen === "qospay" && selectedQosOperatorId ? { qosOperatorId: selectedQosOperatorId } : {}) } });
       if (r.status === "redirect") { window.location.href = r.url; return; }
       if (r.status === "pending") { toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone ; le domaine sera enregistré après confirmation."); setBusy(false); return; }
       toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
