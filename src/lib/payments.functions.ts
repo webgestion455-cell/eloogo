@@ -7,6 +7,9 @@ import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
 import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
+// Temporary production routing: expose and accept QOSPAY only during provider validation.
+const QOSPAY_ONLY_MODE = true;
+
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
  * otherwise reports "not_configured" honestly (never simulates a payment).
@@ -22,7 +25,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const key = process.env["STRIPE_SECRET_KEY"];
     const { visibleMethods } = await import("./payment-visibility.server");
-    if (!key || !process.env["STRIPE_WEBHOOK_SECRET"] || !(await visibleMethods()).card) return { status: "not_configured" as const };
+    if (QOSPAY_ONLY_MODE || !key || !process.env["STRIPE_WEBHOOK_SECRET"] || !(await visibleMethods()).card) return { status: "not_configured" as const };
     const [{ data: plan }, { data: regionalPrice }] = await Promise.all([
       context.supabase.from("plans").select("name").eq("code", data.plan).single(),
       context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
@@ -60,9 +63,9 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   // Never block subscription/domain pages on a third-party operator-discovery request.
   // Operator discovery is loaded independently by getQosPayOperators.
   return {
-    stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
-    paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
+    stripe: !QOSPAY_ONLY_MODE && Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
+    paypal: !QOSPAY_ONLY_MODE && Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
+    fedapay: !QOSPAY_ONLY_MODE && Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
     qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && visible.mobile_money,
     qosPayOperators: [],
     visible,
@@ -120,6 +123,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
+    if (QOSPAY_ONLY_MODE && data.provider !== "qospay") return { status: "not_configured" as const };
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
     if (data.provider === "qospay" && (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"])) return { status: "not_configured" as const };
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
