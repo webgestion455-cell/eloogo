@@ -1,6 +1,6 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest, submitPublicReview, submitPublicRestaurantReservation } from "@/lib/public-site.functions";
-import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, getAvailableOrderPaymentMethods, getAvailableOrderQosPayOperators, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -1298,6 +1298,7 @@ function Checkout({
 
   // Ne proposer que les méthodes configurées par l'établissement ET disponibles côté serveur.
   const getAvailableMethods = useServerFn(getAvailableOrderPaymentMethods);
+  const getAvailableQosOperators = useServerFn(getAvailableOrderQosPayOperators);
   const [serverMethods, setServerMethods] = useState<string[] | null>(null);
   const [serverPaymentDetails, setServerPaymentDetails] = useState<{
     mobileMoney: { operator: string; phone: string; holder: string } | null;
@@ -1316,12 +1317,18 @@ function Checkout({
         if (!alive) return;
         setServerMethods(result.methods);
         setServerPaymentDetails(result.paymentDetails ?? null);
-        const operators = result.qosPayOperators ?? [];
-        setQosPayOperators(operators);
-        setQosOperatorId((current) => operators.some((operator: { operatorId: string }) => operator.operatorId === current) ? current : (operators[0]?.operatorId ?? ""));
       })
       .catch(() => { if (alive) setServerMethods([]); })
       .finally(() => { if (alive) setMethodsLoading(false); });
+    // Load provider operators independently so a slow QOSPAY API never hides
+    // the public checkout methods or blocks the customer from seeing the form.
+    void getAvailableQosOperators({ data: { slug: tenant.slug } })
+      .then((operators) => {
+        if (!alive) return;
+        setQosPayOperators(operators);
+        setQosOperatorId((current) => operators.some((operator: { operatorId: string }) => operator.operatorId === current) ? current : (operators[0]?.operatorId ?? ""));
+      })
+      .catch(() => { if (alive) setQosPayOperators([]); });
     return () => { alive = false; };
   }, [tenant.slug]);
   const rawMethods = Array.isArray(tenant.payment_methods) ? tenant.payment_methods : [];

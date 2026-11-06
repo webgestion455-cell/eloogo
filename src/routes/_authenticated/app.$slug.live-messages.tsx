@@ -9,6 +9,7 @@ import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getLiveMessageWallet, createLiveMessageCheckout } from "@/lib/live-messages.functions";
+import { getQosPayOperators } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/live-messages")({
  head: () => ({meta:[{title:"Messages & crédits — ElooGo Live"},{name:"description",content:"Consommation et achat de messages ElooGo Live."}]}),
@@ -21,6 +22,8 @@ function LiveMessageWalletPage(){
  const [qosOperatorId,setQosOperatorId]=useState("");
  const load=useServerFn(getLiveMessageWallet);
  const checkout=useServerFn(createLiveMessageCheckout);
+ const loadOperators=useServerFn(getQosPayOperators);
+ const operatorsQuery=useQuery({queryKey:["qospay-operators",tenant.id],queryFn:()=>loadOperators(),staleTime:60_000,retry:1});
  const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
  const count=Math.max(1,Math.min(1000000,Math.floor(Number(quantity)||1)));
  const unitPrice=query.data?.pricing.unit_price_fcfa ?? 25;
@@ -29,7 +32,7 @@ function LiveMessageWalletPage(){
  async function buy(){
   setBusy(true);
   try{
-   const selectedOperatorId=qosOperatorId||query.data?.qosPayOperators?.[0]?.operatorId;
+   const selectedOperatorId=qosOperatorId||operatorsQuery.data?.[0]?.operatorId;
    const result=await checkout({data:{tenantId:tenant.id,quantity:count,...(selectedOperatorId?{qosOperatorId:selectedOperatorId}:{})}});
    if(result.status==="not_configured"){toast.error("Le paiement Mobile Money n’est pas configuré sur cette plateforme.");return;}
    if(result.status==="pending"){toast.success("Demande de paiement envoyée. Confirmez-la sur votre téléphone ; vos crédits seront ajoutés après confirmation.");return;}
@@ -50,7 +53,7 @@ function LiveMessageWalletPage(){
    <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
    <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={e=>setQuantity(e.target.value)} />
    <div className="rounded-lg bg-muted/50 p-4 flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × {unitPrice.toLocaleString("fr-FR")} FCFA</p></div>
-   {(query.data?.qosPayOperators?.length??0)>0&&<div className="space-y-2"><label className="block text-sm font-medium" htmlFor="live-qos-operator">Opérateur Mobile Money</label><select id="live-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId||query.data.qosPayOperators[0]?.operatorId||"")} onChange={e=>setQosOperatorId(e.target.value)}>{query.data.qosPayOperators.map((operator:any)=><option key={operator.countryCode+operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}</select></div>}
+   {(operatorsQuery.data?.length??0)>0&&<div className="space-y-2"><label className="block text-sm font-medium" htmlFor="live-qos-operator">Opérateur Mobile Money</label><select id="live-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId||operatorsQuery.data?.[0]?.operatorId||"")} onChange={e=>setQosOperatorId(e.target.value)}>{operatorsQuery.data?.map((operator:any)=><option key={operator.countryCode+operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}</select></div>}
    <Button onClick={buy} disabled={busy||query.isLoading||!Number.isInteger(Number(quantity))||Number(quantity)<1||Number(quantity)>1000000} className="w-full sm:w-auto">{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Acheter des crédits</Button>
    <p className="text-xs text-muted-foreground">Vos crédits sont ajoutés automatiquement après validation du paiement. Vous pourrez suivre chaque achat dans votre historique.</p>
   </section>

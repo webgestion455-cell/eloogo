@@ -57,23 +57,39 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
   const visible = await visibleMethods();
-  let qosPayOperators: Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> = [];
-  if (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
-    try {
-      const groups = await listQosPayOperators();
-      qosPayOperators = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
-        .flatMap((group) => group.operators.map((operator) => ({ countryCode: group.countryCode, name: group.name, currencyCode: "XOF", operatorId: operator.operatorId, description: operator.description || operator.operatorId })));
-    } catch (error) { console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown"); }
-  }
+  // Never block subscription/domain pages on a third-party operator-discovery request.
+  // Operator discovery is loaded independently by getQosPayOperators.
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
-    qospay: qosPayOperators.length > 0 && visible.mobile_money,
-    qosPayOperators,
+    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && visible.mobile_money,
+    qosPayOperators: [],
     visible,
   };
 });
+
+export const getQosPayOperators = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
+    try {
+      const groups = await listQosPayOperators();
+      return groups
+        .filter((group) => String(group.providerServiceType ?? "").toLowerCase().includes("collection")
+          && Array.isArray(group.currencies) && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
+        .flatMap((group) => (group.operators ?? []).map((operator) => ({
+          countryCode: group.countryCode,
+          name: group.name,
+          currencyCode: "XOF",
+          operatorId: operator.operatorId,
+          description: operator.description || operator.operatorId,
+        })));
+    } catch (error) {
+      console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown");
+      return [];
+    }
+  });
 
 /**
  * One-period subscription payment with PayPal or Mobile Money (FedaPay: MTN, Moov, Orange, Wave…).
@@ -98,7 +114,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
-    if (data.provider === "qospay" && (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"] || !data.qosOperatorId)) return { status: "not_configured" as const };
+    if (data.provider === "qospay" && (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"])) return { status: "not_configured" as const };
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
@@ -121,7 +137,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       const groups = await listQosPayOperators();
       const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
         .flatMap((group) => group.operators.map((operator) => ({ group, operator })))
-        .find(({ operator }) => operator.operatorId === data.qosOperatorId);
+        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
       if (!selected) throw new Error("qospay_operator_unavailable");
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;

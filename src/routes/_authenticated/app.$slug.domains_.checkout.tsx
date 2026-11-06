@@ -10,7 +10,7 @@ import { Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
-import { paymentsConfigured } from "@/lib/payments.functions";
+import { paymentsConfigured, getQosPayOperators } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/domains_/checkout")({
   validateSearch: z.object({ domain: z.string().max(253) }),
@@ -36,13 +36,16 @@ function Checkout() {
   const quote = useServerFn(quoteDomain), buy = useServerFn(purchaseDomain), cfg = useServerFn(paymentsConfigured);
   const q = useQuery({ queryKey: ["dq", tenant.id, domain], queryFn: () => quote({ data: { tenantId: tenant.id, domain } }), retry: false });
   const pay = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
+  const loadOperators = useServerFn(getQosPayOperators);
+  const operatorsQuery = useQuery({ queryKey: ["qospay-operators", tenant.id], queryFn: () => loadOperators(), staleTime: 60_000, retry: 1 });
+  const qosOperators = operatorsQuery.data ?? [];
   const [years, setYears] = useState(1);
   const [method, setMethod] = useState<(typeof METHODS)[number]["id"] | null>(null);
   const [busy, setBusy] = useState(false);
   const [qosOperatorId, setQosOperatorId] = useState("");
   if (!can("settings.manage")) return <Forbidden />;
 
-  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : m.id === "qospay" ? pay.data?.qospay : pay.data?.fedapay }));
+  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : m.id === "qospay" ? Boolean(pay.data?.qospay) : pay.data?.fedapay }));
   const chosen = method && methods.some((m) => m.id === method && m.on)
     ? method
     : methods.find((m) => m.on)?.id ?? null;
@@ -54,7 +57,7 @@ function Checkout() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
     try {
-      const selectedQosOperatorId = qosOperatorId || pay.data?.qosPayOperators?.[0]?.operatorId;
+      const selectedQosOperatorId = qosOperatorId || qosOperators[0]?.operatorId;
       const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen, ...(chosen === "qospay" && selectedQosOperatorId ? { qosOperatorId: selectedQosOperatorId } : {}) } });
       if (r.status === "redirect") { window.location.href = r.url; return; }
       if (r.status === "pending") { toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone ; le domaine sera enregistré après confirmation."); setBusy(false); return; }
@@ -80,7 +83,7 @@ function Checkout() {
       : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-6">
-            {methods.every((m) => !m.on) && <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm"><p className="font-semibold">Aucun prestataire de paiement opérationnel.</p><p className="mt-1 text-muted-foreground">L’achat ne peut pas démarrer tant qu’un moyen de paiement actif et son traitement de confirmation ne sont pas configurés. Contactez l’administrateur ElooGo.</p></div>}
+            {!operatorsQuery.isLoading && methods.every((m) => !m.on) && <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm"><p className="font-semibold">Aucun prestataire de paiement opérationnel.</p><p className="mt-1 text-muted-foreground">L’achat ne peut pas démarrer tant qu’un moyen de paiement actif et son traitement de confirmation ne sont pas configurés. Contactez l’administrateur ElooGo.</p></div>}
             <section className="rounded-2xl border bg-card p-5 shadow-soft">
               <p className="text-xs font-semibold uppercase tracking-wider text-pink">Étape 1</p>
               <h2 className="mt-1 font-semibold">Durée d'enregistrement</h2>
@@ -106,11 +109,11 @@ function Checkout() {
                 ))}
               </div>
             </section>
-            {chosen === "qospay" && (pay.data?.qosPayOperators?.length ?? 0) > 0 && (
+            {chosen === "qospay" && qosOperators.length > 0 && (
               <section className="rounded-2xl border bg-card p-5 shadow-soft">
                 <label className="mb-2 block text-sm font-medium" htmlFor="domain-qos-operator">Opérateur Mobile Money</label>
-                <select id="domain-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId || pay.data.qosPayOperators[0]?.operatorId || "")} onChange={(event) => setQosOperatorId(event.target.value)}>
-                  {pay.data.qosPayOperators.map((operator: { countryCode: string; operatorId: string; description: string; name: string }) => <option key={operator.countryCode + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
+                <select id="domain-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId || qosOperators[0]?.operatorId || "")} onChange={(event) => setQosOperatorId(event.target.value)}>
+                  {qosOperators.map((operator: { countryCode: string; operatorId: string; description: string; name: string }) => <option key={operator.countryCode + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
                 </select>
                 <p className="mt-2 text-xs text-muted-foreground">Le paiement sera demandé au numéro de téléphone enregistré dans votre espace.</p>
               </section>
