@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { X } from "lucide-react";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
@@ -27,7 +27,6 @@ function Billing() {
   const { tenant, can } = useTenant();
   const search = Route.useSearch();
   const [yearly, setYearly] = useState(search.cycle === "yearly");
-  const auto = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const checkout = useServerFn(createSubscriptionCheckout);
   const cfg = useServerFn(paymentsConfigured);
@@ -67,8 +66,8 @@ function Billing() {
   // Expose FedaPay and QOSPAY as distinct choices. A shared "Mobile Money"
   // option silently preferred FedaPay whenever QOSPAY discovery was delayed.
   const methods: Array<"fedapay" | "qospay" | "card" | "paypal"> = data?.cfg ? [
-    ...(regionMethods.includes("mobile_money") && data.cfg.visible.mobile_money && data.cfg.fedapay ? ["fedapay"] : []),
     ...(regionMethods.includes("mobile_money") && data.cfg.visible.mobile_money && data.cfg.qospay ? ["qospay"] : []),
+    ...(regionMethods.includes("mobile_money") && data.cfg.visible.mobile_money && data.cfg.fedapay ? ["fedapay"] : []),
     ...(regionMethods.includes("card") && data.cfg.visible.card && data.cfg.stripe ? ["card"] : []),
     ...(regionMethods.includes("paypal") && data.cfg.visible.paypal && data.cfg.paypal ? ["paypal"] : []),
   ] : [];
@@ -79,17 +78,7 @@ function Billing() {
     setMethod(methods[0]!);
   }, [methodsKey, method]);
 
-  useEffect(() => {
-    // Wait for region detection and provider configuration before auto-opening checkout.
-    // Otherwise a fast cached query can attempt checkout using the temporary "world" region.
-    if (!auto.current && search.plan && data && regionReady && methods.length) {
-      auto.current = true;
-      if (!(search.plan === data.sub?.plan_code && data.sub?.status === "active")) void choose(search.plan);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, search.plan, regionReady, region, methodsKey]);
-
-  
+ 
   if (!can("billing.manage")) return <Forbidden />;
   if (billingQuery.isLoading) return <><PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." /><div className="grid min-h-48 place-items-center rounded-xl border bg-card p-6 text-sm text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" />Chargement de vos offres et de votre facturation…</div></>;
   if (billingQuery.isError) return <><PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." /><div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm"><p className="font-semibold">Les informations de facturation ne sont pas disponibles pour le moment.</p><p className="mt-1 text-muted-foreground">Vos abonnements et factures n’ont pas été modifiés. Réessayez le chargement.</p><Button className="mt-4 rounded-full" onClick={() => void billingQuery.refetch()}>Réessayer</Button></div></>;
