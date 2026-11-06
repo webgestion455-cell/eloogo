@@ -492,6 +492,26 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
   });
 
 /**
+ * Polls QOSPAY from the server while the customer is on the tracking page.
+ * The public callback route re-fetches the authenticated provider status and
+ * performs the same idempotent reconciliation used for provider callbacks.
+ */
+export const reconcileQosPayOrder = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ trackingToken: z.string().regex(/^[a-f0-9]{32}$/i) }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: order, error } = await db.from("orders").select("payment_reference,payment_status").eq("tracking_token", data.trackingToken).maybeSingle();
+    if (error || !order) return { ok: false as const };
+    if (order.payment_status === "paid" || !String(order.payment_reference ?? "").startsWith("ELOOGO_")) return { ok: true as const, paymentStatus: order.payment_status ?? "unpaid" };
+    try {
+      const response = await fetch(`${trustedAppOrigin()}/api/webhooks/qospay`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/plain" }, body: JSON.stringify({ transRef: order.payment_reference }), signal: AbortSignal.timeout(15000) });
+      if (!response.ok && response.status !== 202) console.warn("QOSPAY order status reconciliation deferred:", response.status);
+    } catch (error) { console.warn("QOSPAY order status polling unavailable:", error instanceof Error ? error.name : "unknown"); }
+    const { data: refreshed } = await db.from("orders").select("payment_status").eq("tracking_token", data.trackingToken).maybeSingle();
+    return { ok: true as const, paymentStatus: refreshed?.payment_status ?? order.payment_status ?? "pending" };
+  });
+
+/**
  * Marque uniquement la tentative de paiement comme échouée. La commande n'est pas
  * annulée : le client peut revenir sur son suivi et démarrer une nouvelle tentative.
  * Le token de suivi est un secret porteur et doit correspondre exactement à la commande.
