@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -110,18 +110,49 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       return { status: "redirect" as const, url };
     }
     if (data.provider === "qospay") {
-      const groups = await listQosPayOperators();
-      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-      if (!selected) return fail("qospay operator unavailable", 400, {});
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
       const phone = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
       if (!phone) throw new Error("payment_phone_required");
+      let groups;
+      try {
+        groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
+      } catch (error) {
+        console.error("QOSPAY domain operator discovery failed", {
+          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
+          detail: error instanceof Error ? error.message.slice(0, 120) : "unknown",
+        });
+        return { status: "qospay_operator_discovery_failed" as const };
+      }
+      const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
+        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
+      if (!selected) return { status: "qospay_operator_unavailable" as const };
       const transRef = "ELOOGO_DOMAIN_" + id + "_" + data.years + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-      const collection = await requestQosPayCollection({ amount: String(reg.toXof(total).toFixed(0)), transRef, msisdn: phone.number.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: "XOF", firstName: "Client", lastName: "ElooGo", ...(email ? { customerEmail: email } : {}) });
-      const continuationUrl = getQosPayContinuationUrl(collection);
-      if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
-      return { status: "pending" as const, reference: transRef };
+      try {
+        const currencyCode = selected.group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF";
+        const collection = await requestQosPayCollection({
+          amount: String(reg.toXof(total).toFixed(0)),
+          transRef,
+          msisdn: phone.number.replace(/[^0-9]/g, ""),
+          operatorId: selected.operator.operatorId,
+          countryCode: selected.group.countryCode,
+          currencyCode,
+          firstName: "Client",
+          lastName: "ElooGo",
+          ...(email ? { customerEmail: email } : {}),
+        });
+        const continuationUrl = getQosPayContinuationUrl(collection);
+        if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
+        return { status: "pending" as const, reference: transRef };
+      } catch (error) {
+        console.error("QOSPAY domain collection failed", {
+          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
+          detail: error instanceof Error ? error.message.slice(0, 120) : "unknown",
+        });
+        return { status: "qospay_collection_failed" as const };
+      }
     }
 
     // FedaPay (Mobile Money: MTN MoMo, Moov, Orange, Wave…)
