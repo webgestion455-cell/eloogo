@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { getQosPayTransactionStatus } from "@/lib/qospay.server";
+import { getQosPayRequestedAmount, getQosPayTransactionStatus } from "@/lib/qospay.server";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
 
 function findTransRef(value: unknown, depth = 0): string | null {
@@ -22,6 +22,12 @@ function findTransRef(value: unknown, depth = 0): string | null {
     if (found) return found;
   }
   return null;
+}
+
+function normalizeTenantUuid(value: string): string {
+  if (value.length === 36) return value;
+  if (!/^[0-9a-f]{32}$/i.test(value)) return value;
+  return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
 }
 
 export const Route = createFileRoute("/api/webhooks/qospay")({
@@ -51,15 +57,20 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("status lookup unavailable", { status: 503 });
         }
         const normalized = String(status.status ?? "").toUpperCase();
-        if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) return new Response("pending", { status: 202 });
-        const planMatch = /^ELOOGO_PLAN_([0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{16})$/i.exec(transRef);
+        if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) {
+          return new Response("pending", { status: 202 });
+        }
+        // The Merchant API exposes requestedAmount (the merchant-submitted amount).
+        // amountPaid can include downstream fee treatment and must not replace it.
+        const requestedAmount = getQosPayRequestedAmount(status);
+        const planMatch = /^ELOOGO_PLAN_([0-9a-f]{32}|[0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{12,16})$/i.exec(transRef);
         if (planMatch) {
           if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({
             eventId: `qospay_${transRef}`,
             provider: "qospay",
-            ref: `${planMatch[1]}:${planMatch[2]}:${planMatch[3]}`,
-            amount: Number(status.amount),
+            ref: `${normalizeTenantUuid(planMatch[1])}:${planMatch[2]}:${planMatch[3]}`,
+            amount: requestedAmount,
             currency: String(status.currencyCode ?? ""),
             payload: { transRef, status: normalized, providerReference: status.providerReference ?? null },
           });
@@ -69,7 +80,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const domainMatch = /^ELOOGO_DOMAIN_([0-9a-f-]{36})_([1-5])_([a-z0-9]{16})$/i.exec(transRef);
         if (domainMatch) {
           if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
-          const activated = await activatePaidPeriod({ eventId: `qospay_${transRef}`, provider: "qospay", ref: `dom:${domainMatch[1]}:${domainMatch[2]}`, amount: Number(status.amount), currency: String(status.currencyCode ?? ""), payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } });
+          const activated = await activatePaidPeriod({ eventId: `qospay_${transRef}`, provider: "qospay", ref: `dom:${domainMatch[1]}:${domainMatch[2]}`, amount: requestedAmount, currency: String(status.currencyCode ?? ""), payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } });
           return activated ? new Response("ok") : new Response("domain fulfillment failed", { status: 500 });
         }
 
@@ -78,7 +89,8 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           const purchaseId = liveMatch[1];
           if (normalized !== "SUCCESSFUL") {
             if (["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized)) {
-              await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchaseId).eq("status", "pending");
+              const { error } = await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchaseId).eq("status", "pending");
+              if (error) return new Response("retry", { status: 500 });
               return new Response("failed");
             }
             return new Response("unrecognized status", { status: 202 });
@@ -86,7 +98,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status").eq("id", purchaseId).maybeSingle();
           if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
           if (purchase.status === "paid") return new Response("ok");
-          const amount = Number(status.amount);
+          const amount = requestedAmount;
           if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) return new Response("Live purchase amount mismatch", { status: 409 });
           const { error } = await db.rpc("confirm_live_message_purchase", { p_purchase_id: purchase.id, p_provider_reference: `qospay_${transRef}`, p_paid_amount: amount });
           if (error) { console.error("QOSPAY Live credit confirmation failed:", error.message); return new Response("retry", { status: 500 }); }
@@ -113,7 +125,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
             if (error) return new Response("retry", { status: 500 });
             return new Response("failed");
           }
-          // Unknown provider statuses are never mapped to success or failure.
+          // Unknown provider statuses (including reversal-review states) are never mapped to success or failure.
           return new Response("unrecognized status", { status: 202 });
         }
 
@@ -122,7 +134,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         if (tenantError || !tenant) return new Response("tenant lookup failed", { status: 500 });
         const expectedCurrency = String(tenant.currency ?? "XOF").toUpperCase();
         const actualCurrency = String(status.currencyCode ?? "").toUpperCase();
-        const actualAmount = Number(status.amount);
+        const actualAmount = requestedAmount;
         if (actualCurrency !== expectedCurrency || !Number.isFinite(actualAmount)
           || Math.abs(actualAmount - Number(order.total)) > 0.000001) {
           console.error("QOSPAY order amount/currency mismatch", { transRef, expectedCurrency, actualCurrency, expectedAmount: order.total, actualAmount });

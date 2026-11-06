@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
 import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
@@ -28,7 +28,7 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
 
 export const createLiveMessageCheckout = createServerFn({ method: "POST" })
 .middleware([requireSupabaseAuth])
-.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), provider: z.enum(["fedapay", "qospay"]).optional(), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), provider: z.enum(["fedapay", "qospay"]).optional(), qosOperatorId: z.string().trim().min(1).max(80).optional(), qosPhone: z.string().trim().min(8).max(20).optional() }).parse(d))
 .handler(async ({ data, context }) => {
  const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
  if (!allowed) throw new Error("forbidden");
@@ -40,7 +40,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   if (!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
   if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return {status:"not_configured" as const};
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
-  const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
+  const phone=data.qosPhone ? resolveFedaPayPhone(data.qosPhone,tenant.country) : resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
   if (!phone) throw new Error("payment_phone_required");
   let groups;
   try {

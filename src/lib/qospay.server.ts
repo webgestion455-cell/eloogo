@@ -33,7 +33,7 @@ export type QosOperatorGroup = {
   }>;
 };
 
-/** Select only collection routes matching the customer's country and XOF settlement. */
+/** Select only collection routes matching the customer's country and currency. */
 export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue: string | null | undefined): QosOperatorGroup[] {
   const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
   const raw = String(countryValue ?? "").trim();
@@ -79,12 +79,19 @@ export type QosCollectionResult = {
 export type QosTransactionStatus = {
   transRef?: string;
   status?: string;
-  code?: string;
+  responseCode?: string;
   providerReference?: string;
+  requestedAmount?: string | number;
+  amountPaid?: string | number;
   amount?: string | number;
   currencyCode?: string;
   [key: string]: unknown;
 };
+
+/** QOSPAY status uses requestedAmount for the merchant's submitted amount. */
+export function getQosPayRequestedAmount(status: QosTransactionStatus): number {
+  return Number(status.requestedAmount ?? status.amount);
+}
 
 export class QosPayError extends Error {
   constructor(message: string, readonly httpStatus?: number, readonly responseCode?: string) {
@@ -142,24 +149,31 @@ async function accessToken(): Promise<string> {
   return loginInFlight;
 }
 
+/** Retry one authenticated API call once after an expired bearer token (never retry login failures). */
 async function authenticated<T>(path: string, init: RequestInit = {}): Promise<QosEnvelope<T>> {
-  const token = await accessToken();
-  const response = await fetch(`${apiBaseUrl()}${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...init.headers,
-      Authorization: `Bearer ${token}`,
-    },
-    signal: init.signal ?? AbortSignal.timeout(20000),
-  });
-  const payload = await parseJson(response) as unknown as QosEnvelope<T>;
-  if (response.status === 401) cachedToken = null;
-  if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
-    throw new QosPayError(payload.message || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const token = await accessToken();
+    const response = await fetch(`${apiBaseUrl()}${path}`, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...init.headers,
+        Authorization: `Bearer ${token}`,
+      },
+      signal: init.signal ?? AbortSignal.timeout(20000),
+    });
+    const payload = await parseJson(response) as unknown as QosEnvelope<T>;
+    if (response.status === 401 && attempt === 0) {
+      cachedToken = null;
+      continue;
+    }
+    if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
+      throw new QosPayError(payload.message || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
+    }
+    return payload;
   }
-  return payload;
+  throw new QosPayError("La session QOSPAY a expiré. Réessayez après vérification.", 401, "401");
 }
 
 export async function listQosPayOperators(): Promise<QosOperatorGroup[]> {
@@ -181,19 +195,17 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
   if (!/^\d{8,15}$/.test(input.msisdn)) {
     throw new QosPayError("Numéro Mobile Money QOSPAY invalide.");
   }
-  if (!input.operatorId.trim() || !/^[A-Z0-9]{2,5}$/i.test(input.countryCode) || !/^[A-Z]{3}$/i.test(input.currencyCode)) {
+  // QOSPAY operator IDs are provider-defined (e.g. SAYSWITCH), not fixed 2–5 character codes.
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(input.operatorId) || !/^[A-Z0-9]{2,5}$/i.test(input.countryCode) || !/^[A-Z]{3}$/i.test(input.currencyCode)) {
     throw new QosPayError("Configuration opérateur, pays ou devise QOSPAY invalide.");
   }
   const result = await authenticated<QosCollectionResult>("/api/v1/payment/collections/request", {
     method: "POST",
     body: JSON.stringify(input),
   });
-  const providerCode = String(result.data?.code ?? "").trim();
-  // QOSPAY documents 201 as accepted/pending and 00/0 as immediate success.
-  // Other nested provider codes are a rejection, not a pending payment.
-  if (providerCode && !["00", "0", "201"].includes(providerCode)) {
-    throw new QosPayError(result.data?.userMessage || "QOSPAY a refusé la demande de collecte.", 200, providerCode);
-  }
+  // The outer envelope confirms API acceptance only. Nested provider codes (including
+  // 01, 96 and future provider-specific values) must be reconciled through transaction
+  // status; they are not sufficient to declare a payment failed or successful.
   return result.data;
 }
 

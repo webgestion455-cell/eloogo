@@ -50,6 +50,7 @@ function UnifiedPaymentCheckout() {
   const [provider, setProvider] = useState<Provider | null>(null);
   const step: "method" | "provider" = search.step === "provider" && search.method ? "provider" : "method";
   const [operatorId, setOperatorId] = useState("");
+  const [qosPhone, setQosPhone] = useState(tenant.phone ?? "");
   const [busy, setBusy] = useState(false);
   const [years, setYears] = useState(search.years ?? 1);
   const cfg = useQuery({ queryKey: ["central-payment-config"], queryFn: () => cfgFn(), staleTime: 60000, retry: 1 });
@@ -122,12 +123,12 @@ function UnifiedPaymentCheckout() {
       if (search.type === "subscription") {
         const base = { tenantId: tenant.id, plan: search.plan!, cycle: search.cycle!, region: search.region! };
         if (provider === "stripe") result = await subscriptionCardFn({ data: base });
-        else result = await subscriptionAltFn({ data: { ...base, provider: provider as "paypal" | "fedapay" | "qospay", ...(provider === "qospay" && selectedOperator ? { qosOperatorId: selectedOperator.operatorId } : {}) } });
+        else result = await subscriptionAltFn({ data: { ...base, provider: provider as "paypal" | "fedapay" | "qospay", ...(provider === "qospay" && selectedOperator ? { qosOperatorId: selectedOperator.operatorId, qosPhone: qosPhone.trim() } : {}) } });
       } else if (search.type === "domain") {
-        result = await domainBuyFn({ data: { tenantId: tenant.id, domain: search.domain!, years, provider, ...(provider === "qospay" && selectedOperator ? { qosOperatorId: selectedOperator.operatorId } : {}) } });
+        result = await domainBuyFn({ data: { tenantId: tenant.id, domain: search.domain!, years, provider, ...(provider === "qospay" && selectedOperator ? { qosOperatorId: selectedOperator.operatorId, qosPhone: qosPhone.trim() } : {}) } });
       } else {
         if (provider !== "fedapay" && provider !== "qospay") throw new Error("method_unavailable");
-        result = await liveBuyFn({ data: { tenantId: tenant.id, quantity: liveQuantity, provider, ...(provider === "qospay" && selectedOperator ? { qosOperatorId: selectedOperator.operatorId } : {}) } });
+        result = await liveBuyFn({ data: { tenantId: tenant.id, quantity: liveQuantity, provider, ...(provider === "qospay" && selectedOperator ? { qosOperatorId: selectedOperator.operatorId, qosPhone: qosPhone.trim() } : {}) } });
       }
       if (result.status === "redirect" && "url" in result && result.url) {
         window.location.assign(result.url);
@@ -143,7 +144,7 @@ function UnifiedPaymentCheckout() {
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
       const messages: Record<string, string> = {
-        payment_phone_required: "Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.",
+        payment_phone_required: "Saisissez un numéro Mobile Money valide pour recevoir la demande de paiement.",
         payment_email_required: "Une adresse e-mail valide est nécessaire pour ce paiement.",
         qospay_operator_discovery_failed: "Les opérateurs QOSPAY ne sont pas disponibles pour le moment.",
         qospay_operator_unavailable: "Aucun opérateur compatible n'est actif pour le pays de cet espace.",
@@ -203,7 +204,7 @@ function UnifiedPaymentCheckout() {
                 </button>)}
               </div>
               {!operatorList.length && <p className="text-sm text-muted-foreground">Aucun opérateur actif n'est disponible.</p>}
-              <p className="mt-3 text-xs text-muted-foreground">La demande sera envoyée au numéro de téléphone enregistré dans votre espace.</p>
+              <div className="mt-4 space-y-2"><label htmlFor="qospay-phone" className="block text-sm font-medium">Numéro Mobile Money</label><input id="qospay-phone" type="tel" inputMode="tel" autoComplete="tel" value={qosPhone} onChange={(event) => setQosPhone(event.target.value)} placeholder="Ex. +229 01 23 45 67 89" className="h-11 w-full rounded-xl border bg-background px-3 text-base outline-none transition focus:border-pink focus:ring-2 focus:ring-pink/20" /><p className="text-xs text-muted-foreground">Le numéro enregistré est proposé par défaut. Vous pouvez le modifier et saisir celui qui recevra la demande de paiement.</p></div>
             </div>}
           </>}
           {step === "method" && <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><span>Paiement confirmé uniquement après validation du prestataire.</span></div>}
@@ -213,7 +214,7 @@ function UnifiedPaymentCheckout() {
           <p className="mt-3 break-all rounded-xl bg-background p-3 text-sm font-medium [overflow-wrap:anywhere]">{description}</p>
           {search.type === "domain" && <div className="mt-4"><p className="text-xs text-muted-foreground">Durée d'enregistrement</p><div className="mt-2 grid grid-cols-5 gap-1">{[1,2,3,4,5].map((n) => <button key={n} onClick={() => setYears(n)} className={`rounded-lg border py-2 text-sm ${years === n ? "border-pink bg-pink/10 font-semibold" : "bg-background"}`}>{n} an{n > 1 ? "s" : ""}</button>)}</div></div>}
           <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Montant</dt><dd className="max-w-full break-words text-right font-semibold tabular-nums">{amount == null ? "—" : currency === "XOF" ? amount.toLocaleString("fr-FR") + " FCFA" : formatPrice(amount, currency)}</dd></div></dl>
-          {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (!selectedOperator || operators.isLoading))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Continuer avec QOSPAY" : provider === "fedapay" ? "Continuer avec FedaPay" : provider === "stripe" ? "Continuer vers le paiement par carte" : "Continuer avec PayPal"}</Button>}
+          {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (!selectedOperator || operators.isLoading || qosPhone.replace(/\D/g, "").length < 8))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Continuer avec QOSPAY" : provider === "fedapay" ? "Continuer avec FedaPay" : provider === "stripe" ? "Continuer vers le paiement par carte" : "Continuer avec PayPal"}</Button>}
           {step === "method" && <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" />Vous choisirez ensuite le prestataire</p>}
           <p className="mt-3 text-center text-[11px] text-muted-foreground">Paiement sécurisé</p>
         </aside>
