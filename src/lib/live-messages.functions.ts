@@ -61,7 +61,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const transRef="ELOOGO_LIVE_"+purchase.id;
   await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
   try {
-   const collection=await requestQosPayCollection({amount:String(total),transRef,msisdn:phone.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:"XOF",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})});
+   const collection=await requestQosPayCollection({amount:String(total),transRef,msisdn:phone.number.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:"XOF",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})});
    const continuationUrl=getQosPayContinuationUrl(collection);
    if(continuationUrl) return {status:"redirect" as const,url:continuationUrl,reference:transRef,total_fcfa:total,quantity:data.quantity};
   }
