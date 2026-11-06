@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -20,17 +21,44 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
   supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa,free_sent_quota,free_received_quota").eq("id",true).maybeSingle()
  ]);
  if(w.error||p.error||settings.error) throw new Error("wallet_unavailable");
- return {wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},purchases:p.data??[],pricing:settings.data??{unit_price_fcfa:25,free_sent_quota:5,free_received_quota:5}};
+ let qosPayOperators: Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> = [];
+ if (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
+  try {
+   const groups = await listQosPayOperators();
+   qosPayOperators = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ countryCode: group.countryCode, name: group.name, currencyCode: "XOF", operatorId: operator.operatorId, description: operator.description || operator.operatorId })));
+  } catch (error) { console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown"); }
+ }
+ return {wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},purchases:p.data??[],pricing:settings.data??{unit_price_fcfa:25,free_sent_quota:5,free_received_quota:5},qosPayOperators};
 });
 
 export const createLiveMessageCheckout = createServerFn({ method: "POST" })
 .middleware([requireSupabaseAuth])
-.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) }).parse(d))
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
 .handler(async ({ data, context }) => {
  const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
+ if (data.qosOperatorId) {
+  if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return {status:"not_configured" as const};
+  const groups = await listQosPayOperators();
+  const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => operator.operatorId === data.qosOperatorId);
+  if (!selected) throw new Error("qospay_operator_unavailable");
+  if (!tenant.phone) throw new Error("payment_phone_required");
+  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
+  if(pricingError) throw new Error("pricing_unavailable");
+  const unitPrice=pricing?.unit_price_fcfa??25;
+  const total=data.quantity*unitPrice;
+  if(!Number.isSafeInteger(total)||total<25||total>25000000) throw new Error("invalid_message_quantity");
+  const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"qospay",status:"pending"}).select("id").single();
+  if(error||!purchase) throw new Error("purchase_create_failed");
+  const transRef="ELOOGO_LIVE_"+purchase.id;
+  await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
+  try { await requestQosPayCollection({amount:String(total),transRef,msisdn:tenant.phone.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:"XOF",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})}); }
+  catch (error) { console.error("QOSPAY Live purchase outcome requires reconciliation:",{transRef,error:error instanceof Error?error.name:"unknown"}); throw new Error("La demande de paiement est en cours de vérification. Ne relancez pas avant confirmation du statut."); }
+  return {status:"pending" as const,reference:transRef,total_fcfa:total,quantity:data.quantity};
+ }
  const key=process.env["FEDAPAY_SECRET_KEY"];
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");
