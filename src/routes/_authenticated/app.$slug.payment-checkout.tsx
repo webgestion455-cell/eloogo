@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Wallet, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
@@ -159,7 +159,6 @@ function UnifiedPaymentCheckout() {
     }
   }
 
-  const title = search.type === "subscription" ? "Votre abonnement ElooGo" : search.type === "domain" ? "Votre nom de domaine" : "Crédits ElooGo Live";
   const description = search.type === "subscription" ? `Offre ${search.plan === "business" ? "Business" : "Pro"} · ${search.cycle === "yearly" ? "Facturation annuelle" : "Facturation mensuelle"}` : search.type === "domain" ? search.domain : `${liveQuantity.toLocaleString("fr-FR")} messages prépayés`;
   const providerTitle = method === "mobile_money" ? "Choisissez votre prestataire Mobile Money" : method === "card" ? "Choisissez le prestataire de carte" : "Choisissez votre prestataire";
   
