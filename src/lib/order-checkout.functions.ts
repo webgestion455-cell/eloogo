@@ -335,7 +335,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       const transRef = `ELOOGO_${order_id.replace(/-/g, "")}`;
       const { error: refError } = await db.from("orders").update({ payment_reference: transRef, payment_status: "pending", updated_at: new Date().toISOString() }).eq("id", order_id).eq("payment_status", "unpaid");
       if (refError) throw new Error("Impossible de préparer la référence de paiement QOSPAY.");
-      const qosPhone = resolveFedaPayCustomerPhone(data.phone, tenant.country, undefined);
+      const qosPhone = resolveFedaPayCustomerPhone(data.phone, tenant.country ?? String(s.country ?? ""), undefined);
       if (!qosPhone) throw new Error("Numéro Mobile Money invalide pour le pays de cet établissement.");
       const parts = data.name.trim().split(" ").filter(Boolean);
       try {
