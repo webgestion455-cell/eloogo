@@ -47,6 +47,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
+    if (data.provider === "fedapay") return { status: "provider_not_configured" as const };
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;
