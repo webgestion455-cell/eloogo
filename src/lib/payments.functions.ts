@@ -5,6 +5,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -56,10 +57,20 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
   const visible = await visibleMethods();
+  let qosPayOperators: Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> = [];
+  if (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
+    try {
+      const groups = await listQosPayOperators();
+      qosPayOperators = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
+        .flatMap((group) => group.operators.map((operator) => ({ countryCode: group.countryCode, name: group.name, currencyCode: "XOF", operatorId: operator.operatorId, description: operator.description || operator.operatorId })));
+    } catch (error) { console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown"); }
+  }
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
+    qospay: qosPayOperators.length > 0 && visible.mobile_money,
+    qosPayOperators,
     visible,
   };
 });
@@ -70,7 +81,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
  */
 export const createAltCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay"]) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay", "qospay"]), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
@@ -81,12 +92,13 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     if (!pr) throw new Error("invalid_plan");
     const amount = Number(data.cycle === "yearly" ? pr.yearly : pr.monthly);
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("invalid_plan");
-    if (data.provider === "fedapay" && (data.region !== "africa" || String(pr.currency).toUpperCase() !== "XOF")) throw new Error("invalid_payment_region");
+    if ((data.provider === "fedapay" || data.provider === "qospay") && (data.region !== "africa" || String(pr.currency).toUpperCase() !== "XOF")) throw new Error("invalid_payment_region");
     const origin = trustedAppOrigin();
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
+    if (data.provider === "qospay" && (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"] || !data.qosOperatorId)) return { status: "not_configured" as const };
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
@@ -104,6 +116,23 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       const url = j.links?.find((l) => l.rel === "approve")?.href;
       if (!url) throw new Error("payment_provider_error");
       return { status: "redirect" as const, url };
+    }
+    if (data.provider === "qospay") {
+      const groups = await listQosPayOperators();
+      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
+        .flatMap((group) => group.operators.map((operator) => ({ group, operator })))
+        .find(({ operator }) => operator.operatorId === data.qosOperatorId);
+      if (!selected) throw new Error("qospay_operator_unavailable");
+      const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
+      const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
+      const phone = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
+      if (!phone) throw new Error("payment_phone_required");
+      const transRef = "ELOOGO_PLAN_" + data.tenantId + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      const names = String(context.claims?.email ?? "Client").split("@")[0]?.split(/[._-]/).filter(Boolean) ?? ["Client"];
+      const collection = await requestQosPayCollection({ amount: amount.toFixed(0), transRef, msisdn: phone.number.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: "XOF", firstName: names[0] || "Client", lastName: names.slice(1).join(" ") || "ElooGo", ...(context.claims?.email ? { customerEmail: context.claims.email } : {}) });
+      const continuationUrl = getQosPayContinuationUrl(collection);
+      if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
+      return { status: "pending" as const, reference: transRef };
     }
     const key = process.env["FEDAPAY_SECRET_KEY"];
     if (!key) return { status: "not_configured" as const };

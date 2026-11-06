@@ -7,6 +7,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
+import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 const ItemSchema = z.object({
   item_id: z.string().uuid(),
@@ -29,6 +31,7 @@ const CheckoutInput = z.object({
   items: z.array(ItemSchema).min(1),
   promo: z.string().optional().default(""),
   paymentMethod: z.enum(["cash", "mobile_money", "card", "transfer"]),
+  qosOperatorId: z.string().trim().min(1).max(80).optional(),
 });
 
 /** Safe manual payment instructions for the holder of a valid order-tracking token. */
@@ -82,7 +85,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       .select("id,currency,settings,status")
       .eq("slug", data.slug.toLowerCase())
       .maybeSingle();
-    if (error || !tenant || tenant.status !== "active") return { methods: [] as string[] };
+    if (error || !tenant || tenant.status !== "active") return { methods: [] as string[], qosPayOperators: [] as Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> };
 
     const settings = (tenant.settings ?? {}) as Record<string, unknown>;
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
@@ -93,6 +96,14 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     ]);
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
+    let qosPayOperators: Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> = [];
+    if (collectionMode === "platform" && process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
+      try {
+        const groups = await listQosPayOperators();
+        qosPayOperators = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((value) => value.toUpperCase() === String(tenant.currency ?? "XOF").toUpperCase())).flatMap((group) => group.operators.map((operator) => ({ countryCode: group.countryCode, name: group.name, currencyCode: String(tenant.currency ?? "XOF").toUpperCase(), operatorId: operator.operatorId, description: operator.description || operator.operatorId })));
+      } catch (error) { console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown"); }
+    }
+    const qosPayConfigured = qosPayOperators.length > 0;
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && !fedapayKey
       && typeof settings.direct_mobile_money_phone === "string"
@@ -104,10 +115,11 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const onlinePaymentsAllowed = !featureError && (features as Record<string, unknown> | null)?.["online_payments"] === true;
     const methods = resolveAvailableOrderPaymentMethods(configured, String(tenant.currency ?? "XOF"), {
       card: onlinePaymentsAllowed && Boolean(stripeKey) && (collectionMode === "direct" || visible.card),
-      mobile_money: manualMobileMoneyConfigured || (onlinePaymentsAllowed && Boolean(fedapayKey) && (collectionMode === "direct" || visible.mobile_money)),
+      mobile_money: manualMobileMoneyConfigured || (onlinePaymentsAllowed && (Boolean(fedapayKey) || qosPayConfigured) && (collectionMode === "direct" || visible.mobile_money)),
     }).filter((method) => method !== "transfer" || manualBankConfigured);
     return {
       methods,
+      qosPayOperators,
       paymentDetails: {
         mobileMoney: manualMobileMoneyConfigured ? {
           operator: String(settings.direct_mobile_money_operator ?? ""),
@@ -131,7 +143,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     // Vérifier la configuration AVANT de créer une commande ou d'incrémenter les statistiques client.
     const { data: tenant, error: tenantError } = await db
       .from("tenants")
-      .select("id, name, slug, currency, plan_code, settings")
+      .select("id, name, slug, currency, country, plan_code, settings")
       .eq("slug", data.slug.toLowerCase())
       .eq("status", "active")
       .maybeSingle();
@@ -173,7 +185,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
-    const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
+    const qosPayConfigured = collectionMode === "platform" && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]);
+    const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey && !qosPayConfigured;
 
     if (data.paymentMethod === "card" || (data.paymentMethod === "mobile_money" && !manualMobileMoney)) {
       const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
@@ -188,10 +201,10 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       throw new Error("Le paiement Mobile Money est temporairement indisponible. Choisissez un autre moyen.");
     }
 
-    if (data.paymentMethod === "mobile_money" && fedapayKey && String(tenant.currency ?? "XOF").toUpperCase() !== "XOF") {
+    if (data.paymentMethod === "mobile_money" && fedapayKey && !data.qosOperatorId && String(tenant.currency ?? "XOF").toUpperCase() !== "XOF") {
       throw new Error("FedaPay Mobile Money accepte actuellement les commandes en XOF. Choisissez la carte bancaire ou un paiement hors ligne pour cette devise.");
     }
-    if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoney) {
+    if (data.paymentMethod === "mobile_money" && !fedapayKey && !qosPayConfigured && !manualMobileMoney) {
       throw new Error("Le paiement Mobile Money n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
     }
     if (data.paymentMethod === "card" && !stripeKey) {
@@ -312,7 +325,32 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const fedapayReturnUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?provider=fedapay&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     const successUrl = `${originUrl}/track/${encodeURIComponent(tracking_token)}?payment_pending=1`;
 
-    // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
+    // CAS 2 : QOSPAY Mobile Money. Persist the unique reference before the financial request.
+    if (data.paymentMethod === "mobile_money" && data.qosOperatorId) {
+      if (!qosPayConfigured || collectionMode !== "platform") throw new Error("QOSPAY indisponible pour ce mode d’encaissement.");
+      const groups = await listQosPayOperators();
+      const currency = String(tenant.currency ?? "XOF").toUpperCase();
+      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((value) => value.toUpperCase() === currency)).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => operator.operatorId === data.qosOperatorId);
+      if (!selected) throw new Error("Cet opérateur QOSPAY n’est plus disponible. Actualisez la page.");
+      const transRef = `ELOOGO_${order_id.replace(/-/g, "")}`;
+      const { error: refError } = await db.from("orders").update({ payment_reference: transRef, payment_status: "pending", updated_at: new Date().toISOString() }).eq("id", order_id).eq("payment_status", "unpaid");
+      if (refError) throw new Error("Impossible de préparer la référence de paiement QOSPAY.");
+      const qosPhone = resolveFedaPayCustomerPhone(data.phone, tenant.country ?? String(s.country ?? ""), undefined);
+      if (!qosPhone) throw new Error("Numéro Mobile Money invalide pour le pays de cet établissement.");
+      const parts = data.name.trim().split(" ").filter(Boolean);
+      try {
+        const collection = await requestQosPayCollection({ amount: Number(total).toFixed(decimalPlaces), transRef, msisdn: qosPhone.number.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: currency, firstName: parts[0] || "Client", lastName: parts.slice(1).join(" ") || "Client", ...(data.email ? { customerEmail: data.email.trim() } : {}) });
+        const continuationUrl = getQosPayContinuationUrl(collection);
+        if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, token: tracking_token, number, provider: "qospay" as const };
+      } catch (error) {
+        console.error("QOSPAY collection outcome requires reconciliation:", { transRef, error: error instanceof Error ? error.name : "unknown" });
+        // Keep the order and return its tracking link. The tracking page polls the authenticated status endpoint.
+        return { status: "pending" as const, token: tracking_token, number, provider: "qospay" as const, uncertain: true as const };
+      }
+      return { status: "pending" as const, token: tracking_token, number, provider: "qospay" as const, uncertain: false as const };
+    }
+
+    // CAS 3 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
     if (data.paymentMethod === "mobile_money") {
       const key = fedapayKey;
 
@@ -457,6 +495,26 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     }
 
     return { status: "ok" as const, token: tracking_token, number };
+  });
+
+/**
+ * Polls QOSPAY from the server while the customer is on the tracking page.
+ * The public callback route re-fetches the authenticated provider status and
+ * performs the same idempotent reconciliation used for provider callbacks.
+ */
+export const reconcileQosPayOrder = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ trackingToken: z.string().regex(/^[a-f0-9]{32}$/i) }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: order, error } = await db.from("orders").select("payment_reference,payment_status").eq("tracking_token", data.trackingToken).maybeSingle();
+    if (error || !order) return { ok: false as const };
+    if (order.payment_status === "paid" || !String(order.payment_reference ?? "").startsWith("ELOOGO_")) return { ok: true as const, paymentStatus: order.payment_status ?? "unpaid" };
+    try {
+      const response = await fetch(`${trustedAppOrigin()}/api/webhooks/qospay`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/plain" }, body: JSON.stringify({ transRef: order.payment_reference }), signal: AbortSignal.timeout(15000) });
+      if (!response.ok && response.status !== 202) console.warn("QOSPAY order status reconciliation deferred:", response.status);
+    } catch (error) { console.warn("QOSPAY order status polling unavailable:", error instanceof Error ? error.name : "unknown"); }
+    const { data: refreshed } = await db.from("orders").select("payment_status").eq("tracking_token", data.trackingToken).maybeSingle();
+    return { ok: true as const, paymentStatus: refreshed?.payment_status ?? order.payment_status ?? "pending" };
   });
 
 /**

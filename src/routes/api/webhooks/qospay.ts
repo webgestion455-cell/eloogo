@@ -1,0 +1,190 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { getQosPayTransactionStatus } from "@/lib/qospay.server";
+import { activatePaidPeriod } from "@/lib/activate-plan.server";
+
+function findTransRef(value: unknown, depth = 0): string | null {
+  if (depth > 5 || !value || typeof value !== "object") return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findTransRef(item, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of ["transRef", "transactionReference", "transaction_reference", "reference"]) {
+    const candidate = record[key];
+    if (typeof candidate === "string" && /^ELOOGO_[A-Za-z0-9_-]{8,80}$/.test(candidate)) return candidate;
+  }
+  for (const child of Object.values(record)) {
+    const found = findTransRef(child, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+export const Route = createFileRoute("/api/webhooks/qospay")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const url = new URL(request.url);
+        let payload: unknown = null;
+        const rawBody = await request.text();
+        try { payload = rawBody ? JSON.parse(rawBody) : null; }
+        catch {
+          const form = new URLSearchParams(rawBody);
+          payload = Object.fromEntries(form.entries());
+        }
+        const transRef = findTransRef(payload) ?? url.searchParams.get("transRef");
+        if (!transRef || !/^ELOOGO_[A-Za-z0-9_-]{8,80}$/.test(transRef)) {
+          return new Response("missing transaction reference", { status: 400 });
+        }
+
+        // The callback body is only a notification. The authenticated QOSPAY status
+        // endpoint is the sole source of truth for payment finality.
+        let status;
+        try {
+          status = await getQosPayTransactionStatus(transRef);
+        } catch (error) {
+          console.error("QOSPAY callback status lookup failed:", error instanceof Error ? error.name : "unknown");
+          return new Response("status lookup unavailable", { status: 503 });
+        }
+        const normalized = String(status.status ?? "").toUpperCase();
+        if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) return new Response("pending", { status: 202 });
+        const planMatch = /^ELOOGO_PLAN_([0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{16})$/i.exec(transRef);
+        if (planMatch) {
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
+          const activated = await activatePaidPeriod({
+            eventId: `qospay_${transRef}`,
+            provider: "qospay",
+            ref: `${planMatch[1]}:${planMatch[2]}:${planMatch[3]}`,
+            amount: Number(status.amount),
+            currency: String(status.currencyCode ?? ""),
+            payload: { transRef, status: normalized, providerReference: status.providerReference ?? null },
+          });
+          return activated ? new Response("ok") : new Response("subscription activation failed", { status: 500 });
+        }
+
+        const domainMatch = /^ELOOGO_DOMAIN_([0-9a-f-]{36})_([1-5])_([a-z0-9]{16})$/i.exec(transRef);
+        if (domainMatch) {
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
+          const activated = await activatePaidPeriod({ eventId: `qospay_${transRef}`, provider: "qospay", ref: `dom:${domainMatch[1]}:${domainMatch[2]}`, amount: Number(status.amount), currency: String(status.currencyCode ?? ""), payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } });
+          return activated ? new Response("ok") : new Response("domain fulfillment failed", { status: 500 });
+        }
+
+        const liveMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(transRef);
+        if (liveMatch) {
+          const purchaseId = liveMatch[1];
+          if (normalized !== "SUCCESSFUL") {
+            if (["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized)) {
+              await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchaseId).eq("status", "pending");
+              return new Response("failed");
+            }
+            return new Response("unrecognized status", { status: 202 });
+          }
+          const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status").eq("id", purchaseId).maybeSingle();
+          if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
+          if (purchase.status === "paid") return new Response("ok");
+          const amount = Number(status.amount);
+          if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) return new Response("Live purchase amount mismatch", { status: 409 });
+          const { error } = await db.rpc("confirm_live_message_purchase", { p_purchase_id: purchase.id, p_provider_reference: `qospay_${transRef}`, p_paid_amount: amount });
+          if (error) { console.error("QOSPAY Live credit confirmation failed:", error.message); return new Response("retry", { status: 500 }); }
+          return new Response("ok");
+        }
+
+        const { data: order, error: orderError } = await db.from("orders")
+          .select("id,number,tenant_id,total,commission_amount,net_amount,commission_rate,payment_mode,payment_status")
+          .eq("payment_reference", transRef)
+          .maybeSingle();
+        if (orderError) {
+          console.error("QOSPAY order lookup failed:", orderError.message);
+          return new Response("retry", { status: 500 });
+        }
+        if (!order) return new Response("unknown reference", { status: 404 });
+        if (order.payment_status === "paid" && normalized !== "SUCCESSFUL") return new Response("ok");
+        if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) {
+          return new Response("pending", { status: 202 });
+        }
+        if (normalized !== "SUCCESSFUL") {
+          if (["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized)) {
+            const { error } = await db.from("orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
+              .eq("id", order.id).eq("payment_reference", transRef).neq("payment_status", "paid");
+            if (error) return new Response("retry", { status: 500 });
+            return new Response("failed");
+          }
+          // Unknown provider statuses are never mapped to success or failure.
+          return new Response("unrecognized status", { status: 202 });
+        }
+
+        const { data: tenant, error: tenantError } = await db.from("tenants")
+          .select("currency,name").eq("id", order.tenant_id).maybeSingle();
+        if (tenantError || !tenant) return new Response("tenant lookup failed", { status: 500 });
+        const expectedCurrency = String(tenant.currency ?? "XOF").toUpperCase();
+        const actualCurrency = String(status.currencyCode ?? "").toUpperCase();
+        const actualAmount = Number(status.amount);
+        if (actualCurrency !== expectedCurrency || !Number.isFinite(actualAmount)
+          || Math.abs(actualAmount - Number(order.total)) > 0.000001) {
+          console.error("QOSPAY order amount/currency mismatch", { transRef, expectedCurrency, actualCurrency, expectedAmount: order.total, actualAmount });
+          await db.rpc("notify_platform_admins", {
+            p_event_key: "platform.payment.qospay_order_amount_mismatch",
+            p_title: "Paiement QOSPAY à vérifier",
+            p_body: `Commande #${order.number} chez ${String(tenant.name ?? "établissement").slice(0, 100)} : montant ou devise QOSPAY inattendu.`,
+          });
+          return new Response("payment amount mismatch", { status: 409 });
+        }
+
+        const eventId = `qospay_${transRef}`;
+        const { error: eventError } = await db.from("payment_events").insert({
+          id: eventId,
+          type: "qospay.transaction.successful.order",
+          payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } as never,
+        });
+        if (eventError && eventError.code !== "23505") {
+          console.error("QOSPAY payment event persistence failed:", eventError.message);
+          return new Response("retry", { status: 500 });
+        }
+        const { error: updateError } = await db.from("orders").update({
+          payment_status: "paid",
+          payment_reference: transRef,
+          updated_at: new Date().toISOString(),
+        }).eq("id", order.id).eq("payment_reference", transRef).neq("payment_status", "paid");
+        if (updateError) {
+          if (!eventError) await db.from("payment_events").delete().eq("id", eventId);
+          return new Response("retry", { status: 500 });
+        }
+
+        if (order.payment_mode === "platform") {
+          const { data: existingIncome, error: incomeLookupError } = await db.from("ledger_entries")
+            .select("id").eq("reference", eventId).maybeSingle();
+          if (incomeLookupError) return new Response("ledger lookup failed", { status: 500 });
+          if (!existingIncome) {
+            const { error } = await db.from("ledger_entries").insert({
+              tenant_id: order.tenant_id, kind: "income", amount: order.net_amount ?? order.total,
+              currency: expectedCurrency, method: "mobile_money", reference: eventId,
+              label: `Encaissement QOSPAY commande #${order.number} (net commission)`,
+              reconciled: true, occurred_at: new Date().toISOString(),
+            });
+            if (error) return new Response("income ledger failed", { status: 500 });
+          }
+          if (Number(order.commission_amount) > 0) {
+            const feeRef = `${eventId}_fee`;
+            const { data: existingFee, error: feeLookupError } = await db.from("ledger_entries")
+              .select("id").eq("reference", feeRef).maybeSingle();
+            if (feeLookupError) return new Response("fee lookup failed", { status: 500 });
+            if (!existingFee) {
+              const { error } = await db.from("ledger_entries").insert({
+                tenant_id: order.tenant_id, kind: "fee", amount: order.commission_amount,
+                currency: expectedCurrency, method: "mobile_money", reference: feeRef,
+                label: `Commission ElooGo commande #${order.number} (${order.commission_rate}%)`,
+                reconciled: true, occurred_at: new Date().toISOString(),
+              });
+              if (error) return new Response("fee ledger failed", { status: 500 });
+            }
+          }
+        }
+        return new Response("ok");
+      },
+    },
+  },
+});

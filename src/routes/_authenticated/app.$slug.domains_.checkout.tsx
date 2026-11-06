@@ -24,7 +24,8 @@ const ERR: Record<string, string> = {
   provider_error: "Le prestataire de paiement a refusé la demande. Essayez un autre moyen de paiement ou réessayez dans un instant.",
 };
 const METHODS = [
-  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
+  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money (FedaPay)", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
+  { id: "qospay" as const, logo: "mobile_money", label: "Mobile Money (QOSPAY)", desc: "Paiement direct par opérateur", key: "mobile_money" as const },
   { id: "stripe" as const, logo: "card", label: "Carte bancaire", desc: "Visa, Mastercard", key: "card" as const },
   { id: "paypal" as const, logo: "paypal", label: "PayPal", desc: "Compte PayPal ou carte", key: "paypal" as const },
 ];
@@ -38,9 +39,10 @@ function Checkout() {
   const [years, setYears] = useState(1);
   const [method, setMethod] = useState<(typeof METHODS)[number]["id"] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [qosOperatorId, setQosOperatorId] = useState("");
   if (!can("settings.manage")) return <Forbidden />;
 
-  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : pay.data?.fedapay }));
+  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : m.id === "qospay" ? pay.data?.qospay : pay.data?.fedapay }));
   const chosen = method && methods.some((m) => m.id === method && m.on)
     ? method
     : methods.find((m) => m.on)?.id ?? null;
@@ -52,8 +54,10 @@ function Checkout() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
     try {
-      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen } });
+      const selectedQosOperatorId = qosOperatorId || pay.data?.qosPayOperators?.[0]?.operatorId;
+      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen, ...(chosen === "qospay" && selectedQosOperatorId ? { qosOperatorId: selectedQosOperatorId } : {}) } });
       if (r.status === "redirect") { window.location.href = r.url; return; }
+      if (r.status === "pending") { toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone ; le domaine sera enregistré après confirmation."); setBusy(false); return; }
       toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
@@ -102,6 +106,15 @@ function Checkout() {
                 ))}
               </div>
             </section>
+            {chosen === "qospay" && (pay.data?.qosPayOperators?.length ?? 0) > 0 && (
+              <section className="rounded-2xl border bg-card p-5 shadow-soft">
+                <label className="mb-2 block text-sm font-medium" htmlFor="domain-qos-operator">Opérateur Mobile Money</label>
+                <select id="domain-qos-operator" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={(qosOperatorId || pay.data.qosPayOperators[0]?.operatorId || "")} onChange={(event) => setQosOperatorId(event.target.value)}>
+                  {pay.data.qosPayOperators.map((operator: { countryCode: string; operatorId: string; description: string; name: string }) => <option key={operator.countryCode + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
+                </select>
+                <p className="mt-2 text-xs text-muted-foreground">Le paiement sera demandé au numéro de téléphone enregistré dans votre espace.</p>
+              </section>
+            )}
           </div>
           <aside className="h-fit rounded-2xl border bg-card p-5 shadow-deep lg:sticky lg:top-6">
             <p className="text-xs font-semibold uppercase tracking-wider text-pink">Étape 3 · Récapitulatif</p>
@@ -110,7 +123,7 @@ function Checkout() {
               <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Prix par an</dt><dd>{price} $</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Durée</dt><dd>{years} an{years > 1 ? "s" : ""}</dd></div>
               <div className="flex justify-between gap-2 border-t pt-3 text-base font-semibold"><dt>Total</dt><dd>{total} $</dd></div>
-              {chosen === "fedapay" && xof && <p className="text-right text-xs text-muted-foreground">Soit environ {xof.toLocaleString("fr-FR")} FCFA en Mobile Money</p>}
+              {(chosen === "fedapay" || chosen === "qospay") && xof && <p className="text-right text-xs text-muted-foreground">Soit environ {xof.toLocaleString("fr-FR")} FCFA en Mobile Money</p>}
             </dl>
             <Button className="mt-5 w-full rounded-full" size="lg" disabled={busy || !chosen} onClick={submit}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}Payer {total} $</Button>
             <ul className="mt-4 space-y-1.5 text-xs text-muted-foreground">

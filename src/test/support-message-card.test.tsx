@@ -34,7 +34,7 @@ describe("SupportMessageCard", () => {
     const timestamp = document.querySelector("time");
     expect(timestamp).not.toBeNull();
     expect(timestamp).toHaveAttribute("dateTime", "2026-05-22T09:30:00.000Z");
-    expect(timestamp.textContent).toMatch(/^May 22, 2026, \d{2}:\d{2} GMT/);
+    expect(timestamp.textContent).toMatch(/^May 22, 2026, \d{2}:\d{2} UTC/);
   });
 
   it("renders branded support replies, full-width body, and spaced agent signature", () => {

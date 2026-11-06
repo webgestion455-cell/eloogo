@@ -1304,6 +1304,8 @@ function Checkout({
     bank: { name: string; account: string; holder: string } | null;
   } | null>(null);
   const [methodsLoading, setMethodsLoading] = useState(true);
+  const [qosPayOperators, setQosPayOperators] = useState<Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }>>([]);
+  const [qosOperatorId, setQosOperatorId] = useState("");
   useEffect(() => {
     let alive = true;
     setMethodsLoading(true);
@@ -1314,6 +1316,9 @@ function Checkout({
         if (!alive) return;
         setServerMethods(result.methods);
         setServerPaymentDetails(result.paymentDetails ?? null);
+        const operators = result.qosPayOperators ?? [];
+        setQosPayOperators(operators);
+        setQosOperatorId((current) => operators.some((operator: { operatorId: string }) => operator.operatorId === current) ? current : (operators[0]?.operatorId ?? ""));
       })
       .catch(() => { if (alive) setServerMethods([]); })
       .finally(() => { if (alive) setMethodsLoading(false); });
@@ -1483,6 +1488,7 @@ function Checkout({
           items: payloadItems,
           promo: f.promo.trim() || undefined,
           paymentMethod,
+          ...(paymentMethod === "mobile_money" && qosOperatorId ? { qosOperatorId } : {}),
         },
       });
 
@@ -1493,6 +1499,12 @@ function Checkout({
         navigate({ to: `/track/${res.token}` });
       } else if (res.status === "redirect" && res.url) {
         window.location.href = res.url;
+      } else if (res.status === "pending" && res.token) {
+        setCart({});
+        onClose();
+        if (res.uncertain) toast.info("Nous vérifions le statut de votre demande Mobile Money. Consultez le suivi de commande.");
+        else toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone.");
+        navigate({ to: `/track/${res.token}` });
       }
     } catch (err: any) {
       console.error("Order checkout error:", err);
@@ -1753,7 +1765,7 @@ function Checkout({
                               ? "Espèces à la livraison"
                               : "Espèces au comptoir"
                             : m === "mobile_money"
-                            ? serverPaymentDetails?.mobileMoney ? "Mobile Money direct (transfert manuel)" : "Mobile Money en ligne (MTN, Moov, Wave, Orange)"
+                            ? serverPaymentDetails?.mobileMoney ? "Mobile Money direct (transfert manuel)" : qosPayOperators.length ? "Mobile Money sécurisé par QOSPAY" : "Mobile Money en ligne (FedaPay)"
                             : m === "card"
                             ? "Carte bancaire (Visa / Mastercard)"
                             : "Virement bancaire direct"}
@@ -1763,6 +1775,15 @@ function Checkout({
                     </label>
                   ))}
                 </div>
+                )}
+                {paymentMethod === "mobile_money" && qosPayOperators.length > 0 && !serverPaymentDetails?.mobileMoney && (
+                  <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed space-y-2">
+                    <Label className="text-xs font-semibold">Opérateur Mobile Money</Label>
+                    <select className="h-10 w-full rounded-lg border bg-background px-3 text-sm" value={qosOperatorId} onChange={(event) => setQosOperatorId(event.target.value)} required>
+                      {qosPayOperators.map((operator) => <option key={operator.countryCode + "-" + operator.operatorId} value={operator.operatorId}>{operator.description} · {operator.name}</option>)}
+                    </select>
+                    <p className="text-[11px] text-muted-foreground">Une demande de confirmation sera envoyée au numéro de téléphone renseigné ci-dessus.</p>
+                  </div>
                 )}
                 {paymentMethod === "mobile_money" && serverPaymentDetails?.mobileMoney && (
                   <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed">

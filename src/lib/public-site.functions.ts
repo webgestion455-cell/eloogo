@@ -73,7 +73,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
         platformVisible: { card: visibility.card, mobile_money: visibility.mobile_money },
         platformConfigured: {
           card: Boolean(process.env["STRIPE_SECRET_KEY"]),
-          mobile_money: Boolean(process.env["FEDAPAY_SECRET_KEY"]),
+          mobile_money: Boolean(process.env["FEDAPAY_SECRET_KEY"] || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])),
         },
         tenantConfigured: {
           card: Boolean(secrets?.stripe_secret_key),
