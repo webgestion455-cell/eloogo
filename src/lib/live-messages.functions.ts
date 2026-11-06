@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -60,7 +60,11 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   if(error||!purchase) throw new Error("purchase_create_failed");
   const transRef="ELOOGO_LIVE_"+purchase.id;
   await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
-  try { await requestQosPayCollection({amount:String(total),transRef,msisdn:phone.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:"XOF",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})}); }
+  try {
+   const collection=await requestQosPayCollection({amount:String(total),transRef,msisdn:phone.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:"XOF",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})});
+   const continuationUrl=getQosPayContinuationUrl(collection);
+   if(continuationUrl) return {status:"redirect" as const,url:continuationUrl,reference:transRef,total_fcfa:total,quantity:data.quantity};
+  }
   catch (error) { console.error("QOSPAY Live purchase outcome requires reconciliation:",{transRef,error:error instanceof Error?error.name:"unknown"}); throw new Error("La demande de paiement est en cours de vérification. Ne relancez pas avant confirmation du statut."); }
   return {status:"pending" as const,reference:transRef,total_fcfa:total,quantity:data.quantity};
  }
