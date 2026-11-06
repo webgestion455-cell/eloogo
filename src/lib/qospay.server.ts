@@ -1,3 +1,4 @@
+import { COUNTRIES } from "@/lib/countries";
 /**
  * QOSPAY Merchant API client.
  *
@@ -31,6 +32,28 @@ export type QosOperatorGroup = {
     customerIdentificationType?: string;
   }>;
 };
+
+/** Select only collection routes matching the customer's country and XOF settlement. */
+export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue: string | null | undefined): QosOperatorGroup[] {
+  const normalized = String(countryValue ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").trim().toLowerCase();
+  const country = COUNTRIES.find((item) =>
+    item.code.toLowerCase() === normalized ||
+    item.name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase() === normalized ||
+    item.dial === normalized
+  );
+  if (!country) return [];
+  const code = country.code.toUpperCase();
+  const dial = country.dial;
+  return groups.filter((group) => {
+    const service = String(group.providerServiceType ?? "").toLowerCase();
+    const providerCountry = String(group.countryCode ?? "").trim().toUpperCase();
+    const providerDial = providerCountry.replace(/\\D/g, "");
+    const countryMatches = providerCountry === code || providerDial === dial;
+    return countryMatches &&
+      (service === "collection" || service === "collectionandfundstransfer" || service.includes("collection")) &&
+      Array.isArray(group.currencies) && group.currencies.some((currency) => String(currency).toUpperCase() === country.currency);
+  });
+}
 
 export type QosCollectionRequest = {
   amount: string;
