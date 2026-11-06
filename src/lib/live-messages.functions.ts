@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -28,23 +28,34 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
 
 export const createLiveMessageCheckout = createServerFn({ method: "POST" })
 .middleware([requireSupabaseAuth])
-.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), provider: z.enum(["fedapay", "qospay"]).optional(), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
 .handler(async ({ data, context }) => {
  const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
- const useQosPay = Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
+ const useQosPay = data.provider ? data.provider === "qospay" : Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
  if (useQosPay) {
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
   if (!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
   if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return {status:"not_configured" as const};
-  const groups = await listQosPayOperators();
-  const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-  if (!selected) throw new Error("qospay_operator_unavailable");
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
   const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
   if (!phone) throw new Error("payment_phone_required");
+  let groups;
+  try {
+   groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
+  } catch (error) {
+   console.error("QOSPAY Live operator discovery failed", {
+    httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+    responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
+    detail: error instanceof Error ? error.message.slice(0, 120) : "unknown",
+   });
+   throw new Error("qospay_operator_discovery_failed");
+  }
+  const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
+    .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
+  if (!selected) throw new Error("qospay_operator_unavailable");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
   if(pricingError) throw new Error("pricing_unavailable");

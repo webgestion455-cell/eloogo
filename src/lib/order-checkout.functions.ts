@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
-import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 const ItemSchema = z.object({
@@ -82,7 +82,7 @@ export const getAvailableOrderQosPayOperators = createServerFn({ method: "GET" }
   .handler(async ({ data }) => {
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: tenant, error } = await db.from("tenants")
-      .select("id,currency,settings,status")
+      .select("id,currency,country,settings,status")
       .eq("slug", data.slug.toLowerCase())
       .maybeSingle();
     if (error || !tenant || tenant.status !== "active") return [];
@@ -90,11 +90,10 @@ export const getAvailableOrderQosPayOperators = createServerFn({ method: "GET" }
     if (settings.payment_collection_mode === "direct"
       || !process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
     try {
-      const groups = await listQosPayOperators();
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), tenant.country);
       const currency = String(tenant.currency ?? "XOF").toUpperCase();
       return groups
-        .filter((group) => String(group.providerServiceType ?? "").toLowerCase().includes("collection")
-          && Array.isArray(group.currencies) && group.currencies.some((value) => value.toUpperCase() === currency))
+        .filter((group) => group.currencies.some((value) => value.toUpperCase() === currency))
         .flatMap((group) => (group.operators ?? []).map((operator) => ({
           countryCode: group.countryCode,
           name: group.name,
@@ -356,15 +355,17 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     // CAS 2 : QOSPAY Mobile Money. Persist the unique reference before the financial request.
     if (data.paymentMethod === "mobile_money" && (data.qosOperatorId || (qosPayConfigured && !fedapayKey))) {
       if (!qosPayConfigured || collectionMode !== "platform") throw new Error("QOSPAY indisponible pour ce mode d’encaissement.");
-      const groups = await listQosPayOperators();
+      const qosPhone = resolveFedaPayCustomerPhone(data.phone, tenant.country ?? String(s.country ?? ""), undefined);
+      if (!qosPhone) throw new Error("Numéro Mobile Money invalide pour le pays de cet établissement.");
       const currency = String(tenant.currency ?? "XOF").toUpperCase();
-      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((value) => value.toUpperCase() === currency)).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-      if (!selected) throw new Error("Cet opérateur QOSPAY n’est plus disponible. Actualisez la page.");
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), qosPhone.country)
+        .filter((group) => group.currencies.some((value) => value.toUpperCase() === currency));
+      const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
+        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
+      if (!selected) throw new Error("Aucun opérateur QOSPAY de collecte n’est configuré pour ce pays.");
       const transRef = `ELOOGO_${order_id.replace(/-/g, "")}`;
       const { error: refError } = await db.from("orders").update({ payment_reference: transRef, payment_status: "pending", updated_at: new Date().toISOString() }).eq("id", order_id).eq("payment_status", "unpaid");
       if (refError) throw new Error("Impossible de préparer la référence de paiement QOSPAY.");
-      const qosPhone = resolveFedaPayCustomerPhone(data.phone, tenant.country ?? String(s.country ?? ""), undefined);
-      if (!qosPhone) throw new Error("Numéro Mobile Money invalide pour le pays de cet établissement.");
       const parts = data.name.trim().split(" ").filter(Boolean);
       try {
         const collection = await requestQosPayCollection({ amount: Number(total).toFixed(decimalPlaces), transRef, msisdn: qosPhone.number.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: currency, firstName: parts[0] || "Client", lastName: parts.slice(1).join(" ") || "Client", ...(data.email ? { customerEmail: data.email.trim() } : {}) });

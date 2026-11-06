@@ -22,10 +22,13 @@ const ERR: Record<string, string> = {
   plan_required: "Les domaines sont inclus dans les plans Pro et Business.", not_configured: "L'achat de domaine n'est pas encore activé sur ElooGo.",
   unavailable: "Ce domaine n'est plus disponible. Choisissez-en un autre.", provider_not_configured: "Ce moyen de paiement n'est pas encore activé.",
   provider_error: "Le prestataire de paiement a refusé la demande. Essayez un autre moyen de paiement ou réessayez dans un instant.",
+  qospay_operator_discovery_failed: "QOSPAY ne parvient pas à charger les opérateurs. Vérifiez auprès de QOSIC que la collecte est activée pour votre compte marchand.",
+  qospay_operator_unavailable: "Aucun opérateur QOSPAY de collecte en XOF n’est configuré pour le pays de cet espace.",
+  qospay_collection_failed: "QOSPAY n’a pas accepté la demande. Vérifiez l’activation du compte marchand, les routes de collecte et le portefeuille QOSPAY.",
 };
 const METHODS = [
-  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money (FedaPay)", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
   { id: "qospay" as const, logo: "mobile_money", label: "Mobile Money (QOSPAY)", desc: "Paiement direct par opérateur", key: "mobile_money" as const },
+  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money (FedaPay)", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
   { id: "stripe" as const, logo: "card", label: "Carte bancaire", desc: "Visa, Mastercard", key: "card" as const },
   { id: "paypal" as const, logo: "paypal", label: "PayPal", desc: "Compte PayPal ou carte", key: "paypal" as const },
 ];
@@ -37,7 +40,7 @@ function Checkout() {
   const q = useQuery({ queryKey: ["dq", tenant.id, domain], queryFn: () => quote({ data: { tenantId: tenant.id, domain } }), retry: false });
   const pay = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
   const loadOperators = useServerFn(getQosPayOperators);
-  const operatorsQuery = useQuery({ queryKey: ["qospay-operators", tenant.id], queryFn: () => loadOperators(), staleTime: 60_000, retry: 1 });
+  const operatorsQuery = useQuery({ queryKey: ["qospay-operators", tenant.id], queryFn: () => loadOperators({ data: { tenantId: tenant.id } }), staleTime: 60_000, retry: 1 });
   const qosOperators = operatorsQuery.data ?? [];
   const [years, setYears] = useState(1);
   const [method, setMethod] = useState<(typeof METHODS)[number]["id"] | null>(null);
@@ -66,6 +69,9 @@ function Checkout() {
       const detail = error instanceof Error ? error.message : "";
       if (detail.includes("payment_phone_required")) toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.");
       else if (detail.includes("payment_email_required")) toast.error("Une adresse e-mail valide est nécessaire pour le paiement.");
+      else if (detail.includes("qospay_operator_discovery_failed")) toast.error(ERR.qospay_operator_discovery_failed);
+      else if (detail.includes("qospay_operator_unavailable")) toast.error(ERR.qospay_operator_unavailable);
+      else if (detail.includes("qospay_collection_failed")) toast.error(ERR.qospay_collection_failed);
       else toast.error("Le paiement n'a pas pu démarrer. Vérifiez votre connexion et réessayez.");
     }
     setBusy(false);

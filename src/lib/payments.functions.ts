@@ -5,7 +5,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -71,20 +71,20 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
 
 export const getQosPayOperators = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => {
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
     if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
+    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
+    if (!tenant?.country) return [];
     try {
-      const groups = await listQosPayOperators();
-      return groups
-        .filter((group) => String(group.providerServiceType ?? "").toLowerCase().includes("collection")
-          && Array.isArray(group.currencies) && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
-        .flatMap((group) => (group.operators ?? []).map((operator) => ({
-          countryCode: group.countryCode,
-          name: group.name,
-          currencyCode: "XOF",
-          operatorId: operator.operatorId,
-          description: operator.description || operator.operatorId,
-        })));
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), tenant.country);
+      return groups.flatMap((group) => (group.operators ?? []).map((operator) => ({
+        countryCode: group.countryCode,
+        name: group.name,
+        currencyCode: group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF",
+        operatorId: operator.operatorId,
+        description: operator.description || operator.operatorId,
+      })));
     } catch (error) {
       console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown");
       return [];
@@ -134,21 +134,51 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       return { status: "redirect" as const, url };
     }
     if (data.provider === "qospay") {
-      const groups = await listQosPayOperators();
-      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF"))
-        .flatMap((group) => group.operators.map((operator) => ({ group, operator })))
-        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-      if (!selected) throw new Error("qospay_operator_unavailable");
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
       const phone = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
       if (!phone) throw new Error("payment_phone_required");
-      const transRef = "ELOOGO_PLAN_" + data.tenantId + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      let groups;
+      try {
+        groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message.slice(0, 120) : "unknown";
+        console.error("QOSPAY subscription operator discovery failed", {
+          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
+          detail,
+        });
+        throw new Error("qospay_operator_discovery_failed");
+      }
+      const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
+        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
+      if (!selected) throw new Error("qospay_operator_unavailable");
+      const transRef = "ELOOGO_PLAN_" + data.tenantId.replace(/-/g, "") + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
       const names = String(context.claims?.email ?? "Client").split("@")[0]?.split(/[._-]/).filter(Boolean) ?? ["Client"];
-      const collection = await requestQosPayCollection({ amount: amount.toFixed(0), transRef, msisdn: phone.number.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: "XOF", firstName: names[0] || "Client", lastName: names.slice(1).join(" ") || "ElooGo", ...(context.claims?.email ? { customerEmail: context.claims.email } : {}) });
-      const continuationUrl = getQosPayContinuationUrl(collection);
-      if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
-      return { status: "pending" as const, reference: transRef };
+      try {
+        const collection = await requestQosPayCollection({
+          amount: amount.toFixed(0),
+          transRef,
+          msisdn: phone.number.replace(/[^0-9]/g, ""),
+          operatorId: selected.operator.operatorId,
+          countryCode: selected.group.countryCode,
+          currencyCode: selected.group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF",
+          firstName: names[0] || "Client",
+          lastName: names.slice(1).join(" ") || "ElooGo",
+          ...(context.claims?.email ? { customerEmail: context.claims.email } : {}),
+        });
+        const continuationUrl = getQosPayContinuationUrl(collection);
+        if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
+        return { status: "pending" as const, reference: transRef };
+      } catch (error) {
+        const detail = error instanceof Error ? error.message.slice(0, 120) : "unknown";
+        console.error("QOSPAY subscription collection failed", {
+          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
+          detail,
+        });
+        throw new Error("qospay_collection_failed");
+      }
     }
     const key = process.env["FEDAPAY_SECRET_KEY"];
     if (!key) return { status: "not_configured" as const };
