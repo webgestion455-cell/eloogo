@@ -97,6 +97,11 @@ function credentials() {
   return { clientKey, clientSecret };
 }
 
+function safeProviderMessage(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return value.slice(0, 180).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\+?\d[\d\s().-]{6,}\d\b/g, "[phone]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+}
+
 async function parseJson(response: Response): Promise<Record<string, unknown>> {
   return await response.json().catch(() => ({})) as Record<string, unknown>;
 }
@@ -111,7 +116,7 @@ async function login(): Promise<string> {
   });
   const payload = await parseJson(response) as unknown as QosLoginResponse;
   const token = payload.token?.token;
-  console.info("QOSPAY auth result", { httpStatus: response.status, responseCode: payload.responseCode ?? null, tokenReceived: Boolean(token) });
+  console.info("QOSPAY auth result", { httpStatus: response.status, responseCode: payload.responseCode ?? null, tokenReceived: Boolean(token), providerMessage: safeProviderMessage(payload.message) });
   if (!response.ok || payload.responseCode !== "00" || typeof token !== "string" || !token) {
     throw new QosPayError(payload.message || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
   }
@@ -145,7 +150,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
       signal: init.signal ?? AbortSignal.timeout(20000),
     });
     const payload = await parseJson(response) as unknown as QosEnvelope<T>;
-    console.info("QOSPAY API result", { path, httpStatus: response.status, responseCode: payload.responseCode ?? null, success: payload.success ?? null });
+    console.info("QOSPAY API result", { path, httpStatus: response.status, responseCode: payload.responseCode ?? null, success: payload.success ?? null, providerMessage: safeProviderMessage(payload.message) });
     if (response.status === 401 && attempt === 0) {
       cachedToken = null;
       continue;
@@ -191,7 +196,7 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
     method: "POST",
     body: JSON.stringify(input),
   });
-  console.info("QOSPAY collection accepted", { transRef: input.transRef, code: result.data?.code ?? null, continuationUrlReceived: Boolean(result.data?.continuationUrl), responseDataKeys: result.data?.responseData && typeof result.data.responseData === "object" ? Object.keys(result.data.responseData) : [] });
+  console.info("QOSPAY collection accepted", { transRef: input.transRef, code: result.data?.code ?? null, userMessage: safeProviderMessage(result.data?.userMessage), continuationUrlReceived: Boolean(result.data?.continuationUrl), responseDataKeys: result.data?.responseData && typeof result.data.responseData === "object" ? Object.keys(result.data.responseData) : [] });
   // The outer envelope confirms API acceptance only. Nested provider codes (including
   // 01, 96 and future provider-specific values) must be reconciled through transaction
   // status; they are not sufficient to declare a payment failed or successful.
