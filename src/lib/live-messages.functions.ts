@@ -22,7 +22,8 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
  ]);
  if(w.error||p.error||settings.error) throw new Error("wallet_unavailable");
  let qosPayOperators: Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> = [];
- if (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
+ const {visibleMethods}=await import("@/lib/payment-visibility.server");
+ if ((await visibleMethods()).mobile_money && process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
   try {
    const groups = await listQosPayOperators();
    qosPayOperators = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ countryCode: group.countryCode, name: group.name, currencyCode: "XOF", operatorId: operator.operatorId, description: operator.description || operator.operatorId })));
@@ -46,7 +47,9 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const groups = await listQosPayOperators();
   const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => operator.operatorId === data.qosOperatorId);
   if (!selected) throw new Error("qospay_operator_unavailable");
-  if (!tenant.phone) throw new Error("payment_phone_required");
+  const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
+  const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
+  if (!phone) throw new Error("payment_phone_required");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
   if(pricingError) throw new Error("pricing_unavailable");
@@ -57,7 +60,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   if(error||!purchase) throw new Error("purchase_create_failed");
   const transRef="ELOOGO_LIVE_"+purchase.id;
   await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
-  try { await requestQosPayCollection({amount:String(total),transRef,msisdn:tenant.phone.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:"XOF",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})}); }
+  try { await requestQosPayCollection({amount:String(total),transRef,msisdn:phone.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:"XOF",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})}); }
   catch (error) { console.error("QOSPAY Live purchase outcome requires reconciliation:",{transRef,error:error instanceof Error?error.name:"unknown"}); throw new Error("La demande de paiement est en cours de vérification. Ne relancez pas avant confirmation du statut."); }
   return {status:"pending" as const,reference:transRef,total_fcfa:total,quantity:data.quantity};
  }
