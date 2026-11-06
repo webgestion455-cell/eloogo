@@ -152,6 +152,12 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
   if (!/^\d+(\.\d{1,2})?$/.test(input.amount) || Number(input.amount) <= 0) {
     throw new QosPayError("Montant de transaction QOSPAY invalide.");
   }
+  if (!/^\d{8,15}$/.test(input.msisdn)) {
+    throw new QosPayError("Numéro Mobile Money QOSPAY invalide.");
+  }
+  if (!input.operatorId.trim() || !/^[A-Z0-9]{2,5}$/i.test(input.countryCode) || !/^[A-Z]{3}$/i.test(input.currencyCode)) {
+    throw new QosPayError("Configuration opérateur, pays ou devise QOSPAY invalide.");
+  }
   const result = await authenticated<QosCollectionResult>("/api/v1/payment/collections/request", {
     method: "POST",
     body: JSON.stringify(input),
