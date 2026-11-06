@@ -81,7 +81,7 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
       return groups.flatMap((group) => (group.operators ?? []).map((operator) => ({
         countryCode: group.countryCode,
         name: group.name,
-        currencyCode: group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF",
+        currencyCode: group.currencies?.[0] ?? "",
         operatorId: operator.operatorId,
         description: operator.description || operator.operatorId,
       })));
@@ -170,7 +170,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
           msisdn: phone.number.replace(/[^0-9]/g, ""),
           operatorId: selected.operator.operatorId,
           countryCode: selected.group.countryCode,
-          currencyCode: selected.group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF",
+          currencyCode: selected.group.currencies?.[0] ?? "",
           firstName: names[0] || "Client",
           lastName: names.slice(1).join(" ") || "ElooGo",
           ...(context.claims?.email ? { customerEmail: context.claims.email } : {}),
