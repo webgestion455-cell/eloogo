@@ -1,5 +1,3 @@
-import { type CSSProperties } from "react";
-
 type Brand = "mtn" | "moov" | "orange" | "wave" | "celtiis" | "visa" | "mastercard" | "paypal";
 
 const BRAND_META: Record<Brand, { label: string; color: string }> = {
@@ -72,14 +70,14 @@ export function PaymentLogo({
   className?: string;
 }) {
   const m = method.toLowerCase();
-  if (m === "paypal") return <PaymentBrandLogo brand="paypal" className={className} />;
-  if (m === "mtn") return <PaymentBrandLogo brand="mtn" className={className} />;
-  if (m === "moov") return <PaymentBrandLogo brand="moov" className={className} />;
-  if (m === "orange") return <PaymentBrandLogo brand="orange" className={className} />;
-  if (m === "wave") return <PaymentBrandLogo brand="wave" className={className} />;
-  if (m === "celtiis" || m === "sbin") return <PaymentBrandLogo brand="celtiis" className={className} />;
-  if (m === "visa") return <PaymentBrandLogo brand="visa" className={className} />;
-  if (m === "mastercard") return <PaymentBrandLogo brand="mastercard" className={className} />;
+  if (m.includes("paypal")) return <PaymentBrandLogo brand="paypal" className={className} />;
+  if (m.includes("mtn")) return <PaymentBrandLogo brand="mtn" className={className} />;
+  if (m.includes("moov")) return <PaymentBrandLogo brand="moov" className={className} />;
+  if (m.includes("orange")) return <PaymentBrandLogo brand="orange" className={className} />;
+  if (m.includes("wave")) return <PaymentBrandLogo brand="wave" className={className} />;
+  if (m.includes("celtiis") || m.includes("sbin")) return <PaymentBrandLogo brand="celtiis" className={className} />;
+  if (m.includes("visa")) return <PaymentBrandLogo brand="visa" className={className} />;
+  if (m.includes("mastercard")) return <PaymentBrandLogo brand="mastercard" className={className} />;
 
   const brands: Brand[] = m === "card" ? ["visa", "mastercard"] : ["mtn", "moov", "orange", "wave", "celtiis"];
   return (
