@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
-import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 const ItemSchema = z.object({
@@ -82,7 +82,7 @@ export const getAvailableOrderQosPayOperators = createServerFn({ method: "GET" }
   .handler(async ({ data }) => {
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: tenant, error } = await db.from("tenants")
-      .select("id,currency,settings,status")
+      .select("id,currency,country,settings,status")
       .eq("slug", data.slug.toLowerCase())
       .maybeSingle();
     if (error || !tenant || tenant.status !== "active") return [];
@@ -90,11 +90,10 @@ export const getAvailableOrderQosPayOperators = createServerFn({ method: "GET" }
     if (settings.payment_collection_mode === "direct"
       || !process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
     try {
-      const groups = await listQosPayOperators();
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), tenant.country);
       const currency = String(tenant.currency ?? "XOF").toUpperCase();
       return groups
-        .filter((group) => String(group.providerServiceType ?? "").toLowerCase().includes("collection")
-          && Array.isArray(group.currencies) && group.currencies.some((value) => value.toUpperCase() === currency))
+        .filter((group) => group.currencies.some((value) => value.toUpperCase() === currency))
         .flatMap((group) => (group.operators ?? []).map((operator) => ({
           countryCode: group.countryCode,
           name: group.name,
