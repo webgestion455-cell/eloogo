@@ -117,7 +117,7 @@ function Billing() {
       {data && regionReady && methods.length === 0 && (
         <div role="status" className="mx-auto mt-4 max-w-2xl rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
           <p className="font-semibold">Aucun moyen de paiement n’est activé pour {REGIONS.find((item) => item.id === region)?.label ?? "cette région"}.</p>
-          <p className="mt-1 text-muted-foreground">Le paiement Mobile Money QOSPAY est disponible en Afrique (FCFA) lorsque des opérateurs sont activés pour votre compte marchand. Sélectionnez cette région ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
+          <p className="mt-1 text-muted-foreground">Le paiement Mobile Money dépend du prestataire activé pour votre région. Sélectionnez l’Afrique (FCFA) ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
