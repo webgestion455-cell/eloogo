@@ -23,7 +23,7 @@ function LiveMessageWalletPage(){
  const load=useServerFn(getLiveMessageWallet);
  const checkout=useServerFn(createLiveMessageCheckout);
  const loadOperators=useServerFn(getQosPayOperators);
- const operatorsQuery=useQuery({queryKey:["qospay-operators",tenant.id],queryFn:()=>loadOperators(),staleTime:60_000,retry:1});
+ const operatorsQuery=useQuery({queryKey:["qospay-operators",tenant.id],queryFn:()=>loadOperators({data:{tenantId:tenant.id}}),staleTime:60_000,retry:1});
  const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
  const count=Math.max(1,Math.min(1000000,Math.floor(Number(quantity)||1)));
  const unitPrice=query.data?.pricing.unit_price_fcfa ?? 25;
