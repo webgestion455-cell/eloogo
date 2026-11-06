@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { MessageCircle, Wallet, ArrowUpRight } from "lucide-react";
+import { MessageCircle, Wallet, ArrowRight } from "lucide-react";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -42,8 +42,8 @@ function LiveMessageWalletPage() {
       <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
       <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
       <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-4"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold tabular-nums">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-right text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × {unitPrice.toLocaleString("fr-FR")} FCFA</p></div>
-      <Button className="w-full rounded-full sm:w-auto" disabled={query.isLoading || query.isError} onClick={continueToCheckout}>Continuer vers le paiement sécurisé <ArrowUpRight className="ml-2 h-4 w-4" /></Button>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground"><MessageCircle className="h-4 w-4" />Vous choisirez votre opérateur ou votre moyen de paiement sur la page centrale ElooGo.</p>
+      <Button className="w-full rounded-full sm:w-auto" disabled={query.isLoading || query.isError} onClick={continueToCheckout}>Acheter des crédits <ArrowRight className="ml-2 h-4 w-4" /></Button>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><MessageCircle className="h-4 w-4" />Choisissez votre moyen de paiement, puis votre prestataire sur ElooGo.</p>
     </section>
   </div>;
 }
