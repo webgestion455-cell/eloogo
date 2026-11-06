@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Wallet, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
@@ -22,6 +22,8 @@ const Search = z.object({
   domain: z.string().max(253).optional(),
   years: z.coerce.number().int().min(1).max(5).optional(),
   quantity: z.coerce.number().int().min(1).max(1000000).optional(),
+  step: z.enum(["method", "provider"]).optional(),
+  method: z.enum(["mobile_money", "card", "paypal"]).optional(),
 });
 
 export const Route = createFileRoute("/_authenticated/app/$slug/payment-checkout")({
@@ -44,9 +46,9 @@ function UnifiedPaymentCheckout() {
   const subscriptionAltFn = useServerFn(createAltCheckout);
   const liveWalletFn = useServerFn(getLiveMessageWallet);
   const liveBuyFn = useServerFn(createLiveMessageCheckout);
-  const [method, setMethod] = useState<Method | null>(null);
+  const method: Method | null = search.method ?? null;
   const [provider, setProvider] = useState<Provider | null>(null);
-  const [step, setStep] = useState<"method" | "provider">("method");
+  const step: "method" | "provider" = search.step === "provider" && search.method ? "provider" : "method";
   const [operatorId, setOperatorId] = useState("");
   const [busy, setBusy] = useState(false);
   const [years, setYears] = useState(search.years ?? 1);
@@ -86,7 +88,7 @@ function UnifiedPaymentCheckout() {
   const providerOptions = (() => {
     if (method === "mobile_money") return [
       ...(config?.fedapay ? [{ id: "fedapay" as const, title: "FedaPay", description: "Paiement Mobile Money via FedaPay", logo: "fedapay" }] : []),
-      ...(config?.qospay && operatorList.length ? [{ id: "qospay" as const, title: "QOSPAY", description: "Paiement Mobile Money via QOSPAY", logo: "qospay" }] : []),
+      ...(config?.qospay ? [{ id: "qospay" as const, title: "QOSPAY", description: operatorList.length ? "Paiement Mobile Money via QOSPAY" : "Compte QOSPAY activé · routes opérateur en cours de vérification", logo: "qospay" }] : []),
     ];
     if (method === "card" && config?.stripe) return [{ id: "stripe" as const, title: "Stripe", description: "Paiement sécurisé par carte bancaire", logo: "stripe" }];
     if (method === "paypal" && config?.paypal) return [{ id: "paypal" as const, title: "PayPal", description: "Paiement avec votre compte PayPal", logo: "paypal" }];
@@ -102,10 +104,10 @@ function UnifiedPaymentCheckout() {
   const currency = search.type === "live" ? "XOF" : search.type === "domain" ? "USD" : priceRow?.currency ?? "EUR";
 
   function chooseMethod(next: Method) {
-    setMethod(next);
-    setProvider(null);
-    setOperatorId("");
-    setStep("provider");
+    const params = new URLSearchParams(window.location.search);
+    params.set("step", "provider");
+    params.set("method", next);
+    window.location.assign(`/app/${tenant.slug}/payment-checkout?${params.toString()}`);
   }
 
   async function payNow() {
@@ -157,10 +159,9 @@ function UnifiedPaymentCheckout() {
     }
   }
 
-  const title = search.type === "subscription" ? "Votre abonnement ElooGo" : search.type === "domain" ? "Votre nom de domaine" : "Crédits ElooGo Live";
   const description = search.type === "subscription" ? `Offre ${search.plan === "business" ? "Business" : "Pro"} · ${search.cycle === "yearly" ? "Facturation annuelle" : "Facturation mensuelle"}` : search.type === "domain" ? search.domain : `${liveQuantity.toLocaleString("fr-FR")} messages prépayés`;
   const providerTitle = method === "mobile_money" ? "Choisissez votre prestataire Mobile Money" : method === "card" ? "Choisissez le prestataire de carte" : "Choisissez votre prestataire";
-  const selectedProvider = providerOptions.find((item) => item.id === provider);
+  
 
   return <main className="mx-auto w-full max-w-5xl px-1 pb-10">
     <Link to="/app/$slug" params={{ slug: tenant.slug }} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Retour à l'espace</Link>
@@ -175,8 +176,8 @@ function UnifiedPaymentCheckout() {
             <div><h2 className="font-semibold">Moyens de paiement disponibles</h2><p className="mt-1 text-sm text-muted-foreground">Les options affichées sont compatibles avec votre opération et votre pays.</p></div>
             {cfg.isLoading ? <Loading /> : methods.length === 0 ? <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">Aucun moyen de paiement n'est actuellement disponible pour cette opération.</div> : <div className="grid gap-3 sm:grid-cols-2">
               {methods.map((item) => <button key={item} type="button" onClick={() => chooseMethod(item)} className="group flex min-h-36 flex-col items-start rounded-2xl border bg-background p-4 text-left transition hover:-translate-y-0.5 hover:border-pink/60 hover:shadow-soft sm:p-5">
-                <div className="flex h-14 w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3">
-                  {item === "mobile_money" ? <PaymentLogo method="mobile-money" className="h-10 w-full max-w-[230px]" /> : item === "card" ? <PaymentLogo method="card" className="h-10 w-full max-w-[230px]" /> : <PaymentLogo method="paypal" className="h-10 w-36" />}
+                <div className="flex h-20 w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3">
+                  {item === "mobile_money" ? <PaymentLogo method="mobile-money" className="h-16 w-full max-w-[270px]" /> : item === "card" ? <PaymentLogo method="card" className="h-16 w-full max-w-[270px]" /> : <PaymentLogo method="paypal" className="h-10 w-36" />}
                 </div>
                 <span className="mt-4 block font-semibold">{item === "mobile_money" ? "Mobile Money" : item === "card" ? "Carte bancaire" : "PayPal"}</span>
                 <span className="mt-1 text-sm leading-5 text-muted-foreground">{item === "mobile_money" ? "Opérateurs disponibles dans le pays du client" : item === "card" ? "Visa, Mastercard et cartes compatibles" : "Lorsque PayPal est activé"}</span>
@@ -184,7 +185,7 @@ function UnifiedPaymentCheckout() {
               </button>)}
             </div>}
           </> : <>
-            <button type="button" onClick={() => { setStep("method"); setProvider(null); }} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Changer de moyen de paiement</button>
+            <button type="button" onClick={() => { const params = new URLSearchParams(window.location.search); params.delete("step"); params.delete("method"); window.location.assign(`/app/${tenant.slug}/payment-checkout?${params.toString()}`); }} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Changer de moyen de paiement</button>
             <div><h2 className="font-semibold">{providerTitle}</h2><p className="mt-1 text-sm text-muted-foreground">Votre sélection reste sous votre contrôle à chaque étape.</p></div>
             {method === "mobile_money" && config?.qospay && operators.isLoading ? <Loading /> : providerOptions.length ? <div className="grid gap-3 sm:grid-cols-2">
               {providerOptions.map((item) => <button key={item.id} type="button" onClick={() => setProvider(item.id)} className={`flex min-h-28 items-center gap-4 rounded-2xl border p-4 text-left transition hover:border-pink/60 ${provider === item.id ? "border-pink bg-pink/5 ring-2 ring-pink/15" : "bg-background"}`}>
@@ -212,7 +213,7 @@ function UnifiedPaymentCheckout() {
           <p className="mt-3 break-words rounded-xl bg-background p-3 text-sm font-medium">{description}</p>
           {search.type === "domain" && <div className="mt-4"><p className="text-xs text-muted-foreground">Durée d'enregistrement</p><div className="mt-2 grid grid-cols-5 gap-1">{[1,2,3,4,5].map((n) => <button key={n} onClick={() => setYears(n)} className={`rounded-lg border py-2 text-sm ${years === n ? "border-pink bg-pink/10 font-semibold" : "bg-background"}`}>{n} an{n > 1 ? "s" : ""}</button>)}</div></div>}
           <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Montant</dt><dd className="font-semibold tabular-nums">{amount == null ? "—" : currency === "XOF" ? amount.toLocaleString("fr-FR") + " FCFA" : formatPrice(amount, currency)}</dd></div></dl>
-          {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (!selectedOperator || operators.isLoading))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Payer avec QOSPAY" : provider === "fedapay" ? "Payer avec FedaPay" : provider === "stripe" ? "Payer par carte" : "Continuer avec PayPal"}</Button>}
+          {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (!selectedOperator || operators.isLoading))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Continuer avec QOSPAY" : provider === "fedapay" ? "Continuer avec FedaPay" : provider === "stripe" ? "Continuer vers le paiement par carte" : "Continuer avec PayPal"}</Button>}
           {step === "method" && <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" />Vous choisirez ensuite le prestataire</p>}
           <p className="mt-3 text-center text-[11px] text-muted-foreground">Connexion chiffrée · Paiement sécurisé</p>
         </aside>

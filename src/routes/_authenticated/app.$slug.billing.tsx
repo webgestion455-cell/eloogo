@@ -30,16 +30,27 @@ function Billing() {
   const billingQuery = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
-      const [s, p, inv] = await Promise.all([
+      // Load each billing resource independently. A missing/temporarily unavailable
+      // subscriptions or invoices table must never blank the plans page.
+      const [subscriptionResult, plansResult, invoicesResult] = await Promise.allSettled([
         db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(),
         db.from("plans").select("*"),
         db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }),
       ]);
-      if (s.error) throw s.error;
-      // Invoices are supplementary: an unavailable invoice table must never hide plans or subscription.
-      return { sub: s.data, plans: p.error || !p.data?.length ? PLAN_MATRIX : p.data, invoices: inv.error ? [] : inv.data ?? [] };
+      const subscription = subscriptionResult.status === "fulfilled" ? subscriptionResult.value : null;
+      const plans = plansResult.status === "fulfilled" ? plansResult.value : null;
+      const invoices = invoicesResult.status === "fulfilled" ? invoicesResult.value : null;
+      if (subscription?.error) console.warn("Billing subscription data unavailable:", subscription.error.message);
+      if (plans?.error) console.warn("Billing plan catalog unavailable:", plans.error.message);
+      if (invoices?.error) console.warn("Billing invoice history unavailable:", invoices.error.message);
+      return {
+        sub: subscription && !subscription.error ? subscription.data : null,
+        plans: plans && !plans.error && plans.data?.length ? plans.data : PLAN_MATRIX,
+        invoices: invoices && !invoices.error ? invoices.data ?? [] : [],
+      };
     },
-    retry: 1,
+    retry: 2,
+    retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 3000),
   });
   const data = billingQuery.data;
 
