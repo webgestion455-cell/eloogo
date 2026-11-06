@@ -1,4 +1,3 @@
-import { COUNTRIES } from "@/lib/countries";
 /**
  * QOSPAY Merchant API client.
  *
@@ -33,40 +32,9 @@ export type QosOperatorGroup = {
   }>;
 };
 
-/** Select only collection routes matching the customer's country and currency. */
-export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue: string | null | undefined): QosOperatorGroup[] {
-  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-  const raw = String(countryValue ?? "").trim();
-  const normalized = normalize(raw);
-  const country = COUNTRIES.find((item) =>
-    item.code.toLowerCase() === normalized ||
-    normalize(item.name) === normalized ||
-    item.dial === raw.replace(/\D/g, "")
-  );
-  if (!country) return [];
-  const code = country.code.toUpperCase();
-  const dial = country.dial;
-  const countryName = normalize(country.name);
-  return groups.filter((group) => {
-    // QOSPAY responses may identify a country by ISO-2, international dial code,
-    // or its display name. Compare all three without matching other countries
-    // that happen to share the same currency.
-    const providerCountry = String(group.countryCode ?? "").trim().toUpperCase();
-    const providerDial = providerCountry.replace(/\D/g, "");
-    const providerName = normalize(String(group.name ?? ""));
-    const countryMatches = providerCountry === code ||
-      providerDial === dial ||
-      providerName === countryName;
-    // Normalize separators/case in provider service labels (e.g. "Collection -
-    // Funds Transfer") while still requiring a collection-capable route.
-    const service = normalize(String(group.providerServiceType ?? "")).replace(/[^a-z]/g, "");
-    const currencies = Array.isArray(group.currencies) ? group.currencies : [];
-    const currencyMatches = currencies.some((currency) =>
-      String(currency).trim().toUpperCase() === country.currency
-    );
-    return countryMatches && service.includes("collection") && currencyMatches &&
-      Array.isArray(group.operators) && group.operators.length > 0;
-  });
+/** Diagnostic mode: preserve every provider-returned group exactly as received. Country, service and currency matching is intentionally disabled until QOSPAY routes are confirmed. Payment authorization and amount validation remain active. */
+export function qosPayCollectionGroups(groups: QosOperatorGroup[], _countryValue?: string | null): QosOperatorGroup[] {
+  return Array.isArray(groups) ? groups : [];
 }
 
 export type QosCollectionRequest = {
@@ -143,6 +111,7 @@ async function login(): Promise<string> {
   });
   const payload = await parseJson(response) as unknown as QosLoginResponse;
   const token = payload.token?.token;
+  console.info("QOSPAY auth result", { httpStatus: response.status, responseCode: payload.responseCode ?? null, tokenReceived: Boolean(token) });
   if (!response.ok || payload.responseCode !== "00" || typeof token !== "string" || !token) {
     throw new QosPayError(payload.message || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
   }
@@ -176,6 +145,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
       signal: init.signal ?? AbortSignal.timeout(20000),
     });
     const payload = await parseJson(response) as unknown as QosEnvelope<T>;
+    console.info("QOSPAY API result", { path, httpStatus: response.status, responseCode: payload.responseCode ?? null, success: payload.success ?? null });
     if (response.status === 401 && attempt === 0) {
       cachedToken = null;
       continue;
@@ -190,7 +160,12 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
 
 export async function listQosPayOperators(): Promise<QosOperatorGroup[]> {
   const result = await authenticated<QosOperatorGroup[]>("/api/v1/payment/operators/list");
-  return Array.isArray(result.data) ? result.data : [];
+  const groups = Array.isArray(result.data) ? result.data : [];
+  console.info("QOSPAY operator discovery payload", {
+    groupCount: groups.length,
+    groups: groups.map((group) => ({ countryCode: group.countryCode ?? null, name: group.name ?? null, providerServiceType: group.providerServiceType ?? null, currencies: Array.isArray(group.currencies) ? group.currencies : [], operatorCount: Array.isArray(group.operators) ? group.operators.length : 0, operatorIds: Array.isArray(group.operators) ? group.operators.map((operator) => operator.operatorId) : [] })),
+  });
+  return groups;
 }
 
 /**
@@ -211,10 +186,12 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(input.operatorId) || !/^[A-Z0-9]{2,5}$/i.test(input.countryCode) || !/^[A-Z]{3}$/i.test(input.currencyCode)) {
     throw new QosPayError("Configuration opérateur, pays ou devise QOSPAY invalide.");
   }
+  console.info("QOSPAY collection request", { transRef: input.transRef, amount: input.amount, operatorId: input.operatorId, countryCode: input.countryCode, currencyCode: input.currencyCode, msisdnLength: input.msisdn.length });
   const result = await authenticated<QosCollectionResult>("/api/v1/payment/collections/request", {
     method: "POST",
     body: JSON.stringify(input),
   });
+  console.info("QOSPAY collection accepted", { transRef: input.transRef, code: result.data?.code ?? null, continuationUrlReceived: Boolean(result.data?.continuationUrl), responseDataKeys: result.data?.responseData && typeof result.data.responseData === "object" ? Object.keys(result.data.responseData) : [] });
   // The outer envelope confirms API acceptance only. Nested provider codes (including
   // 01, 96 and future provider-specific values) must be reconciled through transaction
   // status; they are not sufficient to declare a payment failed or successful.
