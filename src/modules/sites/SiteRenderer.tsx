@@ -1502,7 +1502,8 @@ function Checkout({
       } else if (res.status === "pending" && res.token) {
         setCart({});
         onClose();
-        toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone.");
+        if (res.uncertain) toast.info("Nous vérifions le statut de votre demande Mobile Money. Consultez le suivi de commande.");
+        else toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone.");
         navigate({ to: `/track/${res.token}` });
       }
     } catch (err: any) {
