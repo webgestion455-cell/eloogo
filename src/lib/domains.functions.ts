@@ -60,7 +60,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       : data.provider === "paypal"
         ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
         : data.provider === "qospay"
-          ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && data.qosOperatorId)
+          ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
           : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     const reg = await import("./registrar.server");
@@ -111,7 +111,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     }
     if (data.provider === "qospay") {
       const groups = await listQosPayOperators();
-      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => operator.operatorId === data.qosOperatorId);
+      const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
       if (!selected) return fail("qospay operator unavailable", 400, {});
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
