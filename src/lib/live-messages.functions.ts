@@ -42,8 +42,18 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
   const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
   if (!phone) throw new Error("payment_phone_required");
-  const groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
-  const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
+  let groups;
+  try {
+   groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
+  } catch (error) {
+   console.error("QOSPAY Live operator discovery failed", {
+    httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+    responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
+    detail: error instanceof Error ? error.message.slice(0, 120) : "unknown",
+   });
+   throw new Error("qospay_operator_discovery_failed");
+  }
+  const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator }))
     .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
   if (!selected) throw new Error("qospay_operator_unavailable");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
