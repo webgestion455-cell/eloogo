@@ -34,6 +34,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
+ if (data.provider === "fedapay") return { status: "not_configured" as const };
  const useQosPay = data.provider ? data.provider === "qospay" : Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
  if (useQosPay) {
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
