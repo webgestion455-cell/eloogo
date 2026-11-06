@@ -342,7 +342,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         // Keep the order and return its tracking link. The tracking page polls the authenticated status endpoint.
         return { status: "pending" as const, token: tracking_token, number, provider: "qospay" as const, uncertain: true as const };
       }
-      return { status: "pending" as const, token: tracking_token, number, provider: "qospay" as const };
+      return { status: "pending" as const, token: tracking_token, number, provider: "qospay" as const, uncertain: false as const };
     }
 
     // CAS 3 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
