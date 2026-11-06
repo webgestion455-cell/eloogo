@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -39,12 +39,13 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
   if (!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
   if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return {status:"not_configured" as const};
-  const groups = await listQosPayOperators();
-  const selected = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ group, operator }))).find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-  if (!selected) throw new Error("qospay_operator_unavailable");
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
   const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
   if (!phone) throw new Error("payment_phone_required");
+  const groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
+  const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
+    .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
+  if (!selected) throw new Error("qospay_operator_unavailable");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
   if(pricingError) throw new Error("pricing_unavailable");
