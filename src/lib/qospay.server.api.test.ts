@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -6,6 +6,10 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { "Content-Type": "application/json" },
   });
 }
+
+beforeEach(() => {
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -71,8 +75,8 @@ describe("QOSPAY Merchant API conformance", () => {
 
     expect(groups).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(fetchMock.mock.calls[1]?.[1]?.headers).toMatchObject({ Authorization: "Bearer expired-token" });
-    expect(fetchMock.mock.calls[3]?.[1]?.headers).toMatchObject({ Authorization: "Bearer fresh-token" });
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("Authorization")).toBe("Bearer expired-token");
+    expect(new Headers(fetchMock.mock.calls[3]?.[1]?.headers).get("Authorization")).toBe("Bearer fresh-token");
   });
 
   it("uses requestedAmount, not amountPaid, when reconciling the merchant amount", async () => {
