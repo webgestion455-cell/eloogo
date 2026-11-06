@@ -177,8 +177,8 @@ function UnifiedPaymentCheckout() {
             <div><h2 className="font-semibold">Moyens de paiement disponibles</h2><p className="mt-1 text-sm text-muted-foreground">Les options affichées sont compatibles avec votre opération et votre pays.</p></div>
             {cfg.isLoading ? <Loading /> : methods.length === 0 ? <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">Aucun moyen de paiement n'est actuellement disponible pour cette opération.</div> : <div className="grid gap-3 sm:grid-cols-2">
               {methods.map((item) => <button key={item} type="button" onClick={() => chooseMethod(item)} className="group flex min-h-36 flex-col items-start rounded-2xl border bg-background p-4 text-left transition hover:-translate-y-0.5 hover:border-pink/60 hover:shadow-soft sm:p-5">
-                <div className="flex h-14 w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3">
-                  {item === "mobile_money" ? <PaymentLogo method="mobile-money" className="h-10 w-full max-w-[230px]" /> : item === "card" ? <PaymentLogo method="card" className="h-10 w-full max-w-[230px]" /> : <PaymentLogo method="paypal" className="h-10 w-36" />}
+                <div className="flex h-20 w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3">
+                  {item === "mobile_money" ? <PaymentLogo method="mobile-money" className="h-16 w-full max-w-[270px]" /> : item === "card" ? <PaymentLogo method="card" className="h-16 w-full max-w-[270px]" /> : <PaymentLogo method="paypal" className="h-10 w-36" />}
                 </div>
                 <span className="mt-4 block font-semibold">{item === "mobile_money" ? "Mobile Money" : item === "card" ? "Carte bancaire" : "PayPal"}</span>
                 <span className="mt-1 text-sm leading-5 text-muted-foreground">{item === "mobile_money" ? "Opérateurs disponibles dans le pays du client" : item === "card" ? "Visa, Mastercard et cartes compatibles" : "Lorsque PayPal est activé"}</span>
