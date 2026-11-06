@@ -70,7 +70,7 @@ function UnifiedPaymentCheckout() {
   if (search.type === "live" && tenant.sector !== "live_chat") return <InvalidCheckout />;
 
   const config = cfg.data;
-  const mobileAvailable = Boolean(config && config.visible.mobile_money && ((config.qospay && operatorListAvailable(operators.data)) || config.fedapay));
+  const mobileAvailable = Boolean(config && config.visible.mobile_money && (search.type !== "subscription" || search.region === "africa") && ((config.qospay && operatorListAvailable(operators.data)) || config.fedapay));
   const cardAvailable = Boolean(config?.visible.card && config.stripe);
   const paypalAvailable = Boolean(config?.visible.paypal && config.paypal);
   const isLive = search.type === "live";
@@ -172,7 +172,7 @@ function UnifiedPaymentCheckout() {
           <p className="mt-3 break-words rounded-xl bg-background p-3 text-sm font-medium">{description}</p>
           {search.type === "domain" && <div className="mt-4"><p className="text-xs text-muted-foreground">Durée d'enregistrement</p><div className="mt-2 grid grid-cols-5 gap-1">{[1,2,3,4,5].map((n) => <button key={n} onClick={() => setYears(n)} className={`rounded-lg border py-2 text-sm ${years === n ? "border-pink bg-pink/10 font-semibold" : "bg-background"}`}>{n} an{n > 1 ? "s" : ""}</button>)}</div></div>}
           <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted-foreground">Montant</dt><dd className="font-semibold tabular-nums">{amount == null ? "—" : currency === "XOF" ? amount.toLocaleString("fr-FR") + " FCFA" : formatPrice(amount, currency)}</dd></div></dl>
-          <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !activeMethod || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading)} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}Continuer vers le paiement</Button>
+          <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !activeMethod || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (activeMethod === "mobile_money" && config?.qospay && operators.isLoading)} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}Continuer vers le paiement</Button>
           <p className="mt-3 text-center text-[11px] text-muted-foreground">Connexion chiffrée · Paiement sécurisé</p>
         </aside>
       </div>
