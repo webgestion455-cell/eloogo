@@ -75,7 +75,8 @@ function Billing() {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
       const m = methods.includes(method) ? method : methods[0];
       const provider = m === "paypal" ? "paypal" : (data?.cfg.qospay ? "qospay" : "fedapay");
-      const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider, ...(provider === "qospay" && qosOperatorId ? { qosOperatorId } : {}) } });
+      const selectedQosOperatorId = qosOperatorId || data?.cfg.qosPayOperators?.[0]?.operatorId;
+      const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider, ...(provider === "qospay" && selectedQosOperatorId ? { qosOperatorId: selectedQosOperatorId } : {}) } });
       if (r.status === "redirect") window.location.href = r.url;
       else if (r.status === "pending") toast.success("Demande Mobile Money envoyée. Confirmez le paiement sur votre téléphone ; l’abonnement sera activé après confirmation.");
       else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
