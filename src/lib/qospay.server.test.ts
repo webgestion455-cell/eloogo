@@ -17,6 +17,13 @@ const groups: QosOperatorGroup[] = [
     operators: [{ operatorId: "MTN_CI", description: "MTN CI" }],
   },
   {
+    countryCode: "BENIN",
+    name: "Bénin",
+    providerServiceType: "Collection - Funds Transfer",
+    currencies: ["xof"],
+    operators: [{ operatorId: "MOOV_BJ", description: "Moov Money" }],
+  },
+  {
     countryCode: "229",
     name: "Benin",
     providerServiceType: "BillsPayment",
@@ -35,6 +42,10 @@ const groups: QosOperatorGroup[] = [
 describe("QOSPAY collection route selection", () => {
   it("keeps only collection routes for the tenant country and its currency", () => {
     expect(qosPayCollectionGroups(groups, "Bénin").map((group) => group.operators[0]?.operatorId)).toEqual(["MTN_BJ"]);
+  });
+
+  it("accepts provider country names and normalized collection service/currency labels", () => {
+    expect(qosPayCollectionGroups(groups, "BJ").map((group) => group.operators[0]?.operatorId)).toEqual(["MTN_BJ", "MOOV_BJ"]);
   });
 
   it("accepts an ISO country code and excludes routes from other XOF countries", () => {
