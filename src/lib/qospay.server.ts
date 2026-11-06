@@ -153,6 +153,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
     signal: init.signal ?? AbortSignal.timeout(20000),
   });
   const payload = await parseJson(response) as unknown as QosEnvelope<T>;
+  if (response.status === 401) cachedToken = null;
   if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
     throw new QosPayError(payload.message || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
   }
@@ -185,6 +186,12 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
     method: "POST",
     body: JSON.stringify(input),
   });
+  const providerCode = String(result.data?.code ?? "").trim();
+  // QOSPAY documents 201 as accepted/pending and 00/0 as immediate success.
+  // Other nested provider codes are a rejection, not a pending payment.
+  if (providerCode && !["00", "0", "201"].includes(providerCode)) {
+    throw new QosPayError(result.data?.userMessage || "QOSPAY a refusé la demande de collecte.", 200, providerCode);
+  }
   return result.data;
 }
 
