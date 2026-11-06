@@ -8,6 +8,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
 import { getQosPayContinuationUrl, listQosPayOperators, requestQosPayCollection } from "@/lib/qospay.server";
+import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 const ItemSchema = z.object({
   item_id: z.string().uuid(),
@@ -142,7 +143,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     // Vérifier la configuration AVANT de créer une commande ou d'incrémenter les statistiques client.
     const { data: tenant, error: tenantError } = await db
       .from("tenants")
-      .select("id, name, slug, currency, plan_code, settings")
+      .select("id, name, slug, currency, country, plan_code, settings")
       .eq("slug", data.slug.toLowerCase())
       .eq("status", "active")
       .maybeSingle();
@@ -334,9 +335,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       const transRef = `ELOOGO_${order_id.replace(/-/g, "")}`;
       const { error: refError } = await db.from("orders").update({ payment_reference: transRef, payment_status: "pending", updated_at: new Date().toISOString() }).eq("id", order_id).eq("payment_status", "unpaid");
       if (refError) throw new Error("Impossible de préparer la référence de paiement QOSPAY.");
+      const qosPhone = resolveFedaPayCustomerPhone(data.phone, tenant.country, undefined);
+      if (!qosPhone) throw new Error("Numéro Mobile Money invalide pour le pays de cet établissement.");
       const parts = data.name.trim().split(" ").filter(Boolean);
       try {
-        const collection = await requestQosPayCollection({ amount: Number(total).toFixed(decimalPlaces), transRef, msisdn: data.phone.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: currency, firstName: parts[0] || "Client", lastName: parts.slice(1).join(" ") || "Client", ...(data.email ? { customerEmail: data.email.trim() } : {}) });
+        const collection = await requestQosPayCollection({ amount: Number(total).toFixed(decimalPlaces), transRef, msisdn: qosPhone.number.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: currency, firstName: parts[0] || "Client", lastName: parts.slice(1).join(" ") || "Client", ...(data.email ? { customerEmail: data.email.trim() } : {}) });
         const continuationUrl = getQosPayContinuationUrl(collection);
         if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, token: tracking_token, number, provider: "qospay" as const };
       } catch (error) {
