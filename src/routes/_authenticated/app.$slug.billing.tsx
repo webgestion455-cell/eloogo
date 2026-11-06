@@ -23,7 +23,7 @@ function Billing() {
   const { tenant, can } = useTenant();
   const search = Route.useSearch();
   const [yearly, setYearly] = useState(search.cycle === "yearly");
-  const [region, setRegion] = useRegion();
+  const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
   
   // Keep plans and subscription data independent from provider configuration.
@@ -78,7 +78,7 @@ function Billing() {
                 <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features.max_users} utilisateurs · {p.features.commission ?? 0} % de commission</li>
                 {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
               </ul>
-              <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel"} onClick={() => choose(p.code)}>
+              <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || !regionReady} onClick={() => choose(p.code)}>
                 {current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : trial ? "Payer et garder ce plan" : "Choisir ce plan"}
               </Button>
             </div>
