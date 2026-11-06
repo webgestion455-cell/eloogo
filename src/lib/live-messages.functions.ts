@@ -21,15 +21,9 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
   supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa,free_sent_quota,free_received_quota").eq("id",true).maybeSingle()
  ]);
  if(w.error||p.error||settings.error) throw new Error("wallet_unavailable");
- let qosPayOperators: Array<{ countryCode: string; name: string; currencyCode: string; operatorId: string; description: string }> = [];
- const {visibleMethods}=await import("@/lib/payment-visibility.server");
- if ((await visibleMethods()).mobile_money && process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) {
-  try {
-   const groups = await listQosPayOperators();
-   qosPayOperators = groups.filter((group) => group.providerServiceType.toLowerCase().includes("collection") && group.currencies.some((currency) => currency.toUpperCase() === "XOF")).flatMap((group) => group.operators.map((operator) => ({ countryCode: group.countryCode, name: group.name, currencyCode: "XOF", operatorId: operator.operatorId, description: operator.description || operator.operatorId })));
-  } catch (error) { console.error("QOSPAY operator discovery unavailable:", error instanceof Error ? error.name : "unknown"); }
- }
- return {wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},purchases:p.data??[],pricing:settings.data??{unit_price_fcfa:25,free_sent_quota:5,free_received_quota:5},qosPayOperators};
+ // Wallet data is independent from payment-provider availability. Keep QOSPAY
+ // operator discovery out of this critical page-load request.
+ return {wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},purchases:p.data??[],pricing:settings.data??{unit_price_fcfa:25,free_sent_quota:5,free_received_quota:5}};
 });
 
 export const createLiveMessageCheckout = createServerFn({ method: "POST" })
