@@ -1,18 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
 import { X } from "lucide-react";
 import { PLAN_MATRIX, FEATURE_LABELS, type FeatureKey } from "@/lib/plan-features";
-import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
-import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
 import { formatDateTime, statusText } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
+import { REGIONS, formatPrice, usePlanPrices, useRegion } from "@/lib/pricing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
   validateSearch: z.object({ plan: z.enum(["pro", "business"]).optional(), cycle: z.enum(["monthly", "yearly"]).optional() }),
@@ -25,7 +23,7 @@ function Billing() {
   const { tenant, can } = useTenant();
   const search = Route.useSearch();
   const [yearly, setYearly] = useState(search.cycle === "yearly");
-  const [region, setRegion, regionReady] = useRegion();
+  const [region, setRegion] = useRegion();
   const { data: prices } = usePlanPrices();
   
   // Keep plans and subscription data independent from provider configuration.
