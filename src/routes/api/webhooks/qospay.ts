@@ -65,6 +65,19 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return activated ? new Response("ok") : new Response("domain fulfillment failed", { status: 500 });
         }
 
+        const liveMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(transRef);
+        if (liveMatch) {
+          const purchaseId = liveMatch[1];
+          const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status").eq("id", purchaseId).maybeSingle();
+          if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
+          if (purchase.status === "paid") return new Response("ok");
+          const amount = Number(status.amount);
+          if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) return new Response("Live purchase amount mismatch", { status: 409 });
+          const { error } = await db.rpc("confirm_live_message_purchase", { p_purchase_id: purchase.id, p_provider_reference: `qospay_${transRef}`, p_paid_amount: amount });
+          if (error) { console.error("QOSPAY Live credit confirmation failed:", error.message); return new Response("retry", { status: 500 }); }
+          return new Response("ok");
+        }
+
         const { data: order, error: orderError } = await db.from("orders")
           .select("id,number,tenant_id,total,commission_amount,net_amount,commission_rate,payment_mode,payment_status")
           .eq("payment_reference", transRef)
