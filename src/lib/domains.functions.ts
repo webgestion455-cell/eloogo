@@ -118,7 +118,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       const phone = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
       if (!phone) throw new Error("payment_phone_required");
       const transRef = "ELOOGO_DOMAIN_" + id + "_" + data.years + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-      const collection = await requestQosPayCollection({ amount: String(reg.toXof(total).toFixed(0)), transRef, msisdn: phone.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: "XOF", firstName: "Client", lastName: "ElooGo", ...(email ? { customerEmail: email } : {}) });
+      const collection = await requestQosPayCollection({ amount: String(reg.toXof(total).toFixed(0)), transRef, msisdn: phone.number.replace(/[^0-9]/g, ""), operatorId: selected.operator.operatorId, countryCode: selected.group.countryCode, currencyCode: "XOF", firstName: "Client", lastName: "ElooGo", ...(email ? { customerEmail: email } : {}) });
       const continuationUrl = getQosPayContinuationUrl(collection);
       if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
       return { status: "pending" as const, reference: transRef };
