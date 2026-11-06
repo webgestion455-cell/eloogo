@@ -35,11 +35,13 @@ export type QosOperatorGroup = {
 
 /** Select only collection routes matching the customer's country and XOF settlement. */
 export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue: string | null | undefined): QosOperatorGroup[] {
-  const normalized = String(countryValue ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").trim().toLowerCase();
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const raw = String(countryValue ?? "").trim();
+  const normalized = normalize(raw);
   const country = COUNTRIES.find((item) =>
     item.code.toLowerCase() === normalized ||
-    item.name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase() === normalized ||
-    item.dial === normalized
+    normalize(item.name) === normalized ||
+    item.dial === raw.replace(/\D/g, "")
   );
   if (!country) return [];
   const code = country.code.toUpperCase();
@@ -47,7 +49,7 @@ export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue:
   return groups.filter((group) => {
     const service = String(group.providerServiceType ?? "").toLowerCase();
     const providerCountry = String(group.countryCode ?? "").trim().toUpperCase();
-    const providerDial = providerCountry.replace(/\\D/g, "");
+    const providerDial = providerCountry.replace(/\D/g, "");
     const countryMatches = providerCountry === code || providerDial === dial;
     return countryMatches &&
       (service === "collection" || service === "collectionandfundstransfer" || service.includes("collection")) &&
