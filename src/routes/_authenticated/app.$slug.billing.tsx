@@ -101,7 +101,7 @@ function Billing() {
     setBusy(code);
     try {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
-      const m = methods.includes(method) ? method : methods[0];
+      const m = methods.includes(method as (typeof methods)[number]) ? method as (typeof methods)[number] : methods[0];
       const provider = m === "paypal" ? "paypal" : m === "qospay" ? "qospay" : "fedapay";
       const selectedQosOperatorId = qosOperatorId || qosOperators[0]?.operatorId;
       const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider, ...(provider === "qospay" && selectedQosOperatorId ? { qosOperatorId: selectedQosOperatorId } : {}) } });
