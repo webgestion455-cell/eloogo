@@ -6,7 +6,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
+import { createQosPayHostedCheckout } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -145,50 +145,26 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       return { status: "redirect" as const, url };
     }
     if (data.provider === "qospay") {
+      if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return { status: "not_configured" as const };
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
-      const phone = data.qosPhone ? resolveFedaPayPhone(data.qosPhone, tenantContact?.country) : resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
+      const phone = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
       if (!phone) throw new Error("payment_phone_required");
-      let groups;
-      try {
-        groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
-      } catch (error) {
-        const detail = error instanceof Error ? error.message.slice(0, 120) : "unknown";
-        console.error("QOSPAY subscription operator discovery failed", {
-          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
-          detail,
-        });
-        throw new Error("qospay_operator_discovery_failed");
-      }
-      const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
-        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-      if (!selected) throw new Error("qospay_operator_unavailable");
       const transRef = "ELOOGO_PLAN_" + data.tenantId.replace(/-/g, "") + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+      const origin = trustedAppOrigin();
       const names = String(context.claims?.email ?? "Client").split("@")[0]?.split(/[._-]/).filter(Boolean) ?? ["Client"];
       try {
-        const collection = await requestQosPayCollection({
-          amount: amount.toFixed(0),
-          transRef,
-          msisdn: phone.number.replace(/[^0-9]/g, ""),
-          operatorId: selected.operator.operatorId,
-          countryCode: selected.group.countryCode,
-          currencyCode: selected.group.currencies?.[0] ?? "",
-          firstName: names[0] || "Client",
-          lastName: names.slice(1).join(" ") || "ElooGo",
-          ...(context.claims?.email ? { customerEmail: context.claims.email } : {}),
+        const url = await createQosPayHostedCheckout({
+          amount: Math.round(amount), transRef,
+          returnUrl: `${origin}/api/webhooks/qospay?transRef=${encodeURIComponent(transRef)}`,
+          email: context.claims?.email ?? "contact@eloogo.app", phoneNumber: phone.number,
+          firstName: names[0] || "Client", lastName: names.slice(1).join(" ") || "ElooGo",
+          country: "Benin", address: "Cotonou", locality: "Cotonou",
         });
-        const continuationUrl = getQosPayContinuationUrl(collection);
-        if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
-        return { status: "pending" as const, reference: transRef };
+        return { status: "redirect" as const, url, reference: transRef };
       } catch (error) {
-        const detail = error instanceof Error ? error.message.slice(0, 120) : "unknown";
-        console.error("QOSPAY subscription collection failed", {
-          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
-          detail,
-        });
-        throw new Error("qospay_collection_failed");
+        console.error("QOSPAY hosted subscription Checkout failed", { transRef, errorName: error instanceof Error ? error.name : "unknown", detail: error instanceof Error ? error.message.slice(0, 120) : "unknown" });
+        throw new Error("qospay_checkout_failed");
       }
     }
     const key = process.env["FEDAPAY_SECRET_KEY"];
