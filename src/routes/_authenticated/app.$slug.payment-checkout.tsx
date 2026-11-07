@@ -46,8 +46,8 @@ function UnifiedPaymentCheckout() {
 
   const cfg = useQuery({ queryKey: ["central-payment-config"], queryFn: () => cfgFn(), staleTime: 60000, retry: 1 });
   const domainQuote = useQuery({
-    queryKey: ["central-domain-quote", tenant.id, search.domain],
-    queryFn: () => quoteFn({ data: { tenantId: tenant.id, domain: search.domain! } }),
+    queryKey: ["central-domain-quote", tenant.id, search.domain, years],
+    queryFn: () => quoteFn({ data: { tenantId: tenant.id, domain: search.domain!, years } }),
     enabled: search.type === "domain" && Boolean(search.domain),
     retry: false,
   });
@@ -69,9 +69,7 @@ function UnifiedPaymentCheckout() {
   const config = cfg.data;
   const priceRow = prices.data?.find((item) => item.plan_code === search.plan && item.region === search.region);
   const subscriptionAmount = priceRow ? Number(search.cycle === "yearly" ? priceRow.yearly : priceRow.monthly) : null;
-  const domainAmountXof = domainQuote.data?.status === "ok"
-    ? Math.ceil((domainQuote.data.price * years * domainQuote.data.xofRate) / 100) * 100
-    : null;
+  const domainAmountXof = domainQuote.data?.status === "ok" ? domainQuote.data.priceXof : null;
   const liveQuantity = search.quantity ?? 100;
   const liveUnit = wallet.data?.pricing.unit_price_fcfa ?? 25;
   const amount = search.type === "subscription" ? subscriptionAmount : search.type === "domain" ? domainAmountXof : liveQuantity * liveUnit;
