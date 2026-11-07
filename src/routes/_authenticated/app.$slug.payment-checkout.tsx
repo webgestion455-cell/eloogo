@@ -151,12 +151,14 @@ function UnifiedPaymentCheckout() {
   }
 
   function backToProviders() {
+    setQosPaymentRef(null);
+    setQosPaymentMessage(null);
     void navigate({ search: (previous) => ({ ...previous, step: "provider", reference: undefined }) });
   }
 
   async function payNow() {
     if (!method || !provider || busy) return;
-    if (provider === "qospay" && qosPaymentRef && qosPaymentStatus.data?.status !== "FAILED") {
+    if (provider === "qospay" && qosPaymentRef && !["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? ""))) {
       toast.error("Une demande QOSPAY est déjà en cours. Attendez la vérification avant de recommencer.");
       return;
     }
@@ -313,7 +315,7 @@ function UnifiedPaymentCheckout() {
               </div>
               {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
               {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
-              {qosPaymentStatus.data?.status === "FAILED" && <p className="mt-2 text-xs text-muted-foreground">Vous pouvez revenir à votre espace après vérification de votre transaction.</p>}
+              {["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) && <p className="mt-2 text-xs text-muted-foreground">Aucun crédit n’a été ajouté. Corrigez les informations ou rechargez votre compte, puis relancez une demande.</p>}
             </div>}
             <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><span>Le paiement ne sera validé et les crédits ne seront ajoutés qu'après confirmation vérifiée auprès du prestataire.</span></div>
           </>}
@@ -332,7 +334,7 @@ function UnifiedPaymentCheckout() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><dt className="font-semibold">{step === "review" ? "Montant total demandé" : "Montant total"}</dt><dd className="max-w-full break-words text-right text-lg font-bold tabular-nums">{displayAmount == null ? "—" : displayCurrency === "XOF" ? displayAmount.toLocaleString("fr-FR") + " FCFA" : formatPrice(displayAmount, displayCurrency)}</dd></div>
           </dl>
           {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={!provider || providerOptions.length === 0} onClick={goToReview}><ArrowLeft className="mr-2 h-4 w-4 rotate-180" />Continuer</Button>}
-          {step === "review" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (Boolean(qosPaymentRef && !["FAILED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? ""))) || qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Payer maintenant" : provider === "fedapay" ? "Payer avec FedaPay" : provider === "stripe" ? "Payer par carte" : "Payer avec PayPal"}</Button>}
+          {step === "review" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (Boolean(qosPaymentRef && !["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? ""))) || qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Payer maintenant" : provider === "fedapay" ? "Payer avec FedaPay" : provider === "stripe" ? "Payer par carte" : "Payer avec PayPal"}</Button>}
           {step === "method" && <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" />Vous choisirez ensuite le prestataire</p>}
           {step === "provider" && <p className="mt-3 text-center text-[11px] text-muted-foreground">Vous pourrez vérifier le montant avant de payer.</p>}
           {step === "review" && <div className="mt-4 rounded-xl border bg-background p-3 text-xs text-muted-foreground"><p className="font-semibold text-foreground">Montant avant validation</p><p className="mt-1">Le montant affiché est celui envoyé à QOSPAY. Les éventuels frais opérateur ne sont pas communiqués par l’API ElooGo avant la demande ; vérifiez le montant total affiché sur votre écran Mobile Money avant de confirmer.</p></div>}
