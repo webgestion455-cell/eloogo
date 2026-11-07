@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { createQosPayTransactionReference, getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -57,7 +57,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   }
   // QOSPAY Merchant API rejects references longer than 18 characters.
   // Keep the full purchase UUID in our database and use a compact provider ref.
-  const transRef="ELG"+crypto.randomUUID().replace(/-/g,"").slice(0,15).toUpperCase();
+  const transRef=createQosPayTransactionReference();
   const {error:referenceError}=await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
   if(referenceError) throw new Error("purchase_reference_save_failed");
   const origin=trustedAppOrigin();
