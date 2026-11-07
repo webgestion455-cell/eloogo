@@ -95,7 +95,10 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
    // A structured business rejection returned with HTTP 200 means the provider
    // did not accept the collection. Mark it failed and show the network-specific
    // reason (e.g. insufficient balance) instead of leaving a false pending state.
-   if(error&&typeof error==="object"&&"responseCode" in error&&"httpStatus" in error&&Number(error.httpStatus)===200&&String(error.responseCode??"")) {
+   if(error&&typeof error==="object"&&"responseCode" in error&&"httpStatus" in error&&Number(error.httpStatus)===200&&String(error.responseCode??"")==="33") {
+    return {status:"pending" as const,reference:transRef,total_fcfa:total,quantity:data.quantity,message:getQosPayFailureMessage(error)};
+   }
+   if(error&&typeof error==="object"&&"responseCode" in error&&"httpStatus" in error&&Number(error.httpStatus)===200&&["400","529","527","849","515","682","100","-1","401","8","10","7","30","4","95"].includes(String(error.responseCode??""))) {
     await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
     console.error("QOSPAY Live collection rejected by provider",{transRef,httpStatus:200,responseCode:String(error.responseCode)});
     return {status:"failed" as const,reference:transRef,total_fcfa:total,quantity:data.quantity,message:getQosPayFailureMessage(error)};
