@@ -198,6 +198,28 @@ export async function listQosPayOperators(): Promise<QosOperatorGroup[]> {
   return groups;
 }
 
+
+/** Resolve a customer-collection route from the merchant's live operator discovery.
+ * Never trust an operator/country/currency tuple supplied by the browser.
+ */
+export async function resolveQosPayCollectionOperator(countryValue: string | null | undefined, operatorId: string | null | undefined) {
+  if (!countryValue || !operatorId) return null;
+  const groups = qosPayCollectionGroups(await listQosPayOperators(), countryValue);
+  for (const group of groups) {
+    const operator = group.operators.find((item) => item.operatorId === operatorId);
+    const currencyCode = group.currencies.find((currency) => currency.toUpperCase() === "XOF");
+    if (operator && currencyCode) {
+      return {
+        operatorId: operator.operatorId,
+        description: operator.description || operator.operatorId,
+        countryCode: group.countryCode,
+        currencyCode,
+      };
+    }
+  }
+  return null;
+}
+
 async function persistCollectionTrace(input: QosCollectionRequest, details: Record<string, unknown>): Promise<void> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
