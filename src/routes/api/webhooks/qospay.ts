@@ -121,7 +121,16 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         if (subscriptionIntent?.payload) {
           const intent = subscriptionIntent.payload as Record<string, unknown>;
           if (normalized === "PENDING") return new Response("pending", { status: 202 });
-          if (normalized === "REVIEW_REQUIRED") return new Response("review required", { status: 202 });
+          if (normalized === "REVIEW_REQUIRED") {
+            const reviewPayload = { ...intent, status: "review_required", lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: reviewPayload as never })
+              .eq("id", "qospay_plan_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: reviewPayload as never })
+                .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+            }
+            return new Response("review required", { status: 202 });
+          }
           if (normalized === "FAILED") {
             const failedPayload = { ...intent, status: "failed", lastCheckedAt: new Date().toISOString() };
             await db.from("payment_events").update({ payload: failedPayload as never })
@@ -139,8 +148,13 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           if (String(intent.currency ?? "").toUpperCase() !== "XOF"
             || String(status.currencyCode ?? "").toUpperCase() !== "XOF"
             || !Number.isSafeInteger(actualAmount) || actualAmount !== expectedAmount) {
-            await db.from("payment_events").update({ payload: { ...intent, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() } as never })
+            const reviewPayload = { ...intent, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: reviewPayload as never })
               .eq("id", "qospay_plan_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: reviewPayload as never })
+                .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+            }
             return new Response("payment amount mismatch", { status: 409 });
           }
           const tenantId = String(intent.tenantId ?? "");
