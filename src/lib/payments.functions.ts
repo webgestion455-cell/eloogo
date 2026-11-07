@@ -140,8 +140,39 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
     const status = await getQosPayTransactionStatus(data.transRef);
     if (status.transRef && status.transRef !== data.transRef) throw new Error("qospay_reference_mismatch");
     const normalized = String(status.status ?? "UNKNOWN").toUpperCase();
+    const responseCode = String(status.responseCode ?? "").trim();
+    const providerReference = status.providerReference == null ? null : String(status.providerReference);
+    // QOSPAY sandbox transactions return synthetic *_TEST references and never
+    // send a USSD push. Never reconcile or fulfill these as real customer payments.
+    const testMode = Boolean(providerReference && /_TEST$/i.test(providerReference));
+    const currencyCode = String(status.currencyCode ?? "").toUpperCase();
+    const requestedAmount = Number(status.requestedAmount ?? status.amount);
+    const verifiableSuccess = normalized === "SUCCESSFUL"
+      && !testMode
+      && Boolean(currencyCode)
+      && Number.isFinite(requestedAmount)
+      && requestedAmount > 0;
+    const insufficientFunds = ["529", "10"].includes(responseCode)
+      || /INSUFFICIENT|LOW.?BALANCE/i.test(String(status.responseMessage ?? status.message ?? ""));
+    const customerStatus = testMode ? "TEST_MODE"
+      : normalized === "SUCCESSFUL" && !verifiableSuccess ? "UNVERIFIED_SUCCESS"
+      : insufficientFunds ? "INSUFFICIENT_FUNDS"
+      : normalized;
+    const customerMessage = testMode
+      ? "QOSPAY a renvoyé une transaction de test. Le mode test n'envoie aucune demande USSD sur la SIM : les identifiants de production QOSPAY sont nécessaires pour recevoir la confirmation."
+      : insufficientFunds
+      ? "Solde insuffisant sur votre compte Mobile Money. Rechargez votre compte puis réessayez."
+      : normalized === "SUCCESSFUL" && !verifiableSuccess
+      ? "QOSPAY annonce un succès, mais les informations de devise ou de montant sont incomplètes. Le paiement reste non confirmé par ElooGo ; aucun crédit ne sera ajouté."
+      : normalized === "FAILED" || normalized === "CANCELLED" || normalized === "CANCELED"
+      ? "Le paiement a échoué ou a été annulé. Aucun crédit ElooGo n'a été ajouté."
+      : normalized === "REVERSAL_REVIEW_REQUIRED"
+      ? "Cette transaction fait l'objet d'une vérification par QOSPAY. Ne relancez pas le paiement."
+      : normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED"
+      ? "Demande transmise. Validez-la sur votre téléphone si la notification de votre opérateur est arrivée."
+      : "Le statut n'est pas encore confirmé par QOSPAY. Ne relancez pas le paiement avant vérification.";
     let reconciled = false;
-    if (["SUCCESSFUL", "FAILED", "REVERSAL_REVIEW_REQUIRED"].includes(normalized)) {
+    if (verifiableSuccess || ["FAILED", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED", "INSUFFICIENT_FUNDS"].includes(customerStatus)) {
       try {
         const response = await fetch(`${trustedAppOrigin()}/api/webhooks/qospay`, {
           method: "POST",
@@ -155,8 +186,14 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
       }
     }
     return {
-      status: normalized,
-      providerReference: status.providerReference ?? null,
+      status: customerStatus,
+      rawStatus: normalized,
+      responseCode,
+      currencyCode: currencyCode || null,
+      requestedAmount: Number.isFinite(requestedAmount) ? requestedAmount : null,
+      providerReference,
+      testMode,
+      message: customerMessage,
       reconciled,
     };
   });
