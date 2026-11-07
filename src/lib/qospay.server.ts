@@ -261,7 +261,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
       cachedToken = null;
       continue;
     }
-    if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
+    if (!response.ok || payload.success === false || payload.responseCode !== "00") {
       throw new QosPayError(payload.message || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
     }
     return payload;
@@ -271,7 +271,21 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
 
 export async function listQosPayOperators(): Promise<QosOperatorGroup[]> {
   const result = await authenticated<QosOperatorGroup[]>("/api/v1/payment/operators/list");
-  const groups = Array.isArray(result.data) ? result.data : [];
+  const rawData: unknown = result.data;
+  const nested = rawData && typeof rawData === "object" && !Array.isArray(rawData)
+    ? rawData as Record<string, unknown>
+    : null;
+  const candidate = Array.isArray(rawData)
+    ? rawData
+    : nested?.operators ?? nested?.operatorGroups ?? nested?.groups ?? nested?.data;
+  if (!Array.isArray(candidate)) {
+    console.error("QOSPAY operator discovery returned an unexpected data shape", {
+      dataType: rawData === null ? "null" : Array.isArray(rawData) ? "array" : typeof rawData,
+      dataKeys: nested ? Object.keys(nested).slice(0, 20) : [],
+    });
+    throw new QosPayError("Réponse opérateurs QOSPAY invalide.", 200, "INVALID_OPERATOR_RESPONSE");
+  }
+  const groups = candidate as QosOperatorGroup[];
   console.info("QOSPAY operator discovery payload", {
     groupCount: groups.length,
     groups: groups.map((group) => ({ countryCode: group.countryCode ?? null, name: group.name ?? null, providerServiceType: group.providerServiceType ?? null, currencies: Array.isArray(group.currencies) ? group.currencies : [], operatorCount: Array.isArray(group.operators) ? group.operators.length : 0, operatorIds: Array.isArray(group.operators) ? group.operators.map((operator) => operator.operatorId) : [] })),
