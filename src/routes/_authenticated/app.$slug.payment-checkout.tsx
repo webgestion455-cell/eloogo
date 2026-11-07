@@ -138,7 +138,11 @@ function UnifiedPaymentCheckout() {
 
   async function payNow() {
     if (!method || !provider || busy) return;
-    if (provider === "qospay" && qosPhone.replace(/\D/g, "").length < 8) {
+    if (provider === "qospay" && qosPaymentRef && qosPaymentStatus.data?.status !== "FAILED") {
+      toast.error("Une demande QOSPAY est déjà en cours. Attendez la vérification avant de recommencer.");
+      return;
+    }
+    if (provider === "qospay" && (Boolean(qosPaymentRef && qosPaymentStatus.data?.status !== "FAILED") || qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError)) {
       toast.error("Saisissez un numéro de téléphone valide.");
       return;
     }
