@@ -222,8 +222,8 @@ export const createAltCheckout = createServerFn({ method: "POST" })
         });
         const continuationUrl = getQosPayContinuationUrl(collection);
         return {
-          status: continuationUrl ? "redirect" as const : "pending" as const,
-          ...(continuationUrl ? { url: continuationUrl } : {}),
+          status: "pending" as const,
+          ...(continuationUrl ? { continuationUrl } : {}),
           reference: transRef,
           message: collection.userMessage ?? "Demande de paiement envoyée.",
           instructions: collection.responseData ?? null,
