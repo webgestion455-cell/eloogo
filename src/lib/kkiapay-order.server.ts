@@ -20,7 +20,44 @@ export async function settleKkiapayOrder(input: {
     .maybeSingle();
   if (error || !order) throw new Error("kkiapay_order_not_found");
   if (input.trackingToken && order.tracking_token !== input.trackingToken) throw new Error("kkiapay_order_token_mismatch");
-  if (order.payment_status === "paid") return "paid";
+  const eventId = "kkiapay_" + input.transactionId;
+  if (order.payment_status === "paid") {
+    if (order.payment_reference !== input.transactionId) throw new Error("kkiapay_order_already_paid_by_other_reference");
+    if (order.payment_mode === "platform") {
+      const { data: paidTenant, error: paidTenantError } = await db.from("tenants")
+        .select("currency").eq("id", order.tenant_id).maybeSingle();
+      if (paidTenantError || !paidTenant) throw new Error("kkiapay_tenant_not_found");
+      const currency = String(paidTenant.currency ?? "").toUpperCase();
+      const { data: existingIncome, error: incomeLookupError } = await db.from("ledger_entries")
+        .select("id").eq("reference", eventId).maybeSingle();
+      if (incomeLookupError) throw new Error("kkiapay_ledger_lookup_failed");
+      if (!existingIncome) {
+        const { error: incomeError } = await db.from("ledger_entries").insert({
+          tenant_id: order.tenant_id, kind: "income", amount: order.net_amount ?? order.total,
+          currency, method: "mobile_money", reference: eventId,
+          label: "Encaissement commande #" + order.number + " KKiaPay (net commission)",
+          reconciled: true, occurred_at: new Date().toISOString(),
+        });
+        if (incomeError) throw new Error("kkiapay_income_ledger_failed");
+      }
+      if (Number(order.commission_amount) > 0) {
+        const feeRef = eventId + "_fee";
+        const { data: existingFee, error: feeLookupError } = await db.from("ledger_entries")
+          .select("id").eq("reference", feeRef).maybeSingle();
+        if (feeLookupError) throw new Error("kkiapay_fee_lookup_failed");
+        if (!existingFee) {
+          const { error: feeError } = await db.from("ledger_entries").insert({
+            tenant_id: order.tenant_id, kind: "fee", amount: order.commission_amount,
+            currency, method: "mobile_money", reference: feeRef,
+            label: "Commission ElooGo commande #" + order.number + " (" + order.commission_rate + "%)",
+            reconciled: true, occurred_at: new Date().toISOString(),
+          });
+          if (feeError) throw new Error("kkiapay_fee_ledger_failed");
+        }
+      }
+    }
+    return "paid";
+  }
   if (order.payment_reference !== "kkiapay:" + order.id) throw new Error("kkiapay_order_intent_mismatch");
 
   const transaction = await verifyKkiapayTransaction(input.transactionId);
@@ -59,7 +96,6 @@ export async function settleKkiapayOrder(input: {
     throw new Error("kkiapay_payment_amount_mismatch");
   }
 
-  const eventId = "kkiapay_" + input.transactionId;
   const { error: eventError } = await db.from("payment_events").insert({
     id: eventId,
     type: "kkiapay.transaction.successful.order",
