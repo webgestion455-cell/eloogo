@@ -13,7 +13,10 @@ import { formatDateTime, statusText } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { createSubscriptionCheckout, createAltCheckout, paymentsConfigured } from "@/lib/payments.functions";
+import {
+  createSubscriptionCheckout, createAltCheckout, paymentsConfigured,
+  getQosPaySubscriptionOperators, startQosPaySubscriptionCollection, checkQosPaySubscriptionStatus,
+} from "@/lib/payments.functions";
 import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
@@ -35,6 +38,19 @@ function Billing() {
   const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
   const [method, setMethod] = useState<string>("card");
+  const [qosOperator, setQosOperator] = useState("");
+  const [qosPhone, setQosPhone] = useState("");
+  const [qosReference, setQosReference] = useState<string | null>(null);
+  const [checkingQos, setCheckingQos] = useState(false);
+  const isBenin = ["BJ", "BENIN"].includes(String(tenant.country ?? "").trim().toUpperCase());
+  const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
+  const qosStartFn = useServerFn(startQosPaySubscriptionCollection);
+  const qosCheckFn = useServerFn(checkQosPaySubscriptionStatus);
+  const { data: qosOperatorData } = useQuery({
+    queryKey: ["qospay-subscription-operators", tenant.id],
+    queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
+    enabled: isBenin && Boolean(data?.cfg.qospay),
+  });
   
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
@@ -44,7 +60,10 @@ function Billing() {
     },
   });
 
-  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : data.cfg.fedapay)) : [];
+  const methods = data?.cfg ? methodsFor(region).filter((m) =>
+    data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false
+    && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (data.cfg.fedapay || (isBenin && data.cfg.qospay)))
+  ) : [];
 
   const methodsKey = methods.join(",");
   useEffect(() => {
@@ -73,9 +92,20 @@ function Billing() {
     try {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
       const m = methods.includes(method) ? method : methods[0];
-      const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
-      if (r.status === "redirect") window.location.href = r.url;
-      else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
+      if (m === "mobile_money" && isBenin && data?.cfg.qospay) {
+        if (!qosOperator || !qosPhone.trim()) {
+          toast.error("Sélectionnez votre opérateur Mobile Money et saisissez le numéro à débiter.");
+          setBusy(null);
+          return;
+        }
+        const result = await qosStartFn({ data: { ...base, operatorId: qosOperator, msisdn: qosPhone } });
+        setQosReference(result.transRef);
+        toast.info("Demande envoyée. Confirmez le paiement sur votre téléphone, puis vérifiez son statut ici.");
+      } else {
+        const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
+        if (r.status === "redirect") window.location.href = r.url;
+        else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
+      }
     } catch (error) {
       console.error("Subscription checkout failed", error);
       const detail = error instanceof Error ? error.message : "";
@@ -85,6 +115,8 @@ function Billing() {
         toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace pour utiliser Mobile Money.");
       } else if (detail.includes("payment_email_required")) {
         toast.error("Une adresse e-mail valide est nécessaire pour ouvrir le paiement sécurisé.");
+      } else if (detail.includes("invalid_payment_operator") || detail.includes("invalid_payment_phone")) {
+        toast.error("Vérifiez l'opérateur et le numéro Mobile Money.");
       } else if (detail.includes("payment_provider")) {
         toast.error("Le prestataire de paiement ne répond pas correctement. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
       } else if (detail.includes("forbidden")) {
@@ -120,6 +152,40 @@ function Billing() {
         {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
           <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
       </div>
+      {isBenin && method === "mobile_money" && data?.cfg.qospay && (
+        <section className="mx-auto mt-4 grid w-full max-w-xl gap-3 rounded-xl border bg-card p-4">
+          <div>
+            <label htmlFor="qos-operator" className="mb-1 block text-sm font-medium">Opérateur Mobile Money</label>
+            <select id="qos-operator" value={qosOperator} onChange={(event) => setQosOperator(event.target.value)} className="h-11 w-full rounded-lg border bg-background px-3 text-sm">
+              <option value="">Choisir un opérateur</option>
+              {(qosOperatorData?.operators ?? []).map((operator) => <option key={operator.id} value={operator.id}>{operator.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="qos-phone" className="mb-1 block text-sm font-medium">Numéro Mobile Money</label>
+            <input id="qos-phone" value={qosPhone} onChange={(event) => setQosPhone(event.target.value)} inputMode="tel" autoComplete="tel" placeholder="Ex. 01XXXXXXXX" className="h-11 w-full rounded-lg border bg-background px-3 text-sm" />
+          </div>
+          <p className="text-xs text-muted-foreground">Une demande de paiement sera envoyée à l'opérateur. L'abonnement ne sera activé qu'après confirmation du statut auprès de QOSPAY.</p>
+          {qosReference && (
+            <div className="rounded-lg border border-pink/30 bg-pink/5 p-3">
+              <p className="text-sm font-medium">Paiement en attente de confirmation</p>
+              <p className="mt-1 break-all text-xs text-muted-foreground">Référence : {qosReference}</p>
+              <Button type="button" className="mt-3 w-full" variant="outline" disabled={checkingQos} onClick={async () => {
+                setCheckingQos(true);
+                try {
+                  const result = await qosCheckFn({ data: { tenantId: tenant.id, transRef: qosReference } });
+                  if (result.status === "paid") { toast.success("Paiement confirmé. Votre abonnement est activé."); window.location.reload(); }
+                  else if (result.status === "failed") toast.error("Le paiement a échoué ou a été annulé. Aucun abonnement n'a été activé.");
+                  else toast.info("Le prestataire indique que le paiement est toujours en attente.");
+                } catch (error) { console.error("QOSPAY status check failed", error); toast.error("Impossible de vérifier le paiement pour le moment."); }
+                finally { setCheckingQos(false); }
+              }}>
+                {checkingQos && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Vérifier le paiement
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
       <div className="mt-6 grid min-w-0 gap-4 md:grid-cols-3">
         {data && data.plans.map((p) => {
           const current = p.code === data.sub?.plan_code && data.sub?.status === "active";
