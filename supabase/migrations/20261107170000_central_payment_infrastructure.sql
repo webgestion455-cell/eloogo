@@ -102,10 +102,10 @@ create table if not exists public.payment_audit_logs (
 );
 insert into public.payment_routing_rules(merchant_country,payer_country,purpose,provider_order,enabled)
 select 'BJ','BJ',purpose,array['qospay','kkiapay']::text[],true
-from unnest(array['eloogo_subscription','eloogo_live_credits','eloogo_domain','merchant_order','public_site']) as purpose
+from unnest(array['eloogo_subscription','eloogo_live_credits','eloogo_domain','merchant_order','public_site']) as p(purpose)
 where not exists (
  select 1 from public.payment_routing_rules r
- where r.merchant_country='BJ' and r.payer_country='BJ' and r.purpose=purpose and r.method_id is null and r.currency is null
+ where r.merchant_country='BJ' and r.payer_country='BJ' and r.purpose=p.purpose and r.method_id is null and r.currency is null
 );
 
 do $
