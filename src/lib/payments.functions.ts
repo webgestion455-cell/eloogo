@@ -229,6 +229,8 @@ export const createAltCheckout = createServerFn({ method: "POST" })
           instructions: collection.responseData ?? null,
         };
       } catch (error) {
+        if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
+        if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
         // A timeout or provider error can have an unknown financial outcome.
         // Keep the same reference available for status reconciliation; never
         // create a second collection automatically.
