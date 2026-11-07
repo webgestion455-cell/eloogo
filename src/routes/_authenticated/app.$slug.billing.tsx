@@ -91,33 +91,46 @@ function Billing() {
 
   useEffect(() => {
     if (!qosReference || qosStatus !== "pending") return;
-    let inFlight = false;
-    const timer = window.setInterval(async () => {
-      if (inFlight) return;
-      inFlight = true;
+    let cancelled = false;
+    let timer: number | undefined;
+    let attempt = 0;
+    const schedule = () => {
+      const delays = [5000, 15000, 30000, 60000];
+      const baseDelay = delays[Math.min(attempt, delays.length - 1)]!;
+      attempt += 1;
+      timer = window.setTimeout(() => { void poll(); }, baseDelay + Math.floor(Math.random() * 1200));
+    };
+    const poll = async () => {
+      if (cancelled) return;
       try {
         const result = await qosCheckFn({ data: { tenantId: tenant.id, transRef: qosReference } });
+        if (cancelled) return;
         if (result.status === "paid") {
-          window.clearInterval(timer);
           toast.success("Paiement QosPay confirmé. Votre abonnement est activé.");
           window.location.reload();
-        } else if (result.status === "failed") {
-          window.clearInterval(timer);
+          return;
+        }
+        if (result.status === "failed") {
           setQosStatus("failed");
           qosRequest.current = null;
           toast.error("Le paiement QosPay a été refusé ou annulé. Aucun abonnement n'a été activé.");
-        } else if (result.status === "review_required") {
-          window.clearInterval(timer);
+          return;
+        }
+        if (result.status === "review_required") {
           setQosStatus("review_required");
           toast.warning("QosPay ne fournit pas encore un statut final. Le paiement est conservé en vérification pour éviter un double débit.");
+          return;
         }
       } catch (error) {
         console.warn("QOSPAY automatic status reconciliation deferred", error instanceof Error ? error.name : "unknown");
-      } finally {
-        inFlight = false;
       }
-    }, 8000);
-    return () => window.clearInterval(timer);
+      if (!cancelled) schedule();
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, [qosReference, qosStatus, tenant.id]);
 
   const methodsKey = methods.join(",");
