@@ -142,7 +142,10 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
     .in("id", ["fedapay", "kkiapay", "qospay"]);
   const providerReady = (id: string) => {
     const provider = providers?.find((item) => item.id === id);
-    return Boolean(provider?.enabled && provider.environment === "live" && provider.account_status === "active" && provider.api_status === "connected" && !provider.maintenance);
+    if (!provider?.enabled || provider.account_status !== "active" || provider.maintenance) return false;
+    // Keep existing providers' established activation rules; QosPay alone requires
+    // the new Merchant API connection check and explicit Live environment.
+    return id !== "qospay" || (provider.environment === "live" && provider.api_status === "connected");
   };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
