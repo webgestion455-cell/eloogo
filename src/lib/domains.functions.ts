@@ -59,7 +59,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const isBenin = ["BJ", "BENIN"].includes(String(tenantInfo.country ?? "").trim().toUpperCase());
     const { data: fedapayProvider } = await db.from("payment_providers")
       .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
-    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live"
+    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
       && fedapayProvider.account_status === "active" && fedapayProvider.api_status === "connected"
       && !fedapayProvider.maintenance);
     if (data.provider === "qospay" && !isBenin) throw new Error("invalid_payment_region");
