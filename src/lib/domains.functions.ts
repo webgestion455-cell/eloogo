@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
+import { createQosPayHostedCheckout } from "@/lib/qospay.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -111,48 +111,23 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       return { status: "redirect" as const, url };
     }
     if (data.provider === "qospay") {
+      if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return { status: "provider_not_configured" as const };
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
       const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
       const phone = data.qosPhone ? resolveFedaPayPhone(data.qosPhone, tenantContact?.country) : resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
       if (!phone) throw new Error("payment_phone_required");
-      let groups;
-      try {
-        groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
-      } catch (error) {
-        console.error("QOSPAY domain operator discovery failed", {
-          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
-          detail: error instanceof Error ? error.message.slice(0, 120) : "unknown",
-        });
-        return { status: "qospay_operator_discovery_failed" as const };
-      }
-      const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
-        .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-      if (!selected) return { status: "qospay_operator_unavailable" as const };
       const transRef = "ELOOGO_DOMAIN_" + id + "_" + data.years + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
       try {
-        const currencyCode = selected.group.currencies.find((currency) => currency.toUpperCase() === "XOF") ?? "XOF";
-        const collection = await requestQosPayCollection({
-          amount: String(reg.toXof(total).toFixed(0)),
-          transRef,
-          msisdn: phone.number.replace(/[^0-9]/g, ""),
-          operatorId: selected.operator.operatorId,
-          countryCode: selected.group.countryCode,
-          currencyCode,
-          firstName: "Client",
-          lastName: "ElooGo",
-          ...(email ? { customerEmail: email } : {}),
+        const url = await createQosPayHostedCheckout({
+          amount: Math.round(reg.toXof(total)), transRef,
+          returnUrl: `${origin}/api/webhooks/qospay?transRef=${encodeURIComponent(transRef)}`,
+          email: email ?? "contact@eloogo.app", phoneNumber: phone.number,
+          firstName: "Client", lastName: "ElooGo", country: "Benin", address: "Cotonou", locality: "Cotonou",
         });
-        const continuationUrl = getQosPayContinuationUrl(collection);
-        if (continuationUrl) return { status: "redirect" as const, url: continuationUrl, reference: transRef };
-        return { status: "pending" as const, reference: transRef };
+        return { status: "redirect" as const, url, reference: transRef };
       } catch (error) {
-        console.error("QOSPAY domain collection failed", {
-          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-          responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
-          detail: error instanceof Error ? error.message.slice(0, 120) : "unknown",
-        });
-        return { status: "qospay_collection_failed" as const };
+        console.error("QOSPAY hosted domain Checkout failed", { transRef, errorName: error instanceof Error ? error.name : "unknown", detail: error instanceof Error ? error.message.slice(0, 120) : "unknown" });
+        return { status: "provider_error" as const };
       }
     }
 

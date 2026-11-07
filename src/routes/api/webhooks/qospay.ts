@@ -33,6 +33,23 @@ function normalizeTenantUuid(value: string): string {
 export const Route = createFileRoute("/api/webhooks/qospay")({
   server: {
     handlers: {
+      GET: async ({ request }) => {
+        const url = new URL(request.url);
+        const transRef = url.searchParams.get("transRef") ?? url.searchParams.get("transref");
+        if (!transRef || !/^ELOOGO_[A-Za-z0-9_-]{8,80}$/.test(transRef)) return new Response("missing transaction reference", { status: 400 });
+        // QOSPAY hosted Checkout returns the browser here. Reuse the same
+        // server-side status reconciliation as the authenticated webhook;
+        // never trust the status query parameter sent by the browser.
+        const checked = await fetch(request.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transRef }),
+        });
+        const destination = checked.ok || checked.status === 202 || checked.status === 503
+          ? `/paiement/attente?provider=qospay&reference=${encodeURIComponent(transRef)}`
+          : `/paiement/annule?provider=qospay&reference=${encodeURIComponent(transRef)}`;
+        return Response.redirect(new URL(destination, url.origin), 303);
+      },
       POST: async ({ request }) => {
         const url = new URL(request.url);
         let payload: unknown = null;

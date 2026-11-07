@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection } from "@/lib/qospay.server";
+import { createQosPayHostedCheckout } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -35,28 +35,12 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
  if (data.provider === "fedapay") return { status: "not_configured" as const };
- const useQosPay = data.provider ? data.provider === "qospay" : Boolean(data.qosOperatorId || (process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"] && !(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"])));
+ const useQosPay = data.provider ? data.provider === "qospay" : Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]);
  if (useQosPay) {
-  const {visibleMethods}=await import("@/lib/payment-visibility.server");
-  if (!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
-  if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return {status:"not_configured" as const};
+  if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return { status: "not_configured" as const };
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
   const phone=data.qosPhone ? resolveFedaPayPhone(data.qosPhone,tenant.country) : resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
   if (!phone) throw new Error("payment_phone_required");
-  let groups;
-  try {
-   groups = qosPayCollectionGroups(await listQosPayOperators(), phone.country);
-  } catch (error) {
-   console.error("QOSPAY Live operator discovery failed", {
-    httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-    responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
-    detail: error instanceof Error ? error.message.slice(0, 120) : "unknown",
-   });
-   throw new Error("qospay_operator_discovery_failed");
-  }
-  const selected = groups.flatMap((group) => group.operators.map((operator) => ({ group, operator })))
-    .find(({ operator }) => data.qosOperatorId ? operator.operatorId === data.qosOperatorId : true);
-  if (!selected) throw new Error("qospay_operator_unavailable");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
   if(pricingError) throw new Error("pricing_unavailable");
@@ -65,24 +49,22 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   if(!Number.isSafeInteger(total)||total<25||total>25000000) throw new Error("invalid_message_quantity");
   const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"qospay",status:"pending"}).select("id,message_quantity,total_fcfa").single();
   if(error||!purchase) throw new Error("purchase_create_failed");
-  // Fail closed if the persisted quantity or generated total differs from the
-  // exact checkout values. Never ask QOSPAY to collect against a mismatched row.
   if (Number(purchase.message_quantity) !== data.quantity || Number(purchase.total_fcfa) !== total) {
-   console.error("QOSPAY Live purchase persistence mismatch", { purchaseId:purchase.id, requestedQuantity:data.quantity, persistedQuantity:purchase.message_quantity, expectedTotal:total, persistedTotal:purchase.total_fcfa });
    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
    throw new Error("purchase_amount_mismatch");
   }
   const transRef="ELOOGO_LIVE_"+purchase.id;
   const {error:referenceError}=await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
   if(referenceError) throw new Error("purchase_reference_save_failed");
-  console.info("QOSPAY Live purchase prepared", { transRef, quantity:data.quantity, unitPrice, total, countryCode:phone.country, operatorId:selected.operator.operatorId, currencyCode:selected.group.currencies?.[0] ?? "" });
+  const origin=trustedAppOrigin();
   try {
-   const collection=await requestQosPayCollection({amount:String(total),transRef,msisdn:phone.number.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:selected.group.currencies?.[0] ?? "",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})});
-   const continuationUrl=getQosPayContinuationUrl(collection);
-   if(continuationUrl) return {status:"redirect" as const,url:continuationUrl,reference:transRef,total_fcfa:total,quantity:data.quantity};
+   const url=await createQosPayHostedCheckout({amount:total,transRef,returnUrl:`${origin}/api/webhooks/qospay?transRef=${encodeURIComponent(transRef)}`,email:context.claims?.email??"contact@eloogo.app",phoneNumber:phone.number,firstName:"Client",lastName:"ElooGo",country:"Benin",address:"Cotonou",locality:"Cotonou"});
+   return {status:"redirect" as const,url,reference:transRef,total_fcfa:total,quantity:data.quantity};
+  } catch(error) {
+   console.error("QOSPAY hosted Live Checkout failed",{transRef,errorName:error instanceof Error?error.name:"unknown",detail:error instanceof Error?error.message.slice(0,120):"unknown"});
+   await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+   throw new Error("qospay_checkout_failed");
   }
-  catch (error) { console.error("QOSPAY Live purchase outcome requires reconciliation:",{transRef,errorName:error instanceof Error?error.name:"unknown",httpStatus:error && typeof error==="object" && "httpStatus" in error ? error.httpStatus : undefined,responseCode:error && typeof error==="object" && "responseCode" in error ? error.responseCode : undefined}); throw new Error("La demande de paiement est en cours de vérification. Ne relancez pas avant confirmation du statut."); }
-  return {status:"pending" as const,reference:transRef,total_fcfa:total,quantity:data.quantity};
  }
  const key=process.env["FEDAPAY_SECRET_KEY"];
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};

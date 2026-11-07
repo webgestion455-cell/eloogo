@@ -305,6 +305,73 @@ export function getQosPayContinuationUrl(result: QosCollectionResult): string | 
   }
 }
 
+
+export type QosHostedCheckoutInput = {
+  amount: number;
+  transRef: string;
+  returnUrl: string;
+  email: string;
+  phoneNumber: string;
+  firstName?: string;
+  lastName?: string;
+  country?: string;
+  address?: string;
+  locality?: string;
+};
+
+/**
+ * QOSPAY hosted Checkout (Mobile Money + card).
+ * The dedicated checkout key takes precedence; the Merchant API client key is
+ * used as a compatibility fallback so existing QOSPAY credentials can be tested.
+ */
+export async function createQosPayHostedCheckout(input: QosHostedCheckoutInput): Promise<string> {
+  const qosKey = (process.env["QOSPAY_CHECKOUT_KEY"] || process.env["QOSPAY_CLIENT_KEY"] || "").trim();
+  if (!qosKey) throw new QosPayError("La clé QOSPAY Checkout n'est pas configurée.");
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > 25000000) throw new QosPayError("Montant Checkout QOSPAY invalide.");
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(input.transRef)) throw new QosPayError("Référence Checkout QOSPAY invalide.");
+  const phoneNumber = input.phoneNumber.replace(/[^0-9]/g, "");
+  if (!/^\d{8,15}$/.test(phoneNumber)) throw new QosPayError("Numéro de téléphone client invalide.");
+  const response = await fetch("https://b-card.qosic.net/public/v1/initTransaction", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      type: "all",
+      transref: input.transRef,
+      qosKey,
+      returnUrl: input.returnUrl,
+      amountDetails: { totalAmount: input.amount, currency: "XOF" },
+      saleDetails: {
+        firstName: (input.firstName || "Client").slice(0, 60),
+        lastName: (input.lastName || "ElooGo").slice(0, 60),
+        title: "Mr",
+        address1: (input.address || "Cotonou").slice(0, 100),
+        locality: (input.locality || "Cotonou").slice(0, 60),
+        postalCode: "229",
+        country: input.country || "Benin",
+        district: "Bj",
+        email: input.email || "contact@eloogo.app",
+        phoneNumber,
+        phoneType: "cel",
+      },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const payload = await parseJson(response);
+  const url = payload.url ?? (payload.data && typeof payload.data === "object" ? (payload.data as Record<string, unknown>).url : undefined);
+  if (!response.ok || typeof url !== "string") {
+    const message = safeProviderMessage(payload.message ?? payload.error);
+    console.error("QOSPAY hosted Checkout initialization failed", { httpStatus: response.status, responseKeys: Object.keys(payload), providerMessage: message });
+    throw new QosPayError(message || "Initialisation du Checkout QOSPAY impossible.", response.status);
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || !/(^|\.)qosic\.(net|com)$/i.test(parsed.hostname)) throw new Error("invalid");
+    return parsed.toString();
+  } catch {
+    throw new QosPayError("URL de paiement QOSPAY invalide.");
+  }
+}
+
 /** Exposed for tests and diagnostics; contains no credentials. */
 export function getQosPayApiBaseUrl(): string {
   return apiBaseUrl();
