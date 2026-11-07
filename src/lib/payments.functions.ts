@@ -561,3 +561,32 @@ export const verifyKkiapayConnection = createServerFn({ method: "POST" })
       throw new Error(safeMessage);
     }
   });
+
+
+/** Explicit superadmin confirmation after KKiaPay has approved the live merchant account. */
+export const confirmKkiapayMerchantAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: provider, error: lookupError } = await supabaseAdmin.from("payment_providers")
+      .select("enabled,environment,api_status,account_status").eq("id", "kkiapay").maybeSingle();
+    if (lookupError || !provider) throw new Error("kkiapay_provider_not_found");
+    if (provider.environment !== "live" || provider.api_status !== "connected"
+      || provider.account_status !== "pending_verification" || !process.env["KKIAPAY_WEBHOOK_SECRET"]) {
+      throw new Error("kkiapay_live_account_not_ready_for_confirmation");
+    }
+    const now = new Date().toISOString();
+    const { error } = await supabaseAdmin.from("payment_providers").update({
+      account_status: "active", updated_at: now,
+    }).eq("id", "kkiapay").eq("api_status", "connected").eq("account_status", "pending_verification");
+    if (error) throw new Error("kkiapay_account_confirmation_failed");
+    await supabaseAdmin.from("payment_audit_logs").insert({
+      actor_id: context.userId, action: "payment.provider.kkiapay.merchant_account_confirmed",
+      entity_type: "payment_provider", entity_id: "kkiapay",
+      new_value: { environment: "live", account_status: "active", enabled: false, confirmedAt: now },
+    });
+    return { ok: true as const };
+  });
