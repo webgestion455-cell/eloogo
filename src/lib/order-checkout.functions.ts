@@ -183,7 +183,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     }
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
     const fedapayReady = Boolean(fedapayProviderResult.data?.enabled
-      && fedapayProviderResult.data.environment === "live"
+      && fedapayProviderResult.data.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
       && fedapayProviderResult.data.account_status === "active"
       && fedapayProviderResult.data.api_status === "connected"
       && !fedapayProviderResult.data.maintenance);
@@ -340,7 +340,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance")
         .eq("id", "fedapay").maybeSingle(),
     ]);
-    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live"
+    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
       && fedapayProvider.account_status === "active" && fedapayProvider.api_status === "connected"
       && !fedapayProvider.maintenance);
     const fedapayKey = collectionMode === "platform"
