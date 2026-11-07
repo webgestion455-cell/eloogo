@@ -154,9 +154,11 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
       && requestedAmount > 0;
     const insufficientFunds = ["529", "10"].includes(responseCode)
       || /INSUFFICIENT|LOW.?BALANCE/i.test(String(status.responseMessage ?? status.message ?? ""));
+    const providerReviewRequired = responseCode === "33";
     const customerStatus = testMode ? "TEST_MODE"
       : normalized === "SUCCESSFUL" && !verifiableSuccess ? "UNVERIFIED_SUCCESS"
       : insufficientFunds ? "INSUFFICIENT_FUNDS"
+      : providerReviewRequired ? "PROVIDER_REVIEW_REQUIRED"
       : normalized;
     if (testMode && data.type === "live") {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -171,6 +173,8 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
       ? "QOSPAY a renvoyé une transaction de test. Le mode test n'envoie aucune demande USSD sur la SIM : les identifiants de production QOSPAY sont nécessaires pour recevoir la confirmation."
       : insufficientFunds
       ? "Solde insuffisant sur votre compte Mobile Money. Rechargez votre compte puis réessayez."
+      : providerReviewRequired
+      ? "QOSPAY demande une vérification de cette transaction auprès de son support. Ne relancez pas le paiement tant que le statut n'est pas confirmé."
       : normalized === "SUCCESSFUL" && !verifiableSuccess
       ? "QOSPAY annonce un succès, mais les informations de devise ou de montant sont incomplètes. Le paiement reste non confirmé par ElooGo ; aucun crédit ne sera ajouté."
       : normalized === "FAILED" || normalized === "CANCELLED" || normalized === "CANCELED"
