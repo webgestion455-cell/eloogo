@@ -23,7 +23,7 @@ type ProviderRow = {
 const PROVIDERS: { id: ProviderRow["id"]; name: string; secrets: string[]; description: string }[] = [
   { id:"fedapay", name:"FedaPay", secrets:["FEDAPAY_SECRET_KEY","FEDAPAY_WEBHOOK_SECRET","FEDAPAY_ENV"], description:"Mobile Money et cartes selon le compte marchand et les pays activés." },
   { id:"kkiapay", name:"KKiaPay", secrets:["KKIAPAY_PUBLIC_KEY","KKIAPAY_PRIVATE_KEY","KKIAPAY_SECRET","KKIAPAY_WEBHOOK_SECRET","KKIAPAY_ENV"], description:"Widget sécurisé, vérification serveur et webhooks signés." },
-  { id:"qospay", name:"QosPay", secrets:["QOSPAY_API_BASE_URL","QOSPAY_CLIENT_KEY","QOSPAY_CLIENT_SECRET"], description:"Découverte opérateurs et réconciliation du statut côté serveur." },
+  { id:"qospay", name:"QosPay", secrets:["QOSPAY_API_BASE_URL","QOSPAY_CLIENT_KEY","QOSPAY_CLIENT_SECRET","QOSPAY_CHECKOUT_KEY"], description:"Découverte opérateurs et réconciliation du statut côté serveur." },
 ];
 
 const statusLabel: Record<ProviderRow["account_status"], string> = {
