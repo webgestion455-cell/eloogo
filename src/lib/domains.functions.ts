@@ -141,7 +141,10 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       } catch (error) {
         if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
         if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
-        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && String(error.responseCode ?? "")) {
+        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && String(error.responseCode ?? "") === "33") {
+          return { status: "pending" as const, reference: transRef, message: getQosPayFailureMessage(error) };
+        }
+        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && ["400", "529", "527", "849", "515", "682", "100", "-1", "401", "8", "10", "7", "30", "4", "95"].includes(String(error.responseCode ?? ""))) {
           return { status: "failed" as const, reference: transRef, message: getQosPayFailureMessage(error) };
         }
         // A transport/provider error may have an unknown outcome. Preserve the
