@@ -126,10 +126,14 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
       const { data: domain } = await supabaseAdmin.from("domains").select("tenant_id").eq("id", match[1]).maybeSingle();
       if (!domain || domain.tenant_id !== data.tenantId) throw new Error("forbidden");
     } else {
-      const match = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(data.transRef);
-      if (!match) throw new Error("forbidden");
+      const legacyMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(data.transRef);
+      const compactMatch = /^ELG[0-9A-F]{15}$/i.test(data.transRef);
+      if (!legacyMatch && !compactMatch) throw new Error("forbidden");
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: purchase } = await supabaseAdmin.from("tenant_live_message_purchases").select("tenant_id").eq("id", match[1]).maybeSingle();
+      const purchaseQuery = supabaseAdmin.from("tenant_live_message_purchases").select("tenant_id");
+      const { data: purchase } = legacyMatch
+        ? await purchaseQuery.eq("id", legacyMatch[1]).maybeSingle()
+        : await purchaseQuery.eq("provider_reference", data.transRef).maybeSingle();
       if (!purchase || purchase.tenant_id !== data.tenantId) throw new Error("forbidden");
     }
 
