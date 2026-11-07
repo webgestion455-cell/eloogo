@@ -6,6 +6,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
+import { getFedaPayCountryMethods } from "@/lib/fedapay-methods";
 import { getQosPayContinuationUrl, getQosPayFailureMessage, getQosPayTransactionStatus, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 /**
@@ -18,7 +19,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
-    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,phone,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const key = process.env["STRIPE_SECRET_KEY"];
@@ -237,9 +238,9 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const key = process.env["FEDAPAY_SECRET_KEY"];
     if (!key) return { status: "not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
-    const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
+    if (!getFedaPayCountryMethods(tenantInfo.country, tenantInfo.phone)) throw new Error("unsupported_payment_country");
     const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
-    const phoneNumber = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
+    const phoneNumber = resolveFedaPayCustomerPhone(tenantInfo.phone, tenantInfo.country, claimPhone);
     const email = context.claims?.email ?? "";
     if (!email) throw new Error("payment_email_required");
     if (!phoneNumber) throw new Error("payment_phone_required");
