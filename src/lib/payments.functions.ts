@@ -147,18 +147,20 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
     const testMode = Boolean(providerReference && /_TEST$/i.test(providerReference));
     const currencyCode = String(status.currencyCode ?? "").toUpperCase();
     const requestedAmount = Number(status.requestedAmount ?? status.amount);
-    const verifiableSuccess = normalized === "SUCCESSFUL"
-      && !testMode
-      && Boolean(currencyCode)
-      && Number.isFinite(requestedAmount)
-      && requestedAmount > 0;
     const insufficientFunds = ["529", "10"].includes(responseCode)
       || /INSUFFICIENT|LOW.?BALANCE/i.test(String(status.responseMessage ?? status.message ?? ""));
     const providerReviewRequired = responseCode === "33";
+    const verifiableSuccess = normalized === "SUCCESSFUL"
+      && !testMode
+      && !providerReviewRequired
+      && !insufficientFunds
+      && Boolean(currencyCode)
+      && Number.isFinite(requestedAmount)
+      && requestedAmount > 0;
     const customerStatus = testMode ? "TEST_MODE"
-      : normalized === "SUCCESSFUL" && !verifiableSuccess ? "UNVERIFIED_SUCCESS"
       : insufficientFunds ? "INSUFFICIENT_FUNDS"
       : providerReviewRequired ? "PROVIDER_REVIEW_REQUIRED"
+      : normalized === "SUCCESSFUL" && !verifiableSuccess ? "UNVERIFIED_SUCCESS"
       : normalized;
     if (testMode && data.type === "live") {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
