@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { createQosPayTransactionReference, getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { createQosPayTransactionReference, getQosPayContinuationUrl, getQosPayFailureMessage, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -92,16 +92,13 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
     await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
     throw new Error("qospay_authentication_failed");
    }
-   // An explicit provider business rejection (HTTP success with responseCode 400)
-   // means no collection was created. Do not misreport it as a pending request.
-   if(error&&typeof error==="object"&&"responseCode" in error&&String(error.responseCode)==="400") {
+   // A structured business rejection returned with HTTP 200 means the provider
+   // did not accept the collection. Mark it failed and show the network-specific
+   // reason (e.g. insufficient balance) instead of leaving a false pending state.
+   if(error&&typeof error==="object"&&"responseCode" in error&&"httpStatus" in error&&Number(error.httpStatus)===200&&String(error.responseCode??"")) {
     await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
-    console.error("QOSPAY Live collection rejected by provider",{
-     transRef,
-     httpStatus:"httpStatus" in error ? error.httpStatus : undefined,
-     responseCode:String(error.responseCode)
-    });
-    return {status:"failed" as const,reference:transRef,total_fcfa:total,quantity:data.quantity,message:"QOSPAY a refusé la demande de paiement. Vérifiez les informations ou contactez le support."};
+    console.error("QOSPAY Live collection rejected by provider",{transRef,httpStatus:200,responseCode:String(error.responseCode)});
+    return {status:"failed" as const,reference:transRef,total_fcfa:total,quantity:data.quantity,message:getQosPayFailureMessage(error)};
    }
    // The provider may have received the request even if the response was lost.
    // Keep the persisted reference pending so the status endpoint can reconcile it.
