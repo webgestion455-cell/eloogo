@@ -92,7 +92,7 @@ function UnifiedPaymentCheckout() {
     retry: 1,
     refetchInterval: (query) => {
       const status = String(query.state.data?.status ?? "").toUpperCase();
-      if (["FAILED", "CANCELLED", "CANCELED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "REVERSAL_REVIEW_REQUIRED"].includes(status) || (status === "SUCCESSFUL" && query.state.data?.reconciled)) return false;
+      if (["FAILED", "CANCELLED", "CANCELED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "REVERSAL_REVIEW_REQUIRED", "PROVIDER_REVIEW_REQUIRED"].includes(status) || (status === "SUCCESSFUL" && query.state.data?.reconciled)) return false;
       const elapsed = qosPaymentStartedAt ? Date.now() - qosPaymentStartedAt : 0;
       return elapsed < 15000 ? 5000 : elapsed < 60000 ? 15000 : elapsed < 180000 ? 30000 : 60000;
     },
@@ -292,7 +292,7 @@ function UnifiedPaymentCheckout() {
             </> : <div className="rounded-xl border bg-background p-4 text-sm text-muted-foreground">Vérifiez le récapitulatif à droite, puis cliquez sur le bouton de paiement pour continuer chez le prestataire.</div>}
 {qosPaymentRef && provider === "qospay" && <div className="rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
               <div className="flex items-center gap-2">
-                {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled ? <Check className="h-5 w-5 text-success" /> : ["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <CircleX className="h-5 w-5 text-destructive" /> : ["REVERSAL_REVIEW_REQUIRED", "TEST_MODE", "UNVERIFIED_SUCCESS"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
+                {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled ? <Check className="h-5 w-5 text-success" /> : ["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <CircleX className="h-5 w-5 text-destructive" /> : ["REVERSAL_REVIEW_REQUIRED", "PROVIDER_REVIEW_REQUIRED", "TEST_MODE", "UNVERIFIED_SUCCESS"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
                 <p className="text-sm font-semibold">
                   {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled ? "Paiement confirmé" :
                     qosPaymentStatus.data?.status === "SUCCESSFUL" ? "Succès annoncé · vérification requise" :
@@ -300,6 +300,7 @@ function UnifiedPaymentCheckout() {
                     qosPaymentStatus.data?.status === "UNVERIFIED_SUCCESS" ? "Confirmation incomplète" :
                     qosPaymentStatus.data?.status === "INSUFFICIENT_FUNDS" ? "Solde insuffisant" :
                     ["FAILED", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) ? "Paiement non abouti" :
+                    qosPaymentStatus.data?.status === "PROVIDER_REVIEW_REQUIRED" ? "Vérification manuelle requise par QOSPAY" :
                     qosPaymentStatus.data?.status === "REVERSAL_REVIEW_REQUIRED" ? "Paiement en vérification par QOSPAY" :
                     "En attente de confirmation opérateur"}
                 </p>
@@ -311,7 +312,7 @@ function UnifiedPaymentCheckout() {
               {qosPaymentContinuationUrl && <a href={qosPaymentContinuationUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition hover:border-pink hover:text-pink">Continuer le paiement</a>}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
-                {!["SUCCESSFUL", "FAILED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED"].includes(String(qosPaymentStatus.data?.status ?? "")) && <button type="button" onClick={() => void qosPaymentStatus.refetch()} disabled={qosPaymentStatus.isFetching} className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition hover:border-pink hover:text-pink disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${qosPaymentStatus.isFetching ? "animate-spin" : ""}`} />Vérifier maintenant</button>}
+                {!["SUCCESSFUL", "FAILED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED", "PROVIDER_REVIEW_REQUIRED"].includes(String(qosPaymentStatus.data?.status ?? "")) && <button type="button" onClick={() => void qosPaymentStatus.refetch()} disabled={qosPaymentStatus.isFetching} className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition hover:border-pink hover:text-pink disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${qosPaymentStatus.isFetching ? "animate-spin" : ""}`} />Vérifier maintenant</button>}
               </div>
               {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
               {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
