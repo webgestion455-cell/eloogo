@@ -39,13 +39,21 @@ const groups: QosOperatorGroup[] = [
   },
 ];
 
-describe("QOSPAY diagnostic operator passthrough", () => {
-  it("returns every provider group without country, service-type or currency filtering", () => {
-    expect(qosPayCollectionGroups(groups, "Bénin")).toEqual(groups);
+describe("QOSPAY collection operator filtering", () => {
+  it("keeps only Benin XOF collection routes and normalizes currency ordering", () => {
+    const result = qosPayCollectionGroups(groups, "BJ");
+    expect(result.map((group) => group.operators[0]?.operatorId)).toEqual(["MTN_BJ", "MOOV_BJ"]);
+    expect(result.every((group) => group.currencies[0] === "XOF")).toBe(true);
   });
 
-  it("preserves all operator groups even when tenant country is unknown", () => {
-    expect(qosPayCollectionGroups(groups, "Togo")).toEqual(groups);
-    expect(qosPayCollectionGroups(groups)).toEqual(groups);
+  it("accepts the provider's numeric dial code and country name", () => {
+    expect(qosPayCollectionGroups(groups, "229").map((group) => group.operators[0]?.operatorId)).toEqual(["MTN_BJ", "MOOV_BJ"]);
+    expect(qosPayCollectionGroups(groups, "Bénin").map((group) => group.operators[0]?.operatorId)).toEqual(["MTN_BJ", "MOOV_BJ"]);
+  });
+
+  it("excludes other countries, payout-only/bill-payment groups and unsupported currencies", () => {
+    expect(qosPayCollectionGroups(groups, "CI").map((group) => group.operators[0]?.operatorId)).toEqual([]);
+    expect(qosPayCollectionGroups(groups, "Togo")).toEqual([]);
+    expect(qosPayCollectionGroups(groups)).toEqual([]);
   });
 });
