@@ -98,6 +98,19 @@ export type QosTransactionStatus = {
   [key: string]: unknown;
 };
 
+/** Normalize provider finality conservatively. Unknown values require reconciliation, never failure/success. */
+export type QosPayNormalizedStatus = "PENDING" | "SUCCESSFUL" | "FAILED" | "REVIEW_REQUIRED";
+export function normalizeQosPayTransactionStatus(status: QosTransactionStatus): QosPayNormalizedStatus {
+  const raw = String(status.status ?? status.responsemsg ?? status.responseMessage ?? status.message ?? "").trim().toUpperCase();
+  const code = String(status.responseCode ?? status.responsecode ?? "").trim();
+  if (["SUCCESSFUL", "SUCCESS", "PAID", "COMPLETED"].includes(raw)) return "SUCCESSFUL";
+  if (["PENDING", "PROCESSING", "INITIATED", "IN_PROGRESS", "INPROGRESS", "ACCEPTED"].includes(raw)) return "PENDING";
+  if (["FAILED", "FAILURE", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED", "REVERSED", "REFUNDED"].includes(raw)
+    || ["10", "100", "529", "515", "527", "682", "849", "95", "-1"].includes(code)) return "FAILED";
+  if (code === "33" || /REVIEW|UNKNOWN|TIMEOUT|NOT FOUND/.test(raw)) return "REVIEW_REQUIRED";
+  return "REVIEW_REQUIRED";
+}
+
 /** QOSPAY status uses requestedAmount for the merchant's submitted amount. */
 export function getQosPayRequestedAmount(status: QosTransactionStatus): number {
   return Number(status.requestedAmount ?? status.amount);
