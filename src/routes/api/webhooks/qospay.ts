@@ -210,11 +210,12 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const legacyLiveMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(transRef);
         const compactLiveMatch = /^ELG[0-9A-F]{15}$/i.test(transRef);
         if (legacyLiveMatch || compactLiveMatch) {
-          const purchaseQuery = db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status");
+          const purchaseQuery = db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status,provider,provider_reference");
           const { data: purchase, error: purchaseError } = legacyLiveMatch
             ? await purchaseQuery.eq("id", legacyLiveMatch[1]).maybeSingle()
             : await purchaseQuery.eq("provider_reference", transRef).maybeSingle();
           if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
+          if (purchase.provider !== "qospay" || (compactLiveMatch && purchase.provider_reference !== transRef)) return new Response("Live provider reference mismatch", { status: 409 });
           const { data: liveIntent } = compactLiveMatch
             ? await db.from("payment_events").select("payload").eq("id", "qospay_live_intent_" + transRef).eq("type", "qospay.live.intent").maybeSingle()
             : { data: null };
