@@ -63,7 +63,7 @@ function Billing() {
 
   const methods = data?.cfg ? methodsFor(region).filter((m) =>
     data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false
-    && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (data.cfg.fedapay || (isBenin && data.cfg.qospay)))
+    && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (isBenin ? data.cfg.qospay : data.cfg.fedapay))
   ) : [];
 
   const methodsKey = methods.join(",");
@@ -77,7 +77,8 @@ function Billing() {
     // Otherwise a fast cached query can attempt checkout using the temporary "world" region.
     if (!auto.current && search.plan && data && regionReady && methods.length) {
       auto.current = true;
-      if (!(search.plan === data.sub?.plan_code && data.sub?.status === "active")) void choose(search.plan);
+      if (!(search.plan === data.sub?.plan_code && data.sub?.status === "active")
+        && !(isBenin && method === "mobile_money" && data.cfg.qospay)) void choose(search.plan);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, search.plan, regionReady, region, methodsKey]);
@@ -150,7 +151,7 @@ function Billing() {
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : (data?.cfg.fedapay || (isBenin && data?.cfg.qospay)); const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
+        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : (isBenin ? data?.cfg.qospay : data?.cfg.fedapay); const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
           <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? (m === "mobile_money" && isBenin && data?.cfg.qospay ? "QOSPAY disponible" : "Disponible") : "Pas encore activé"}</span></span></button>); })}
       </div>
       {isBenin && method === "mobile_money" && data?.cfg.qospay && (
