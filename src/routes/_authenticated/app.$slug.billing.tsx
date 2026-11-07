@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import {
   createSubscriptionCheckout, createAltCheckout, paymentsConfigured,
   getQosPaySubscriptionOperators, startQosPaySubscriptionCollection, checkQosPaySubscriptionStatus,
+  getPendingQosPaySubscription,
 } from "@/lib/payments.functions";
 import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
 
@@ -48,6 +49,7 @@ function Billing() {
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
   const qosStartFn = useServerFn(startQosPaySubscriptionCollection);
   const qosCheckFn = useServerFn(checkQosPaySubscriptionStatus);
+  const qosRestoreFn = useServerFn(getPendingQosPaySubscription);
   
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
@@ -62,6 +64,19 @@ function Billing() {
     queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
     enabled: isBenin && Boolean(data?.cfg.qospay),
   });
+
+  useEffect(() => {
+    if (!isBenin || qosReference) return;
+    let active = true;
+    void qosRestoreFn({ data: { tenantId: tenant.id } }).then((pending) => {
+      if (!active || !pending) return;
+      setQosReference(pending.transRef);
+      setQosStatus(pending.status);
+    }).catch((error) => {
+      console.warn("QOSPAY pending attempt restore deferred", error instanceof Error ? error.name : "unknown");
+    });
+    return () => { active = false; };
+  }, [tenant.id, isBenin, qosReference]);
 
   const methods = data?.cfg ? methodsFor(region).filter((m) =>
     data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false
