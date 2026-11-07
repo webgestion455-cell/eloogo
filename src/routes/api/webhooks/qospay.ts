@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { getQosPayRequestedAmount, getQosPayTransactionStatus } from "@/lib/qospay.server";
+import { getQosPayRequestedAmount, getQosPayTransactionStatus, normalizeQosPayTransactionStatus } from "@/lib/qospay.server";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
 
 function findTransRef(value: unknown, depth = 0): string | null {
@@ -73,9 +73,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           console.error("QOSPAY callback status lookup failed:", error instanceof Error ? error.name : "unknown");
           return new Response("status lookup unavailable", { status: 503 });
         }
-        const providerStatus = String(status.status ?? "").toUpperCase();
-        const responseCode = String(status.responseCode ?? "").trim();
-        const normalized = ["529", "10"].includes(responseCode) ? "INSUFFICIENT_FUNDS" : responseCode === "33" ? "PROVIDER_REVIEW_REQUIRED" : providerStatus;
+        const normalized = normalizeQosPayTransactionStatus(status);
         if (status.transRef && String(status.transRef) !== transRef) {
           console.error("QOSPAY transaction reference mismatch", { requested: transRef, returned: String(status.transRef).slice(0, 80) });
           return new Response("transaction reference mismatch", { status: 409 });
@@ -100,7 +98,52 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("trace persistence failed", { status: 503 });
         }
         console.info("QOSPAY transaction status reconciled", tracePayload);
-        if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) {
+
+        // Current Merchant API subscription references are compact ELG... IDs.
+        // Reconcile their persisted intent here as well as through the signed-in polling action.
+        const { data: subscriptionIntent, error: subscriptionIntentError } = await db.from("payment_events")
+          .select("payload").eq("id", "qospay_plan_intent_" + transRef)
+          .eq("type", "qospay.subscription.intent").maybeSingle();
+        if (subscriptionIntentError) return new Response("subscription intent lookup failed", { status: 500 });
+        if (subscriptionIntent?.payload) {
+          const intent = subscriptionIntent.payload as Record<string, unknown>;
+          if (normalized === "PENDING") return new Response("pending", { status: 202 });
+          if (normalized === "REVIEW_REQUIRED") return new Response("review required", { status: 202 });
+          if (normalized === "FAILED") {
+            await db.from("payment_events").update({ payload: { ...intent, status: "failed", lastCheckedAt: new Date().toISOString() } as never })
+              .eq("id", "qospay_plan_intent_" + transRef);
+            return new Response("failed");
+          }
+          if (normalized !== "SUCCESSFUL") return new Response("review required", { status: 202 });
+          if (status.transRef && String(status.transRef) !== transRef) return new Response("transaction reference mismatch", { status: 409 });
+          const expectedAmount = Number(intent.amount);
+          const actualAmount = getQosPayRequestedAmount(status);
+          if (String(intent.currency ?? "").toUpperCase() !== "XOF"
+            || String(status.currencyCode ?? "").toUpperCase() !== "XOF"
+            || !Number.isSafeInteger(actualAmount) || actualAmount !== expectedAmount) {
+            await db.from("payment_events").update({ payload: { ...intent, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() } as never })
+              .eq("id", "qospay_plan_intent_" + transRef);
+            return new Response("payment amount mismatch", { status: 409 });
+          }
+          const tenantId = String(intent.tenantId ?? "");
+          const plan = String(intent.plan ?? "");
+          const cycle = String(intent.cycle ?? "");
+          if (!/^[0-9a-f-]{36}$/i.test(tenantId) || !["pro", "business"].includes(plan) || !["monthly", "yearly"].includes(cycle)) {
+            return new Response("invalid subscription intent", { status: 409 });
+          }
+          const activated = await activatePaidPeriod({
+            eventId: "qospay_" + transRef, provider: "qospay",
+            ref: tenantId + ":" + plan + ":" + cycle,
+            amount: actualAmount, currency: "XOF",
+            payload: { transRef, status: normalized, providerReference: status.providerReference ?? null },
+          });
+          if (!activated) return new Response("subscription activation failed", { status: 500 });
+          await db.from("payment_events").update({ payload: { ...intent, status: "paid", lastCheckedAt: new Date().toISOString() } as never })
+            .eq("id", "qospay_plan_intent_" + transRef);
+          return new Response("ok");
+        }
+
+        if (normalized === "PENDING") {
           return new Response("pending", { status: 202 });
         }
         // The Merchant API exposes requestedAmount (the merchant-submitted amount).
@@ -108,7 +151,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const requestedAmount = getQosPayRequestedAmount(status);
         const planMatch = /^ELOOGO_PLAN_([0-9a-f]{32}|[0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{12,16})$/i.exec(transRef);
         if (planMatch) {
-          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? 200 : 202 });
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({
             eventId: `qospay_${transRef}`,
             provider: "qospay",
