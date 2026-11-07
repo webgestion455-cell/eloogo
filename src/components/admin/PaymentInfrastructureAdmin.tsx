@@ -20,10 +20,11 @@ type ProviderRow = {
   last_error: string | null;
 };
 
-const PROVIDERS: { id: ProviderRow["id"]; name: string; secrets: string[]; description: string }[] = [
+type ProviderCardConfig = { id: ProviderRow["id"]; name: string; secrets: string[]; optionalSecrets?: string[]; description: string; note?: string };
+const PROVIDERS: ProviderCardConfig[] = [
   { id:"fedapay", name:"FedaPay", secrets:["FEDAPAY_SECRET_KEY","FEDAPAY_WEBHOOK_SECRET","FEDAPAY_ENV"], description:"Mobile Money et cartes selon le compte marchand et les pays activés." },
   { id:"kkiapay", name:"KKiaPay", secrets:["KKIAPAY_PUBLIC_KEY","KKIAPAY_PRIVATE_KEY","KKIAPAY_SECRET","KKIAPAY_WEBHOOK_SECRET","KKIAPAY_ENV"], description:"Widget sécurisé, vérification serveur et webhooks signés." },
-  { id:"qospay", name:"QosPay", secrets:["QOSPAY_API_BASE_URL","QOSPAY_CLIENT_KEY","QOSPAY_CLIENT_SECRET","QOSPAY_CHECKOUT_KEY"], description:"Découverte opérateurs et réconciliation du statut côté serveur." },
+  { id:"qospay", name:"QosPay", secrets:["QOSPAY_CLIENT_KEY","QOSPAY_CLIENT_SECRET"], optionalSecrets:["QOSPAY_API_BASE_URL","QOSPAY_CHECKOUT_KEY"], description:"Merchant API : découverte des opérateurs, collecte Mobile Money et vérification serveur.", note:"QOSPAY_CHECKOUT_KEY est uniquement destinée au Checkout hébergé. Elle n’est pas requise pour la Merchant API. Le Checkout hébergé n’est pas encore disponible pour ce compte ; les abonnements QosPay ne seront donc pas activés par cette clé seule." },
 ];
 
 const statusLabel: Record<ProviderRow["account_status"], string> = {
@@ -92,7 +93,7 @@ export function PaymentInfrastructureAdmin() {
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{row.last_error}</p>}
             </div>
-            <div className="mt-4 rounded-xl bg-muted/40 p-3"><p className="mb-2 text-xs font-semibold">Secrets Cloudflare requis</p><ul className="space-y-1">{provider.secrets.map((secret)=><li key={secret} className="break-all font-mono text-[10px] text-muted-foreground">{secret}</li>)}</ul></div>
+            <div className="mt-4 rounded-xl bg-muted/40 p-3"><p className="mb-2 text-xs font-semibold">Secrets Cloudflare requis</p><ul className="space-y-1">{provider.secrets.map((secret)=><li key={secret} className="break-all font-mono text-[10px] text-muted-foreground">{secret}</li>)}</ul>{provider.optionalSecrets?.length ? <><p className="mb-1 mt-3 text-[10px] font-semibold text-muted-foreground">Optionnels / selon le parcours</p><ul className="space-y-1">{provider.optionalSecrets.map((secret)=><li key={secret} className="break-all font-mono text-[10px] text-muted-foreground">{secret}</li>)}</ul></> : null}{provider.note ? <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-muted-foreground">{provider.note}</p> : null}</div>
           </section>;
         })}
       </div>
