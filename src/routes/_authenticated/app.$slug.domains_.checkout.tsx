@@ -49,8 +49,6 @@ function Checkout() {
   const [qosStatus, setQosStatus] = useState<"pending" | "failed" | "review_required">("pending");
   const [qosRestoreDone, setQosRestoreDone] = useState(false);
   const qosRequest = useRef<{ signature: string; id: string } | null>(null);
-  if (!can("settings.manage")) return <Forbidden />;
-
   const methods = METHODS.filter((m) => isBenin ? m.id === "qospay" : m.id !== "qospay")
     .filter((m) => pay.data?.visible[m.key] !== false)
     .map((m) => ({ ...m, on: m.id === "qospay" ? pay.data?.qospay : m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : pay.data?.fedapay }));
@@ -122,6 +120,8 @@ function Checkout() {
       else toast.error("Le paiement n'a pas pu démarrer. Vérifiez votre connexion et réessayez.");
     } finally { setBusy(false); }
   }
+
+  if (!can("settings.manage")) return <Forbidden />;
 
   return (
     <div className="mx-auto max-w-5xl animate-rise">
