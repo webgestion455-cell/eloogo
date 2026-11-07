@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
+import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, qosPayCollectionGroups, getQosPayContinuationUrl, type QosOperatorGroup } from "./qospay.server";
 
 const groups: QosOperatorGroup[] = [
   {
@@ -56,6 +56,15 @@ describe("QOSPAY collection operator filtering", () => {
     expect(qosPayCollectionGroups(groups, "CI").flatMap((group) => group.operators.map((operator) => operator.operatorId))).toEqual(["MTN_CI"]);
     expect(qosPayCollectionGroups(groups, "Togo")).toEqual([]);
     expect(qosPayCollectionGroups(groups)).toEqual([]);
+  });
+});
+
+describe("QOSPAY continuation URLs", () => {
+  it("accepts only HTTPS Qosic continuation hosts", () => {
+    expect(getQosPayContinuationUrl({ continuationUrl: "https://b-card.qosic.net/checkout/abc" }))
+      .toBe("https://b-card.qosic.net/checkout/abc");
+    expect(getQosPayContinuationUrl({ continuationUrl: "http://b-card.qosic.net/checkout/abc" })).toBeNull();
+    expect(getQosPayContinuationUrl({ continuationUrl: "https://evil.example/checkout" })).toBeNull();
   });
 });
 
