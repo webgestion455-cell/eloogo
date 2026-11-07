@@ -471,3 +471,44 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
     }
     return { status: "paid" as const };
   });
+
+ 
+/** Superadmin-only FedaPay API credential check. It verifies read access without creating a charge. */
+export const verifyFedaPayConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const now = new Date().toISOString();
+    try {
+      const key = process.env["FEDAPAY_SECRET_KEY"];
+      if (!key || !process.env["FEDAPAY_WEBHOOK_SECRET"]) throw new Error("fedapay_not_configured");
+      const { verifyFedaPayApiKey } = await import("@/lib/fedapay-health.server");
+      const result = await verifyFedaPayApiKey(key, process.env["FEDAPAY_ENV"]);
+      if (result.accountCount < 1) throw new Error("fedapay_no_merchant_account");
+      const { error } = await supabaseAdmin.from("payment_providers").update({
+        api_status: "connected", last_checked_at: now, last_error: null, updated_at: now,
+      }).eq("id", "fedapay");
+      if (error) throw new Error("fedapay_status_persist_failed");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.fedapay.connection_verified",
+        entity_type: "payment_provider", entity_id: "fedapay",
+        new_value: { accountCount: result.accountCount, checkedAt: now },
+      });
+      return { ok: true as const, accountCount: result.accountCount, checkedAt: now };
+    } catch (error) {
+      const safeMessage = error instanceof Error && error.message.startsWith("fedapay_")
+        ? error.message : "fedapay_api_connection_failed";
+      await supabaseAdmin.from("payment_providers").update({
+        api_status: "error", last_checked_at: now, last_error: safeMessage, updated_at: now,
+      }).eq("id", "fedapay");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.fedapay.connection_failed",
+        entity_type: "payment_provider", entity_id: "fedapay",
+        new_value: { error: safeMessage, checkedAt: now },
+      });
+      return { ok: false as const, error: safeMessage, checkedAt: now };
+    }
+  });
