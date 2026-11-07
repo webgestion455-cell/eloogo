@@ -27,7 +27,18 @@ export async function settleKkiapayOrder(input: {
   const partnerId = String(transaction.partnerId ?? "");
   if (returnedId && returnedId !== input.transactionId) throw new Error("kkiapay_transaction_reference_mismatch");
   if (partnerId !== order.id) throw new Error("kkiapay_partner_reference_mismatch");
-  if (!isSuccessfulStatus(transaction.status)) return "pending";
+  if (!isSuccessfulStatus(transaction.status)) {
+    const status = String(transaction.status ?? "").trim().toUpperCase();
+    if (["FAILED", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status)) {
+      const { error: failedError } = await db.from("orders").update({
+        payment_status: "failed",
+        updated_at: new Date().toISOString(),
+      }).eq("id", order.id).neq("payment_status", "paid");
+      if (failedError) throw new Error("kkiapay_order_failure_update_failed");
+      return "rejected";
+    }
+    return "pending";
+  }
 
   const { data: tenant, error: tenantError } = await db.from("tenants")
     .select("currency,name").eq("id", order.tenant_id).maybeSingle();
