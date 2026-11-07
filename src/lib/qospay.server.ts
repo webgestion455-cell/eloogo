@@ -4,6 +4,8 @@
  * Credentials are read only on the server. Never expose this module to browser
  * bundles and never log client secrets or bearer tokens.
  */
+import { COUNTRIES } from "@/lib/countries";
+
 const DEFAULT_QOSPAY_BASE_URL = "https://api.qosgateway.qosic.net/qospay";
 
 type QosEnvelope<T> = {
@@ -32,20 +34,31 @@ export type QosOperatorGroup = {
   }>;
 };
 
-/** Diagnostic mode: preserve every provider-returned group exactly as received. Country, service and currency matching is intentionally disabled until QOSPAY routes are confirmed. Payment authorization and amount validation remain active. */
+
+
+/** Keep collection routes matching the country (QOSPAY uses dialling codes) and XOF. */
 export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?: string | null): QosOperatorGroup[] {
   if (!Array.isArray(groups) || !countryValue) return [];
-  const country = countryValue.trim().toUpperCase();
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  const requested = normalize(countryValue);
+  const country = COUNTRIES.find((item) =>
+    normalize(item.code) === requested
+    || normalize(item.dial) === requested
+    || normalize(item.name) === requested
+  );
+  if (!country || country.currency !== "XOF") return [];
+  const acceptedCountryCodes = new Set([normalize(country.code), normalize(country.dial), normalize(country.name)]);
   return groups
     .filter((group) =>
-      String(group.countryCode ?? "").trim().toUpperCase() === country
+      acceptedCountryCodes.has(normalize(String(group.countryCode ?? "")))
+      && normalize(String(group.providerServiceType ?? "")).includes("COLLECTION")
       && Array.isArray(group.currencies)
-      && group.currencies.some((currency) => String(currency).trim().toUpperCase() === "XOF")
+      && group.currencies.some((currency) => normalize(String(currency)) === "XOF")
       && Array.isArray(group.operators)
       && group.operators.length > 0
     )
-    // All checkout callers use currencies[0]; normalize the selected route to XOF
-    // so provider array ordering can never silently send another currency.
+    // All checkout callers use currencies[0]; normalize to the one currency
+    // supported by these collection flows so provider ordering cannot change it.
     .map((group) => ({ ...group, currencies: ["XOF"] }));
 }
 
@@ -185,6 +198,41 @@ export async function listQosPayOperators(): Promise<QosOperatorGroup[]> {
   return groups;
 }
 
+async function persistCollectionTrace(input: QosCollectionRequest, details: Record<string, unknown>): Promise<void> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("payment_events").upsert({
+      id: `qospay_request_${input.transRef}`,
+      type: "qospay.collection.request",
+      payload: {
+        transRef: input.transRef,
+        amount: input.amount,
+        operatorId: input.operatorId,
+        countryCode: input.countryCode.toUpperCase(),
+        currencyCode: input.currencyCode.toUpperCase(),
+        msisdnLength: input.msisdn.length,
+        ...details,
+        recordedAt: new Date().toISOString(),
+      } as never,
+    }, { onConflict: "id" });
+    if (error) console.error("QOSPAY collection trace persistence failed", { transRef: input.transRef, code: error.code });
+  } catch (error) {
+    // A trace-write outage must never turn a provider-accepted collection into
+    // an apparent failure that could encourage a duplicate debit attempt.
+    console.error("QOSPAY collection trace persistence unavailable", { transRef: input.transRef, errorName: error instanceof Error ? error.name : "unknown" });
+  }
+}
+
+function collectionProviderReference(result: QosCollectionResult): string | null {
+  const data = result.responseData;
+  if (!data || typeof data !== "object") return null;
+  for (const key of ["providerReference", "providerRef", "transactionId", "transactionReference", "transRef", "reference"]) {
+    const value = data[key];
+    if (typeof value === "string" && value.length <= 120) return value;
+  }
+  return null;
+}
+
 /**
  * The caller must persist transRef before initiating a collection and must
  * reconcile the transaction by this same reference after timeouts/unknown outcomes.
@@ -204,15 +252,36 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
     throw new QosPayError("Configuration opérateur, pays ou devise QOSPAY invalide.");
   }
   console.info("QOSPAY collection request", { transRef: input.transRef, amount: input.amount, operatorId: input.operatorId, countryCode: input.countryCode, currencyCode: input.currencyCode, msisdnLength: input.msisdn.length });
-  const result = await authenticated<QosCollectionResult>("/api/v1/payment/collections/request", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-  console.info("QOSPAY collection accepted", { transRef: input.transRef, code: result.data?.code ?? null, userMessage: safeProviderMessage(result.data?.userMessage), continuationUrlReceived: Boolean(result.data?.continuationUrl), responseDataKeys: result.data?.responseData && typeof result.data.responseData === "object" ? Object.keys(result.data.responseData) : [] });
-  // The outer envelope confirms API acceptance only. Nested provider codes (including
-  // 01, 96 and future provider-specific values) must be reconciled through transaction
-  // status; they are not sufficient to declare a payment failed or successful.
-  return result.data;
+  try {
+    const envelope = await authenticated<QosCollectionResult>("/api/v1/payment/collections/request", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    const result = envelope.data;
+    await persistCollectionTrace(input, {
+      outcome: "accepted_by_api",
+      httpAccepted: true,
+      responseCode: envelope.responseCode ?? null,
+      providerCode: result?.code ?? null,
+      providerMessage: safeProviderMessage(result?.userMessage),
+      providerReference: collectionProviderReference(result),
+      continuationUrlReceived: Boolean(result?.continuationUrl),
+      responseDataKeys: result?.responseData && typeof result.responseData === "object" ? Object.keys(result.responseData) : [],
+    });
+    console.info("QOSPAY collection accepted", { transRef: input.transRef, code: result?.code ?? null, providerReference: collectionProviderReference(result), continuationUrlReceived: Boolean(result?.continuationUrl), responseDataKeys: result?.responseData && typeof result.responseData === "object" ? Object.keys(result.responseData) : [] });
+    // API acceptance is not payment success. The authenticated status endpoint
+    // remains the only authority for final payment confirmation.
+    return result;
+  } catch (error) {
+    await persistCollectionTrace(input, {
+      outcome: "request_error",
+      httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : null,
+      responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : null,
+      providerMessage: safeProviderMessage(error instanceof Error ? error.message : null),
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
+    throw error;
+  }
 }
 
 export async function getQosPayTransactionStatus(transRef: string): Promise<QosTransactionStatus> {
