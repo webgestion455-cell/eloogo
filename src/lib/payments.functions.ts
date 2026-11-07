@@ -196,7 +196,11 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
           body: JSON.stringify({ transRef: data.transRef }),
           signal: AbortSignal.timeout(15000),
         });
-        reconciled = response.ok;
+        const reconciliationBody = (await response.text()).trim();
+        // The webhook returns HTTP 200 for both a confirmed payment ("ok")
+        // and a terminal rejection ("failed"). Only its explicit "ok" body
+        // means that fulfillment was safely reconciled.
+        reconciled = response.ok && reconciliationBody === "ok";
         reconciliationConflict = response.status === 409;
       } catch (error) {
         console.error("QOSPAY status reconciliation callback unavailable", { transRef: data.transRef, errorName: error instanceof Error ? error.name : "unknown" });
