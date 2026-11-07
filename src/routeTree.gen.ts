@@ -405,6 +405,7 @@ export interface FileRoutesByFullPath {
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/api/webhooks/qospay': typeof ApiWebhooksQospayRoute
+  '/api/webhooks/qospay': typeof ApiWebhooksQospayRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -461,6 +462,7 @@ export interface FileRoutesByTo {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/webhooks/qospay': typeof ApiWebhooksQospayRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -521,6 +523,7 @@ export interface FileRoutesById {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/webhooks/qospay': typeof ApiWebhooksQospayRoute
   '/s/$slug_/$page': typeof SSlugPageRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -581,6 +584,7 @@ export interface FileRouteTypes {
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
     | '/api/webhooks/qospay'
+    | '/api/webhooks/qospay'
     | '/s/$slug/$page'
     | '/app/'
     | '/app/$slug/attendance'
@@ -637,6 +641,7 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/webhooks/qospay'
     | '/s/$slug/$page'
     | '/app'
     | '/app/$slug/attendance'
@@ -695,6 +700,7 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/webhooks/qospay'
     | '/s/$slug_/$page'
     | '/_authenticated/app/'
     | '/_authenticated/app/$slug/attendance'
