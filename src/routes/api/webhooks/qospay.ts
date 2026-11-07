@@ -215,19 +215,37 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
             ? await purchaseQuery.eq("id", legacyLiveMatch[1]).maybeSingle()
             : await purchaseQuery.eq("provider_reference", transRef).maybeSingle();
           if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
+          const { data: liveIntent } = compactLiveMatch
+            ? await db.from("payment_events").select("payload").eq("id", "qospay_live_intent_" + transRef).eq("type", "qospay.live.intent").maybeSingle()
+            : { data: null };
+          const intentPayload = liveIntent?.payload as Record<string, unknown> | undefined;
+          const persistLiveState = async (state: string, extra: Record<string, unknown> = {}) => {
+            if (!intentPayload) return;
+            const next = { ...intentPayload, ...extra, status: state, lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: next as never }).eq("id", "qospay_live_intent_" + transRef);
+            if (typeof intentPayload.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: next as never }).eq("id", "qospay_live_request_" + intentPayload.idempotencyKey);
+            }
+          };
           if (normalized !== "SUCCESSFUL") {
-            if (["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized)) {
+            if (normalized === "FAILED") {
               const { error } = await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchase.id).eq("status", "pending");
               if (error) return new Response("retry", { status: 500 });
+              await persistLiveState("failed");
               return new Response("failed");
             }
+            await persistLiveState("review_required");
             return new Response("unrecognized status", { status: 202 });
           }
-          if (purchase.status === "paid") return new Response("ok");
+          if (purchase.status === "paid") { await persistLiveState("paid"); return new Response("ok"); }
           const amount = requestedAmount;
-          if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) return new Response("Live purchase amount mismatch", { status: 409 });
+          if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) {
+            await persistLiveState("review_required", { mismatch: true });
+            return new Response("Live purchase amount mismatch", { status: 409 });
+          }
           const { error } = await db.rpc("confirm_live_message_purchase", { p_purchase_id: purchase.id, p_provider_reference: `qospay_${transRef}`, p_paid_amount: amount });
-          if (error) { console.error("QOSPAY Live credit confirmation failed:", error.message); return new Response("retry", { status: 500 }); }
+          if (error) { console.error("QOSPAY Live credit confirmation failed:", error.message); await persistLiveState("review_required"); return new Response("retry", { status: 500 }); }
+          await persistLiveState("paid");
           return new Response("ok");
         }
 
