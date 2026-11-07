@@ -116,7 +116,6 @@ export function getQosPayFailureMessage(error: unknown): string {
     ? String(error.responseCode ?? "").trim()
     : "";
   const rawMessage = error instanceof Error ? error.message : "";
-  const message = rawMessage.toLowerCase();
   if (["529", "10"].includes(code) || /insufficient|low balance|solde insuffisant|fonds insuffisants/i.test(rawMessage)) {
     return "Solde insuffisant sur votre compte Mobile Money. Rechargez votre compte puis réessayez.";
   }
