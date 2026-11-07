@@ -288,6 +288,28 @@ export const getQosPaySubscriptionOperators = createServerFn({ method: "GET" })
     };
   });
 
+/** Restore the latest unresolved QosPay subscription after a browser refresh or reconnect. */
+export const getPendingQosPaySubscription = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rows, error } = await supabaseAdmin.from("payment_events").select("payload")
+      .eq("type", "qospay.subscription.intent").contains("payload", { tenantId: data.tenantId })
+      .order("created_at", { ascending: false }).limit(20);
+    if (error) throw new Error("payment_intent_lookup_failed");
+    for (const row of rows ?? []) {
+      const payload = row.payload as Record<string, unknown>;
+      const transRef = String(payload.transRef ?? "");
+      const status = String(payload.status ?? "pending");
+      if (!/^ELG[0-9A-F]{15}$/i.test(transRef) || !["pending", "review_required"].includes(status)) continue;
+      return { transRef, status: status as "pending" | "review_required" };
+    }
+    return null;
+  });
+
 /** Start a QOSPAY Merchant API subscription collection; API acceptance is never treated as payment. */
 export const startQosPaySubscriptionCollection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
