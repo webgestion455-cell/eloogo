@@ -5,7 +5,14 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { createQosPayHostedCheckout } from "@/lib/qospay.server";
+import {
+  createQosPayTransactionReference,
+  getQosPayTransactionStatus,
+  listQosPayOperators,
+  qosPayCollectionGroups,
+  requestQosPayCollection,
+  resolveQosPayCollectionOperator,
+} from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -21,40 +28,8 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
 
-    // Benin: QOSPAY is primary and FedaPay is excluded.
-    const tenantCountry = String(tenantInfo.country ?? "").trim().toUpperCase();
-    if (tenantCountry === "BJ" || tenantCountry === "BENIN") {
-      if (!process.env["QOSPAY_CHECKOUT_KEY"]?.trim()) return { status: "not_configured" as const };
-      const [{ data: plan }, { data: regionalPrice }] = await Promise.all([
-        context.supabase.from("plans").select("name").eq("code", data.plan).single(),
-        context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
-      ]);
-      if (!plan || !regionalPrice) throw new Error("invalid_plan");
-      const amount = Number(data.cycle === "yearly" ? regionalPrice.yearly : regionalPrice.monthly);
-      if (!Number.isSafeInteger(amount) || amount <= 0 || String(regionalPrice.currency).toUpperCase() !== "XOF") {
-        throw new Error("invalid_payment_currency");
-      }
-      const email = String(context.claims?.email ?? "").trim();
-      const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
-      const phoneNumber = resolveFedaPayCustomerPhone(tenantInfo.phone, tenantInfo.country, claimPhone);
-      if (!email || !phoneNumber) throw new Error("payment_customer_details_required");
-      const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toLowerCase();
-      const transRef = `ELOOGO_PLAN_${data.tenantId.replace(/-/g, "")}_${data.plan}_${data.cycle}_${suffix}`;
-      const origin = trustedAppOrigin();
-      const url = await createQosPayHostedCheckout({
-        amount,
-        transRef,
-        returnUrl: `${origin}/api/webhooks/qospay?transRef=${encodeURIComponent(transRef)}`,
-        email,
-        phoneNumber,
-        firstName: "Client",
-        lastName: "ElooGo",
-        country: "Benin",
-        locality: "Cotonou",
-      });
-      return { status: "redirect" as const, url };
-    }
-
+    // QOSPAY subscriptions use the explicit Merchant API collection flow below.
+    // This generic checkout handler remains available for card/Stripe only.
     const key = process.env["STRIPE_SECRET_KEY"];
     const { visibleMethods } = await import("./payment-visibility.server");
     if (!key || !process.env["STRIPE_WEBHOOK_SECRET"] || !(await visibleMethods()).card) return { status: "not_configured" as const };
@@ -91,11 +66,21 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
 
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const visible = await visibleMethods();
+  const { data: providers } = await supabaseAdmin.from("payment_providers")
+    .select("id,enabled,account_status,maintenance")
+    .in("id", ["fedapay", "kkiapay", "qospay"]);
+  const providerReady = (id: string) => {
+    const provider = providers?.find((item) => item.id === id);
+    return Boolean(provider?.enabled && provider.account_status === "active" && !provider.maintenance);
+  };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && providerReady("fedapay") && visible.mobile_money,
+    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
+    kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"]) && providerReady("kkiapay"),
     visible,
   };
 });
@@ -213,4 +198,110 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       throw new Error("payment_provider_error");
     }
     return { status: "redirect" as const, url: paymentUrl };
+  });
+
+
+/** Live QOSPAY collection operators, discovered server-side for the tenant's country. */
+export const getQosPaySubscriptionOperators = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
+    const country = String(tenant?.country ?? "").trim().toUpperCase();
+    if (!["BJ", "BENIN"].includes(country)) return { operators: [] as Array<{ id: string; label: string }> };
+    const groups = qosPayCollectionGroups(await listQosPayOperators(), "BJ");
+    return {
+      operators: groups.flatMap((group) => group.operators.map((operator) => ({
+        id: operator.operatorId,
+        label: operator.description || operator.operatorId,
+      }))),
+    };
+  });
+
+/** Start a QOSPAY Merchant API subscription collection; API acceptance is never treated as payment. */
+export const startQosPaySubscriptionCollection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    plan: z.enum(["pro", "business"]),
+    cycle: z.enum(["monthly", "yearly"]),
+    region: z.enum(["africa", "europe", "north_america", "world"]),
+    operatorId: z.string().min(1).max(80),
+    msisdn: z.string().min(8).max(20),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
+    if (!["BJ", "BENIN"].includes(String(tenant?.country ?? "").trim().toUpperCase())) throw new Error("invalid_payment_region");
+    const [{ data: price }] = await Promise.all([
+      context.supabase.from("plan_prices").select("currency,monthly,yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
+    ]);
+    if (!price || String(price.currency).toUpperCase() !== "XOF") throw new Error("invalid_payment_currency");
+    const amount = Number(data.cycle === "yearly" ? price.yearly : price.monthly);
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("invalid_plan");
+    const operator = await resolveQosPayCollectionOperator("BJ", data.operatorId);
+    if (!operator) throw new Error("invalid_payment_operator");
+    const msisdn = data.msisdn.replace(/[^0-9]/g, "");
+    if (!/^\d{8,15}$/.test(msisdn)) throw new Error("invalid_payment_phone");
+    // QOSPAY Merchant API references are limited to 18 characters.
+    const transRef = createQosPayTransactionReference();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: intentError } = await supabaseAdmin.from("payment_events").insert({
+      id: `qospay_plan_intent_${transRef}`,
+      type: "qospay.subscription.intent",
+      payload: { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount, currency: "XOF", operatorId: operator.operatorId, createdAt: new Date().toISOString() } as never,
+    });
+    if (intentError) throw new Error("payment_intent_persistence_failed");
+    const email = String(context.claims?.email ?? "").trim();
+    const result = await requestQosPayCollection({
+      amount: String(amount),
+      transRef,
+      msisdn,
+      operatorId: operator.operatorId,
+      countryCode: operator.countryCode,
+      currencyCode: operator.currencyCode,
+      customerEmail: email || undefined,
+    });
+    if (String(result.code ?? "") !== "201") throw new Error("payment_provider_rejected");
+    return { status: "pending" as const, transRef };
+  });
+
+/** Reconcile a pending QOSPAY subscription against the authenticated Merchant API status endpoint. */
+export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), transRef: z.string().regex(/^ELG[0-9A-F]{15}$/i) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: intent, error: intentError } = await supabaseAdmin.from("payment_events")
+      .select("payload").eq("id", `qospay_plan_intent_${data.transRef}`).eq("type", "qospay.subscription.intent").maybeSingle();
+    if (intentError || !intent?.payload) throw new Error("payment_intent_not_found");
+    const payload = intent.payload as Record<string, unknown>;
+    if (String(payload.tenantId) !== data.tenantId) throw new Error("forbidden");
+    const plan = String(payload.plan);
+    const cycle = String(payload.cycle);
+    if (!["pro", "business"].includes(plan) || !["monthly", "yearly"].includes(cycle)) throw new Error("invalid_payment_intent");
+    const status = await getQosPayTransactionStatus(data.transRef);
+    const normalized = String(status.status ?? "").toUpperCase();
+    if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED") return { status: "pending" as const };
+    if (normalized !== "SUCCESSFUL") return { status: "failed" as const };
+    const expected = Number(payload.amount);
+    const actual = Number(status.requestedAmount ?? status.amount);
+    if (String(payload.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== expected) {
+      throw new Error("payment_amount_mismatch");
+    }
+    const { activatePaidPeriod } = await import("@/lib/activate-plan.server");
+    const activated = await activatePaidPeriod({
+      eventId: `qospay_${data.transRef}`,
+      provider: "qospay",
+      ref: `${data.tenantId}:${plan}:${cycle}`,
+      amount: actual,
+      currency: "XOF",
+      payload: { transRef: data.transRef, status: normalized, providerReference: status.providerReference ?? null },
+    });
+    return { status: activated ? "paid" as const : "pending" as const };
   });
