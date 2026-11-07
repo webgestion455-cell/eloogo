@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { COUNTRIES } from "@/lib/countries";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
@@ -75,7 +76,11 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
     try {
-      const groups = qosPayCollectionGroups(await listQosPayOperators());
+      const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
+      const countryValue = String(tenant?.country ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const country = COUNTRIES.find((item) => item.code.toLowerCase() === countryValue || item.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() === countryValue);
+      if (!country || country.currency !== "XOF") return [];
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), country.code);
       return groups.flatMap((group) => (group.operators ?? []).map((operator) => ({
         countryCode: group.countryCode,
         name: group.name,
