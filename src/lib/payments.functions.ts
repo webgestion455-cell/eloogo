@@ -24,6 +24,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     // Benin: QOSPAY is primary and FedaPay is excluded.
     const tenantCountry = String(tenantInfo.country ?? "").trim().toUpperCase();
     if (tenantCountry === "BJ" || tenantCountry === "BENIN") {
+      if (!process.env["QOSPAY_CHECKOUT_KEY"]?.trim()) return { status: "not_configured" as const };
       const [{ data: plan }, { data: regionalPrice }] = await Promise.all([
         context.supabase.from("plans").select("name").eq("code", data.plan).single(),
         context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
