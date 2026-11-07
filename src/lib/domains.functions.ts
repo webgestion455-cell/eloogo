@@ -209,13 +209,13 @@ export const getQosPayDomainOperators = createServerFn({ method: "GET" })
 
 export const getPendingQosPayDomainPurchase = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domainId: z.string().uuid() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!allowed) throw new Error("forbidden");
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: rows, error } = await db.from("payment_events").select("payload").eq("type", "qospay.domain.intent")
-      .contains("payload", { tenantId: data.tenantId, domainId: data.domainId }).order("created_at", { ascending: false }).limit(20);
+      .contains("payload", { tenantId: data.tenantId, domain: data.domain }).order("created_at", { ascending: false }).limit(20);
     if (error) throw new Error("payment_intent_lookup_failed");
     for (const row of rows ?? []) {
       const payload = row.payload as Record<string, unknown>;
@@ -227,7 +227,7 @@ export const getPendingQosPayDomainPurchase = createServerFn({ method: "GET" })
 
 export const checkQosPayDomainStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domainId: z.string().uuid(), transRef: z.string().regex(/^ELG[0-9A-F]{15}$/i) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, transRef: z.string().regex(/^ELG[0-9A-F]{15}$/i) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!allowed) throw new Error("forbidden");
@@ -235,7 +235,7 @@ export const checkQosPayDomainStatus = createServerFn({ method: "POST" })
     const { data: intent, error } = await db.from("payment_events").select("payload").eq("id", "qospay_domain_intent_" + data.transRef).eq("type", "qospay.domain.intent").maybeSingle();
     if (error || !intent?.payload) throw new Error("payment_intent_not_found");
     const payload = intent.payload as Record<string, unknown>;
-    if (String(payload.tenantId) !== data.tenantId || String(payload.domainId) !== data.domainId) throw new Error("forbidden");
+    if (String(payload.tenantId) !== data.tenantId || String(payload.domain) !== data.domain) throw new Error("forbidden");
     if (payload.status === "paid") return { status: "paid" as const };
     const status = await getQosPayTransactionStatus(data.transRef);
     if (status.transRef && String(status.transRef) !== data.transRef) throw new Error("payment_reference_mismatch");
