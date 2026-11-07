@@ -75,7 +75,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         }
         const providerStatus = String(status.status ?? "").toUpperCase();
         const responseCode = String(status.responseCode ?? "").trim();
-        const normalized = ["529", "10"].includes(responseCode) ? "INSUFFICIENT_FUNDS" : providerStatus;
+        const normalized = ["529", "10"].includes(responseCode) ? "INSUFFICIENT_FUNDS" : responseCode === "33" ? "PROVIDER_REVIEW_REQUIRED" : providerStatus;
         if (status.transRef && String(status.transRef) !== transRef) {
           console.error("QOSPAY transaction reference mismatch", { requested: transRef, returned: String(status.transRef).slice(0, 80) });
           return new Response("transaction reference mismatch", { status: 409 });
