@@ -282,6 +282,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && (qosMethodsResult.data?.length ?? 0) > 0
       && tenantCountry);
     let qosOperator: { operatorId: string; description: string; countryCode: string; currencyCode: string } | null = null;
+    let qosMsisdn: string | null = null;
     if (data.paymentMethod === "mobile_money" && qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
       if (!data.operatorId) throw new Error("Veuillez sélectionner votre opérateur Mobile Money.");
       const qos = await import("@/lib/qospay.server");
@@ -290,6 +291,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       const selectedMethodId = qosOperator ? qosOperatorMethodId(qosOperator.operatorId, qosOperator.description) : null;
       if (!qosOperator || !selectedMethodId || !confirmedMethodIds.has(selectedMethodId)) {
         throw new Error("L'opérateur sélectionné n'est pas confirmé pour ce pays.");
+      }
+      try {
+        qosMsisdn = qos.normalizeQosPayMsisdn(data.phone, tenantCountry);
+      } catch {
+        throw new Error("Le numéro de téléphone ne correspond pas au pays sélectionné.");
       }
     }
     const normalizedCountry = tenantCountry.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
@@ -520,7 +526,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         updated_at: new Date().toISOString(),
       }).eq("id", order_id).neq("payment_status", "paid");
       if (refError) throw new Error("Impossible d'associer la référence QOSPAY à la commande.");
-      const msisdn = qos.normalizeQosPayMsisdn(data.phone, tenantCountry);
+      const msisdn = qosMsisdn;
+      if (!msisdn) throw new Error("Numéro Mobile Money QOSPAY invalide.");
       const nameParts = data.name.trim().split(/\s+/);
       try {
         const result = await qos.requestQosPayCollection({
