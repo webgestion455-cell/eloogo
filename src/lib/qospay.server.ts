@@ -128,6 +128,15 @@ export function getQosPayFailureMessage(error: unknown): string {
   if (code === "7" || /locked_error|account locked|compte bloqué/i.test(rawMessage)) {
     return "Votre compte Mobile Money semble bloqué. Contactez votre opérateur avant de réessayer.";
   }
+  if (code === "30" || /default_newpassword_error/i.test(rawMessage)) {
+    return "Votre compte Mobile Money nécessite une mise à jour de son code secret. Contactez votre opérateur avant de réessayer.";
+  }
+  if (code === "4") {
+    return "L'opérateur n'a pas autorisé cette opération. Vérifiez l'état de votre compte Mobile Money ou contactez son support.";
+  }
+  if (code === "682") {
+    return "Une erreur technique est survenue chez l'opérateur. Aucun paiement n'a été confirmé ; réessayez ultérieurement.";
+  }
   if (code === "527" || /resource_not_found|network issue|network unavailable/i.test(rawMessage)) {
     return "Le réseau de l'opérateur est momentanément indisponible. Aucun paiement n'a été confirmé. Réessayez plus tard.";
   }
