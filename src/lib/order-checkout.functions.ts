@@ -436,6 +436,10 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         currency: String(tenant.currency ?? "XOF").toUpperCase(),
         publicKey: kkiapayPublicKey!,
         sandbox: process.env["KKIAPAY_ENV"] !== "live",
+        country: kkiapayCoverageCountry,
+        phone: data.phone,
+        name: data.name,
+        email: data.email || undefined,
       };
     }
 
