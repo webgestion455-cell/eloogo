@@ -65,6 +65,73 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     return { status: "redirect" as const, url: j.url };
   });
 
+/** Superadmin-only live credential/operator check for the QosPay Merchant API. */
+export const verifyQosPayConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    try {
+      const groups = await listQosPayOperators();
+      const beninGroups = qosPayCollectionGroups(groups, "BJ");
+      const operators = beninGroups.flatMap((group) => group.operators);
+      if (!operators.length) throw new Error("QOSPAY_BENIN_COLLECTION_NOT_AVAILABLE");
+
+      const methods = new Set<string>();
+      for (const operator of operators) {
+        const label = (operator.operatorId + " " + (operator.description ?? "")).toUpperCase();
+        if (/MTN/.test(label)) methods.add("mtn_momo");
+        else if (/MOOV/.test(label)) methods.add("moov_money");
+        else if (/CELTIIS|SBIN/.test(label)) methods.add("celtiis_cash");
+      }
+      const now = new Date().toISOString();
+      const { error: providerError } = await supabaseAdmin.from("payment_providers").update({
+        api_status: "connected", account_status: "active", last_checked_at: now, last_error: null, updated_at: now,
+      }).eq("id", "qospay");
+      if (providerError) throw new Error("QOSPAY_PROVIDER_STATUS_PERSIST_FAILED");
+
+      if (methods.size) {
+        const rows = Array.from(methods).map((method_id) => ({
+          provider_id: "qospay", country_code: "BJ", method_id, currency: "XOF",
+          coverage_status: "merchant_confirmed", enabled: true,
+          source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list", checked_at: now,
+        }));
+        const { error } = await supabaseAdmin.from("provider_payment_methods").upsert(rows, {
+          onConflict: "provider_id,country_code,method_id,currency",
+        });
+        if (error) throw new Error("QOSPAY_METHOD_COVERAGE_PERSIST_FAILED");
+      }
+      const { error: countryError } = await supabaseAdmin.from("payment_countries").upsert({
+        provider_id: "qospay", merchant_country: "BJ", payer_country: "BJ", settlement_country: "BJ",
+        currency: "XOF", coverage_status: "merchant_confirmed", source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list",
+        checked_at: now, enabled: true,
+      }, { onConflict: "provider_id,merchant_country,payer_country,currency" });
+      if (countryError) throw new Error("QOSPAY_COUNTRY_COVERAGE_PERSIST_FAILED");
+
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.qospay.connection_verified",
+        entity_type: "payment_provider", entity_id: "qospay",
+        new_value: { operatorCount: operators.length, confirmedMethods: Array.from(methods), checkedAt: now },
+      });
+      return { ok: true as const, operatorCount: operators.length, methods: Array.from(methods), checkedAt: now };
+    } catch (error) {
+      const safeMessage = error instanceof Error && error.message.startsWith("QOSPAY_")
+        ? error.message : "QOSPAY_API_CONNECTION_FAILED";
+      const now = new Date().toISOString();
+      await supabaseAdmin.from("payment_providers").update({
+        api_status: "error", last_checked_at: now, last_error: safeMessage, updated_at: now,
+      }).eq("id", "qospay");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.qospay.connection_failed",
+        entity_type: "payment_provider", entity_id: "qospay",
+        new_value: { error: safeMessage, checkedAt: now },
+      });
+      return { ok: false as const, error: safeMessage, checkedAt: now };
+    }
+  });
+
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -74,7 +141,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
     .in("id", ["fedapay", "kkiapay", "qospay"]);
   const providerReady = (id: string) => {
     const provider = providers?.find((item) => item.id === id);
-    return Boolean(provider?.enabled && provider.account_status === "active" && !provider.maintenance);
+    return Boolean(provider?.enabled && provider.account_status === "active" && provider.api_status === "connected" && !provider.maintenance);
   };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
