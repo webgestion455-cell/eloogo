@@ -518,3 +518,46 @@ export const verifyFedaPayConnection = createServerFn({ method: "POST" })
       return { ok: false as const, error: safeMessage, checkedAt: now };
     }
   });
+
+
+/** Superadmin-only, read-only KKiaPay API credential check. It never creates a charge. */
+export const verifyKkiapayConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const now = new Date().toISOString();
+    try {
+      const { data: provider } = await supabaseAdmin.from("payment_providers")
+        .select("environment").eq("id", "kkiapay").maybeSingle();
+      const configuredEnvironment = process.env["KKIAPAY_ENV"] === "live" ? "live" : "test";
+      if (!provider || provider.environment !== configuredEnvironment) throw new Error("kkiapay_environment_mismatch");
+      const { verifyKkiapayCredentials } = await import("@/lib/kkiapay.server");
+      const result = await verifyKkiapayCredentials();
+      const { error } = await supabaseAdmin.from("payment_providers").update({
+        api_status: "connected", last_checked_at: now, last_error: null,
+        webhook_url: "https://eloogo.app/api/webhooks/kkiapay", updated_at: now,
+      }).eq("id", "kkiapay");
+      if (error) throw new Error("kkiapay_status_persist_failed");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.kkiapay.connection_verified",
+        entity_type: "payment_provider", entity_id: "kkiapay",
+        new_value: { httpStatus: result.httpStatus, environment: configuredEnvironment, checkedAt: now },
+      });
+      return { ok: true as const, httpStatus: result.httpStatus, environment: configuredEnvironment };
+    } catch (error) {
+      const safeMessage = error instanceof Error && error.message.startsWith("kkiapay_")
+        ? error.message : "kkiapay_api_connection_failed";
+      await supabaseAdmin.from("payment_providers").update({
+        api_status: "error", last_checked_at: now, last_error: safeMessage, updated_at: now,
+      }).eq("id", "kkiapay");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.kkiapay.connection_failed",
+        entity_type: "payment_provider", entity_id: "kkiapay",
+        new_value: { error: safeMessage, checkedAt: now },
+      });
+      throw new Error(safeMessage);
+    }
+  });
