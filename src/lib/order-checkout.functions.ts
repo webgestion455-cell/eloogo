@@ -260,10 +260,6 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && !kkiapayProviderResult.data.maintenance && qosMerchantResult.data?.enabled === true
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && kkiapayAccountResult.data?.account_status === "active" && (kkiapayCoverageResult.data?.length ?? 0) > 0);
-    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayAuthorized
-      && !manualMobileMoneyConfigured && collectionMode === "platform") {
-      throw new Error("Aucun compte QOSPAY ou KKiaPay marchand autorisé n'est configuré pour cet établissement au Bénin.");
-    }
     const manualBankConfigured = collectionMode === "direct"
       && typeof s.direct_bank_account === "string"
       && s.direct_bank_account.trim().length >= 4;
@@ -282,6 +278,9 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
     const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
+    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayAuthorized && !manualMobileMoney) {
+      throw new Error("Aucun compte QOSPAY ou KKiaPay marchand autorisé n'est configuré pour cet établissement au Bénin.");
+    }
 
     if (data.paymentMethod === "card" || (data.paymentMethod === "mobile_money" && !manualMobileMoney)) {
       const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
@@ -420,7 +419,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const fedapayReturnUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?provider=fedapay&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     const successUrl = `${originUrl}/track/${encodeURIComponent(tracking_token)}?payment_pending=1`;
 
-    if (data.paymentMethod === "mobile_money" && !qosOperator && kkiapayAuthorized) {
+    if (data.paymentMethod === "mobile_money" && !qosOperator && kkiapayAuthorized && (isBeninCountry || !fedapayKey)) {
       const { error: refError } = await db.from("orders").update({
         payment_mode: "platform",
         payment_flow: "online",
