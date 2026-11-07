@@ -33,8 +33,16 @@ export type QosOperatorGroup = {
 };
 
 /** Diagnostic mode: preserve every provider-returned group exactly as received. Country, service and currency matching is intentionally disabled until QOSPAY routes are confirmed. Payment authorization and amount validation remain active. */
-export function qosPayCollectionGroups(groups: QosOperatorGroup[], _countryValue?: string | null): QosOperatorGroup[] {
-  return Array.isArray(groups) ? groups : [];
+export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?: string | null): QosOperatorGroup[] {
+  if (!Array.isArray(groups) || !countryValue) return [];
+  const country = countryValue.trim().toUpperCase();
+  return groups.filter((group) =>
+    String(group.countryCode ?? "").trim().toUpperCase() === country
+    && Array.isArray(group.currencies)
+    && group.currencies.some((currency) => String(currency).trim().toUpperCase() === "XOF")
+    && Array.isArray(group.operators)
+    && group.operators.length > 0
+  );
 }
 
 export type QosCollectionRequest = {
