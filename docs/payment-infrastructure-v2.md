@@ -11,7 +11,7 @@ Benin's default payer-country preference is QosPay, then KKiaPay. FedaPay is not
 ## Cloudflare Pages secrets to configure later
 FedaPay: FEDAPAY_SECRET_KEY, FEDAPAY_WEBHOOK_SECRET, FEDAPAY_ENV.
 KKiaPay: KKIAPAY_PUBLIC_KEY, KKIAPAY_PRIVATE_KEY, KKIAPAY_SECRET, KKIAPAY_WEBHOOK_SECRET, KKIAPAY_ENV.
-QosPay Merchant API: QOSPAY_API_BASE_URL (default https://api.qosgateway.qosic.net/qospay), QOSPAY_CLIENT_KEY, QOSPAY_CLIENT_SECRET. Merchant-issued account identifiers and checkout credentials must be configured only if Qosic confirms they are required by the account's API version.
+QosPay Merchant API: QOSPAY_API_BASE_URL (default https://api.qosgateway.qosic.net/qospay), QOSPAY_CLIENT_KEY, QOSPAY_CLIENT_SECRET. Hosted Checkout requires the distinct QOSPAY_CHECKOUT_KEY; the Merchant API client key is never reused as a Checkout key. Request this key and confirmation of production activation from Qosic support.
 Keep all secrets server-side. Never commit them, seed them in SQL, or expose them as VITE_* variables. Configure Cloudflare Pages > eloogo > Settings > Variables and Secrets, separately for Preview and Production.
 
 ## Webhook URLs to register only after the matching adapter is deployed
