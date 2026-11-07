@@ -139,6 +139,8 @@ export const purchaseDomain = createServerFn({ method: "POST" })
           instructions: collection.responseData ?? null,
         };
       } catch (error) {
+        if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
+        if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
         // A transport/provider error may have an unknown outcome. Preserve the
         // original reference for status reconciliation instead of retrying.
         console.error("QOSPAY domain collection outcome requires reconciliation", {
