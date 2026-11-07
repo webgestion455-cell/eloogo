@@ -9,6 +9,7 @@ import {
   createQosPayTransactionReference,
   getQosPayTransactionStatus,
   normalizeQosPayTransactionStatus,
+  normalizeQosPayMsisdn,
   listQosPayOperators,
   qosPayCollectionGroups,
   requestQosPayCollection,
@@ -335,8 +336,9 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("invalid_plan");
     const operator = await resolveQosPayCollectionOperator("BJ", data.operatorId);
     if (!operator) throw new Error("invalid_payment_operator");
-    const msisdn = data.msisdn.replace(/[^0-9]/g, "");
-    if (!/^\d{8,15}$/.test(msisdn)) throw new Error("invalid_payment_phone");
+    let msisdn: string;
+    try { msisdn = normalizeQosPayMsisdn(data.msisdn, "BJ"); }
+    catch { throw new Error("invalid_payment_phone"); }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msisdn));
     const msisdnFingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
