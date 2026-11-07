@@ -187,7 +187,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && fedapayProviderResult.data.account_status === "active"
       && fedapayProviderResult.data.api_status === "connected"
       && !fedapayProviderResult.data.maintenance);
-    const fedapayKey = collectionMode === "platform"
+    const fedapayKey = tenantCountryCode(settings) === "BJ" ? undefined : collectionMode === "platform"
       ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
       : secrets?.fedapay_secret_key;
     const manualMobileMoneyConfigured = collectionMode === "direct"
@@ -343,7 +343,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
       && fedapayProvider.account_status === "active" && fedapayProvider.api_status === "connected"
       && !fedapayProvider.maintenance);
-    const fedapayKey = collectionMode === "platform"
+    const fedapayKey = isBeninCountry ? undefined : collectionMode === "platform"
       ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
       : paymentSecrets?.fedapay_secret_key;
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
