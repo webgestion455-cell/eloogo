@@ -29,7 +29,7 @@ export const searchDomains = createServerFn({ method: "POST" })
 /** Live quote for the checkout page (re-checked again at payment). */
 export const quoteDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
@@ -37,7 +37,7 @@ export const quoteDomain = createServerFn({ method: "POST" })
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
     const [q] = await reg.checkDomains([data.domain]);
     if (!q?.available || q.price == null) return { status: "unavailable" as const };
-    return { status: "ok" as const, domain: q.domain, price: q.price, xofRate: reg.toXof(1) };
+    return { status: "ok" as const, domain: q.domain, price: q.price, priceXof: reg.toXof(q.price * data.years) };
   });
 
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
