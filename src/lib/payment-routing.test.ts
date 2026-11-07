@@ -12,6 +12,14 @@ describe("central payment routing", () => {
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
       [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
   });
+  it("excludes FedaPay when the merchant is in Benin even if the payer is abroad", () => {
+    expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"CI",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
+  });
+  it("excludes FedaPay when the payer is in Benin even if the merchant is abroad", () => {
+    expect(resolvePaymentRoute({merchantCountry:"CI",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
+  });
   it("does not route an account awaiting provider verification", () => {
     const p=base("qospay",1); p.accountStatus="pending_verification";
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"eloogo_live_credits",method:"mtn_momo"},[p]).status).toBe("unavailable");
