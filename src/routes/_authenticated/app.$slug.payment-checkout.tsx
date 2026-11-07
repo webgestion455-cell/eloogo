@@ -78,7 +78,7 @@ function UnifiedPaymentCheckout() {
   const qosOperators = useQuery({
     queryKey: ["qospay-operators", tenant.id],
     queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
-    enabled: step === "provider" && provider === "qospay",
+    enabled: step !== "method" && provider === "qospay",
     retry: 1,
     staleTime: 30000,
   });
@@ -309,7 +309,7 @@ function UnifiedPaymentCheckout() {
               {qosPaymentContinuationUrl && <a href={qosPaymentContinuationUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition hover:border-pink hover:text-pink">Continuer le paiement</a>}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
-                {qosPaymentStatus.data?.status !== "SUCCESSFUL" && qosPaymentStatus.data?.status !== "FAILED" && <button type="button" onClick={() => void qosPaymentStatus.refetch()} disabled={qosPaymentStatus.isFetching} className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition hover:border-pink hover:text-pink disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${qosPaymentStatus.isFetching ? "animate-spin" : ""}`} />Vérifier maintenant</button>}
+                {!["SUCCESSFUL", "FAILED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED"].includes(String(qosPaymentStatus.data?.status ?? "")) && <button type="button" onClick={() => void qosPaymentStatus.refetch()} disabled={qosPaymentStatus.isFetching} className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition hover:border-pink hover:text-pink disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${qosPaymentStatus.isFetching ? "animate-spin" : ""}`} />Vérifier maintenant</button>}
               </div>
               {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
               {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
@@ -323,7 +323,14 @@ function UnifiedPaymentCheckout() {
           <h2 className="font-semibold">Récapitulatif</h2>
           <p className="mt-3 break-all rounded-xl bg-background p-3 text-sm font-medium [overflow-wrap:anywhere]">{description}</p>
           {search.type === "domain" && <div className="mt-4"><p className="text-xs text-muted-foreground">Durée d'enregistrement</p><div className="mt-2 grid grid-cols-5 gap-1">{[1,2,3,4,5].map((n) => <button key={n} onClick={() => setYears(n)} className={`rounded-lg border py-2 text-sm ${years === n ? "border-pink bg-pink/10 font-semibold" : "bg-background"}`}>{n} an{n > 1 ? "s" : ""}</button>)}</div></div>}
-          <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Montant</dt><dd className="max-w-full break-words text-right font-semibold tabular-nums">{displayAmount == null ? "—" : displayCurrency === "XOF" ? displayAmount.toLocaleString("fr-FR") + " FCFA" : formatPrice(displayAmount, displayCurrency)}</dd></div></dl>
+          <dl className="mt-5 space-y-3 border-t pt-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Sous-total</dt><dd className="max-w-full break-words text-right font-medium tabular-nums">{displayAmount == null ? "—" : displayCurrency === "XOF" ? displayAmount.toLocaleString("fr-FR") + " FCFA" : formatPrice(displayAmount, displayCurrency)}</dd></div>
+            {step === "review" && provider === "qospay" && <>
+              <div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Frais ElooGo</dt><dd className="font-medium">Aucun frais ajouté</dd></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Frais éventuels de l’opérateur</dt><dd className="text-right font-medium">Affichés par l’opérateur</dd></div>
+            </>}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><dt className="font-semibold">{step === "review" ? "Montant total demandé" : "Montant total"}</dt><dd className="max-w-full break-words text-right text-lg font-bold tabular-nums">{displayAmount == null ? "—" : displayCurrency === "XOF" ? displayAmount.toLocaleString("fr-FR") + " FCFA" : formatPrice(displayAmount, displayCurrency)}</dd></div>
+          </dl>
           {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={!provider || providerOptions.length === 0} onClick={goToReview}><ArrowLeft className="mr-2 h-4 w-4 rotate-180" />Continuer</Button>}
           {step === "review" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (Boolean(qosPaymentRef && !["FAILED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? ""))) || qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Payer maintenant" : provider === "fedapay" ? "Payer avec FedaPay" : provider === "stripe" ? "Payer par carte" : "Payer avec PayPal"}</Button>}
           {step === "method" && <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" />Vous choisirez ensuite le prestataire</p>}
