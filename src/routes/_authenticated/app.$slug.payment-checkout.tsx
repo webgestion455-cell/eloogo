@@ -149,10 +149,10 @@ function UnifiedPaymentCheckout() {
         if (provider === "stripe") result = await subscriptionCardFn({ data: base });
         else result = await subscriptionAltFn({ data: { ...base, provider: provider as "paypal" | "fedapay" | "qospay", ...(provider === "qospay" ? { qosPhone: qosPhone.trim(), qosOperatorId: selectedQosOperatorId } : {}) } });
       } else if (search.type === "domain") {
-        result = await domainBuyFn({ data: { tenantId: tenant.id, domain: search.domain!, years, provider, ...(provider === "qospay" ? { qosPhone: qosPhone.trim() } : {}) } });
+        result = await domainBuyFn({ data: { tenantId: tenant.id, domain: search.domain!, years, provider, ...(provider === "qospay" ? { qosPhone: qosPhone.trim(), qosOperatorId: selectedQosOperatorId } : {}) } });
       } else {
         if (provider !== "fedapay" && provider !== "qospay") throw new Error("method_unavailable");
-        result = await liveBuyFn({ data: { tenantId: tenant.id, quantity: liveQuantity, provider, ...(provider === "qospay" ? { qosPhone: qosPhone.trim() } : {}) } });
+        result = await liveBuyFn({ data: { tenantId: tenant.id, quantity: liveQuantity, provider, ...(provider === "qospay" ? { qosPhone: qosPhone.trim(), qosOperatorId: selectedQosOperatorId } : {}) } });
       }
       if (result.status === "redirect" && "url" in result && result.url) {
         window.location.assign(result.url);
