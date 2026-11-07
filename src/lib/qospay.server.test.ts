@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQosPayTransactionReference, getQosPayFailureMessage, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
+import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
 
 const groups: QosOperatorGroup[] = [
   {
@@ -90,5 +90,24 @@ describe("QOSPAY collection failure messages", () => {
   it("keeps provider status-review instructions explicit", () => {
     expect(getQosPayFailureMessage({ responseCode: "33" }))
       .toMatch(/vérifier cette transaction/);
+  });
+});
+
+describe("QOSPAY transaction finality", () => {
+  it("accepts only an explicit successful provider status", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "SUCCESSFUL" })).toBe("SUCCESSFUL");
+    expect(normalizeQosPayTransactionStatus({ status: "PENDING", responseCode: "00" })).toBe("PENDING");
+  });
+
+  it("keeps unknown or review statuses out of both paid and failed states", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "UNKNOWN" })).toBe("REVIEW_REQUIRED");
+    expect(normalizeQosPayTransactionStatus({ status: "IN_REVIEW", responseCode: "33" })).toBe("REVIEW_REQUIRED");
+    expect(normalizeQosPayTransactionStatus({ responseCode: "00" })).toBe("REVIEW_REQUIRED");
+  });
+
+  it("recognizes only documented terminal failures as failed", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "CANCELLED" })).toBe("FAILED");
+    expect(normalizeQosPayTransactionStatus({ status: "FAILED" })).toBe("FAILED");
+    expect(normalizeQosPayTransactionStatus({ responseCode: "529" })).toBe("FAILED");
   });
 });
