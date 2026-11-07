@@ -41,6 +41,8 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
   const phone=data.qosPhone ? resolveFedaPayPhone(data.qosPhone,tenant.country) : resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
   if (!phone) throw new Error("payment_phone_required");
+  const route = await resolveQosPayCollectionOperator(tenant.country, data.qosOperatorId);
+  if (!route) throw new Error("qospay_operator_unavailable");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
   if(pricingError) throw new Error("pricing_unavailable");
@@ -57,8 +59,6 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const {error:referenceError}=await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
   if(referenceError) throw new Error("purchase_reference_save_failed");
   const origin=trustedAppOrigin();
-  const route = await resolveQosPayCollectionOperator(tenant.country, data.qosOperatorId);
-  if (!route) throw new Error("qospay_operator_unavailable");
   try {
    const collection=await requestQosPayCollection({
     amount:String(total),
