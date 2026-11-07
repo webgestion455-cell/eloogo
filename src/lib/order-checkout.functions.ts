@@ -118,7 +118,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const secrets = secretsResult.data;
     const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
     const kkiapayAvailable = Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"]
-      && process.env["KKIAPAY_SECRET"] && kkiapayProviderResult.data?.enabled
+      && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && kkiapayProviderResult.data?.enabled
       && kkiapayProviderResult.data.environment === "live"
       && kkiapayProviderResult.data.account_status === "active"
       && kkiapayProviderResult.data.api_status === "connected"
@@ -127,7 +127,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && kkiapayAccountResult.data?.account_status === "active"
       && (kkiapayCoverageResult.data?.length ?? 0) > 0);
-    const qosAuthorized = Boolean(qosProviderResult.data?.enabled
+    const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
       && qosProviderResult.data.environment === "live"
       && qosProviderResult.data.account_status === "active"
       && qosProviderResult.data.api_status === "connected"
@@ -242,9 +242,6 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     }
     const normalizedCountry = tenantCountry.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
     const isBeninCountry = normalizedCountry === "BJ" || normalizedCountry === "BENIN";
-    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && collectionMode === "platform") {
-      throw new Error("Le paiement Mobile Money en ligne au Bénin nécessite un compte QOSPAY marchand activé pour cet établissement.");
-    }
     const kkiapayPublicKey = process.env["KKIAPAY_PUBLIC_KEY"]?.trim();
     const kkiapayPrivateKey = process.env["KKIAPAY_PRIVATE_KEY"]?.trim();
     const kkiapaySecret = process.env["KKIAPAY_SECRET"]?.trim();
@@ -257,12 +254,16 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
     ]);
-    const kkiapayAuthorized = Boolean(collectionMode === "platform" && kkiapayPublicKey && kkiapayPrivateKey && kkiapaySecret
+    const kkiapayAuthorized = Boolean(collectionMode === "platform" && kkiapayPublicKey && kkiapayPrivateKey && kkiapaySecret && process.env["KKIAPAY_WEBHOOK_SECRET"]
       && kkiapayProviderResult.data?.enabled && kkiapayProviderResult.data.environment === "live"
       && kkiapayProviderResult.data.account_status === "active" && kkiapayProviderResult.data.api_status === "connected"
       && !kkiapayProviderResult.data.maintenance && qosMerchantResult.data?.enabled === true
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && kkiapayAccountResult.data?.account_status === "active" && (kkiapayCoverageResult.data?.length ?? 0) > 0);
+    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayAuthorized
+      && !manualMobileMoneyConfigured && collectionMode === "platform") {
+      throw new Error("Aucun compte QOSPAY ou KKiaPay marchand autorisé n'est configuré pour cet établissement au Bénin.");
+    }
     const manualBankConfigured = collectionMode === "direct"
       && typeof s.direct_bank_account === "string"
       && s.direct_bank_account.trim().length >= 4;
