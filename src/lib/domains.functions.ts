@@ -254,7 +254,7 @@ export const checkQosPayDomainStatus = createServerFn({ method: "POST" })
     }
     const { activatePaidPeriod } = await import("@/lib/activate-plan.server");
     const activated = await activatePaidPeriod({ eventId: "qospay_" + data.transRef, provider: "qospay",
-      ref: "dom:" + data.domainId + ":" + String(payload.years), amount: actual, currency: "XOF",
+      ref: "dom:" + String(payload.domainId) + ":" + String(payload.years), amount: actual, currency: "XOF",
       payload: { transRef: data.transRef, status: normalized, providerReference: status.providerReference ?? null } });
     if (!activated) { await persist("review_required", { fulfillmentPending: true }); return { status: "review_required" as const }; }
     await persist("paid");
