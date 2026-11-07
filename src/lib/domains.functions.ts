@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, getQosPayFailureMessage, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -141,6 +141,9 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       } catch (error) {
         if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
         if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
+        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && String(error.responseCode ?? "")) {
+          return { status: "failed" as const, reference: transRef, message: getQosPayFailureMessage(error) };
+        }
         // A transport/provider error may have an unknown outcome. Preserve the
         // original reference for status reconciliation instead of retrying.
         console.error("QOSPAY domain collection outcome requires reconciliation", {
