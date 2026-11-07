@@ -34,7 +34,7 @@ export type QosOperatorGroup = {
   }>;
 };
 
-import { COUNTRIES } from "@/lib/countries";
+
 
 /** Keep collection routes matching the country (QOSPAY uses dialling codes) and XOF. */
 export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?: string | null): QosOperatorGroup[] {
