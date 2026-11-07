@@ -111,3 +111,29 @@ describe("QOSPAY transaction finality", () => {
     expect(normalizeQosPayTransactionStatus({ responseCode: "529" })).toBe("FAILED");
   });
 });
+
+describe("QOSPAY API endpoint validation", () => {
+  it("uses the configured HTTPS Qosic Merchant API endpoint", async () => {
+    const previous = process.env["QOSPAY_API_BASE_URL"];
+    process.env["QOSPAY_API_BASE_URL"] = "https://api.qosgateway.qosic.net/qospay/";
+    try {
+      const { getQosPayApiBaseUrl } = await import("./qospay.server");
+      expect(getQosPayApiBaseUrl()).toBe("https://api.qosgateway.qosic.net/qospay");
+    } finally {
+      if (previous === undefined) delete process.env["QOSPAY_API_BASE_URL"];
+      else process.env["QOSPAY_API_BASE_URL"] = previous;
+    }
+  });
+
+  it("rejects insecure or non-Qosic API endpoints", async () => {
+    const previous = process.env["QOSPAY_API_BASE_URL"];
+    process.env["QOSPAY_API_BASE_URL"] = "http://attacker.example/api";
+    try {
+      const { getQosPayApiBaseUrl } = await import("./qospay.server");
+      expect(() => getQosPayApiBaseUrl()).toThrow(/HTTPS autorisé/);
+    } finally {
+      if (previous === undefined) delete process.env["QOSPAY_API_BASE_URL"];
+      else process.env["QOSPAY_API_BASE_URL"] = previous;
+    }
+  });
+});
