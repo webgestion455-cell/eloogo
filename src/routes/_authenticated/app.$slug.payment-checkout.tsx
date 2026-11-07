@@ -128,6 +128,8 @@ function UnifiedPaymentCheckout() {
   const liveUnit = wallet.data?.pricing.unit_price_fcfa ?? 25;
   const amount = search.type === "subscription" ? subscriptionAmount : search.type === "domain" ? domainPrice : liveQuantity * liveUnit;
   const currency = search.type === "live" ? "XOF" : search.type === "domain" ? "USD" : priceRow?.currency ?? "EUR";
+  const displayAmount = provider === "qospay" && search.type === "domain" && domainPrice != null && domainQuote.data?.status === "ok" ? Math.round(domainPrice * domainQuote.data.xofRate) : amount;
+  const displayCurrency = provider === "qospay" && search.type === "domain" ? "XOF" : currency;
 
   function chooseMethod(next: Method) {
     const params = new URLSearchParams(window.location.search);
@@ -288,7 +290,7 @@ function UnifiedPaymentCheckout() {
           <h2 className="font-semibold">Récapitulatif</h2>
           <p className="mt-3 break-all rounded-xl bg-background p-3 text-sm font-medium [overflow-wrap:anywhere]">{description}</p>
           {search.type === "domain" && <div className="mt-4"><p className="text-xs text-muted-foreground">Durée d'enregistrement</p><div className="mt-2 grid grid-cols-5 gap-1">{[1,2,3,4,5].map((n) => <button key={n} onClick={() => setYears(n)} className={`rounded-lg border py-2 text-sm ${years === n ? "border-pink bg-pink/10 font-semibold" : "bg-background"}`}>{n} an{n > 1 ? "s" : ""}</button>)}</div></div>}
-          <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Montant</dt><dd className="max-w-full break-words text-right font-semibold tabular-nums">{amount == null ? "—" : currency === "XOF" ? amount.toLocaleString("fr-FR") + " FCFA" : formatPrice(amount, currency)}</dd></div></dl>
+          <dl className="mt-5 space-y-3 border-t pt-4 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Montant</dt><dd className="max-w-full break-words text-right font-semibold tabular-nums">{displayAmount == null ? "—" : displayCurrency === "XOF" ? displayAmount.toLocaleString("fr-FR") + " FCFA" : formatPrice(displayAmount, displayCurrency)}</dd></div></dl>
           {step === "provider" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (Boolean(qosPaymentRef && qosPaymentStatus.data?.status !== "FAILED") || qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? "Continuer avec QOSPAY" : provider === "fedapay" ? "Continuer avec FedaPay" : provider === "stripe" ? "Continuer vers le paiement par carte" : "Continuer avec PayPal"}</Button>}
           {step === "method" && <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" />Vous choisirez ensuite le prestataire</p>}
           <p className="mt-3 text-center text-[11px] text-muted-foreground">Paiement sécurisé</p>
