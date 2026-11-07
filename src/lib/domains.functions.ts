@@ -201,7 +201,7 @@ export const getQosPayDomainOperators = createServerFn({ method: "GET" })
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
     if (!["BJ", "BENIN"].includes(String(tenant?.country ?? "").trim().toUpperCase())) return { operators: [] };
-    const { data: provider } = await db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
+    const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
     if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.api_status !== "connected" || provider.maintenance) return { operators: [] };
     const groups = qosPayCollectionGroups(await listQosPayOperators(), "BJ");
     return { operators: groups.flatMap((group) => group.operators.map((operator) => ({ id: operator.operatorId, label: operator.description || operator.operatorId }))) };
