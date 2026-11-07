@@ -262,7 +262,7 @@ async function persistCollectionIntent(input: QosCollectionRequest): Promise<voi
   });
   if (error) {
     console.error("QOSPAY collection intent persistence failed", { transRef: input.transRef, code: error.code });
-    throw new QosPayError("Impossible d'enregistrer la référence du paiement avant son envoi.");
+    throw new QosPayError("Impossible d'enregistrer la référence du paiement avant son envoi.", 0, "PERSISTENCE_FAILED");
   }
 }
 
