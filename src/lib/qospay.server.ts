@@ -62,6 +62,11 @@ export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?
     .map((group) => ({ ...group, currencies: ["XOF"] }));
 }
 
+/** Generate a provider-safe reference (QOSPAY Merchant API limit: 18 characters). */
+export function createQosPayTransactionReference(): string {
+  return `ELG${crypto.randomUUID().replace(/-/g, "").slice(0, 15).toUpperCase()}`;
+}
+
 export type QosCollectionRequest = {
   amount: string;
   transRef: string;
