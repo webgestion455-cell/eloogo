@@ -139,7 +139,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     ]);
     const secrets = secretsResult.data;
     const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
-    const kkiapayAvailable = Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"]
+    const kkiapayAvailable = Boolean(collectionMode === "platform" && process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"]
       && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live" && kkiapayProviderResult.data?.enabled
       && kkiapayProviderResult.data.environment === "live"
       && kkiapayProviderResult.data.account_status === "active"
