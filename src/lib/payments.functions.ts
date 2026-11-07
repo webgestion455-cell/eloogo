@@ -267,7 +267,7 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     // Claim this client request before any external POST, preventing duplicate debits.
     const transRef = createQosPayTransactionReference();
     const requestPayload = { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount,
-      currency: "XOF", operatorId: operator.operatorId, msisdnFingerprint,
+      currency: "XOF", operatorId: operator.operatorId, msisdnFingerprint, idempotencyKey: data.idempotencyKey,
       createdAt: new Date().toISOString(), status: "pending" };
     const { error: requestInsertError } = await supabaseAdmin.from("payment_events").insert({
       id: requestId, type: "qospay.subscription.request", payload: requestPayload as never,
@@ -347,5 +347,13 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
       currency: "XOF",
       payload: { transRef: data.transRef, status: normalized, providerReference: status.providerReference ?? null },
     });
-    return { status: activated ? "paid" as const : "pending" as const };
+    if (!activated) return { status: "pending" as const };
+    const finalPayload = { ...payload, status: "paid", lastCheckedAt: new Date().toISOString() };
+    await supabaseAdmin.from("payment_events").update({ payload: finalPayload as never })
+      .eq("id", "qospay_plan_intent_" + data.transRef);
+    if (typeof payload.idempotencyKey === "string") {
+      await supabaseAdmin.from("payment_events").update({ payload: { ...finalPayload } as never })
+        .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+    }
+    return { status: "paid" as const };
   });
