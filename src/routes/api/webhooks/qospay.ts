@@ -64,6 +64,19 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("missing transaction reference", { status: 400 });
         }
 
+        // Reject random references before spending a provider status API call.
+        // The callback itself is not a proof of payment; only pre-existing ElooGo intents qualify.
+        if (/^ELG[0-9A-F]{15}$/i.test(transRef)) {
+          const [subscriptionLookup, liveLookup, orderLookup] = await Promise.all([
+            db.from("payment_events").select("id").eq("id", "qospay_plan_intent_" + transRef)
+              .eq("type", "qospay.subscription.intent").maybeSingle(),
+            db.from("tenant_live_message_purchases").select("id").eq("provider_reference", transRef).maybeSingle(),
+            db.from("orders").select("id").eq("payment_reference", transRef).maybeSingle(),
+          ]);
+          if (subscriptionLookup.error || liveLookup.error || orderLookup.error) return new Response("reference lookup failed", { status: 500 });
+          if (!subscriptionLookup.data && !liveLookup.data && !orderLookup.data) return new Response("unknown reference", { status: 404 });
+        }
+
         // The callback body is only a notification. The authenticated QOSPAY status
         // endpoint is the sole source of truth for payment finality.
         let status;
