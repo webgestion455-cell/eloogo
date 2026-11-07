@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQosPayTransactionReference, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
+import { createQosPayTransactionReference, getQosPayFailureMessage, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
 
 const groups: QosOperatorGroup[] = [
   {
@@ -65,5 +65,25 @@ describe("QOSPAY transaction references", () => {
     expect(first).toMatch(/^ELG[0-9A-F]{15}$/);
     expect(first).toHaveLength(18);
     expect(second).not.toBe(first);
+  });
+});
+
+
+describe("QOSPAY collection failure messages", () => {
+  it("explains insufficient Mobile Money balance for MTN and Moov", () => {
+    expect(getQosPayFailureMessage({ responseCode: "529", message: "TARGET_AUTHORIZATION_ERROR" }))
+      .toMatch(/Solde insuffisant/);
+    expect(getQosPayFailureMessage({ responseCode: "10", message: "INSUFFICIENT_FUND_ERROR" }))
+      .toMatch(/Solde insuffisant/);
+  });
+
+  it("explains wrong-network and network-unavailable errors", () => {
+    expect(getQosPayFailureMessage({ responseCode: "515" })).toMatch(/ne correspond pas à l'opérateur/);
+    expect(getQosPayFailureMessage({ responseCode: "527" })).toMatch(/réseau de l'opérateur/);
+  });
+
+  it("never presents an unknown provider rejection as success", () => {
+    expect(getQosPayFailureMessage({ responseCode: "400", message: "Invalid request" }))
+      .toMatch(/refusé ou n'a pas pu traiter/);
   });
 });
