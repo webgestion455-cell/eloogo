@@ -103,7 +103,7 @@ function UnifiedPaymentCheckout() {
 
   function chooseMethod(next: Method) {
     setProvider(null);
-    void navigate({ search: (previous) => ({ ...previous, step: "provider", method: next, provider: undefined, reference: undefined }) });
+    void navigate({ search: (previous) => ({ ...previous, step: "provider", method: next, provider: undefined }) });
   }
 
   function chooseProvider(next: Provider) {
@@ -124,7 +124,7 @@ function UnifiedPaymentCheckout() {
     if (!method || !provider || busy) return;
     setBusy(true);
     try {
-      let result: { status: string; url?: string; reference?: string; message?: string; instructions?: Record<string, unknown> | null; continuationUrl?: string };
+      let result: { status: string; url?: string; message?: string };
       if (search.type === "subscription") {
         const base = { tenantId: tenant.id, plan: search.plan!, cycle: search.cycle!, region: search.region! };
         if (provider === "stripe") result = await subscriptionCardFn({ data: base });
