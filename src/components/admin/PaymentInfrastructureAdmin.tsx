@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
-import { verifyFedaPayConnection, verifyQosPayConnection } from "@/lib/payments.functions";
+import { verifyFedaPayConnection, verifyKkiapayConnection, verifyQosPayConnection } from "@/lib/payments.functions";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, AlertTriangle, CircleHelp, Settings2 } from "lucide-react";
 
@@ -40,8 +40,10 @@ const apiLabel: Record<ProviderRow["api_status"], string> = {
 export function PaymentInfrastructureAdmin() {
   const qc = useQueryClient();
   const verifyQosPay = useServerFn(verifyQosPayConnection);
+  const verifyKkiapay = useServerFn(verifyKkiapayConnection);
   const verifyFedaPay = useServerFn(verifyFedaPayConnection);
   const [checkingQosPay, setCheckingQosPay] = useState(false);
+  const [checkingKkiapay, setCheckingKkiapay] = useState(false);
   const [checkingFedaPay, setCheckingFedaPay] = useState(false);
 
   async function checkFedaPay() {
@@ -56,6 +58,22 @@ export function PaymentInfrastructureAdmin() {
       toast.error("Impossible de vérifier la connexion FedaPay.");
     } finally {
       setCheckingFedaPay(false);
+    }
+  }
+
+  async function checkKkiapay() {
+    setCheckingKkiapay(true);
+    try {
+      const result = await verifyKkiapay({ data: {} });
+      if (result.ok) toast.success("Connexion API KKiaPay vérifiée. Le compte marchand et l'activation production restent à confirmer séparément.");
+      else toast.error("Connexion KKiaPay non validée. Vérifiez les clés et l'environnement.");
+      await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
+    } catch (error) {
+      console.error("KKiaPay connection check failed", error instanceof Error ? error.name : "unknown");
+      toast.error("Impossible de vérifier la connexion KKiaPay.");
+      await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
+    } finally {
+      setCheckingKkiapay(false);
     }
   }
 
@@ -128,6 +146,7 @@ export function PaymentInfrastructureAdmin() {
               <div className="flex items-center justify-between gap-3"><span>Connexion API</span><span className="text-xs text-muted-foreground">{row?apiLabel[row.api_status]:"Non vérifiée"}</span></div>
               <div className="flex items-center justify-between gap-3"><span>Compte marchand</span><span className="text-xs text-muted-foreground">{row?statusLabel[row.account_status]:"Non vérifié"}</span></div>
               {provider.id === "fedapay" && <button type="button" onClick={() => void checkFedaPay()} disabled={checkingFedaPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingFedaPay ? "Vérification API…" : "Tester la connexion API FedaPay"}</button>}
+              {provider.id === "kkiapay" && <button type="button" onClick={() => void checkKkiapay()} disabled={checkingKkiapay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingKkiapay ? "Vérification API…" : "Tester la connexion API KKiaPay"}</button>}
               {provider.id === "qospay" && <button type="button" onClick={() => void checkQosPay()} disabled={checkingQosPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingQosPay ? "Vérification de l'API…" : "Tester la connexion QosPay et synchroniser les opérateurs"}</button>}
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{row.last_error}</p>}
