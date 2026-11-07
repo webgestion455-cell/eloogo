@@ -6,7 +6,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, getQosPayTransactionStatus, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, getQosPayTransactionStatus, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -127,7 +127,8 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
     } else {
       const match = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(data.transRef);
       if (!match) throw new Error("forbidden");
-      const { data: purchase } = await context.supabase.from("tenant_live_message_purchases").select("tenant_id").eq("id", match[1]).maybeSingle();
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: purchase } = await supabaseAdmin.from("tenant_live_message_purchases").select("tenant_id").eq("id", match[1]).maybeSingle();
       if (!purchase || purchase.tenant_id !== data.tenantId) throw new Error("forbidden");
     }
 
