@@ -226,8 +226,23 @@ function UnifiedPaymentCheckout() {
               </button>)}
             </div> : <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">{method === "mobile_money" ? "Aucun prestataire Mobile Money ne dispose actuellement d'une route active pour ce pays." : "Ce prestataire n'est pas activé pour cette opération."}</div>}
             {provider === "qospay" && <div className="min-w-0 rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
-              <p className="text-sm font-semibold">Paiement sur la page sécurisée QOSPAY</p>
-              <div className="mt-3 space-y-2"><label htmlFor="qospay-phone" className="block text-sm font-medium">Numéro de téléphone</label><input id="qospay-phone" type="tel" inputMode="tel" autoComplete="tel" value={qosPhone} onChange={(event) => setQosPhone(event.target.value)} placeholder="Ex. +229 01 23 45 67 89" className="h-11 w-full rounded-xl border bg-background px-3 text-base outline-none transition focus:border-pink focus:ring-2 focus:ring-pink/20" /><p className="text-xs text-muted-foreground">Vous serez redirigé vers QOSPAY pour choisir le moyen de paiement disponible (Mobile Money ou carte).</p></div>
+              <p className="text-sm font-semibold">Paiement Mobile Money avec QOSPAY</p>
+              <div className="mt-3 space-y-3">
+                <div className="space-y-2">
+                  <label htmlFor="qospay-operator" className="block text-sm font-medium">Votre opérateur</label>
+                  {qosOperators.isLoading ? <div className="rounded-xl border px-3 py-3 text-sm text-muted-foreground">Chargement des opérateurs disponibles…</div>
+                    : qosOperators.isError ? <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-sm">Impossible de charger les opérateurs QOSPAY. Réessayez dans un instant.</div>
+                    : qosOperators.data?.length ? <select id="qospay-operator" value={selectedQosOperatorId} onChange={(event) => setQosOperatorId(event.target.value)} className="h-11 w-full rounded-xl border bg-background px-3 text-base outline-none transition focus:border-pink focus:ring-2 focus:ring-pink/20">
+                      {qosOperators.data.map((item) => <option key={item.operatorId} value={item.operatorId}>{item.description}</option>)}
+                    </select>
+                    : <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-sm">Aucun opérateur de collecte QOSPAY n’est actuellement activé pour ce pays et cette devise.</div>}
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="qospay-phone" className="block text-sm font-medium">Numéro Mobile Money</label>
+                  <input id="qospay-phone" type="tel" inputMode="tel" autoComplete="tel" value={qosPhone} onChange={(event) => setQosPhone(event.target.value)} placeholder="Ex. +229 01 23 45 67 89" className="h-11 w-full rounded-xl border bg-background px-3 text-base outline-none transition focus:border-pink focus:ring-2 focus:ring-pink/20" />
+                </div>
+                <p className="text-xs leading-5 text-muted-foreground">Une demande de paiement sera envoyée sur ce numéro. Validez-la depuis votre téléphone. ElooGo vérifiera automatiquement le statut auprès de QOSPAY.</p>
+              </div>
             </div>}
           </>}
           {step === "method" && <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><span>Paiement confirmé uniquement après validation du prestataire.</span></div>}
