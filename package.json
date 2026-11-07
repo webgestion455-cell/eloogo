@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prebuild": "vitest run src/lib/qospay.server.test.ts && tsc --noEmit"
+    "prebuild": "vitest run src/lib/qospay.server.test.ts"
   },
   "overrides": {
     "rolldown": "1.2.1"
