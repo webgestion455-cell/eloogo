@@ -9,7 +9,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { PaymentLogo } from "@/components/payments/PaymentNetworkLogos";
-import { paymentsConfigured, createSubscriptionCheckout, createAltCheckout } from "@/lib/payments.functions";
+import { paymentsConfigured, createSubscriptionCheckout, createAltCheckout, getQosPayOperators, getQosPayPaymentStatus } from "@/lib/payments.functions";
 import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
 import { getLiveMessageWallet, createLiveMessageCheckout } from "@/lib/live-messages.functions";
 import { usePlanPrices, formatPrice } from "@/lib/pricing";
@@ -45,10 +45,15 @@ function UnifiedPaymentCheckout() {
   const subscriptionAltFn = useServerFn(createAltCheckout);
   const liveWalletFn = useServerFn(getLiveMessageWallet);
   const liveBuyFn = useServerFn(createLiveMessageCheckout);
+  const qosOperatorsFn = useServerFn(getQosPayOperators);
+  const qosStatusFn = useServerFn(getQosPayPaymentStatus);
   const method: Method | null = search.method ?? null;
   const [provider, setProvider] = useState<Provider | null>(null);
   const step: "method" | "provider" = search.step === "provider" && search.method ? "provider" : "method";
   const [qosPhone, setQosPhone] = useState(tenant.phone ?? "");
+  const [qosOperatorId, setQosOperatorId] = useState("");
+  const [qosPaymentRef, setQosPaymentRef] = useState<string | null>(null);
+  const [qosPaymentMessage, setQosPaymentMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [years, setYears] = useState(search.years ?? 1);
   const cfg = useQuery({ queryKey: ["central-payment-config"], queryFn: () => cfgFn(), staleTime: 60000, retry: 1 });
@@ -63,6 +68,26 @@ function UnifiedPaymentCheckout() {
     queryFn: () => liveWalletFn({ data: { tenantId: tenant.id } }),
     enabled: search.type === "live",
     retry: false,
+  });
+  const qosOperators = useQuery({
+    queryKey: ["qospay-operators", tenant.id],
+    queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
+    enabled: step === "provider" && provider === "qospay",
+    retry: 1,
+    staleTime: 30000,
+  });
+  const selectedQosOperatorId = qosOperators.data?.some((item) => item.operatorId === qosOperatorId)
+    ? qosOperatorId
+    : qosOperators.data?.[0]?.operatorId ?? "";
+  const qosPaymentStatus = useQuery({
+    queryKey: ["qospay-payment-status", tenant.id, search.type, qosPaymentRef],
+    queryFn: () => qosStatusFn({ data: { tenantId: tenant.id, type: search.type, transRef: qosPaymentRef! } }),
+    enabled: Boolean(qosPaymentRef),
+    retry: 1,
+    refetchInterval: (query) => {
+      const status = String(query.state.data?.status ?? "").toUpperCase();
+      return ["SUCCESSFUL", "FAILED", "REVERSAL_REVIEW_REQUIRED"].includes(status) ? false : 5000;
+    },
   });
   const prices = usePlanPrices();
 
@@ -112,13 +137,17 @@ function UnifiedPaymentCheckout() {
       toast.error("Saisissez un numéro de téléphone valide.");
       return;
     }
+    if (provider === "qospay" && !selectedQosOperatorId) {
+      toast.error("Sélectionnez un opérateur QOSPAY disponible.");
+      return;
+    }
     setBusy(true);
     try {
-      let result: { status: string; url?: string } | { status: "pending" | "not_configured" };
+      let result: { status: string; url?: string; reference?: string; message?: string; instructions?: Record<string, unknown> | null };
       if (search.type === "subscription") {
         const base = { tenantId: tenant.id, plan: search.plan!, cycle: search.cycle!, region: search.region! };
         if (provider === "stripe") result = await subscriptionCardFn({ data: base });
-        else result = await subscriptionAltFn({ data: { ...base, provider: provider as "paypal" | "fedapay" | "qospay", ...(provider === "qospay" ? { qosPhone: qosPhone.trim() } : {}) } });
+        else result = await subscriptionAltFn({ data: { ...base, provider: provider as "paypal" | "fedapay" | "qospay", ...(provider === "qospay" ? { qosPhone: qosPhone.trim(), qosOperatorId: selectedQosOperatorId } : {}) } });
       } else if (search.type === "domain") {
         result = await domainBuyFn({ data: { tenantId: tenant.id, domain: search.domain!, years, provider, ...(provider === "qospay" ? { qosPhone: qosPhone.trim() } : {}) } });
       } else {
@@ -130,7 +159,13 @@ function UnifiedPaymentCheckout() {
         return;
       }
       if (result.status === "pending") {
-        toast.success("Demande envoyée. Confirmez le paiement sur votre téléphone. Le service sera activé après confirmation effective.");
+        if (provider === "qospay" && result.reference) {
+          setQosPaymentRef(result.reference);
+          setQosPaymentMessage(result.message ?? "Demande de paiement envoyée. Confirmez-la sur votre téléphone.");
+          toast.success("Demande QOSPAY envoyée. Confirmez le paiement sur votre téléphone.");
+        } else {
+          toast.success("Demande envoyée. Confirmez le paiement sur votre téléphone. Le service sera activé après confirmation effective.");
+        }
         setBusy(false);
         return;
       }
