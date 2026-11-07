@@ -107,7 +107,7 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
  */
 export const createAltCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay", "qospay"]), qosOperatorId: z.string().trim().min(1).max(80).optional(), qosPhone: z.string().trim().min(8).max(20).optional() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay", "qospay"]), qosPhone: z.string().trim().min(8).max(20).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
