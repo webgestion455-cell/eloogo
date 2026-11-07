@@ -44,6 +44,7 @@ function Billing() {
   const [qosReference, setQosReference] = useState<string | null>(null);
   const [qosStatus, setQosStatus] = useState<"pending" | "failed" | "review_required">("pending");
   const qosRequest = useRef<{ signature: string; id: string } | null>(null);
+  const [qosRestoreDone, setQosRestoreDone] = useState(false);
   const [checkingQos, setCheckingQos] = useState(false);
   const isBenin = ["BJ", "BENIN"].includes(String(tenant.country ?? "").trim().toUpperCase());
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
@@ -66,7 +67,10 @@ function Billing() {
   });
 
   useEffect(() => {
-    if (!isBenin || qosReference) return;
+    if (!isBenin || qosReference) {
+      setQosRestoreDone(true);
+      return;
+    }
     let active = true;
     void qosRestoreFn({ data: { tenantId: tenant.id } }).then((pending) => {
       if (!active || !pending) return;
@@ -74,6 +78,8 @@ function Billing() {
       setQosStatus(pending.status);
     }).catch((error) => {
       console.warn("QOSPAY pending attempt restore deferred", error instanceof Error ? error.name : "unknown");
+    }).finally(() => {
+      if (active) setQosRestoreDone(true);
     });
     return () => { active = false; };
   }, [tenant.id, isBenin, qosReference]);
@@ -134,6 +140,10 @@ function Billing() {
   
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
+    if (isBenin && !qosRestoreDone) {
+      toast.info("Vérification de vos éventuels paiements en cours…");
+      return;
+    }
     if (qosReference && qosStatus !== "failed") {
       toast.info("Une demande QosPay est encore en cours ou nécessite une vérification. N'effectuez pas un second paiement.");
       return;
