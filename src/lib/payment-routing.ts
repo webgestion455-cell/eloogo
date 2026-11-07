@@ -28,10 +28,17 @@ export function resolvePaymentRoute(request: PaymentRouteRequest, providers: Pro
   const payerCountry = normalizeCountry(request.payerCountry);
   const currency = normalizeCurrency(request.currency);
   if (!merchantCountry || !payerCountry || !currency) return { status: "unavailable", reason: "Pays du marchand, pays du payeur et devise obligatoires." };
-  const countryRule = countryPriorities[payerCountry];
+  // Benin's no-FedaPay policy applies to either side of the transaction:
+  // a Beninese merchant must not be routed through FedaPay even when the payer is abroad.
+  const beninInvolved = merchantCountry === "BJ" || payerCountry === "BJ";
+  const countryRule = payerCountry === "BJ"
+    ? (countryPriorities["BJ"] ?? DEFAULT_COUNTRY_ROUTING["BJ"])
+    : merchantCountry === "BJ"
+      ? (countryPriorities["BJ"] ?? DEFAULT_COUNTRY_ROUTING["BJ"])
+      : countryPriorities[payerCountry];
   const ordered: PaymentProviderId[] = countryRule?.length ? countryRule : ["fedapay", "kkiapay", "qospay"];
   const requestedOrder = request.providerOverride ? [request.providerOverride] : ordered;
-  const candidates = providers.filter((provider) => provider.enabled && !provider.maintenance
+  const candidates = providers.filter((provider) => (!beninInvolved || provider.provider !== "fedapay") && provider.enabled && !provider.maintenance
     && provider.accountStatus === "active" && provider.supportedPurposes.includes(request.purpose)
     && provider.supportedMethods.includes(request.method)
     && (!provider.confirmedMethods || provider.confirmedMethods.includes(request.method))
