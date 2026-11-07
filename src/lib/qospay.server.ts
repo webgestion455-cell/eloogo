@@ -173,7 +173,13 @@ let loginInFlight: Promise<string> | null = null;
 
 function apiBaseUrl(): string {
   const configured = process.env["QOSPAY_API_BASE_URL"]?.trim();
-  return (configured || DEFAULT_QOSPAY_BASE_URL).replace(/\/+$/, "");
+  const value = (configured || DEFAULT_QOSPAY_BASE_URL).replace(/\/+$/, "");
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { throw new QosPayError("URL API QOSPAY invalide."); }
+  if (parsed.protocol !== "https:" || !(parsed.hostname === "qosic.net" || parsed.hostname.endsWith(".qosic.net"))) {
+    throw new QosPayError("L'API QOSPAY doit utiliser un domaine Qosic HTTPS autorisé.");
+  }
+  return parsed.toString().replace(/\/+$/, "");
 }
 
 function credentials() {
@@ -206,7 +212,7 @@ async function login(): Promise<string> {
   const token = payload.token?.token;
   console.info("QOSPAY auth result", { httpStatus: response.status, responseCode: payload.responseCode ?? null, tokenReceived: Boolean(token), providerMessage: safeProviderMessage(payload.message) });
   if (!response.ok || payload.responseCode !== "00" || typeof token !== "string" || !token) {
-    throw new QosPayError(payload.message || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
+    throw new QosPayError(safeProviderMessage(payload.message) || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
   }
   const expiry = payload.token?.tokenExpiry ? Date.parse(payload.token.tokenExpiry) : NaN;
   // Keep a safety margin; if expiry is missing, use a conservative 5-minute cache.
@@ -244,7 +250,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
       continue;
     }
     if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
-      throw new QosPayError(payload.message || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
+      throw new QosPayError(safeProviderMessage(payload.message) || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
     }
     return payload;
   }
