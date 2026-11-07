@@ -181,6 +181,13 @@ export const checkQosPayLivePurchaseStatus = createServerFn({method:"POST"})
   return {status:"failed" as const};
  }
  if(normalized!=="SUCCESSFUL"){await persist("review_required");return {status:"review_required" as const};}
+ const {data:purchase,error:purchaseError}=await supabaseAdmin.from("tenant_live_message_purchases")
+  .select("id,tenant_id,message_quantity,total_fcfa,status").eq("id",String(payload.purchaseId)).maybeSingle();
+ if(purchaseError||!purchase||purchase.tenant_id!==data.tenantId||Number(purchase.message_quantity)!==Number(payload.quantity)||Number(purchase.total_fcfa)!==Number(payload.amount)){
+  await persist("review_required",{mismatch:true});return {status:"review_required" as const};
+ }
+ if(purchase.status==="paid"){await persist("paid");return {status:"paid" as const};}
+ if(purchase.status!=="pending"){await persist("review_required",{purchaseStatus:purchase.status});return {status:"review_required" as const};}
  const actual=Number(status.requestedAmount??status.amount);
  if(String(payload.currency).toUpperCase()!=="XOF"||String(status.currencyCode??"").toUpperCase()!=="XOF"||!Number.isSafeInteger(actual)||actual!==Number(payload.amount)){
   await persist("review_required",{mismatch:true});return {status:"review_required" as const};
