@@ -79,7 +79,9 @@ function UnifiedPaymentCheckout() {
     queryKey: ["qospay-operators", tenant.id],
     queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
     enabled: step !== "method" && provider === "qospay",
-    retry: 1,
+    retry: 2,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+    refetchOnWindowFocus: true,
     staleTime: 30000,
   });
   const selectedQosOperatorId = qosOperators.data?.some((item) => item.operatorId === qosOperatorId)
@@ -278,7 +280,7 @@ function UnifiedPaymentCheckout() {
                 <div className="space-y-2">
                   <label htmlFor="qospay-operator" className="block text-sm font-medium">Votre opérateur</label>
                   {qosOperators.isLoading ? <div className="rounded-xl border px-3 py-3 text-sm text-muted-foreground">Chargement des opérateurs disponibles…</div>
-                    : qosOperators.isError ? <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-sm">Impossible de charger les opérateurs QOSPAY. Réessayez dans un instant.</div>
+                    : qosOperators.isError ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3"><p className="text-sm">Les opérateurs sont momentanément indisponibles.</p><Button type="button" variant="outline" size="sm" disabled={qosOperators.isFetching} onClick={() => void qosOperators.refetch()}><RefreshCw className={`mr-2 h-3.5 w-3.5 ${qosOperators.isFetching ? "animate-spin" : ""}`} />Réessayer</Button></div>
                     : qosOperators.data?.length ? <select id="qospay-operator" value={selectedQosOperatorId} onChange={(event) => setQosOperatorId(event.target.value)} className="h-11 w-full rounded-xl border bg-background px-3 text-base outline-none transition focus:border-pink focus:ring-2 focus:ring-pink/20">
                       {qosOperators.data.map((item) => <option key={item.operatorId} value={item.operatorId}>{item.description}</option>)}
                     </select>
@@ -332,7 +334,6 @@ function UnifiedPaymentCheckout() {
             <div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Sous-total</dt><dd className="max-w-full break-words text-right font-medium tabular-nums">{displayAmount == null ? "—" : displayCurrency === "XOF" ? displayAmount.toLocaleString("fr-FR") + " FCFA" : formatPrice(displayAmount, displayCurrency)}</dd></div>
             {step === "review" && provider === "qospay" && <>
               <div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Frais ElooGo</dt><dd className="font-medium">Aucun frais ajouté</dd></div>
-              <div className="flex flex-wrap items-center justify-between gap-2"><dt className="text-muted-foreground">Frais éventuels de l’opérateur</dt><dd className="text-right font-medium">Affichés par l’opérateur</dd></div>
             </>}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><dt className="font-semibold">{step === "review" ? "Montant total demandé" : "Montant total"}</dt><dd className="max-w-full break-words text-right text-lg font-bold tabular-nums">{displayAmount == null ? "—" : displayCurrency === "XOF" ? displayAmount.toLocaleString("fr-FR") + " FCFA" : formatPrice(displayAmount, displayCurrency)}</dd></div>
           </dl>
@@ -340,7 +341,6 @@ function UnifiedPaymentCheckout() {
           {step === "review" && <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || !provider || amount == null || (search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok")) || (search.type === "live" && wallet.isLoading) || (provider === "qospay" && (Boolean(qosPaymentRef && !["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? ""))) || qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError))} onClick={payNow}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LockKeyhole className="mr-2 h-4 w-4" />}{provider === "qospay" ? `Payer ${payButtonAmount}` : provider === "fedapay" ? "Payer avec FedaPay" : provider === "stripe" ? "Payer par carte" : "Payer avec PayPal"}</Button>}
           {step === "method" && <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" />Vous choisirez ensuite le prestataire</p>}
           {step === "provider" && <p className="mt-3 text-center text-[11px] text-muted-foreground">Vous pourrez vérifier le montant avant de payer.</p>}
-          {step === "review" && <div className="mt-4 rounded-xl border bg-background p-3 text-xs text-muted-foreground"><p className="font-semibold text-foreground">Montant avant validation</p><p className="mt-1">Le montant affiché est celui envoyé à QOSPAY. Les éventuels frais opérateur ne sont pas communiqués par l’API ElooGo avant la demande ; vérifiez le montant total affiché sur votre écran Mobile Money avant de confirmer.</p></div>}
           <p className="mt-3 text-center text-[11px] text-muted-foreground">Paiement sécurisé</p>
         </aside>
       </div>
