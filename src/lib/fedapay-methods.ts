@@ -18,7 +18,6 @@ const METHODS: Record<string, FedaPayCountryMethods> = {
   TG: { code: "TG", label: "Togo", networks: ["moov", "togocel"] },
   ML: { code: "ML", label: "Mali", networks: ["orange"] },
   BF: { code: "BF", label: "Burkina Faso", networks: ["moov", "orange"] },
-  GN: { code: "GN", label: "Guinée", networks: ["mtn"] },
 };
 
 function normalize(value: string) {
