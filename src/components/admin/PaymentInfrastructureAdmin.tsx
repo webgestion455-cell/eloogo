@@ -44,7 +44,6 @@ export function PaymentInfrastructureAdmin() {
     const {data:userData}=await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
     const {error}=await db.from("payment_providers").update({...patch,updated_at:new Date().toISOString()}).eq("id",row.id);
     if(error){toast.error("Impossible d'enregistrer la configuration.");return;}
-    const action=Object.keys(patch).map((key)=>key+" modifié").join(", ");
     const audit=await db.from("payment_audit_logs").insert({
       actor_id:userData.user?.id??null, action:"payment.provider.configuration.updated",
       entity_type:"payment_provider", entity_id:row.id, old_value:{enabled:row.enabled,environment:row.environment,maintenance:row.maintenance},
