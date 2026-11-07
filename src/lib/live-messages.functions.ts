@@ -63,10 +63,19 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const unitPrice=pricing?.unit_price_fcfa??25;
   const total=data.quantity*unitPrice;
   if(!Number.isSafeInteger(total)||total<25||total>25000000) throw new Error("invalid_message_quantity");
-  const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"qospay",status:"pending"}).select("id").single();
+  const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"qospay",status:"pending"}).select("id,message_quantity,total_fcfa").single();
   if(error||!purchase) throw new Error("purchase_create_failed");
+  // Fail closed if the persisted quantity or generated total differs from the
+  // exact checkout values. Never ask QOSPAY to collect against a mismatched row.
+  if (Number(purchase.message_quantity) !== data.quantity || Number(purchase.total_fcfa) !== total) {
+   console.error("QOSPAY Live purchase persistence mismatch", { purchaseId:purchase.id, requestedQuantity:data.quantity, persistedQuantity:purchase.message_quantity, expectedTotal:total, persistedTotal:purchase.total_fcfa });
+   await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+   throw new Error("purchase_amount_mismatch");
+  }
   const transRef="ELOOGO_LIVE_"+purchase.id;
-  await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
+  const {error:referenceError}=await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
+  if(referenceError) throw new Error("purchase_reference_save_failed");
+  console.info("QOSPAY Live purchase prepared", { transRef, quantity:data.quantity, unitPrice, total, countryCode:phone.country, operatorId:selected.operator.operatorId, currencyCode:selected.group.currencies?.[0] ?? "" });
   try {
    const collection=await requestQosPayCollection({amount:String(total),transRef,msisdn:phone.number.replace(/[^0-9]/g,""),operatorId:selected.operator.operatorId,countryCode:selected.group.countryCode,currencyCode:selected.group.currencies?.[0] ?? "",firstName:"ElooGo",lastName:"Live",...(context.claims?.email?{customerEmail:context.claims.email}:{})});
    const continuationUrl=getQosPayContinuationUrl(collection);
