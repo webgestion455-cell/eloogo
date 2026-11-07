@@ -142,7 +142,7 @@ function UnifiedPaymentCheckout() {
       toast.error("Une demande QOSPAY est déjà en cours. Attendez la vérification avant de recommencer.");
       return;
     }
-    if (provider === "qospay" && (Boolean(qosPaymentRef && qosPaymentStatus.data?.status !== "FAILED") || qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError)) {
+    if (provider === "qospay" && qosPhone.replace(/\D/g, "").length < 8) {
       toast.error("Saisissez un numéro de téléphone valide.");
       return;
     }
