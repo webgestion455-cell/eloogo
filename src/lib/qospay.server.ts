@@ -245,6 +245,27 @@ async function persistCollectionTrace(input: QosCollectionRequest, details: Reco
   }
 }
 
+async function persistCollectionIntent(input: QosCollectionRequest): Promise<void> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error } = await supabaseAdmin.from("payment_events").insert({
+    id: `qospay_intent_${input.transRef}`,
+    type: "qospay.collection.intent",
+    payload: {
+      transRef: input.transRef,
+      amount: input.amount,
+      operatorId: input.operatorId,
+      countryCode: input.countryCode.toUpperCase(),
+      currencyCode: input.currencyCode.toUpperCase(),
+      msisdnLength: input.msisdn.length,
+      recordedAt: new Date().toISOString(),
+    } as never,
+  });
+  if (error) {
+    console.error("QOSPAY collection intent persistence failed", { transRef: input.transRef, code: error.code });
+    throw new QosPayError("Impossible d'enregistrer la référence du paiement avant son envoi.");
+  }
+}
+
 function collectionProviderReference(result: QosCollectionResult): string | null {
   const data = result.responseData;
   if (!data || typeof data !== "object") return null;
@@ -274,6 +295,8 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
     throw new QosPayError("Configuration opérateur, pays ou devise QOSPAY invalide.");
   }
   console.info("QOSPAY collection request", { transRef: input.transRef, amount: input.amount, operatorId: input.operatorId, countryCode: input.countryCode, currencyCode: input.currencyCode, msisdnLength: input.msisdn.length });
+  // The Merchant API guide requires a durable reference before any financial POST.
+  await persistCollectionIntent(input);
   try {
     const envelope = await authenticated<QosCollectionResult>("/api/v1/payment/collections/request", {
       method: "POST",
