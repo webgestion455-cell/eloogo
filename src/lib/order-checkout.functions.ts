@@ -10,7 +10,7 @@ import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
 
 function tenantCountryCode(settings: Record<string, unknown>): string {
   const raw = String(settings.country_code ?? settings.country ?? "").trim();
-  const normalized = raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
+  const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
   if (normalized === "BJ" || normalized === "BENIN") return "BJ";
   if (normalized === "CI" || normalized === "COTEDIVOIRE" || normalized === "IVORYCOAST") return "CI";
   if (normalized === "TG" || normalized === "TOGO") return "TG";
