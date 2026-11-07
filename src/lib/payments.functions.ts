@@ -8,6 +8,7 @@ import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 import {
   createQosPayTransactionReference,
   getQosPayTransactionStatus,
+  normalizeQosPayTransactionStatus,
   listQosPayOperators,
   qosPayCollectionGroups,
   requestQosPayCollection,
@@ -230,6 +231,7 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     region: z.enum(["africa", "europe", "north_america", "world"]),
     operatorId: z.string().min(1).max(80),
     msisdn: z.string().min(8).max(20),
+    idempotencyKey: z.string().uuid(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
@@ -246,27 +248,61 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     if (!operator) throw new Error("invalid_payment_operator");
     const msisdn = data.msisdn.replace(/[^0-9]/g, "");
     if (!/^\d{8,15}$/.test(msisdn)) throw new Error("invalid_payment_phone");
-    // QOSPAY Merchant API references are limited to 18 characters.
-    const transRef = createQosPayTransactionReference();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msisdn));
+    const msisdnFingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const requestId = "qospay_plan_request_" + data.idempotencyKey;
+    const { data: previousRequest, error: previousError } = await supabaseAdmin.from("payment_events")
+      .select("payload").eq("id", requestId).eq("type", "qospay.subscription.request").maybeSingle();
+    if (previousError) throw new Error("payment_intent_lookup_failed");
+    if (previousRequest?.payload) {
+      const previous = previousRequest.payload as Record<string, unknown>;
+      if (String(previous.tenantId) !== data.tenantId || String(previous.plan) !== data.plan
+        || String(previous.cycle) !== data.cycle || Number(previous.amount) !== amount
+        || String(previous.operatorId) !== operator.operatorId || String(previous.msisdnFingerprint) !== msisdnFingerprint) {
+        throw new Error("payment_idempotency_conflict");
+      }
+      return { status: "pending" as const, transRef: String(previous.transRef), reused: true as const };
+    }
+    // Claim this client request before any external POST, preventing duplicate debits.
+    const transRef = createQosPayTransactionReference();
+    const requestPayload = { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount,
+      currency: "XOF", operatorId: operator.operatorId, msisdnFingerprint,
+      createdAt: new Date().toISOString(), status: "pending" };
+    const { error: requestInsertError } = await supabaseAdmin.from("payment_events").insert({
+      id: requestId, type: "qospay.subscription.request", payload: requestPayload as never,
+    });
+    if (requestInsertError) {
+      if (requestInsertError.code === "23505") {
+        const { data: raced } = await supabaseAdmin.from("payment_events").select("payload")
+          .eq("id", requestId).eq("type", "qospay.subscription.request").maybeSingle();
+        const racedPayload = raced?.payload as Record<string, unknown> | undefined;
+        if (racedPayload && String(racedPayload.tenantId) === data.tenantId
+          && String(racedPayload.plan) === data.plan && String(racedPayload.cycle) === data.cycle
+          && Number(racedPayload.amount) === amount && String(racedPayload.operatorId) === operator.operatorId
+          && String(racedPayload.msisdnFingerprint) === msisdnFingerprint) {
+          return { status: "pending" as const, transRef: String(racedPayload.transRef), reused: true as const };
+        }
+      }
+      throw new Error("payment_intent_persistence_failed");
+    }
     const { error: intentError } = await supabaseAdmin.from("payment_events").insert({
-      id: `qospay_plan_intent_${transRef}`,
-      type: "qospay.subscription.intent",
-      payload: { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount, currency: "XOF", operatorId: operator.operatorId, createdAt: new Date().toISOString() } as never,
+      id: "qospay_plan_intent_" + transRef, type: "qospay.subscription.intent", payload: requestPayload as never,
     });
     if (intentError) throw new Error("payment_intent_persistence_failed");
     const email = String(context.claims?.email ?? "").trim();
-    const result = await requestQosPayCollection({
-      amount: String(amount),
-      transRef,
-      msisdn,
-      operatorId: operator.operatorId,
-      countryCode: operator.countryCode,
-      currencyCode: operator.currencyCode,
-      customerEmail: email || undefined,
-    });
-    if (String(result.code ?? "") !== "201") throw new Error("payment_provider_rejected");
-    return { status: "pending" as const, transRef };
+    try {
+      const result = await requestQosPayCollection({ amount: String(amount), transRef, msisdn,
+        operatorId: operator.operatorId, countryCode: operator.countryCode, currencyCode: operator.currencyCode,
+        customerEmail: email || undefined });
+      if (String(result.code ?? "") !== "201") console.warn("QOSPAY collection returned a non-201 acceptance code", { transRef, code: result.code ?? null });
+    } catch (error) {
+      // A timeout may happen after the provider accepted the debit. Preserve the same reference.
+      console.error("QOSPAY collection outcome requires reconciliation", { transRef, errorName: error instanceof Error ? error.name : "unknown",
+        responseCode: error && typeof error === "object" && "responseCode" in error ? String(error.responseCode ?? "") : null });
+      return { status: "pending" as const, transRef, reconciliationRequired: true as const };
+    }
+    return { status: "pending" as const, transRef, reused: false as const };
   });
 
 /** Reconcile a pending QOSPAY subscription against the authenticated Merchant API status endpoint. */
@@ -286,12 +322,20 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
     const cycle = String(payload.cycle);
     if (!["pro", "business"].includes(plan) || !["monthly", "yearly"].includes(cycle)) throw new Error("invalid_payment_intent");
     const status = await getQosPayTransactionStatus(data.transRef);
-    const normalized = String(status.status ?? "").toUpperCase();
-    if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED") return { status: "pending" as const };
-    if (normalized !== "SUCCESSFUL") return { status: "failed" as const };
+    if (status.transRef && String(status.transRef) !== data.transRef) throw new Error("payment_reference_mismatch");
+    const normalized = normalizeQosPayTransactionStatus(status);
+    if (normalized === "PENDING") return { status: "pending" as const };
+    if (normalized === "FAILED") {
+      await supabaseAdmin.from("payment_events").update({ payload: { ...payload, status: "failed", lastCheckedAt: new Date().toISOString() } as never })
+        .eq("id", "qospay_plan_intent_" + data.transRef);
+      return { status: "failed" as const };
+    }
+    if (normalized !== "SUCCESSFUL") return { status: "review_required" as const };
     const expected = Number(payload.amount);
     const actual = Number(status.requestedAmount ?? status.amount);
     if (String(payload.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== expected) {
+      await supabaseAdmin.from("payment_events").update({ payload: { ...payload, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() } as never })
+        .eq("id", "qospay_plan_intent_" + data.transRef);
       throw new Error("payment_amount_mismatch");
     }
     const { activatePaidPeriod } = await import("@/lib/activate-plan.server");
