@@ -158,6 +158,15 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
       : normalized === "SUCCESSFUL" && !verifiableSuccess ? "UNVERIFIED_SUCCESS"
       : insufficientFunds ? "INSUFFICIENT_FUNDS"
       : normalized;
+    if (testMode && data.type === "live") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { error: testPurchaseError } = await supabaseAdmin.from("tenant_live_message_purchases")
+        .update({ status: "failed" })
+        .eq("tenant_id", data.tenantId)
+        .eq("provider_reference", data.transRef)
+        .eq("status", "pending");
+      if (testPurchaseError) console.error("QOSPAY sandbox purchase cleanup failed", { transRef: data.transRef, code: testPurchaseError.code });
+    }
     const customerMessage = testMode
       ? "QOSPAY a renvoyé une transaction de test. Le mode test n'envoie aucune demande USSD sur la SIM : les identifiants de production QOSPAY sont nécessaires pour recevoir la confirmation."
       : insufficientFunds
