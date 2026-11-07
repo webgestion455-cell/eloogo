@@ -73,7 +73,9 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           console.error("QOSPAY callback status lookup failed:", error instanceof Error ? error.name : "unknown");
           return new Response("status lookup unavailable", { status: 503 });
         }
-        const normalized = String(status.status ?? "").toUpperCase();
+        const providerStatus = String(status.status ?? "").toUpperCase();
+        const responseCode = String(status.responseCode ?? "").trim();
+        const normalized = ["529", "10"].includes(responseCode) ? "INSUFFICIENT_FUNDS" : providerStatus;
         if (status.transRef && String(status.transRef) !== transRef) {
           console.error("QOSPAY transaction reference mismatch", { requested: transRef, returned: String(status.transRef).slice(0, 80) });
           return new Response("transaction reference mismatch", { status: 409 });
@@ -106,7 +108,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const requestedAmount = getQosPayRequestedAmount(status);
         const planMatch = /^ELOOGO_PLAN_([0-9a-f]{32}|[0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{12,16})$/i.exec(transRef);
         if (planMatch) {
-          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({
             eventId: `qospay_${transRef}`,
             provider: "qospay",
