@@ -207,12 +207,12 @@ function UnifiedPaymentCheckout() {
             </div>
 
             {search.type === "domain" && domainQuote.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Le devis du domaine n'a pas pu être vérifié. Revenez à la page Domaines et relancez la recherche.</div>}
-            {search.type === "domain" && domainQuote.data?.status === "unavailable" && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Ce domaine n'est plus disponible à l'enregistrement.</div>}
+            {search.type === "domain" && domainQuote.data && domainQuote.data.status !== "ok" && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">{domainQuote.data.status === "unavailable" ? "Ce domaine n'est plus disponible à l'enregistrement." : "Le devis de ce domaine n'est pas disponible. Revenez à la page Domaines et relancez la recherche."}</div>}
             {search.type === "subscription" && prices.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier le tarif de cette offre pour le moment.</div>}
             {search.type === "subscription" && prices.data && !priceRow && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Aucun tarif n'est configuré pour cette offre et cette région.</div>}
             {search.type === "live" && wallet.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier le tarif des crédits Live. Réessayez dans quelques instants.</div>}
             {cfg.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier la configuration de paiement. Aucun paiement ne sera lancé tant que la disponibilité de FedaPay n'est pas confirmée.</div>}
-            {cfg.isLoading ? <Loading /> : !config?.fedapay || !config.visible.mobile_money
+            {cfg.isLoading ? <Loading /> : cfg.isError ? null : !config?.fedapay || !config.visible.mobile_money
               ? <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Le paiement Mobile Money FedaPay est temporairement désactivé par l'administration.</div>
               : !subscriptionRegionSupported
                 ? <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">FedaPay est disponible pour les offres facturées en FCFA dans la région Afrique. Cette offre est dans une autre devise ou région.</div>
