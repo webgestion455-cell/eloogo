@@ -41,6 +41,7 @@ import { Route as ApiInternalPaymentSmokeRouteImport } from './routes/api.intern
 import { Route as ApiPublicFedapayWebhookRouteImport } from './routes/api/public/fedapay-webhook'
 import { Route as ApiPublicPaypalReturnRouteImport } from './routes/api/public/paypal-return'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
+import { Route as ApiWebhooksQospayRouteImport } from './routes/api/webhooks/qospay'
 import { Route as SSlugPageRouteImport } from './routes/s.$slug_.$page'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
 import { Route as AuthenticatedAppSlugAttendanceRouteImport } from './routes/_authenticated/app.$slug.attendance'
@@ -210,6 +211,11 @@ const ApiPublicPaypalReturnRoute = ApiPublicPaypalReturnRouteImport.update({
 const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
   id: '/api/public/stripe-webhook',
   path: '/api/public/stripe-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksQospayRoute = ApiWebhooksQospayRouteImport.update({
+  id: '/api/webhooks/qospay',
+  path: '/api/webhooks/qospay',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SSlugPageRoute = SSlugPageRouteImport.update({
@@ -398,6 +404,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/webhooks/qospay': typeof ApiWebhooksQospayRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -573,6 +580,7 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/webhooks/qospay'
     | '/s/$slug/$page'
     | '/app/'
     | '/app/$slug/attendance'
@@ -738,6 +746,7 @@ export interface RootRouteChildren {
   ApiPublicFedapayWebhookRoute: typeof ApiPublicFedapayWebhookRoute
   ApiPublicPaypalReturnRoute: typeof ApiPublicPaypalReturnRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
+  ApiWebhooksQospayRoute: typeof ApiWebhooksQospayRoute
   SSlugPageRoute: typeof SSlugPageRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
@@ -942,6 +951,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/stripe-webhook'
       fullPath: '/api/public/stripe-webhook'
       preLoaderRoute: typeof ApiPublicStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/qospay': {
+      id: '/api/webhooks/qospay'
+      path: '/api/webhooks/qospay'
+      fullPath: '/api/webhooks/qospay'
+      preLoaderRoute: typeof ApiWebhooksQospayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$slug_/$page': {
@@ -1221,6 +1237,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFedapayWebhookRoute: ApiPublicFedapayWebhookRoute,
   ApiPublicPaypalReturnRoute: ApiPublicPaypalReturnRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
+  ApiWebhooksQospayRoute: ApiWebhooksQospayRoute,
   SSlugPageRoute: SSlugPageRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
