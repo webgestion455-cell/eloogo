@@ -181,6 +181,7 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
       ? "Demande transmise. Validez-la sur votre téléphone si la notification de votre opérateur est arrivée."
       : "Le statut n'est pas encore confirmé par QOSPAY. Ne relancez pas le paiement avant vérification.";
     let reconciled = false;
+    let reconciliationConflict = false;
     if (verifiableSuccess || ["FAILED", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED", "INSUFFICIENT_FUNDS"].includes(customerStatus)) {
       try {
         const response = await fetch(`${trustedAppOrigin()}/api/webhooks/qospay`, {
@@ -190,19 +191,20 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
           signal: AbortSignal.timeout(15000),
         });
         reconciled = response.ok || response.status === 202;
+        reconciliationConflict = response.status === 409;
       } catch (error) {
         console.error("QOSPAY status reconciliation callback unavailable", { transRef: data.transRef, errorName: error instanceof Error ? error.name : "unknown" });
       }
     }
     return {
-      status: customerStatus,
+      status: reconciliationConflict ? "UNVERIFIED_SUCCESS" : customerStatus,
       rawStatus: normalized,
       responseCode,
       currencyCode: currencyCode || null,
       requestedAmount: Number.isFinite(requestedAmount) ? requestedAmount : null,
       providerReference,
       testMode,
-      message: customerMessage,
+      message: reconciliationConflict ? "QOSPAY a renvoyé un succès, mais le montant ou la devise ne correspond pas à la demande initiale. ElooGo n’a pas validé le paiement et n’a ajouté aucun crédit. Contactez le support avant toute nouvelle tentative." : customerMessage,
       reconciled,
     };
   });
