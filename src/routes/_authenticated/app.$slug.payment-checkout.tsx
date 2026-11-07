@@ -249,43 +249,6 @@ function UnifiedPaymentCheckout() {
                 
               </button>)}
             </div>}
-          </> : <>
-            <button type="button" onClick={() => { setProvider(null); void navigate({ search: (previous) => ({ ...previous, step: undefined, method: undefined }) }); }} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Changer de moyen de paiement</button>
-            <div><h2 className="font-semibold">{providerTitle}</h2></div>
-            {providerOptions.length ? <div className="grid gap-3 sm:grid-cols-2">
-              {providerOptions.map((item) => <button key={item.id} type="button" onClick={() => chooseProvider(item.id)} className={`flex min-h-20 min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition hover:border-pink/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink sm:min-h-24 sm:gap-4 sm:rounded-2xl sm:p-4 ${provider === item.id ? "border-pink bg-pink/5 ring-2 ring-pink/15" : "bg-background"}`}>
-                <div className="flex h-12 w-24 shrink-0 items-center justify-center rounded-lg border bg-white p-2 sm:h-14 sm:w-28 sm:rounded-xl"><PaymentLogo method={item.logo} className="h-9 w-full sm:h-10" /></div>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold sm:text-base">{item.title}</span></span>
-                <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${provider === item.id ? "border-pink bg-pink text-white" : ""}`}>{provider === item.id && <Check className="h-3 w-3" />}</span>
-              </button>)}
-            </div> : <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">{method === "mobile_money" ? "Aucun prestataire Mobile Money ne dispose actuellement d'une route active pour ce pays." : "Ce prestataire n'est pas activé pour cette opération."}</div>}
-            {qosPaymentRef && provider === "qospay" && <div className="rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
-              <div className="flex items-center gap-2">
-                {["SUCCESSFUL"].includes(String(qosPaymentStatus.data?.status ?? "")) && qosPaymentStatus.data?.reconciled ? <Check className="h-5 w-5 text-success" /> : ["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <CircleX className="h-5 w-5 text-destructive" /> : ["REVERSAL_REVIEW_REQUIRED", "TEST_MODE", "UNVERIFIED_SUCCESS"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
-                <p className="text-sm font-semibold">
-                  {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled ? "Paiement confirmé" :
-                    qosPaymentStatus.data?.status === "SUCCESSFUL" ? "Succès annoncé · vérification requise" :
-                    qosPaymentStatus.data?.status === "TEST_MODE" ? "Environnement de test QOSPAY" :
-                    qosPaymentStatus.data?.status === "UNVERIFIED_SUCCESS" ? "Confirmation incomplète" :
-                    qosPaymentStatus.data?.status === "INSUFFICIENT_FUNDS" ? "Solde insuffisant" :
-                    ["FAILED", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) ? "Paiement non abouti" :
-                    qosPaymentStatus.data?.status === "REVERSAL_REVIEW_REQUIRED" ? "Paiement en vérification par QOSPAY" :
-                    "En attente de confirmation opérateur"}
-                </p>
-              </div>
-              <p className="mt-2 text-xs leading-5 text-muted-foreground">{qosPaymentStatus.data?.message ?? qosPaymentMessage ?? "La demande est transmise à QOSPAY. Attendez la notification de votre opérateur."}</p>
-              {qosPaymentInstructions && Object.entries(qosPaymentInstructions).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) =>
-                <div key={key} className="mt-2 flex flex-wrap justify-between gap-2 border-t pt-2 text-xs"><span className="text-muted-foreground">{key.replace(/([A-Z])/g, " $1")}</span><span className="break-all font-medium">{String(value)}</span></div>
-              )}
-              {qosPaymentContinuationUrl && <a href={qosPaymentContinuationUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition hover:border-pink hover:text-pink">Continuer le paiement</a>}
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
-                {!["SUCCESSFUL", "FAILED", "INSUFFICIENT_FUNDS", "TEST_MODE", "UNVERIFIED_SUCCESS", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED"].includes(String(qosPaymentStatus.data?.status ?? "")) && <button type="button" onClick={() => void qosPaymentStatus.refetch()} disabled={qosPaymentStatus.isFetching} className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition hover:border-pink hover:text-pink disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${qosPaymentStatus.isFetching ? "animate-spin" : ""}`} />Vérifier maintenant</button>}
-              </div>
-              {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
-              {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
-              {["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) && <p className="mt-2 text-xs text-muted-foreground">Aucun crédit n’a été ajouté. Vous pouvez corriger les informations puis effectuer une nouvelle tentative.</p>}
-            </div>}
           </> : step === "provider" ? <>
             <button type="button" onClick={() => { void navigate({ search: (previous) => ({ ...previous, step: undefined, method: undefined, provider: undefined }) }); }} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Changer de moyen de paiement</button>
             <div><h2 className="font-semibold">{providerTitle}</h2><p className="mt-1 text-sm text-muted-foreground">Sélectionnez le prestataire que vous souhaitez utiliser.</p></div>
@@ -327,15 +290,19 @@ function UnifiedPaymentCheckout() {
             </> : <div className="rounded-xl border bg-background p-4 text-sm text-muted-foreground">Vérifiez le récapitulatif à droite, puis cliquez sur le bouton de paiement pour continuer chez le prestataire.</div>}
 {qosPaymentRef && provider === "qospay" && <div className="rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
               <div className="flex items-center gap-2">
-                {qosPaymentStatus.data?.status === "SUCCESSFUL" ? <Check className="h-5 w-5 text-success" /> : qosPaymentStatus.data?.status === "FAILED" ? <CircleX className="h-5 w-5 text-destructive" /> : qosPaymentStatus.data?.status === "REVERSAL_REVIEW_REQUIRED" ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
+                {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled ? <Check className="h-5 w-5 text-success" /> : ["FAILED", "INSUFFICIENT_FUNDS", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <CircleX className="h-5 w-5 text-destructive" /> : ["REVERSAL_REVIEW_REQUIRED", "TEST_MODE", "UNVERIFIED_SUCCESS"].includes(String(qosPaymentStatus.data?.status ?? "")) ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
                 <p className="text-sm font-semibold">
-                  {qosPaymentStatus.data?.status === "SUCCESSFUL" ? (qosPaymentStatus.data.reconciled ? "Paiement confirmé" : "Paiement reçu · activation en cours") :
-                    qosPaymentStatus.data?.status === "FAILED" ? "Paiement non abouti" :
+                  {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled ? "Paiement confirmé" :
+                    qosPaymentStatus.data?.status === "SUCCESSFUL" ? "Succès annoncé · vérification requise" :
+                    qosPaymentStatus.data?.status === "TEST_MODE" ? "Environnement de test QOSPAY" :
+                    qosPaymentStatus.data?.status === "UNVERIFIED_SUCCESS" ? "Confirmation incomplète" :
+                    qosPaymentStatus.data?.status === "INSUFFICIENT_FUNDS" ? "Solde insuffisant" :
+                    ["FAILED", "CANCELLED", "CANCELED"].includes(String(qosPaymentStatus.data?.status ?? "")) ? "Paiement non abouti" :
                     qosPaymentStatus.data?.status === "REVERSAL_REVIEW_REQUIRED" ? "Paiement en vérification par QOSPAY" :
-                    "En attente de votre confirmation"}
+                    "En attente de confirmation opérateur"}
                 </p>
               </div>
-              <p className="mt-2 text-xs leading-5 text-muted-foreground">{qosPaymentMessage ?? "Confirmez la demande sur votre téléphone. Le statut est vérifié automatiquement."}</p>
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">{qosPaymentStatus.data?.message ?? qosPaymentMessage ?? "La demande est transmise à QOSPAY. Attendez la notification de votre opérateur."}</p>
               {qosPaymentInstructions && Object.entries(qosPaymentInstructions).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) =>
                 <div key={key} className="mt-2 flex flex-wrap justify-between gap-2 border-t pt-2 text-xs"><span className="text-muted-foreground">{key.replace(/([A-Z])/g, " $1")}</span><span className="break-all font-medium">{String(value)}</span></div>
               )}
