@@ -57,6 +57,30 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("status lookup unavailable", { status: 503 });
         }
         const normalized = String(status.status ?? "").toUpperCase();
+        if (status.transRef && String(status.transRef) !== transRef) {
+          console.error("QOSPAY transaction reference mismatch", { requested: transRef, returned: String(status.transRef).slice(0, 80) });
+          return new Response("transaction reference mismatch", { status: 409 });
+        }
+        const tracePayload = {
+          transRef,
+          status: normalized || "UNKNOWN",
+          responseCode: String(status.responseCode ?? "").slice(0, 20),
+          providerReference: status.providerReference ? String(status.providerReference).slice(0, 120) : null,
+          requestedAmount: Number.isFinite(getQosPayRequestedAmount(status)) ? getQosPayRequestedAmount(status) : null,
+          amountPaid: status.amountPaid == null ? null : Number(status.amountPaid),
+          currencyCode: String(status.currencyCode ?? "").slice(0, 8),
+          checkedAt: new Date().toISOString(),
+        };
+        const { error: traceError } = await db.from("payment_events").upsert({
+          id: `qospay_status_${transRef}`,
+          type: "qospay.transaction.status",
+          payload: tracePayload as never,
+        }, { onConflict: "id" });
+        if (traceError) {
+          console.error("QOSPAY transaction trace persistence failed", { transRef, code: traceError.code });
+          return new Response("trace persistence failed", { status: 503 });
+        }
+        console.info("QOSPAY transaction status reconciled", tracePayload);
         if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) {
           return new Response("pending", { status: 202 });
         }
