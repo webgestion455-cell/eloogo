@@ -1551,8 +1551,9 @@ function Checkout({
       } else if (res.status === "redirect" && res.url) {
         window.location.href = res.url;
       } else if (res.status === "kkiapay_widget") {
+        let transactionId: string | null = null;
         try {
-          const transactionId = await runKkiapayWidget({
+          transactionId = await runKkiapayWidget({
             amount: res.amount,
             key: res.publicKey,
             orderId: res.order_id,
@@ -1582,6 +1583,9 @@ function Checkout({
           onClose();
           navigate({ to: `/track/${res.token}` });
         } catch (error) {
+          if (!transactionId) {
+            await markOrderPaymentFailed({ data: { orderId: res.order_id, trackingToken: res.token } }).catch(() => undefined);
+          }
           console.error("KKiaPay order verification failed", error);
           toast.error("La transaction n'a pas encore pu être confirmée. Consultez le suivi avant de recommencer.");
           navigate({ to: `/track/${res.token}` });
