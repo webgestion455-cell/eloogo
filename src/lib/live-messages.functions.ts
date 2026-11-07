@@ -105,6 +105,10 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   return {status:"pending" as const,transRef,total_fcfa:total,quantity:data.quantity};
  }
  if(["BJ","BENIN"].includes(country)) throw new Error("qospay_required_for_benin");
+ const {data:fedapayProvider}=await supabaseAdmin.from("payment_providers")
+  .select("enabled,environment,account_status,api_status,maintenance").eq("id","fedapay").maybeSingle();
+ if(!fedapayProvider?.enabled||fedapayProvider.environment!=="live"||fedapayProvider.account_status!=="active"
+  ||fedapayProvider.api_status!=="connected"||fedapayProvider.maintenance) return {status:"not_configured" as const};
  const key=process.env["FEDAPAY_SECRET_KEY"];
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");
