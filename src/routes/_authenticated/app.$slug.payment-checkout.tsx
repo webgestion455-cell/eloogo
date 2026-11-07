@@ -133,7 +133,7 @@ function UnifiedPaymentCheckout() {
 
   async function payNow() {
     if (!method || !provider || busy) return;
-    if (provider === "qospay" && qosPhone.replace(/\D/g, "").length < 8) {
+    if (provider === "qospay" && (qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError)) {
       toast.error("Saisissez un numéro de téléphone valide.");
       return;
     }
@@ -243,6 +243,22 @@ function UnifiedPaymentCheckout() {
                 </div>
                 <p className="text-xs leading-5 text-muted-foreground">Une demande de paiement sera envoyée sur ce numéro. Validez-la depuis votre téléphone. ElooGo vérifiera automatiquement le statut auprès de QOSPAY.</p>
               </div>
+            </div>}
+            {qosPaymentRef && provider === "qospay" && <div className="rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
+              <div className="flex items-center gap-2">
+                {qosPaymentStatus.data?.status === "SUCCESSFUL" ? <Check className="h-5 w-5 text-success" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
+                <p className="text-sm font-semibold">
+                  {qosPaymentStatus.data?.status === "SUCCESSFUL" ? "Paiement confirmé" :
+                    qosPaymentStatus.data?.status === "FAILED" ? "Paiement non abouti" :
+                    qosPaymentStatus.data?.status === "REVERSAL_REVIEW_REQUIRED" ? "Paiement en vérification par QOSPAY" :
+                    "En attente de votre confirmation"}
+                </p>
+              </div>
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">{qosPaymentMessage ?? "Confirmez la demande sur votre téléphone. Le statut est vérifié automatiquement."}</p>
+              <p className="mt-2 break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
+              {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
+              {qosPaymentStatus.data?.status === "SUCCESSFUL" && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
+              {qosPaymentStatus.data?.status === "FAILED" && <p className="mt-2 text-xs text-muted-foreground">Vous pouvez revenir à votre espace après vérification de votre transaction.</p>}
             </div>}
           </>}
           {step === "method" && <div className="flex items-start gap-2 rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /><span>Paiement confirmé uniquement après validation du prestataire.</span></div>}
