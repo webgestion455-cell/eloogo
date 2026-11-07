@@ -92,6 +92,49 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const email = (context.claims as { email?: string } | undefined)?.email;
     const fail = (where: string, status: number, body: unknown) => { const b = body && typeof body === "object" ? body as Record<string, any> : {}; const message = String(b.message ?? b.errors?.[0]?.message ?? "unknown").slice(0, 160); console.error(`${where} [${status}]`, { providerMessage: message }); return { status: "provider_error" as const }; };
 
+    if (data.provider === "qospay") {
+      const amountXof = reg.toXof(total);
+      if (!Number.isSafeInteger(amountXof) || amountXof <= 0) throw new Error("invalid_domain_amount");
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), "BJ");
+      const operator = await resolveQosPayCollectionOperator("BJ", data.operatorId!);
+      if (!operator || !groups.some((group) => group.operators.some((item) => item.operatorId === operator.operatorId))) throw new Error("invalid_payment_operator");
+      let msisdn: string;
+      try { msisdn = normalizeQosPayMsisdn(data.msisdn!, "BJ"); } catch { throw new Error("invalid_payment_phone"); }
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msisdn));
+      const msisdnFingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      const requestId = "qospay_domain_request_" + data.idempotencyKey;
+      const { data: previous, error: previousError } = await db.from("payment_events").select("payload").eq("id", requestId).eq("type", "qospay.domain.request").maybeSingle();
+      if (previousError) throw new Error("payment_intent_lookup_failed");
+      if (previous?.payload) {
+        const old = previous.payload as Record<string, unknown>;
+        if (String(old.tenantId) !== data.tenantId || String(old.domainId) !== String(id) || Number(old.years) !== data.years || Number(old.amountXof) !== amountXof || String(old.operatorId) !== operator.operatorId || String(old.msisdnFingerprint) !== msisdnFingerprint) throw new Error("payment_idempotency_conflict");
+        return { status: (old.status === "paid" ? "paid" : old.status === "failed" ? "failed" : old.status === "review_required" ? "review_required" : "pending") as "paid" | "failed" | "review_required" | "pending", transRef: String(old.transRef), amount_xof: amountXof };
+      }
+      const transRef = createQosPayTransactionReference();
+      const intentPayload = { transRef, tenantId: data.tenantId, domainId: String(id), domain: data.domain, years: data.years, amountUsd: total, amountXof, currency: "XOF", operatorId: operator.operatorId, msisdnFingerprint, idempotencyKey: data.idempotencyKey, status: "pending", createdAt: new Date().toISOString() };
+      const { error: requestError } = await db.from("payment_events").insert({ id: requestId, type: "qospay.domain.request", payload: intentPayload as never });
+      if (requestError) {
+        if (requestError.code === "23505") {
+          const { data: raced } = await db.from("payment_events").select("payload").eq("id", requestId).eq("type", "qospay.domain.request").maybeSingle();
+          const racedPayload = raced?.payload as Record<string, unknown> | undefined;
+          if (racedPayload && String(racedPayload.tenantId) === data.tenantId && String(racedPayload.domainId) === String(id) && Number(racedPayload.years) === data.years && Number(racedPayload.amountXof) === amountXof && String(racedPayload.operatorId) === operator.operatorId && String(racedPayload.msisdnFingerprint) === msisdnFingerprint) return { status: "pending" as const, transRef: String(racedPayload.transRef), amount_xof: amountXof };
+        }
+        throw new Error("payment_intent_persistence_failed");
+      }
+      const { error: intentError } = await db.from("payment_events").insert({ id: "qospay_domain_intent_" + transRef, type: "qospay.domain.intent", payload: intentPayload as never });
+      if (intentError) {
+        await db.from("payment_events").update({ payload: { ...intentPayload, status: "failed" } as never }).eq("id", requestId);
+        throw new Error("payment_intent_persistence_failed");
+      }
+      try {
+        const result = await requestQosPayCollection({ amount: String(amountXof), transRef, msisdn, operatorId: operator.operatorId, countryCode: operator.countryCode, currencyCode: operator.currencyCode });
+        if (String(result.code ?? "") !== "201") console.warn("QOSPAY domain collection returned non-201 acceptance code", { transRef, code: result.code ?? null });
+      } catch (error) {
+        console.error("QOSPAY domain collection outcome requires reconciliation", { transRef, errorName: error instanceof Error ? error.name : "unknown" });
+        return { status: "pending" as const, transRef, amount_xof: amountXof, reconciliationRequired: true as const };
+      }
+      return { status: "pending" as const, transRef, amount_xof: amountXof };
+    }
     if (data.provider === "stripe") {
       const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
       const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
