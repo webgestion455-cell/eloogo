@@ -106,6 +106,7 @@ function UnifiedPaymentCheckout() {
   if (search.type === "subscription" && (!search.plan || !search.cycle || !search.region)) return <InvalidCheckout />;
   if (search.type === "domain" && !search.domain) return <InvalidCheckout />;
   if (search.type === "live" && tenant.sector !== "live_chat") return <InvalidCheckout />;
+  if (search.provider === "qospay") return <InvalidCheckout />;
 
   const config = cfg.data;
   const mobileMethodAvailable = Boolean(config?.visible.mobile_money && (search.type !== "subscription" || search.region === "africa") && (config.fedapay || config.qospay));

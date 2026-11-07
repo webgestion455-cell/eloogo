@@ -3,8 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, getQosPayFailureMessage, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -43,11 +42,10 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay", "qospay"]), qosOperatorId: z.string().trim().min(1).max(80).optional(), qosPhone: z.string().trim().min(8).max(20).optional() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
-    if (data.provider === "fedapay") return { status: "provider_not_configured" as const };
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;
@@ -60,9 +58,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
       : data.provider === "paypal"
         ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
-        : data.provider === "qospay"
-          ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
-          : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
+        : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     const reg = await import("./registrar.server");
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
@@ -110,54 +106,6 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       if (!url) return fail("paypal order", r.status, j);
       return { status: "redirect" as const, url };
     }
-    if (data.provider === "qospay") {
-      if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return { status: "provider_not_configured" as const };
-      const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
-      const phone = data.qosPhone ? resolveFedaPayPhone(data.qosPhone, tenantContact?.country) : resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, (context.claims as { phone?: string } | undefined)?.phone);
-      if (!phone) throw new Error("payment_phone_required");
-      const route = await resolveQosPayCollectionOperator(tenantContact?.country, data.qosOperatorId);
-      if (!route) throw new Error("qospay_operator_unavailable");
-      const transRef = "ELOOGO_DOMAIN_" + id + "_" + data.years + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-      try {
-        const collection = await requestQosPayCollection({
-          amount: String(Math.round(reg.toXof(total))),
-          transRef,
-          msisdn: phone.number.replace(/\D/g, ""),
-          operatorId: route.operatorId,
-          countryCode: route.countryCode,
-          currencyCode: route.currencyCode,
-          firstName: "Client",
-          lastName: "ElooGo",
-          customerEmail: email ?? undefined,
-        });
-        const continuationUrl = getQosPayContinuationUrl(collection);
-        return {
-          status: "pending" as const,
-          ...(continuationUrl ? { continuationUrl } : {}),
-          reference: transRef,
-          message: collection.userMessage ?? "Demande de paiement envoyée.",
-          instructions: collection.responseData ?? null,
-        };
-      } catch (error) {
-        if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
-        if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
-        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && String(error.responseCode ?? "") === "33") {
-          return { status: "pending" as const, reference: transRef, message: getQosPayFailureMessage(error) };
-        }
-        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && ["400", "529", "527", "849", "515", "682", "100", "-1", "401", "8", "10", "7", "30", "4", "95"].includes(String(error.responseCode ?? ""))) {
-          return { status: "failed" as const, reference: transRef, message: getQosPayFailureMessage(error) };
-        }
-        // A transport/provider error may have an unknown outcome. Preserve the
-        // original reference for status reconciliation instead of retrying.
-        console.error("QOSPAY domain collection outcome requires reconciliation", {
-          transRef,
-          errorName: error instanceof Error ? error.name : "unknown",
-          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-        });
-        return { status: "pending" as const, reference: transRef, message: "Demande transmise. Vérification du statut en cours." };
-      }
-    }
-
     // FedaPay (Mobile Money: MTN MoMo, Moov, Orange, Wave…)
     const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
