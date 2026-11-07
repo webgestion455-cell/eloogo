@@ -68,7 +68,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
           : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     if (data.provider === "qospay") {
-      const { data: provider } = await db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
+      const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
       if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.api_status !== "connected" || provider.maintenance) return { status: "provider_not_configured" as const };
       if (!data.operatorId || !data.msisdn || !data.idempotencyKey) throw new Error("qospay_details_required");
     }
