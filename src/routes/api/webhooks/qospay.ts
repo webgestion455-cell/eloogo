@@ -110,8 +110,13 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           if (normalized === "PENDING") return new Response("pending", { status: 202 });
           if (normalized === "REVIEW_REQUIRED") return new Response("review required", { status: 202 });
           if (normalized === "FAILED") {
-            await db.from("payment_events").update({ payload: { ...intent, status: "failed", lastCheckedAt: new Date().toISOString() } as never })
+            const failedPayload = { ...intent, status: "failed", lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: failedPayload as never })
               .eq("id", "qospay_plan_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: failedPayload as never })
+                .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+            }
             return new Response("failed");
           }
           if (normalized !== "SUCCESSFUL") return new Response("review required", { status: 202 });
@@ -138,8 +143,13 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
             payload: { transRef, status: normalized, providerReference: status.providerReference ?? null },
           });
           if (!activated) return new Response("subscription activation failed", { status: 500 });
-          await db.from("payment_events").update({ payload: { ...intent, status: "paid", lastCheckedAt: new Date().toISOString() } as never })
+          const paidPayload = { ...intent, status: "paid", lastCheckedAt: new Date().toISOString() };
+          await db.from("payment_events").update({ payload: paidPayload as never })
             .eq("id", "qospay_plan_intent_" + transRef);
+          if (typeof intent.idempotencyKey === "string") {
+            await db.from("payment_events").update({ payload: paidPayload as never })
+              .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+          }
           return new Response("ok");
         }
 
