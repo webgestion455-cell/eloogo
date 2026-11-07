@@ -19,7 +19,8 @@ describe("getFedaPayCountryMethods", () => {
     expect(getFedaPayCountryMethods(null, "+22997000000")?.code).toBe("BJ");
   });
 
-  it("does not advertise unsupported countries", () => {
+  it("does not advertise unsupported countries or currencies", () => {
     expect(getFedaPayCountryMethods("Ghana", "+233240000000")).toBeNull();
+    expect(getFedaPayCountryMethods("Guinée", "+224620000000")).toBeNull();
   });
 });
