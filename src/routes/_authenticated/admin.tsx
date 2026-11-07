@@ -30,6 +30,7 @@ import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 import { Opportunities } from "./admin-opportunites";
 import { LiveMessageAdmin } from "@/components/admin/LiveMessageAdmin";
+import { PaymentInfrastructureAdmin } from "@/components/admin/PaymentInfrastructureAdmin";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -52,7 +53,7 @@ const SECTIONS = [
   { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Finance" },
   { id: "live-billing", label: "ElooGo Live · Crédits & revenus", icon: WalletCards, group: "Finance" },
   { id: "payouts", label: "Reversements", icon: Send, group: "Finance" },
-  { id: "payments", label: "Moyens de paiement", icon: CreditCard, group: "Finance" },
+  { id: "payments", label: "Configuration des paiements", icon: CreditCard, group: "Finance" },
   { id: "plans", label: "Tarifs par région", icon: Tags, group: "Finance" },
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
@@ -234,7 +235,7 @@ function Admin() {
           
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
-          {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
+          {tab === "payments" && <PaymentInfrastructureAdmin />}
         </main>
         <nav className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${conversationOpen ? "hidden" : ""}`} aria-label="Navigation Super Admin">
           {SECTIONS.slice(0, 4).map((s) => <button key={s.id} onClick={() => setTab(s.id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === s.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}><s.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{s.label.split(" ")[0]}</span></button>)}
