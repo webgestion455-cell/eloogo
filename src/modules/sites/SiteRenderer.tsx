@@ -1,6 +1,6 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest, submitPublicReview, submitPublicRestaurantReservation } from "@/lib/public-site.functions";
-import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn, verifyKkiapayOrder } from "@/lib/order-checkout.functions";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -21,6 +21,54 @@ import { PublicCustomerChatWidget } from "@/components/sites/PublicCustomerChatW
 import { safeExternalUrl } from "./safe-external-url";
 import { CommerceProductCatalog } from "@/components/sites/CommerceProductCatalog";
 import { shouldRenderContentSection } from "./public-section-visibility";
+
+type KkiapayWidgetResult = { transactionId?: string; id?: string };
+async function runKkiapayWidget(input: { amount: number; key: string; orderId: string; sandbox: boolean }): Promise<string | null> {
+  const w = window as Window & {
+    openKkiapayWidget?: (options: Record<string, unknown>) => void;
+    addSuccessListener?: (callback: (response: KkiapayWidgetResult) => void) => void;
+    addFailedListener?: (callback: (error: unknown) => void) => void;
+  };
+  if (!w.openKkiapayWidget) {
+    await new Promise<void>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-eloogo-kkiapay]');
+      if (existing) {
+        existing.addEventListener("load", () => resolve(), { once: true });
+        existing.addEventListener("error", () => reject(new Error("Impossible de charger le paiement KKiaPay.")), { once: true });
+        if (w.openKkiapayWidget) resolve();
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "https://cdn.kkiapay.me/k.js";
+      script.async = true;
+      script.dataset.eloogoKkiapay = "true";
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error("Impossible de charger le paiement KKiaPay."));
+      document.head.appendChild(script);
+    });
+  }
+  if (!w.openKkiapayWidget || !w.addSuccessListener || !w.addFailedListener) {
+    throw new Error("Le module de paiement KKiaPay n'est pas disponible.");
+  }
+  return await new Promise<string | null>((resolve) => {
+    let settled = false;
+    const finish = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    w.addSuccessListener?.((response) => finish(String(response.transactionId ?? response.id ?? "") || null));
+    w.addFailedListener?.(() => finish(null));
+    w.openKkiapayWidget?.({
+      amount: input.amount,
+      position: "center",
+      key: input.key,
+      sandbox: input.sandbox,
+      partnerId: input.orderId,
+      data: JSON.stringify({ orderId: input.orderId }),
+    });
+  });
+}
 
 type Cart = Record<string, number>;
 
@@ -1497,6 +1545,36 @@ function Checkout({
         navigate({ to: `/track/${res.token}` });
       } else if (res.status === "redirect" && res.url) {
         window.location.href = res.url;
+      } else if (res.status === "kkiapay_widget") {
+        try {
+          const transactionId = await runKkiapayWidget({
+            amount: res.amount,
+            key: res.publicKey,
+            orderId: res.order_id,
+            sandbox: res.sandbox,
+          });
+          if (!transactionId) {
+            await markOrderPaymentFailed({ data: { orderId: res.order_id, trackingToken: res.token } });
+            toast.error("Paiement KKiaPay interrompu. Vous pouvez réessayer depuis le suivi de commande.");
+            navigate({ to: `/track/${res.token}` });
+            return;
+          }
+          const verified = await verifyKkiapayOrder({
+            data: { orderId: res.order_id, trackingToken: res.token, transactionId },
+          });
+          if (verified.paymentStatus === "paid") {
+            toast.success("Paiement confirmé avec succès.");
+          } else {
+            toast.message("Paiement reçu en cours de vérification. Le suivi sera actualisé.");
+          }
+          setCart({});
+          onClose();
+          navigate({ to: `/track/${res.token}` });
+        } catch (error) {
+          console.error("KKiaPay order verification failed", error);
+          toast.error("La transaction n'a pas encore pu être confirmée. Consultez le suivi avant de recommencer.");
+          navigate({ to: `/track/${res.token}` });
+        }
       }
     } catch (err: any) {
       console.error("Order checkout error:", err);
