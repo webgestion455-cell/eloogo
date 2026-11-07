@@ -62,7 +62,10 @@ function Checkout() {
   const xof = q.data?.status === "ok" && total != null ? Math.ceil((total * q.data.xofRate) / 100) * 100 : null;
 
   useEffect(() => {
-    if (!isBenin || q.data?.status !== "ok" || qosReference) { setQosRestoreDone(true); return; }
+    if (!isBenin) { setQosRestoreDone(true); return; }
+    if (q.isLoading) return;
+    if (q.data?.status !== "ok" || qosReference) { setQosRestoreDone(true); return; }
+    setQosRestoreDone(false);
     let active = true;
     void restoreFn({ data: { tenantId: tenant.id, domain } }).then((pending) => {
       if (!active || !pending) return;
@@ -70,7 +73,7 @@ function Checkout() {
     }).catch((error) => console.warn("QOSPAY domain restore deferred", error instanceof Error ? error.name : "unknown"))
       .finally(() => { if (active) setQosRestoreDone(true); });
     return () => { active = false; };
-  }, [tenant.id, isBenin, domain, q.data?.status, qosReference]);
+  }, [tenant.id, isBenin, domain, q.isLoading, q.data?.status, qosReference]);
 
   useEffect(() => {
     if (!qosReference || qosStatus !== "pending") return;
@@ -99,7 +102,7 @@ function Checkout() {
     try {
       if (chosen === "qospay") {
         if (!qosOperator || !qosPhone.trim()) { toast.error("Sélectionnez votre opérateur et saisissez le numéro Mobile Money."); return; }
-        const signature = JSON.stringify([tenant.id, domain, years, qosOperator, qosPhone.replace(/\\D/g, "")]);
+        const signature = JSON.stringify([tenant.id, domain, years, qosOperator, qosPhone.replace(/\D/g, "")]);
         if (!qosRequest.current || qosRequest.current.signature !== signature) qosRequest.current = { signature, id: crypto.randomUUID() };
         const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: "qospay", operatorId: qosOperator, msisdn: qosPhone, idempotencyKey: qosRequest.current.id } });
         if (r.status === "pending") { setQosReference(r.transRef); setQosStatus("pending"); toast.info("Demande envoyée. Confirmez le débit sur votre téléphone ; ElooGo vérifie le statut automatiquement."); }
@@ -182,11 +185,11 @@ function Checkout() {
               <p className="mt-1 text-xs text-muted-foreground">Référence : {qosReference}</p>
               <p className="mt-1 text-xs text-muted-foreground">{qosStatus === "failed" ? "Vous pouvez effectuer une nouvelle tentative." : qosStatus === "review_required" ? "Ne relancez pas ce paiement ; contactez le support ElooGo." : "Ne relancez pas un second paiement. ElooGo vérifie le statut automatiquement."}</p>
             </div>}
-            <Button className="mt-5 w-full rounded-full" size="lg" disabled={busy || !chosen || (chosen === "qospay" && (!qosRestoreDone || !qosOperator || !qosPhone.trim())) || (Boolean(qosReference) && qosStatus !== "failed")} onClick={submit}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}Payer {total} $</Button>
+            <Button className="mt-5 w-full rounded-full" size="lg" disabled={busy || !chosen || !methods.some((m) => m.id === chosen && m.on) || (chosen === "qospay" && (!qosRestoreDone || !qosOperator || !qosPhone.trim())) || (Boolean(qosReference) && qosStatus !== "failed")} onClick={submit}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}Payer {total} $</Button>
             <ul className="mt-4 space-y-1.5 text-xs text-muted-foreground">
               <li className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-success" />Paiement chiffré chez le prestataire, ElooGo ne voit jamais vos données bancaires.</li>
               <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-success" />Domaine enregistré automatiquement après confirmation du paiement.</li>
-              <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-success" />Remboursé si le domaine devient indisponible entre-temps.</li>
+              <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-success" />Toute anomalie d’enregistrement est signalée au support pour traitement.</li>
             </ul>
           </aside>
         </div>
