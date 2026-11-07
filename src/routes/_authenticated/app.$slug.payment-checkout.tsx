@@ -138,11 +138,11 @@ function UnifiedPaymentCheckout() {
 
   async function payNow() {
     if (!method || !provider || busy) return;
-    if (provider === "qospay" && (qosPhone.replace(/\D/g, "").length < 8 || !selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError)) {
+    if (provider === "qospay" && qosPhone.replace(/\D/g, "").length < 8) {
       toast.error("Saisissez un numéro de téléphone valide.");
       return;
     }
-    if (provider === "qospay" && !selectedQosOperatorId) {
+    if (provider === "qospay" && (!selectedQosOperatorId || qosOperators.isLoading || qosOperators.isError)) {
       toast.error("Sélectionnez un opérateur QOSPAY disponible.");
       return;
     }
