@@ -424,7 +424,16 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
       }
       return { status: "failed" as const };
     }
-    if (normalized !== "SUCCESSFUL") return { status: "review_required" as const };
+    if (normalized !== "SUCCESSFUL") {
+      const reviewPayload = { ...payload, status: "review_required", lastCheckedAt: new Date().toISOString() };
+      await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
+        .eq("id", "qospay_plan_intent_" + data.transRef);
+      if (typeof payload.idempotencyKey === "string") {
+        await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
+          .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+      }
+      return { status: "review_required" as const };
+    }
     const expected = Number(payload.amount);
     const actual = Number(status.requestedAmount ?? status.amount);
     if (String(payload.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== expected) {
