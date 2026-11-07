@@ -14,7 +14,7 @@ import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
 import { getLiveMessageWallet, createLiveMessageCheckout } from "@/lib/live-messages.functions";
 import { getFedaPayCountryMethods } from "@/lib/fedapay-methods";
 import { flag } from "@/lib/countries";
-import { usePlanPrices, formatPrice } from "@/lib/pricing";
+import { usePlanPrices } from "@/lib/pricing";
 
 const Search = z.object({
   type: z.enum(["subscription", "domain", "live"]),
@@ -213,6 +213,7 @@ function UnifiedPaymentCheckout() {
             {search.type === "subscription" && prices.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier le tarif de cette offre pour le moment.</div>}
             {search.type === "subscription" && prices.data && !priceRow && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Aucun tarif n'est configuré pour cette offre et cette région.</div>}
             {search.type === "live" && wallet.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier le tarif des crédits Live. Réessayez dans quelques instants.</div>}
+            {cfg.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier la configuration de paiement. Aucun paiement ne sera lancé tant que la disponibilité de FedaPay n'est pas confirmée.</div>}
             {cfg.isLoading ? <Loading /> : !config?.fedapay || !config.visible.mobile_money
               ? <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Le paiement Mobile Money FedaPay est temporairement désactivé par l'administration.</div>
               : !subscriptionRegionSupported
