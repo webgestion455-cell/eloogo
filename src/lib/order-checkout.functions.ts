@@ -135,6 +135,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       db.from("provider_payment_methods").select("method_id").eq("provider_id", "kkiapay")
         .eq("country_code", tenantCountryCode((settings as Record<string, unknown>)))
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .in("method_id", ["mtn_momo", "moov_money", "celtiis_cash", "orange_money", "free_money", "tmoney"])
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
     ]);
     const secrets = secretsResult.data;
@@ -306,6 +307,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
       db.from("provider_payment_methods").select("method_id").eq("provider_id", "kkiapay")
         .eq("country_code", kkiapayCoverageCountry).eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .in("method_id", ["mtn_momo", "moov_money", "celtiis_cash", "orange_money", "free_money", "tmoney"])
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
     ]);
     const kkiapayAuthorized = Boolean(collectionMode === "platform" && kkiapayPublicKey && kkiapayPrivateKey && kkiapaySecret && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live"
