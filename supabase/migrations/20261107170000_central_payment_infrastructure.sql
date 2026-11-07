@@ -100,7 +100,15 @@ create table if not exists public.payment_audit_logs (
  action text not null, entity_type text not null, entity_id text, old_value jsonb, new_value jsonb,
  ip_address inet, created_at timestamptz not null default now()
 );
-do $$
+insert into public.payment_routing_rules(merchant_country,payer_country,purpose,provider_order,enabled)
+select 'BJ','BJ',purpose,array['qospay','kkiapay']::text[],true
+from unnest(array['eloogo_subscription','eloogo_live_credits','eloogo_domain','merchant_order','public_site']) as purpose
+where not exists (
+ select 1 from public.payment_routing_rules r
+ where r.merchant_country='BJ' and r.payer_country='BJ' and r.purpose=purpose and r.method_id is null and r.currency is null
+);
+
+do $
 declare t text;
 begin
  foreach t in array array['payment_providers','payment_countries','payment_methods','provider_payment_methods','payment_routing_rules','merchant_payment_accounts','merchant_payment_settings','merchant_sales_countries','payment_transactions','payment_attempts','payment_webhook_events','payment_refunds','payment_fees','payment_audit_logs']
