@@ -101,7 +101,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
     const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
     const [secretsResult, visible, qosProviderResult, qosMerchantResult, qosAccountResult,
-      kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult, fedapayProviderResult] = await Promise.all([
+      kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult, fedapayProviderResult, qosCoverageResult] = await Promise.all([
       db.from("tenant_payment_secrets").select("fedapay_secret_key,stripe_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
       import("@/lib/payment-visibility.server").then((m) => m.visibleMethods()),
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
@@ -115,6 +115,11 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle(),
+      db.from("payment_countries").select("id").eq("provider_id", "qospay")
+        .eq("merchant_country", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("payer_country", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
     ]);
     const secrets = secretsResult.data;
     const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
@@ -136,6 +141,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && qosMerchantResult.data?.enabled === true
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && qosAccountResult.data?.account_status === "active"
+      && (qosCoverageResult.data?.length ?? 0) > 0
       && tenantCountry);
     let qosOperators: Array<{ operatorId: string; description: string }> = [];
     if (qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
@@ -227,10 +233,14 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && typeof s.direct_mobile_money_phone === "string"
       && s.direct_mobile_money_phone.trim().length >= 6;
     const tenantCountry = String(s.country_code ?? s.country ?? "");
-    const [qosProviderResult, qosMerchantResult, qosAccountResult] = await Promise.all([
+    const [qosProviderResult, qosMerchantResult, qosAccountResult, qosCoverageResult] = await Promise.all([
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
       db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
       db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "qospay").maybeSingle(),
+      db.from("payment_countries").select("id").eq("provider_id", "qospay")
+        .eq("merchant_country", tenantCountryCode(s)).eq("payer_country", tenantCountryCode(s))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
     ]);
     const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
       && qosProviderResult.data.environment === "live"
@@ -240,6 +250,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && qosMerchantResult.data?.enabled === true
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && qosAccountResult.data?.account_status === "active"
+      && (qosCoverageResult.data?.length ?? 0) > 0
       && tenantCountry);
     let qosOperator: { operatorId: string; description: string; countryCode: string; currencyCode: string } | null = null;
     if (data.paymentMethod === "mobile_money" && qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
