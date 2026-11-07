@@ -63,8 +63,8 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
-    fedapay: false, // Temporarily disabled on the unified checkout while QOSPAY is being validated.
-    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && visible.mobile_money,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
+    qospay: false,
     qosPayOperators: [],
     visible,
   };
@@ -73,35 +73,8 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
 export const getQosPayOperators = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return [];
-    try {
-      const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
-      const countryValue = String(tenant?.country ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      const country = COUNTRIES.find((item) => item.code.toLowerCase() === countryValue || item.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() === countryValue);
-      if (!country || country.currency !== "XOF") return [];
-      const groups = qosPayCollectionGroups(await listQosPayOperators(), country.code);
-      return groups.flatMap((group) => (group.operators ?? []).map((operator) => ({
-        countryCode: group.countryCode,
-        name: group.name,
-        currencyCode: group.currencies?.[0] ?? "",
-        operatorId: operator.operatorId,
-        description: operator.description || operator.operatorId,
-      })));
-    } catch (error) {
-      console.error("QOSPAY operator discovery unavailable:", {
-        errorName: error instanceof Error ? error.name : "unknown",
-        httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-        responseCode: error && typeof error === "object" && "responseCode" in error ? error.responseCode : undefined,
-      });
-      // Preserve the distinction between a successful empty operator list and
-      // an API/authentication/network failure. The checkout UI can then explain
-      // that discovery failed instead of falsely claiming no routes exist.
-      throw new Error("qospay_operator_discovery_failed");
-    }
-  });
-
-
+  .handler(async () => []);
+  
 /** Authenticated status check and reconciliation for ElooGo-originated QOSPAY collections. */
 export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -225,7 +198,7 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
  */
 export const createAltCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay", "qospay"]), qosPhone: z.string().trim().min(8).max(20).optional(), qosOperatorId: z.string().trim().min(1).max(80).optional() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
@@ -241,9 +214,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
-    if (data.provider === "fedapay") return { status: "not_configured" as const };
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
-    if (data.provider === "qospay" && (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"])) return { status: "not_configured" as const };
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
@@ -262,55 +233,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       if (!url) throw new Error("payment_provider_error");
       return { status: "redirect" as const, url };
     }
-    if (data.provider === "qospay") {
-      if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return { status: "not_configured" as const };
-      const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
-      const phone = data.qosPhone ? resolveFedaPayPhone(data.qosPhone, tenantContact?.country) : resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, (context.claims as { phone?: string } | undefined)?.phone);
-      if (!phone) throw new Error("payment_phone_required");
-      const route = await resolveQosPayCollectionOperator(tenantContact?.country, data.qosOperatorId);
-      if (!route) throw new Error("qospay_operator_unavailable");
-      const transRef = "ELOOGO_PLAN_" + data.tenantId.replace(/-/g, "") + "_" + data.plan + "_" + data.cycle + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-      const names = String(context.claims?.email ?? "Client").split("@")[0]?.split(/[._-]/).filter(Boolean) ?? ["Client"];
-      try {
-        const collection = await requestQosPayCollection({
-          amount: String(Math.round(amount)),
-          transRef,
-          msisdn: phone.number.replace(/\D/g, ""),
-          operatorId: route.operatorId,
-          countryCode: route.countryCode,
-          currencyCode: route.currencyCode,
-          firstName: names[0] || "Client",
-          lastName: names.slice(1).join(" ") || "ElooGo",
-          customerEmail: context.claims?.email ?? undefined,
-        });
-        const continuationUrl = getQosPayContinuationUrl(collection);
-        return {
-          status: "pending" as const,
-          ...(continuationUrl ? { continuationUrl } : {}),
-          reference: transRef,
-          message: collection.userMessage ?? "Demande de paiement envoyée.",
-          instructions: collection.responseData ?? null,
-        };
-      } catch (error) {
-        if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
-        if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
-        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && String(error.responseCode ?? "") === "33") {
-          return { status: "pending" as const, reference: transRef, message: getQosPayFailureMessage(error) };
-        }
-        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && ["400", "529", "527", "849", "515", "682", "100", "-1", "401", "8", "10", "7", "30", "4", "95"].includes(String(error.responseCode ?? ""))) {
-          return { status: "failed" as const, reference: transRef, message: getQosPayFailureMessage(error) };
-        }
-        // A timeout or provider error can have an unknown financial outcome.
-        // Keep the same reference available for status reconciliation; never
-        // create a second collection automatically.
-        console.error("QOSPAY subscription collection outcome requires reconciliation", {
-          transRef,
-          errorName: error instanceof Error ? error.name : "unknown",
-          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
-        });
-        return { status: "pending" as const, reference: transRef, message: "Demande transmise. Vérification du statut en cours." };
-      }
-    }
+    // QOSPAY is intentionally disabled. The validator also rejects new QOSPAY requests.
     const key = process.env["FEDAPAY_SECRET_KEY"];
     if (!key) return { status: "not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
