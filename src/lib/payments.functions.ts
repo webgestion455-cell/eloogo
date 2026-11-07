@@ -393,16 +393,26 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
     const normalized = normalizeQosPayTransactionStatus(status);
     if (normalized === "PENDING") return { status: "pending" as const };
     if (normalized === "FAILED") {
-      await supabaseAdmin.from("payment_events").update({ payload: { ...payload, status: "failed", lastCheckedAt: new Date().toISOString() } as never })
+      const failedPayload = { ...payload, status: "failed", lastCheckedAt: new Date().toISOString() };
+      await supabaseAdmin.from("payment_events").update({ payload: failedPayload as never })
         .eq("id", "qospay_plan_intent_" + data.transRef);
+      if (typeof payload.idempotencyKey === "string") {
+        await supabaseAdmin.from("payment_events").update({ payload: failedPayload as never })
+          .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+      }
       return { status: "failed" as const };
     }
     if (normalized !== "SUCCESSFUL") return { status: "review_required" as const };
     const expected = Number(payload.amount);
     const actual = Number(status.requestedAmount ?? status.amount);
     if (String(payload.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== expected) {
-      await supabaseAdmin.from("payment_events").update({ payload: { ...payload, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() } as never })
+      const reviewPayload = { ...payload, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() };
+      await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
         .eq("id", "qospay_plan_intent_" + data.transRef);
+      if (typeof payload.idempotencyKey === "string") {
+        await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
+          .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+      }
       throw new Error("payment_amount_mismatch");
     }
     const { activatePaidPeriod } = await import("@/lib/activate-plan.server");
