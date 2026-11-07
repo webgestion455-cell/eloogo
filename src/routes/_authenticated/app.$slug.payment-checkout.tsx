@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -38,6 +38,7 @@ type Provider = "fedapay" | "qospay" | "stripe" | "paypal";
 function UnifiedPaymentCheckout() {
   const { tenant, can } = useTenant();
   const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const cfgFn = useServerFn(paymentsConfigured);
   const quoteFn = useServerFn(quoteDomain);
   const domainBuyFn = useServerFn(purchaseDomain);
@@ -132,10 +133,8 @@ function UnifiedPaymentCheckout() {
   const displayCurrency = provider === "qospay" && search.type === "domain" ? "XOF" : currency;
 
   function chooseMethod(next: Method) {
-    const params = new URLSearchParams(window.location.search);
-    params.set("step", "provider");
-    params.set("method", next);
-    window.location.assign(`/app/${tenant.slug}/payment-checkout?${params.toString()}`);
+    setProvider(null);
+    void navigate({ search: (previous) => ({ ...previous, step: "provider", method: next }) });
   }
 
   async function payNow() {
@@ -232,7 +231,7 @@ function UnifiedPaymentCheckout() {
               </button>)}
             </div>}
           </> : <>
-            <button type="button" onClick={() => { const params = new URLSearchParams(window.location.search); params.delete("step"); params.delete("method"); window.location.assign(`/app/${tenant.slug}/payment-checkout?${params.toString()}`); }} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Changer de moyen de paiement</button>
+            <button type="button" onClick={() => { setProvider(null); void navigate({ search: (previous) => ({ ...previous, step: undefined, method: undefined }) }); }} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Changer de moyen de paiement</button>
             <div><h2 className="font-semibold">{providerTitle}</h2></div>
             {providerOptions.length ? <div className="grid gap-3 sm:grid-cols-2">
               {providerOptions.map((item) => <button key={item.id} type="button" onClick={() => setProvider(item.id)} className={`flex min-h-20 min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition hover:border-pink/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink sm:min-h-24 sm:gap-4 sm:rounded-2xl sm:p-4 ${provider === item.id ? "border-pink bg-pink/5 ring-2 ring-pink/15" : "bg-background"}`}>
