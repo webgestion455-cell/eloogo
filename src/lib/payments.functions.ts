@@ -66,12 +66,21 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
 
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const visible = await visibleMethods();
+  const { data: providers } = await supabaseAdmin.from("payment_providers")
+    .select("id,enabled,account_status,maintenance")
+    .in("id", ["fedapay", "kkiapay", "qospay"]);
+  const providerReady = (id: string) => {
+    const provider = providers?.find((item) => item.id === id);
+    return Boolean(provider?.enabled && provider.account_status === "active" && !provider.maintenance);
+  };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
-    qospay: process.env["QOSPAY_ENABLED"] === "true" && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && visible.mobile_money,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && providerReady("fedapay") && visible.mobile_money,
+    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
+    kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"]) && providerReady("kkiapay"),
     visible,
   };
 });
