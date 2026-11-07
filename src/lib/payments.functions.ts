@@ -271,7 +271,8 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     if (!/^\d{8,15}$/.test(msisdn)) throw new Error("invalid_payment_phone");
     // QOSPAY Merchant API references are limited to 18 characters.
     const transRef = createQosPayTransactionReference();
-    const { error: intentError } = await context.supabase.from("payment_events").insert({
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: intentError } = await supabaseAdmin.from("payment_events").insert({
       id: `qospay_plan_intent_${transRef}`,
       type: "qospay.subscription.intent",
       payload: { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount, currency: "XOF", operatorId: operator.operatorId, createdAt: new Date().toISOString() } as never,
@@ -298,7 +299,8 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
-    const { data: intent, error: intentError } = await context.supabase.from("payment_events")
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: intent, error: intentError } = await supabaseAdmin.from("payment_events")
       .select("payload").eq("id", `qospay_plan_intent_${data.transRef}`).eq("type", "qospay.subscription.intent").maybeSingle();
     if (intentError || !intent?.payload) throw new Error("payment_intent_not_found");
     const payload = intent.payload as Record<string, unknown>;
