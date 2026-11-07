@@ -224,7 +224,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
       db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "qospay").maybeSingle(),
     ]);
-    const qosAuthorized = Boolean(qosProviderResult.data?.enabled
+    const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
       && qosProviderResult.data.environment === "live"
       && qosProviderResult.data.account_status === "active"
       && qosProviderResult.data.api_status === "connected"
