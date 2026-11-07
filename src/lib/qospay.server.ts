@@ -64,21 +64,21 @@ export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?
 
 /** Convert a national number to the digits-only international format expected by QosPay. */
 export function normalizeQosPayMsisdn(value: string, countryValue: string): string {
-  let digits = value.replace(/\\D/g, "");
+  let digits = value.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
-  const normalize = (input: string) => input.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  const normalize = (input: string) => input.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toUpperCase();
   const requested = normalize(countryValue);
   const country = COUNTRIES.find((item) =>
     normalize(item.code) === requested || normalize(item.dial) === requested || normalize(item.name) === requested
   );
   if (!country) throw new QosPayError("Pays non pris en charge par QOSPAY.");
-  const dial = country.dial.replace(/\\D/g, "");
+  const dial = country.dial.replace(/\D/g, "");
   if (!dial) throw new QosPayError("Indicatif téléphonique QOSPAY indisponible.");
   if (!digits.startsWith(dial)) {
     if (digits.length < 8 || digits.length > 10) throw new QosPayError("Numéro Mobile Money QOSPAY invalide.");
     digits = dial + digits;
   }
-  if (!/^\\d{11,15}$/.test(digits)) throw new QosPayError("Numéro Mobile Money QOSPAY invalide.");
+  if (!/^\d{11,15}$/.test(digits)) throw new QosPayError("Numéro Mobile Money QOSPAY invalide.");
   return digits;
 }
 
