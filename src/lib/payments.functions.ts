@@ -137,11 +137,11 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const visible = await visibleMethods();
   const { data: providers } = await supabaseAdmin.from("payment_providers")
-    .select("id,enabled,account_status,api_status,maintenance")
+    .select("id,enabled,environment,account_status,api_status,maintenance")
     .in("id", ["fedapay", "kkiapay", "qospay"]);
   const providerReady = (id: string) => {
     const provider = providers?.find((item) => item.id === id);
-    return Boolean(provider?.enabled && provider.account_status === "active" && provider.api_status === "connected" && !provider.maintenance);
+    return Boolean(provider?.enabled && provider.environment === "live" && provider.account_status === "active" && provider.api_status === "connected" && !provider.maintenance);
   };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
