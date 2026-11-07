@@ -37,7 +37,7 @@ import { COUNTRIES } from "@/lib/countries";
 /** Keep collection routes matching the country (QOSPAY uses dialling codes) and XOF. */
 export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?: string | null): QosOperatorGroup[] {
   if (!Array.isArray(groups) || !countryValue) return [];
-  const normalize = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toUpperCase();
   const requested = normalize(countryValue);
   const country = COUNTRIES.find((item) =>
     normalize(item.code) === requested
