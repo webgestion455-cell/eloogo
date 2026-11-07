@@ -108,7 +108,7 @@ function UnifiedPaymentCheckout() {
 
   function chooseProvider(next: Provider) {
     setProvider(next);
-    void navigate({ search: (previous) => ({ ...previous, step: "provider", provider: next, reference: undefined }) });
+    void navigate({ search: (previous) => ({ ...previous, step: "provider", provider: next }) });
   }
 
   function goToReview() {
