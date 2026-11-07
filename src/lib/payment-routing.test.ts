@@ -20,6 +20,10 @@ describe("central payment routing", () => {
     expect(resolvePaymentRoute({merchantCountry:"CI",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
       [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
   });
+  it("rejects an explicit FedaPay override when Benin is involved", () => {
+    expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"CI",currency:"XOF",purpose:"merchant_order",method:"mtn_momo",providerOverride:"fedapay"},
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)]).status).toBe("unavailable");
+  });
   it("does not route an account awaiting provider verification", () => {
     const p=base("qospay",1); p.accountStatus="pending_verification";
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"eloogo_live_credits",method:"mtn_momo"},[p]).status).toBe("unavailable");
