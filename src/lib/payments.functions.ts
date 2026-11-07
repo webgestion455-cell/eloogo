@@ -268,20 +268,18 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     if (!operator) throw new Error("invalid_payment_operator");
     const msisdn = data.msisdn.replace(/[^0-9]/g, "");
     if (!/^\d{8,15}$/.test(msisdn)) throw new Error("invalid_payment_phone");
+    // QOSPAY Merchant API references are limited to 18 characters.
     const transRef = createQosPayTransactionReference();
-    // The existing callback/status reconciler recognises this canonical plan reference.
-    const planRef = `ELOOGO_PLAN_${data.tenantId.replace(/-/g, "")}_${data.plan}_${data.cycle}_${crypto.randomUUID().replace(/-/g, "").slice(0,16).toLowerCase()}`;
-    // QOSPAY references are unique and are stored as the provider reference used by the reconciler.
     const { error: intentError } = await context.supabase.from("payment_events").insert({
-      id: `qospay_plan_intent_${planRef}`,
+      id: `qospay_plan_intent_${transRef}`,
       type: "qospay.subscription.intent",
-      payload: { transRef: planRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount, currency: "XOF", operatorId: operator.operatorId, createdAt: new Date().toISOString() } as never,
+      payload: { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount, currency: "XOF", operatorId: operator.operatorId, createdAt: new Date().toISOString() } as never,
     });
     if (intentError) throw new Error("payment_intent_persistence_failed");
     const email = String(context.claims?.email ?? "").trim();
     const result = await requestQosPayCollection({
       amount: String(amount),
-      transRef: planRef,
+      transRef,
       msisdn,
       operatorId: operator.operatorId,
       countryCode: operator.countryCode,
@@ -289,35 +287,38 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
       customerEmail: email || undefined,
     });
     if (String(result.code ?? "") !== "201") throw new Error("payment_provider_rejected");
-    return { status: "pending" as const, transRef: planRef };
+    return { status: "pending" as const, transRef };
   });
 
 /** Reconcile a pending QOSPAY subscription against the authenticated Merchant API status endpoint. */
 export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), transRef: z.string().regex(/^ELOOGO_PLAN_[0-9a-f]{32}_(pro|business)_(monthly|yearly)_[a-z0-9]{16}$/i) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), transRef: z.string().regex(/^ELG[0-9A-F]{15}$/i) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
-    const match = /^ELOOGO_PLAN_([0-9a-f]{32})_(pro|business)_(monthly|yearly)_([a-z0-9]{16})$/i.exec(data.transRef);
-    if (!match || match[1]?.toLowerCase() !== data.tenantId.replace(/-/g, "").toLowerCase()) throw new Error("forbidden");
+    const { data: intent, error: intentError } = await context.supabase.from("payment_events")
+      .select("payload").eq("id", `qospay_plan_intent_${data.transRef}`).eq("type", "qospay.subscription.intent").maybeSingle();
+    if (intentError || !intent?.payload) throw new Error("payment_intent_not_found");
+    const payload = intent.payload as Record<string, unknown>;
+    if (String(payload.tenantId) !== data.tenantId) throw new Error("forbidden");
+    const plan = String(payload.plan);
+    const cycle = String(payload.cycle);
+    if (!["pro", "business"].includes(plan) || !["monthly", "yearly"].includes(cycle)) throw new Error("invalid_payment_intent");
     const status = await getQosPayTransactionStatus(data.transRef);
     const normalized = String(status.status ?? "").toUpperCase();
     if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED") return { status: "pending" as const };
     if (normalized !== "SUCCESSFUL") return { status: "failed" as const };
-    const [{ data: price }] = await Promise.all([
-      context.supabase.from("plan_prices").select("currency,monthly,yearly").eq("plan_code", match[2]!).eq("region", "africa").single(),
-    ]);
-    const expected = Number(match[3] === "yearly" ? price?.yearly : price?.monthly);
+    const expected = Number(payload.amount);
     const actual = Number(status.requestedAmount ?? status.amount);
-    if (!price || String(price.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== expected) {
+    if (String(payload.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== expected) {
       throw new Error("payment_amount_mismatch");
     }
     const { activatePaidPeriod } = await import("@/lib/activate-plan.server");
     const activated = await activatePaidPeriod({
       eventId: `qospay_${data.transRef}`,
       provider: "qospay",
-      ref: `${data.tenantId}:${match[2]}:${match[3]}`,
+      ref: `${data.tenantId}:${plan}:${cycle}`,
       amount: actual,
       currency: "XOF",
       payload: { transRef: data.transRef, status: normalized, providerReference: status.providerReference ?? null },
