@@ -56,6 +56,7 @@ function UnifiedPaymentCheckout() {
   const [qosPaymentStartedAt, setQosPaymentStartedAt] = useState<number | null>(null);
   const [qosPaymentMessage, setQosPaymentMessage] = useState<string | null>(null);
   const [qosPaymentInstructions, setQosPaymentInstructions] = useState<Record<string, unknown> | null>(null);
+  const [qosPaymentContinuationUrl, setQosPaymentContinuationUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [years, setYears] = useState(search.years ?? 1);
   const cfg = useQuery({ queryKey: ["central-payment-config"], queryFn: () => cfgFn(), staleTime: 60000, retry: 1 });
@@ -147,7 +148,7 @@ function UnifiedPaymentCheckout() {
     }
     setBusy(true);
     try {
-      let result: { status: string; url?: string; reference?: string; message?: string; instructions?: Record<string, unknown> | null };
+      let result: { status: string; url?: string; reference?: string; message?: string; instructions?: Record<string, unknown> | null; continuationUrl?: string };
       if (search.type === "subscription") {
         const base = { tenantId: tenant.id, plan: search.plan!, cycle: search.cycle!, region: search.region! };
         if (provider === "stripe") result = await subscriptionCardFn({ data: base });
@@ -168,6 +169,7 @@ function UnifiedPaymentCheckout() {
           setQosPaymentStartedAt(Date.now());
           setQosPaymentMessage(result.message ?? "Demande de paiement envoyée. Confirmez-la sur votre téléphone.");
           setQosPaymentInstructions(result.instructions ?? null);
+          setQosPaymentContinuationUrl(result.continuationUrl ?? null);
           toast.success("Demande QOSPAY envoyée. Confirmez le paiement sur votre téléphone.");
         } else {
           toast.success("Demande envoyée. Confirmez le paiement sur votre téléphone. Le service sera activé après confirmation effective.");
@@ -266,6 +268,7 @@ function UnifiedPaymentCheckout() {
               {qosPaymentInstructions && Object.entries(qosPaymentInstructions).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) =>
                 <div key={key} className="mt-2 flex flex-wrap justify-between gap-2 border-t pt-2 text-xs"><span className="text-muted-foreground">{key.replace(/([A-Z])/g, " $1")}</span><span className="break-all font-medium">{String(value)}</span></div>
               )}
+              {qosPaymentContinuationUrl && <a href={qosPaymentContinuationUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition hover:border-pink hover:text-pink">Continuer le paiement</a>}
               <p className="mt-2 break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
               {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
               {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
