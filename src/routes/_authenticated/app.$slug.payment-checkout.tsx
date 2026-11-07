@@ -88,7 +88,7 @@ function UnifiedPaymentCheckout() {
     retry: 1,
     refetchInterval: (query) => {
       const status = String(query.state.data?.status ?? "").toUpperCase();
-      if (status === "SUCCESSFUL" || status === "FAILED") return false;
+      if (status === "FAILED" || (status === "SUCCESSFUL" && query.state.data?.reconciled)) return false;
       const elapsed = qosPaymentStartedAt ? Date.now() - qosPaymentStartedAt : 0;
       return elapsed < 15000 ? 5000 : elapsed < 60000 ? 15000 : elapsed < 180000 ? 30000 : 60000;
     },
@@ -256,7 +256,7 @@ function UnifiedPaymentCheckout() {
               <div className="flex items-center gap-2">
                 {qosPaymentStatus.data?.status === "SUCCESSFUL" ? <Check className="h-5 w-5 text-success" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
                 <p className="text-sm font-semibold">
-                  {qosPaymentStatus.data?.status === "SUCCESSFUL" ? "Paiement confirmé" :
+                  {qosPaymentStatus.data?.status === "SUCCESSFUL" ? (qosPaymentStatus.data.reconciled ? "Paiement confirmé" : "Paiement reçu · activation en cours") :
                     qosPaymentStatus.data?.status === "FAILED" ? "Paiement non abouti" :
                     qosPaymentStatus.data?.status === "REVERSAL_REVIEW_REQUIRED" ? "Paiement en vérification par QOSPAY" :
                     "En attente de votre confirmation"}
