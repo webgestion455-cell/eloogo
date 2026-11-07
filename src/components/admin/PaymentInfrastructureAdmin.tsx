@@ -84,7 +84,7 @@ export function PaymentInfrastructureAdmin() {
       <div className="rounded-2xl border bg-card p-5">
         <div className="flex items-start gap-3">
           <Settings2 className="mt-1 h-5 w-5 shrink-0 text-primary"/>
-          <div><h2 className="font-semibold">Configuration des paiements</h2>
+          <div><h2 className="font-semibold">Infrastructure de paiement</h2>
             <p className="mt-1 text-sm text-muted-foreground">Centre de contrôle des prestataires. Les paiements restent fermés tant que les identifiants, le compte marchand et les routes ne sont pas vérifiés.</p>
           </div>
         </div>
