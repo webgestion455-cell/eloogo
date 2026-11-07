@@ -110,6 +110,43 @@ export class QosPayError extends Error {
   }
 }
 
+/** Translate documented QOSPAY collection rejection codes into customer-safe French messages. */
+export function getQosPayFailureMessage(error: unknown): string {
+  const code = error && typeof error === "object" && "responseCode" in error
+    ? String(error.responseCode ?? "").trim()
+    : "";
+  const rawMessage = error instanceof Error ? error.message : "";
+  const message = rawMessage.toLowerCase();
+  if (["529", "10"].includes(code) || /insufficient|low balance|solde insuffisant|fonds insuffisants/i.test(rawMessage)) {
+    return "Solde insuffisant sur votre compte Mobile Money. Rechargez votre compte puis réessayez.";
+  }
+  if (code === "515" || /wrong network|another network|réseau différent/i.test(rawMessage)) {
+    return "Ce numéro ne correspond pas à l'opérateur sélectionné. Vérifiez l'opérateur et le numéro.";
+  }
+  if (code === "8" || /password_error|wrong pin|pin incorrect/i.test(rawMessage)) {
+    return "Le code PIN Mobile Money saisi sur votre téléphone est incorrect. Relancez une demande et vérifiez votre PIN.";
+  }
+  if (code === "7" || /locked_error|account locked|compte bloqué/i.test(rawMessage)) {
+    return "Votre compte Mobile Money semble bloqué. Contactez votre opérateur avant de réessayer.";
+  }
+  if (code === "527" || /resource_not_found|network issue|network unavailable/i.test(rawMessage)) {
+    return "Le réseau de l'opérateur est momentanément indisponible. Aucun paiement n'a été confirmé. Réessayez plus tard.";
+  }
+  if (code === "849" || /validation check|validation failed/i.test(rawMessage)) {
+    return "Les informations de paiement n'ont pas été acceptées. Vérifiez le numéro et l'opérateur.";
+  }
+  if (code === "401" || /unauthorized|authentication/i.test(rawMessage)) {
+    return "Le service de paiement est temporairement indisponible. Contactez le support ElooGo.";
+  }
+  if (code === "100" || code === "95" || code === "-1" || /transaction failed|couldnt be completed/i.test(rawMessage)) {
+    return "L'opérateur n'a pas pu effectuer ce paiement. Aucun montant n'a été confirmé comme débité.";
+  }
+  if (code === "33" || /contact qos/i.test(rawMessage)) {
+    return "QOSPAY doit vérifier cette transaction. Ne relancez pas le paiement avant confirmation du support.";
+  }
+  return "Le prestataire a refusé ou n'a pas pu traiter la demande. Aucun crédit ElooGo n'a été ajouté.";
+}
+
 let cachedToken: { value: string; expiresAt: number } | null = null;
 let loginInFlight: Promise<string> | null = null;
 
