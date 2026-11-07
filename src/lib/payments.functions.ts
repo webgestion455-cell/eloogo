@@ -142,10 +142,9 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
     .in("id", ["fedapay", "kkiapay", "qospay"]);
   const providerReady = (id: string) => {
     const provider = providers?.find((item) => item.id === id);
-    if (!provider?.enabled || provider.account_status !== "active" || provider.maintenance) return false;
-    // Keep existing providers' established activation rules; QosPay alone requires
-    // the new Merchant API connection check and explicit Live environment.
-    return id !== "qospay" || (provider.environment === "live" && provider.api_status === "connected");
+    return Boolean(provider?.enabled && provider.environment === "live"
+      && provider.account_status === "active" && provider.api_status === "connected"
+      && !provider.maintenance);
   };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
@@ -181,6 +180,13 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
+    if (data.provider === "fedapay") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: provider } = await supabaseAdmin.from("payment_providers")
+        .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
+      if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active"
+        || provider.api_status !== "connected" || provider.maintenance) return { status: "not_configured" as const };
+    }
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
