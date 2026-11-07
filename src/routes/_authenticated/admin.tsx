@@ -53,7 +53,7 @@ const SECTIONS = [
   { id: "billing", label: "Abonnements & revenus", icon: CreditCard, group: "Finance" },
   { id: "live-billing", label: "ElooGo Live · Crédits & revenus", icon: WalletCards, group: "Finance" },
   { id: "payouts", label: "Reversements", icon: Send, group: "Finance" },
-  { id: "payments", label: "Configuration des paiements", icon: CreditCard, group: "Finance" },
+  { id: "payments", label: "Infrastructure de paiement", icon: CreditCard, group: "Finance" },
   { id: "plans", label: "Tarifs par région", icon: Tags, group: "Finance" },
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
