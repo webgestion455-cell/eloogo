@@ -46,11 +46,6 @@ function Billing() {
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
   const qosStartFn = useServerFn(startQosPaySubscriptionCollection);
   const qosCheckFn = useServerFn(checkQosPaySubscriptionStatus);
-  const { data: qosOperatorData } = useQuery({
-    queryKey: ["qospay-subscription-operators", tenant.id],
-    queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
-    enabled: isBenin && Boolean(data?.cfg.qospay),
-  });
   
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
@@ -58,6 +53,12 @@ function Billing() {
       const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
       return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
     },
+  });
+
+  const { data: qosOperatorData } = useQuery({
+    queryKey: ["qospay-subscription-operators", tenant.id],
+    queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
+    enabled: isBenin && Boolean(data?.cfg.qospay),
   });
 
   const methods = data?.cfg ? methodsFor(region).filter((m) =>
