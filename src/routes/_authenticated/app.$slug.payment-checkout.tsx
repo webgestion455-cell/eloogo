@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, Check, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
+import { ArrowLeft, Check, CircleX, AlertCircle, RefreshCw, LockKeyhole, ShieldCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
@@ -260,7 +260,7 @@ function UnifiedPaymentCheckout() {
             </div>}
             {qosPaymentRef && provider === "qospay" && <div className="rounded-xl border bg-background p-3 sm:rounded-2xl sm:p-4">
               <div className="flex items-center gap-2">
-                {qosPaymentStatus.data?.status === "SUCCESSFUL" ? <Check className="h-5 w-5 text-success" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
+                {qosPaymentStatus.data?.status === "SUCCESSFUL" ? <Check className="h-5 w-5 text-success" /> : qosPaymentStatus.data?.status === "FAILED" ? <CircleX className="h-5 w-5 text-destructive" /> : qosPaymentStatus.data?.status === "REVERSAL_REVIEW_REQUIRED" ? <AlertCircle className="h-5 w-5 text-amber-600" /> : <Loader2 className="h-4 w-4 animate-spin text-pink" />}
                 <p className="text-sm font-semibold">
                   {qosPaymentStatus.data?.status === "SUCCESSFUL" ? (qosPaymentStatus.data.reconciled ? "Paiement confirmé" : "Paiement reçu · activation en cours") :
                     qosPaymentStatus.data?.status === "FAILED" ? "Paiement non abouti" :
@@ -273,7 +273,10 @@ function UnifiedPaymentCheckout() {
                 <div key={key} className="mt-2 flex flex-wrap justify-between gap-2 border-t pt-2 text-xs"><span className="text-muted-foreground">{key.replace(/([A-Z])/g, " $1")}</span><span className="break-all font-medium">{String(value)}</span></div>
               )}
               {qosPaymentContinuationUrl && <a href={qosPaymentContinuationUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-10 items-center justify-center rounded-xl border px-4 text-sm font-semibold transition hover:border-pink hover:text-pink">Continuer le paiement</a>}
-              <p className="mt-2 break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
+                {qosPaymentStatus.data?.status !== "SUCCESSFUL" && qosPaymentStatus.data?.status !== "FAILED" && <button type="button" onClick={() => void qosPaymentStatus.refetch()} disabled={qosPaymentStatus.isFetching} className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition hover:border-pink hover:text-pink disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${qosPaymentStatus.isFetching ? "animate-spin" : ""}`} />Vérifier maintenant</button>}
+              </div>
               {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
               {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
               {qosPaymentStatus.data?.status === "FAILED" && <p className="mt-2 text-xs text-muted-foreground">Vous pouvez revenir à votre espace après vérification de votre transaction.</p>}
