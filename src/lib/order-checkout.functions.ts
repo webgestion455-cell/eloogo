@@ -118,7 +118,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const secrets = secretsResult.data;
     const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
     const kkiapayAvailable = Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"]
-      && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && kkiapayProviderResult.data?.enabled
+      && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live" && kkiapayProviderResult.data?.enabled
       && kkiapayProviderResult.data.environment === "live"
       && kkiapayProviderResult.data.account_status === "active"
       && kkiapayProviderResult.data.api_status === "connected"
@@ -254,7 +254,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
     ]);
-    const kkiapayAuthorized = Boolean(collectionMode === "platform" && kkiapayPublicKey && kkiapayPrivateKey && kkiapaySecret && process.env["KKIAPAY_WEBHOOK_SECRET"]
+    const kkiapayAuthorized = Boolean(collectionMode === "platform" && kkiapayPublicKey && kkiapayPrivateKey && kkiapaySecret && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live"
       && kkiapayProviderResult.data?.enabled && kkiapayProviderResult.data.environment === "live"
       && kkiapayProviderResult.data.account_status === "active" && kkiapayProviderResult.data.api_status === "connected"
       && !kkiapayProviderResult.data.maintenance && qosMerchantResult.data?.enabled === true
