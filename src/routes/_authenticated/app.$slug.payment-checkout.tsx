@@ -192,7 +192,7 @@ function UnifiedPaymentCheckout() {
         qospay_operator_unavailable: "Aucun opérateur compatible n'est actif pour le pays de cet espace.",
         qospay_collection_failed: "La demande de paiement a été refusée. Aucun paiement n'a été confirmé.",
         qospay_intent_persistence_failed: "Impossible d'enregistrer la demande avant son envoi. Aucun paiement n'a été demandé.",
-        qospay_authentication_failed: "Les identifiants QOSPAY ne permettent pas de démarrer la demande. Contactez le support QOSPAY.",
+        qospay_authentication_failed: "QOSPAY refuse l'accès au service pour ce compte ou cette adresse IP. Contactez leur support.",
         invalid_plan: "Cette offre n'est plus disponible au tarif demandé.",
         unavailable: "Ce domaine n'est plus disponible.",
         provider_error: "Le prestataire n'a pas pu démarrer le paiement.",
