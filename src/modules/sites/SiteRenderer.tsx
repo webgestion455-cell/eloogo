@@ -23,7 +23,7 @@ import { CommerceProductCatalog } from "@/components/sites/CommerceProductCatalo
 import { shouldRenderContentSection } from "./public-section-visibility";
 
 type KkiapayWidgetResult = { transactionId?: string; id?: string };
-async function runKkiapayWidget(input: { amount: number; key: string; orderId: string; sandbox: boolean }): Promise<string | null> {
+async function runKkiapayWidget(input: { amount: number; key: string; orderId: string; sandbox: boolean; country: string; phone: string; name: string; email?: string }): Promise<string | null> {
   const w = window as Window & {
     openKkiapayWidget?: (options: Record<string, unknown>) => void;
     addSuccessListener?: (callback: (response: KkiapayWidgetResult) => void) => void;
@@ -65,7 +65,12 @@ async function runKkiapayWidget(input: { amount: number; key: string; orderId: s
       key: input.key,
       sandbox: input.sandbox,
       partnerId: input.orderId,
-      data: { orderId: input.orderId },
+      data: JSON.stringify({ orderId: input.orderId }),
+      phone: input.phone.replace(/\\D/g, ""),
+      name: input.name,
+      email: input.email,
+      countries: [input.country],
+      paymentmethod: ["momo"],
     });
   });
 }
@@ -1552,6 +1557,10 @@ function Checkout({
             key: res.publicKey,
             orderId: res.order_id,
             sandbox: res.sandbox,
+            country: res.country,
+            phone: f.phone,
+            name: f.name,
+            email: f.email || undefined,
           });
           if (!transactionId) {
             await markOrderPaymentFailed({ data: { orderId: res.order_id, trackingToken: res.token } });
