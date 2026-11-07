@@ -65,7 +65,7 @@ async function runKkiapayWidget(input: { amount: number; key: string; orderId: s
       key: input.key,
       sandbox: input.sandbox,
       partnerId: input.orderId,
-      data: JSON.stringify({ orderId: input.orderId }),
+      data: { orderId: input.orderId },
     });
   });
 }
@@ -1564,6 +1564,8 @@ function Checkout({
           });
           if (verified.paymentStatus === "paid") {
             toast.success("Paiement confirmé avec succès.");
+          } else if (verified.paymentStatus === "rejected") {
+            toast.error("KKiaPay a refusé ou interrompu le paiement.");
           } else {
             toast.message("Paiement reçu en cours de vérification. Le suivi sera actualisé.");
           }
