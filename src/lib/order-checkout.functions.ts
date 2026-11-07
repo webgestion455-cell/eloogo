@@ -556,13 +556,38 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         const definitelyRejected = responseCode === "PERSISTENCE_FAILED"
           || (httpStatus >= 400 && httpStatus < 500 && ![408, 429].includes(httpStatus));
         if (definitelyRejected) {
+          console.error("QOSPAY order collection was rejected before payment", {
+            orderId: order_id, transRef, httpStatus: httpStatus || null, responseCode: responseCode || null,
+          });
+          // Safe failover is allowed only for a definitive pre-debit rejection.
+          // Pending, timeout and 5xx outcomes remain pending to prevent a second debit.
+          if (kkiapayAuthorized && (isBeninCountry || !fedapayKey)) {
+            const { error: fallbackError } = await db.from("orders").update({
+              payment_mode: "platform",
+              payment_flow: "online",
+              payment_reference: "kkiapay:" + order_id,
+              payment_status: "pending",
+              updated_at: new Date().toISOString(),
+            }).eq("id", order_id).eq("payment_reference", transRef).neq("payment_status", "paid");
+            if (fallbackError) throw new Error("Impossible de préparer le repli KKiaPay après le refus QOSPAY.");
+            return {
+              status: "kkiapay_widget" as const,
+              order_id,
+              token: tracking_token,
+              amount: Math.round(total),
+              currency: String(tenant.currency ?? "XOF").toUpperCase(),
+              publicKey: kkiapayPublicKey!,
+              sandbox: process.env["KKIAPAY_ENV"] !== "live",
+              country: kkiapayCoverageCountry,
+              phone: data.phone,
+              name: data.name,
+              email: data.email || undefined,
+            };
+          }
           await db.from("orders").update({
             payment_status: "failed",
             updated_at: new Date().toISOString(),
           }).eq("id", order_id).eq("payment_reference", transRef).neq("payment_status", "paid");
-          console.error("QOSPAY order collection was rejected before payment", {
-            orderId: order_id, transRef, httpStatus: httpStatus || null, responseCode: responseCode || null,
-          });
           return {
             status: "redirect" as const,
             url: originUrl + "/track/" + encodeURIComponent(tracking_token) + "?payment_interrupted=1",
