@@ -118,7 +118,13 @@ export function PaymentInfrastructureAdmin() {
 
   async function update(row:ProviderRow, patch:Partial<Pick<ProviderRow,"enabled"|"environment"|"maintenance">>) {
     const {data:userData}=await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
-    const {error}=await db.from("payment_providers").update({...patch,updated_at:new Date().toISOString()}).eq("id",row.id);
+    const environmentChanged = Boolean(patch.environment && patch.environment !== row.environment);
+    const values = {
+      ...patch,
+      ...(environmentChanged ? { api_status: "not_checked", last_checked_at: null, last_error: null } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    const {error}=await db.from("payment_providers").update(values).eq("id",row.id);
     if(error){toast.error("Impossible d'enregistrer la configuration.");return;}
     const audit=await paymentDb.from("payment_audit_logs").insert({
       actor_id:userData.user?.id??null, action:"payment.provider.configuration.updated",
