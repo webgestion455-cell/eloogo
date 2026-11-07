@@ -90,7 +90,7 @@ function LiveMessageWalletPage(){
    if(isBenin){
     if(!config.data?.qospay){toast.error("QosPay n'est pas encore activé en production sur ElooGo.");return;}
     if(!qosOperator||!qosPhone.trim()){toast.error("Sélectionnez votre opérateur et saisissez le numéro Mobile Money.");return;}
-    const signature=JSON.stringify([tenant.id,count,qosOperator,qosPhone.replace(/\\D/g,"")]);
+    const signature=JSON.stringify([tenant.id,count,qosOperator,qosPhone.replace(/\D/g,"")]);
     if(!qosRequest.current||qosRequest.current.signature!==signature)qosRequest.current={signature,id:crypto.randomUUID()};
     const result=await checkout({data:{tenantId:tenant.id,quantity:count,provider:"qospay",operatorId:qosOperator,msisdn:qosPhone,idempotencyKey:qosRequest.current.id}});
     if(result.status==="pending"){
