@@ -86,4 +86,9 @@ describe("QOSPAY collection failure messages", () => {
     expect(getQosPayFailureMessage({ responseCode: "400", message: "Invalid request" }))
       .toMatch(/refusé ou n'a pas pu traiter/);
   });
+
+  it("keeps provider status-review instructions explicit", () => {
+    expect(getQosPayFailureMessage({ responseCode: "33" }))
+      .toMatch(/vérifier cette transaction/);
+  });
 });
