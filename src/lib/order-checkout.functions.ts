@@ -29,6 +29,7 @@ const CheckoutInput = z.object({
   items: z.array(ItemSchema).min(1),
   promo: z.string().optional().default(""),
   paymentMethod: z.enum(["cash", "mobile_money", "card", "transfer"]),
+  operatorId: z.string().trim().max(80).optional(),
 });
 
 /** Safe manual payment instructions for the holder of a valid order-tracking token. */
@@ -87,10 +88,37 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const settings = (tenant.settings ?? {}) as Record<string, unknown>;
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
     const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
-    const [{ data: secrets }, visible] = await Promise.all([
+    const [secretsResult, visible, qosProviderResult, qosMerchantResult, qosAccountResult] = await Promise.all([
       db.from("tenant_payment_secrets").select("fedapay_secret_key,stripe_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
       import("@/lib/payment-visibility.server").then((m) => m.visibleMethods()),
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
+      db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
+      db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "qospay").maybeSingle(),
     ]);
+    const secrets = secretsResult.data;
+    const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
+    const qosAuthorized = Boolean(qosProviderResult.data?.enabled
+      && qosProviderResult.data.environment === "live"
+      && qosProviderResult.data.account_status === "active"
+      && qosProviderResult.data.api_status === "connected"
+      && !qosProviderResult.data.maintenance
+      && qosMerchantResult.data?.enabled === true
+      && qosMerchantResult.data.collection_mode === "platform_authorized"
+      && qosAccountResult.data?.account_status === "active"
+      && tenantCountry);
+    let qosOperators: Array<{ operatorId: string; description: string }> = [];
+    if (qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
+      try {
+        const qos = await import("@/lib/qospay.server");
+        const groups = qos.qosPayCollectionGroups(await qos.listQosPayOperators(), tenantCountry);
+        qosOperators = groups.flatMap((group) => group.operators.map((operator) => ({
+          operatorId: operator.operatorId,
+          description: operator.description || operator.operatorId,
+        })));
+      } catch (error) {
+        console.warn("QOSPAY order operators unavailable", error instanceof Error ? error.name : "unknown");
+      }
+    }
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
     const manualMobileMoneyConfigured = collectionMode === "direct"
@@ -109,6 +137,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     return {
       methods,
       paymentDetails: {
+        qosOperators,
         mobileMoney: manualMobileMoneyConfigured ? {
           operator: String(settings.direct_mobile_money_operator ?? ""),
           phone: String(settings.direct_mobile_money_phone ?? ""),
@@ -156,6 +185,33 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && typeof s.direct_mobile_money_phone === "string"
       && s.direct_mobile_money_phone.trim().length >= 6;
+    const tenantCountry = String(s.country_code ?? s.country ?? "");
+    const [qosProviderResult, qosMerchantResult, qosAccountResult] = await Promise.all([
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
+      db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
+      db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "qospay").maybeSingle(),
+    ]);
+    const qosAuthorized = Boolean(qosProviderResult.data?.enabled
+      && qosProviderResult.data.environment === "live"
+      && qosProviderResult.data.account_status === "active"
+      && qosProviderResult.data.api_status === "connected"
+      && !qosProviderResult.data.maintenance
+      && qosMerchantResult.data?.enabled === true
+      && qosMerchantResult.data.collection_mode === "platform_authorized"
+      && qosAccountResult.data?.account_status === "active"
+      && tenantCountry);
+    let qosOperator: { operatorId: string; description: string; countryCode: string; currencyCode: string } | null = null;
+    if (data.paymentMethod === "mobile_money" && qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
+      if (!data.operatorId) throw new Error("Veuillez sélectionner votre opérateur Mobile Money.");
+      const qos = await import("@/lib/qospay.server");
+      qosOperator = await qos.resolveQosPayCollectionOperator(tenantCountry, data.operatorId);
+      if (!qosOperator) throw new Error("L'opérateur sélectionné n'est pas disponible pour ce pays.");
+    }
+    const normalizedCountry = tenantCountry.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
+    const isBeninCountry = normalizedCountry === "BJ" || normalizedCountry === "BENIN";
+    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && collectionMode === "platform") {
+      throw new Error("Le paiement Mobile Money en ligne au Bénin nécessite un compte QOSPAY marchand activé pour cet établissement.");
+    }
     const manualBankConfigured = collectionMode === "direct"
       && typeof s.direct_bank_account === "string"
       && s.direct_bank_account.trim().length >= 4;
@@ -311,6 +367,57 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     // FedaPay renvoie ici l'ID et le statut réel de la transaction (approved/canceled/declined).
     const fedapayReturnUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?provider=fedapay&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     const successUrl = `${originUrl}/track/${encodeURIComponent(tracking_token)}?payment_pending=1`;
+
+    // QOSPAY Merchant API — collecte uniquement si l'établissement a explicitement
+    // autorisé le mode plateforme et possède un compte marchand actif.
+    if (data.paymentMethod === "mobile_money" && qosOperator) {
+      const qos = await import("@/lib/qospay.server");
+      const transRef = qos.createQosPayTransactionReference();
+      const { error: refError } = await db.from("orders").update({
+        payment_mode: "platform",
+        payment_flow: "online",
+        payment_reference: transRef,
+        payment_status: "pending",
+        updated_at: new Date().toISOString(),
+      }).eq("id", order_id).neq("payment_status", "paid");
+      if (refError) throw new Error("Impossible d'associer la référence QOSPAY à la commande.");
+      const msisdn = qos.normalizeQosPayMsisdn(data.phone, tenantCountry);
+      const nameParts = data.name.trim().split(/\s+/);
+      try {
+        const result = await qos.requestQosPayCollection({
+          amount: String(Math.round(total)),
+          transRef,
+          msisdn,
+          operatorId: qosOperator.operatorId,
+          countryCode: qosOperator.countryCode,
+          currencyCode: qosOperator.currencyCode,
+          firstName: nameParts[0] || "Client",
+          lastName: nameParts.slice(1).join(" ") || "Client",
+          customerEmail: data.email || undefined,
+        });
+        const continuationUrl = qos.getQosPayContinuationUrl(result);
+        return {
+          status: "redirect" as const,
+          url: continuationUrl || originUrl + "/track/" + encodeURIComponent(tracking_token) + "?payment_pending=1",
+          token: tracking_token,
+          order_id,
+        };
+      } catch (error) {
+        // A timeout after a financial POST is ambiguous: keep the order pending
+        // and let webhook/status reconciliation determine whether a debit occurred.
+        console.error("QOSPAY order collection requires reconciliation", {
+          orderId: order_id,
+          transRef,
+          errorName: error instanceof Error ? error.name : "unknown",
+        });
+        return {
+          status: "redirect" as const,
+          url: originUrl + "/track/" + encodeURIComponent(tracking_token) + "?payment_pending=1",
+          token: tracking_token,
+          order_id,
+        };
+      }
+    }
 
     // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
     if (data.paymentMethod === "mobile_money") {
