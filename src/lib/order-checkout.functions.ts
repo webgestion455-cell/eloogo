@@ -8,6 +8,14 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
 
+function qosOperatorMethodId(operatorId: string, description?: string): string | null {
+  const label = (operatorId + " " + (description ?? "")).toUpperCase();
+  if (/MTN/.test(label)) return "mtn_momo";
+  if (/MOOV/.test(label)) return "moov_money";
+  if (/CELTIIS|SBIN/.test(label)) return "celtiis_cash";
+  return null;
+}
+
 function tenantCountryCode(settings: Record<string, unknown>): string {
   const raw = String(settings.country_code ?? settings.country ?? "").trim();
   const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
@@ -101,7 +109,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
     const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
     const [secretsResult, visible, qosProviderResult, qosMerchantResult, qosAccountResult,
-      kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult, fedapayProviderResult, qosCoverageResult] = await Promise.all([
+      kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult, fedapayProviderResult, qosCoverageResult, qosMethodsResult] = await Promise.all([
       db.from("tenant_payment_secrets").select("fedapay_secret_key,stripe_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
       import("@/lib/payment-visibility.server").then((m) => m.visibleMethods()),
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
@@ -120,6 +128,10 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
         .eq("payer_country", tenantCountryCode((settings as Record<string, unknown>)))
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+      db.from("provider_payment_methods").select("method_id").eq("provider_id", "qospay")
+        .eq("country_code", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
     ]);
     const secrets = secretsResult.data;
     const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
@@ -142,16 +154,23 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && qosAccountResult.data?.account_status === "active"
       && (qosCoverageResult.data?.length ?? 0) > 0
+      && (qosMethodsResult.data?.length ?? 0) > 0
       && tenantCountry);
     let qosOperators: Array<{ operatorId: string; description: string }> = [];
     if (qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
       try {
         const qos = await import("@/lib/qospay.server");
         const groups = qos.qosPayCollectionGroups(await qos.listQosPayOperators(), tenantCountry);
-        qosOperators = groups.flatMap((group) => group.operators.map((operator) => ({
-          operatorId: operator.operatorId,
-          description: operator.description || operator.operatorId,
-        })));
+        const confirmedMethods = new Set((qosMethodsResult.data ?? []).map((row) => String(row.method_id)));
+        qosOperators = groups.flatMap((group) => group.operators
+          .filter((operator) => {
+            const methodId = qosOperatorMethodId(operator.operatorId, operator.description);
+            return Boolean(methodId && confirmedMethods.has(methodId));
+          })
+          .map((operator) => ({
+            operatorId: operator.operatorId,
+            description: operator.description || operator.operatorId,
+          })));
       } catch (error) {
         console.warn("QOSPAY order operators unavailable", error instanceof Error ? error.name : "unknown");
       }
@@ -233,7 +252,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && typeof s.direct_mobile_money_phone === "string"
       && s.direct_mobile_money_phone.trim().length >= 6;
     const tenantCountry = String(s.country_code ?? s.country ?? "");
-    const [qosProviderResult, qosMerchantResult, qosAccountResult, qosCoverageResult] = await Promise.all([
+    const [qosProviderResult, qosMerchantResult, qosAccountResult, qosCoverageResult, qosMethodsResult] = await Promise.all([
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
       db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
       db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "qospay").maybeSingle(),
@@ -241,6 +260,9 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         .eq("merchant_country", tenantCountryCode(s)).eq("payer_country", tenantCountryCode(s))
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+      db.from("provider_payment_methods").select("method_id").eq("provider_id", "qospay")
+        .eq("country_code", tenantCountryCode(s)).eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
     ]);
     const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
       && qosProviderResult.data.environment === "live"
@@ -251,13 +273,18 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && qosAccountResult.data?.account_status === "active"
       && (qosCoverageResult.data?.length ?? 0) > 0
+      && (qosMethodsResult.data?.length ?? 0) > 0
       && tenantCountry);
     let qosOperator: { operatorId: string; description: string; countryCode: string; currencyCode: string } | null = null;
     if (data.paymentMethod === "mobile_money" && qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
       if (!data.operatorId) throw new Error("Veuillez sélectionner votre opérateur Mobile Money.");
       const qos = await import("@/lib/qospay.server");
       qosOperator = await qos.resolveQosPayCollectionOperator(tenantCountry, data.operatorId);
-      if (!qosOperator) throw new Error("L'opérateur sélectionné n'est pas disponible pour ce pays.");
+      const confirmedMethodIds = new Set((qosMethodsResult.data ?? []).map((row) => String(row.method_id)));
+      const selectedMethodId = qosOperator ? qosOperatorMethodId(qosOperator.operatorId, qosOperator.description) : null;
+      if (!qosOperator || !selectedMethodId || !confirmedMethodIds.has(selectedMethodId)) {
+        throw new Error("L'opérateur sélectionné n'est pas confirmé pour ce pays.");
+      }
     }
     const normalizedCountry = tenantCountry.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
     const isBeninCountry = normalizedCountry === "BJ" || normalizedCountry === "BENIN";
