@@ -45,7 +45,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ transRef }),
         });
-        const destination = checked.ok || checked.status === 202
+        const destination = checked.ok || checked.status === 202 || checked.status === 503
           ? `/paiement/attente?provider=qospay&reference=${encodeURIComponent(transRef)}`
           : `/paiement/annule?provider=qospay&reference=${encodeURIComponent(transRef)}`;
         return Response.redirect(new URL(destination, url.origin), 303);
