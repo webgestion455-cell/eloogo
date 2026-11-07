@@ -32,20 +32,31 @@ export type QosOperatorGroup = {
   }>;
 };
 
-/** Diagnostic mode: preserve every provider-returned group exactly as received. Country, service and currency matching is intentionally disabled until QOSPAY routes are confirmed. Payment authorization and amount validation remain active. */
+import { COUNTRIES } from "@/lib/countries";
+
+/** Keep collection routes matching the country (QOSPAY uses dialling codes) and XOF. */
 export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?: string | null): QosOperatorGroup[] {
   if (!Array.isArray(groups) || !countryValue) return [];
-  const country = countryValue.trim().toUpperCase();
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  const requested = normalize(countryValue);
+  const country = COUNTRIES.find((item) =>
+    normalize(item.code) === requested
+    || normalize(item.dial) === requested
+    || normalize(item.name) === requested
+  );
+  if (!country || country.currency !== "XOF") return [];
+  const acceptedCountryCodes = new Set([normalize(country.code), normalize(country.dial), normalize(country.name)]);
   return groups
     .filter((group) =>
-      String(group.countryCode ?? "").trim().toUpperCase() === country
+      acceptedCountryCodes.has(normalize(String(group.countryCode ?? "")))
+      && normalize(String(group.providerServiceType ?? "")).includes("COLLECTION")
       && Array.isArray(group.currencies)
-      && group.currencies.some((currency) => String(currency).trim().toUpperCase() === "XOF")
+      && group.currencies.some((currency) => normalize(String(currency)) === "XOF")
       && Array.isArray(group.operators)
       && group.operators.length > 0
     )
-    // All checkout callers use currencies[0]; normalize the selected route to XOF
-    // so provider array ordering can never silently send another currency.
+    // All checkout callers use currencies[0]; normalize to the one currency
+    // supported by these collection flows so provider ordering cannot change it.
     .map((group) => ({ ...group, currencies: ["XOF"] }));
 }
 
