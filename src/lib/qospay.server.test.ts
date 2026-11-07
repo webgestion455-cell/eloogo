@@ -51,8 +51,9 @@ describe("QOSPAY collection operator filtering", () => {
     expect(qosPayCollectionGroups(groups, "Bénin").map((group) => group.operators[0]?.operatorId)).toEqual(["MTN_BJ", "MOOV_BJ"]);
   });
 
-  it("excludes other countries, payout-only/bill-payment groups and unsupported currencies", () => {
-    expect(qosPayCollectionGroups(groups, "CI").map((group) => group.operators[0]?.operatorId)).toEqual([]);
+  it("filters to the requested country and excludes payout-only/bill-payment groups and unsupported currencies", () => {
+    expect(qosPayCollectionGroups(groups, "BJ").flatMap((group) => group.operators.map((operator) => operator.operatorId))).toEqual(["MTN_BJ", "MOOV_BJ"]);
+    expect(qosPayCollectionGroups(groups, "CI").flatMap((group) => group.operators.map((operator) => operator.operatorId))).toEqual(["MTN_CI"]);
     expect(qosPayCollectionGroups(groups, "Togo")).toEqual([]);
     expect(qosPayCollectionGroups(groups)).toEqual([]);
   });
