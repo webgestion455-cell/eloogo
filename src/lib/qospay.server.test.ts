@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
+import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
 
 const groups: QosOperatorGroup[] = [
   {
@@ -135,5 +135,21 @@ describe("QOSPAY API endpoint validation", () => {
       if (previous === undefined) delete process.env["QOSPAY_API_BASE_URL"];
       else process.env["QOSPAY_API_BASE_URL"] = previous;
     }
+  });
+});
+
+describe("QOSPAY MSISDN normalization", () => {
+  it("adds the Benin country calling code to a national mobile number", () => {
+    expect(normalizeQosPayMsisdn("01 23 45 67 89", "BJ")).toBe("2290123456789");
+  });
+
+  it("keeps an already international number and strips international access prefix", () => {
+    expect(normalizeQosPayMsisdn("+229 01 23 45 67 89", "BJ")).toBe("2290123456789");
+    expect(normalizeQosPayMsisdn("00229 01 23 45 67 89", "BJ")).toBe("2290123456789");
+  });
+
+  it("rejects unsupported country codes and malformed numbers", () => {
+    expect(() => normalizeQosPayMsisdn("12345", "BJ")).toThrow();
+    expect(() => normalizeQosPayMsisdn("0123456789", "XX")).toThrow();
   });
 });
