@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { createQosPayTransactionReference, getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -55,7 +55,9 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
    throw new Error("purchase_amount_mismatch");
   }
-  const transRef="ELOOGO_LIVE_"+purchase.id;
+  // QOSPAY Merchant API rejects references longer than 18 characters.
+  // Keep the full purchase UUID in our database and use a compact provider ref.
+  const transRef=createQosPayTransactionReference();
   const {error:referenceError}=await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:transRef}).eq("id",purchase.id);
   if(referenceError) throw new Error("purchase_reference_save_failed");
   const origin=trustedAppOrigin();
@@ -89,6 +91,17 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
    if(error&&typeof error==="object"&&"httpStatus" in error&&[401, 403].includes(Number(error.httpStatus))) {
     await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
     throw new Error("qospay_authentication_failed");
+   }
+   // An explicit provider business rejection (HTTP success with responseCode 400)
+   // means no collection was created. Do not misreport it as a pending request.
+   if(error&&typeof error==="object"&&"responseCode" in error&&String(error.responseCode)==="400") {
+    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+    console.error("QOSPAY Live collection rejected by provider",{
+     transRef,
+     httpStatus:"httpStatus" in error ? error.httpStatus : undefined,
+     responseCode:String(error.responseCode)
+    });
+    return {status:"failed" as const,reference:transRef,total_fcfa:total,quantity:data.quantity,message:"QOSPAY a refusé la demande de paiement. Vérifiez les informations ou contactez le support."};
    }
    // The provider may have received the request even if the response was lost.
    // Keep the persisted reference pending so the status endpoint can reconcile it.

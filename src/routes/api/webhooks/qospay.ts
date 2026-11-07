@@ -15,7 +15,7 @@ function findTransRef(value: unknown, depth = 0): string | null {
   const record = value as Record<string, unknown>;
   for (const key of ["transRef", "transactionReference", "transaction_reference", "reference"]) {
     const candidate = record[key];
-    if (typeof candidate === "string" && /^ELOOGO_[A-Za-z0-9_-]{8,80}$/.test(candidate)) return candidate;
+    if (typeof candidate === "string" && /^(?:ELOOGO_[A-Za-z0-9_-]{8,80}|ELG[0-9A-F]{15})$/i.test(candidate)) return candidate;
   }
   for (const child of Object.values(record)) {
     const found = findTransRef(child, depth + 1);
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const transRef = url.searchParams.get("transRef") ?? url.searchParams.get("transref");
-        if (!transRef || !/^ELOOGO_[A-Za-z0-9_-]{8,80}$/.test(transRef)) return new Response("missing transaction reference", { status: 400 });
+        if (!transRef || !/^(?:ELOOGO_[A-Za-z0-9_-]{8,80}|ELG[0-9A-F]{15})$/i.test(transRef)) return new Response("missing transaction reference", { status: 400 });
         // QOSPAY hosted Checkout returns the browser here. Reuse the same
         // server-side status reconciliation as the authenticated webhook;
         // never trust the status query parameter sent by the browser.
@@ -60,7 +60,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           payload = Object.fromEntries(form.entries());
         }
         const transRef = findTransRef(payload) ?? url.searchParams.get("transRef");
-        if (!transRef || !/^ELOOGO_[A-Za-z0-9_-]{8,80}$/.test(transRef)) {
+        if (!transRef || !/^(?:ELOOGO_[A-Za-z0-9_-]{8,80}|ELG[0-9A-F]{15})$/i.test(transRef)) {
           return new Response("missing transaction reference", { status: 400 });
         }
 
@@ -125,19 +125,22 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return activated ? new Response("ok") : new Response("domain fulfillment failed", { status: 500 });
         }
 
-        const liveMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(transRef);
-        if (liveMatch) {
-          const purchaseId = liveMatch[1];
+        const legacyLiveMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(transRef);
+        const compactLiveMatch = /^ELG[0-9A-F]{15}$/i.test(transRef);
+        if (legacyLiveMatch || compactLiveMatch) {
+          const purchaseQuery = db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status");
+          const { data: purchase, error: purchaseError } = legacyLiveMatch
+            ? await purchaseQuery.eq("id", legacyLiveMatch[1]).maybeSingle()
+            : await purchaseQuery.eq("provider_reference", transRef).maybeSingle();
+          if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
           if (normalized !== "SUCCESSFUL") {
             if (["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized)) {
-              const { error } = await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchaseId).eq("status", "pending");
+              const { error } = await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchase.id).eq("status", "pending");
               if (error) return new Response("retry", { status: 500 });
               return new Response("failed");
             }
             return new Response("unrecognized status", { status: 202 });
           }
-          const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status").eq("id", purchaseId).maybeSingle();
-          if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
           if (purchase.status === "paid") return new Response("ok");
           const amount = requestedAmount;
           if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) return new Response("Live purchase amount mismatch", { status: 409 });

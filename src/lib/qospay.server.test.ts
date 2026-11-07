@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
+import { createQosPayTransactionReference, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
 
 const groups: QosOperatorGroup[] = [
   {
@@ -55,5 +55,15 @@ describe("QOSPAY collection operator filtering", () => {
     expect(qosPayCollectionGroups(groups, "CI").map((group) => group.operators[0]?.operatorId)).toEqual([]);
     expect(qosPayCollectionGroups(groups, "Togo")).toEqual([]);
     expect(qosPayCollectionGroups(groups)).toEqual([]);
+  });
+});
+
+describe("QOSPAY transaction references", () => {
+  it("generates unique provider references within the 18-character limit", () => {
+    const first = createQosPayTransactionReference();
+    const second = createQosPayTransactionReference();
+    expect(first).toMatch(/^ELG[0-9A-F]{15}$/);
+    expect(first).toHaveLength(18);
+    expect(second).not.toBe(first);
   });
 });
