@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vitest run src/lib/qospay.server.test.ts src/lib/payment-routing.test.ts --maxWorkers=1 --no-file-parallelism && vite build",
+    "build": "vitest run src/lib/qospay.server.test.ts && vitest run src/lib/payment-routing.test.ts && vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
