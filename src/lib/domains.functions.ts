@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { createQosPayTransactionReference, getQosPayTransactionStatus, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -42,11 +43,11 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay"]) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay", "qospay"]), operatorId: z.string().min(1).max(80).optional(), msisdn: z.string().min(8).max(20).optional(), idempotencyKey: z.string().uuid().optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
-    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;
     const { data: feats } = await context.supabase.rpc("tenant_features", { _tenant: data.tenantId });
@@ -54,17 +55,27 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const isBenin = ["BJ", "BENIN"].includes(String(tenantInfo.country ?? "").trim().toUpperCase());
+    if (data.provider === "qospay" && !isBenin) throw new Error("invalid_payment_region");
+    if (isBenin && data.provider === "fedapay") throw new Error("qospay_required_for_benin");
     const providerConfigured = data.provider === "stripe"
       ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
       : data.provider === "paypal"
         ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
-        : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
+        : data.provider === "qospay"
+          ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
+          : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
+    if (data.provider === "qospay") {
+      const { data: provider } = await db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
+      if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.api_status !== "connected" || provider.maintenance) return { status: "provider_not_configured" as const };
+      if (!data.operatorId || !data.msisdn || !data.idempotencyKey) throw new Error("qospay_details_required");
+    }
     const reg = await import("./registrar.server");
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
     const [q] = await reg.checkDomains([data.domain]);
     if (!q?.available || q.price == null || q.cost == null) return { status: "unavailable" as const };
-    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: existing } = await db.from("domains").select("id, tenant_id, status").eq("hostname", data.domain).maybeSingle();
     let id = existing?.id;
     if (existing && (existing.tenant_id !== data.tenantId || existing.status !== "awaiting_payment")) return { status: "unavailable" as const };
