@@ -41,6 +41,8 @@ function Billing() {
   const [qosOperator, setQosOperator] = useState("");
   const [qosPhone, setQosPhone] = useState("");
   const [qosReference, setQosReference] = useState<string | null>(null);
+  const [qosStatus, setQosStatus] = useState<"pending" | "failed" | "review_required">("pending");
+  const qosRequest = useRef<{ signature: string; id: string } | null>(null);
   const [checkingQos, setCheckingQos] = useState(false);
   const isBenin = ["BJ", "BENIN"].includes(String(tenant.country ?? "").trim().toUpperCase());
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
@@ -65,6 +67,37 @@ function Billing() {
     data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false
     && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (isBenin ? data.cfg.qospay : data.cfg.fedapay))
   ) : [];
+
+  useEffect(() => {
+    if (!qosReference || qosStatus !== "pending") return;
+    let inFlight = false;
+    const timer = window.setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const result = await qosCheckFn({ data: { tenantId: tenant.id, transRef: qosReference } });
+        if (result.status === "paid") {
+          window.clearInterval(timer);
+          toast.success("Paiement QosPay confirmé. Votre abonnement est activé.");
+          window.location.reload();
+        } else if (result.status === "failed") {
+          window.clearInterval(timer);
+          setQosStatus("failed");
+          qosRequest.current = null;
+          toast.error("Le paiement QosPay a été refusé ou annulé. Aucun abonnement n'a été activé.");
+        } else if (result.status === "review_required") {
+          window.clearInterval(timer);
+          setQosStatus("review_required");
+          toast.warning("QosPay ne fournit pas encore un statut final. Le paiement est conservé en vérification pour éviter un double débit.");
+        }
+      } catch (error) {
+        console.warn("QOSPAY automatic status reconciliation deferred", error instanceof Error ? error.name : "unknown");
+      } finally {
+        inFlight = false;
+      }
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [qosReference, qosStatus, tenant.id]);
 
   const methodsKey = methods.join(",");
   useEffect(() => {
@@ -100,9 +133,14 @@ function Billing() {
           setBusy(null);
           return;
         }
-        const result = await qosStartFn({ data: { ...base, operatorId: qosOperator, msisdn: qosPhone } });
+        const signature = JSON.stringify([tenant.id, code, base.cycle, region, qosOperator, qosPhone.replace(/\D/g, "")]);
+        if (!qosRequest.current || qosRequest.current.signature !== signature) {
+          qosRequest.current = { signature, id: crypto.randomUUID() };
+        }
+        const result = await qosStartFn({ data: { ...base, operatorId: qosOperator, msisdn: qosPhone, idempotencyKey: qosRequest.current.id } });
         setQosReference(result.transRef);
-        toast.info("Demande envoyée. Confirmez le paiement sur votre téléphone, puis vérifiez son statut ici.");
+        setQosStatus("pending");
+        toast.info("Demande envoyée. Confirmez le paiement sur votre téléphone. ElooGo vérifie automatiquement le statut auprès de QosPay.");
       } else {
         const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
         if (r.status === "redirect") window.location.href = r.url;
@@ -170,14 +208,16 @@ function Billing() {
           <p className="text-xs text-muted-foreground">Une demande de paiement sera envoyée à l'opérateur. L'abonnement ne sera activé qu'après confirmation du statut auprès de QOSPAY.</p>
           {qosReference && (
             <div className="rounded-lg border border-pink/30 bg-pink/5 p-3">
-              <p className="text-sm font-medium">Paiement en attente de confirmation</p>
+              <p className="text-sm font-medium">{qosStatus === "failed" ? "Paiement non abouti" : qosStatus === "review_required" ? "Vérification complémentaire requise" : "Paiement en attente de confirmation"}</p>
               <p className="mt-1 break-all text-xs text-muted-foreground">Référence : {qosReference}</p>
-              <Button type="button" className="mt-3 w-full" variant="outline" disabled={checkingQos} onClick={async () => {
+              <p className="mt-1 text-xs text-muted-foreground">{qosStatus === "failed" ? "Vous pouvez effectuer une nouvelle tentative. Une nouvelle référence sera créée." : qosStatus === "review_required" ? "Ne relancez pas ce paiement. Contactez le support ElooGo avec cette référence." : "Ne relancez pas une seconde demande tant que ce paiement n'a pas reçu de statut final."}</p>
+              <Button type="button" className="mt-3 w-full" variant="outline" disabled={checkingQos || qosStatus === "failed" || qosStatus === "review_required"} onClick={async () => {
                 setCheckingQos(true);
                 try {
                   const result = await qosCheckFn({ data: { tenantId: tenant.id, transRef: qosReference } });
                   if (result.status === "paid") { toast.success("Paiement confirmé. Votre abonnement est activé."); window.location.reload(); }
-                  else if (result.status === "failed") toast.error("Le paiement a échoué ou a été annulé. Aucun abonnement n'a été activé.");
+                  else if (result.status === "failed") { setQosStatus("failed"); qosRequest.current = null; toast.error("Le paiement a été refusé ou annulé. Aucun abonnement n'a été activé."); }
+                  else if (result.status === "review_required") { setQosStatus("review_required"); toast.warning("QosPay ne fournit pas encore un statut final exploitable. La demande reste bloquée pour éviter un double débit."); }
                   else toast.info("Le prestataire indique que le paiement est toujours en attente.");
                 } catch (error) { console.error("QOSPAY status check failed", error); toast.error("Impossible de vérifier le paiement pour le moment."); }
                 finally { setCheckingQos(false); }
