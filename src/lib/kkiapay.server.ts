@@ -62,7 +62,7 @@ export async function verifyKkiapayCredentials(): Promise<{ httpStatus: number }
     throw new Error("kkiapay_invalid_credentials");
   }
   const missingTransaction = /transaction.{0,30}(not found|does not exist|inexistant)|not found.{0,30}transaction/.test(message);
-  if (response.ok || (missingTransaction && [404, 422].includes(response.status))) {
+  if (response.ok || (missingTransaction && [400, 404, 422].includes(response.status))) {
     return { httpStatus: response.status };
   }
   throw new Error(response.status >= 500 ? "kkiapay_api_unavailable" : "kkiapay_connection_check_failed");
