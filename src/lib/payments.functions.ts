@@ -28,40 +28,8 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
 
-    // Benin: QOSPAY is primary and FedaPay is excluded.
-    const tenantCountry = String(tenantInfo.country ?? "").trim().toUpperCase();
-    if (tenantCountry === "BJ" || tenantCountry === "BENIN") {
-      if (!process.env["QOSPAY_CHECKOUT_KEY"]?.trim()) return { status: "not_configured" as const };
-      const [{ data: plan }, { data: regionalPrice }] = await Promise.all([
-        context.supabase.from("plans").select("name").eq("code", data.plan).single(),
-        context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
-      ]);
-      if (!plan || !regionalPrice) throw new Error("invalid_plan");
-      const amount = Number(data.cycle === "yearly" ? regionalPrice.yearly : regionalPrice.monthly);
-      if (!Number.isSafeInteger(amount) || amount <= 0 || String(regionalPrice.currency).toUpperCase() !== "XOF") {
-        throw new Error("invalid_payment_currency");
-      }
-      const email = String(context.claims?.email ?? "").trim();
-      const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
-      const phoneNumber = resolveFedaPayCustomerPhone(tenantInfo.phone, tenantInfo.country, claimPhone);
-      if (!email || !phoneNumber) throw new Error("payment_customer_details_required");
-      const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 16).toLowerCase();
-      const transRef = `ELOOGO_PLAN_${data.tenantId.replace(/-/g, "")}_${data.plan}_${data.cycle}_${suffix}`;
-      const origin = trustedAppOrigin();
-      const url = await createQosPayHostedCheckout({
-        amount,
-        transRef,
-        returnUrl: `${origin}/api/webhooks/qospay?transRef=${encodeURIComponent(transRef)}`,
-        email,
-        phoneNumber,
-        firstName: "Client",
-        lastName: "ElooGo",
-        country: "Benin",
-        locality: "Cotonou",
-      });
-      return { status: "redirect" as const, url };
-    }
-
+    // QOSPAY subscriptions use the explicit Merchant API collection flow below.
+    // This generic checkout handler remains available for card/Stripe only.
     const key = process.env["STRIPE_SECRET_KEY"];
     const { visibleMethods } = await import("./payment-visibility.server");
     if (!key || !process.env["STRIPE_WEBHOOK_SECRET"] || !(await visibleMethods()).card) return { status: "not_configured" as const };
