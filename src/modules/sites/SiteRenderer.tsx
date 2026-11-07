@@ -1300,9 +1300,11 @@ function Checkout({
   const getAvailableMethods = useServerFn(getAvailableOrderPaymentMethods);
   const [serverMethods, setServerMethods] = useState<string[] | null>(null);
   const [serverPaymentDetails, setServerPaymentDetails] = useState<{
+    qosOperators?: { operatorId: string; description: string }[];
     mobileMoney: { operator: string; phone: string; holder: string } | null;
     bank: { name: string; account: string; holder: string } | null;
   } | null>(null);
+  const [qosOperatorId, setQosOperatorId] = useState("");
   const [methodsLoading, setMethodsLoading] = useState(true);
   useEffect(() => {
     let alive = true;
@@ -1314,6 +1316,7 @@ function Checkout({
         if (!alive) return;
         setServerMethods(result.methods);
         setServerPaymentDetails(result.paymentDetails ?? null);
+        setQosOperatorId(result.paymentDetails?.qosOperators?.[0]?.operatorId ?? "");
       })
       .catch(() => { if (alive) setServerMethods([]); })
       .finally(() => { if (alive) setMethodsLoading(false); });
@@ -1483,6 +1486,7 @@ function Checkout({
           items: payloadItems,
           promo: f.promo.trim() || undefined,
           paymentMethod,
+          operatorId: paymentMethod === "mobile_money" ? qosOperatorId || undefined : undefined,
         },
       });
 
@@ -1763,6 +1767,24 @@ function Checkout({
                     </label>
                   ))}
                 </div>
+                )}
+                {paymentMethod === "mobile_money" && !serverPaymentDetails?.mobileMoney && (serverPaymentDetails?.qosOperators?.length ?? 0) > 0 && (
+                  <div className="rounded-xl border border-site/30 bg-site/5 p-3 space-y-2">
+                    <Label className="text-xs font-semibold">Votre opérateur Mobile Money</Label>
+                    <select
+                      required
+                      className="h-10 w-full rounded-lg border bg-background px-3 text-xs"
+                      value={qosOperatorId}
+                      onChange={(event) => setQosOperatorId(event.target.value)}
+                    >
+                      {(serverPaymentDetails?.qosOperators ?? []).map((operator) => (
+                        <option key={operator.operatorId} value={operator.operatorId}>{operator.description}</option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      Une demande de paiement sécurisée sera envoyée sur le numéro de téléphone indiqué.
+                    </p>
+                  </div>
                 )}
                 {paymentMethod === "mobile_money" && serverPaymentDetails?.mobileMoney && (
                   <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed">
