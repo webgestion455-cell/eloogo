@@ -82,8 +82,14 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
     instructions:collection.responseData??null
    };
   } catch(error) {
-   if(error&&typeof error==="object"&&"responseCode" in error&&error.responseCode==="PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
-   if(error&&typeof error==="object"&&"httpStatus" in error&&[401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
+   if(error&&typeof error==="object"&&"responseCode" in error&&error.responseCode==="PERSISTENCE_FAILED") {
+    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+    throw new Error("qospay_intent_persistence_failed");
+   }
+   if(error&&typeof error==="object"&&"httpStatus" in error&&[401, 403].includes(Number(error.httpStatus))) {
+    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+    throw new Error("qospay_authentication_failed");
+   }
    // The provider may have received the request even if the response was lost.
    // Keep the persisted reference pending so the status endpoint can reconcile it.
    console.error("QOSPAY Live collection outcome requires reconciliation",{
