@@ -79,6 +79,36 @@ describe("QOSPAY Merchant API conformance", () => {
     expect(new Headers(fetchMock.mock.calls[3]?.[1]?.headers).get("Authorization")).toBe("Bearer fresh-token");
   });
 
+  it("accepts a successful operator-list response without an optional success flag and normalizes nested groups", async () => {
+    vi.stubEnv("QOSPAY_CLIENT_KEY", "test-client");
+    vi.stubEnv("QOSPAY_CLIENT_SECRET", "test-secret");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        responseCode: "00",
+        token: { token: "test-token", tokenExpiry: new Date(Date.now() + 300_000).toISOString() },
+      }))
+      .mockResolvedValueOnce(jsonResponse({ success: false, responseCode: "503", message: "Go-live activation pending" }, 503))
+      .mockResolvedValueOnce(jsonResponse({
+        responseCode: "00",
+        data: { operators: [{
+          countryCode: "229",
+          name: "Benin",
+          providerServiceType: "CollectionAndFundsTransfer",
+          currencies: ["XOF"],
+          operators: [{ operatorId: "MTN_BJ", description: "MTN MoMo" }],
+        }] },
+        message: "Success",
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const api = await import("./qospay.server");
+    const groups = await api.listQosPayOperators();
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.operators[0]?.operatorId).toBe("MTN_BJ");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("uses requestedAmount, not amountPaid, when reconciling the merchant amount", async () => {
     const api = await import("./qospay.server");
     expect(api.getQosPayRequestedAmount({
