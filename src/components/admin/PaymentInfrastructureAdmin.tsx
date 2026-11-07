@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
-import { verifyFedaPayConnection, verifyKkiapayConnection, verifyQosPayConnection } from "@/lib/payments.functions";
+import { confirmKkiapayMerchantAccount, verifyFedaPayConnection, verifyKkiapayConnection, verifyQosPayConnection } from "@/lib/payments.functions";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, AlertTriangle, CircleHelp, Settings2 } from "lucide-react";
 
@@ -41,9 +41,11 @@ export function PaymentInfrastructureAdmin() {
   const qc = useQueryClient();
   const verifyQosPay = useServerFn(verifyQosPayConnection);
   const verifyKkiapay = useServerFn(verifyKkiapayConnection);
+  const confirmKkiapay = useServerFn(confirmKkiapayMerchantAccount);
   const verifyFedaPay = useServerFn(verifyFedaPayConnection);
   const [checkingQosPay, setCheckingQosPay] = useState(false);
   const [checkingKkiapay, setCheckingKkiapay] = useState(false);
+  const [confirmingKkiapay, setConfirmingKkiapay] = useState(false);
   const [checkingFedaPay, setCheckingFedaPay] = useState(false);
 
   async function checkFedaPay() {
@@ -74,6 +76,20 @@ export function PaymentInfrastructureAdmin() {
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } finally {
       setCheckingKkiapay(false);
+    }
+  }
+
+  async function confirmKkiapayAccount() {
+    setConfirmingKkiapay(true);
+    try {
+      await confirmKkiapay({ data: {} });
+      toast.success("Compte marchand KKiaPay confirmé. L'activation du prestataire reste manuelle.");
+      await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
+    } catch (error) {
+      console.error("KKiaPay merchant confirmation failed", error instanceof Error ? error.name : "unknown");
+      toast.error("Impossible de confirmer le compte marchand KKiaPay.");
+    } finally {
+      setConfirmingKkiapay(false);
     }
   }
 
@@ -147,6 +163,7 @@ export function PaymentInfrastructureAdmin() {
               <div className="flex items-center justify-between gap-3"><span>Compte marchand</span><span className="text-xs text-muted-foreground">{row?statusLabel[row.account_status]:"Non vérifié"}</span></div>
               {provider.id === "fedapay" && <button type="button" onClick={() => void checkFedaPay()} disabled={checkingFedaPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingFedaPay ? "Vérification API…" : "Tester la connexion API FedaPay"}</button>}
               {provider.id === "kkiapay" && <button type="button" onClick={() => void checkKkiapay()} disabled={checkingKkiapay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingKkiapay ? "Vérification API…" : "Tester la connexion API KKiaPay"}</button>}
+              {provider.id === "kkiapay" && row?.account_status === "pending_verification" && row.api_status === "connected" && <button type="button" onClick={() => void confirmKkiapayAccount()} disabled={confirmingKkiapay} className="w-full rounded-lg border border-success/30 px-3 py-2 text-xs font-medium transition hover:bg-success/5 disabled:opacity-50">{confirmingKkiapay ? "Confirmation…" : "Confirmer l'approbation du compte marchand"}</button>}
               {provider.id === "qospay" && <button type="button" onClick={() => void checkQosPay()} disabled={checkingQosPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingQosPay ? "Vérification de l'API…" : "Tester la connexion QosPay et synchroniser les opérateurs"}</button>}
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{row.last_error}</p>}
