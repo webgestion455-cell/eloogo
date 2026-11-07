@@ -268,7 +268,7 @@ function UnifiedPaymentCheckout() {
               )}
               <p className="mt-2 break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
               {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
-              {qosPaymentStatus.data?.status === "SUCCESSFUL" && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
+              {qosPaymentStatus.data?.status === "SUCCESSFUL" && qosPaymentStatus.data.reconciled && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
               {qosPaymentStatus.data?.status === "FAILED" && <p className="mt-2 text-xs text-muted-foreground">Vous pouvez revenir à votre espace après vérification de votre transaction.</p>}
             </div>}
           </>}
