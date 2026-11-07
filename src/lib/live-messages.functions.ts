@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { getFedaPayCountryMethods } from "@/lib/fedapay-methods";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -33,6 +34,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
+ if(!getFedaPayCountryMethods(tenant.country,tenant.phone)) throw new Error("unsupported_payment_country");
  // FedaPay is the only enabled Mobile Money provider for new Live credit purchases.
  const key=process.env["FEDAPAY_SECRET_KEY"];
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
