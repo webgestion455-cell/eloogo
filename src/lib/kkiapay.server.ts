@@ -45,6 +45,29 @@ export async function verifyKkiapayTransaction(transactionId:string):Promise<Kki
   return payload;
 }
 
+/** Read-only credential probe: a valid "transaction not found" response still proves API authentication. */
+export async function verifyKkiapayCredentials(): Promise<{ httpStatus: number }> {
+  const keys = credentials();
+  const response = await fetch(`${kkiapayApiBase()}/api/v1/transactions/status`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": keys.publicKey, "x-private-key": keys.privateKey, "x-secret-key": keys.secretKey },
+    body: JSON.stringify({ transactionId: "ELG_HEALTHCHECK_0000000000" }),
+    signal: AbortSignal.timeout(12000),
+  });
+  const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+  const code = String(payload?.responseCode ?? payload?.code ?? payload?.statusCode ?? "");
+  const message = String(payload?.message ?? payload?.error ?? "").toLowerCase();
+  if ([401, 403].includes(response.status) || ["401", "403"].includes(code)
+    || /unauthori[sz]ed|invalid (api )?key|invalid credentials|access denied/.test(message)) {
+    throw new Error("kkiapay_invalid_credentials");
+  }
+  const missingTransaction = /transaction.{0,30}(not found|does not exist|inexistant)|not found.{0,30}transaction/.test(message);
+  if (response.ok || (missingTransaction && [400, 404, 422].includes(response.status))) {
+    return { httpStatus: response.status };
+  }
+  throw new Error(response.status >= 500 ? "kkiapay_api_unavailable" : "kkiapay_connection_check_failed");
+}
+
 /** Refund is deliberately explicit and must only be called after an admin authorization check. */
 export async function refundKkiapayTransaction(transactionId:string):Promise<Record<string,unknown>> {
   if(!/^[A-Za-z0-9_-]{4,120}$/.test(transactionId)) throw new Error("kkiapay_invalid_transaction_reference");

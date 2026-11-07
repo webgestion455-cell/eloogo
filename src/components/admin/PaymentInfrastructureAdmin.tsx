@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
-import { verifyFedaPayConnection, verifyQosPayConnection } from "@/lib/payments.functions";
+import { confirmKkiapayMerchantAccount, verifyFedaPayConnection, verifyKkiapayConnection, verifyQosPayConnection } from "@/lib/payments.functions";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, AlertTriangle, CircleHelp, Settings2 } from "lucide-react";
 
@@ -40,8 +40,12 @@ const apiLabel: Record<ProviderRow["api_status"], string> = {
 export function PaymentInfrastructureAdmin() {
   const qc = useQueryClient();
   const verifyQosPay = useServerFn(verifyQosPayConnection);
+  const verifyKkiapay = useServerFn(verifyKkiapayConnection);
+  const confirmKkiapay = useServerFn(confirmKkiapayMerchantAccount);
   const verifyFedaPay = useServerFn(verifyFedaPayConnection);
   const [checkingQosPay, setCheckingQosPay] = useState(false);
+  const [checkingKkiapay, setCheckingKkiapay] = useState(false);
+  const [confirmingKkiapay, setConfirmingKkiapay] = useState(false);
   const [checkingFedaPay, setCheckingFedaPay] = useState(false);
 
   async function checkFedaPay() {
@@ -56,6 +60,36 @@ export function PaymentInfrastructureAdmin() {
       toast.error("Impossible de vérifier la connexion FedaPay.");
     } finally {
       setCheckingFedaPay(false);
+    }
+  }
+
+  async function checkKkiapay() {
+    setCheckingKkiapay(true);
+    try {
+      const result = await verifyKkiapay({ data: {} });
+      if (result.ok) toast.success("Connexion API KKiaPay vérifiée. Le compte marchand et l'activation production restent à confirmer séparément.");
+      else toast.error("Connexion KKiaPay non validée. Vérifiez les clés et l'environnement.");
+      await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
+    } catch (error) {
+      console.error("KKiaPay connection check failed", error instanceof Error ? error.name : "unknown");
+      toast.error("Impossible de vérifier la connexion KKiaPay.");
+      await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
+    } finally {
+      setCheckingKkiapay(false);
+    }
+  }
+
+  async function confirmKkiapayAccount() {
+    setConfirmingKkiapay(true);
+    try {
+      await confirmKkiapay({ data: {} });
+      toast.success("Compte marchand KKiaPay confirmé. L'activation du prestataire reste manuelle.");
+      await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
+    } catch (error) {
+      console.error("KKiaPay merchant confirmation failed", error instanceof Error ? error.name : "unknown");
+      toast.error("Impossible de confirmer le compte marchand KKiaPay.");
+    } finally {
+      setConfirmingKkiapay(false);
     }
   }
 
@@ -84,7 +118,13 @@ export function PaymentInfrastructureAdmin() {
 
   async function update(row:ProviderRow, patch:Partial<Pick<ProviderRow,"enabled"|"environment"|"maintenance">>) {
     const {data:userData}=await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
-    const {error}=await db.from("payment_providers").update({...patch,updated_at:new Date().toISOString()}).eq("id",row.id);
+    const environmentChanged = Boolean(patch.environment && patch.environment !== row.environment);
+    const values = {
+      ...patch,
+      ...(environmentChanged ? { api_status: "not_checked", last_checked_at: null, last_error: null } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    const {error}=await db.from("payment_providers").update(values).eq("id",row.id);
     if(error){toast.error("Impossible d'enregistrer la configuration.");return;}
     const audit=await paymentDb.from("payment_audit_logs").insert({
       actor_id:userData.user?.id??null, action:"payment.provider.configuration.updated",
@@ -128,10 +168,13 @@ export function PaymentInfrastructureAdmin() {
               <div className="flex items-center justify-between gap-3"><span>Connexion API</span><span className="text-xs text-muted-foreground">{row?apiLabel[row.api_status]:"Non vérifiée"}</span></div>
               <div className="flex items-center justify-between gap-3"><span>Compte marchand</span><span className="text-xs text-muted-foreground">{row?statusLabel[row.account_status]:"Non vérifié"}</span></div>
               {provider.id === "fedapay" && <button type="button" onClick={() => void checkFedaPay()} disabled={checkingFedaPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingFedaPay ? "Vérification API…" : "Tester la connexion API FedaPay"}</button>}
+              {provider.id === "kkiapay" && <button type="button" onClick={() => void checkKkiapay()} disabled={checkingKkiapay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingKkiapay ? "Vérification API…" : "Tester la connexion API KKiaPay"}</button>}
+              {provider.id === "kkiapay" && row?.account_status === "pending_verification" && row.api_status === "connected" && <button type="button" onClick={() => void confirmKkiapayAccount()} disabled={confirmingKkiapay} className="w-full rounded-lg border border-success/30 px-3 py-2 text-xs font-medium transition hover:bg-success/5 disabled:opacity-50">{confirmingKkiapay ? "Confirmation…" : "Confirmer l'approbation du compte marchand"}</button>}
               {provider.id === "qospay" && <button type="button" onClick={() => void checkQosPay()} disabled={checkingQosPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingQosPay ? "Vérification de l'API…" : "Tester la connexion QosPay et synchroniser les opérateurs"}</button>}
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{row.last_error}</p>}
             </div>
+            {row?.webhook_url && <div className="mt-4 rounded-xl border border-dashed p-3"><p className="text-xs font-semibold">URL du webhook à enregistrer chez le prestataire</p><p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">{row.webhook_url}</p></div>}
             <div className="mt-4 rounded-xl bg-muted/40 p-3"><p className="mb-2 text-xs font-semibold">Secrets Cloudflare requis</p><ul className="space-y-1">{provider.secrets.map((secret)=><li key={secret} className="break-all font-mono text-[10px] text-muted-foreground">{secret}</li>)}</ul>{provider.optionalSecrets?.length ? <><p className="mb-1 mt-3 text-[10px] font-semibold text-muted-foreground">Optionnels / selon le parcours</p><ul className="space-y-1">{provider.optionalSecrets.map((secret)=><li key={secret} className="break-all font-mono text-[10px] text-muted-foreground">{secret}</li>)}</ul></> : null}{provider.note ? <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-muted-foreground">{provider.note}</p> : null}</div>
           </section>;
         })}

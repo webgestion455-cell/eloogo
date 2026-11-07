@@ -142,17 +142,16 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
     .in("id", ["fedapay", "kkiapay", "qospay"]);
   const providerReady = (id: string) => {
     const provider = providers?.find((item) => item.id === id);
-    if (!provider?.enabled || provider.account_status !== "active" || provider.maintenance) return false;
-    // Keep existing providers' established activation rules; QosPay alone requires
-    // the new Merchant API connection check and explicit Live environment.
-    return id !== "qospay" || (provider.environment === "live" && provider.api_status === "connected");
+    return Boolean(provider?.enabled && provider.environment === "live"
+      && provider.account_status === "active" && provider.api_status === "connected"
+      && !provider.maintenance);
   };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && providerReady("fedapay") && visible.mobile_money,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && process.env["FEDAPAY_ENV"] === "live") && providerReady("fedapay") && visible.mobile_money,
     qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
-    kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"]) && providerReady("kkiapay"),
+    kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
     visible,
   };
 });
@@ -181,6 +180,13 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
+    if (data.provider === "fedapay") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: provider } = await supabaseAdmin.from("payment_providers")
+        .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
+      if (!provider?.enabled || provider.environment !== "live" || process.env["FEDAPAY_ENV"] !== "live" || provider.account_status !== "active"
+        || provider.api_status !== "connected" || provider.maintenance) return { status: "not_configured" as const };
+    }
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
@@ -511,4 +517,76 @@ export const verifyFedaPayConnection = createServerFn({ method: "POST" })
       });
       return { ok: false as const, error: safeMessage, checkedAt: now };
     }
+  });
+
+
+/** Superadmin-only, read-only KKiaPay API credential check. It never creates a charge. */
+export const verifyKkiapayConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const now = new Date().toISOString();
+    try {
+      const { data: provider } = await supabaseAdmin.from("payment_providers")
+        .select("environment").eq("id", "kkiapay").maybeSingle();
+      const configuredEnvironment = process.env["KKIAPAY_ENV"] === "live" ? "live" : "test";
+      if (!provider || provider.environment !== configuredEnvironment) throw new Error("kkiapay_environment_mismatch");
+      const { verifyKkiapayCredentials } = await import("@/lib/kkiapay.server");
+      const result = await verifyKkiapayCredentials();
+      const { error } = await supabaseAdmin.from("payment_providers").update({
+        api_status: "connected", last_checked_at: now, last_error: null,
+        webhook_url: "https://eloogo.app/api/webhooks/kkiapay", updated_at: now,
+      }).eq("id", "kkiapay");
+      if (error) throw new Error("kkiapay_status_persist_failed");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.kkiapay.connection_verified",
+        entity_type: "payment_provider", entity_id: "kkiapay",
+        new_value: { httpStatus: result.httpStatus, environment: configuredEnvironment, checkedAt: now },
+      });
+      return { ok: true as const, httpStatus: result.httpStatus, environment: configuredEnvironment };
+    } catch (error) {
+      const safeMessage = error instanceof Error && error.message.startsWith("kkiapay_")
+        ? error.message : "kkiapay_api_connection_failed";
+      await supabaseAdmin.from("payment_providers").update({
+        api_status: "error", last_checked_at: now, last_error: safeMessage, updated_at: now,
+      }).eq("id", "kkiapay");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.kkiapay.connection_failed",
+        entity_type: "payment_provider", entity_id: "kkiapay",
+        new_value: { error: safeMessage, checkedAt: now },
+      });
+      throw new Error(safeMessage);
+    }
+  });
+
+
+/** Explicit superadmin confirmation after KKiaPay has approved the live merchant account. */
+export const confirmKkiapayMerchantAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: provider, error: lookupError } = await supabaseAdmin.from("payment_providers")
+      .select("enabled,environment,api_status,account_status").eq("id", "kkiapay").maybeSingle();
+    if (lookupError || !provider) throw new Error("kkiapay_provider_not_found");
+    if (provider.environment !== "live" || provider.api_status !== "connected"
+      || provider.account_status !== "pending_verification" || !process.env["KKIAPAY_WEBHOOK_SECRET"]) {
+      throw new Error("kkiapay_live_account_not_ready_for_confirmation");
+    }
+    const now = new Date().toISOString();
+    const { error } = await supabaseAdmin.from("payment_providers").update({
+      account_status: "active", updated_at: now,
+    }).eq("id", "kkiapay").eq("api_status", "connected").eq("account_status", "pending_verification");
+    if (error) throw new Error("kkiapay_account_confirmation_failed");
+    await supabaseAdmin.from("payment_audit_logs").insert({
+      actor_id: context.userId, action: "payment.provider.kkiapay.merchant_account_confirmed",
+      entity_type: "payment_provider", entity_id: "kkiapay",
+      new_value: { environment: "live", account_status: "active", enabled: false, confirmedAt: now },
+    });
+    return { ok: true as const };
   });

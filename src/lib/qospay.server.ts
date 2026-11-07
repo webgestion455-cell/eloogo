@@ -433,7 +433,9 @@ export function getQosPayContinuationUrl(result: QosCollectionResult): string | 
   if (!result.continuationUrl) return null;
   try {
     const url = new URL(result.continuationUrl);
-    return url.protocol === "https:" ? url.toString() : null;
+    const trustedHost = url.hostname === "qosic.net" || url.hostname.endsWith(".qosic.net")
+      || url.hostname === "qosic.com" || url.hostname.endsWith(".qosic.com");
+    return url.protocol === "https:" && trustedHost ? url.toString() : null;
   } catch {
     return null;
   }
