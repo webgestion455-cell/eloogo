@@ -451,7 +451,7 @@ export type QosHostedCheckoutInput = {
  * used as a compatibility fallback so existing QOSPAY credentials can be tested.
  */
 export async function createQosPayHostedCheckout(input: QosHostedCheckoutInput): Promise<string> {
-  const qosKey = (process.env["QOSPAY_CHECKOUT_KEY"] || process.env["QOSPAY_CLIENT_KEY"] || "").trim();
+  const qosKey = (process.env["QOSPAY_CHECKOUT_KEY"] || "").trim();
   if (!qosKey) throw new QosPayError("La clé QOSPAY Checkout n'est pas configurée.");
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > 25000000) throw new QosPayError("Montant Checkout QOSPAY invalide.");
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(input.transRef)) throw new QosPayError("Référence Checkout QOSPAY invalide.");
