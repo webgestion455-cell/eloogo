@@ -53,6 +53,7 @@ function UnifiedPaymentCheckout() {
   const [qosPhone, setQosPhone] = useState(tenant.phone ?? "");
   const [qosOperatorId, setQosOperatorId] = useState("");
   const [qosPaymentRef, setQosPaymentRef] = useState<string | null>(null);
+  const [qosPaymentStartedAt, setQosPaymentStartedAt] = useState<number | null>(null);
   const [qosPaymentMessage, setQosPaymentMessage] = useState<string | null>(null);
   const [qosPaymentInstructions, setQosPaymentInstructions] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,7 +88,9 @@ function UnifiedPaymentCheckout() {
     retry: 1,
     refetchInterval: (query) => {
       const status = String(query.state.data?.status ?? "").toUpperCase();
-      return ["SUCCESSFUL", "FAILED", "REVERSAL_REVIEW_REQUIRED"].includes(status) ? false : 5000;
+      if (status === "SUCCESSFUL" || status === "FAILED") return false;
+      const elapsed = qosPaymentStartedAt ? Date.now() - qosPaymentStartedAt : 0;
+      return elapsed < 15000 ? 5000 : elapsed < 60000 ? 15000 : elapsed < 180000 ? 30000 : 60000;
     },
   });
   const prices = usePlanPrices();
@@ -162,6 +165,7 @@ function UnifiedPaymentCheckout() {
       if (result.status === "pending") {
         if (provider === "qospay" && result.reference) {
           setQosPaymentRef(result.reference);
+          setQosPaymentStartedAt(Date.now());
           setQosPaymentMessage(result.message ?? "Demande de paiement envoyée. Confirmez-la sur votre téléphone.");
           setQosPaymentInstructions(result.instructions ?? null);
           toast.success("Demande QOSPAY envoyée. Confirmez le paiement sur votre téléphone.");
