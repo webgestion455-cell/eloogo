@@ -57,6 +57,11 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const isBenin = ["BJ", "BENIN"].includes(String(tenantInfo.country ?? "").trim().toUpperCase());
+    const { data: fedapayProvider } = await db.from("payment_providers")
+      .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
+    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live"
+      && fedapayProvider.account_status === "active" && fedapayProvider.api_status === "connected"
+      && !fedapayProvider.maintenance);
     if (data.provider === "qospay" && !isBenin) throw new Error("invalid_payment_region");
     if (isBenin && data.provider === "fedapay") throw new Error("qospay_required_for_benin");
     const providerConfigured = data.provider === "stripe"
@@ -65,7 +70,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
         ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
         : data.provider === "qospay"
           ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
-          : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
+          : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && fedapayReady);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     if (data.provider === "qospay") {
       const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
