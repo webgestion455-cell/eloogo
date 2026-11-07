@@ -146,24 +146,35 @@ async function login(): Promise<string> {
     throw new QosPayError(payload.message || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
   }
   // QOSPAY explicitly instructs merchants to use test credentials for this
-  // one-way activation endpoint. Run it immediately after successful login.
-  const liveResponse = await fetch(`${apiBaseUrl()}/api/v1/auth/go-live`, {
-    method: "POST",
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(20000),
-  });
-  const livePayload = await parseJson(liveResponse);
-  const liveMessage = typeof livePayload.message === "string" ? livePayload.message : "";
-  const alreadyLive = /already live|merchant is live|already activated/i.test(liveMessage);
-  console.info("QOSPAY go-live result", {
-    httpStatus: liveResponse.status,
-    responseCode: livePayload.responseCode ?? null,
-    success: livePayload.success ?? null,
-    alreadyLive,
-    providerMessage: safeProviderMessage(liveMessage),
-  });
-  if (!liveResponse.ok || !(livePayload.success === true && livePayload.responseCode === "00") && !alreadyLive) {
-    throw new QosPayError(liveMessage || "Activation LIVE QOSPAY refusée.", liveResponse.status, typeof livePayload.responseCode === "string" ? livePayload.responseCode : undefined);
+  // one-way activation endpoint. Attempt activation after login, but do not let
+  // an activation response/error prevent read-only operator discovery. The
+  // provider's operator endpoint remains the authority for available routes.
+  try {
+    const liveResponse = await fetch(`${apiBaseUrl()}/api/v1/auth/go-live`, {
+      method: "POST",
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(20000),
+    });
+    const livePayload = await parseJson(liveResponse);
+    const liveMessage = typeof livePayload.message === "string" ? livePayload.message : "";
+    const alreadyLive = /already live|merchant is live|already activated/i.test(liveMessage);
+    const liveAccepted = liveResponse.ok
+      && ((livePayload.success === true && livePayload.responseCode === "00") || alreadyLive);
+    console.info("QOSPAY go-live result", {
+      httpStatus: liveResponse.status,
+      responseCode: livePayload.responseCode ?? null,
+      success: livePayload.success ?? null,
+      alreadyLive,
+      accepted: liveAccepted,
+      providerMessage: safeProviderMessage(liveMessage),
+    });
+    if (!liveAccepted) {
+      console.warn("QOSPAY LIVE activation not confirmed; continuing with authenticated API discovery");
+    }
+  } catch (error) {
+    console.warn("QOSPAY LIVE activation request unavailable; continuing with authenticated API discovery", {
+      errorName: error instanceof Error ? error.name : "unknown",
+    });
   }
   const expiry = payload.token?.tokenExpiry ? Date.parse(payload.token.tokenExpiry) : NaN;
   // Keep a safety margin; if expiry is missing, use a conservative 5-minute cache.
