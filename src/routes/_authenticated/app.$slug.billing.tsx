@@ -34,7 +34,7 @@ function Billing() {
       // subscriptions or invoices table must never blank the plans page.
       const [subscriptionResult, plansResult, invoicesResult] = await Promise.allSettled([
         db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(),
-        db.from("plans").select("*"),
+        db.from("plans").select("*").order("sort", { ascending: true }),
         db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }),
       ]);
       const subscription = subscriptionResult.status === "fulfilled" ? subscriptionResult.value : null;
@@ -66,9 +66,9 @@ function Billing() {
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
       <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
         <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
-        <p><span className="block text-muted-foreground">Statut</span><b>{statusText(data?.sub?.status, tenant.locale)}</b></p>
-        <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
-        <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
+        <p><span className="block text-muted-foreground">Statut</span><b>{data?.sub?.plan_code === "essentiel" ? "Gratuit à vie" : statusText(data?.sub?.status, tenant.locale)}</b></p>
+        <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.plan_code === "essentiel" ? "Sans facturation" : data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
+        <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.plan_code === "essentiel" ? "Aucune échéance" : data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
       </section>
       <div className="mt-6 flex min-w-0 justify-center px-1"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
@@ -91,7 +91,7 @@ function Billing() {
                 {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
               </ul>
               <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || !regionReady} onClick={() => choose(p.code)}>
-                {current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : trial ? "Payer et garder ce plan" : "Choisir ce plan"}
+                {current ? (p.code === "essentiel" ? "Plan gratuit actuel" : "Plan actuel") : p.code === "essentiel" ? "Gratuit" : trial ? "Payer et garder ce plan" : "Choisir ce plan"}
               </Button>
             </div>
           );
