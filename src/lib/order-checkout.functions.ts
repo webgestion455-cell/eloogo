@@ -101,7 +101,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
     const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
     const [secretsResult, visible, qosProviderResult, qosMerchantResult, qosAccountResult,
-      kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult] = await Promise.all([
+      kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult, fedapayProviderResult] = await Promise.all([
       db.from("tenant_payment_secrets").select("fedapay_secret_key,stripe_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
       import("@/lib/payment-visibility.server").then((m) => m.visibleMethods()),
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
@@ -114,6 +114,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
         .eq("payer_country", tenantCountryCode((settings as Record<string, unknown>)))
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
         .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle(),
     ]);
     const secrets = secretsResult.data;
     const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
@@ -150,7 +151,14 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       }
     }
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
-    const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
+    const fedapayReady = Boolean(fedapayProviderResult.data?.enabled
+      && fedapayProviderResult.data.environment === "live"
+      && fedapayProviderResult.data.account_status === "active"
+      && fedapayProviderResult.data.api_status === "connected"
+      && !fedapayProviderResult.data.maintenance);
+    const fedapayKey = collectionMode === "platform"
+      ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
+      : secrets?.fedapay_secret_key;
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && !fedapayKey
       && typeof settings.direct_mobile_money_phone === "string"
@@ -269,13 +277,20 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("@/lib/payment-visibility.server");
     const visibility = await visibleMethods();
 
-    const { data: paymentSecrets } = await db
-      .from("tenant_payment_secrets")
-      .select("fedapay_secret_key, stripe_secret_key")
-      .eq("tenant_id", tenant.id)
-      .maybeSingle();
-
-    const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
+    const [{ data: paymentSecrets }, { data: fedapayProvider }] = await Promise.all([
+      db.from("tenant_payment_secrets")
+        .select("fedapay_secret_key, stripe_secret_key")
+        .eq("tenant_id", tenant.id)
+        .maybeSingle(),
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance")
+        .eq("id", "fedapay").maybeSingle(),
+    ]);
+    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live"
+      && fedapayProvider.account_status === "active" && fedapayProvider.api_status === "connected"
+      && !fedapayProvider.maintenance);
+    const fedapayKey = collectionMode === "platform"
+      ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
+      : paymentSecrets?.fedapay_secret_key;
     const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
     const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
     if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayAuthorized && !manualMobileMoney) {
