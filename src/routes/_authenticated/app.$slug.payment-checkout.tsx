@@ -182,7 +182,8 @@ function UnifiedPaymentCheckout() {
         setBusy(false);
         return;
       }
-      if (result.status === "not_configured") toast.error("Ce prestataire n'est pas disponible pour cette opération.");
+      if (result.status === "failed") toast.error(result.message ?? "QOSPAY a refusé la demande. Aucun paiement n'a été confirmé.");
+      else if (result.status === "not_configured") toast.error("Ce prestataire n'est pas disponible pour cette opération.");
       else toast.error("Le paiement n'a pas pu être initialisé. Aucun règlement n'a été confirmé.");
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
