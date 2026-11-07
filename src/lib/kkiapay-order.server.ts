@@ -12,6 +12,7 @@ export async function settleKkiapayOrder(input: {
   orderId: string;
   transactionId: string;
   trackingToken?: string;
+  trustedPartnerId?: string;
 }): Promise<KkiapayOrderSettlement> {
   const { data: order, error } = await db.from("orders")
     .select("id,number,tenant_id,total,commission_amount,net_amount,commission_rate,payment_mode,payment_status,payment_reference,tracking_token")
@@ -26,10 +27,12 @@ export async function settleKkiapayOrder(input: {
   const returnedId = String(transaction.transactionId ?? transaction.id ?? "");
   const partnerId = String(transaction.partnerId ?? "");
   if (returnedId && returnedId !== input.transactionId) throw new Error("kkiapay_transaction_reference_mismatch");
-  if (partnerId !== order.id) throw new Error("kkiapay_partner_reference_mismatch");
-  if (!isSuccessfulStatus(transaction.status)) {
+  if (partnerId && partnerId !== order.id) throw new Error("kkiapay_partner_reference_mismatch");
+  if (input.trustedPartnerId && input.trustedPartnerId !== order.id) throw new Error("kkiapay_webhook_partner_mismatch");
+  if (!partnerId && input.trustedPartnerId !== order.id) return "pending";
+  if (!isSuccessfulStatus(transaction.status) && transaction.isPaymentSucces !== true) {
     const status = String(transaction.status ?? "").trim().toUpperCase();
-    if (["FAILED", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status)) {
+    if (["FAILED", "FAILURE", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED"].includes(status) || transaction.isPaymentSucces === false) {
       const { error: failedError } = await db.from("orders").update({
         payment_status: "failed",
         updated_at: new Date().toISOString(),
