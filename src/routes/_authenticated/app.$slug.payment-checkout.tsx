@@ -142,8 +142,8 @@ function UnifiedPaymentCheckout() {
     }
   }
 
-  const quoteLoading = search.type === "domain" && (domainQuote.isLoading || domainQuote.data?.status !== "ok");
-  const amountLoading = search.type === "subscription" ? !prices.data : search.type === "live" ? wallet.isLoading : quoteLoading;
+  const quoteLoading = search.type === "domain" && (domainQuote.isLoading || (!domainQuote.data && !domainQuote.isError));
+  const amountLoading = search.type === "subscription" ? prices.isLoading : search.type === "live" ? wallet.isLoading || wallet.isError : quoteLoading;
 
   return (
     <main className="mx-auto w-full max-w-5xl px-3 pb-8 pt-2 sm:px-5 sm:pb-10 md:px-6">
@@ -208,6 +208,11 @@ function UnifiedPaymentCheckout() {
               </div>
             </div>
 
+            {search.type === "domain" && domainQuote.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Le devis du domaine n'a pas pu être vérifié. Revenez à la page Domaines et relancez la recherche.</div>}
+            {search.type === "domain" && domainQuote.data?.status === "unavailable" && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Ce domaine n'est plus disponible à l'enregistrement.</div>}
+            {search.type === "subscription" && prices.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier le tarif de cette offre pour le moment.</div>}
+            {search.type === "subscription" && prices.data && !priceRow && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Aucun tarif n'est configuré pour cette offre et cette région.</div>}
+            {search.type === "live" && wallet.isError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Impossible de vérifier le tarif des crédits Live. Réessayez dans quelques instants.</div>}
             {cfg.isLoading ? <Loading /> : !config?.fedapay || !config.visible.mobile_money
               ? <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Le paiement Mobile Money FedaPay est temporairement désactivé par l'administration.</div>
               : !subscriptionRegionSupported
@@ -241,7 +246,7 @@ function UnifiedPaymentCheckout() {
                 <dd className="max-w-full break-words text-right text-lg font-bold tabular-nums">{amountLoading ? "Calcul…" : amountLabel}</dd>
               </div>
             </dl>
-            <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || cfg.isLoading || !fedapayAvailable || amount == null || amountLoading} onClick={payNow}>
+            <Button className="mt-6 w-full rounded-full" size="lg" disabled={busy || cfg.isLoading || !fedapayAvailable || amount == null || amountLoading || domainQuote.isError || wallet.isError || prices.isError} onClick={payNow}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}
               {busy ? "Préparation du paiement…" : "Continuer vers FedaPay"}
             </Button>
