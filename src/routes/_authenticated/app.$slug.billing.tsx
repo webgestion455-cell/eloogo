@@ -134,6 +134,10 @@ function Billing() {
   
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
+    if (qosReference && qosStatus !== "failed") {
+      toast.info("Une demande QosPay est encore en cours ou nécessite une vérification. N'effectuez pas un second paiement.");
+      return;
+    }
     if (!methods.length) {
       toast.info("Aucun moyen de paiement opérationnel n’est actuellement configuré.");
       return;
