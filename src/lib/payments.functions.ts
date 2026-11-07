@@ -6,7 +6,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, getQosPayTransactionStatus, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, getQosPayFailureMessage, getQosPayTransactionStatus, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -273,6 +273,9 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       } catch (error) {
         if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
         if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
+        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && String(error.responseCode ?? "")) {
+          return { status: "failed" as const, reference: transRef, message: getQosPayFailureMessage(error) };
+        }
         // A timeout or provider error can have an unknown financial outcome.
         // Keep the same reference available for status reconciliation; never
         // create a second collection automatically.
