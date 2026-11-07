@@ -101,14 +101,14 @@ create table if not exists public.payment_audit_logs (
  ip_address inet, created_at timestamptz not null default now()
 );
 insert into public.payment_routing_rules(merchant_country,payer_country,purpose,provider_order,enabled)
-select 'BJ','BJ',purpose,array['qospay','kkiapay']::text[],true
+select 'BJ','BJ',p.purpose,array['qospay','kkiapay']::text[],true
 from unnest(array['eloogo_subscription','eloogo_live_credits','eloogo_domain','merchant_order','public_site']) as p(purpose)
 where not exists (
  select 1 from public.payment_routing_rules r
  where r.merchant_country='BJ' and r.payer_country='BJ' and r.purpose=p.purpose and r.method_id is null and r.currency is null
 );
 
-do $
+do $payment_rls$
 declare t text;
 begin
  foreach t in array array['payment_providers','payment_countries','payment_methods','provider_payment_methods','payment_routing_rules','merchant_payment_accounts','merchant_payment_settings','merchant_sales_countries','payment_transactions','payment_attempts','payment_webhook_events','payment_refunds','payment_fees','payment_audit_logs']
@@ -117,7 +117,7 @@ begin
   execute format('drop policy if exists payment_admin_all on public.%I',t);
   execute format('create policy payment_admin_all on public.%I for all to authenticated using (public.has_role(auth.uid(), ''admin'')) with check (public.has_role(auth.uid(), ''admin''))',t);
  end loop;
-end $$;
+end $payment_rls$;
 grant select,insert,update,delete on public.payment_providers,public.payment_countries,public.payment_methods,public.provider_payment_methods,
  public.payment_routing_rules,public.merchant_payment_accounts,public.merchant_payment_settings,public.merchant_sales_countries,
  public.payment_transactions,public.payment_attempts,public.payment_webhook_events,public.payment_refunds,public.payment_fees,public.payment_audit_logs to authenticated;
