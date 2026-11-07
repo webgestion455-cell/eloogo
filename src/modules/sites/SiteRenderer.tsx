@@ -66,7 +66,7 @@ async function runKkiapayWidget(input: { amount: number; key: string; orderId: s
       sandbox: input.sandbox,
       partnerId: input.orderId,
       data: JSON.stringify({ orderId: input.orderId }),
-      phone: input.phone.replace(/\\D/g, ""),
+      phone: input.phone.replace(/\D/g, ""),
       name: input.name,
       email: input.email,
       countries: [input.country],
