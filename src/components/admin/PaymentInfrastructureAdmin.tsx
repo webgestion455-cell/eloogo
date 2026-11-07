@@ -174,6 +174,7 @@ export function PaymentInfrastructureAdmin() {
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{row.last_error}</p>}
             </div>
+            {row?.webhook_url && <div className="mt-4 rounded-xl border border-dashed p-3"><p className="text-xs font-semibold">URL du webhook à enregistrer chez le prestataire</p><p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">{row.webhook_url}</p></div>}
             <div className="mt-4 rounded-xl bg-muted/40 p-3"><p className="mb-2 text-xs font-semibold">Secrets Cloudflare requis</p><ul className="space-y-1">{provider.secrets.map((secret)=><li key={secret} className="break-all font-mono text-[10px] text-muted-foreground">{secret}</li>)}</ul>{provider.optionalSecrets?.length ? <><p className="mb-1 mt-3 text-[10px] font-semibold text-muted-foreground">Optionnels / selon le parcours</p><ul className="space-y-1">{provider.optionalSecrets.map((secret)=><li key={secret} className="break-all font-mono text-[10px] text-muted-foreground">{secret}</li>)}</ul></> : null}{provider.note ? <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-muted-foreground">{provider.note}</p> : null}</div>
           </section>;
         })}
