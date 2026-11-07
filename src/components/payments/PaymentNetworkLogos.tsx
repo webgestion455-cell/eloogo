@@ -1,8 +1,8 @@
-type Brand = "mtn" | "moov" | "orange" | "wave" | "celtiis" | "visa" | "mastercard" | "paypal" | "fedapay" | "qospay" | "stripe";
+export type Brand = "mtn" | "moov" | "orange" | "wave" | "celtiis" | "free" | "airtel" | "togocel" | "coris" | "bmo" | "visa" | "mastercard" | "paypal" | "fedapay" | "qospay" | "stripe";
 
 const BRAND_LABEL: Record<Brand, string> = {
   mtn: "MTN Mobile Money", moov: "Moov Money", orange: "Orange Money",
-  wave: "Wave", celtiis: "Celtiis Cash", visa: "Visa", mastercard: "Mastercard",
+  wave: "Wave", celtiis: "Celtiis Cash", free: "Free Sénégal", airtel: "Airtel Money Niger", togocel: "Togocel T-Money", coris: "Coris Money", bmo: "BMO", visa: "Visa", mastercard: "Mastercard",
   paypal: "PayPal", fedapay: "FedaPay", qospay: "QOSPAY", stripe: "Stripe",
 };
 
@@ -15,6 +15,11 @@ function Mark({ brand }: { brand: Brand }) {
     case "celtiis": return <svg {...common}><circle cx="31" cy="32" r="19" fill="#F4B000"/><path d="M21 22 41 42M41 22 21 42" stroke="#fff" strokeWidth="5" strokeLinecap="round"/><text x="116" y="41" textAnchor="middle" fontFamily="Arial" fontSize="26" fontWeight="800" fill="#202020">celtiis</text></svg>;
     case "orange": return <svg {...common}><rect x="9" y="10" width="44" height="44" rx="8" fill="#F36F21"/><text x="31" y="39" textAnchor="middle" fontFamily="Arial" fontSize="13" fontWeight="800" fill="white">O</text><text x="119" y="40" textAnchor="middle" fontFamily="Arial" fontSize="26" fontWeight="800" fill="#F36F21">orange</text></svg>;
     case "wave": return <svg {...common}><path d="M10 38c13-23 26-23 39 0s26 23 39 0" fill="none" stroke="#1687F8" strokeWidth="9" strokeLinecap="round"/><text x="139" y="41" textAnchor="middle" fontFamily="Arial" fontSize="25" fontWeight="800" fill="#1687F8">wave</text></svg>;
+    case "free": return <svg {...common}><circle cx="31" cy="32" r="22" fill="#E4002B"/><path d="M23 19h18v6H29v5h10v6H29v9h-6z" fill="#fff"/><text x="119" y="41" textAnchor="middle" fontFamily="Arial" fontSize="28" fontWeight="800" fill="#E4002B">free</text></svg>;
+    case "airtel": return <svg {...common}><circle cx="31" cy="32" r="22" fill="#E31B36"/><path d="M19 42 31 17l12 25h-8l-4-9-4 9z" fill="#fff"/><text x="119" y="41" textAnchor="middle" fontFamily="Arial" fontSize="27" fontWeight="800" fill="#E31B36">airtel</text></svg>;
+    case "togocel": return <svg {...common}><circle cx="31" cy="32" r="22" fill="#079447"/><path d="M18 25h26v6H34v17h-7V31h-9z" fill="#fff"/><text x="119" y="41" textAnchor="middle" fontFamily="Arial" fontSize="24" fontWeight="800" fill="#079447">T-Money</text></svg>;
+    case "coris": return <svg {...common}><circle cx="31" cy="32" r="22" fill="#E9A51A"/><path d="M40 23a13 13 0 1 0 0 18" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round"/><text x="119" y="41" textAnchor="middle" fontFamily="Arial" fontSize="25" fontWeight="800" fill="#3B3B3B">CORIS</text></svg>;
+    case "bmo": return <svg {...common}><circle cx="31" cy="32" r="22" fill="#116A9C"/><path d="M20 39V25l11-7 11 7v14H20Z" fill="none" stroke="#fff" strokeWidth="3"/><text x="119" y="41" textAnchor="middle" fontFamily="Arial" fontSize="29" fontWeight="800" fill="#116A9C">BMO</text></svg>;
     case "visa": return <svg {...common}><text x="90" y="47" textAnchor="middle" fontFamily="Arial" fontSize="52" fontStyle="italic" fontWeight="900" letterSpacing="-3" fill="#173B7A">VISA</text></svg>;
     case "mastercard": return <svg {...common}><circle cx="73" cy="31" r="23" fill="#EB001B"/><circle cx="107" cy="31" r="23" fill="#F79E1B" fillOpacity=".95"/><text x="90" y="61" textAnchor="middle" fontFamily="Arial" fontSize="10" fontWeight="700" fill="#333">mastercard</text></svg>;
     case "paypal": return <svg {...common}><path d="M45 10h35c19 0 27 10 23 27-4 16-14 22-31 22H56l-4 5H31l10-47c1-5 2-7 4-7Z" fill="#003087"/><path d="M65 17h35c18 0 25 10 21 26-4 15-14 21-30 21H76l-4 5H52l10-45c1-5 1-7 3-7Z" fill="#009CDE"/></svg>;
@@ -39,6 +44,11 @@ export function PaymentLogo({ method, className = "h-10 w-28" }: { method: strin
   if (m.includes("orange")) return <PaymentBrandLogo brand="orange" className={className} />;
   if (m.includes("wave")) return <PaymentBrandLogo brand="wave" className={className} />;
   if (m.includes("celtiis") || m.includes("sbin")) return <PaymentBrandLogo brand="celtiis" className={className} />;
+  if (m.includes("free")) return <PaymentBrandLogo brand="free" className={className} />;
+  if (m.includes("airtel")) return <PaymentBrandLogo brand="airtel" className={className} />;
+  if (m.includes("togocel") || m.includes("t-money")) return <PaymentBrandLogo brand="togocel" className={className} />;
+  if (m.includes("coris")) return <PaymentBrandLogo brand="coris" className={className} />;
+  if (m.includes("bmo")) return <PaymentBrandLogo brand="bmo" className={className} />;
   if (m.includes("visa")) return <PaymentBrandLogo brand="visa" className={className} />;
   if (m.includes("mastercard")) return <PaymentBrandLogo brand="mastercard" className={className} />;
   if (m === "card") return <span className={`grid min-w-0 grid-cols-2 items-center gap-2 rounded-xl bg-white px-2 py-1 sm:gap-3 sm:px-3 ${className}`} aria-label="Visa et Mastercard"><PaymentBrandLogo brand="visa" className="h-9 w-full sm:h-12" /><PaymentBrandLogo brand="mastercard" className="h-9 w-full sm:h-12" /></span>;

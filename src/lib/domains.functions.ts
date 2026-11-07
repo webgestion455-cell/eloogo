@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { getFedaPayCountryMethods } from "@/lib/fedapay-methods";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -28,7 +29,7 @@ export const searchDomains = createServerFn({ method: "POST" })
 /** Live quote for the checkout page (re-checked again at payment). */
 export const quoteDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
@@ -36,7 +37,7 @@ export const quoteDomain = createServerFn({ method: "POST" })
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
     const [q] = await reg.checkDomains([data.domain]);
     if (!q?.available || q.price == null) return { status: "unavailable" as const };
-    return { status: "ok" as const, domain: q.domain, price: q.price, xofRate: reg.toXof(1) };
+    return { status: "ok" as const, domain: q.domain, price: q.price, priceXof: reg.toXof(q.price * data.years) };
   });
 
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
@@ -46,9 +47,9 @@ export const purchaseDomain = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
-    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,phone,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
-    const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;
+    const retryTo = `/app/${tenantInfo.slug}/domains`;
     const { data: feats } = await context.supabase.rpc("tenant_features", { _tenant: data.tenantId });
     if (!(feats as Record<string, unknown> | null)?.["custom_domain"]) return { status: "plan_required" as const };
     const { visibleMethods } = await import("./payment-visibility.server");
@@ -108,8 +109,9 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     }
     // FedaPay (Mobile Money: MTN MoMo, Moov, Orange, Wave…)
     const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
+    if (!getFedaPayCountryMethods(tenantInfo.country, tenantInfo.phone)) throw new Error("unsupported_payment_country");
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
-    const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
+    const tenantContact = tenantInfo;
     const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
     const phoneNumber = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
     if (!email) throw new Error("payment_email_required");
