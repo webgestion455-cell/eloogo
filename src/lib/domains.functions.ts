@@ -49,7 +49,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!ok) throw new Error("forbidden");
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,phone,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
-    const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;
+    const retryTo = `/app/${tenantInfo.slug}/domains`;
     const { data: feats } = await context.supabase.rpc("tenant_features", { _tenant: data.tenantId });
     if (!(feats as Record<string, unknown> | null)?.["custom_domain"]) return { status: "plan_required" as const };
     const { visibleMethods } = await import("./payment-visibility.server");
