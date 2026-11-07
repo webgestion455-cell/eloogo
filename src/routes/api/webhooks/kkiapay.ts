@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/webhooks/kkiapay")({
         }
         try {
           const result = await settleKkiapayOrder({ orderId: partnerId, transactionId });
-          return result === "paid" ? new Response("ok") : new Response("pending", { status: 202 });
+          return result === "paid" || result === "rejected" ? new Response("ok") : new Response("pending", { status: 202 });
         } catch (error) {
           console.error("KKiaPay webhook settlement failed", {
             orderId: partnerId,
