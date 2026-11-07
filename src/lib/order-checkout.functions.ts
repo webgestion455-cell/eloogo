@@ -549,8 +549,29 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
           order_id,
         };
       } catch (error) {
-        // A timeout after a financial POST is ambiguous: keep the order pending
-        // and let webhook/status reconciliation determine whether a debit occurred.
+        const httpStatus = error && typeof error === "object" && "httpStatus" in error
+          ? Number((error as { httpStatus?: unknown }).httpStatus) : 0;
+        const responseCode = error && typeof error === "object" && "responseCode" in error
+          ? String((error as { responseCode?: unknown }).responseCode ?? "") : "";
+        const definitelyRejected = responseCode === "PERSISTENCE_FAILED"
+          || (httpStatus >= 400 && httpStatus < 500 && ![408, 429].includes(httpStatus));
+        if (definitelyRejected) {
+          await db.from("orders").update({
+            payment_status: "failed",
+            updated_at: new Date().toISOString(),
+          }).eq("id", order_id).eq("payment_reference", transRef).neq("payment_status", "paid");
+          console.error("QOSPAY order collection was rejected before payment", {
+            orderId: order_id, transRef, httpStatus: httpStatus || null, responseCode: responseCode || null,
+          });
+          return {
+            status: "redirect" as const,
+            url: originUrl + "/track/" + encodeURIComponent(tracking_token) + "?payment_interrupted=1",
+            token: tracking_token,
+            order_id,
+          };
+        }
+        // A timeout or server-side 5xx after a financial POST is ambiguous:
+        // keep the order pending and let webhook/status reconciliation decide.
         console.error("QOSPAY order collection requires reconciliation", {
           orderId: order_id,
           transRef,
