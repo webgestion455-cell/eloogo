@@ -4,6 +4,10 @@ import { db } from "@/lib/db";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, AlertTriangle, CircleHelp, Settings2 } from "lucide-react";
 
+type DbResult<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>;
+type PaymentAdminDb = { from: (table: string) => { select: (columns: string) => { order: (column: string) => DbResult<ProviderRow[]> }; update: (values: Record<string, unknown>) => { eq: (column: string, value: string) => DbResult<never> }; insert: (values: Record<string, unknown>) => DbResult<never> } };
+const paymentDb = db as unknown as PaymentAdminDb;
+
 type ProviderRow = {
   id: "fedapay" | "kkiapay" | "qospay";
   enabled: boolean;
@@ -34,7 +38,7 @@ export function PaymentInfrastructureAdmin() {
   const query = useQuery({
     queryKey:["payment-infrastructure-providers"],
     queryFn:async()=>{
-      const {data,error}=await db.from("payment_providers").select("*").order("id");
+      const {data,error}=await paymentDb.from("payment_providers").select("*").order("id");
       if(error) throw error;
       return (data??[]) as ProviderRow[];
     },
@@ -44,7 +48,7 @@ export function PaymentInfrastructureAdmin() {
     const {data:userData}=await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
     const {error}=await db.from("payment_providers").update({...patch,updated_at:new Date().toISOString()}).eq("id",row.id);
     if(error){toast.error("Impossible d'enregistrer la configuration.");return;}
-    const audit=await db.from("payment_audit_logs").insert({
+    const audit=await paymentDb.from("payment_audit_logs").insert({
       actor_id:userData.user?.id??null, action:"payment.provider.configuration.updated",
       entity_type:"payment_provider", entity_id:row.id, old_value:{enabled:row.enabled,environment:row.environment,maintenance:row.maintenance},
       new_value:{...patch},
