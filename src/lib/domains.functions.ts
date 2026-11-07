@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { createQosPayHostedCheckout } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -113,21 +113,42 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (data.provider === "qospay") {
       if (!process.env["QOSPAY_CLIENT_KEY"] || !process.env["QOSPAY_CLIENT_SECRET"]) return { status: "provider_not_configured" as const };
       const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
-      const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
-      const phone = data.qosPhone ? resolveFedaPayPhone(data.qosPhone, tenantContact?.country) : resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
+      const phone = data.qosPhone ? resolveFedaPayPhone(data.qosPhone, tenantContact?.country) : resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, (context.claims as { phone?: string } | undefined)?.phone);
       if (!phone) throw new Error("payment_phone_required");
+      const route = await resolveQosPayCollectionOperator(tenantContact?.country, data.qosOperatorId);
+      if (!route) throw new Error("qospay_operator_unavailable");
       const transRef = "ELOOGO_DOMAIN_" + id + "_" + data.years + "_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
       try {
-        const url = await createQosPayHostedCheckout({
-          amount: Math.round(reg.toXof(total)), transRef,
-          returnUrl: `${origin}/api/webhooks/qospay?transRef=${encodeURIComponent(transRef)}`,
-          email: email ?? "contact@eloogo.app", phoneNumber: phone.number,
-          firstName: "Client", lastName: "ElooGo", country: "Benin", address: "Cotonou", locality: "Cotonou",
+        const collection = await requestQosPayCollection({
+          amount: String(Math.round(reg.toXof(total))),
+          transRef,
+          msisdn: phone.number.replace(/\D/g, ""),
+          operatorId: route.operatorId,
+          countryCode: route.countryCode,
+          currencyCode: route.currencyCode,
+          firstName: "Client",
+          lastName: "ElooGo",
+          customerEmail: email ?? undefined,
         });
-        return { status: "redirect" as const, url, reference: transRef };
+        const continuationUrl = getQosPayContinuationUrl(collection);
+        return {
+          status: "pending" as const,
+          ...(continuationUrl ? { continuationUrl } : {}),
+          reference: transRef,
+          message: collection.userMessage ?? "Demande de paiement envoyée.",
+          instructions: collection.responseData ?? null,
+        };
       } catch (error) {
-        console.error("QOSPAY hosted domain Checkout failed", { transRef, errorName: error instanceof Error ? error.name : "unknown", detail: error instanceof Error ? error.message.slice(0, 120) : "unknown" });
-        return { status: "provider_error" as const };
+        if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
+        if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
+        // A transport/provider error may have an unknown outcome. Preserve the
+        // original reference for status reconciliation instead of retrying.
+        console.error("QOSPAY domain collection outcome requires reconciliation", {
+          transRef,
+          errorName: error instanceof Error ? error.name : "unknown",
+          httpStatus: error && typeof error === "object" && "httpStatus" in error ? error.httpStatus : undefined,
+        });
+        return { status: "pending" as const, reference: transRef, message: "Demande transmise. Vérification du statut en cours." };
       }
     }
 

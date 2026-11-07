@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { createQosPayHostedCheckout } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -41,6 +41,8 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
   const phone=data.qosPhone ? resolveFedaPayPhone(data.qosPhone,tenant.country) : resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
   if (!phone) throw new Error("payment_phone_required");
+  const route = await resolveQosPayCollectionOperator(tenant.country, data.qosOperatorId);
+  if (!route) throw new Error("qospay_operator_unavailable");
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
   if(pricingError) throw new Error("pricing_unavailable");
@@ -58,12 +60,44 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   if(referenceError) throw new Error("purchase_reference_save_failed");
   const origin=trustedAppOrigin();
   try {
-   const url=await createQosPayHostedCheckout({amount:total,transRef,returnUrl:`${origin}/api/webhooks/qospay?transRef=${encodeURIComponent(transRef)}`,email:context.claims?.email??"contact@eloogo.app",phoneNumber:phone.number,firstName:"Client",lastName:"ElooGo",country:"Benin",address:"Cotonou",locality:"Cotonou"});
-   return {status:"redirect" as const,url,reference:transRef,total_fcfa:total,quantity:data.quantity};
+   const collection=await requestQosPayCollection({
+    amount:String(total),
+    transRef,
+    msisdn:phone.number.replace(/\D/g,""),
+    operatorId:route.operatorId,
+    countryCode:route.countryCode,
+    currencyCode:route.currencyCode,
+    firstName:"Client",
+    lastName:"ElooGo",
+    customerEmail:context.claims?.email??undefined
+   });
+   const continuationUrl=getQosPayContinuationUrl(collection);
+   return {
+    status:"pending" as const,
+    ...(continuationUrl?{continuationUrl}:{}),
+    reference:transRef,
+    total_fcfa:total,
+    quantity:data.quantity,
+    message:collection.userMessage??"Demande de paiement envoyée.",
+    instructions:collection.responseData??null
+   };
   } catch(error) {
-   console.error("QOSPAY hosted Live Checkout failed",{transRef,errorName:error instanceof Error?error.name:"unknown",detail:error instanceof Error?error.message.slice(0,120):"unknown"});
-   await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
-   throw new Error("qospay_checkout_failed");
+   if(error&&typeof error==="object"&&"responseCode" in error&&error.responseCode==="PERSISTENCE_FAILED") {
+    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+    throw new Error("qospay_intent_persistence_failed");
+   }
+   if(error&&typeof error==="object"&&"httpStatus" in error&&[401, 403].includes(Number(error.httpStatus))) {
+    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+    throw new Error("qospay_authentication_failed");
+   }
+   // The provider may have received the request even if the response was lost.
+   // Keep the persisted reference pending so the status endpoint can reconcile it.
+   console.error("QOSPAY Live collection outcome requires reconciliation",{
+    transRef,
+    errorName:error instanceof Error?error.name:"unknown",
+    httpStatus:error&&typeof error==="object"&&"httpStatus" in error?error.httpStatus:undefined
+   });
+   return {status:"pending" as const,reference:transRef,total_fcfa:total,quantity:data.quantity,message:"Demande transmise. Vérification du statut en cours."};
   }
  }
  const key=process.env["FEDAPAY_SECRET_KEY"];

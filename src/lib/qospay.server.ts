@@ -198,6 +198,28 @@ export async function listQosPayOperators(): Promise<QosOperatorGroup[]> {
   return groups;
 }
 
+
+/** Resolve a customer-collection route from the merchant's live operator discovery.
+ * Never trust an operator/country/currency tuple supplied by the browser.
+ */
+export async function resolveQosPayCollectionOperator(countryValue: string | null | undefined, operatorId: string | null | undefined) {
+  if (!countryValue || !operatorId) return null;
+  const groups = qosPayCollectionGroups(await listQosPayOperators(), countryValue);
+  for (const group of groups) {
+    const operator = group.operators.find((item) => item.operatorId === operatorId);
+    const currencyCode = group.currencies.find((currency) => currency.toUpperCase() === "XOF");
+    if (operator && currencyCode) {
+      return {
+        operatorId: operator.operatorId,
+        description: operator.description || operator.operatorId,
+        countryCode: group.countryCode,
+        currencyCode,
+      };
+    }
+  }
+  return null;
+}
+
 async function persistCollectionTrace(input: QosCollectionRequest, details: Record<string, unknown>): Promise<void> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -220,6 +242,27 @@ async function persistCollectionTrace(input: QosCollectionRequest, details: Reco
     // A trace-write outage must never turn a provider-accepted collection into
     // an apparent failure that could encourage a duplicate debit attempt.
     console.error("QOSPAY collection trace persistence unavailable", { transRef: input.transRef, errorName: error instanceof Error ? error.name : "unknown" });
+  }
+}
+
+async function persistCollectionIntent(input: QosCollectionRequest): Promise<void> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error } = await supabaseAdmin.from("payment_events").insert({
+    id: `qospay_intent_${input.transRef}`,
+    type: "qospay.collection.intent",
+    payload: {
+      transRef: input.transRef,
+      amount: input.amount,
+      operatorId: input.operatorId,
+      countryCode: input.countryCode.toUpperCase(),
+      currencyCode: input.currencyCode.toUpperCase(),
+      msisdnLength: input.msisdn.length,
+      recordedAt: new Date().toISOString(),
+    } as never,
+  });
+  if (error) {
+    console.error("QOSPAY collection intent persistence failed", { transRef: input.transRef, code: error.code });
+    throw new QosPayError("Impossible d'enregistrer la référence du paiement avant son envoi.", 0, "PERSISTENCE_FAILED");
   }
 }
 
@@ -252,6 +295,8 @@ export async function requestQosPayCollection(input: QosCollectionRequest): Prom
     throw new QosPayError("Configuration opérateur, pays ou devise QOSPAY invalide.");
   }
   console.info("QOSPAY collection request", { transRef: input.transRef, amount: input.amount, operatorId: input.operatorId, countryCode: input.countryCode, currencyCode: input.currencyCode, msisdnLength: input.msisdn.length });
+  // The Merchant API guide requires a durable reference before any financial POST.
+  await persistCollectionIntent(input);
   try {
     const envelope = await authenticated<QosCollectionResult>("/api/v1/payment/collections/request", {
       method: "POST",
