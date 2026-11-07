@@ -1,49 +1,58 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { MessageCircle, Wallet, ArrowRight } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { MessageCircle, Wallet, ArrowUpRight, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getLiveMessageWallet } from "@/lib/live-messages.functions";
+import { getLiveMessageWallet, createLiveMessageCheckout } from "@/lib/live-messages.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/live-messages")({
-  head: () => ({ meta: [{ title: "Messages & crédits — ElooGo Live" }, { name: "description", content: "Consommation et achat de messages ElooGo Live." }] }),
-  component: LiveMessageWalletPage,
+ head: () => ({meta:[{title:"Messages & crédits — ElooGo Live"},{name:"description",content:"Consommation et achat de messages ElooGo Live."}]}),
+ component: LiveMessageWalletPage,
 });
-
-function LiveMessageWalletPage() {
-  const { tenant, can } = useTenant();
-  const [quantity, setQuantity] = useState("100");
-  const load = useServerFn(getLiveMessageWallet);
-  const query = useQuery({ queryKey: ["live-message-wallet", tenant.id], queryFn: () => load({ data: { tenantId: tenant.id } }) });
-  const count = Math.max(1, Math.min(1000000, Math.floor(Number(quantity) || 1)));
-  const unitPrice = query.data?.pricing.unit_price_fcfa ?? 25;
-  const total = count * unitPrice;
-  if (tenant.sector !== "live_chat" || !can("billing.manage")) return <Forbidden />;
-
-  function continueToCheckout() {
-    const params = new URLSearchParams({ type: "live", quantity: String(count) });
-    window.location.assign(`/app/${tenant.slug}/payment-checkout?${params.toString()}`);
-  }
-
-  const wallet = query.data?.wallet;
-  return <div className="space-y-6">
-    <PageHeader title="Messages & crédits" description="Suivez votre quota gratuit et achetez des messages supplémentaires." />
-    <div className="grid gap-4 sm:grid-cols-3">
-      <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits envoyés</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_sent_used ?? 0}<span className="text-base text-muted-foreground"> / {query.data?.pricing.free_sent_quota ?? 5}</span></p></div>
-      <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits reçus</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_received_used ?? 0}<span className="text-base text-muted-foreground"> / {query.data?.pricing.free_received_quota ?? 5}</span></p></div>
-      <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Crédits disponibles</p><p className="mt-2 text-3xl font-semibold">{wallet?.paid_message_balance ?? 0}</p></div>
-    </div>
-    <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-soft sm:p-6">
-      <div className="flex items-center gap-3"><div className="rounded-xl bg-primary/10 p-3"><Wallet className="h-5 w-5" /></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">{unitPrice.toLocaleString("fr-FR")} FCFA par message prépayé, sans abonnement supplémentaire.</p></div></div>
-      <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
-      <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-4"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold tabular-nums">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-right text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × {unitPrice.toLocaleString("fr-FR")} FCFA</p></div>
-      <Button className="w-full rounded-full sm:w-auto" disabled={query.isLoading || query.isError} onClick={continueToCheckout}>Acheter des crédits <ArrowRight className="ml-2 h-4 w-4" /></Button>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground"><MessageCircle className="h-4 w-4" />Paiement sécurisé avec FedaPay et les réseaux Mobile Money disponibles dans votre pays.</p>
-    </section>
-  </div>;
+function LiveMessageWalletPage(){
+ const {tenant,can}=useTenant();
+ const [quantity,setQuantity]=useState("100");
+ const [busy,setBusy]=useState(false);
+ const load=useServerFn(getLiveMessageWallet);
+ const checkout=useServerFn(createLiveMessageCheckout);
+ const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
+ const count=Math.max(1,Math.min(1000000,Math.floor(Number(quantity)||1)));
+ const unitPrice=query.data?.pricing.unit_price_fcfa ?? 25;
+ const total=count*unitPrice;
+ if(tenant.sector!=="live_chat"||!can("billing.manage")) return <Forbidden/>;
+ async function buy(){
+  setBusy(true);
+  try{
+   const result=await checkout({data:{tenantId:tenant.id,quantity:count}});
+   if(result.status==="not_configured"){toast.error("Le paiement Mobile Money n’est pas configuré sur cette plateforme.");return;}
+   window.location.assign(result.url);
+  }catch(e){toast.error(e instanceof Error?e.message:"Impossible d’initialiser le paiement.");}
+  finally{setBusy(false);}
+ }
+ const wallet=query.data?.wallet;
+ return <div className="space-y-6">
+  <PageHeader title="Messages & crédits" description="Suivez votre quota gratuit et achetez des messages supplémentaires."/>
+  <div className="grid gap-4 sm:grid-cols-3">
+   <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits envoyés</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_sent_used??0}<span className="text-base text-muted-foreground"> / {query.data?.pricing.free_sent_quota ?? 5}</span></p></div>
+   <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Messages gratuits reçus</p><p className="mt-2 text-3xl font-semibold">{wallet?.free_received_used??0}<span className="text-base text-muted-foreground"> / {query.data?.pricing.free_received_quota ?? 5}</span></p></div>
+   <div className="rounded-xl border p-5"><p className="text-sm text-muted-foreground">Crédits disponibles</p><p className="mt-2 text-3xl font-semibold">{wallet?.paid_message_balance??0}</p></div>
+  </div>
+  <section className="rounded-xl border p-5 sm:p-6 space-y-4">
+   <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-3"><Wallet className="h-5 w-5"/></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">{unitPrice.toLocaleString("fr-FR")} FCFA par message prépayé, sans abonnement supplémentaire.</p></div></div>
+   <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
+   <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={e=>setQuantity(e.target.value)} />
+   <div className="rounded-lg bg-muted/50 p-4 flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × {unitPrice.toLocaleString("fr-FR")} FCFA</p></div>
+   <Button onClick={buy} disabled={busy||query.isLoading||!Number.isInteger(Number(quantity))||Number(quantity)<1||Number(quantity)>1000000} className="w-full sm:w-auto">{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Acheter des crédits</Button>
+   <p className="text-xs text-muted-foreground">Vos crédits sont ajoutés automatiquement après validation du paiement. Vous pourrez suivre chaque achat dans votre historique.</p>
+  </section>
+  <section className="rounded-xl border p-5">
+   <h2 className="font-semibold mb-3">Historique des achats</h2>
+   {query.isLoading?<p className="text-sm text-muted-foreground">Chargement…</p>:query.isError?<p className="text-sm text-destructive">Impossible de charger l’historique. Actualisez la page.</p>:!query.data?.purchases.length?<div className="py-6 text-center text-sm text-muted-foreground"><MessageCircle className="mx-auto mb-2 h-6 w-6"/>Aucun achat pour le moment.</div>:<div className="divide-y">{query.data.purchases.map((p:any)=><div key={p.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium">{p.message_quantity.toLocaleString("fr-FR")} messages</p><p className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString("fr-FR")}</p></div><div className="text-right"><p className="font-semibold">{Number(p.total_fcfa).toLocaleString("fr-FR")} FCFA</p><p className="text-xs text-muted-foreground">{p.status==="paid"?"Payé":p.status==="pending"?"En attente":p.status==="failed"?"Échoué":"Annulé"}</p></div></div>)}</div>}
+  </section>
+ </div>;
 }

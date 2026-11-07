@@ -28,7 +28,6 @@ function TenantLayout() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
-  const isPaymentCheckout = pathname === `/app/${slug}/payment-checkout`;
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["tenant", slug],
     queryFn: async () => {
@@ -177,21 +176,21 @@ function TenantLayout() {
   return (
     <TenantProvider value={data}>
       <div className="min-h-screen min-w-0 md:flex">
-        {!isPaymentCheckout && <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>}
-        {open && !isPaymentCheckout && (
+        <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>
+        {open && (
           <div className="fixed inset-0 z-50 md:hidden">
             <button className="absolute inset-0 bg-foreground/40" onClick={() => setOpen(false)} aria-label="Fermer" />
             <aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar">{nav}</aside>
           </div>
         )}
         <div className="min-w-0 flex-1">
-          {!isPaymentCheckout && <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} locale={data.tenant.locale} variant="desktop" /></div>}
-          {!isPaymentCheckout && <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
+          <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} locale={data.tenant.locale} variant="desktop" /></div>
+          <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
             <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu" className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-0.5"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
             <div className="ml-auto"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} locale={data.tenant.locale} variant="mobile" /></div>
-          </header>}
-          <main className={isPaymentCheckout ? "app-main mx-auto w-full min-w-0 max-w-none overflow-x-clip p-3 sm:p-5 md:p-8" : "app-main mx-auto w-full min-w-0 max-w-6xl overflow-x-clip p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-4 md:p-8"}>
+          </header>
+          <main className="app-main mx-auto w-full min-w-0 max-w-6xl overflow-x-clip p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-4 md:p-8">
             {deletionPending ? (
               <div className="mx-auto max-w-xl rounded-3xl border border-destructive/25 bg-card p-8 text-center shadow-soft sm:p-10">
                 <Ban className="mx-auto h-11 w-11 text-destructive" />
@@ -211,7 +210,7 @@ function TenantLayout() {
           </main>
 
         </div>
-        {!isPaymentCheckout && !open && <nav style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-20 grid min-h-16 border-t border-border/80 bg-background/95 pt-1 pb-[max(.35rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden" aria-label="Navigation principale">
+        {!open && <nav style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-20 grid min-h-16 border-t border-border/80 bg-background/95 pt-1 pb-[max(.35rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden" aria-label="Navigation principale">
           {bottom.map((n) => (
             <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
               className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]" activeProps={{ className: "text-foreground font-semibold" }}>
@@ -221,7 +220,7 @@ function TenantLayout() {
           <button onClick={() => setOpen(true)} className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]"><MoreHorizontal className="h-5 w-5" />Plus</button>
         </nav>}
       </div>
-      {!isPaymentCheckout && data.role === "owner" && pathname === `/app/${slug}` && <ElooGoSupportChat />}
+      {data.role === "owner" && pathname === `/app/${slug}` && <ElooGoSupportChat />}
     </TenantProvider>
   );
 }

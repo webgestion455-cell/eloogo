@@ -4,7 +4,6 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
-import { getFedaPayCountryMethods } from "@/lib/fedapay-methods";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
 .middleware([requireSupabaseAuth])
@@ -21,21 +20,17 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
   supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa,free_sent_quota,free_received_quota").eq("id",true).maybeSingle()
  ]);
  if(w.error||p.error||settings.error) throw new Error("wallet_unavailable");
- // Wallet data is independent from payment-provider availability. Keep QOSPAY
- // operator discovery out of this critical page-load request.
  return {wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},purchases:p.data??[],pricing:settings.data??{unit_price_fcfa:25,free_sent_quota:5,free_received_quota:5}};
 });
 
 export const createLiveMessageCheckout = createServerFn({ method: "POST" })
 .middleware([requireSupabaseAuth])
-.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), provider: z.enum(["fedapay"]).optional() }).parse(d))
+.inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) }).parse(d))
 .handler(async ({ data, context }) => {
  const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
  if (!allowed) throw new Error("forbidden");
  const { data: tenant } = await context.supabase.from("tenants").select("id,slug,sector,phone,country").eq("id",data.tenantId).maybeSingle();
  if(!tenant||tenant.sector!=="live_chat") throw new Error("wrong_sector");
- if(!getFedaPayCountryMethods(tenant.country,tenant.phone)) throw new Error("unsupported_payment_country");
- // FedaPay is the only enabled Mobile Money provider for new Live credit purchases.
  const key=process.env["FEDAPAY_SECRET_KEY"];
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");

@@ -82,7 +82,7 @@ function Domains() {
                 <span className="flex items-center gap-3">
                   {r.available && r.price != null ? <>
                     <span className="font-semibold">{r.price} $ / an</span>
-                    <Button size="sm" disabled={!paid} onClick={() => navigate({ to: "/app/$slug/payment-checkout", params: { slug: tenant.slug }, search: { type: "domain", domain: r.domain } })}>Acheter</Button></>
+                    <Button size="sm" disabled={!paid} onClick={() => navigate({ to: "/app/$slug/domains/checkout", params: { slug: tenant.slug }, search: { domain: r.domain } })}>Acheter</Button></>
                     : <span className="text-muted-foreground">{r.premium ? "Premium, non disponible" : r.available === false ? "Déjà pris" : "Indisponible"}</span>}
                 </span>
               </li>

@@ -1,13 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { COUNTRIES } from "@/lib/countries";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getFedaPayCountryMethods } from "@/lib/fedapay-methods";
-import { getQosPayContinuationUrl, getQosPayFailureMessage, getQosPayTransactionStatus, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -19,7 +16,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
-    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,phone,country").eq("id", data.tenantId).maybeSingle();
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const key = process.env["STRIPE_SECRET_KEY"];
@@ -59,139 +56,13 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
   const visible = await visibleMethods();
-  // Never block subscription/domain pages on a third-party operator-discovery request.
-  // Operator discovery is loaded independently by getQosPayOperators.
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.mobile_money,
-    qospay: false,
-    qosPayOperators: [],
     visible,
   };
 });
-
-export const getQosPayOperators = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
-  .handler(async () => []);
-  
-/** Authenticated status check and reconciliation for ElooGo-originated QOSPAY collections. */
-export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({
-    tenantId: z.string().uuid(),
-    type: z.enum(["subscription", "domain", "live"]),
-    transRef: z.string().trim().min(8).max(100),
-  }).parse(d))
-  .handler(async ({ data, context }) => {
-    const tenantKey = data.tenantId.replace(/-/g, "").toLowerCase();
-    const permission = data.type === "domain" ? "settings.manage" : "billing.manage";
-    const { data: allowed, error: permissionError } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: permission });
-    if (permissionError || !allowed) throw new Error("forbidden");
-
-    if (data.type === "subscription") {
-      const match = /^ELOOGO_PLAN_([0-9a-f]{32})_(pro|business)_(monthly|yearly)_([a-z0-9]{12,16})$/i.exec(data.transRef);
-      if (!match || match[1].toLowerCase() !== tenantKey) throw new Error("forbidden");
-    } else if (data.type === "domain") {
-      const match = /^ELOOGO_DOMAIN_([0-9a-f-]{36})_([1-5])_([a-z0-9]{16})$/i.exec(data.transRef);
-      if (!match) throw new Error("forbidden");
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: domain } = await supabaseAdmin.from("domains").select("tenant_id").eq("id", match[1]).maybeSingle();
-      if (!domain || domain.tenant_id !== data.tenantId) throw new Error("forbidden");
-    } else {
-      const legacyMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(data.transRef);
-      const compactMatch = /^ELG[0-9A-F]{15}$/i.test(data.transRef);
-      if (!legacyMatch && !compactMatch) throw new Error("forbidden");
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const purchaseQuery = supabaseAdmin.from("tenant_live_message_purchases").select("tenant_id");
-      const { data: purchase } = legacyMatch
-        ? await purchaseQuery.eq("id", legacyMatch[1]).maybeSingle()
-        : await purchaseQuery.eq("provider_reference", data.transRef).maybeSingle();
-      if (!purchase || purchase.tenant_id !== data.tenantId) throw new Error("forbidden");
-    }
-
-    const status = await getQosPayTransactionStatus(data.transRef);
-    if (status.transRef && status.transRef !== data.transRef) throw new Error("qospay_reference_mismatch");
-    const normalized = String(status.status ?? "UNKNOWN").toUpperCase();
-    const responseCode = String(status.responseCode ?? "").trim();
-    const providerReference = status.providerReference == null ? null : String(status.providerReference);
-    // QOSPAY sandbox transactions return synthetic *_TEST references and never
-    // send a USSD push. Never reconcile or fulfill these as real customer payments.
-    const testMode = Boolean(providerReference && /_TEST$/i.test(providerReference));
-    const currencyCode = String(status.currencyCode ?? "").toUpperCase();
-    const requestedAmount = Number(status.requestedAmount ?? status.amount);
-    const insufficientFunds = ["529", "10"].includes(responseCode)
-      || /INSUFFICIENT|LOW.?BALANCE/i.test(String(status.responseMessage ?? status.message ?? ""));
-    const providerReviewRequired = responseCode === "33";
-    const verifiableSuccess = normalized === "SUCCESSFUL"
-      && !testMode
-      && !providerReviewRequired
-      && !insufficientFunds
-      && Boolean(currencyCode)
-      && Number.isFinite(requestedAmount)
-      && requestedAmount > 0;
-    const customerStatus = testMode ? "TEST_MODE"
-      : insufficientFunds ? "INSUFFICIENT_FUNDS"
-      : providerReviewRequired ? "PROVIDER_REVIEW_REQUIRED"
-      : normalized === "SUCCESSFUL" && !verifiableSuccess ? "UNVERIFIED_SUCCESS"
-      : normalized;
-    if (testMode && data.type === "live") {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { error: testPurchaseError } = await supabaseAdmin.from("tenant_live_message_purchases")
-        .update({ status: "failed" })
-        .eq("tenant_id", data.tenantId)
-        .eq("provider_reference", data.transRef)
-        .eq("status", "pending");
-      if (testPurchaseError) console.error("QOSPAY sandbox purchase cleanup failed", { transRef: data.transRef, code: testPurchaseError.code });
-    }
-    const customerMessage = testMode
-      ? "QOSPAY a renvoyé une transaction de test. Le mode test n'envoie aucune demande USSD sur la SIM : les identifiants de production QOSPAY sont nécessaires pour recevoir la confirmation."
-      : insufficientFunds
-      ? "Solde insuffisant sur votre compte Mobile Money. Rechargez votre compte puis réessayez."
-      : providerReviewRequired
-      ? "QOSPAY demande une vérification de cette transaction auprès de son support. Ne relancez pas le paiement tant que le statut n'est pas confirmé."
-      : normalized === "SUCCESSFUL" && !verifiableSuccess
-      ? "QOSPAY annonce un succès, mais les informations de devise ou de montant sont incomplètes. Le paiement reste non confirmé par ElooGo ; aucun crédit ne sera ajouté."
-      : normalized === "FAILED" || normalized === "CANCELLED" || normalized === "CANCELED"
-      ? "Le paiement a échoué ou a été annulé. Aucun crédit ElooGo n'a été ajouté."
-      : normalized === "REVERSAL_REVIEW_REQUIRED"
-      ? "Cette transaction fait l'objet d'une vérification par QOSPAY. Ne relancez pas le paiement."
-      : normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED"
-      ? "Demande transmise. Validez-la sur votre téléphone si la notification de votre opérateur est arrivée."
-      : "Le statut n'est pas encore confirmé par QOSPAY. Ne relancez pas le paiement avant vérification.";
-    let reconciled = false;
-    let reconciliationConflict = false;
-    if (verifiableSuccess || ["FAILED", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED", "INSUFFICIENT_FUNDS"].includes(customerStatus)) {
-      try {
-        const response = await fetch(`${trustedAppOrigin()}/api/webhooks/qospay`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ transRef: data.transRef }),
-          signal: AbortSignal.timeout(15000),
-        });
-        const reconciliationBody = (await response.text()).trim();
-        // The webhook returns HTTP 200 for both a confirmed payment ("ok")
-        // and a terminal rejection ("failed"). Only its explicit "ok" body
-        // means that fulfillment was safely reconciled.
-        reconciled = response.ok && reconciliationBody === "ok";
-        reconciliationConflict = response.status === 409;
-      } catch (error) {
-        console.error("QOSPAY status reconciliation callback unavailable", { transRef: data.transRef, errorName: error instanceof Error ? error.name : "unknown" });
-      }
-    }
-    return {
-      status: reconciliationConflict ? "UNVERIFIED_SUCCESS" : customerStatus,
-      rawStatus: normalized,
-      responseCode,
-      currencyCode: currencyCode || null,
-      requestedAmount: Number.isFinite(requestedAmount) ? requestedAmount : null,
-      providerReference,
-      testMode,
-      message: reconciliationConflict ? "QOSPAY a renvoyé un succès, mais le montant ou la devise ne correspond pas à la demande initiale. ElooGo n’a pas validé le paiement et n’a ajouté aucun crédit. Contactez le support avant toute nouvelle tentative." : customerMessage,
-      reconciled,
-    };
-  });
 
 /**
  * One-period subscription payment with PayPal or Mobile Money (FedaPay: MTN, Moov, Orange, Wave…).
@@ -234,13 +105,12 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       if (!url) throw new Error("payment_provider_error");
       return { status: "redirect" as const, url };
     }
-    // QOSPAY is intentionally disabled. The validator also rejects new QOSPAY requests.
     const key = process.env["FEDAPAY_SECRET_KEY"];
     if (!key) return { status: "not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
-    if (!getFedaPayCountryMethods(tenantInfo.country, tenantInfo.phone)) throw new Error("unsupported_payment_country");
+    const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
     const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
-    const phoneNumber = resolveFedaPayCustomerPhone(tenantInfo.phone, tenantInfo.country, claimPhone);
+    const phoneNumber = resolveFedaPayCustomerPhone(tenantContact?.phone, tenantContact?.country, claimPhone);
     const email = context.claims?.email ?? "";
     if (!email) throw new Error("payment_email_required");
     if (!phoneNumber) throw new Error("payment_phone_required");

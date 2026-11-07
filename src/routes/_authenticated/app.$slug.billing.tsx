@@ -1,16 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { X } from "lucide-react";
+import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { PLAN_MATRIX, FEATURE_LABELS, type FeatureKey } from "@/lib/plan-features";
+import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
 import { formatDateTime, statusText } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { REGIONS, formatPrice, usePlanPrices, useRegion } from "@/lib/pricing";
+import { createSubscriptionCheckout, createAltCheckout, paymentsConfigured } from "@/lib/payments.functions";
+import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
   validateSearch: z.object({ plan: z.enum(["pro", "business"]).optional(), cycle: z.enum(["monthly", "yearly"]).optional() }),
@@ -23,58 +27,99 @@ function Billing() {
   const { tenant, can } = useTenant();
   const search = Route.useSearch();
   const [yearly, setYearly] = useState(search.cycle === "yearly");
+  const auto = useRef(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const checkout = useServerFn(createSubscriptionCheckout);
+  const cfg = useServerFn(paymentsConfigured);
+  const alt = useServerFn(createAltCheckout);
   const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
+  const [method, setMethod] = useState<string>("card");
   
-  // Keep plans and subscription data independent from provider configuration.
-  const billingQuery = useQuery({
+  const { data } = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
-      // Load each billing resource independently. A missing/temporarily unavailable
-      // subscriptions or invoices table must never blank the plans page.
-      const [subscriptionResult, plansResult, invoicesResult] = await Promise.allSettled([
-        db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(),
-        db.from("plans").select("*").order("sort", { ascending: true }),
-        db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }),
-      ]);
-      const subscription = subscriptionResult.status === "fulfilled" ? subscriptionResult.value : null;
-      const plans = plansResult.status === "fulfilled" ? plansResult.value : null;
-      const invoices = invoicesResult.status === "fulfilled" ? invoicesResult.value : null;
-      if (subscription?.error) console.warn("Billing subscription data unavailable:", subscription.error.message);
-      if (plans?.error) console.warn("Billing plan catalog unavailable:", plans.error.message);
-      if (invoices?.error) console.warn("Billing invoice history unavailable:", invoices.error.message);
-      return {
-        sub: subscription && !subscription.error ? subscription.data : null,
-        plans: plans && !plans.error && plans.data?.length ? plans.data : PLAN_MATRIX,
-        invoices: invoices && !invoices.error ? invoices.data ?? [] : [],
-      };
+      const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
+      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
     },
-    retry: 2,
-    retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 3000),
   });
-  const data = billingQuery.data;
 
+  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : data.cfg.fedapay)) : [];
+
+  const methodsKey = methods.join(",");
+  useEffect(() => {
+    if (!methods.length || methods.includes(method)) return;
+    setMethod(methods[0]!);
+  }, [methodsKey, method]);
+
+  useEffect(() => {
+    // Wait for region detection and provider configuration before auto-opening checkout.
+    // Otherwise a fast cached query can attempt checkout using the temporary "world" region.
+    if (!auto.current && search.plan && data && regionReady && methods.length) {
+      auto.current = true;
+      if (!(search.plan === data.sub?.plan_code && data.sub?.status === "active")) void choose(search.plan);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, search.plan, regionReady, region, methodsKey]);
+
+  
   if (!can("billing.manage")) return <Forbidden />;
-  if (billingQuery.isLoading) return <><PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." /><div className="grid min-h-48 place-items-center rounded-xl border bg-card p-6 text-sm text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" />Chargement de vos offres et de votre facturation…</div></>;
-  if (billingQuery.isError) return <><PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." /><div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm"><p className="font-semibold">Les informations de facturation ne sont pas disponibles pour le moment.</p><p className="mt-1 text-muted-foreground">Vos abonnements et factures n’ont pas été modifiés. Réessayez le chargement.</p><Button className="mt-4 rounded-full" onClick={() => void billingQuery.refetch()}>Réessayer</Button></div></>;
-  function choose(code: string) {
-    const target = new URLSearchParams({ type: "subscription", plan: code, cycle: yearly ? "yearly" : "monthly", region });
-    window.location.assign(`/app/${tenant.slug}/payment-checkout?${target.toString()}`);
+  async function choose(code: string) {
+    if (!methods.length) {
+      toast.info("Aucun moyen de paiement opérationnel n’est actuellement configuré.");
+      return;
+    }
+    setBusy(code);
+    try {
+      const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
+      const m = methods.includes(method) ? method : methods[0];
+      const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
+      if (r.status === "redirect") window.location.href = r.url;
+      else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
+    } catch (error) {
+      console.error("Subscription checkout failed", error);
+      const detail = error instanceof Error ? error.message : "";
+      if (detail.includes("invalid_plan") || detail.includes("invalid_payment_region")) {
+        toast.error("Le tarif ou le moyen de paiement de cette région n’est pas disponible. Vérifiez la région sélectionnée.");
+      } else if (detail.includes("payment_phone_required")) {
+        toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace pour utiliser Mobile Money.");
+      } else if (detail.includes("payment_email_required")) {
+        toast.error("Une adresse e-mail valide est nécessaire pour ouvrir le paiement sécurisé.");
+      } else if (detail.includes("payment_provider")) {
+        toast.error("Le prestataire de paiement ne répond pas correctement. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
+      } else if (detail.includes("forbidden")) {
+        toast.error("Votre compte ne dispose pas de l’autorisation de gérer cet abonnement.");
+      } else {
+        toast.error("Impossible d’ouvrir le paiement pour le moment. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
+      }
+    }
+    setBusy(null);
   }
   return (
     <>
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
+      {data && !data.stripe && !data.cfg.paypal && !data.cfg.fedapay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
       <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
         <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
-        <p><span className="block text-muted-foreground">Statut</span><b>{data?.sub?.plan_code === "essentiel" ? "Gratuit à vie" : statusText(data?.sub?.status, tenant.locale)}</b></p>
-        <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.plan_code === "essentiel" ? "Sans facturation" : data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
-        <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.plan_code === "essentiel" ? "Aucune échéance" : data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
+        <p><span className="block text-muted-foreground">Statut</span><b>{statusText(data?.sub?.status, tenant.locale)}</b></p>
+        <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
+        <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
       </section>
       <div className="mt-6 flex min-w-0 justify-center px-1"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 text-[10px] text-pink-foreground">-17 %</span></button>
       </div></div>
       <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">{REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 ${region === r.id ? "border-pink bg-pink/10 font-semibold" : "text-muted-foreground"}`}>{r.label}</button>)}</div>
+      {data && regionReady && methods.length === 0 && (
+        <div role="status" className="mx-auto mt-4 max-w-2xl rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+          <p className="font-semibold">Aucun moyen de paiement n’est activé pour {REGIONS.find((item) => item.id === region)?.label ?? "cette région"}.</p>
+          <p className="mt-1 text-muted-foreground">Le paiement Mobile Money FedaPay est actuellement disponible en Afrique (FCFA). Sélectionnez cette région ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
+        </div>
+      )}
+      <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
+        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
+          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
+      </div>
       <div className="mt-6 grid min-w-0 gap-4 md:grid-cols-3">
         {data && data.plans.map((p) => {
           const current = p.code === data.sub?.plan_code && data.sub?.status === "active";
@@ -87,11 +132,11 @@ function Billing() {
               <p className="font-semibold">{p.name}</p>
               <p className="mt-2 break-words text-3xl font-semibold tracking-tight sm:text-4xl">{formatPrice(price, cur)}<span className="text-sm font-normal text-muted-foreground">/{yearly ? "an" : "mois"}</span></p>
               <ul className="mt-4 flex-1 space-y-1.5 text-sm text-muted-foreground">
-                <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features?.max_users ?? "—"} utilisateurs · {p.features?.commission ?? 0} % de commission</li>
+                <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features.max_users} utilisateurs · {p.features.commission ?? 0} % de commission</li>
                 {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
               </ul>
-              <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || !regionReady} onClick={() => choose(p.code)}>
-                {current ? (p.code === "essentiel" ? "Plan gratuit actuel" : "Plan actuel") : p.code === "essentiel" ? "Gratuit" : trial ? "Payer et garder ce plan" : "Choisir ce plan"}
+              <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null || methods.length === 0} onClick={() => choose(p.code)}>
+                {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : trial ? "Payer et garder ce plan" : "Choisir ce plan"}
               </Button>
             </div>
           );
