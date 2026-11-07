@@ -8,6 +8,8 @@ import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 import {
   createQosPayTransactionReference,
   getQosPayTransactionStatus,
+  normalizeQosPayTransactionStatus,
+  normalizeQosPayMsisdn,
   listQosPayOperators,
   qosPayCollectionGroups,
   requestQosPayCollection,
@@ -64,16 +66,86 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
     return { status: "redirect" as const, url: j.url };
   });
 
+/** Superadmin-only live credential/operator check for the QosPay Merchant API. */
+export const verifyQosPayConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    try {
+      const groups = await listQosPayOperators();
+      const beninGroups = qosPayCollectionGroups(groups, "BJ");
+      const operators = beninGroups.flatMap((group) => group.operators);
+      if (!operators.length) throw new Error("QOSPAY_BENIN_COLLECTION_NOT_AVAILABLE");
+
+      const methods = new Set<string>();
+      for (const operator of operators) {
+        const label = (operator.operatorId + " " + (operator.description ?? "")).toUpperCase();
+        if (/MTN/.test(label)) methods.add("mtn_momo");
+        else if (/MOOV/.test(label)) methods.add("moov_money");
+        else if (/CELTIIS|SBIN/.test(label)) methods.add("celtiis_cash");
+      }
+      const now = new Date().toISOString();
+      const { error: providerError } = await supabaseAdmin.from("payment_providers").update({
+        api_status: "connected", account_status: "active", last_checked_at: now, last_error: null, updated_at: now,
+      }).eq("id", "qospay");
+      if (providerError) throw new Error("QOSPAY_PROVIDER_STATUS_PERSIST_FAILED");
+
+      if (methods.size) {
+        const rows = Array.from(methods).map((method_id) => ({
+          provider_id: "qospay", country_code: "BJ", method_id, currency: "XOF",
+          coverage_status: "merchant_confirmed", enabled: true,
+          source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list", checked_at: now,
+        }));
+        const { error } = await supabaseAdmin.from("provider_payment_methods").upsert(rows, {
+          onConflict: "provider_id,country_code,method_id,currency",
+        });
+        if (error) throw new Error("QOSPAY_METHOD_COVERAGE_PERSIST_FAILED");
+      }
+      const { error: countryError } = await supabaseAdmin.from("payment_countries").upsert({
+        provider_id: "qospay", merchant_country: "BJ", payer_country: "BJ", settlement_country: "BJ",
+        currency: "XOF", coverage_status: "merchant_confirmed", source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list",
+        checked_at: now, enabled: true,
+      }, { onConflict: "provider_id,merchant_country,payer_country,currency" });
+      if (countryError) throw new Error("QOSPAY_COUNTRY_COVERAGE_PERSIST_FAILED");
+
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.qospay.connection_verified",
+        entity_type: "payment_provider", entity_id: "qospay",
+        new_value: { operatorCount: operators.length, confirmedMethods: Array.from(methods), checkedAt: now },
+      });
+      return { ok: true as const, operatorCount: operators.length, methods: Array.from(methods), checkedAt: now };
+    } catch (error) {
+      const safeMessage = error instanceof Error && error.message.startsWith("QOSPAY_")
+        ? error.message : "QOSPAY_API_CONNECTION_FAILED";
+      const now = new Date().toISOString();
+      await supabaseAdmin.from("payment_providers").update({
+        api_status: "error", last_checked_at: now, last_error: safeMessage, updated_at: now,
+      }).eq("id", "qospay");
+      await supabaseAdmin.from("payment_audit_logs").insert({
+        actor_id: context.userId, action: "payment.provider.qospay.connection_failed",
+        entity_type: "payment_provider", entity_id: "qospay",
+        new_value: { error: safeMessage, checkedAt: now },
+      });
+      return { ok: false as const, error: safeMessage, checkedAt: now };
+    }
+  });
+
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const visible = await visibleMethods();
   const { data: providers } = await supabaseAdmin.from("payment_providers")
-    .select("id,enabled,account_status,maintenance")
+    .select("id,enabled,environment,account_status,api_status,maintenance")
     .in("id", ["fedapay", "kkiapay", "qospay"]);
   const providerReady = (id: string) => {
     const provider = providers?.find((item) => item.id === id);
-    return Boolean(provider?.enabled && provider.account_status === "active" && !provider.maintenance);
+    if (!provider?.enabled || provider.account_status !== "active" || provider.maintenance) return false;
+    // Keep existing providers' established activation rules; QosPay alone requires
+    // the new Merchant API connection check and explicit Live environment.
+    return id !== "qospay" || (provider.environment === "live" && provider.api_status === "connected");
   };
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
@@ -95,8 +167,9 @@ export const createAltCheckout = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
-    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
+    if (data.provider === "fedapay" && ["BJ", "BENIN"].includes(String(tenantInfo.country ?? "").trim().toUpperCase())) throw new Error("qospay_required_for_benin");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
     if (!pr) throw new Error("invalid_plan");
@@ -220,6 +293,28 @@ export const getQosPaySubscriptionOperators = createServerFn({ method: "GET" })
     };
   });
 
+/** Restore the latest unresolved QosPay subscription after a browser refresh or reconnect. */
+export const getPendingQosPaySubscription = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rows, error } = await supabaseAdmin.from("payment_events").select("payload")
+      .eq("type", "qospay.subscription.intent").contains("payload", { tenantId: data.tenantId })
+      .order("created_at", { ascending: false }).limit(20);
+    if (error) throw new Error("payment_intent_lookup_failed");
+    for (const row of rows ?? []) {
+      const payload = row.payload as Record<string, unknown>;
+      const transRef = String(payload.transRef ?? "");
+      const status = String(payload.status ?? "pending");
+      if (!/^ELG[0-9A-F]{15}$/i.test(transRef) || !["pending", "review_required"].includes(status)) continue;
+      return { transRef, status: status as "pending" | "review_required" };
+    }
+    return null;
+  });
+
 /** Start a QOSPAY Merchant API subscription collection; API acceptance is never treated as payment. */
 export const startQosPaySubscriptionCollection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -230,6 +325,7 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     region: z.enum(["africa", "europe", "north_america", "world"]),
     operatorId: z.string().min(1).max(80),
     msisdn: z.string().min(8).max(20),
+    idempotencyKey: z.string().uuid(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
@@ -244,29 +340,64 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("invalid_plan");
     const operator = await resolveQosPayCollectionOperator("BJ", data.operatorId);
     if (!operator) throw new Error("invalid_payment_operator");
-    const msisdn = data.msisdn.replace(/[^0-9]/g, "");
-    if (!/^\d{8,15}$/.test(msisdn)) throw new Error("invalid_payment_phone");
-    // QOSPAY Merchant API references are limited to 18 characters.
-    const transRef = createQosPayTransactionReference();
+    let msisdn: string;
+    try { msisdn = normalizeQosPayMsisdn(data.msisdn, "BJ"); }
+    catch { throw new Error("invalid_payment_phone"); }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msisdn));
+    const msisdnFingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const requestId = "qospay_plan_request_" + data.idempotencyKey;
+    const { data: previousRequest, error: previousError } = await supabaseAdmin.from("payment_events")
+      .select("payload").eq("id", requestId).eq("type", "qospay.subscription.request").maybeSingle();
+    if (previousError) throw new Error("payment_intent_lookup_failed");
+    if (previousRequest?.payload) {
+      const previous = previousRequest.payload as Record<string, unknown>;
+      if (String(previous.tenantId) !== data.tenantId || String(previous.plan) !== data.plan
+        || String(previous.cycle) !== data.cycle || Number(previous.amount) !== amount
+        || String(previous.operatorId) !== operator.operatorId || String(previous.msisdnFingerprint) !== msisdnFingerprint) {
+        throw new Error("payment_idempotency_conflict");
+      }
+      return { status: "pending" as const, transRef: String(previous.transRef), reused: true as const };
+    }
+    // Claim this client request before any external POST, preventing duplicate debits.
+    const transRef = createQosPayTransactionReference();
+    const requestPayload = { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount,
+      currency: "XOF", operatorId: operator.operatorId, msisdnFingerprint, idempotencyKey: data.idempotencyKey,
+      createdAt: new Date().toISOString(), status: "pending" };
+    const { error: requestInsertError } = await supabaseAdmin.from("payment_events").insert({
+      id: requestId, type: "qospay.subscription.request", payload: requestPayload as never,
+    });
+    if (requestInsertError) {
+      if (requestInsertError.code === "23505") {
+        const { data: raced } = await supabaseAdmin.from("payment_events").select("payload")
+          .eq("id", requestId).eq("type", "qospay.subscription.request").maybeSingle();
+        const racedPayload = raced?.payload as Record<string, unknown> | undefined;
+        if (racedPayload && String(racedPayload.tenantId) === data.tenantId
+          && String(racedPayload.plan) === data.plan && String(racedPayload.cycle) === data.cycle
+          && Number(racedPayload.amount) === amount && String(racedPayload.operatorId) === operator.operatorId
+          && String(racedPayload.msisdnFingerprint) === msisdnFingerprint) {
+          return { status: "pending" as const, transRef: String(racedPayload.transRef), reused: true as const };
+        }
+      }
+      throw new Error("payment_intent_persistence_failed");
+    }
     const { error: intentError } = await supabaseAdmin.from("payment_events").insert({
-      id: `qospay_plan_intent_${transRef}`,
-      type: "qospay.subscription.intent",
-      payload: { transRef, tenantId: data.tenantId, plan: data.plan, cycle: data.cycle, amount, currency: "XOF", operatorId: operator.operatorId, createdAt: new Date().toISOString() } as never,
+      id: "qospay_plan_intent_" + transRef, type: "qospay.subscription.intent", payload: requestPayload as never,
     });
     if (intentError) throw new Error("payment_intent_persistence_failed");
     const email = String(context.claims?.email ?? "").trim();
-    const result = await requestQosPayCollection({
-      amount: String(amount),
-      transRef,
-      msisdn,
-      operatorId: operator.operatorId,
-      countryCode: operator.countryCode,
-      currencyCode: operator.currencyCode,
-      customerEmail: email || undefined,
-    });
-    if (String(result.code ?? "") !== "201") throw new Error("payment_provider_rejected");
-    return { status: "pending" as const, transRef };
+    try {
+      const result = await requestQosPayCollection({ amount: String(amount), transRef, msisdn,
+        operatorId: operator.operatorId, countryCode: operator.countryCode, currencyCode: operator.currencyCode,
+        customerEmail: email || undefined });
+      if (String(result.code ?? "") !== "201") console.warn("QOSPAY collection returned a non-201 acceptance code", { transRef, code: result.code ?? null });
+    } catch (error) {
+      // A timeout may happen after the provider accepted the debit. Preserve the same reference.
+      console.error("QOSPAY collection outcome requires reconciliation", { transRef, errorName: error instanceof Error ? error.name : "unknown",
+        responseCode: error && typeof error === "object" && "responseCode" in error ? String(error.responseCode ?? "") : null });
+      return { status: "pending" as const, transRef, reconciliationRequired: true as const };
+    }
+    return { status: "pending" as const, transRef, reused: false as const };
   });
 
 /** Reconcile a pending QOSPAY subscription against the authenticated Merchant API status endpoint. */
@@ -286,12 +417,39 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
     const cycle = String(payload.cycle);
     if (!["pro", "business"].includes(plan) || !["monthly", "yearly"].includes(cycle)) throw new Error("invalid_payment_intent");
     const status = await getQosPayTransactionStatus(data.transRef);
-    const normalized = String(status.status ?? "").toUpperCase();
-    if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED") return { status: "pending" as const };
-    if (normalized !== "SUCCESSFUL") return { status: "failed" as const };
+    if (status.transRef && String(status.transRef) !== data.transRef) throw new Error("payment_reference_mismatch");
+    const normalized = normalizeQosPayTransactionStatus(status);
+    if (normalized === "PENDING") return { status: "pending" as const };
+    if (normalized === "FAILED") {
+      const failedPayload = { ...payload, status: "failed", lastCheckedAt: new Date().toISOString() };
+      await supabaseAdmin.from("payment_events").update({ payload: failedPayload as never })
+        .eq("id", "qospay_plan_intent_" + data.transRef);
+      if (typeof payload.idempotencyKey === "string") {
+        await supabaseAdmin.from("payment_events").update({ payload: failedPayload as never })
+          .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+      }
+      return { status: "failed" as const };
+    }
+    if (normalized !== "SUCCESSFUL") {
+      const reviewPayload = { ...payload, status: "review_required", lastCheckedAt: new Date().toISOString() };
+      await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
+        .eq("id", "qospay_plan_intent_" + data.transRef);
+      if (typeof payload.idempotencyKey === "string") {
+        await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
+          .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+      }
+      return { status: "review_required" as const };
+    }
     const expected = Number(payload.amount);
     const actual = Number(status.requestedAmount ?? status.amount);
     if (String(payload.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== expected) {
+      const reviewPayload = { ...payload, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() };
+      await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
+        .eq("id", "qospay_plan_intent_" + data.transRef);
+      if (typeof payload.idempotencyKey === "string") {
+        await supabaseAdmin.from("payment_events").update({ payload: reviewPayload as never })
+          .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+      }
       throw new Error("payment_amount_mismatch");
     }
     const { activatePaidPeriod } = await import("@/lib/activate-plan.server");
@@ -303,5 +461,13 @@ export const checkQosPaySubscriptionStatus = createServerFn({ method: "POST" })
       currency: "XOF",
       payload: { transRef: data.transRef, status: normalized, providerReference: status.providerReference ?? null },
     });
-    return { status: activated ? "paid" as const : "pending" as const };
+    if (!activated) return { status: "pending" as const };
+    const finalPayload = { ...payload, status: "paid", lastCheckedAt: new Date().toISOString() };
+    await supabaseAdmin.from("payment_events").update({ payload: finalPayload as never })
+      .eq("id", "qospay_plan_intent_" + data.transRef);
+    if (typeof payload.idempotencyKey === "string") {
+      await supabaseAdmin.from("payment_events").update({ payload: { ...finalPayload } as never })
+        .eq("id", "qospay_plan_request_" + payload.idempotencyKey);
+    }
+    return { status: "paid" as const };
   });

@@ -62,6 +62,26 @@ export function qosPayCollectionGroups(groups: QosOperatorGroup[], countryValue?
     .map((group) => ({ ...group, currencies: ["XOF"] }));
 }
 
+/** Convert a national number to the digits-only international format expected by QosPay. */
+export function normalizeQosPayMsisdn(value: string, countryValue: string): string {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  const normalize = (input: string) => input.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  const requested = normalize(countryValue);
+  const country = COUNTRIES.find((item) =>
+    normalize(item.code) === requested || normalize(item.dial) === requested || normalize(item.name) === requested
+  );
+  if (!country) throw new QosPayError("Pays non pris en charge par QOSPAY.");
+  const dial = country.dial.replace(/\D/g, "");
+  if (!dial) throw new QosPayError("Indicatif téléphonique QOSPAY indisponible.");
+  if (!digits.startsWith(dial)) {
+    if (digits.length < 8 || digits.length > 10) throw new QosPayError("Numéro Mobile Money QOSPAY invalide.");
+    digits = dial + digits;
+  }
+  if (!/^\d{11,15}$/.test(digits)) throw new QosPayError("Numéro Mobile Money QOSPAY invalide.");
+  return digits;
+}
+
 /** Generate a provider-safe reference (QOSPAY Merchant API limit: 18 characters). */
 export function createQosPayTransactionReference(): string {
   return `ELG${crypto.randomUUID().replace(/-/g, "").slice(0, 15).toUpperCase()}`;
@@ -97,6 +117,19 @@ export type QosTransactionStatus = {
   currencyCode?: string;
   [key: string]: unknown;
 };
+
+/** Normalize provider finality conservatively. Unknown values require reconciliation, never failure/success. */
+export type QosPayNormalizedStatus = "PENDING" | "SUCCESSFUL" | "FAILED" | "REVIEW_REQUIRED";
+export function normalizeQosPayTransactionStatus(status: QosTransactionStatus): QosPayNormalizedStatus {
+  const raw = String(status.status ?? status.responsemsg ?? status.responseMessage ?? status.message ?? "").trim().toUpperCase();
+  const code = String(status.responseCode ?? status.responsecode ?? "").trim();
+  if (["SUCCESSFUL", "SUCCESS", "PAID", "COMPLETED"].includes(raw)) return "SUCCESSFUL";
+  if (["PENDING", "PROCESSING", "INITIATED", "IN_PROGRESS", "INPROGRESS", "ACCEPTED"].includes(raw)) return "PENDING";
+  if (["FAILED", "FAILURE", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED", "REVERSED", "REFUNDED"].includes(raw)
+    || ["10", "100", "529", "515", "527", "682", "849", "95", "-1"].includes(code)) return "FAILED";
+  if (code === "33" || /REVIEW|UNKNOWN|TIMEOUT|NOT FOUND/.test(raw)) return "REVIEW_REQUIRED";
+  return "REVIEW_REQUIRED";
+}
 
 /** QOSPAY status uses requestedAmount for the merchant's submitted amount. */
 export function getQosPayRequestedAmount(status: QosTransactionStatus): number {
@@ -160,7 +193,13 @@ let loginInFlight: Promise<string> | null = null;
 
 function apiBaseUrl(): string {
   const configured = process.env["QOSPAY_API_BASE_URL"]?.trim();
-  return (configured || DEFAULT_QOSPAY_BASE_URL).replace(/\/+$/, "");
+  const value = (configured || DEFAULT_QOSPAY_BASE_URL).replace(/\/+$/, "");
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { throw new QosPayError("URL API QOSPAY invalide."); }
+  if (parsed.protocol !== "https:" || !(parsed.hostname === "qosic.net" || parsed.hostname.endsWith(".qosic.net"))) {
+    throw new QosPayError("L'API QOSPAY doit utiliser un domaine Qosic HTTPS autorisé.");
+  }
+  return parsed.toString().replace(/\/+$/, "");
 }
 
 function credentials() {
@@ -193,7 +232,7 @@ async function login(): Promise<string> {
   const token = payload.token?.token;
   console.info("QOSPAY auth result", { httpStatus: response.status, responseCode: payload.responseCode ?? null, tokenReceived: Boolean(token), providerMessage: safeProviderMessage(payload.message) });
   if (!response.ok || payload.responseCode !== "00" || typeof token !== "string" || !token) {
-    throw new QosPayError(payload.message || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
+    throw new QosPayError(safeProviderMessage(payload.message) || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
   }
   const expiry = payload.token?.tokenExpiry ? Date.parse(payload.token.tokenExpiry) : NaN;
   // Keep a safety margin; if expiry is missing, use a conservative 5-minute cache.
@@ -231,7 +270,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
       continue;
     }
     if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
-      throw new QosPayError(payload.message || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
+      throw new QosPayError(safeProviderMessage(payload.message) || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
     }
     return payload;
   }

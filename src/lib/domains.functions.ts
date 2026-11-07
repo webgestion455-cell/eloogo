@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { createQosPayTransactionReference, getQosPayTransactionStatus, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
 const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
@@ -42,11 +43,11 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay"]) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay", "qospay"]), operatorId: z.string().min(1).max(80).optional(), msisdn: z.string().min(8).max(20).optional(), idempotencyKey: z.string().uuid().optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
-    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug").eq("id", data.tenantId).maybeSingle();
+    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
     const retryTo = `/app/${tenantInfo.slug}/domains_/checkout?domain=${encodeURIComponent(data.domain)}`;
     const { data: feats } = await context.supabase.rpc("tenant_features", { _tenant: data.tenantId });
@@ -54,17 +55,27 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
     if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const isBenin = ["BJ", "BENIN"].includes(String(tenantInfo.country ?? "").trim().toUpperCase());
+    if (data.provider === "qospay" && !isBenin) throw new Error("invalid_payment_region");
+    if (isBenin && data.provider === "fedapay") throw new Error("qospay_required_for_benin");
     const providerConfigured = data.provider === "stripe"
       ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
       : data.provider === "paypal"
         ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
-        : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
+        : data.provider === "qospay"
+          ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
+          : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
+    if (data.provider === "qospay") {
+      const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
+      if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.api_status !== "connected" || provider.maintenance) return { status: "provider_not_configured" as const };
+      if (!data.operatorId || !data.msisdn || !data.idempotencyKey) throw new Error("qospay_details_required");
+    }
     const reg = await import("./registrar.server");
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
     const [q] = await reg.checkDomains([data.domain]);
     if (!q?.available || q.price == null || q.cost == null) return { status: "unavailable" as const };
-    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: existing } = await db.from("domains").select("id, tenant_id, status").eq("hostname", data.domain).maybeSingle();
     let id = existing?.id;
     if (existing && (existing.tenant_id !== data.tenantId || existing.status !== "awaiting_payment")) return { status: "unavailable" as const };
@@ -81,6 +92,49 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const email = (context.claims as { email?: string } | undefined)?.email;
     const fail = (where: string, status: number, body: unknown) => { const b = body && typeof body === "object" ? body as Record<string, any> : {}; const message = String(b.message ?? b.errors?.[0]?.message ?? "unknown").slice(0, 160); console.error(`${where} [${status}]`, { providerMessage: message }); return { status: "provider_error" as const }; };
 
+    if (data.provider === "qospay") {
+      const amountXof = reg.toXof(total);
+      if (!Number.isSafeInteger(amountXof) || amountXof <= 0) throw new Error("invalid_domain_amount");
+      const groups = qosPayCollectionGroups(await listQosPayOperators(), "BJ");
+      const operator = await resolveQosPayCollectionOperator("BJ", data.operatorId!);
+      if (!operator || !groups.some((group) => group.operators.some((item) => item.operatorId === operator.operatorId))) throw new Error("invalid_payment_operator");
+      let msisdn: string;
+      try { msisdn = normalizeQosPayMsisdn(data.msisdn!, "BJ"); } catch { throw new Error("invalid_payment_phone"); }
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msisdn));
+      const msisdnFingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      const requestId = "qospay_domain_request_" + data.idempotencyKey;
+      const { data: previous, error: previousError } = await db.from("payment_events").select("payload").eq("id", requestId).eq("type", "qospay.domain.request").maybeSingle();
+      if (previousError) throw new Error("payment_intent_lookup_failed");
+      if (previous?.payload) {
+        const old = previous.payload as Record<string, unknown>;
+        if (String(old.tenantId) !== data.tenantId || String(old.domainId) !== String(id) || Number(old.years) !== data.years || Number(old.amountXof) !== amountXof || String(old.operatorId) !== operator.operatorId || String(old.msisdnFingerprint) !== msisdnFingerprint) throw new Error("payment_idempotency_conflict");
+        return { status: (old.status === "paid" ? "paid" : old.status === "failed" ? "failed" : old.status === "review_required" ? "review_required" : "pending") as "paid" | "failed" | "review_required" | "pending", transRef: String(old.transRef), amount_xof: amountXof };
+      }
+      const transRef = createQosPayTransactionReference();
+      const intentPayload = { transRef, tenantId: data.tenantId, domainId: String(id), domain: data.domain, years: data.years, amountUsd: total, amountXof, currency: "XOF", operatorId: operator.operatorId, msisdnFingerprint, idempotencyKey: data.idempotencyKey, status: "pending", createdAt: new Date().toISOString() };
+      const { error: requestError } = await db.from("payment_events").insert({ id: requestId, type: "qospay.domain.request", payload: intentPayload as never });
+      if (requestError) {
+        if (requestError.code === "23505") {
+          const { data: raced } = await db.from("payment_events").select("payload").eq("id", requestId).eq("type", "qospay.domain.request").maybeSingle();
+          const racedPayload = raced?.payload as Record<string, unknown> | undefined;
+          if (racedPayload && String(racedPayload.tenantId) === data.tenantId && String(racedPayload.domainId) === String(id) && Number(racedPayload.years) === data.years && Number(racedPayload.amountXof) === amountXof && String(racedPayload.operatorId) === operator.operatorId && String(racedPayload.msisdnFingerprint) === msisdnFingerprint) return { status: "pending" as const, transRef: String(racedPayload.transRef), amount_xof: amountXof };
+        }
+        throw new Error("payment_intent_persistence_failed");
+      }
+      const { error: intentError } = await db.from("payment_events").insert({ id: "qospay_domain_intent_" + transRef, type: "qospay.domain.intent", payload: intentPayload as never });
+      if (intentError) {
+        await db.from("payment_events").update({ payload: { ...intentPayload, status: "failed" } as never }).eq("id", requestId);
+        throw new Error("payment_intent_persistence_failed");
+      }
+      try {
+        const result = await requestQosPayCollection({ amount: String(amountXof), transRef, msisdn, operatorId: operator.operatorId, countryCode: operator.countryCode, currencyCode: operator.currencyCode });
+        if (String(result.code ?? "") !== "201") console.warn("QOSPAY domain collection returned non-201 acceptance code", { transRef, code: result.code ?? null });
+      } catch (error) {
+        console.error("QOSPAY domain collection outcome requires reconciliation", { transRef, errorName: error instanceof Error ? error.name : "unknown" });
+        return { status: "pending" as const, transRef, amount_xof: amountXof, reconciliationRequired: true as const };
+      }
+      return { status: "pending" as const, transRef, amount_xof: amountXof };
+    }
     if (data.provider === "stripe") {
       const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
       const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
@@ -136,6 +190,75 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       ?? (tokenValue ? `${base.replace("api", "process")}/${tokenValue}` : null);
     if (!t.ok || !url || !/^https:\/\//i.test(url)) return fail("fedapay token", t.status, { hasUrl: Boolean(url), hasToken: Boolean(tokenValue) });
     return { status: "redirect" as const, url };
+  });
+
+export const getQosPayDomainOperators = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
+    if (!["BJ", "BENIN"].includes(String(tenant?.country ?? "").trim().toUpperCase())) return { operators: [] };
+    const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
+    if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.api_status !== "connected" || provider.maintenance) return { operators: [] };
+    const groups = qosPayCollectionGroups(await listQosPayOperators(), "BJ");
+    return { operators: groups.flatMap((group) => group.operators.map((operator) => ({ id: operator.operatorId, label: operator.description || operator.operatorId }))) };
+  });
+
+export const getPendingQosPayDomainPurchase = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: rows, error } = await db.from("payment_events").select("payload").eq("type", "qospay.domain.intent")
+      .contains("payload", { tenantId: data.tenantId, domain: data.domain }).order("created_at", { ascending: false }).limit(20);
+    if (error) throw new Error("payment_intent_lookup_failed");
+    for (const row of rows ?? []) {
+      const payload = row.payload as Record<string, unknown>;
+      const transRef = String(payload.transRef ?? ""), status = String(payload.status ?? "pending");
+      if (/^ELG[0-9A-F]{15}$/i.test(transRef) && ["pending", "review_required"].includes(status)) return { transRef, status: status as "pending" | "review_required" };
+    }
+    return null;
+  });
+
+export const checkQosPayDomainStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, transRef: z.string().regex(/^ELG[0-9A-F]{15}$/i) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: intent, error } = await db.from("payment_events").select("payload").eq("id", "qospay_domain_intent_" + data.transRef).eq("type", "qospay.domain.intent").maybeSingle();
+    if (error || !intent?.payload) throw new Error("payment_intent_not_found");
+    const payload = intent.payload as Record<string, unknown>;
+    if (String(payload.tenantId) !== data.tenantId || String(payload.domain) !== data.domain) throw new Error("forbidden");
+    if (payload.status === "paid") return { status: "paid" as const };
+    const status = await getQosPayTransactionStatus(data.transRef);
+    if (status.transRef && String(status.transRef) !== data.transRef) throw new Error("payment_reference_mismatch");
+    const normalized = normalizeQosPayTransactionStatus(status), now = new Date().toISOString();
+    const persist = async (state: string, extra: Record<string, unknown> = {}) => {
+      const next = { ...payload, ...extra, status: state, lastCheckedAt: now };
+      await db.from("payment_events").update({ payload: next as never }).eq("id", "qospay_domain_intent_" + data.transRef);
+      if (typeof payload.idempotencyKey === "string") await db.from("payment_events").update({ payload: next as never }).eq("id", "qospay_domain_request_" + payload.idempotencyKey);
+    };
+    if (normalized === "PENDING") return { status: "pending" as const };
+    if (normalized === "FAILED") { await persist("failed"); return { status: "failed" as const }; }
+    if (normalized !== "SUCCESSFUL") { await persist("review_required"); return { status: "review_required" as const }; }
+    const actual = Number(status.requestedAmount ?? status.amount);
+    if (String(payload.currency).toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(actual) || actual !== Number(payload.amountXof)) {
+      await persist("review_required", { mismatch: true }); return { status: "review_required" as const };
+    }
+    const { activatePaidPeriod } = await import("@/lib/activate-plan.server");
+    const activated = await activatePaidPeriod({ eventId: "qospay_" + data.transRef, provider: "qospay",
+      ref: "dom:" + String(payload.domainId) + ":" + String(payload.years), amount: actual, currency: "XOF",
+      payload: { transRef: data.transRef, status: normalized, providerReference: status.providerReference ?? null } });
+    if (!activated) { await persist("review_required", { fulfillmentPending: true }); return { status: "review_required" as const }; }
+    await persist("paid");
+    return { status: "paid" as const };
   });
 
 export const verifyDomain = createServerFn({ method: "POST" })

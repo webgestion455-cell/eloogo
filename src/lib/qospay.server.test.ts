@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQosPayTransactionReference, getQosPayFailureMessage, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
+import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, qosPayCollectionGroups, type QosOperatorGroup } from "./qospay.server";
 
 const groups: QosOperatorGroup[] = [
   {
@@ -51,8 +51,9 @@ describe("QOSPAY collection operator filtering", () => {
     expect(qosPayCollectionGroups(groups, "Bénin").map((group) => group.operators[0]?.operatorId)).toEqual(["MTN_BJ", "MOOV_BJ"]);
   });
 
-  it("excludes other countries, payout-only/bill-payment groups and unsupported currencies", () => {
-    expect(qosPayCollectionGroups(groups, "CI").map((group) => group.operators[0]?.operatorId)).toEqual([]);
+  it("filters to the requested country and excludes payout-only/bill-payment groups and unsupported currencies", () => {
+    expect(qosPayCollectionGroups(groups, "BJ").flatMap((group) => group.operators.map((operator) => operator.operatorId))).toEqual(["MTN_BJ", "MOOV_BJ"]);
+    expect(qosPayCollectionGroups(groups, "CI").flatMap((group) => group.operators.map((operator) => operator.operatorId))).toEqual(["MTN_CI"]);
     expect(qosPayCollectionGroups(groups, "Togo")).toEqual([]);
     expect(qosPayCollectionGroups(groups)).toEqual([]);
   });
@@ -90,5 +91,66 @@ describe("QOSPAY collection failure messages", () => {
   it("keeps provider status-review instructions explicit", () => {
     expect(getQosPayFailureMessage({ responseCode: "33" }))
       .toMatch(/vérifier cette transaction/);
+  });
+});
+
+describe("QOSPAY transaction finality", () => {
+  it("accepts only an explicit successful provider status", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "SUCCESSFUL" })).toBe("SUCCESSFUL");
+    expect(normalizeQosPayTransactionStatus({ status: "PENDING", responseCode: "00" })).toBe("PENDING");
+  });
+
+  it("keeps unknown or review statuses out of both paid and failed states", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "UNKNOWN" })).toBe("REVIEW_REQUIRED");
+    expect(normalizeQosPayTransactionStatus({ status: "IN_REVIEW", responseCode: "33" })).toBe("REVIEW_REQUIRED");
+    expect(normalizeQosPayTransactionStatus({ responseCode: "00" })).toBe("REVIEW_REQUIRED");
+  });
+
+  it("recognizes only documented terminal failures as failed", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "CANCELLED" })).toBe("FAILED");
+    expect(normalizeQosPayTransactionStatus({ status: "FAILED" })).toBe("FAILED");
+    expect(normalizeQosPayTransactionStatus({ responseCode: "529" })).toBe("FAILED");
+  });
+});
+
+describe("QOSPAY API endpoint validation", () => {
+  it("uses the configured HTTPS Qosic Merchant API endpoint", async () => {
+    const previous = process.env["QOSPAY_API_BASE_URL"];
+    process.env["QOSPAY_API_BASE_URL"] = "https://api.qosgateway.qosic.net/qospay/";
+    try {
+      const { getQosPayApiBaseUrl } = await import("./qospay.server");
+      expect(getQosPayApiBaseUrl()).toBe("https://api.qosgateway.qosic.net/qospay");
+    } finally {
+      if (previous === undefined) delete process.env["QOSPAY_API_BASE_URL"];
+      else process.env["QOSPAY_API_BASE_URL"] = previous;
+    }
+  });
+
+  it("rejects insecure or non-Qosic API endpoints", async () => {
+    const previous = process.env["QOSPAY_API_BASE_URL"];
+    process.env["QOSPAY_API_BASE_URL"] = "http://attacker.example/api";
+    try {
+      const { getQosPayApiBaseUrl } = await import("./qospay.server");
+      expect(() => getQosPayApiBaseUrl()).toThrow(/HTTPS autorisé/);
+    } finally {
+      if (previous === undefined) delete process.env["QOSPAY_API_BASE_URL"];
+      else process.env["QOSPAY_API_BASE_URL"] = previous;
+    }
+  });
+});
+
+describe("QOSPAY MSISDN normalization", () => {
+  it("adds the Benin country calling code to a national mobile number", () => {
+    expect(normalizeQosPayMsisdn("01 23 45 67 89", "BJ")).toBe("2290123456789");
+  });
+
+  it("keeps an already international number and strips international access prefix", () => {
+    expect(normalizeQosPayMsisdn("+229 01 23 45 67 89", "BJ")).toBe("2290123456789");
+    expect(normalizeQosPayMsisdn("00229 01 23 45 67 89", "BJ")).toBe("2290123456789");
+  });
+
+  it("rejects unsupported country codes and malformed numbers", () => {
+    expect(() => normalizeQosPayMsisdn("12345", "BJ")).toThrow();
+    expect(() => normalizeQosPayMsisdn("0123456789", "XX")).toThrow();
   });
 });

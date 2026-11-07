@@ -1,6 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
+import { verifyQosPayConnection } from "@/lib/payments.functions";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, AlertTriangle, CircleHelp, Settings2 } from "lucide-react";
 
@@ -36,6 +39,23 @@ const apiLabel: Record<ProviderRow["api_status"], string> = {
 
 export function PaymentInfrastructureAdmin() {
   const qc = useQueryClient();
+  const verifyQosPay = useServerFn(verifyQosPayConnection);
+  const [checkingQosPay, setCheckingQosPay] = useState(false);
+
+  async function checkQosPay() {
+    setCheckingQosPay(true);
+    try {
+      const result = await verifyQosPay({ data: {} });
+      if (result.ok) toast.success("Connexion QosPay vérifiée : " + result.operatorCount + " opérateur(s) Mobile Money détecté(s).");
+      else toast.error("Connexion QosPay non validée. Vérifie les identifiants et l'activation API auprès de Qosic.");
+      await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
+    } catch (error) {
+      console.error("QosPay connection check failed", error instanceof Error ? error.name : "unknown");
+      toast.error("Impossible de vérifier la connexion QosPay.");
+    } finally {
+      setCheckingQosPay(false);
+    }
+  }
   const query = useQuery({
     queryKey:["payment-infrastructure-providers"],
     queryFn:async()=>{
@@ -90,6 +110,7 @@ export function PaymentInfrastructureAdmin() {
               <label className="flex items-center justify-between gap-3"><span>Environnement</span><select className="h-9 rounded-md border bg-background px-2 text-sm" value={row?.environment??"test"} disabled={!row} onChange={(e)=>row&&void update(row,{environment:e.target.value as "test"|"live"})}><option value="test">Test</option><option value="live">Production</option></select></label>
               <div className="flex items-center justify-between gap-3"><span>Connexion API</span><span className="text-xs text-muted-foreground">{row?apiLabel[row.api_status]:"Non vérifiée"}</span></div>
               <div className="flex items-center justify-between gap-3"><span>Compte marchand</span><span className="text-xs text-muted-foreground">{row?statusLabel[row.account_status]:"Non vérifié"}</span></div>
+              {provider.id === "qospay" && <button type="button" onClick={() => void checkQosPay()} disabled={checkingQosPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingQosPay ? "Vérification de l'API…" : "Tester la connexion QosPay et synchroniser les opérateurs"}</button>}
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{row.last_error}</p>}
             </div>

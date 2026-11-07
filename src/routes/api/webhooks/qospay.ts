@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { getQosPayRequestedAmount, getQosPayTransactionStatus } from "@/lib/qospay.server";
+import { getQosPayRequestedAmount, getQosPayTransactionStatus, normalizeQosPayTransactionStatus } from "@/lib/qospay.server";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
 
 function findTransRef(value: unknown, depth = 0): string | null {
@@ -64,6 +64,21 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("missing transaction reference", { status: 400 });
         }
 
+        // Reject random references before spending a provider status API call.
+        // The callback itself is not a proof of payment; only pre-existing ElooGo intents qualify.
+        if (/^ELG[0-9A-F]{15}$/i.test(transRef)) {
+          const [subscriptionLookup, domainLookup, liveLookup, orderLookup] = await Promise.all([
+            db.from("payment_events").select("id").eq("id", "qospay_plan_intent_" + transRef)
+              .eq("type", "qospay.subscription.intent").maybeSingle(),
+            db.from("payment_events").select("id").eq("id", "qospay_domain_intent_" + transRef)
+              .eq("type", "qospay.domain.intent").maybeSingle(),
+            db.from("tenant_live_message_purchases").select("id").eq("provider_reference", transRef).maybeSingle(),
+            db.from("orders").select("id").eq("payment_reference", transRef).maybeSingle(),
+          ]);
+          if (subscriptionLookup.error || domainLookup.error || liveLookup.error || orderLookup.error) return new Response("reference lookup failed", { status: 500 });
+          if (!subscriptionLookup.data && !domainLookup.data && !liveLookup.data && !orderLookup.data) return new Response("unknown reference", { status: 404 });
+        }
+
         // The callback body is only a notification. The authenticated QOSPAY status
         // endpoint is the sole source of truth for payment finality.
         let status;
@@ -73,9 +88,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           console.error("QOSPAY callback status lookup failed:", error instanceof Error ? error.name : "unknown");
           return new Response("status lookup unavailable", { status: 503 });
         }
-        const providerStatus = String(status.status ?? "").toUpperCase();
-        const responseCode = String(status.responseCode ?? "").trim();
-        const normalized = ["529", "10"].includes(responseCode) ? "INSUFFICIENT_FUNDS" : responseCode === "33" ? "PROVIDER_REVIEW_REQUIRED" : providerStatus;
+        const normalized = normalizeQosPayTransactionStatus(status);
         if (status.transRef && String(status.transRef) !== transRef) {
           console.error("QOSPAY transaction reference mismatch", { requested: transRef, returned: String(status.transRef).slice(0, 80) });
           return new Response("transaction reference mismatch", { status: 409 });
@@ -100,7 +113,117 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("trace persistence failed", { status: 503 });
         }
         console.info("QOSPAY transaction status reconciled", tracePayload);
-        if (normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED" || !normalized) {
+
+        // Current Merchant API subscription references are compact ELG... IDs.
+        // Reconcile their persisted intent here as well as through the signed-in polling action.
+        const { data: subscriptionIntent, error: subscriptionIntentError } = await db.from("payment_events")
+          .select("payload").eq("id", "qospay_plan_intent_" + transRef)
+          .eq("type", "qospay.subscription.intent").maybeSingle();
+        if (subscriptionIntentError) return new Response("subscription intent lookup failed", { status: 500 });
+        if (subscriptionIntent?.payload) {
+          const intent = subscriptionIntent.payload as Record<string, unknown>;
+          if (normalized === "PENDING") return new Response("pending", { status: 202 });
+          if (normalized === "REVIEW_REQUIRED") {
+            const reviewPayload = { ...intent, status: "review_required", lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: reviewPayload as never })
+              .eq("id", "qospay_plan_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: reviewPayload as never })
+                .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+            }
+            return new Response("review required", { status: 202 });
+          }
+          if (normalized === "FAILED") {
+            const failedPayload = { ...intent, status: "failed", lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: failedPayload as never })
+              .eq("id", "qospay_plan_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: failedPayload as never })
+                .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+            }
+            return new Response("failed");
+          }
+          if (normalized !== "SUCCESSFUL") return new Response("review required", { status: 202 });
+          if (status.transRef && String(status.transRef) !== transRef) return new Response("transaction reference mismatch", { status: 409 });
+          const expectedAmount = Number(intent.amount);
+          const actualAmount = getQosPayRequestedAmount(status);
+          if (String(intent.currency ?? "").toUpperCase() !== "XOF"
+            || String(status.currencyCode ?? "").toUpperCase() !== "XOF"
+            || !Number.isSafeInteger(actualAmount) || actualAmount !== expectedAmount) {
+            const reviewPayload = { ...intent, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: reviewPayload as never })
+              .eq("id", "qospay_plan_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: reviewPayload as never })
+                .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+            }
+            return new Response("payment amount mismatch", { status: 409 });
+          }
+          const tenantId = String(intent.tenantId ?? "");
+          const plan = String(intent.plan ?? "");
+          const cycle = String(intent.cycle ?? "");
+          if (!/^[0-9a-f-]{36}$/i.test(tenantId) || !["pro", "business"].includes(plan) || !["monthly", "yearly"].includes(cycle)) {
+            return new Response("invalid subscription intent", { status: 409 });
+          }
+          const activated = await activatePaidPeriod({
+            eventId: "qospay_" + transRef, provider: "qospay",
+            ref: tenantId + ":" + plan + ":" + cycle,
+            amount: actualAmount, currency: "XOF",
+            payload: { transRef, status: normalized, providerReference: status.providerReference ?? null },
+          });
+          if (!activated) return new Response("subscription activation failed", { status: 500 });
+          const paidPayload = { ...intent, status: "paid", lastCheckedAt: new Date().toISOString() };
+          await db.from("payment_events").update({ payload: paidPayload as never })
+            .eq("id", "qospay_plan_intent_" + transRef);
+          if (typeof intent.idempotencyKey === "string") {
+            await db.from("payment_events").update({ payload: paidPayload as never })
+              .eq("id", "qospay_plan_request_" + intent.idempotencyKey);
+          }
+          return new Response("ok");
+        }
+
+        const { data: domainIntent, error: domainIntentError } = await db.from("payment_events")
+          .select("payload").eq("id", "qospay_domain_intent_" + transRef)
+          .eq("type", "qospay.domain.intent").maybeSingle();
+        if (domainIntentError) return new Response("domain intent lookup failed", { status: 500 });
+        if (domainIntent?.payload) {
+          const intent = domainIntent.payload as Record<string, unknown>;
+          if (normalized === "PENDING") return new Response("pending", { status: 202 });
+          if (normalized === "REVIEW_REQUIRED") {
+            const reviewPayload = { ...intent, status: "review_required", lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: reviewPayload as never }).eq("id", "qospay_domain_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") await db.from("payment_events").update({ payload: reviewPayload as never }).eq("id", "qospay_domain_request_" + intent.idempotencyKey);
+            return new Response("review required", { status: 202 });
+          }
+          if (normalized === "FAILED") {
+            const failedPayload = { ...intent, status: "failed", lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: failedPayload as never }).eq("id", "qospay_domain_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") await db.from("payment_events").update({ payload: failedPayload as never }).eq("id", "qospay_domain_request_" + intent.idempotencyKey);
+            return new Response("failed");
+          }
+          if (normalized !== "SUCCESSFUL") return new Response("review required", { status: 202 });
+          if (status.transRef && String(status.transRef) !== transRef) return new Response("transaction reference mismatch", { status: 409 });
+          const actualAmount = getQosPayRequestedAmount(status);
+          if (String(intent.currency ?? "").toUpperCase() !== "XOF" || String(status.currencyCode ?? "").toUpperCase() !== "XOF"
+            || !Number.isSafeInteger(actualAmount) || actualAmount !== Number(intent.amountXof)) {
+            const reviewPayload = { ...intent, status: "review_required", mismatch: true, lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: reviewPayload as never }).eq("id", "qospay_domain_intent_" + transRef);
+            if (typeof intent.idempotencyKey === "string") await db.from("payment_events").update({ payload: reviewPayload as never }).eq("id", "qospay_domain_request_" + intent.idempotencyKey);
+            return new Response("domain payment amount mismatch", { status: 409 });
+          }
+          const domainId = String(intent.domainId ?? ""), years = Number(intent.years);
+          if (!/^[0-9a-f-]{36}$/i.test(domainId) || !Number.isInteger(years) || years < 1 || years > 5) return new Response("invalid domain intent", { status: 409 });
+          const activated = await activatePaidPeriod({ eventId: "qospay_" + transRef, provider: "qospay",
+            ref: "dom:" + domainId + ":" + years, amount: actualAmount, currency: "XOF",
+            payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } });
+          if (!activated) return new Response("domain fulfillment failed", { status: 500 });
+          const paidPayload = { ...intent, status: "paid", lastCheckedAt: new Date().toISOString() };
+          await db.from("payment_events").update({ payload: paidPayload as never }).eq("id", "qospay_domain_intent_" + transRef);
+          if (typeof intent.idempotencyKey === "string") await db.from("payment_events").update({ payload: paidPayload as never }).eq("id", "qospay_domain_request_" + intent.idempotencyKey);
+          return new Response("ok");
+        }
+
+        if (normalized === "PENDING") {
           return new Response("pending", { status: 202 });
         }
         // The Merchant API exposes requestedAmount (the merchant-submitted amount).
@@ -108,7 +231,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const requestedAmount = getQosPayRequestedAmount(status);
         const planMatch = /^ELOOGO_PLAN_([0-9a-f]{32}|[0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{12,16})$/i.exec(transRef);
         if (planMatch) {
-          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? 200 : 202 });
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({
             eventId: `qospay_${transRef}`,
             provider: "qospay",
@@ -130,24 +253,43 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const legacyLiveMatch = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(transRef);
         const compactLiveMatch = /^ELG[0-9A-F]{15}$/i.test(transRef);
         if (legacyLiveMatch || compactLiveMatch) {
-          const purchaseQuery = db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status");
+          const purchaseQuery = db.from("tenant_live_message_purchases").select("id,tenant_id,message_quantity,total_fcfa,status,provider,provider_reference");
           const { data: purchase, error: purchaseError } = legacyLiveMatch
             ? await purchaseQuery.eq("id", legacyLiveMatch[1]).maybeSingle()
             : await purchaseQuery.eq("provider_reference", transRef).maybeSingle();
           if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
+          if (purchase.provider !== "qospay" || (compactLiveMatch && purchase.provider_reference !== transRef)) return new Response("Live provider reference mismatch", { status: 409 });
+          const { data: liveIntent } = compactLiveMatch
+            ? await db.from("payment_events").select("payload").eq("id", "qospay_live_intent_" + transRef).eq("type", "qospay.live.intent").maybeSingle()
+            : { data: null };
+          const intentPayload = liveIntent?.payload as Record<string, unknown> | undefined;
+          const persistLiveState = async (state: string, extra: Record<string, unknown> = {}) => {
+            if (!intentPayload) return;
+            const next = { ...intentPayload, ...extra, status: state, lastCheckedAt: new Date().toISOString() };
+            await db.from("payment_events").update({ payload: next as never }).eq("id", "qospay_live_intent_" + transRef);
+            if (typeof intentPayload.idempotencyKey === "string") {
+              await db.from("payment_events").update({ payload: next as never }).eq("id", "qospay_live_request_" + intentPayload.idempotencyKey);
+            }
+          };
           if (normalized !== "SUCCESSFUL") {
-            if (["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized)) {
+            if (normalized === "FAILED") {
               const { error } = await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchase.id).eq("status", "pending");
               if (error) return new Response("retry", { status: 500 });
+              await persistLiveState("failed");
               return new Response("failed");
             }
+            await persistLiveState("review_required");
             return new Response("unrecognized status", { status: 202 });
           }
-          if (purchase.status === "paid") return new Response("ok");
+          if (purchase.status === "paid") { await persistLiveState("paid"); return new Response("ok"); }
           const amount = requestedAmount;
-          if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) return new Response("Live purchase amount mismatch", { status: 409 });
+          if (String(status.currencyCode ?? "").toUpperCase() !== "XOF" || !Number.isSafeInteger(amount) || amount !== Number(purchase.total_fcfa)) {
+            await persistLiveState("review_required", { mismatch: true });
+            return new Response("Live purchase amount mismatch", { status: 409 });
+          }
           const { error } = await db.rpc("confirm_live_message_purchase", { p_purchase_id: purchase.id, p_provider_reference: `qospay_${transRef}`, p_paid_amount: amount });
-          if (error) { console.error("QOSPAY Live credit confirmation failed:", error.message); return new Response("retry", { status: 500 }); }
+          if (error) { console.error("QOSPAY Live credit confirmation failed:", error.message); await persistLiveState("review_required"); return new Response("retry", { status: 500 }); }
+          await persistLiveState("paid");
           return new Response("ok");
         }
 
