@@ -54,6 +54,7 @@ function UnifiedPaymentCheckout() {
   const [qosOperatorId, setQosOperatorId] = useState("");
   const [qosPaymentRef, setQosPaymentRef] = useState<string | null>(null);
   const [qosPaymentMessage, setQosPaymentMessage] = useState<string | null>(null);
+  const [qosPaymentInstructions, setQosPaymentInstructions] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
   const [years, setYears] = useState(search.years ?? 1);
   const cfg = useQuery({ queryKey: ["central-payment-config"], queryFn: () => cfgFn(), staleTime: 60000, retry: 1 });
@@ -162,6 +163,7 @@ function UnifiedPaymentCheckout() {
         if (provider === "qospay" && result.reference) {
           setQosPaymentRef(result.reference);
           setQosPaymentMessage(result.message ?? "Demande de paiement envoyée. Confirmez-la sur votre téléphone.");
+          setQosPaymentInstructions(result.instructions ?? null);
           toast.success("Demande QOSPAY envoyée. Confirmez le paiement sur votre téléphone.");
         } else {
           toast.success("Demande envoyée. Confirmez le paiement sur votre téléphone. Le service sera activé après confirmation effective.");
@@ -255,6 +257,9 @@ function UnifiedPaymentCheckout() {
                 </p>
               </div>
               <p className="mt-2 text-xs leading-5 text-muted-foreground">{qosPaymentMessage ?? "Confirmez la demande sur votre téléphone. Le statut est vérifié automatiquement."}</p>
+              {qosPaymentInstructions && Object.entries(qosPaymentInstructions).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) =>
+                <div key={key} className="mt-2 flex flex-wrap justify-between gap-2 border-t pt-2 text-xs"><span className="text-muted-foreground">{key.replace(/([A-Z])/g, " $1")}</span><span className="break-all font-medium">{String(value)}</span></div>
+              )}
               <p className="mt-2 break-all text-[11px] text-muted-foreground">Référence : {qosPaymentRef}</p>
               {qosPaymentStatus.isError && <p className="mt-2 text-xs text-amber-700">Le statut n’a pas pu être récupéré pour le moment. Ne relancez pas le paiement avant vérification.</p>}
               {qosPaymentStatus.data?.status === "SUCCESSFUL" && <Link to="/app/$slug" params={{ slug: tenant.slug }} className="mt-3 inline-flex items-center text-sm font-semibold text-pink hover:underline">Revenir à mon espace</Link>}
