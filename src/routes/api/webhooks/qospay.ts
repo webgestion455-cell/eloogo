@@ -73,7 +73,9 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           console.error("QOSPAY callback status lookup failed:", error instanceof Error ? error.name : "unknown");
           return new Response("status lookup unavailable", { status: 503 });
         }
-        const normalized = String(status.status ?? "").toUpperCase();
+        const providerStatus = String(status.status ?? "").toUpperCase();
+        const responseCode = String(status.responseCode ?? "").trim();
+        const normalized = ["529", "10"].includes(responseCode) ? "INSUFFICIENT_FUNDS" : responseCode === "33" ? "PROVIDER_REVIEW_REQUIRED" : providerStatus;
         if (status.transRef && String(status.transRef) !== transRef) {
           console.error("QOSPAY transaction reference mismatch", { requested: transRef, returned: String(status.transRef).slice(0, 80) });
           return new Response("transaction reference mismatch", { status: 409 });
@@ -106,7 +108,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
         const requestedAmount = getQosPayRequestedAmount(status);
         const planMatch = /^ELOOGO_PLAN_([0-9a-f]{32}|[0-9a-f-]{36})_(pro|business)_(monthly|yearly)_([a-z0-9]{12,16})$/i.exec(transRef);
         if (planMatch) {
-          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({
             eventId: `qospay_${transRef}`,
             provider: "qospay",
@@ -120,7 +122,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
 
         const domainMatch = /^ELOOGO_DOMAIN_([0-9a-f-]{36})_([1-5])_([a-z0-9]{16})$/i.exec(transRef);
         if (domainMatch) {
-          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized) ? 200 : 202 });
+          if (normalized !== "SUCCESSFUL") return new Response(["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? "failed" : "unrecognized status", { status: ["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized) ? 200 : 202 });
           const activated = await activatePaidPeriod({ eventId: `qospay_${transRef}`, provider: "qospay", ref: `dom:${domainMatch[1]}:${domainMatch[2]}`, amount: requestedAmount, currency: String(status.currencyCode ?? ""), payload: { transRef, status: normalized, providerReference: status.providerReference ?? null } });
           return activated ? new Response("ok") : new Response("domain fulfillment failed", { status: 500 });
         }
@@ -134,7 +136,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
             : await purchaseQuery.eq("provider_reference", transRef).maybeSingle();
           if (purchaseError || !purchase) return new Response("Live purchase not found", { status: 404 });
           if (normalized !== "SUCCESSFUL") {
-            if (["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized)) {
+            if (["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized)) {
               const { error } = await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", purchase.id).eq("status", "pending");
               if (error) return new Response("retry", { status: 500 });
               return new Response("failed");
@@ -163,7 +165,7 @@ export const Route = createFileRoute("/api/webhooks/qospay")({
           return new Response("pending", { status: 202 });
         }
         if (normalized !== "SUCCESSFUL") {
-          if (["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(normalized)) {
+          if (["FAILED", "CANCELLED", "CANCELED", "REVERSED", "INSUFFICIENT_FUNDS"].includes(normalized)) {
             const { error } = await db.from("orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
               .eq("id", order.id).eq("payment_reference", transRef).neq("payment_status", "paid");
             if (error) return new Response("retry", { status: 500 });

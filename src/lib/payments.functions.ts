@@ -6,7 +6,7 @@ import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
-import { getQosPayContinuationUrl, getQosPayTransactionStatus, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
+import { getQosPayContinuationUrl, getQosPayFailureMessage, getQosPayTransactionStatus, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
 /**
  * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
@@ -140,8 +140,55 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
     const status = await getQosPayTransactionStatus(data.transRef);
     if (status.transRef && status.transRef !== data.transRef) throw new Error("qospay_reference_mismatch");
     const normalized = String(status.status ?? "UNKNOWN").toUpperCase();
+    const responseCode = String(status.responseCode ?? "").trim();
+    const providerReference = status.providerReference == null ? null : String(status.providerReference);
+    // QOSPAY sandbox transactions return synthetic *_TEST references and never
+    // send a USSD push. Never reconcile or fulfill these as real customer payments.
+    const testMode = Boolean(providerReference && /_TEST$/i.test(providerReference));
+    const currencyCode = String(status.currencyCode ?? "").toUpperCase();
+    const requestedAmount = Number(status.requestedAmount ?? status.amount);
+    const insufficientFunds = ["529", "10"].includes(responseCode)
+      || /INSUFFICIENT|LOW.?BALANCE/i.test(String(status.responseMessage ?? status.message ?? ""));
+    const providerReviewRequired = responseCode === "33";
+    const verifiableSuccess = normalized === "SUCCESSFUL"
+      && !testMode
+      && !providerReviewRequired
+      && !insufficientFunds
+      && Boolean(currencyCode)
+      && Number.isFinite(requestedAmount)
+      && requestedAmount > 0;
+    const customerStatus = testMode ? "TEST_MODE"
+      : insufficientFunds ? "INSUFFICIENT_FUNDS"
+      : providerReviewRequired ? "PROVIDER_REVIEW_REQUIRED"
+      : normalized === "SUCCESSFUL" && !verifiableSuccess ? "UNVERIFIED_SUCCESS"
+      : normalized;
+    if (testMode && data.type === "live") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { error: testPurchaseError } = await supabaseAdmin.from("tenant_live_message_purchases")
+        .update({ status: "failed" })
+        .eq("tenant_id", data.tenantId)
+        .eq("provider_reference", data.transRef)
+        .eq("status", "pending");
+      if (testPurchaseError) console.error("QOSPAY sandbox purchase cleanup failed", { transRef: data.transRef, code: testPurchaseError.code });
+    }
+    const customerMessage = testMode
+      ? "QOSPAY a renvoyé une transaction de test. Le mode test n'envoie aucune demande USSD sur la SIM : les identifiants de production QOSPAY sont nécessaires pour recevoir la confirmation."
+      : insufficientFunds
+      ? "Solde insuffisant sur votre compte Mobile Money. Rechargez votre compte puis réessayez."
+      : providerReviewRequired
+      ? "QOSPAY demande une vérification de cette transaction auprès de son support. Ne relancez pas le paiement tant que le statut n'est pas confirmé."
+      : normalized === "SUCCESSFUL" && !verifiableSuccess
+      ? "QOSPAY annonce un succès, mais les informations de devise ou de montant sont incomplètes. Le paiement reste non confirmé par ElooGo ; aucun crédit ne sera ajouté."
+      : normalized === "FAILED" || normalized === "CANCELLED" || normalized === "CANCELED"
+      ? "Le paiement a échoué ou a été annulé. Aucun crédit ElooGo n'a été ajouté."
+      : normalized === "REVERSAL_REVIEW_REQUIRED"
+      ? "Cette transaction fait l'objet d'une vérification par QOSPAY. Ne relancez pas le paiement."
+      : normalized === "PENDING" || normalized === "PROCESSING" || normalized === "INITIATED"
+      ? "Demande transmise. Validez-la sur votre téléphone si la notification de votre opérateur est arrivée."
+      : "Le statut n'est pas encore confirmé par QOSPAY. Ne relancez pas le paiement avant vérification.";
     let reconciled = false;
-    if (["SUCCESSFUL", "FAILED", "REVERSAL_REVIEW_REQUIRED"].includes(normalized)) {
+    let reconciliationConflict = false;
+    if (verifiableSuccess || ["FAILED", "CANCELLED", "CANCELED", "REVERSAL_REVIEW_REQUIRED", "INSUFFICIENT_FUNDS"].includes(customerStatus)) {
       try {
         const response = await fetch(`${trustedAppOrigin()}/api/webhooks/qospay`, {
           method: "POST",
@@ -149,14 +196,25 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
           body: JSON.stringify({ transRef: data.transRef }),
           signal: AbortSignal.timeout(15000),
         });
-        reconciled = response.ok || response.status === 202;
+        const reconciliationBody = (await response.text()).trim();
+        // The webhook returns HTTP 200 for both a confirmed payment ("ok")
+        // and a terminal rejection ("failed"). Only its explicit "ok" body
+        // means that fulfillment was safely reconciled.
+        reconciled = response.ok && reconciliationBody === "ok";
+        reconciliationConflict = response.status === 409;
       } catch (error) {
         console.error("QOSPAY status reconciliation callback unavailable", { transRef: data.transRef, errorName: error instanceof Error ? error.name : "unknown" });
       }
     }
     return {
-      status: normalized,
-      providerReference: status.providerReference ?? null,
+      status: reconciliationConflict ? "UNVERIFIED_SUCCESS" : customerStatus,
+      rawStatus: normalized,
+      responseCode,
+      currencyCode: currencyCode || null,
+      requestedAmount: Number.isFinite(requestedAmount) ? requestedAmount : null,
+      providerReference,
+      testMode,
+      message: reconciliationConflict ? "QOSPAY a renvoyé un succès, mais le montant ou la devise ne correspond pas à la demande initiale. ElooGo n’a pas validé le paiement et n’a ajouté aucun crédit. Contactez le support avant toute nouvelle tentative." : customerMessage,
       reconciled,
     };
   });
@@ -236,6 +294,12 @@ export const createAltCheckout = createServerFn({ method: "POST" })
       } catch (error) {
         if (error && typeof error === "object" && "responseCode" in error && error.responseCode === "PERSISTENCE_FAILED") throw new Error("qospay_intent_persistence_failed");
         if (error && typeof error === "object" && "httpStatus" in error && [401, 403].includes(Number(error.httpStatus))) throw new Error("qospay_authentication_failed");
+        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && String(error.responseCode ?? "") === "33") {
+          return { status: "pending" as const, reference: transRef, message: getQosPayFailureMessage(error) };
+        }
+        if (error && typeof error === "object" && "responseCode" in error && "httpStatus" in error && Number(error.httpStatus) === 200 && ["400", "529", "527", "849", "515", "682", "100", "-1", "401", "8", "10", "7", "30", "4", "95"].includes(String(error.responseCode ?? ""))) {
+          return { status: "failed" as const, reference: transRef, message: getQosPayFailureMessage(error) };
+        }
         // A timeout or provider error can have an unknown financial outcome.
         // Keep the same reference available for status reconciliation; never
         // create a second collection automatically.
