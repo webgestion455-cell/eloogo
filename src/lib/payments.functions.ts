@@ -209,7 +209,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     if (!pr) throw new Error("invalid_plan");
     const amount = Number(data.cycle === "yearly" ? pr.yearly : pr.monthly);
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("invalid_plan");
-    if ((data.provider === "fedapay" || data.provider === "qospay") && (data.region !== "africa" || String(pr.currency).toUpperCase() !== "XOF")) throw new Error("invalid_payment_region");
+    if (data.provider === "fedapay" && (data.region !== "africa" || String(pr.currency).toUpperCase() !== "XOF")) throw new Error("invalid_payment_region");
     const origin = trustedAppOrigin();
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
     const { visibleMethods } = await import("./payment-visibility.server");
