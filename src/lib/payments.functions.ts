@@ -196,7 +196,7 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
           body: JSON.stringify({ transRef: data.transRef }),
           signal: AbortSignal.timeout(15000),
         });
-        reconciled = response.ok || response.status === 202;
+        reconciled = response.ok;
         reconciliationConflict = response.status === 409;
       } catch (error) {
         console.error("QOSPAY status reconciliation callback unavailable", { transRef: data.transRef, errorName: error instanceof Error ? error.name : "unknown" });
