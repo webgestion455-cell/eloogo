@@ -122,7 +122,8 @@ export const getQosPayPaymentStatus = createServerFn({ method: "GET" })
     } else if (data.type === "domain") {
       const match = /^ELOOGO_DOMAIN_([0-9a-f-]{36})_([1-5])_([a-z0-9]{16})$/i.exec(data.transRef);
       if (!match) throw new Error("forbidden");
-      const { data: domain } = await context.supabase.from("domains").select("tenant_id").eq("id", match[1]).maybeSingle();
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: domain } = await supabaseAdmin.from("domains").select("tenant_id").eq("id", match[1]).maybeSingle();
       if (!domain || domain.tenant_id !== data.tenantId) throw new Error("forbidden");
     } else {
       const match = /^ELOOGO_LIVE_([0-9a-f-]{36})$/i.exec(data.transRef);
