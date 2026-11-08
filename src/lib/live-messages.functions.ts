@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { normalizePaymentCountry } from "@/lib/payment-routing";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
@@ -47,9 +48,9 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  const unitPrice=pricing?.unit_price_fcfa??25;
  const total=data.quantity*unitPrice;
  if(!Number.isSafeInteger(total)||total<1||total>25000000) throw new Error("invalid_message_quantity");
- const country=String(tenant.country??"").trim().toUpperCase();
+ const country=normalizePaymentCountry(String(tenant.country??""));
  if(data.provider==="qospay"){
-  if(!["BJ","BENIN"].includes(country)) throw new Error("invalid_payment_region");
+  if(country!=="BJ") throw new Error("invalid_payment_region");
   if(!data.operatorId||!data.msisdn||!data.idempotencyKey) throw new Error("qospay_details_required");
   const {data:provider}=await supabaseAdmin.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id","qospay").maybeSingle();
   if(!provider?.enabled||provider.environment!=="live"||provider.account_status!=="active"||provider.api_status!=="connected"||provider.maintenance) return {status:"not_configured" as const};
@@ -104,7 +105,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   }
   return {status:"pending" as const,transRef,total_fcfa:total,quantity:data.quantity};
  }
- if(["BJ","BENIN"].includes(country)) throw new Error("qospay_required_for_benin");
+ if(country==="BJ") throw new Error("qospay_required_for_benin");
  const {data:fedapayProvider}=await supabaseAdmin.from("payment_providers")
   .select("enabled,environment,account_status,api_status,maintenance").eq("id","fedapay").maybeSingle();
  if(!fedapayProvider?.enabled||fedapayProvider.environment!=="live"||process.env["FEDAPAY_ENV"]!=="live"||fedapayProvider.account_status!=="active"
