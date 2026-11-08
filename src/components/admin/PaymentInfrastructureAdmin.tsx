@@ -53,7 +53,7 @@ export function PaymentInfrastructureAdmin() {
     setCheckingFedaPay(true);
     try {
       const result = await verifyFedaPay({ data: {} });
-      if (result.ok) toast.success("Connexion API FedaPay vérifiée : " + result.sampleCount + " transaction(s) d’échantillon vérifiée(s). Le statut du compte marchand reste à confirmer séparément.");
+      if (result.ok) toast.success("Authentification API FedaPay confirmée via les paramètres du compte. Le statut du compte marchand reste à confirmer séparément.");
       else toast.error("Connexion FedaPay non validée. Vérifiez les clés et l’environnement configuré.");
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } catch (error) {
