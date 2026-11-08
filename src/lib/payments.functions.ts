@@ -16,27 +16,6 @@ import {
   resolveQosPayCollectionOperator,
 } from "@/lib/qospay.server";
 
-/**
- * Legacy generic card checkout is deliberately disabled.
- * Card payments must use an enabled FedaPay/KKiaPay adapter, never a legacy Stripe session.
- * QOSPAY subscriptions use startQosPaySubscriptionCollection below.
- */
-export const createSubscriptionCheckout = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({
-    tenantId: z.string().uuid(),
-    plan: z.enum(["pro", "business"]),
-    cycle: z.enum(["monthly", "yearly"]),
-    region: z.enum(["africa", "europe", "north_america", "world"]),
-  }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", {
-      _tenant: data.tenantId, _perm: "billing.manage",
-    });
-    if (!allowed) throw new Error("forbidden");
-    return { status: "not_configured" as const };
-  });
-
 /** Superadmin-only live credential/operator check for the QosPay Merchant API. */
 export const verifyQosPayConnection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -133,7 +112,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
  * One-period subscription payment through FedaPay only. Benin is routed exclusively through QOSPAY.
  * Amount comes from plan_prices (server-side), never from the browser. Reports not_configured without keys.
  */
-export const createAltCheckout = createServerFn({ method: "POST" })
+export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["fedapay"]) }).parse(d))
   .handler(async ({ data, context }) => {
