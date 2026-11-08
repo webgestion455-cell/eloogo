@@ -146,7 +146,7 @@ where not exists(select 1 from public.provider_payment_methods x where x.provide
 -- Track card brands separately. FedaPay states worldwide card coverage is available only after account review;
 -- KKiaPay lists cards generally; QOSPAY Checkout documents card flow but account-level activation is required.
 insert into public.payment_provider_country_capabilities(provider_id,country_code,capability_type,method_id,currency,coverage_status,enabled,source_url,notes)
-select p.provider_id,null,'card_geography',m.method_id,null,'needs_confirmation',false,p.source_url,p.notes
+select p.provider_id,null,'card_geography',p.method_id,null,'needs_confirmation',false,p.source_url,p.notes
 from (values
  ('fedapay','visa','https://support.fedapay.com/portal/en/kb/articles/fedapay-fonctionne-t-il-dans-mon-pays','Visa/Mastercard worldwide coverage is subject to application approval and account configuration.'),
  ('fedapay','mastercard','https://support.fedapay.com/portal/en/kb/articles/fedapay-fonctionne-t-il-dans-mon-pays','Visa/Mastercard worldwide coverage is subject to application approval and account configuration.'),
