@@ -48,7 +48,7 @@ function Checkout() {
   const [qosStatus, setQosStatus] = useState<"pending" | "failed" | "review_required">("pending");
   const [qosRestoreDone, setQosRestoreDone] = useState(false);
   const qosRequest = useRef<{ signature: string; id: string } | null>(null);
-  const methods = METHODS.filter((m) => isBenin ? m.id === "qospay" : m.id !== "qospay")
+  const methods = METHODS.filter((m) => isBenin ? m.id === "qospay" || m.id === "fedapay" : m.id === "fedapay")
     .filter((m) => pay.data?.visible[m.key] !== false)
     .map((m) => ({ ...m, on: m.id === "qospay" ? pay.data?.qospay : pay.data?.fedapay }));
   const chosen = method && methods.some((m) => m.id === method && m.on)
