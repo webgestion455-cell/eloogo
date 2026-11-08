@@ -101,6 +101,11 @@ describe("QOSPAY collection failure messages", () => {
     expect(getQosPayFailureMessage({ responseCode: "33" }))
       .toMatch(/vérifier cette transaction/);
   });
+
+  it("explains QOSPAY code 96 without claiming that a debit was confirmed", () => {
+    expect(getQosPayFailureMessage({ responseCode: "96", message: "Could not complete your request at this time. Please try later" }))
+      .toMatch(/ne relancez pas avant le contrôle de son statut/);
+  });
 });
 
 describe("QOSPAY transaction finality", () => {
@@ -113,6 +118,11 @@ describe("QOSPAY transaction finality", () => {
     expect(normalizeQosPayTransactionStatus({ status: "UNKNOWN" })).toBe("REVIEW_REQUIRED");
     expect(normalizeQosPayTransactionStatus({ status: "IN_REVIEW", responseCode: "33" })).toBe("REVIEW_REQUIRED");
     expect(normalizeQosPayTransactionStatus({ responseCode: "00" })).toBe("REVIEW_REQUIRED");
+  });
+
+  it("never settles a QOSPAY test reference as a live payment", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "SUCCESSFUL", providerReference: "ELG123_TEST" })).toBe("REVIEW_REQUIRED");
+    expect(normalizeQosPayTransactionStatus({ status: "SUCCESSFUL", testMode: true })).toBe("REVIEW_REQUIRED");
   });
 
   it("recognizes only documented terminal failures as failed", () => {

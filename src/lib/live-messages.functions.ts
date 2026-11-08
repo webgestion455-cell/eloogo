@@ -83,17 +83,19 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
    throw new Error("payment_intent_persistence_failed");
   }
   const {data:purchase,error:purchaseError}=await supabaseAdmin.from("tenant_live_message_purchases").insert({
-   tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,total_fcfa:total,provider:"qospay",provider_reference:transRef,status:"pending",
+   tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"qospay",provider_reference:transRef,status:"pending",
   }).select("id").single();
   if(purchaseError||!purchase){
-   await supabaseAdmin.from("payment_events").update({payload:{...requestPayload,status:"failed"} as never}).eq("id",requestId);
+   console.error("QOSPAY Live purchase persistence failed",{transRef,code:purchaseError?.code??null});
+   await supabaseAdmin.from("payment_events").update({payload:{...requestPayload,status:"failed",failureStage:"purchase_insert",failureCode:purchaseError?.code??"missing_row"} as never}).eq("id",requestId);
    throw new Error("purchase_create_failed");
   }
   const intentPayload={...requestPayload,purchaseId:purchase.id};
   const {error:intentError}=await supabaseAdmin.from("payment_events").insert({id:"qospay_live_intent_"+transRef,type:"qospay.live.intent",payload:intentPayload as never});
   if(intentError){
+   console.error("QOSPAY Live intent persistence failed",{transRef,code:intentError.code});
    await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id);
-   await supabaseAdmin.from("payment_events").update({payload:{...requestPayload,status:"failed"} as never}).eq("id",requestId);
+   await supabaseAdmin.from("payment_events").update({payload:{...requestPayload,status:"failed",failureStage:"intent_insert",failureCode:intentError.code} as never}).eq("id",requestId);
    throw new Error("payment_intent_persistence_failed");
   }
   try{
