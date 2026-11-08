@@ -20,7 +20,7 @@ export type PaymentRouteDecision =
 
 /** Normalize country codes and localized country names before applying payment rules. */
 export function normalizePaymentCountry(value: string): string {
-  const normalized = value.trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
+  const normalized = value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
   const aliases: Record<string, string> = {
     BENIN: "BJ", BJ: "BJ", COTEDIVOIRE: "CI", IVORYCOAST: "CI", CI: "CI",
     TOGO: "TG", TG: "TG", CAMEROUN: "CM", CAMEROON: "CM", CM: "CM",
