@@ -120,7 +120,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
 });
 
 /**
- * One-period subscription payment through FedaPay only. Benin is routed exclusively through QOSPAY.
+ * One-period subscription payment through FedaPay when it is the selected eligible provider.
  * Amount comes from plan_prices (server-side), never from the browser. Reports not_configured without keys.
  */
 export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST" })
@@ -131,7 +131,6 @@ export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST"
     if (!allowed) throw new Error("forbidden");
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
-    if (data.provider === "fedapay" && normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ") throw new Error("qospay_required_for_benin");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
     if (!pr) throw new Error("invalid_plan");
