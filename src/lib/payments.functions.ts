@@ -89,15 +89,19 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
         else if (/CELTIIS|SBIN/.test(label)) methods.add("celtiis_cash");
       }
       const now = new Date().toISOString();
+      // API authentication/operator discovery is not proof that the merchant account
+      // is approved for live collections. Preserve account_status until QOSIC confirms it.
       const { error: providerError } = await supabaseAdmin.from("payment_providers").update({
-        api_status: "connected", account_status: "active", last_checked_at: now, last_error: null, updated_at: now,
+        api_status: "connected", last_checked_at: now, last_error: null, updated_at: now,
       }).eq("id", "qospay");
       if (providerError) throw new Error("QOSPAY_PROVIDER_STATUS_PERSIST_FAILED");
 
       if (methods.size) {
         const rows = Array.from(methods).map((method_id) => ({
           provider_id: "qospay", country_code: "BJ", method_id, currency: "XOF",
-          coverage_status: "merchant_confirmed", enabled: true,
+          // Discovery proves technical availability in the API catalogue, not
+          // commercial/live merchant authorization or settlement eligibility.
+          coverage_status: "needs_confirmation", enabled: false,
           source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list", checked_at: now,
         }));
         const { error } = await supabaseAdmin.from("provider_payment_methods").upsert(rows, {
@@ -107,8 +111,8 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
       }
       const { error: countryError } = await supabaseAdmin.from("payment_countries").upsert({
         provider_id: "qospay", merchant_country: "BJ", payer_country: "BJ", settlement_country: "BJ",
-        currency: "XOF", coverage_status: "merchant_confirmed", source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list",
-        checked_at: now, enabled: true,
+        currency: "XOF", coverage_status: "needs_confirmation", source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list",
+        checked_at: now, enabled: false,
       }, { onConflict: "provider_id,merchant_country,payer_country,currency" });
       if (countryError) throw new Error("QOSPAY_COUNTRY_COVERAGE_PERSIST_FAILED");
 
