@@ -154,6 +154,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && qosProviderResult.data.environment === "live"
       && qosProviderResult.data.account_status === "active"
       && qosProviderResult.data.api_status === "connected"
+      && process.env["QOSPAY_ENV"] === "live"
       && !qosProviderResult.data.maintenance
       && qosMerchantResult.data?.enabled === true
       && qosMerchantResult.data.collection_mode === "platform_authorized"
