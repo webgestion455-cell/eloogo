@@ -173,7 +173,7 @@ export function PaymentInfrastructureAdmin() {
               <span className="rounded-full border px-2 py-1 text-[10px] font-medium">{row?statusLabel[row.account_status]:"Migration requise"}</span>
             </div>
             <div className="mt-4 space-y-3 border-t pt-4 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span>Activation</span><Switch checked={Boolean(row?.enabled)} disabled={!row||row.account_status!=="active"||row.api_status!=="connected"} onCheckedChange={(v)=>row&&void update(row,{enabled:v})}/></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span>Activation</span><Switch checked={Boolean(row?.enabled)} disabled={!row||(!row.enabled&&(row.account_status!=="active"||row.api_status!=="connected"))} onCheckedChange={(v)=>row&&void update(row,{enabled:v})}/></div>
               <div className="flex flex-wrap items-center justify-between gap-2"><span>Maintenance</span><Switch checked={Boolean(row?.maintenance)} disabled={!row} onCheckedChange={(v)=>row&&void update(row,{maintenance:v})}/></div>
               <label className="flex flex-wrap items-center justify-between gap-2"><span>Environnement</span><select className="h-9 rounded-md border bg-background px-2 text-sm" value={row?.environment??"test"} disabled={!row} onChange={(e)=>row&&void update(row,{environment:e.target.value as "test"|"live"})}><option value="test">Test</option><option value="live">Production</option></select></label>
               <div className="flex flex-wrap items-center justify-between gap-2"><span>Connexion</span><span className="text-xs text-muted-foreground">{row?apiLabel[row.api_status]:"Non vérifiée"}</span></div>
@@ -195,7 +195,7 @@ export function PaymentInfrastructureAdmin() {
         <h3 className="font-semibold">Routage par pays</h3>
         <div className="mt-3 rounded-xl border p-3">
           <div className="flex items-center gap-2 font-medium"><ShieldCheck className="h-4 w-4 text-success"/>Bénin (BJ)</div>
-          <p className="mt-1 text-sm text-muted-foreground">QosPay est prioritaire. FedaPay peut prendre le relais lorsqu'il est connecté et autorisé ; KKiaPay sera proposé après validation.</p>
+          <p className="mt-1 text-sm text-muted-foreground">QosPay est prioritaire. FedaPay peut prendre le relais si le compte et les accès sont configurés ; chaque paiement est ensuite vérifié par le prestataire. KKiaPay sera proposé après validation.</p>
           <p className="mt-2 text-xs text-muted-foreground">Une route n'est utilisable que si le pays marchand, le pays payeur, la devise, le moyen de paiement et l'autorisation du compte marchand sont tous confirmés.</p>
         </div>
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/5 p-3 text-xs text-muted-foreground"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"/>Les autres pays et moyens de paiement sont activés progressivement après validation de leur couverture et des comptes marchands.</div>
