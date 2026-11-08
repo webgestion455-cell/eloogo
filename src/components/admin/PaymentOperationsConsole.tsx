@@ -5,12 +5,12 @@ import { db } from "@/lib/db";
 
 const adminDb = db as any;
 const PROVIDER_ORDER_OPTIONS = [
-  ["qospay", "kkiapay"],
-  ["kkiapay", "qospay"],
-  ["fedapay", "kkiapay", "qospay"],
-  ["kkiapay", "fedapay", "qospay"],
   ["qospay", "fedapay", "kkiapay"],
   ["fedapay", "qospay", "kkiapay"],
+  ["qospay", "kkiapay", "fedapay"],
+  ["kkiapay", "qospay", "fedapay"],
+  ["fedapay", "kkiapay", "qospay"],
+  ["kkiapay", "fedapay", "qospay"],
 ];
 
 function fmt(value: unknown) {
@@ -25,6 +25,56 @@ function money(value: unknown, currency: unknown) {
 function csvCell(value: unknown) {
   const s = String(value ?? "");
   return '"' + s.replace(/"/g, '""') + '"';
+}
+function providerLabel(value: unknown) {
+  const labels: Record<string, string> = { fedapay: "FedaPay", qospay: "QosPay", kkiapay: "KKiaPay" };
+  return labels[String(value ?? "").toLowerCase()] ?? "Prestataire";
+}
+function methodLabel(value: unknown) {
+  const labels: Record<string, string> = {
+    mtn_momo: "MTN Mobile Money", moov_money: "Moov Money", celtiis_cash: "Celtiis Cash",
+    orange_money: "Orange Money", wave: "Wave", free_money: "Free Money", tmoney: "T-Money",
+    visa: "Visa", mastercard: "Mastercard",
+  };
+  return labels[String(value ?? "").toLowerCase()] ?? fmt(value);
+}
+function purposeLabel(value: unknown) {
+  const labels: Record<string, string> = {
+    eloogo_subscription: "Abonnement ElooGo", eloogo_live_credits: "Crédits ElooGo Live",
+    eloogo_domain: "Achat de domaine", merchant_order: "Commande entreprise", public_site: "Paiement sur site public",
+  };
+  return labels[String(value ?? "").toLowerCase()] ?? fmt(value);
+}
+function statusLabel(value: unknown) {
+  const labels: Record<string, string> = {
+    created: "Créé", pending: "En attente", succeeded: "Réussi", successful: "Réussi",
+    failed: "Échoué", cancelled: "Annulé", canceled: "Annulé", refunded: "Remboursé",
+    review_required: "À vérifier", active: "Actif", suspended: "Suspendu",
+    pending_verification: "En vérification", merchant_confirmed: "Compte confirmé",
+    documented: "Documenté", needs_confirmation: "À confirmer", unsupported: "Non pris en charge",
+    processed: "Traité", received: "Reçu", processing: "En cours", not_processed: "Non traité",
+    direct: "Compte marchand", platform_authorized: "Compte plateforme autorisé",
+    merchant: "Marchand", customer: "Client", platform: "ElooGo",
+  };
+  return labels[String(value ?? "").toLowerCase()] ?? "À vérifier";
+}
+function countryLabel(value: unknown) {
+  const labels: Record<string, string> = { BJ: "Bénin", BF: "Burkina Faso", CI: "Côte d’Ivoire", GN: "Guinée", ML: "Mali", NE: "Niger", SN: "Sénégal", TG: "Togo", FR: "France", DE: "Allemagne", US: "États-Unis", CM: "Cameroun" };
+  const code = String(value ?? "").toUpperCase();
+  return labels[code] ?? (code || "—");
+}
+function capabilityLabel(value: unknown) {
+  const labels: Record<string, string> = { merchant_eligibility: "Éligibilité marchand", payer_collection: "Encaissement payeur", settlement: "Règlement", card_acceptance: "Paiement par carte", mobile_money: "Mobile Money" };
+  return labels[String(value ?? "").toLowerCase()] ?? "Couverture";
+}
+function auditLabel(value: unknown) {
+  const action = String(value ?? "");
+  if (action.includes("connection_failed")) return "Connexion prestataire à vérifier";
+  if (action.includes("connection_verified")) return "Connexion prestataire vérifiée";
+  if (action.includes("configuration.updated")) return "Configuration mise à jour";
+  if (action.includes("country")) return "Couverture géographique mise à jour";
+  if (action.includes("fee")) return "Barème de frais mis à jour";
+  return "Action d’administration";
 }
 
 export function PaymentOperationsConsole() {
@@ -109,7 +159,7 @@ export function PaymentOperationsConsole() {
       ? { checked_at: timestamp }
       : { updated_at: timestamp };
     const { error } = await adminDb.from(table).update({ ...patch, ...timestampPatch }).eq(idColumn, id);
-    if (error) { toast.error("Modification refusée : " + error.message); return; }
+    if (error) { toast.error("Impossible d'enregistrer cette modification. Vérifiez vos droits puis réessayez."); return; }
     const audit = await adminDb.from("payment_audit_logs").insert({
       actor_id: userData.user?.id ?? null,
       action,
@@ -134,7 +184,7 @@ export function PaymentOperationsConsole() {
       source_url: countrySource.trim() || null, checked_at: new Date().toISOString(), enabled: false,
     };
     const { error } = await adminDb.from("payment_countries").insert(payload);
-    if (error) { toast.error("Impossible d'ajouter cette couverture : " + error.message); return; }
+    if (error) { toast.error("Impossible d'ajouter cette couverture pour le moment."); return; }
     const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
     await adminDb.from("payment_audit_logs").insert({ actor_id: userData.user?.id ?? null, action: "payment.country.created", entity_type: "payment_country", entity_id: countryProvider + ":" + merchantCountry + ":" + payerCountry, old_value: null, new_value: payload });
     toast.success("Couverture ajoutée désactivée. Active-la uniquement après confirmation.");
@@ -152,7 +202,7 @@ export function PaymentOperationsConsole() {
       checked_at: new Date().toISOString(), enabled: false,
     };
     const { error } = await adminDb.from("provider_payment_methods").insert(payload);
-    if (error) { toast.error("Impossible d'ajouter ce moyen de paiement : " + error.message); return; }
+    if (error) { toast.error("Impossible d'ajouter ce moyen de paiement pour le moment."); return; }
     const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
     await adminDb.from("payment_audit_logs").insert({ actor_id: userData.user?.id ?? null, action: "payment.method.created", entity_type: "provider_payment_method", entity_id: methodProvider + ":" + methodCountry + ":" + methodId, old_value: null, new_value: payload });
     toast.success("Moyen de paiement ajouté désactivé. Active-le uniquement après confirmation.");
@@ -169,7 +219,7 @@ export function PaymentOperationsConsole() {
       account_status: "pending_verification",
       metadata: {},
     });
-    if (error) { toast.error("Impossible d'enregistrer le compte marchand : " + error.message); return; }
+    if (error) { toast.error("Impossible d'enregistrer le compte marchand pour le moment."); return; }
     const { data: existingSettings } = await adminDb.from("merchant_payment_settings").select("tenant_id").eq("tenant_id", newAccountTenant).maybeSingle();
     if (!existingSettings) {
       const { error: settingsError } = await adminDb.from("merchant_payment_settings").insert({
@@ -200,7 +250,7 @@ export function PaymentOperationsConsole() {
       effective_from: new Date().toISOString(), effective_to: null,
     };
     const { error } = await adminDb.from("payment_fees").insert(payload);
-    if (error) { toast.error("Impossible d'enregistrer le barème : " + error.message); return; }
+    if (error) { toast.error("Impossible d'enregistrer ce barème pour le moment."); return; }
     await adminDb.from("payment_audit_logs").insert({
       actor_id: userData.user?.id ?? null, action: "payment.fee_schedule.created",
       entity_type: "payment_fee", entity_id: feeProvider + ":" + feeCountry + ":" + feeMethod,
@@ -223,19 +273,19 @@ export function PaymentOperationsConsole() {
   }
 
   if (query.isLoading) return <div className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">Chargement du centre de contrôle des paiements…</div>;
-  if (query.isError || !data) return <div className="rounded-2xl border border-destructive/30 p-5 text-sm text-destructive">Impossible de charger les données de paiement. Vérifie les politiques Superadmin et les migrations.</div>;
+  if (query.isError || !data) return <div className="rounded-2xl border border-destructive/30 p-5 text-sm text-destructive">Impossible de charger les informations de paiement. Actualisez la page ou réessayez plus tard.</div>;
 
   return (
-    <div className="space-y-5">
+    <div className="w-full min-w-0 space-y-5 overflow-hidden">
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="font-semibold">Couverture internationale</h3><p className="mt-1 text-xs text-muted-foreground">Pays marchand, pays payeur, règlement et devise restent distincts. Une couverture non confirmée ne peut pas être activée.</p></div>
+          <div><h3 className="font-semibold">Couverture internationale</h3><p className="mt-1 text-xs text-muted-foreground">Consultez les pays couverts, les moyens disponibles et les conditions de règlement de chaque prestataire.</p></div>
           <span className="rounded-full border px-2.5 py-1 text-xs">{data.catalog.length} marchés · {data.capabilities.length} capacités documentées</span>
         </div>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feeProvider} onChange={(e)=>setFeeProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
-          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays (BJ)" value={feeCountry} onChange={(e)=>setFeeCountry(e.target.value)}/>
-          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Moyen (mtn_momo)" value={feeMethod} onChange={(e)=>setFeeMethod(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays (ex. Bénin)" value={feeCountry} onChange={(e)=>setFeeCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Moyen de paiement" value={feeMethod} onChange={(e)=>setFeeMethod(e.target.value)}/>
           <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise" value={feeCurrency} onChange={(e)=>setFeeCurrency(e.target.value)}/>
           <input className="h-9 rounded-md border bg-background px-2 text-xs" type="number" min="0" step="0.01" placeholder="Frais fixes prestataire" value={providerFixed} onChange={(e)=>setProviderFixed(e.target.value)}/>
           <input className="h-9 rounded-md border bg-background px-2 text-xs" type="number" min="0" step="0.01" placeholder="Taux prestataire (%)" value={providerRate} onChange={(e)=>setProviderRate(e.target.value)}/>
@@ -247,10 +297,10 @@ export function PaymentOperationsConsole() {
         </div>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={countryProvider} onChange={(e)=>setCountryProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
-          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays marchand (BJ)" value={merchantCountry} onChange={(e)=>setMerchantCountry(e.target.value)}/>
-          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays payeur (BJ)" value={payerCountry} onChange={(e)=>setPayerCountry(e.target.value)}/>
-          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays de règlement" value={settlementCountry} onChange={(e)=>setSettlementCountry(e.target.value)}/>
-          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise (XOF)" value={countryCurrency} onChange={(e)=>setCountryCurrency(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays de l’entreprise" value={merchantCountry} onChange={(e)=>setMerchantCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays du client" value={payerCountry} onChange={(e)=>setPayerCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays de versement" value={settlementCountry} onChange={(e)=>setSettlementCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise (ex. XOF)" value={countryCurrency} onChange={(e)=>setCountryCurrency(e.target.value)}/>
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={countryCoverage} onChange={(e)=>setCountryCoverage(e.target.value)}><option value="needs_confirmation">À confirmer</option><option value="documented">Documentée</option><option value="merchant_confirmed">Marchand confirmé</option><option value="unsupported">Non prise en charge</option></select>
           <input className="h-9 rounded-md border bg-background px-2 text-xs sm:col-span-2" placeholder="URL source / preuve contractuelle" value={countrySource} onChange={(e)=>setCountrySource(e.target.value)}/>
           <button type="button" onClick={()=>void createCountryCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le pays (désactivé)</button>
@@ -258,8 +308,8 @@ export function PaymentOperationsConsole() {
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Marchand</th><th className="p-2">Éligibilité marchand</th><th className="p-2">Payeur</th><th className="p-2">Éligibilité payeur</th><th className="p-2">Règlement</th><th className="p-2">Statut règlement</th><th className="p-2">Devise</th><th className="p-2">Couverture</th><th className="p-2">Activée</th></tr></thead>
           <tbody>{data.countries.map((row: any) => <tr key={row.id} className="border-b last:border-0">
-            <td className="p-2 font-medium uppercase">{row.provider_id}</td><td className="p-2">{row.merchant_country}</td><td className="p-2">{row.merchant_eligibility_status}</td><td className="p-2">{row.payer_country}</td><td className="p-2">{row.payer_eligibility_status}</td><td className="p-2">{fmt(row.settlement_country)}</td><td className="p-2">{row.settlement_status}</td><td className="p-2">{row.currency}</td>
-            <td className="p-2">{row.coverage_status}</td>
+            <td className="p-2 font-medium uppercase">{providerLabel(row.provider_id)}</td><td className="p-2">{countryLabel(row.merchant_country)}</td><td className="p-2">{statusLabel(row.merchant_eligibility_status)}</td><td className="p-2">{countryLabel(row.payer_country)}</td><td className="p-2">{statusLabel(row.payer_eligibility_status)}</td><td className="p-2">{countryLabel(row.settlement_country)}</td><td className="p-2">{statusLabel(row.settlement_status)}</td><td className="p-2">{row.currency}</td>
+            <td className="p-2">{statusLabel(row.coverage_status)}</td>
             <td className="p-2"><input aria-label={"Activer couverture " + row.provider_id + " " + row.merchant_country} type="checkbox" checked={row.enabled} disabled={row.coverage_status !== "merchant_confirmed"} onChange={(e) => void auditUpdate("payment_countries","id",row.id,"payment_country","payment.country.enabled", { enabled: row.enabled, coverage_status: row.coverage_status }, { enabled: e.target.checked })}/></td>
           </tr>)}</tbody>
         </table></div>
@@ -267,7 +317,7 @@ export function PaymentOperationsConsole() {
 
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
         <h3 className="font-semibold">Référentiel international des marchés</h3>
-        <p className="mt-1 text-xs text-muted-foreground">Référentiel dynamique issu des capacités documentées des prestataires. La devise locale n'implique pas que le règlement ou l'encaissement soit activé.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Vue d’ensemble des marchés et des services pris en charge selon les informations disponibles auprès des prestataires.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Marchés référencés</p><strong className="text-xl">{data.catalog.length}</strong></div>
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Capacités documentées</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="documented").length}</strong></div>
@@ -278,12 +328,12 @@ export function PaymentOperationsConsole() {
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays</th><th className="p-2">Code</th><th className="p-2">Devise</th><th className="p-2">Région</th><th className="p-2">Référentiel</th></tr></thead>
           <tbody>{data.catalog.map((row: any)=><tr key={row.country_code} className="border-b last:border-0"><td className="p-2 font-medium">{row.country_name}</td><td className="p-2">{row.country_code}</td><td className="p-2">{row.currency}</td><td className="p-2">{row.region}</td><td className="p-2">{row.active ? "Actif" : "Archivé"}</td></tr>)}</tbody>
         </table></div>
-        <h4 className="mb-2 mt-4 text-sm font-semibold">Capacités par prestataire et dimension</h4>
-        <p className="mb-2 text-xs text-muted-foreground">Éligibilité du marchand, collecte du payeur, règlement et couverture géographique des cartes sont gérés séparément. Une capacité documentée ne suffit pas à activer une collecte.</p>
+        <h4 className="mb-2 mt-4 text-sm font-semibold">Couverture par prestataire</h4>
+        <p className="mb-2 text-xs text-muted-foreground">Chaque couverture est activée uniquement après confirmation du prestataire et validation du compte marchand.</p>
         <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Dimension</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">État de preuve</th><th className="p-2">Activée</th><th className="p-2">Source / remarque</th></tr></thead>
           <tbody>{data.capabilities.map((row: any)=><tr key={row.id} className="border-b last:border-0">
-            <td className="p-2 font-medium uppercase">{row.provider_id}</td><td className="p-2">{row.capability_type}</td><td className="p-2">{fmt(row.country_code)}</td><td className="p-2">{fmt(row.method_id)}</td><td className="p-2">{fmt(row.currency)}</td><td className="p-2">{row.coverage_status}</td>
+            <td className="p-2 font-medium uppercase">{providerLabel(row.provider_id)}</td><td className="p-2">{capabilityLabel(row.capability_type)}</td><td className="p-2">{countryLabel(row.country_code)}</td><td className="p-2">{methodLabel(row.method_id)}</td><td className="p-2">{fmt(row.currency)}</td><td className="p-2">{statusLabel(row.coverage_status)}</td>
             <td className="p-2"><input aria-label={"Activer capacité "+row.provider_id+" "+row.capability_type} type="checkbox" checked={row.enabled} disabled={row.coverage_status!=="merchant_confirmed"} onChange={(e)=>void auditUpdate("payment_provider_country_capabilities","id",row.id,"payment_provider_country_capability","payment.capability.enabled",{enabled:row.enabled,coverage_status:row.coverage_status},{enabled:e.target.checked})}/></td>
             <td className="max-w-[420px] p-2"><span className="block">{fmt(row.notes)}</span>{row.source_url && <a className="text-primary underline" href={row.source_url} target="_blank" rel="noreferrer">Source officielle</a>}</td>
           </tr>)}</tbody>
@@ -295,7 +345,7 @@ export function PaymentOperationsConsole() {
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={methodProvider} onChange={(e)=>setMethodProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
           <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays (BJ)" value={methodCountry} onChange={(e)=>setMethodCountry(e.target.value)}/>
-          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="ID moyen (mtn_momo)" value={methodId} onChange={(e)=>setMethodId(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Moyen de paiement" value={methodId} onChange={(e)=>setMethodId(e.target.value)}/>
           <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise (XOF)" value={methodCurrency} onChange={(e)=>setMethodCurrency(e.target.value)}/>
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={methodCoverage} onChange={(e)=>setMethodCoverage(e.target.value)}><option value="needs_confirmation">À confirmer</option><option value="documented">Documentée</option><option value="merchant_confirmed">Marchand confirmé</option><option value="unsupported">Non prise en charge</option></select>
           <input className="h-9 rounded-md border bg-background px-2 text-xs sm:col-span-2" placeholder="URL source / preuve contractuelle" value={methodSource} onChange={(e)=>setMethodSource(e.target.value)}/>
@@ -304,22 +354,22 @@ export function PaymentOperationsConsole() {
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Statut</th><th className="p-2">Actif</th></tr></thead>
           <tbody>{data.methods.map((row: any) => <tr key={row.id} className="border-b last:border-0">
-            <td className="p-2 font-medium uppercase">{row.provider_id}</td><td className="p-2">{row.country_code}</td><td className="p-2">{row.method_id}</td><td className="p-2">{row.currency}</td><td className="p-2">{row.coverage_status}</td>
+            <td className="p-2 font-medium uppercase">{providerLabel(row.provider_id)}</td><td className="p-2">{countryLabel(row.country_code)}</td><td className="p-2">{methodLabel(row.method_id)}</td><td className="p-2">{row.currency}</td><td className="p-2">{statusLabel(row.coverage_status)}</td>
             <td className="p-2"><input aria-label={"Activer " + row.method_id + " " + row.country_code} type="checkbox" checked={row.enabled} disabled={row.coverage_status !== "merchant_confirmed"} onChange={(e) => void auditUpdate("provider_payment_methods","id",row.id,"provider_payment_method","payment.method.enabled", { enabled: row.enabled, coverage_status: row.coverage_status }, { enabled: e.target.checked })}/></td>
           </tr>)}</tbody>
         </table></div>
       </section>
 
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
-        <h3 className="font-semibold">Routage intelligent</h3><p className="mt-1 text-xs text-muted-foreground">Les règles sont indépendantes par pays, usage, méthode et devise. La règle Bénin conserve QOSPAY puis KKiaPay, sans FedaPay.</p>
+        <h3 className="font-semibold">Routage intelligent</h3><p className="mt-1 text-xs text-muted-foreground">Les règles sont indépendantes par pays, usage, méthode et devise. Au Bénin, QosPay est prioritaire ; FedaPay peut prendre le relais lorsqu’il est disponible et autorisé.</p>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays marchand</th><th className="p-2">Payeur</th><th className="p-2">Usage</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Ordre</th><th className="p-2">Active</th></tr></thead>
           <tbody>{data.rules.map((row: any) => {
-            const options = row.merchant_country === "BJ" ? PROVIDER_ORDER_OPTIONS.slice(0,2) : PROVIDER_ORDER_OPTIONS;
+            const options = PROVIDER_ORDER_OPTIONS;
             return <tr key={row.id} className="border-b last:border-0">
-              <td className="p-2">{row.merchant_country}</td><td className="p-2">{row.payer_country}</td><td className="p-2">{row.purpose}</td><td className="p-2">{fmt(row.method_id)}</td><td className="p-2">{fmt(row.currency)}</td>
+              <td className="p-2">{countryLabel(row.merchant_country)}</td><td className="p-2">{countryLabel(row.payer_country)}</td><td className="p-2">{purposeLabel(row.purpose)}</td><td className="p-2">{methodLabel(row.method_id)}</td><td className="p-2">{fmt(row.currency)}</td>
               <td className="p-2"><select className="max-w-48 rounded-md border bg-background p-1" value={(row.provider_order ?? []).join(",")} onChange={(e) => void auditUpdate("payment_routing_rules","id",row.id,"payment_routing_rule","payment.routing.priority", { provider_order: row.provider_order }, { provider_order: e.target.value.split(",") })}>
-                {options.map((order) => <option key={order.join(",")} value={order.join(",")}>{order.join(" → ")}</option>)}
+                {options.map((order) => <option key={order.join(",")} value={order.join(",")}>{order.map(providerLabel).join(" → ")}</option>)}
               </select></td>
               <td className="p-2"><input aria-label="Activer règle de routage" type="checkbox" checked={row.enabled} onChange={(e) => void auditUpdate("payment_routing_rules","id",row.id,"payment_routing_rule","payment.routing.enabled", { enabled: row.enabled }, { enabled: e.target.checked })}/></td>
             </tr>;
@@ -331,7 +381,7 @@ export function PaymentOperationsConsole() {
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Frais et commissions</h3><p className="mt-1 text-xs text-muted-foreground">Les frais fournisseur et la commission ElooGo sont séparés. Aucun tarif n’est inventé lorsqu’il n’est pas confirmé.</p></div><span className="rounded-full border px-2.5 py-1 text-xs">{data.fees.length} barèmes</span></div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Pays / méthode</th><th className="p-2">Devise</th><th className="p-2">Frais prestataire</th><th className="p-2">Commission ElooGo</th><th className="p-2">Payeur des frais</th><th className="p-2">Validité</th></tr></thead>
-          <tbody>{data.fees.map((row: any) => <tr key={row.id} className="border-b last:border-0"><td className="p-2 uppercase">{fmt(row.provider_id)}</td><td className="p-2">{fmt(row.country_code)} / {fmt(row.method_id)}</td><td className="p-2">{row.currency}</td><td className="p-2">{money(row.provider_fee_fixed,row.currency)} + {row.provider_fee_rate}%</td><td className="p-2">{money(row.platform_fee_fixed,row.currency)} + {row.platform_fee_rate}%</td><td className="p-2">{row.fee_payer}</td><td className="p-2">{new Date(row.effective_from).toLocaleDateString("fr-FR")} {row.effective_to ? "→ " + new Date(row.effective_to).toLocaleDateString("fr-FR") : "→ en cours"}</td></tr>)}</tbody>
+          <tbody>{data.fees.map((row: any) => <tr key={row.id} className="border-b last:border-0"><td className="p-2 uppercase">{providerLabel(row.provider_id)}</td><td className="p-2">{countryLabel(row.country_code)} / {methodLabel(row.method_id)}</td><td className="p-2">{row.currency}</td><td className="p-2">{money(row.provider_fee_fixed,row.currency)} + {row.provider_fee_rate}%</td><td className="p-2">{money(row.platform_fee_fixed,row.currency)} + {row.platform_fee_rate}%</td><td className="p-2">{statusLabel(row.fee_payer)}</td><td className="p-2">{new Date(row.effective_from).toLocaleDateString("fr-FR")} {row.effective_to ? "→ " + new Date(row.effective_to).toLocaleDateString("fr-FR") : "→ en cours"}</td></tr>)}</tbody>
         </table>{data.fees.length===0 && <p className="p-3 text-xs text-muted-foreground">Aucun barème contractuel enregistré. Les frais doivent être ajoutés après confirmation écrite du prestataire.</p>}</div>
       </section>
 
@@ -340,13 +390,13 @@ export function PaymentOperationsConsole() {
         <div className="mt-3 grid gap-2 sm:grid-cols-3"><input className="h-9 rounded-md border bg-background px-3 text-sm" placeholder="Rechercher une référence, entreprise, pays…" value={search} onChange={(e)=>setSearch(e.target.value)}/><select className="h-9 rounded-md border bg-background px-3 text-sm" value={transactionStatus} onChange={(e)=>setTransactionStatus(e.target.value)}><option value="all">Tous les statuts</option>{["created","pending","succeeded","failed","cancelled","refunded","review_required"].map(x=><option key={x}>{x}</option>)}</select><select className="h-9 rounded-md border bg-background px-3 text-sm" value={transactionOwner} onChange={(e)=>setTransactionOwner(e.target.value)}><option value="all">Tous les propriétaires</option><option value="eloogo">ElooGo</option><option value="merchant">Marchands</option></select></div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[920px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Date</th><th className="p-2">Propriétaire</th><th className="p-2">Usage</th><th className="p-2">Prestataire</th><th className="p-2">Pays payeur / marchand</th><th className="p-2">Méthode</th><th className="p-2">Montant</th><th className="p-2">Statut</th></tr></thead>
-          <tbody>{visibleTransactions.map((row: any)=><tr key={row.id} className="border-b last:border-0"><td className="p-2">{new Date(row.created_at).toLocaleString("fr-FR")}</td><td className="p-2">{row.owner_type}</td><td className="p-2">{row.purpose}</td><td className="p-2 uppercase">{row.provider_id}</td><td className="p-2">{row.payer_country} / {row.merchant_country}</td><td className="p-2">{fmt(row.method_id)}</td><td className="p-2 font-medium">{money(row.amount,row.currency)}</td><td className="p-2">{row.status}</td></tr>)}</tbody>
+          <tbody>{visibleTransactions.map((row: any)=><tr key={row.id} className="border-b last:border-0"><td className="p-2">{new Date(row.created_at).toLocaleString("fr-FR")}</td><td className="p-2">{statusLabel(row.owner_type)}</td><td className="p-2">{purposeLabel(row.purpose)}</td><td className="p-2">{providerLabel(row.provider_id)}</td><td className="p-2">{countryLabel(row.payer_country)} / {countryLabel(row.merchant_country)}</td><td className="p-2">{methodLabel(row.method_id)}</td><td className="p-2 font-medium">{money(row.amount,row.currency)}</td><td className="p-2">{statusLabel(row.status)}</td></tr>)}</tbody>
         </table>{visibleTransactions.length===0 && <p className="p-3 text-xs text-muted-foreground">Aucune transaction centralisée ne correspond aux filtres.</p>}</div>
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
         <div className="rounded-2xl border bg-card p-4 sm:p-5"><h3 className="font-semibold">Comptes marchands autorisés</h3><p className="mt-1 text-xs text-muted-foreground">Un compte ne peut être actif qu'après validation réelle auprès du prestataire.</p>
-          <div className="mt-3 space-y-2">{data.accounts.map((row: any)=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"><span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? row.tenant_id} · {row.provider_id}</span><select className="rounded-md border bg-background p-1" value={row.account_status} onChange={(e)=>void auditUpdate("merchant_payment_accounts","id",row.id,"merchant_payment_account","payment.merchant_account.status", {account_status:row.account_status}, {account_status:e.target.value})}><option value="pending_verification">En vérification</option><option value="active" disabled={!row.external_account_ref}>Actif / approuvé</option><option value="suspended">Suspendu</option></select></div>)}
+          <div className="mt-3 space-y-2">{data.accounts.map((row: any)=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"><span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? "Entreprise"} · {providerLabel(row.provider_id)}</span><select className="rounded-md border bg-background p-1" value={row.account_status} onChange={(e)=>void auditUpdate("merchant_payment_accounts","id",row.id,"merchant_payment_account","payment.merchant_account.status", {account_status:row.account_status}, {account_status:e.target.value})}><option value="pending_verification">En vérification</option><option value="active" disabled={!row.external_account_ref}>Actif / approuvé</option><option value="suspended">Suspendu</option></select></div>)}
           {data.accounts.length===0 && <p className="text-xs text-muted-foreground">Aucun compte marchand actif ou en attente enregistré.</p>}</div>
           <div className="mt-3 grid gap-2 rounded-xl border p-3">
             <p className="text-xs font-semibold">Enregistrer un compte marchand (en attente)</p>
@@ -360,7 +410,7 @@ export function PaymentOperationsConsole() {
           <div className="space-y-2">{data.settings.map((row: any)=>{
             const approved = data.accounts.some((a: any)=>a.tenant_id===row.tenant_id && a.account_status==="active");
             return <div key={row.tenant_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
-              <span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? row.tenant_id}</span>
+              <span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? "Entreprise"}</span>
               <div className="flex flex-wrap items-center gap-2">
                 <select className="rounded-md border bg-background p-1" value={row.collection_mode} onChange={(e)=>void auditUpdate("merchant_payment_settings","tenant_id",row.tenant_id,"merchant_payment_settings","payment.merchant_collection_mode", {collection_mode:row.collection_mode}, {collection_mode:e.target.value})}><option value="direct">Compte marchand propre</option><option value="platform_authorized" disabled={!approved}>Compte plateforme autorisé</option></select>
                 <input aria-label="Activer collecte marchande" type="checkbox" checked={row.enabled} disabled={!approved} onChange={(e)=>void auditUpdate("merchant_payment_settings","tenant_id",row.tenant_id,"merchant_payment_settings","payment.merchant_collection.enabled", {enabled:row.enabled}, {enabled:e.target.checked})}/>
@@ -377,13 +427,13 @@ export function PaymentOperationsConsole() {
           <div className="flex justify-between rounded-lg border p-3"><span>Journaux d'administration</span><strong>{data.audit.length}</strong></div>
         </div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Dernières tentatives</h4>
-        <div className="space-y-2">{data.attempts.slice(0,6).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{row.provider_id} · {fmt(row.provider_reference ?? row.transaction_id)}</span><span>{row.status} · {new Date(row.started_at).toLocaleString("fr-FR")}</span></div>)}{data.attempts.length===0 && <p className="text-xs text-muted-foreground">Aucune tentative centralisée enregistrée.</p>}</div>
+        <div className="space-y-2">{data.attempts.slice(0,6).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · {fmt(row.provider_reference ?? "Référence indisponible")}</span><span>{statusLabel(row.status)} · {new Date(row.started_at).toLocaleString("fr-FR")}</span></div>)}{data.attempts.length===0 && <p className="text-xs text-muted-foreground">Aucune tentative centralisée enregistrée.</p>}</div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Remboursements</h4>
-        <div className="space-y-2">{data.refunds.slice(0,5).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{row.provider_id} · {fmt(row.provider_reference ?? row.transaction_id)}</span><span>{money(row.amount,row.currency)} · {row.status}</span></div>)}{data.refunds.length===0 && <p className="text-xs text-muted-foreground">Aucun remboursement enregistré.</p>}</div>
+        <div className="space-y-2">{data.refunds.slice(0,5).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · {fmt(row.provider_reference ?? "Référence indisponible")}</span><span>{money(row.amount,row.currency)} · {statusLabel(row.status)}</span></div>)}{data.refunds.length===0 && <p className="text-xs text-muted-foreground">Aucun remboursement enregistré.</p>}</div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Webhooks récents</h4>
-        <div className="space-y-2">{data.webhooks.slice(0,5).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{row.provider_id} · {row.event_type}</span><span>{row.signature_valid ? "Signature valide" : "Signature invalide"} · {row.processing_status}</span></div>)}{data.webhooks.length===0 && <p className="text-xs text-muted-foreground">Aucun webhook centralisé enregistré.</p>}</div>
+        <div className="space-y-2">{data.webhooks.slice(0,5).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · Notification de paiement</span><span>{row.signature_valid ? "Signature valide" : "Signature à vérifier"} · {statusLabel(row.processing_status)}</span></div>)}{data.webhooks.length===0 && <p className="text-xs text-muted-foreground">Aucun webhook centralisé enregistré.</p>}</div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Dernières actions</h4>
-        <div className="space-y-2">{data.audit.slice(0,8).map((row: any)=><div key={row.id} className="rounded-lg border p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><strong>{row.action}</strong><span className="text-muted-foreground">{new Date(row.created_at).toLocaleString("fr-FR")}</span></div><p className="mt-1 text-muted-foreground">{row.entity_type} · {fmt(row.entity_id)}</p></div>)}
+        <div className="space-y-2">{data.audit.slice(0,8).map((row: any)=><div key={row.id} className="rounded-lg border p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><strong>{auditLabel(row.action)}</strong><span className="text-muted-foreground">{new Date(row.created_at).toLocaleString("fr-FR")}</span></div></div>)}
         {data.audit.length===0 && <p className="text-xs text-muted-foreground">Aucune action journalisée.</p>}</div></div>
       </section>
     </div>
