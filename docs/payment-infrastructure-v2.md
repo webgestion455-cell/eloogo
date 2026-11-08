@@ -33,8 +33,8 @@ Documented country availability and merchant account activation are separate fac
 The Superadmin country coverage console reads the live database catalogue, not a frontend country constant:
 - `payment_country_catalog`: currently the eight West African markets evidenced by the three provider sources (BJ, BF, CI, GN, ML, NE, SN, TG), with local currency.
 - `payment_countries`: distinct merchant country, payer country, settlement country and currency, plus independent merchant/payer/settlement evidence statuses.
-- `payment_provider_country_capabilities`: provider capability dimensions (`merchant_registration`, `payer_collection`, `settlement`, `card_geography`) with source URL, notes, evidence state and activation flag.
-- `provider_payment_methods`: country-specific methods and separate Visa/Mastercard entries.
+- `payment_provider_country_capabilities`: provider capability dimensions (`merchant_registration`, `payer_collection`, `settlement`, `card_geography`, `method_support`) with source URL, notes, evidence state and activation flag.
+- `provider_payment_methods`: country-specific methods and separate Visa/Mastercard entries. KKiaPay methods are stored as provider-wide evidence until a reliable per-country method matrix is supplied.
 
 ### Evidence captured
 - FedaPay merchant registration: BJ, BF, CI, GN, ML, NE, SN, TG. Collection methods are country-specific; Guinea uses GNF and the other listed WAEMU markets use XOF. Visa and Mastercard worldwide acceptance is subject to FedaPay account coverage approval. ElooGo deliberately excludes FedaPay from Benin routing.
