@@ -101,6 +101,11 @@ describe("QOSPAY collection failure messages", () => {
     expect(getQosPayFailureMessage({ responseCode: "33" }))
       .toMatch(/vérifier cette transaction/);
   });
+
+  it("explains QOSPAY code 96 without claiming that a debit was confirmed", () => {
+    expect(getQosPayFailureMessage({ responseCode: "96", message: "Could not complete your request at this time. Please try later" }))
+      .toMatch(/ne relancez pas avant le contrôle de son statut/);
+  });
 });
 
 describe("QOSPAY transaction finality", () => {
