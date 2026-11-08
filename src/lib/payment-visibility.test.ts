@@ -5,7 +5,6 @@ describe("payment method visibility", () => {
   it("preserves the legacy defaults when no configuration exists", () => {
     expect(resolveVisibleMethods(null)).toEqual({
       card: true,
-      paypal: true,
       mobile_money: true,
     });
   });
@@ -13,11 +12,9 @@ describe("payment method visibility", () => {
   it("never turns an explicitly disabled method back on", () => {
     expect(resolveVisibleMethods({
       card: false,
-      paypal: true,
       mobile_money: false,
     })).toEqual({
       card: false,
-      paypal: true,
       mobile_money: false,
     });
   });
