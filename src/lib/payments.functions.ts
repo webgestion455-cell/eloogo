@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { normalizePaymentCountry } from "@/lib/payment-routing";
 import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
@@ -168,7 +169,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     if (!allowed) throw new Error("forbidden");
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
-    if (data.provider === "fedapay" && ["BJ", "BENIN"].includes(String(tenantInfo.country ?? "").trim().toUpperCase())) throw new Error("qospay_required_for_benin");
+    if (data.provider === "fedapay" && normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ") throw new Error("qospay_required_for_benin");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
     if (!pr) throw new Error("invalid_plan");
@@ -288,8 +289,8 @@ export const getQosPaySubscriptionOperators = createServerFn({ method: "GET" })
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
     const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
-    const country = String(tenant?.country ?? "").trim().toUpperCase();
-    if (!["BJ", "BENIN"].includes(country)) return { operators: [] as Array<{ id: string; label: string }> };
+    const country = normalizePaymentCountry(String(tenant?.country ?? ""));
+    if (country !== "BJ") return { operators: [] as Array<{ id: string; label: string }> };
     const groups = qosPayCollectionGroups(await listQosPayOperators(), "BJ");
     return {
       operators: groups.flatMap((group) => group.operators.map((operator) => ({
@@ -337,7 +338,7 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
     const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
-    if (!["BJ", "BENIN"].includes(String(tenant?.country ?? "").trim().toUpperCase())) throw new Error("invalid_payment_region");
+    if (normalizePaymentCountry(String(tenant?.country ?? "")) !== "BJ") throw new Error("invalid_payment_region");
     const [{ data: price }] = await Promise.all([
       context.supabase.from("plan_prices").select("currency,monthly,yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
     ]);

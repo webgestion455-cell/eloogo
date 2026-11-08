@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { quoteDomain, purchaseDomain, getQosPayDomainOperators, getPendingQosPayDomainPurchase, checkQosPayDomainStatus } from "@/lib/domains.functions";
 import { paymentsConfigured } from "@/lib/payments.functions";
+import { normalizePaymentCountry } from "@/lib/payment-routing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/domains_/checkout")({
   validateSearch: z.object({ domain: z.string().max(253) }),
@@ -38,7 +39,7 @@ function Checkout() {
   const operatorsFn = useServerFn(getQosPayDomainOperators), restoreFn = useServerFn(getPendingQosPayDomainPurchase), checkFn = useServerFn(checkQosPayDomainStatus);
   const q = useQuery({ queryKey: ["dq", tenant.id, domain], queryFn: () => quote({ data: { tenantId: tenant.id, domain } }), retry: false });
   const pay = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
-  const isBenin = ["BJ", "BENIN"].includes(String(tenant.country ?? "").trim().toUpperCase());
+  const isBenin = normalizePaymentCountry(String(tenant.country ?? "")) === "BJ";
   const qosOperators = useQuery({ queryKey: ["qospay-domain-operators", tenant.id], queryFn: () => operatorsFn({ data: { tenantId: tenant.id } }), enabled: isBenin && Boolean(pay.data?.qospay) });
   const [years, setYears] = useState(1);
   const [method, setMethod] = useState<(typeof METHODS)[number]["id"] | null>(null);

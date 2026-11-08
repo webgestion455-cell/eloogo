@@ -12,8 +12,14 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {
-    console.error("FedaPay API key check rejected", { httpStatus: response.status });
-    throw new Error(response.status === 401 || response.status === 403 ? "fedapay_invalid_credentials" : "fedapay_api_unavailable");
+    console.error("FedaPay API key check rejected", {
+      httpStatus: response.status,
+      apiHost: new URL(base).hostname,
+      keyType: /^sk_live_/i.test(key) ? "live_secret" : /^sk_(sandbox|test)_/i.test(key) ? "sandbox_secret" : "unrecognized_secret_format",
+    });
+    throw new Error(response.status === 401 || response.status === 403
+      ? `fedapay_invalid_credentials_http_${response.status}`
+      : `fedapay_api_unavailable_http_${response.status}`);
   }
   const payload = await response.json().catch(() => null) as { accounts?: unknown } | null;
   if (!payload || !Array.isArray(payload.accounts)) throw new Error("fedapay_invalid_api_response");

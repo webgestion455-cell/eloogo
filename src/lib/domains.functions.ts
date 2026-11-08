@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { normalizePaymentCountry } from "@/lib/payment-routing";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
@@ -56,7 +57,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const vis = await visibleMethods();
     if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-    const isBenin = ["BJ", "BENIN"].includes(String(tenantInfo.country ?? "").trim().toUpperCase());
+    const isBenin = normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ";
     const { data: fedapayProvider } = await db.from("payment_providers")
       .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
     const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
@@ -205,7 +206,7 @@ export const getQosPayDomainOperators = createServerFn({ method: "GET" })
     if (!allowed) throw new Error("forbidden");
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
-    if (!["BJ", "BENIN"].includes(String(tenant?.country ?? "").trim().toUpperCase())) return { operators: [] };
+    if (normalizePaymentCountry(String(tenant?.country ?? "")) !== "BJ") return { operators: [] };
     const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
     if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.api_status !== "connected" || provider.maintenance) return { operators: [] };
     const groups = qosPayCollectionGroups(await listQosPayOperators(), "BJ");
