@@ -182,6 +182,9 @@ export function getQosPayFailureMessage(error: unknown): string {
   if (code === "100" || code === "95" || code === "-1" || /transaction failed|couldnt be completed/i.test(rawMessage)) {
     return "L'opérateur n'a pas pu effectuer ce paiement. Aucun montant n'a été confirmé comme débité.";
   }
+  if (code === "96" || /could not complete your request at this time/i.test(rawMessage)) {
+    return "QOSPAY n'a pas confirmé le lancement de cette demande (code 96). Le paiement reste à vérifier ; ne relancez pas avant le contrôle de son statut.";
+  }
   if (code === "33" || /contact qos/i.test(rawMessage)) {
     return "QOSPAY doit vérifier cette transaction. Ne relancez pas le paiement avant confirmation du support.";
   }
