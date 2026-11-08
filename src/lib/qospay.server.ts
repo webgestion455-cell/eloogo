@@ -251,7 +251,8 @@ async function login(): Promise<string> {
   const token = payload.token?.token;
   console.info("QOSPAY auth result", { httpStatus: response.status, responseCode: payload.responseCode ?? null, tokenReceived: Boolean(token), providerMessage: safeProviderMessage(payload.message) });
   if (!response.ok || payload.responseCode !== "00" || typeof token !== "string" || !token) {
-    throw new QosPayError(safeProviderMessage(payload.message) || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
+    // Preserve provider status/code without persisting free-form provider messages.
+    throw new QosPayError("QOSPAY_AUTH_REJECTED", response.status, payload.responseCode);
   }
   const expiry = payload.token?.tokenExpiry ? Date.parse(payload.token.tokenExpiry) : NaN;
   // Keep a safety margin; if expiry is missing, use a conservative 5-minute cache.
@@ -289,7 +290,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
       continue;
     }
     if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
-      throw new QosPayError(safeProviderMessage(payload.message) || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
+      throw new QosPayError("QOSPAY_API_REJECTED", response.status, payload.responseCode);
     }
     return payload;
   }
