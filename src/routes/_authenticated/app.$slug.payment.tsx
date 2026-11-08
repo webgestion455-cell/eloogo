@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { normalizePaymentCountry } from "@/lib/payment-routing";
 import { formatPrice, usePlanPrices } from "@/lib/pricing";
-import { paymentsConfigured, createFedaPaySubscriptionCheckout, getQosPaySubscriptionOperators, startQosPaySubscriptionCollection, checkQosPaySubscriptionStatus, getPendingQosPaySubscription } from "@/lib/payments.functions";
+import { getPlatformPaymentOptions, createFedaPaySubscriptionCheckout, getQosPaySubscriptionOperators, startQosPaySubscriptionCollection, checkQosPaySubscriptionStatus, getPendingQosPaySubscription } from "@/lib/payments.functions";
 import { getLiveMessageWallet, createLiveMessageCheckout, getPendingQosPayLivePurchase, checkQosPayLivePurchaseStatus } from "@/lib/live-messages.functions";
 import { quoteDomain, purchaseDomain, getPendingQosPayDomainPurchase, checkQosPayDomainStatus } from "@/lib/domains.functions";
 
@@ -35,8 +35,8 @@ function PaymentPage() {
   const { tenant, can } = useTenant();
   const search = Route.useSearch();
   const isBenin = normalizePaymentCountry(String(tenant.country ?? "")) === "BJ";
-  const region = isBenin ? "africa" : "world";
-  const cfgFn = useServerFn(paymentsConfigured);
+  const availabilityPurpose = search.purpose === "subscription" ? "eloogo_subscription" : search.purpose === "live_credits" ? "eloogo_live_credits" : "eloogo_domain";
+  const availabilityFn = useServerFn(getPlatformPaymentOptions);
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
   const fedaSubscriptionFn = useServerFn(createFedaPaySubscriptionCheckout);
   const qosSubscriptionFn = useServerFn(startQosPaySubscriptionCollection);
@@ -61,7 +61,8 @@ function PaymentPage() {
   const [restoreDone, setRestoreDone] = useState(false);
   const idempotency = useRef<{ signature: string; key: string } | null>(null);
 
-  const config = useQuery({ queryKey: ["payment-center-config", tenant.id], queryFn: () => cfgFn(), staleTime: 15000 });
+  const availability = useQuery({ queryKey: ["payment-center-availability", tenant.id, availabilityPurpose], queryFn: () => availabilityFn({ data: { tenantId: tenant.id, purpose: availabilityPurpose } }), staleTime: 15000 });
+  const region = availability.data?.currency === "XOF" ? "africa" : "world";
   const prices = usePlanPrices();
   const wallet = useQuery({
     queryKey: ["payment-center-live-wallet", tenant.id],
@@ -77,16 +78,15 @@ function PaymentPage() {
   const operators = useQuery({
     queryKey: ["payment-center-qospay-operators", tenant.id],
     queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
-    enabled: isBenin && Boolean(config.data?.qospay),
+    enabled: Boolean(availability.data?.providers.some((item) => item.id === "qospay")),
   });
 
-  const available = useMemo(() => {
-    const items: Array<{ id: "qospay" | "fedapay"; title: string; detail: string; ready: boolean }> = [
-      { id: "qospay", title: "QosPay", detail: "Mobile Money · MTN, Moov et Celtiis selon disponibilité", ready: isBenin && Boolean(config.data?.qospay) },
-      { id: "fedapay", title: "FedaPay", detail: "Paiement Mobile Money via la page sécurisée FedaPay", ready: isBenin && Boolean(config.data?.fedapay) },
-    ];
-    return items.filter((item) => item.ready);
-  }, [config.data, isBenin]);
+  const available = useMemo(() => (availability.data?.providers ?? []).map((item) => ({
+    id: item.id,
+    title: item.id === "qospay" ? "QosPay" : "FedaPay",
+    detail: item.id === "qospay" ? "Mobile Money · opérateurs confirmés pour ce pays" : "Mobile Money · page de paiement sécurisée FedaPay",
+    methods: item.methods,
+  })), [availability.data]);
 
   const planPrice = search.purpose === "subscription"
     ? prices.data?.find((item) => item.plan_code === search.plan && item.region === region)
@@ -103,7 +103,7 @@ function PaymentPage() {
     : domainPrice === null ? "—" : formatPrice(domainPrice, "USD");
 
   useEffect(() => {
-    if (!isBenin || reference || !config.isFetched) { setRestoreDone(true); return; }
+    if (!isBenin || reference || !availability.isFetched) { setRestoreDone(true); return; }
     let active = true;
     const restore = async () => {
       try {
@@ -124,7 +124,7 @@ function PaymentPage() {
     };
     void restore();
     return () => { active = false; };
-  }, [tenant.id, isBenin, search.purpose, search.domain, reference, config.isFetched]);
+  }, [tenant.id, isBenin, search.purpose, search.domain, reference, availability.isFetched]);
 
   useEffect(() => {
     if (!reference || paymentStatus !== "pending") return;
@@ -179,7 +179,7 @@ function PaymentPage() {
     try {
       if (provider === "fedapay") {
         const result = search.purpose === "subscription"
-          ? await fedaSubscriptionFn({ data: { tenantId: tenant.id, plan: search.plan!, cycle: search.cycle!, region: "africa", provider: "fedapay" } })
+          ? await fedaSubscriptionFn({ data: { tenantId: tenant.id, plan: search.plan!, cycle: search.cycle!, region, provider: "fedapay" } })
           : search.purpose === "live_credits"
             ? await liveCheckoutFn({ data: { tenantId: tenant.id, quantity: liveQuantity, provider: "fedapay" } })
             : await domainBuyFn({ data: { tenantId: tenant.id, domain: search.domain!, years, provider: "fedapay" } });
@@ -241,7 +241,7 @@ function PaymentPage() {
           {search.purpose === "domain" && <section className="rounded-2xl border bg-card p-5"><h2 className="font-semibold break-all">{search.domain ?? "Nom de domaine"}</h2><p className="mt-1 text-sm text-muted-foreground">Choisissez la durée d'enregistrement.</p><div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-5">{[1,2,3,4,5].map((year) => <button key={year} type="button" onClick={() => setYears(year)} className={`rounded-xl border p-3 text-center ${years === year ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-foreground/30"}`}><span className="block text-lg font-semibold">{year}</span><span className="text-xs text-muted-foreground">an{year > 1 ? "s" : ""}</span></button>)}</div></section>}
           <section className="rounded-2xl border bg-card p-5">
             <h2 className="font-semibold">Moyen de paiement</h2>
-            {config.isLoading ? <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Recherche des moyens disponibles dans votre pays…</div>
+            {availability.isLoading ? <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Recherche des moyens disponibles dans votre pays…</div>
             : available.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2">{available.map((item) => <button key={item.id} type="button" onClick={() => setProvider(item.id)} className={`flex min-w-0 items-center gap-3 rounded-xl border p-4 text-left transition hover:border-primary ${provider === item.id ? "border-primary bg-primary/5 ring-2 ring-primary/20" : ""}`}><PaymentLogo method="mobile_money" className="h-10 w-12 shrink-0" /><span className="min-w-0 flex-1"><span className="block font-semibold">{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.detail}</span></span>{provider === item.id && <Check className="h-5 w-5 shrink-0 text-primary" />}</button>)}</div>
             : <div role="status" className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"><p className="font-semibold">Aucun moyen de paiement disponible pour le moment</p><p className="mt-1 text-sm text-muted-foreground">Aucun prestataire n'a actuellement une connexion API validée et une autorisation de paiement active pour {tenant.country || "votre pays"}. Votre commande n'a pas été créée et aucun débit ne sera lancé. Contactez l'assistance ElooGo ou réessayez plus tard.</p></div>}
             {provider === "qospay" && <div className="mt-4 space-y-3 rounded-xl bg-muted/30 p-4"><label className="block space-y-1 text-sm"><span className="font-medium">Opérateur Mobile Money</span><select className="h-11 w-full rounded-lg border bg-background px-3" value={operator} onChange={(event) => setOperator(event.target.value)}><option value="">Choisir un opérateur</option>{(operators.data?.operators ?? []).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label><label className="block space-y-1 text-sm"><span className="font-medium">Numéro à débiter</span><Input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="01XXXXXXXX" inputMode="tel" autoComplete="tel" /></label><p className="text-xs text-muted-foreground">Votre numéro est transmis uniquement au prestataire pour initier le paiement.</p></div>}
@@ -250,7 +250,7 @@ function PaymentPage() {
         </div>
         <aside className="h-fit rounded-2xl border bg-card p-5 shadow-soft lg:sticky lg:top-6">
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">Récapitulatif</p>
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">Pays</span><span className="font-medium">{tenant.country || "Non renseigné"}</span></div>
+          <div className="mt-4 flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">Pays</span><span className="font-medium">{availability.data?.countryName || tenant.country || "Non renseigné"}</span></div>
           {search.purpose === "domain" && <div className="mt-2 flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">Durée</span><span>{years} an{years > 1 ? "s" : ""}</span></div>}
           {search.purpose === "live_credits" && <div className="mt-2 flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">Quantité</span><span>{liveQuantity.toLocaleString("fr-FR")}</span></div>}
           <div className="mt-4 flex items-center justify-between gap-3 border-t pt-4"><span className="font-semibold">Total</span><span className="text-xl font-bold">{amountLabel}</span></div>
