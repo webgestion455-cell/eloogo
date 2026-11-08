@@ -41,7 +41,8 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
       // API authentication/operator discovery is not proof that the merchant account
       // is approved for live collections. Preserve account_status until QOSIC confirms it.
       const { error: providerError } = await supabaseAdmin.from("payment_providers").update({
-        api_status: "connected", last_checked_at: now, last_error: null, updated_at: now,
+        api_status: isQosPayLiveEnabled() ? "connected" : "needs_live_credentials", last_checked_at: now,
+        last_error: isQosPayLiveEnabled() ? null : "QOSPAY_LIVE_CREDENTIALS_NOT_CONFIRMED", updated_at: now,
       }).eq("id", "qospay");
       if (providerError) throw new Error("QOSPAY_PROVIDER_STATUS_PERSIST_FAILED");
 
@@ -70,7 +71,7 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
         entity_type: "payment_provider", entity_id: "qospay",
         new_value: { operatorCount: operators.length, confirmedMethods: Array.from(methods), checkedAt: now },
       });
-      return { ok: true as const, operatorCount: operators.length, methods: Array.from(methods), checkedAt: now };
+      return { ok: true as const, liveCollectionEnabled: isQosPayLiveEnabled(), operatorCount: operators.length, methods: Array.from(methods), checkedAt: now };
     } catch (error) {
       const safeMessage = error instanceof Error && error.message.startsWith("QOSPAY_")
         ? error.message : "QOSPAY_API_CONNECTION_FAILED";
@@ -102,7 +103,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   };
   return {
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && process.env["FEDAPAY_ENV"] === "live") && providerReady("fedapay") && visible.mobile_money,
-    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
+    qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
     kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
     visible,
   };
