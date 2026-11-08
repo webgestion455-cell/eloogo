@@ -52,18 +52,30 @@ function Billing() {
   const qosCheckFn = useServerFn(checkQosPaySubscriptionStatus);
   const qosRestoreFn = useServerFn(getPendingQosPaySubscription);
   
+  // Plan and invoice data must remain visible even when a payment provider is temporarily unavailable.
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
-      const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
-      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], cfg: c };
+      const [s, p, inv] = await Promise.all([
+        db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(),
+        db.from("plans").select("*").order("sort"),
+        db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }),
+      ]);
+      if (s.error || p.error || inv.error) throw s.error ?? p.error ?? inv.error;
+      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [] };
     },
   });
+  const paymentConfig = useQuery({
+    queryKey: ["payment-config", tenant.id],
+    queryFn: () => cfg(),
+    staleTime: 30_000,
+  });
+  const cfgData = paymentConfig.data;
 
   const { data: qosOperatorData } = useQuery({
     queryKey: ["qospay-subscription-operators", tenant.id],
     queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
-    enabled: isBenin && Boolean(data?.cfg.qospay),
+    enabled: isBenin && Boolean(cfgData?.qospay),
   });
 
   useEffect(() => {
@@ -84,9 +96,9 @@ function Billing() {
     return () => { active = false; };
   }, [tenant.id, isBenin, qosReference]);
 
-  const methods = data?.cfg ? methodsFor(region).filter((m) =>
-    data.cfg.visible[m as "card" | "mobile_money"] !== false
-    && (isBenin ? data.cfg.qospay : data.cfg.fedapay)
+  const methods = cfgData ? methodsFor(region).filter((m) =>
+    cfgData.visible[m as "card" | "mobile_money"] !== false
+    && (isBenin ? (cfgData.qospay || cfgData.fedapay) : cfgData.fedapay)
   ) : [];
 
   useEffect(() => {
@@ -145,7 +157,7 @@ function Billing() {
     if (!auto.current && search.plan && data && regionReady && methods.length) {
       auto.current = true;
       if (!(search.plan === data.sub?.plan_code && data.sub?.status === "active")
-        && !(isBenin && method === "mobile_money" && data.cfg.qospay)) void choose(search.plan);
+        && !(isBenin && method === "mobile_money" && cfgData?.qospay)) void choose(search.plan);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, search.plan, regionReady, region, methodsKey]);
@@ -169,7 +181,7 @@ function Billing() {
     try {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
       const m = methods.includes(method) ? method : methods[0];
-      if (m === "mobile_money" && isBenin && data?.cfg.qospay) {
+      if (m === "mobile_money" && isBenin && cfgData?.qospay) {
         if (!qosOperator || !qosPhone.trim()) {
           toast.error("Sélectionnez votre opérateur Mobile Money et saisissez le numéro à débiter.");
           setBusy(null);
@@ -212,7 +224,7 @@ function Billing() {
   return (
     <>
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
-      {data && !data.cfg.fedapay && !data.cfg.qospay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
+      {data && paymentConfig.isFetched && !cfgData?.fedapay && !cfgData?.qospay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
       <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
         <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
         <p><span className="block text-muted-foreground">Statut</span><b>{statusText(data?.sub?.status, tenant.locale)}</b></p>
@@ -231,10 +243,10 @@ function Billing() {
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const on = isBenin ? data?.cfg.qospay : data?.cfg.fedapay; const label = "Mobile Money"; return (
-          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? (m === "mobile_money" && isBenin && data?.cfg.qospay ? "QOSPAY disponible" : "Disponible") : "Pas encore activé"}</span></span></button>); })}
+        {methods.map((m) => { const on = isBenin ? (cfgData?.qospay || cfgData?.fedapay) : cfgData?.fedapay; const label = "Mobile Money"; return (
+          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? (m === "mobile_money" && isBenin && cfgData?.qospay ? "QOSPAY prioritaire" : isBenin ? "FedaPay disponible" : "Disponible") : "Pas encore activé"}</span></span></button>); })}
       </div>
-      {isBenin && method === "mobile_money" && data?.cfg.qospay && (
+      {isBenin && method === "mobile_money" && cfgData?.qospay && (
         <section className="mx-auto mt-4 grid w-full max-w-xl gap-3 rounded-xl border bg-card p-4">
           <div>
             <label htmlFor="qos-operator" className="mb-1 block text-sm font-medium">Opérateur Mobile Money</label>
