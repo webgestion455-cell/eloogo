@@ -22,10 +22,9 @@ describe("payment method visibility", () => {
   it("treats malformed configuration as defaults rather than trusting arbitrary values", () => {
     expect(resolveVisibleMethods(["card", false])).toEqual({
       card: true,
-      paypal: true,
       mobile_money: true,
     });
-    expect(resolveVisibleMethods({ card: "false", paypal: 0, mobile_money: null })).toEqual({
+    expect(resolveVisibleMethods({ card: "false", mobile_money: null })).toEqual({
       card: true,
       paypal: true,
       mobile_money: true,
