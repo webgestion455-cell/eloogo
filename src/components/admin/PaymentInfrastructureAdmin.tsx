@@ -54,7 +54,7 @@ export function PaymentInfrastructureAdmin() {
     try {
       const result = await verifyFedaPay({ data: {} });
       if (result.ok) toast.success("Authentification API FedaPay confirmée via les paramètres du compte. Le statut du compte marchand reste à confirmer séparément.");
-      else toast.error("Connexion FedaPay non validée. Vérifiez les clés et l’environnement configuré.");
+      else toast.error("Connexion FedaPay non validée.", { description: result.error || "Vérifiez les clés et l’environnement configuré." });
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } catch (error) {
       console.error("FedaPay connection check failed", error instanceof Error ? error.name : "unknown");
@@ -99,7 +99,7 @@ export function PaymentInfrastructureAdmin() {
     try {
       const result = await verifyQosPay({ data: {} });
       if (result.ok) toast.success("API QosPay connectée : " + result.operatorCount + " opérateur(s) détecté(s). La couverture reste désactivée jusqu’à confirmation de la collecte live.");
-      else toast.error("Connexion QosPay non validée. Vérifie les identifiants et l'activation API auprès de Qosic.");
+      else toast.error("Connexion QosPay non validée.", { description: result.error || "Vérifie les identifiants et l'activation API auprès de Qosic." });
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } catch (error) {
       console.error("QosPay connection check failed", error instanceof Error ? error.name : "unknown");
