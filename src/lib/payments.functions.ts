@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { normalizePaymentCountry } from "@/lib/payment-routing";
-import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
@@ -16,56 +15,6 @@ import {
   requestQosPayCollection,
   resolveQosPayCollectionOperator,
 } from "@/lib/qospay.server";
-
-/**
- * Subscription checkout. Uses Stripe Checkout when STRIPE_SECRET_KEY is configured;
- * otherwise reports "not_configured" honestly (never simulates a payment).
- */
-export const createSubscriptionCheckout = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]) }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
-    if (!allowed) throw new Error("forbidden");
-    const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country,phone").eq("id", data.tenantId).maybeSingle();
-    if (!tenantInfo?.slug) throw new Error("forbidden");
-    const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
-
-    // QOSPAY subscriptions use the explicit Merchant API collection flow below.
-    // This generic checkout handler remains available for card/Stripe only.
-    const key = process.env["STRIPE_SECRET_KEY"];
-    const { visibleMethods } = await import("./payment-visibility.server");
-    if (!key || !process.env["STRIPE_WEBHOOK_SECRET"] || !(await visibleMethods()).card) return { status: "not_configured" as const };
-    const [{ data: plan }, { data: regionalPrice }] = await Promise.all([
-      context.supabase.from("plans").select("name").eq("code", data.plan).single(),
-      context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
-    ]);
-    if (!plan || !regionalPrice) throw new Error("invalid_plan");
-    const amount = Number(data.cycle === "yearly" ? regionalPrice.yearly : regionalPrice.monthly);
-    const currency = String(regionalPrice.currency).toUpperCase();
-    if (!Number.isFinite(amount) || amount <= 0) throw new Error("invalid_plan");
-    const stripeAmount = toStripeMinorUnits(amount, currency);
-    const origin = trustedAppOrigin();
-    const body = new URLSearchParams({
-      mode: "subscription",
-      "line_items[0][quantity]": "1",
-      "line_items[0][price_data][currency]": currency.toLowerCase(),
-      "line_items[0][price_data][unit_amount]": String(stripeAmount),
-      "line_items[0][price_data][recurring][interval]": data.cycle === "yearly" ? "year" : "month",
-      "line_items[0][price_data][product_data][name]": `ElooGo ${plan.name}`,
-      client_reference_id: data.tenantId,
-      "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle, "metadata[region]": data.region, "metadata[currency]": currency,
-      "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle, "subscription_data[metadata][region]": data.region, "subscription_data[metadata][currency]": currency,
-      success_url: `${origin}/paiement/attente?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}`,
-    });
-    const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${data.tenantId}-${data.plan}-${data.cycle}-${data.region}-${Math.floor(Date.now() / 60000)}` }, body,
-    });
-    const j = (await r.json()) as { url?: string; error?: { message: string } };
-    if (!r.ok || !j.url) { console.error("stripe checkout", j.error?.message); throw new Error("payment_provider_error"); }
-    return { status: "redirect" as const, url: j.url };
-  });
 
 /** Superadmin-only live credential/operator check for the QosPay Merchant API. */
 export const verifyQosPayConnection = createServerFn({ method: "POST" })
@@ -89,15 +38,19 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
         else if (/CELTIIS|SBIN/.test(label)) methods.add("celtiis_cash");
       }
       const now = new Date().toISOString();
+      // API authentication/operator discovery is not proof that the merchant account
+      // is approved for live collections. Preserve account_status until QOSIC confirms it.
       const { error: providerError } = await supabaseAdmin.from("payment_providers").update({
-        api_status: "connected", account_status: "active", last_checked_at: now, last_error: null, updated_at: now,
+        api_status: "connected", last_checked_at: now, last_error: null, updated_at: now,
       }).eq("id", "qospay");
       if (providerError) throw new Error("QOSPAY_PROVIDER_STATUS_PERSIST_FAILED");
 
       if (methods.size) {
         const rows = Array.from(methods).map((method_id) => ({
           provider_id: "qospay", country_code: "BJ", method_id, currency: "XOF",
-          coverage_status: "merchant_confirmed", enabled: true,
+          // Discovery proves technical availability in the API catalogue, not
+          // commercial/live merchant authorization or settlement eligibility.
+          coverage_status: "needs_confirmation", enabled: false,
           source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list", checked_at: now,
         }));
         const { error } = await supabaseAdmin.from("provider_payment_methods").upsert(rows, {
@@ -107,8 +60,8 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
       }
       const { error: countryError } = await supabaseAdmin.from("payment_countries").upsert({
         provider_id: "qospay", merchant_country: "BJ", payer_country: "BJ", settlement_country: "BJ",
-        currency: "XOF", coverage_status: "merchant_confirmed", source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list",
-        checked_at: now, enabled: true,
+        currency: "XOF", coverage_status: "needs_confirmation", source_url: "https://api.qosgateway.qosic.net/qospay/api/v1/payment/operators/list",
+        checked_at: now, enabled: false,
       }, { onConflict: "provider_id,merchant_country,payer_country,currency" });
       if (countryError) throw new Error("QOSPAY_COUNTRY_COVERAGE_PERSIST_FAILED");
 
@@ -148,8 +101,6 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
       && !provider.maintenance);
   };
   return {
-    stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.card,
-    paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && process.env["FEDAPAY_ENV"] === "live") && providerReady("fedapay") && visible.mobile_money,
     qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
     kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
@@ -158,12 +109,12 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
 });
 
 /**
- * One-period subscription payment with PayPal or Mobile Money (FedaPay: MTN, Moov, Orange, Wave…).
+ * One-period subscription payment through FedaPay only. Benin is routed exclusively through QOSPAY.
  * Amount comes from plan_prices (server-side), never from the browser. Reports not_configured without keys.
  */
-export const createAltCheckout = createServerFn({ method: "POST" })
+export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["paypal", "fedapay"]) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), plan: z.enum(["pro", "business"]), cycle: z.enum(["monthly", "yearly"]), region: z.enum(["africa", "europe", "north_america", "world"]), provider: z.enum(["fedapay"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
     if (!allowed) throw new Error("forbidden");
@@ -180,7 +131,7 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
-    if (data.provider === "paypal" ? !vis.paypal : !vis.mobile_money) return { status: "not_configured" as const };
+    if (!vis.mobile_money) return { status: "not_configured" as const };
     if (data.provider === "fedapay") {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: provider } = await supabaseAdmin.from("payment_providers")
@@ -189,23 +140,6 @@ export const createAltCheckout = createServerFn({ method: "POST" })
         || provider.api_status !== "connected" || provider.maintenance) return { status: "not_configured" as const };
     }
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
-    if (data.provider === "paypal") {
-      const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
-      if (!id || !secret) return { status: "not_configured" as const };
-      const base = process.env["PAYPAL_ENV"] === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
-      const tok = await fetch(`${base}/v1/oauth2/token`, { method: "POST", headers: { Authorization: `Basic ${btoa(`${id}:${secret}`)}`, "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" });
-      const { access_token } = (await tok.json()) as { access_token?: string };
-      if (!access_token) throw new Error("payment_provider_error");
-      const currency = pr.currency === "XOF" ? "EUR" : pr.currency; // PayPal does not settle XOF
-      const value = pr.currency === "XOF" ? (amount / 655.957).toFixed(2) : amount.toFixed(2);
-      const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
-        body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: `ElooGo ${data.plan} (${data.cycle})`, amount: { currency_code: currency, value } }],
-          application_context: { return_url: `${origin}/api/public/paypal-return?retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}`, brand_name: "ElooGo" } }) });
-      const j = (await r.json()) as { links?: { rel: string; href: string }[] };
-      const url = j.links?.find((l) => l.rel === "approve")?.href;
-      if (!url) throw new Error("payment_provider_error");
-      return { status: "redirect" as const, url };
-    }
     const key = process.env["FEDAPAY_SECRET_KEY"];
     if (!key) return { status: "not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);

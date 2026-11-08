@@ -623,13 +623,12 @@ function LogsView() {
 }
 
 const PM = [
-  { id: "card", label: "Carte bancaire", desc: "Visa, Mastercard via Stripe" },
-  { id: "paypal", label: "PayPal", desc: "Compte PayPal ou carte via PayPal" },
+  { id: "card", label: "Carte bancaire", desc: "Visa et Mastercard via un prestataire activé" },
   { id: "mobile_money", label: "Mobile Money", desc: "MTN, Moov, Orange, Wave via FedaPay" },
 ];
 function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   const qc = useQueryClient();
-  const cur = { card: pm?.["card"] !== false, paypal: pm?.["paypal"] !== false, mobile_money: pm?.["mobile_money"] !== false };
+  const cur = { card: pm?.["card"] !== false, mobile_money: pm?.["mobile_money"] !== false };
   async function toggle(id: string, on: boolean) {
     const { error } = await db.from("platform_settings").update({ payment_methods: { ...cur, [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);
     if (error) toast.error(friendlyError(error)); else { toast.success(on ? "Moyen de paiement visible" : "Moyen de paiement masqué"); qc.invalidateQueries({ queryKey: ["platform"] }); }

@@ -61,8 +61,6 @@ function Settings() {
   const [paymentSecrets, setPaymentSecrets] = useState({
     fedapaySecretKey: "",
     fedapayPublicKey: "",
-    stripeSecretKey: "",
-    stripePublishableKey: "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -81,8 +79,6 @@ function Settings() {
         p_tenant: tenant.id,
         p_fedapay_secret_key: paymentSecrets.fedapaySecretKey,
         p_fedapay_public_key: paymentSecrets.fedapayPublicKey,
-        p_stripe_secret_key: paymentSecrets.stripeSecretKey,
-        p_stripe_publishable_key: paymentSecrets.stripePublishableKey,
       });
       if (secretsError) {
         setSaving(false);
@@ -120,7 +116,7 @@ function Settings() {
     setSaving(false);
     if (error) return toast.error(friendlyError(error));
     if (hasPaymentSecrets) {
-      setPaymentSecrets({ fedapaySecretKey: "", fedapayPublicKey: "", stripeSecretKey: "", stripePublishableKey: "" });
+      setPaymentSecrets({ fedapaySecretKey: "", fedapayPublicKey: "" });
     }
     setF((previous) => ({ ...previous, settings: safeSettings }));
     toast.success("Paramètres et coordonnées de paiement enregistrés !");
@@ -226,7 +222,7 @@ function Settings() {
                   {collectionMode === "direct" && <Check className="h-5 w-5 text-pink" />}
                 </div>
                 <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
-                  L'argent arrive directement sur vos comptes FedaPay ou Stripe. Nécessite d'avoir un compte marchand approuvé et de renseigner vos clés API privées ci-dessous.
+                  Les fonds sont versés directement au compte marchand de l'entreprise uniquement si le prestataire l'autorise explicitement. ElooGo ne collecte pas les ventes des entreprises sur un compte central sans accord contractuel.
                 </p>
               </div>
             </div>
@@ -328,7 +324,7 @@ function Settings() {
                 <h3 className="font-semibold text-sm">Vos clés marchandes personnelles</h3>
               </div>
               <p className="text-xs text-muted-foreground">
-                Renseignez ici vos clés API FedaPay (pour Mobile Money) et Stripe (pour cartes bancaires internationales).
+                Renseignez uniquement les identifiants du compte marchand FedaPay de cette entreprise. Les comptes KKiaPay et QosPay nécessitent leur propre procédure d'autorisation et de connexion marchande.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -346,23 +342,6 @@ function Settings() {
                     placeholder="Laissez vide pour conserver la clé actuelle"
                     value={paymentSecrets.fedapayPublicKey}
                     onChange={(e) => updatePaymentSecret("fedapayPublicKey", e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Stripe Clé Secrète (Live)</Label>
-                  <Input
-                    type="password"
-                    placeholder="Laissez vide pour conserver la clé actuelle"
-                    value={paymentSecrets.stripeSecretKey}
-                    onChange={(e) => updatePaymentSecret("stripeSecretKey", e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Stripe Clé Publique (Live)</Label>
-                  <Input
-                    placeholder="Laissez vide pour conserver la clé actuelle"
-                    value={paymentSecrets.stripePublishableKey}
-                    onChange={(e) => updatePaymentSecret("stripePublishableKey", e.target.value)}
                   />
                 </div>
               </div>

@@ -27,9 +27,7 @@ const ERR: Record<string, string> = {
 };
 const METHODS = [
   { id: "qospay" as const, logo: "mobile_money", label: "QosPay Mobile Money", desc: "MTN MoMo, Moov Money, Celtiis Cash", key: "mobile_money" as const },
-  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
-  { id: "stripe" as const, logo: "card", label: "Carte bancaire", desc: "Visa, Mastercard", key: "card" as const },
-  { id: "paypal" as const, logo: "paypal", label: "PayPal", desc: "Compte PayPal ou carte", key: "paypal" as const },
+  { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money", desc: "Moyens disponibles selon le compte marchand", key: "mobile_money" as const },
 ];
 
 function Checkout() {
@@ -52,7 +50,7 @@ function Checkout() {
   const qosRequest = useRef<{ signature: string; id: string } | null>(null);
   const methods = METHODS.filter((m) => isBenin ? m.id === "qospay" : m.id !== "qospay")
     .filter((m) => pay.data?.visible[m.key] !== false)
-    .map((m) => ({ ...m, on: m.id === "qospay" ? pay.data?.qospay : m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : pay.data?.fedapay }));
+    .map((m) => ({ ...m, on: m.id === "qospay" ? pay.data?.qospay : pay.data?.fedapay }));
   const chosen = method && methods.some((m) => m.id === method && m.on)
     ? method
     : methods.find((m) => m.on)?.id ?? methods[0]?.id ?? null;
