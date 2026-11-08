@@ -185,7 +185,7 @@ export function PaymentInfrastructureAdmin() {
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{providerErrorMessage(row.last_error, provider.id)}</p>}
             </div>
-            {row?.webhook_url && <div className="mt-4 rounded-xl border border-dashed p-3"><p className="text-xs font-semibold">URL du webhook à enregistrer chez le prestataire</p><p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">{row.webhook_url}</p></div>}
+            {row?.webhook_url && <div className="mt-4 rounded-xl border border-dashed p-3"><p className="text-xs font-semibold">Adresse de notification à enregistrer chez le prestataire</p><p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">{row.webhook_url}</p></div>}
             <div className="mt-4 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">Les identifiants de connexion sont conservés côté serveur et ne sont jamais affichés dans cet espace.</div>
           </section>;
         })}
