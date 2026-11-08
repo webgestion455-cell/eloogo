@@ -123,6 +123,11 @@ export type QosPayNormalizedStatus = "PENDING" | "SUCCESSFUL" | "FAILED" | "REVI
 export function normalizeQosPayTransactionStatus(status: QosTransactionStatus): QosPayNormalizedStatus {
   const raw = String(status.status ?? status.responsemsg ?? status.responseMessage ?? status.message ?? "").trim().toUpperCase();
   const code = String(status.responseCode ?? status.responsecode ?? "").trim();
+  const providerReference = String(status.providerReference ?? status.providerRef ?? "").trim();
+  // QOSPAY sandbox/test references must never settle a live ElooGo purchase.
+  if (/(?:^|_)TEST$/i.test(providerReference) || status.testMode === true || String(status.environment ?? "").toLowerCase() === "test") {
+    return "REVIEW_REQUIRED";
+  }
   if (["SUCCESSFUL", "SUCCESS", "PAID", "COMPLETED"].includes(raw)) return "SUCCESSFUL";
   if (["PENDING", "PROCESSING", "INITIATED", "IN_PROGRESS", "INPROGRESS", "ACCEPTED"].includes(raw)) return "PENDING";
   if (["FAILED", "FAILURE", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED", "REVERSED", "REFUNDED"].includes(raw)
