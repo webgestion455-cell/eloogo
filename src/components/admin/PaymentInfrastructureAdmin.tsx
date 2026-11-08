@@ -41,6 +41,7 @@ const apiLabel: Record<ProviderRow["api_status"], string> = {
 function providerErrorMessage(value: string | null, provider: ProviderRow["id"]): string | null {
   if (!value) return null;
   if (value.startsWith("fedapay_invalid_credentials")) return "Le prestataire refuse la clé de production. Vérifiez la clé secrète active et l'environnement du compte.";
+  if (value.startsWith("fedapay_api_unavailable_http_400")) return "FedaPay a rejeté le contrôle API (HTTP 400). Vérifiez la clé secrète, son environnement et les journaux API du compte FedaPay.";
   if (value.startsWith("fedapay_api_unavailable")) return "Le service FedaPay n'a pas répondu correctement. Réessayez le contrôle de connexion.";
   if (value.startsWith("QOSPAY_AUTH_")) return "QosPay a refusé l'authentification. Les accès API doivent être confirmés auprès de QOSIC.";
   if (value.startsWith("QOSPAY_API_") || value === "QOSPAY_API_CONNECTION_FAILED") return "La connexion QosPay n'a pas pu être vérifiée. Vérifiez les accès et l'activation du compte.";
