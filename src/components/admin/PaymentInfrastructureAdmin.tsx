@@ -195,7 +195,7 @@ export function PaymentInfrastructureAdmin() {
         <h3 className="font-semibold">Routage par pays</h3>
         <div className="mt-3 rounded-xl border p-3">
           <div className="flex items-center gap-2 font-medium"><ShieldCheck className="h-4 w-4 text-success"/>Bénin (BJ)</div>
-          <p className="mt-1 text-sm text-muted-foreground">QosPay est prioritaire. FedaPay peut prendre le relais si le compte et les accès sont configurés ; chaque paiement est ensuite vérifié par le prestataire. KKiaPay sera proposé après validation.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Pour les achats ElooGo au Bénin, QosPay est prioritaire et FedaPay peut prendre le relais si le compte et les accès sont configurés. Les paiements des entreprises restent soumis à la validation de leur couverture et de leurs comptes marchands. KKiaPay sera proposé après validation.</p>
           <p className="mt-2 text-xs text-muted-foreground">Une route n'est utilisable que si le pays marchand, le pays payeur, la devise, le moyen de paiement et l'autorisation du compte marchand sont tous confirmés.</p>
         </div>
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/5 p-3 text-xs text-muted-foreground"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"/>Les autres pays et moyens de paiement sont activés progressivement après validation de leur couverture et des comptes marchands.</div>
