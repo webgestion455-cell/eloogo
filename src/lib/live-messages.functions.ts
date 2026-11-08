@@ -83,7 +83,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
    throw new Error("payment_intent_persistence_failed");
   }
   const {data:purchase,error:purchaseError}=await supabaseAdmin.from("tenant_live_message_purchases").insert({
-   tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,total_fcfa:total,provider:"qospay",provider_reference:transRef,status:"pending",
+   tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"qospay",provider_reference:transRef,status:"pending",
   }).select("id").single();
   if(purchaseError||!purchase){
    await supabaseAdmin.from("payment_events").update({payload:{...requestPayload,status:"failed"} as never}).eq("id",requestId);
