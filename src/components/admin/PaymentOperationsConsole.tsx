@@ -57,7 +57,7 @@ export function PaymentOperationsConsole() {
         adminDb.from("payment_attempts").select("id,transaction_id,provider_id,provider_reference,status,started_at,finished_at").order("started_at", { ascending: false }).limit(200),
         adminDb.from("payment_refunds").select("id,transaction_id,provider_id,provider_reference,amount,currency,status,reason,created_at").order("created_at", { ascending: false }).limit(100),
         adminDb.from("payment_webhook_events").select("id,provider_id,event_type,signature_valid,processing_status,received_at,processed_at").order("received_at", { ascending: false }).limit(100),
-        adminDb.from("merchant_payment_accounts").select("id,tenant_id,provider_id,account_status,created_at,updated_at").order("updated_at", { ascending: false }),
+        adminDb.from("merchant_payment_accounts").select("id,tenant_id,provider_id,external_account_ref,account_status,created_at,updated_at").order("updated_at", { ascending: false }),
         adminDb.from("merchant_payment_settings").select("tenant_id,enabled,collection_mode,updated_at").order("updated_at", { ascending: false }),
         adminDb.from("payment_audit_logs").select("id,actor_id,action,entity_type,entity_id,created_at").order("created_at", { ascending: false }).limit(100),
         adminDb.from("tenants").select("id,name").order("name").limit(500),
@@ -118,6 +118,13 @@ export function PaymentOperationsConsole() {
       metadata: {},
     });
     if (error) { toast.error("Impossible d'enregistrer le compte marchand : " + error.message); return; }
+    const { data: existingSettings } = await adminDb.from("merchant_payment_settings").select("tenant_id").eq("tenant_id", newAccountTenant).maybeSingle();
+    if (!existingSettings) {
+      const { error: settingsError } = await adminDb.from("merchant_payment_settings").insert({
+        tenant_id: newAccountTenant, enabled: false, collection_mode: "direct", settings: {},
+      });
+      if (settingsError) toast.warning("Compte enregistré, mais les paramètres de collecte restent à créer.");
+    }
     await adminDb.from("payment_audit_logs").insert({
       actor_id: userData.user?.id ?? null, action: "payment.merchant_account.created",
       entity_type: "merchant_payment_account", entity_id: newAccountTenant + ":" + newAccountProvider,
@@ -243,7 +250,7 @@ export function PaymentOperationsConsole() {
 
       <section className="grid gap-4 xl:grid-cols-2">
         <div className="rounded-2xl border bg-card p-4 sm:p-5"><h3 className="font-semibold">Comptes marchands autorisés</h3><p className="mt-1 text-xs text-muted-foreground">Un compte ne peut être actif qu'après validation réelle auprès du prestataire.</p>
-          <div className="mt-3 space-y-2">{data.accounts.map((row: any)=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"><span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? row.tenant_id} · {row.provider_id}</span><select className="rounded-md border bg-background p-1" value={row.account_status} onChange={(e)=>void auditUpdate("merchant_payment_accounts","id",row.id,"merchant_payment_account","payment.merchant_account.status", {account_status:row.account_status}, {account_status:e.target.value})}><option value="pending_verification">En vérification</option><option value="active">Actif / approuvé</option><option value="suspended">Suspendu</option></select></div>)}
+          <div className="mt-3 space-y-2">{data.accounts.map((row: any)=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"><span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? row.tenant_id} · {row.provider_id}</span><select className="rounded-md border bg-background p-1" value={row.account_status} onChange={(e)=>void auditUpdate("merchant_payment_accounts","id",row.id,"merchant_payment_account","payment.merchant_account.status", {account_status:row.account_status}, {account_status:e.target.value})}><option value="pending_verification">En vérification</option><option value="active" disabled={!row.external_account_ref}>Actif / approuvé</option><option value="suspended">Suspendu</option></select></div>)}
           {data.accounts.length===0 && <p className="text-xs text-muted-foreground">Aucun compte marchand actif ou en attente enregistré.</p>}</div>
           <div className="mt-3 grid gap-2 rounded-xl border p-3">
             <p className="text-xs font-semibold">Enregistrer un compte marchand (en attente)</p>
