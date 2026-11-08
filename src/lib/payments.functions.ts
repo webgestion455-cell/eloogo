@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { normalizePaymentCountry } from "@/lib/payment-routing";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
-import { resolveFedaPayBase } from "@/lib/fedapay-environment";
+import { isFedaPayLiveConfiguration, resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 import {
   createQosPayTransactionReference,
@@ -105,14 +105,16 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   const { data: providers } = await supabaseAdmin.from("payment_providers")
     .select("id,enabled,environment,account_status,api_status,maintenance")
     .in("id", ["fedapay", "kkiapay", "qospay"]);
-  const providerReady = (id: string) => {
+  const providerReady = (id: string, requireRecentApiCheck = true) => {
     const provider = providers?.find((item) => item.id === id);
     return Boolean(provider?.enabled && provider.environment === "live"
-      && provider.account_status === "active" && provider.api_status === "connected"
+      && provider.account_status === "active"
+      && (!requireRecentApiCheck || provider.api_status === "connected")
       && !provider.maintenance);
   };
   return {
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && process.env["FEDAPAY_ENV"] === "live") && providerReady("fedapay") && visible.mobile_money,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
+      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay", false) && visible.mobile_money,
     qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
     kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
     visible,
@@ -120,7 +122,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
 });
 
 /**
- * One-period subscription payment through FedaPay only. Benin is routed exclusively through QOSPAY.
+ * One-period subscription payment through FedaPay when it is the selected eligible provider.
  * Amount comes from plan_prices (server-side), never from the browser. Reports not_configured without keys.
  */
 export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST" })
@@ -131,7 +133,6 @@ export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST"
     if (!allowed) throw new Error("forbidden");
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
-    if (data.provider === "fedapay" && normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ") throw new Error("qospay_required_for_benin");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
     if (!pr) throw new Error("invalid_plan");
@@ -147,11 +148,11 @@ export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST"
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: provider } = await supabaseAdmin.from("payment_providers")
         .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
-      if (!provider?.enabled || provider.environment !== "live" || process.env["FEDAPAY_ENV"] !== "live" || provider.account_status !== "active"
-        || provider.api_status !== "connected" || provider.maintenance) return { status: "not_configured" as const };
+      if (!provider?.enabled || provider.environment !== "live" || !isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "") || provider.account_status !== "active"
+        || provider.maintenance) return { status: "not_configured" as const };
     }
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
-    const key = process.env["FEDAPAY_SECRET_KEY"];
+    const key = process.env["FEDAPAY_SECRET_KEY"]?.trim();
     if (!key) return { status: "not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
     const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();

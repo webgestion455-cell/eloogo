@@ -52,18 +52,45 @@ function Billing() {
   const qosCheckFn = useServerFn(checkQosPaySubscriptionStatus);
   const qosRestoreFn = useServerFn(getPendingQosPaySubscription);
   
-  const { data } = useQuery({
-    queryKey: ["billing", tenant.id],
+  // Each billing resource loads independently so a missing invoice or subscription never hides the plan catalogue.
+  const subscriptionQuery = useQuery({
+    queryKey: ["billing-subscription", tenant.id],
     queryFn: async () => {
-      const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
-      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], cfg: c };
+      const result = await db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle();
+      if (result.error) throw result.error;
+      return result.data;
     },
   });
+  const sub = subscriptionQuery.data;
+  const plansQuery = useQuery({
+    queryKey: ["billing-plans"],
+    queryFn: async () => {
+      const result = await db.from("plans").select("*").order("sort");
+      if (result.error) throw result.error;
+      return result.data ?? [];
+    },
+  });
+  const plans = plansQuery.data ?? [];
+  const invoicesQuery = useQuery({
+    queryKey: ["billing-invoices", tenant.id],
+    queryFn: async () => {
+      const result = await db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false });
+      if (result.error) throw result.error;
+      return result.data ?? [];
+    },
+  });
+  const invoices = invoicesQuery.data ?? [];
+  const paymentConfig = useQuery({
+    queryKey: ["payment-config", tenant.id],
+    queryFn: () => cfg(),
+    staleTime: 30_000,
+  });
+  const cfgData = paymentConfig.data;
 
   const { data: qosOperatorData } = useQuery({
     queryKey: ["qospay-subscription-operators", tenant.id],
     queryFn: () => qosOperatorsFn({ data: { tenantId: tenant.id } }),
-    enabled: isBenin && Boolean(data?.cfg.qospay),
+    enabled: isBenin && Boolean(cfgData?.qospay),
   });
 
   useEffect(() => {
@@ -84,9 +111,9 @@ function Billing() {
     return () => { active = false; };
   }, [tenant.id, isBenin, qosReference]);
 
-  const methods = data?.cfg ? methodsFor(region).filter((m) =>
-    data.cfg.visible[m as "card" | "mobile_money"] !== false
-    && (isBenin ? data.cfg.qospay : data.cfg.fedapay)
+  const methods = cfgData ? methodsFor(region).filter((m) =>
+    cfgData.visible[m as "card" | "mobile_money"] !== false
+    && (isBenin ? (cfgData.qospay || cfgData.fedapay) : cfgData.fedapay)
   ) : [];
 
   useEffect(() => {
@@ -142,13 +169,13 @@ function Billing() {
   useEffect(() => {
     // Wait for region detection and provider configuration before auto-opening checkout.
     // Otherwise a fast cached query can attempt checkout using the temporary "world" region.
-    if (!auto.current && search.plan && data && regionReady && methods.length) {
+    if (!auto.current && search.plan && subscriptionQuery.isSuccess && regionReady && methods.length) {
       auto.current = true;
-      if (!(search.plan === data.sub?.plan_code && data.sub?.status === "active")
-        && !(isBenin && method === "mobile_money" && data.cfg.qospay)) void choose(search.plan);
+      if (!(search.plan === sub?.plan_code && sub?.status === "active")
+        && !(isBenin && method === "mobile_money" && cfgData?.qospay)) void choose(search.plan);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, search.plan, regionReady, region, methodsKey]);
+  }, [sub, subscriptionQuery.isSuccess, search.plan, regionReady, region, methodsKey]);
 
   
   if (!can("billing.manage")) return <Forbidden />;
@@ -169,7 +196,7 @@ function Billing() {
     try {
       const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
       const m = methods.includes(method) ? method : methods[0];
-      if (m === "mobile_money" && isBenin && data?.cfg.qospay) {
+      if (m === "mobile_money" && isBenin && cfgData?.qospay) {
         if (!qosOperator || !qosPhone.trim()) {
           toast.error("Sélectionnez votre opérateur Mobile Money et saisissez le numéro à débiter.");
           setBusy(null);
@@ -212,29 +239,29 @@ function Billing() {
   return (
     <>
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
-      {data && !data.cfg.fedapay && !data.cfg.qospay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
+      {paymentConfig.isFetched && !cfgData?.fedapay && !cfgData?.qospay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
       <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
-        <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
-        <p><span className="block text-muted-foreground">Statut</span><b>{statusText(data?.sub?.status, tenant.locale)}</b></p>
-        <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
-        <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
+        <p><span className="block text-muted-foreground">Plan actuel</span><b>{plans.find((p) => p.code === sub?.plan_code)?.name ?? "—"}</b></p>
+        <p><span className="block text-muted-foreground">Statut</span><b>{statusText(sub?.status, tenant.locale)}</b></p>
+        <p><span className="block text-muted-foreground">Cycle</span><b>{sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
+        <p><span className="block text-muted-foreground">{sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{sub?.current_period_end ? formatDateTime(sub.current_period_end) : "—"}</b></p>
       </section>
       <div className="mt-6 flex min-w-0 justify-center px-1"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 text-[10px] text-pink-foreground">-17 %</span></button>
       </div></div>
       <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">{REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 ${region === r.id ? "border-pink bg-pink/10 font-semibold" : "text-muted-foreground"}`}>{r.label}</button>)}</div>
-      {data && regionReady && methods.length === 0 && (
+      {paymentConfig.isFetched && regionReady && methods.length === 0 && (
         <div role="status" className="mx-auto mt-4 max-w-2xl rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
           <p className="font-semibold">Aucun moyen de paiement n’est activé pour {REGIONS.find((item) => item.id === region)?.label ?? "cette région"}.</p>
           <p className="mt-1 text-muted-foreground">Le paiement Mobile Money FedaPay est actuellement disponible en Afrique (FCFA). Sélectionnez cette région ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const on = isBenin ? data?.cfg.qospay : data?.cfg.fedapay; const label = "Mobile Money"; return (
-          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? (m === "mobile_money" && isBenin && data?.cfg.qospay ? "QOSPAY disponible" : "Disponible") : "Pas encore activé"}</span></span></button>); })}
+        {methods.map((m) => { const on = isBenin ? (cfgData?.qospay || cfgData?.fedapay) : cfgData?.fedapay; const label = "Mobile Money"; return (
+          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? (m === "mobile_money" && isBenin && cfgData?.qospay ? "QOSPAY prioritaire" : isBenin ? "FedaPay disponible" : "Disponible") : "Pas encore activé"}</span></span></button>); })}
       </div>
-      {isBenin && method === "mobile_money" && data?.cfg.qospay && (
+      {isBenin && method === "mobile_money" && cfgData?.qospay && (
         <section className="mx-auto mt-4 grid w-full max-w-xl gap-3 rounded-xl border bg-card p-4">
           <div>
             <label htmlFor="qos-operator" className="mb-1 block text-sm font-medium">Opérateur Mobile Money</label>
@@ -271,9 +298,9 @@ function Billing() {
         </section>
       )}
       <div className="mt-6 grid min-w-0 gap-4 md:grid-cols-3">
-        {data && data.plans.map((p) => {
-          const current = p.code === data.sub?.plan_code && data.sub?.status === "active";
-          const trial = p.code === data.sub?.plan_code && data.sub?.status === "trialing";
+        {plansQuery.isLoading ? <p className="py-6 text-center text-sm text-muted-foreground">Chargement des offres…</p> : plansQuery.isError ? <p className="py-6 text-center text-sm text-destructive">Impossible de charger les offres. Actualisez la page.</p> : plans.map((p) => {
+          const current = p.code === sub?.plan_code && sub?.status === "active";
+          const trial = p.code === sub?.plan_code && sub?.status === "trialing";
           const rp = prices?.find((x) => x.plan_code === p.code && x.region === region);
           const price = rp ? (yearly ? Number(rp.yearly) : Number(rp.monthly)) : yearly ? Number(p.price_yearly) : Number(p.price_monthly);
           const cur = rp?.currency ?? "EUR";
@@ -294,7 +321,7 @@ function Billing() {
       </div>
       <section className="mt-8 min-w-0 rounded-xl border bg-card p-4 shadow-soft sm:p-5">
         <h2 className="font-semibold">Factures</h2>
-        {data?.invoices.length ? <ul className="mt-3 divide-y text-sm">{data.invoices.map((i) => <li key={i.id} className="flex justify-between py-2"><span>{formatDateTime(i.created_at, tenant.locale)} · {statusText(i.status, tenant.locale)}</span><span className="flex gap-3">{i.amount} {i.currency}{i.hosted_url && <a href={i.hosted_url} target="_blank" rel="noreferrer" className="underline">Voir</a>}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
+        {invoicesQuery.isError ? <p className="mt-2 text-sm text-destructive">Impossible de charger les factures.</p> : invoices.length ? <ul className="mt-3 divide-y text-sm">{invoices.map((i) => <li key={i.id} className="flex justify-between py-2"><span>{formatDateTime(i.created_at, tenant.locale)} · {statusText(i.status, tenant.locale)}</span><span className="flex gap-3">{i.amount} {i.currency}{i.hosted_url && <a href={i.hosted_url} target="_blank" rel="noreferrer" className="underline">Voir</a>}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
       </section>
     </>
   );

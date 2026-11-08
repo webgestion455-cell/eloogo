@@ -1,8 +1,8 @@
 import { resolveFedaPayBase } from "./fedapay-environment";
 
-export type FedaPayApiCheck = { authenticated: true; resource: "account_settings"; sampleCount: number | null };
+export type FedaPayApiCheck = { authenticated: true; resource: "transactions"; sampleCount: number | null };
 
-/** Verify a FedaPay secret with the documented, read-only account-settings endpoint. No charge is created. */
+/** Verify the FedaPay key against the same documented read-only API resource used by checkout. No charge is created. */
 export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: string): Promise<FedaPayApiCheck> {
   const key = secretKey.trim();
   if (!key) throw new Error("fedapay_not_configured");
@@ -13,9 +13,9 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
   const keyType = /^sk_live_/i.test(key) ? "live_secret"
     : /^sk_(sandbox|test)_/i.test(key) ? "sandbox_secret" : "unrecognized_secret_format";
 
-  // FedaPay documents GET /v1/account_settings as a read-only authenticated request.
-  // It avoids transaction-list filters and never creates a payment or customer.
-  const response = await fetch(`${base}/v1/account_settings`, {
+  // FedaPay documents GET /v1/transactions and returns an empty list for a new account.
+  // This probes the same API family used to create checkout sessions without charging anyone.
+  const response = await fetch(`${base}/v1/transactions`, {
     method: "GET",
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
     signal: AbortSignal.timeout(15000),
@@ -42,7 +42,7 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
   }
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("fedapay_invalid_api_response");
-  const rows = payload.settings ?? payload["v1/account_settings"] ?? payload.data;
+  const rows = payload.transactions ?? payload["v1/transactions"] ?? payload.data;
   if (payload.success !== true || !Array.isArray(rows)) throw new Error("fedapay_invalid_api_response");
-  return { authenticated: true, resource: "account_settings", sampleCount: rows.length };
+  return { authenticated: true, resource: "transactions", sampleCount: rows.length };
 }
