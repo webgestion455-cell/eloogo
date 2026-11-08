@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
 import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions, verifyKkiapayOrder } from "@/lib/order-checkout.functions";
-import { runKkiapayWidget } from "@/lib/kkiapay-widget.client";
+import { runKkiapayWidget } from "@/lib/kkiapay-widget";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
