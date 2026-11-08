@@ -32,11 +32,23 @@ export function PaymentOperationsConsole() {
   const [search, setSearch] = useState("");
   const [transactionStatus, setTransactionStatus] = useState("all");
   const [transactionOwner, setTransactionOwner] = useState("all");
+  const [newAccountTenant, setNewAccountTenant] = useState("");
+  const [newAccountProvider, setNewAccountProvider] = useState("qospay");
+  const [newAccountRef, setNewAccountRef] = useState("");
+  const [feeProvider, setFeeProvider] = useState("qospay");
+  const [feeCountry, setFeeCountry] = useState("BJ");
+  const [feeMethod, setFeeMethod] = useState("mtn_momo");
+  const [feeCurrency, setFeeCurrency] = useState("XOF");
+  const [providerFixed, setProviderFixed] = useState("0");
+  const [providerRate, setProviderRate] = useState("0");
+  const [platformFixed, setPlatformFixed] = useState("0");
+  const [platformRate, setPlatformRate] = useState("0");
+  const [feePayer, setFeePayer] = useState("merchant");
 
   const query = useQuery({
     queryKey: ["payment-operations-console"],
     queryFn: async () => {
-      const [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit] = await Promise.all([
+      const [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit, tenants] = await Promise.all([
         adminDb.from("payment_countries").select("id,provider_id,merchant_country,payer_country,settlement_country,currency,coverage_status,enabled,source_url,checked_at").order("provider_id").order("merchant_country"),
         adminDb.from("provider_payment_methods").select("id,provider_id,country_code,method_id,currency,coverage_status,enabled,source_url,checked_at").order("provider_id").order("country_code"),
         adminDb.from("payment_routing_rules").select("id,merchant_country,payer_country,purpose,method_id,currency,provider_order,enabled,updated_at").order("merchant_country").order("purpose"),
@@ -48,15 +60,16 @@ export function PaymentOperationsConsole() {
         adminDb.from("merchant_payment_accounts").select("id,tenant_id,provider_id,account_status,created_at,updated_at").order("updated_at", { ascending: false }),
         adminDb.from("merchant_payment_settings").select("tenant_id,enabled,collection_mode,updated_at").order("updated_at", { ascending: false }),
         adminDb.from("payment_audit_logs").select("id,actor_id,action,entity_type,entity_id,created_at").order("created_at", { ascending: false }).limit(100),
+        adminDb.from("tenants").select("id,name").order("name").limit(500),
       ]);
-      for (const result of [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit]) {
+      for (const result of [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit, tenants]) {
         if (result.error) throw result.error;
       }
       return {
         countries: countries.data ?? [], methods: methods.data ?? [], rules: rules.data ?? [],
         fees: fees.data ?? [], transactions: transactions.data ?? [], attempts: attempts.data ?? [],
         refunds: refunds.data ?? [], webhooks: webhooks.data ?? [], accounts: accounts.data ?? [],
-        settings: settings.data ?? [], audit: audit.data ?? [],
+        settings: settings.data ?? [], audit: audit.data ?? [], tenants: tenants.data ?? [],
       };
     },
     staleTime: 15_000,
@@ -94,6 +107,50 @@ export function PaymentOperationsConsole() {
     await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
   }
 
+  async function createMerchantAccount() {
+    if (!newAccountTenant) { toast.error("Choisis une entreprise."); return; }
+    const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
+    const { error } = await adminDb.from("merchant_payment_accounts").insert({
+      tenant_id: newAccountTenant,
+      provider_id: newAccountProvider,
+      external_account_ref: newAccountRef.trim() || null,
+      account_status: "pending_verification",
+      metadata: {},
+    });
+    if (error) { toast.error("Impossible d'enregistrer le compte marchand : " + error.message); return; }
+    await adminDb.from("payment_audit_logs").insert({
+      actor_id: userData.user?.id ?? null, action: "payment.merchant_account.created",
+      entity_type: "merchant_payment_account", entity_id: newAccountTenant + ":" + newAccountProvider,
+      old_value: null, new_value: { provider_id: newAccountProvider, account_status: "pending_verification" },
+    });
+    setNewAccountRef("");
+    toast.success("Compte enregistré en attente de vérification. Aucun encaissement n'est activé.");
+    await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
+  }
+
+  async function createFeeSchedule() {
+    const values = [providerFixed, providerRate, platformFixed, platformRate].map(Number);
+    if (values.some((value) => !Number.isFinite(value) || value < 0) || !feeCurrency.trim()) {
+      toast.error("Vérifie les montants, taux et la devise du barème."); return;
+    }
+    const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
+    const payload = {
+      provider_id: feeProvider, country_code: feeCountry.toUpperCase(), method_id: feeMethod,
+      currency: feeCurrency.toUpperCase(), provider_fee_fixed: values[0], provider_fee_rate: values[1],
+      platform_fee_fixed: values[2], platform_fee_rate: values[3], fee_payer: feePayer,
+      effective_from: new Date().toISOString(), effective_to: null,
+    };
+    const { error } = await adminDb.from("payment_fees").insert(payload);
+    if (error) { toast.error("Impossible d'enregistrer le barème : " + error.message); return; }
+    await adminDb.from("payment_audit_logs").insert({
+      actor_id: userData.user?.id ?? null, action: "payment.fee_schedule.created",
+      entity_type: "payment_fee", entity_id: feeProvider + ":" + feeCountry + ":" + feeMethod,
+      old_value: null, new_value: payload,
+    });
+    toast.success("Barème enregistré. Vérifie qu'il correspond au contrat du prestataire.");
+    await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
+  }
+
   function exportTransactions() {
     const rows = visibleTransactions;
     const columns = ["id","owner_type","tenant_id","purpose","provider_id","provider_reference","method_id","payer_country","merchant_country","settlement_country","currency","amount","provider_fee","platform_fee","status","created_at"];
@@ -115,6 +172,19 @@ export function PaymentOperationsConsole() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="font-semibold">Couverture internationale</h3><p className="mt-1 text-xs text-muted-foreground">Pays marchand, pays payeur, règlement et devise restent distincts. Une couverture non confirmée ne peut pas être activée.</p></div>
           <span className="rounded-full border px-2.5 py-1 text-xs">{data.countries.length} pays / routes catalogués</span>
+        </div>
+        <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
+          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feeProvider} onChange={(e)=>setFeeProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays (BJ)" value={feeCountry} onChange={(e)=>setFeeCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Moyen (mtn_momo)" value={feeMethod} onChange={(e)=>setFeeMethod(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise" value={feeCurrency} onChange={(e)=>setFeeCurrency(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" type="number" min="0" step="0.01" placeholder="Frais fixes prestataire" value={providerFixed} onChange={(e)=>setProviderFixed(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" type="number" min="0" step="0.01" placeholder="Taux prestataire (%)" value={providerRate} onChange={(e)=>setProviderRate(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" type="number" min="0" step="0.01" placeholder="Frais fixes ElooGo" value={platformFixed} onChange={(e)=>setPlatformFixed(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" type="number" min="0" step="0.01" placeholder="Commission ElooGo (%)" value={platformRate} onChange={(e)=>setPlatformRate(e.target.value)}/>
+          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feePayer} onChange={(e)=>setFeePayer(e.target.value)}><option value="merchant">Frais marchand</option><option value="customer">Frais client</option><option value="platform">Frais ElooGo</option></select>
+          <button type="button" onClick={()=>void createFeeSchedule()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le barème</button>
+          <p className="text-[10px] text-muted-foreground sm:col-span-2 lg:col-span-4">Saisis uniquement les frais confirmés par contrat ou tableau de bord du prestataire. Les valeurs ne sont pas automatiquement appliquées aux paiements tant que le moteur central n'est pas relié à cette grille.</p>
         </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Marchand</th><th className="p-2">Payeur</th><th className="p-2">Règlement</th><th className="p-2">Devise</th><th className="p-2">Couverture</th><th className="p-2">Activée</th></tr></thead>
@@ -173,10 +243,27 @@ export function PaymentOperationsConsole() {
 
       <section className="grid gap-4 xl:grid-cols-2">
         <div className="rounded-2xl border bg-card p-4 sm:p-5"><h3 className="font-semibold">Comptes marchands autorisés</h3><p className="mt-1 text-xs text-muted-foreground">Un compte ne peut être actif qu'après validation réelle auprès du prestataire.</p>
-          <div className="mt-3 space-y-2">{data.accounts.map((row: any)=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"><span>{row.tenant_id} · {row.provider_id}</span><span className="font-medium">{row.account_status}</span></div>)}
+          <div className="mt-3 space-y-2">{data.accounts.map((row: any)=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"><span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? row.tenant_id} · {row.provider_id}</span><select className="rounded-md border bg-background p-1" value={row.account_status} onChange={(e)=>void auditUpdate("merchant_payment_accounts","id",row.id,"merchant_payment_account","payment.merchant_account.status", {account_status:row.account_status}, {account_status:e.target.value})}><option value="pending_verification">En vérification</option><option value="active">Actif / approuvé</option><option value="suspended">Suspendu</option></select></div>)}
           {data.accounts.length===0 && <p className="text-xs text-muted-foreground">Aucun compte marchand actif ou en attente enregistré.</p>}</div>
+          <div className="mt-3 grid gap-2 rounded-xl border p-3">
+            <p className="text-xs font-semibold">Enregistrer un compte marchand (en attente)</p>
+            <select className="h-9 rounded-md border bg-background px-2 text-xs" value={newAccountTenant} onChange={(e)=>setNewAccountTenant(e.target.value)}><option value="">Choisir une entreprise</option>{data.tenants.map((t: any)=><option key={t.id} value={t.id}>{t.name}</option>)}</select>
+            <select className="h-9 rounded-md border bg-background px-2 text-xs" value={newAccountProvider} onChange={(e)=>setNewAccountProvider(e.target.value)}><option value="qospay">QOSPAY</option><option value="kkiapay">KKiaPay</option><option value="fedapay">FedaPay</option></select>
+            <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Référence marchande externe (si fournie)" value={newAccountRef} onChange={(e)=>setNewAccountRef(e.target.value)}/>
+            <button type="button" onClick={()=>void createMerchantAccount()} className="rounded-lg border px-3 py-2 text-xs font-medium">Enregistrer en attente de vérification</button>
+            <p className="text-[10px] text-muted-foreground">L'enregistrement ne vaut pas autorisation de collecte pour compte de tiers. Le statut actif ne doit être sélectionné qu'après confirmation écrite du prestataire.</p>
+          </div>
           <h4 className="mb-2 mt-4 text-sm font-semibold">Paramètres de collecte</h4>
-          <div className="space-y-2">{data.settings.map((row: any)=><div key={row.tenant_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"><span>{row.tenant_id}</span><span>{row.collection_mode} · {row.enabled ? "Activé" : "Désactivé"}</span></div>)}
+          <div className="space-y-2">{data.settings.map((row: any)=>{
+            const approved = data.accounts.some((a: any)=>a.tenant_id===row.tenant_id && a.account_status==="active");
+            return <div key={row.tenant_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
+              <span>{data.tenants.find((t: any)=>t.id===row.tenant_id)?.name ?? row.tenant_id}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <select className="rounded-md border bg-background p-1" value={row.collection_mode} onChange={(e)=>void auditUpdate("merchant_payment_settings","tenant_id",row.tenant_id,"merchant_payment_settings","payment.merchant_collection_mode", {collection_mode:row.collection_mode}, {collection_mode:e.target.value})}><option value="direct">Compte marchand propre</option><option value="platform_authorized" disabled={!approved}>Compte plateforme autorisé</option></select>
+                <input aria-label="Activer collecte marchande" type="checkbox" checked={row.enabled} disabled={!approved} onChange={(e)=>void auditUpdate("merchant_payment_settings","tenant_id",row.tenant_id,"merchant_payment_settings","payment.merchant_collection.enabled", {enabled:row.enabled}, {enabled:e.target.checked})}/>
+              </div>
+            </div>;
+          })}
           {data.settings.length===0 && <p className="text-xs text-muted-foreground">Aucune entreprise n'est autorisée à utiliser les comptes de paiement de la plateforme.</p>}</div>
         </div>
         <div className="rounded-2xl border bg-card p-4 sm:p-5"><h3 className="font-semibold">Surveillance technique</h3><div className="mt-3 space-y-2 text-xs">
