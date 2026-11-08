@@ -98,6 +98,63 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
     }
   });
 
+/** Resolve eligible ElooGo platform payment providers from the tenant country, currency, route, API state and confirmed settlement coverage. */
+export const getPlatformPaymentOptions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    purpose: z.enum(["eloogo_subscription", "eloogo_live_credits", "eloogo_domain"]),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const permission = data.purpose === "eloogo_domain" ? "settings.manage" : "billing.manage";
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: permission });
+    if (!allowed) throw new Error("forbidden");
+    const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
+    const payerCountry = normalizePaymentCountry(String(tenant?.country ?? ""));
+    if (!/^[A-Z]{2}$/.test(payerCountry)) return { payerCountry: null, currency: null, providers: [] as Array<{ id: "fedapay" | "qospay"; methods: string[] }> };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: country } = await supabaseAdmin.from("payment_country_catalog")
+      .select("country_name,currency,active").eq("country_code", payerCountry).maybeSingle();
+    const currency = String(country?.currency ?? "").toUpperCase();
+    if (!country?.active || !currency) return { payerCountry, currency: null, providers: [] as Array<{ id: "fedapay" | "qospay"; methods: string[] }> };
+
+    const [routeResult, providerResult, methodResult, capabilityResult, countryResult] = await Promise.all([
+      supabaseAdmin.from("payment_routing_rules").select("provider_order")
+        .eq("merchant_country", "BJ").eq("payer_country", payerCountry).eq("purpose", data.purpose).eq("enabled", true).maybeSingle(),
+      supabaseAdmin.from("payment_providers").select("id,enabled,environment,account_status,api_status,maintenance")
+        .in("id", ["fedapay", "qospay"]),
+      supabaseAdmin.from("provider_payment_methods").select("provider_id,method_id,currency,coverage_status,enabled")
+        .eq("country_code", payerCountry).eq("currency", currency).eq("enabled", true).eq("coverage_status", "merchant_confirmed"),
+      supabaseAdmin.from("payment_provider_country_capabilities").select("provider_id,capability_type,coverage_status,enabled")
+        .eq("country_code", payerCountry).eq("capability_type", "payer_collection").eq("enabled", true).eq("coverage_status", "merchant_confirmed"),
+      supabaseAdmin.from("payment_countries").select("provider_id,coverage_status,settlement_status,enabled")
+        .eq("merchant_country", "BJ").eq("payer_country", payerCountry).eq("currency", currency)
+        .eq("enabled", true).eq("coverage_status", "merchant_confirmed").eq("settlement_status", "confirmed"),
+    ]);
+    const order = Array.isArray(routeResult.data?.provider_order) ? routeResult.data.provider_order.map(String) : [];
+    const providers = providerResult.data ?? [];
+    const methods = methodResult.data ?? [];
+    const capabilities = capabilityResult.data ?? [];
+    const countryCoverage = countryResult.data ?? [];
+    const eligible = order.flatMap((rawId) => {
+      if (rawId !== "fedapay" && rawId !== "qospay") return [];
+      const id = rawId as "fedapay" | "qospay";
+      const provider = providers.find((item) => item.id === id);
+      const apiReady = Boolean(provider?.enabled && provider.environment === "live" && provider.account_status === "active"
+        && provider.api_status === "connected" && !provider.maintenance);
+      const credentialsReady = id === "fedapay"
+        ? currency === "XOF" && Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
+          && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? ""))
+        : payerCountry === "BJ" && isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]);
+      const confirmedMethods = methods.filter((item) => item.provider_id === id).map((item) => String(item.method_id));
+      const coverageReady = confirmedMethods.length > 0
+        && capabilities.some((item) => item.provider_id === id)
+        && countryCoverage.some((item) => item.provider_id === id);
+      return apiReady && credentialsReady && coverageReady ? [{ id, methods: confirmedMethods }] : [];
+    });
+    return { payerCountry, countryName: country.country_name ?? payerCountry, currency, providers: eligible };
+  });
+
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
