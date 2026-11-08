@@ -17,7 +17,7 @@ type ProviderRow = {
   environment: "test" | "live";
   account_status: "not_configured" | "pending_verification" | "active" | "suspended";
   maintenance: boolean;
-  api_status: "not_checked" | "connected" | "error" | "not_configured";
+  api_status: "not_checked" | "connected" | "error" | "not_configured" | "needs_live_credentials";
   webhook_url: string | null;
   last_checked_at: string | null;
   last_error: string | null;
@@ -34,7 +34,7 @@ const statusLabel: Record<ProviderRow["account_status"], string> = {
   not_configured:"Non configuré", pending_verification:"Vérification requise", active:"Compte confirmé", suspended:"Compte suspendu",
 };
 const apiLabel: Record<ProviderRow["api_status"], string> = {
-  not_checked:"Non vérifié", connected:"Connecté", error:"Erreur API", not_configured:"Identifiants absents",
+  not_checked:"Non vérifié", connected:"Connecté", error:"Erreur API", not_configured:"Identifiants absents", needs_live_credentials:"Identifiants live non confirmés",
 };
 
 export function PaymentInfrastructureAdmin() {
@@ -52,7 +52,7 @@ export function PaymentInfrastructureAdmin() {
     setCheckingFedaPay(true);
     try {
       const result = await verifyFedaPay({ data: {} });
-      if (result.ok) toast.success("Connexion API FedaPay vérifiée : " + result.accountCount + " compte(s). Le statut du compte marchand reste à confirmer séparément.");
+      if (result.ok) toast.success("Connexion API FedaPay vérifiée : " + result.sampleCount + " transaction(s) d’échantillon. Le statut du compte marchand reste à confirmer séparément.");
       else toast.error("Connexion FedaPay non validée. Vérifiez les clés et l’environnement configuré.");
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } catch (error) {
@@ -97,7 +97,8 @@ export function PaymentInfrastructureAdmin() {
     setCheckingQosPay(true);
     try {
       const result = await verifyQosPay({ data: {} });
-      if (result.ok) toast.success("Connexion QosPay vérifiée : " + result.operatorCount + " opérateur(s) Mobile Money détecté(s).");
+      if (result.ok && result.liveCollectionEnabled) toast.success("API QOSPAY connectée et environnement live confirmé. La couverture reste à activer séparément.");
+      else if (result.ok) toast.warning("API QOSPAY accessible, mais les encaissements restent bloqués : configure QOSPAY_ENV=live uniquement avec des identifiants de production confirmés.");
       else toast.error("Connexion QosPay non validée. Vérifie les identifiants et l'activation API auprès de Qosic.");
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } catch (error) {
