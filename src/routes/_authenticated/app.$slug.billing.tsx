@@ -14,7 +14,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
-  createSubscriptionCheckout, createAltCheckout, paymentsConfigured,
+  createFedaPaySubscriptionCheckout, paymentsConfigured,
   getQosPaySubscriptionOperators, startQosPaySubscriptionCollection, checkQosPaySubscriptionStatus,
   getPendingQosPaySubscription,
 } from "@/lib/payments.functions";
@@ -34,9 +34,8 @@ function Billing() {
   const [yearly, setYearly] = useState(search.cycle === "yearly");
   const auto = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const checkout = useServerFn(createSubscriptionCheckout);
   const cfg = useServerFn(paymentsConfigured);
-  const alt = useServerFn(createAltCheckout);
+  const fedaPayCheckout = useServerFn(createFedaPaySubscriptionCheckout);
   const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
   const [method, setMethod] = useState<string>("card");
@@ -185,7 +184,7 @@ function Billing() {
         setQosStatus("pending");
         toast.info("Demande envoyée. Confirmez le paiement sur votre téléphone. ElooGo vérifie automatiquement le statut auprès de QosPay.");
       } else {
-        const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: "fedapay" } });
+        const r = await fedaPayCheckout({ data: { ...base, region, provider: "fedapay" } });
         if (r.status === "redirect") window.location.href = r.url;
         else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
       }
