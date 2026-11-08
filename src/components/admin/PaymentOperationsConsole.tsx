@@ -62,7 +62,7 @@ export function PaymentOperationsConsole() {
     queryKey: ["payment-operations-console"],
     queryFn: async () => {
       const [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit, tenants, capabilities, catalog] = await Promise.all([
-        adminDb.from("payment_countries").select("id,provider_id,merchant_country,payer_country,settlement_country,currency,coverage_status,enabled,source_url,checked_at").order("provider_id").order("merchant_country"),
+        adminDb.from("payment_countries").select("id,provider_id,merchant_country,payer_country,settlement_country,currency,coverage_status,merchant_eligibility_status,payer_eligibility_status,settlement_status,coverage_notes,enabled,source_url,checked_at").order("provider_id").order("merchant_country"),
         adminDb.from("provider_payment_methods").select("id,provider_id,country_code,method_id,currency,coverage_status,enabled,source_url,checked_at").order("provider_id").order("country_code"),
         adminDb.from("payment_routing_rules").select("id,merchant_country,payer_country,purpose,method_id,currency,provider_order,enabled,updated_at").order("merchant_country").order("purpose"),
         adminDb.from("payment_fees").select("id,provider_id,country_code,method_id,currency,provider_fee_fixed,provider_fee_rate,platform_fee_fixed,platform_fee_rate,fee_payer,effective_from,effective_to").order("effective_from", { ascending: false }),
