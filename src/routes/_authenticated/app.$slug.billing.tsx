@@ -180,6 +180,8 @@ function Billing() {
   
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
+    window.location.assign(`/app/${tenant.slug}/payment?purpose=subscription&plan=${encodeURIComponent(code)}&cycle=${yearly ? "yearly" : "monthly"}`);
+    return;
     if (isBenin && !qosRestoreDone) {
       toast.info("Vérification de vos éventuels paiements en cours…");
       return;
@@ -250,19 +252,19 @@ function Billing() {
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 text-[10px] text-pink-foreground">-17 %</span></button>
       </div></div>
-      <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">{REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 ${region === r.id ? "border-pink bg-pink/10 font-semibold" : "text-muted-foreground"}`}>{r.label}</button>)}</div>
+      <div className="hidden mt-4 flex flex-wrap justify-center gap-2 text-xs">{REGIONS.map((r) => <button key={r.id} onClick={() => setRegion(r.id)} className={`rounded-full border px-3 py-1.5 ${region === r.id ? "border-pink bg-pink/10 font-semibold" : "text-muted-foreground"}`}>{r.label}</button>)}</div>
       {paymentConfig.isFetched && regionReady && methods.length === 0 && (
         <div role="status" className="mx-auto mt-4 max-w-2xl rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
           <p className="font-semibold">Aucun moyen de paiement n’est activé pour {REGIONS.find((item) => item.id === region)?.label ?? "cette région"}.</p>
-          <p className="mt-1 text-muted-foreground">Le paiement Mobile Money FedaPay est actuellement disponible en Afrique (FCFA). Sélectionnez cette région ou demandez à l’administrateur d’activer un prestataire pour votre région.</p>
+          <p className="mt-1 text-muted-foreground">Les moyens de paiement s’affichent uniquement lorsqu’un prestataire dispose d’une connexion API validée et d’une autorisation active pour votre pays. Vous pourrez vérifier leur disponibilité sur la page de paiement sécurisée.</p>
         </div>
       )}
-      <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
+      <div className="hidden mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
         {methods.map((m) => { const on = isBenin ? (cfgData?.qospay || cfgData?.fedapay) : cfgData?.fedapay; const label = "Mobile Money"; return (
           <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? (m === "mobile_money" && isBenin && cfgData?.qospay ? "QOSPAY prioritaire" : isBenin ? "FedaPay disponible" : "Disponible") : "Pas encore activé"}</span></span></button>); })}
       </div>
       {isBenin && method === "mobile_money" && cfgData?.qospay && (
-        <section className="mx-auto mt-4 grid w-full max-w-xl gap-3 rounded-xl border bg-card p-4">
+        <section className="hidden mx-auto mt-4 grid w-full max-w-xl gap-3 rounded-xl border bg-card p-4">
           <div>
             <label htmlFor="qos-operator" className="mb-1 block text-sm font-medium">Opérateur Mobile Money</label>
             <select id="qos-operator" value={qosOperator} onChange={(event) => setQosOperator(event.target.value)} className="h-11 w-full rounded-lg border bg-background px-3 text-sm">
@@ -312,7 +314,7 @@ function Billing() {
                 <li className="flex gap-2 text-foreground"><Check className="h-4 w-4 shrink-0 text-pink" />{p.features.max_users} utilisateurs · {p.features.commission ?? 0} % de commission</li>
                 {(Object.keys(FEATURE_LABELS) as FeatureKey[]).map((k) => { const on = Boolean((PLAN_MATRIX.find((m) => m.code === p.code)?.features ?? p.features)[k]); return <li key={k} className={`flex gap-2 ${on ? "text-foreground" : "opacity-50 line-through"}`}>{on ? <Check className="h-4 w-4 shrink-0 text-pink" /> : <X className="h-4 w-4 shrink-0" />}{FEATURE_LABELS[k]}</li>; })}
               </ul>
-              <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null || methods.length === 0} onClick={() => choose(p.code)}>
+              <Button className="mt-5 w-full rounded-full" variant={current ? "outline" : "default"} disabled={current || p.code === "essentiel" || busy !== null} onClick={() => choose(p.code)}>
                 {busy === p.code && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{current ? "Plan actuel" : p.code === "essentiel" ? "Gratuit" : trial ? "Payer et garder ce plan" : "Choisir ce plan"}
               </Button>
             </div>
