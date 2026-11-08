@@ -321,6 +321,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && qosMerchantResult.data.collection_mode === "platform_authorized"
       && kkiapayAccountResult.data?.account_status === "active" && (kkiapayCoverageResult.data?.length ?? 0) > 0
       && (kkiapayMethodsResult.data?.length ?? 0) > 0);
+    const confirmedKkiapayMethodIds = new Set((kkiapayMethodsResult.data ?? []).map((row) => String(row.method_id)));
+    const kkiapayMobileMoneyAuthorized = kkiapayAuthorized
+      && ["mtn_momo", "moov_money", "celtiis_cash", "orange_money", "free_money", "tmoney"].some((method) => confirmedKkiapayMethodIds.has(method));
+    const kkiapayCardAuthorized = kkiapayAuthorized
+      && (confirmedKkiapayMethodIds.has("visa") || confirmedKkiapayMethodIds.has("mastercard"));
     const manualBankConfigured = collectionMode === "direct"
       && typeof s.direct_bank_account === "string"
       && s.direct_bank_account.trim().length >= 4;
@@ -345,7 +350,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
       : paymentSecrets?.fedapay_secret_key;
     const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
-    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayAuthorized && !manualMobileMoney) {
+    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayMobileMoneyAuthorized && !manualMobileMoney) {
       throw new Error("Aucun compte QOSPAY ou KKiaPay marchand autorisé n'est configuré pour cet établissement au Bénin.");
     }
 
@@ -368,9 +373,6 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoney) {
       throw new Error("Le paiement Mobile Money n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
     }
-    const confirmedKkiapayMethodIds = new Set((kkiapayMethodsResult.data ?? []).map((row) => String(row.method_id)));
-    const kkiapayCardAuthorized = kkiapayAuthorized
-      && (confirmedKkiapayMethodIds.has("visa") || confirmedKkiapayMethodIds.has("mastercard"));
     if (data.paymentMethod === "card" && !kkiapayCardAuthorized) {
       throw new Error("Le paiement par carte KKiaPay n'est pas activé pour ce pays et ce compte marchand.");
     }
@@ -513,7 +515,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       };
     }
 
-    if (data.paymentMethod === "mobile_money" && !qosOperator && kkiapayAuthorized && (isBeninCountry || !fedapayKey)) {
+    if (data.paymentMethod === "mobile_money" && !qosOperator && kkiapayMobileMoneyAuthorized && (isBeninCountry || !fedapayKey)) {
       const { error: refError } = await db.from("orders").update({
         payment_mode: "platform",
         payment_flow: "online",
@@ -585,7 +587,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
           });
           // Safe failover is allowed only for a definitive pre-debit rejection.
           // Pending, timeout and 5xx outcomes remain pending to prevent a second debit.
-          if (kkiapayAuthorized && (isBeninCountry || !fedapayKey)) {
+          if (kkiapayMobileMoneyAuthorized && (isBeninCountry || !fedapayKey)) {
             const { error: fallbackError } = await db.from("orders").update({
               payment_mode: "platform",
               payment_flow: "online",
@@ -816,7 +818,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
     const origin = trustedAppOrigin();
     const track = `${origin}/track/${encodeURIComponent(data.trackingToken)}`;
-    const cancel = `${origin}/s/${encodeURIComponent(tenant.slug)}?payment_cancelled=1&provider=${order.payment_method === "card" ? "stripe" : "fedapay"}&order_id=${encodeURIComponent(order.id)}&tracking_token=${encodeURIComponent(data.trackingToken)}`;
+    const cancel = `${origin}/s/${encodeURIComponent(tenant.slug)}?payment_cancelled=1&provider=${order.payment_method === "card" ? "kkiapay" : "fedapay"}&order_id=${encodeURIComponent(order.id)}&tracking_token=${encodeURIComponent(data.trackingToken)}`;
 
     if (order.payment_method === "card") {
       if (collectionMode !== "platform") return { status: "provider_unavailable" as const };
