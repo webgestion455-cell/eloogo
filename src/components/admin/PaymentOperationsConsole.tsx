@@ -44,6 +44,19 @@ export function PaymentOperationsConsole() {
   const [platformFixed, setPlatformFixed] = useState("0");
   const [platformRate, setPlatformRate] = useState("0");
   const [feePayer, setFeePayer] = useState("merchant");
+  const [countryProvider, setCountryProvider] = useState("qospay");
+  const [merchantCountry, setMerchantCountry] = useState("BJ");
+  const [payerCountry, setPayerCountry] = useState("BJ");
+  const [settlementCountry, setSettlementCountry] = useState("BJ");
+  const [countryCurrency, setCountryCurrency] = useState("XOF");
+  const [countryCoverage, setCountryCoverage] = useState("needs_confirmation");
+  const [countrySource, setCountrySource] = useState("");
+  const [methodProvider, setMethodProvider] = useState("qospay");
+  const [methodCountry, setMethodCountry] = useState("BJ");
+  const [methodId, setMethodId] = useState("mtn_momo");
+  const [methodCurrency, setMethodCurrency] = useState("XOF");
+  const [methodCoverage, setMethodCoverage] = useState("needs_confirmation");
+  const [methodSource, setMethodSource] = useState("");
 
   const query = useQuery({
     queryKey: ["payment-operations-console"],
@@ -104,6 +117,42 @@ export function PaymentOperationsConsole() {
     });
     if (audit.error) toast.warning("Modification enregistrée, mais le journal d'audit a échoué.");
     else toast.success("Configuration mise à jour.");
+    await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
+  }
+
+  async function createCountryCoverage() {
+    if (countryCoverage === "merchant_confirmed" && !countrySource.trim()) {
+      toast.error("Une source ou preuve d'autorisation est obligatoire pour confirmer une couverture."); return;
+    }
+    const payload = {
+      provider_id: countryProvider, merchant_country: merchantCountry.toUpperCase(),
+      payer_country: payerCountry.toUpperCase(), settlement_country: settlementCountry.toUpperCase() || null,
+      currency: countryCurrency.toUpperCase(), coverage_status: countryCoverage,
+      source_url: countrySource.trim() || null, checked_at: new Date().toISOString(), enabled: false,
+    };
+    const { error } = await adminDb.from("payment_countries").insert(payload);
+    if (error) { toast.error("Impossible d'ajouter cette couverture : " + error.message); return; }
+    const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
+    await adminDb.from("payment_audit_logs").insert({ actor_id: userData.user?.id ?? null, action: "payment.country.created", entity_type: "payment_country", entity_id: countryProvider + ":" + merchantCountry + ":" + payerCountry, old_value: null, new_value: payload });
+    toast.success("Couverture ajoutée désactivée. Active-la uniquement après confirmation.");
+    await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
+  }
+
+  async function createMethodCoverage() {
+    if (methodCoverage === "merchant_confirmed" && !methodSource.trim()) {
+      toast.error("Une source ou preuve d'autorisation est obligatoire pour confirmer ce moyen de paiement."); return;
+    }
+    const payload = {
+      provider_id: methodProvider, country_code: methodCountry.toUpperCase(),
+      method_id: methodId.trim().toLowerCase(), currency: methodCurrency.toUpperCase(),
+      coverage_status: methodCoverage, source_url: methodSource.trim() || null,
+      checked_at: new Date().toISOString(), enabled: false,
+    };
+    const { error } = await adminDb.from("provider_payment_methods").insert(payload);
+    if (error) { toast.error("Impossible d'ajouter ce moyen de paiement : " + error.message); return; }
+    const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
+    await adminDb.from("payment_audit_logs").insert({ actor_id: userData.user?.id ?? null, action: "payment.method.created", entity_type: "provider_payment_method", entity_id: methodProvider + ":" + methodCountry + ":" + methodId, old_value: null, new_value: payload });
+    toast.success("Moyen de paiement ajouté désactivé. Active-le uniquement après confirmation.");
     await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
   }
 
@@ -193,6 +242,16 @@ export function PaymentOperationsConsole() {
           <button type="button" onClick={()=>void createFeeSchedule()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le barème</button>
           <p className="text-[10px] text-muted-foreground sm:col-span-2 lg:col-span-4">Saisis uniquement les frais confirmés par contrat ou tableau de bord du prestataire. Les valeurs ne sont pas automatiquement appliquées aux paiements tant que le moteur central n'est pas relié à cette grille.</p>
         </div>
+        <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
+          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={countryProvider} onChange={(e)=>setCountryProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays marchand (BJ)" value={merchantCountry} onChange={(e)=>setMerchantCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays payeur (BJ)" value={payerCountry} onChange={(e)=>setPayerCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays de règlement" value={settlementCountry} onChange={(e)=>setSettlementCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise (XOF)" value={countryCurrency} onChange={(e)=>setCountryCurrency(e.target.value)}/>
+          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={countryCoverage} onChange={(e)=>setCountryCoverage(e.target.value)}><option value="needs_confirmation">À confirmer</option><option value="documented">Documentée</option><option value="merchant_confirmed">Marchand confirmé</option><option value="unsupported">Non prise en charge</option></select>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs sm:col-span-2" placeholder="URL source / preuve contractuelle" value={countrySource} onChange={(e)=>setCountrySource(e.target.value)}/>
+          <button type="button" onClick={()=>void createCountryCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le pays (désactivé)</button>
+        </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Marchand</th><th className="p-2">Payeur</th><th className="p-2">Règlement</th><th className="p-2">Devise</th><th className="p-2">Couverture</th><th className="p-2">Activée</th></tr></thead>
           <tbody>{data.countries.map((row: any) => <tr key={row.id} className="border-b last:border-0">
@@ -205,6 +264,15 @@ export function PaymentOperationsConsole() {
 
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
         <h3 className="font-semibold">Moyens de paiement par pays</h3><p className="mt-1 text-xs text-muted-foreground">Visa et Mastercard sont suivis séparément. Les méthodes documentées restent inactives jusqu’à confirmation du compte marchand.</p>
+        <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
+          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={methodProvider} onChange={(e)=>setMethodProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Pays (BJ)" value={methodCountry} onChange={(e)=>setMethodCountry(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="ID moyen (mtn_momo)" value={methodId} onChange={(e)=>setMethodId(e.target.value)}/>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise (XOF)" value={methodCurrency} onChange={(e)=>setMethodCurrency(e.target.value)}/>
+          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={methodCoverage} onChange={(e)=>setMethodCoverage(e.target.value)}><option value="needs_confirmation">À confirmer</option><option value="documented">Documentée</option><option value="merchant_confirmed">Marchand confirmé</option><option value="unsupported">Non prise en charge</option></select>
+          <input className="h-9 rounded-md border bg-background px-2 text-xs sm:col-span-2" placeholder="URL source / preuve contractuelle" value={methodSource} onChange={(e)=>setMethodSource(e.target.value)}/>
+          <button type="button" onClick={()=>void createMethodCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le moyen (désactivé)</button>
+        </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Statut</th><th className="p-2">Actif</th></tr></thead>
           <tbody>{data.methods.map((row: any) => <tr key={row.id} className="border-b last:border-0">
