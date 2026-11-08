@@ -105,6 +105,11 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   const { data: providers } = await supabaseAdmin.from("payment_providers")
     .select("id,enabled,environment,account_status,api_status,maintenance")
     .in("id", ["fedapay", "kkiapay", "qospay"]);
+  const { data: beninMethods } = await supabaseAdmin.from("provider_payment_methods")
+    .select("provider_id,method_id,currency,coverage_status,enabled")
+    .eq("country_code", "BJ").eq("currency", "XOF").eq("enabled", true).eq("coverage_status", "merchant_confirmed");
+  const hasConfirmedBeninMethod = (id: string) => Boolean(beninMethods?.some((item) => item.provider_id === id
+    && ["mtn_momo", "moov_money", "celtiis_cash"].includes(String(item.method_id))));
   const providerReady = (id: string, requireRecentApiCheck = true) => {
     const provider = providers?.find((item) => item.id === id);
     return Boolean(provider?.enabled && provider.environment === "live"
@@ -114,8 +119,8 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   };
   return {
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
-      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay") && visible.mobile_money,
-    qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
+      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay") && hasConfirmedBeninMethod("fedapay") && visible.mobile_money,
+    qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && hasConfirmedBeninMethod("qospay") && visible.mobile_money,
     kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
     visible,
   };
@@ -149,7 +154,7 @@ export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST"
       const { data: provider } = await supabaseAdmin.from("payment_providers")
         .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
       if (!provider?.enabled || provider.environment !== "live" || !isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "") || provider.account_status !== "active"
-        || provider.maintenance) return { status: "not_configured" as const };
+        || provider.api_status !== "connected" || provider.maintenance) return { status: "not_configured" as const };
     }
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     const key = process.env["FEDAPAY_SECRET_KEY"]?.trim();
@@ -285,6 +290,11 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     if (!allowed) throw new Error("forbidden");
     const { data: tenant } = await context.supabase.from("tenants").select("country").eq("id", data.tenantId).maybeSingle();
     if (normalizePaymentCountry(String(tenant?.country ?? "")) !== "BJ") throw new Error("invalid_payment_region");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: qosProvider } = await supabaseAdmin.from("payment_providers")
+      .select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
+    if (!qosProvider?.enabled || qosProvider.environment !== "live" || qosProvider.account_status !== "active"
+      || qosProvider.api_status !== "connected" || qosProvider.maintenance) throw new Error("payment_provider_not_ready");
     const [{ data: price }] = await Promise.all([
       context.supabase.from("plan_prices").select("currency,monthly,yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
     ]);
