@@ -73,8 +73,18 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
       });
       return { ok: true as const, liveCollectionEnabled: isQosPayLiveEnabled(), operatorCount: operators.length, methods: Array.from(methods), checkedAt: now };
     } catch (error) {
-      const safeMessage = error instanceof Error && error.message.startsWith("QOSPAY_")
-        ? error.message : "QOSPAY_API_CONNECTION_FAILED";
+      const qosError = error && typeof error === "object" ? error as { message?: unknown; httpStatus?: unknown; responseCode?: unknown } : null;
+      const message = typeof qosError?.message === "string" ? qosError.message : "";
+      const status = Number(qosError?.httpStatus);
+      const code = typeof qosError?.responseCode === "string" && /^[A-Za-z0-9_-]{1,24}$/.test(qosError.responseCode)
+        ? qosError.responseCode : "";
+      const safeMessage = message.startsWith("QOSPAY_") && message !== "QOSPAY_AUTH_REJECTED" && message !== "QOSPAY_API_REJECTED"
+        ? message
+        : message.startsWith("QOSPAY_AUTH_")
+          ? `QOSPAY_AUTH_HTTP_${Number.isInteger(status) && status > 0 ? status : "UNKNOWN"}_CODE_${code || "UNKNOWN"}`
+          : message.startsWith("QOSPAY_API_")
+            ? `QOSPAY_API_HTTP_${Number.isInteger(status) && status > 0 ? status : "UNKNOWN"}_CODE_${code || "UNKNOWN"}`
+            : "QOSPAY_API_CONNECTION_FAILED";
       const now = new Date().toISOString();
       await supabaseAdmin.from("payment_providers").update({
         api_status: "error", last_checked_at: now, last_error: safeMessage, updated_at: now,
