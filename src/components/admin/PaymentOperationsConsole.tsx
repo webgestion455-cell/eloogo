@@ -75,7 +75,11 @@ export function PaymentOperationsConsole() {
 
   async function auditUpdate(table: string, idColumn: string, id: string, entityType: string, action: string, before: unknown, patch: Record<string, unknown>) {
     const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
-    const { error } = await adminDb.from(table).update({ ...patch, updated_at: new Date().toISOString() }).eq(idColumn, id);
+    const timestamp = new Date().toISOString();
+    const timestampPatch = table === "payment_countries" || table === "provider_payment_methods"
+      ? { checked_at: timestamp }
+      : { updated_at: timestamp };
+    const { error } = await adminDb.from(table).update({ ...patch, ...timestampPatch }).eq(idColumn, id);
     if (error) { toast.error("Modification refusée : " + error.message); return; }
     const audit = await adminDb.from("payment_audit_logs").insert({
       actor_id: userData.user?.id ?? null,
