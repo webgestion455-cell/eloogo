@@ -47,6 +47,7 @@ function Billing() {
   const [qosRestoreDone, setQosRestoreDone] = useState(false);
   const [checkingQos, setCheckingQos] = useState(false);
   const isBenin = normalizePaymentCountry(String(tenant.country ?? "")) === "BJ";
+  useEffect(() => { if (isBenin && regionReady && region !== "africa") setRegion("africa"); }, [isBenin, regionReady, region, setRegion]);
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
   const qosStartFn = useServerFn(startQosPaySubscriptionCollection);
   const qosCheckFn = useServerFn(checkQosPaySubscriptionStatus);
@@ -180,8 +181,10 @@ function Billing() {
   
   if (!can("billing.manage")) return <Forbidden />;
   async function choose(code: string) {
-    window.location.assign(`/app/${tenant.slug}/payment?purpose=subscription&plan=${encodeURIComponent(code)}&cycle=${yearly ? "yearly" : "monthly"}`);
-    return;
+    if (typeof window !== "undefined") {
+      window.location.assign(`/app/${tenant.slug}/payment?purpose=subscription&plan=${encodeURIComponent(code)}&cycle=${yearly ? "yearly" : "monthly"}`);
+      return;
+    }
     if (isBenin && !qosRestoreDone) {
       toast.info("Vérification de vos éventuels paiements en cours…");
       return;
