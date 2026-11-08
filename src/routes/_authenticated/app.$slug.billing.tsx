@@ -19,6 +19,7 @@ import {
   getPendingQosPaySubscription,
 } from "@/lib/payments.functions";
 import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
+import { normalizePaymentCountry } from "@/lib/payment-routing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
   validateSearch: z.object({ plan: z.enum(["pro", "business"]).optional(), cycle: z.enum(["monthly", "yearly"]).optional() }),
@@ -46,7 +47,7 @@ function Billing() {
   const qosRequest = useRef<{ signature: string; id: string } | null>(null);
   const [qosRestoreDone, setQosRestoreDone] = useState(false);
   const [checkingQos, setCheckingQos] = useState(false);
-  const isBenin = ["BJ", "BENIN"].includes(String(tenant.country ?? "").trim().toUpperCase());
+  const isBenin = normalizePaymentCountry(String(tenant.country ?? "")) === "BJ";
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
   const qosStartFn = useServerFn(startQosPaySubscriptionCollection);
   const qosCheckFn = useServerFn(checkQosPaySubscriptionStatus);
