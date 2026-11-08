@@ -103,7 +103,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   };
   return {
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && process.env["FEDAPAY_ENV"] === "live") && providerReady("fedapay") && visible.mobile_money,
-    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
+    qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && visible.mobile_money,
     kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
     visible,
   };
