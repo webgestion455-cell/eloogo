@@ -110,7 +110,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  const {data:fedapayProvider}=await supabaseAdmin.from("payment_providers")
   .select("enabled,environment,account_status,api_status,maintenance").eq("id","fedapay").maybeSingle();
  if(!fedapayProvider?.enabled||fedapayProvider.environment!=="live"||process.env["FEDAPAY_ENV"]!=="live"||fedapayProvider.account_status!=="active"
-  ||fedapayProvider.api_status!=="connected"||fedapayProvider.maintenance) return {status:"not_configured" as const};
+  ||fedapayProvider.maintenance) return {status:"not_configured" as const};
  const key=process.env["FEDAPAY_SECRET_KEY"];
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");
