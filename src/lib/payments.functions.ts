@@ -315,7 +315,6 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     let msisdn: string;
     try { msisdn = normalizeQosPayMsisdn(data.msisdn, "BJ"); }
     catch { throw new Error("invalid_payment_phone"); }
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msisdn));
     const msisdnFingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
     const requestId = "qospay_plan_request_" + data.idempotencyKey;
