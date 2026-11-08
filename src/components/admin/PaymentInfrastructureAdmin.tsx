@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { confirmKkiapayMerchantAccount, verifyFedaPayConnection, verifyKkiapayConnection, verifyQosPayConnection } from "@/lib/payments.functions";
 import { Switch } from "@/components/ui/switch";
 import { ShieldCheck, AlertTriangle, CircleHelp, Settings2 } from "lucide-react";
+import { PaymentOperationsConsole } from "@/components/admin/PaymentOperationsConsole";
 
 type DbResult<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>;
 type PaymentAdminDb = { from: (table: string) => { select: (columns: string) => { order: (column: string) => DbResult<ProviderRow[]> }; update: (values: Record<string, unknown>) => { eq: (column: string, value: string) => DbResult<never> }; insert: (values: Record<string, unknown>) => DbResult<never> } };
@@ -190,6 +191,8 @@ export function PaymentInfrastructureAdmin() {
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/5 p-3 text-xs text-muted-foreground"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"/>Aucun autre pays ou opérateur n'est activé automatiquement. Les frais et plafonds restent à confirmer dans les contrats et tableaux de bord marchands.</div>
         <div className="mt-3 flex items-start gap-2 text-xs text-muted-foreground"><CircleHelp className="mt-0.5 h-4 w-4 shrink-0"/>Les clés secrètes ne sont jamais saisies ni affichées ici : elles doivent être ajoutées dans Cloudflare Pages, séparément pour Preview et Production.</div>
       </section>
+
+      <PaymentOperationsConsole />
     </div>
   );
 }
