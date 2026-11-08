@@ -16,7 +16,7 @@ describe("central payment routing", () => {
   });
   it("applies Benin routing to the localized tenant country name", () => {
     expect(resolvePaymentRoute({merchantCountry:"Bénin",payerCountry:"Bénin",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
-      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["fedapay","kkiapay"]});
   });
   it("prioritizes QosPay, then FedaPay, then KKiaPay in Benin when each route is eligible", () => {
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
