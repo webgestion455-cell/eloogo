@@ -120,6 +120,11 @@ describe("QOSPAY transaction finality", () => {
     expect(normalizeQosPayTransactionStatus({ responseCode: "00" })).toBe("REVIEW_REQUIRED");
   });
 
+  it("never settles a QOSPAY test reference as a live payment", () => {
+    expect(normalizeQosPayTransactionStatus({ status: "SUCCESSFUL", providerReference: "ELG123_TEST" })).toBe("REVIEW_REQUIRED");
+    expect(normalizeQosPayTransactionStatus({ status: "SUCCESSFUL", testMode: true })).toBe("REVIEW_REQUIRED");
+  });
+
   it("recognizes only documented terminal failures as failed", () => {
     expect(normalizeQosPayTransactionStatus({ status: "CANCELLED" })).toBe("FAILED");
     expect(normalizeQosPayTransactionStatus({ status: "FAILED" })).toBe("FAILED");
