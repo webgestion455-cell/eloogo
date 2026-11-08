@@ -27,7 +27,7 @@ type ProviderCardConfig = { id: ProviderRow["id"]; name: string; secrets: string
 const PROVIDERS: ProviderCardConfig[] = [
   { id:"fedapay", name:"FedaPay", secrets:["FEDAPAY_SECRET_KEY","FEDAPAY_WEBHOOK_SECRET","FEDAPAY_ENV"], description:"Mobile Money et cartes selon le compte marchand et les pays activés." },
   { id:"kkiapay", name:"KKiaPay", secrets:["KKIAPAY_PUBLIC_KEY","KKIAPAY_PRIVATE_KEY","KKIAPAY_SECRET","KKIAPAY_WEBHOOK_SECRET","KKIAPAY_ENV"], description:"Widget sécurisé, vérification serveur et webhooks signés." },
-  { id:"qospay", name:"QosPay", secrets:["QOSPAY_CLIENT_KEY","QOSPAY_CLIENT_SECRET"], optionalSecrets:["QOSPAY_API_BASE_URL","QOSPAY_CHECKOUT_KEY"], description:"Merchant API : découverte des opérateurs, collecte Mobile Money et vérification serveur.", note:"QOSPAY_CHECKOUT_KEY est uniquement destinée au Checkout hébergé. Elle n’est pas requise pour la Merchant API. Le Checkout hébergé n’est pas encore disponible pour ce compte ; les abonnements QosPay ne seront donc pas activés par cette clé seule." },
+  { id:"qospay", name:"QosPay", secrets:["QOSPAY_CLIENT_KEY","QOSPAY_CLIENT_SECRET"], optionalSecrets:["QOSPAY_API_BASE_URL","QOSPAY_CHECKOUT_KEY"], description:"Merchant API : découverte des opérateurs, collecte Mobile Money et vérification serveur. QOSPAY_ENV=live est obligatoire pour autoriser une collecte.", note:"QOSPAY_CHECKOUT_KEY est uniquement destinée au Checkout hébergé. Elle n’est pas requise pour la Merchant API. Le Checkout hébergé n’est pas encore disponible pour ce compte ; les abonnements QosPay ne seront donc pas activés par cette clé seule." },
 ];
 
 const statusLabel: Record<ProviderRow["account_status"], string> = {
