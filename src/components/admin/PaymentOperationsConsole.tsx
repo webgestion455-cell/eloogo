@@ -289,7 +289,7 @@ export function PaymentOperationsConsole() {
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="font-semibold">Couverture internationale</h3><p className="mt-1 text-xs text-muted-foreground">Consultez les pays couverts, les moyens disponibles et les conditions de règlement de chaque prestataire.</p></div>
-          <span className="rounded-full border px-2.5 py-1 text-xs">{data.catalog.length} marchés · {data.capabilities.length} capacités documentées</span>
+          <span className="rounded-full border px-2.5 py-1 text-xs">{data.catalog.length} marchés · {data.capabilities.length} services référencés</span>
         </div>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feeProvider} onChange={(e)=>setFeeProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
@@ -302,7 +302,7 @@ export function PaymentOperationsConsole() {
           <input className="h-9 rounded-md border bg-background px-2 text-xs" type="number" min="0" step="0.01" placeholder="Commission ElooGo (%)" value={platformRate} onChange={(e)=>setPlatformRate(e.target.value)}/>
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feePayer} onChange={(e)=>setFeePayer(e.target.value)}><option value="merchant">Frais marchand</option><option value="customer">Frais client</option><option value="platform">Frais ElooGo</option></select>
           <button type="button" onClick={()=>void createFeeSchedule()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le barème</button>
-          <p className="text-[10px] text-muted-foreground sm:col-span-2 lg:col-span-4">Saisis uniquement les frais confirmés par contrat ou tableau de bord du prestataire. Les valeurs ne sont pas automatiquement appliquées aux paiements tant que le moteur central n'est pas relié à cette grille.</p>
+          <p className="text-[10px] text-muted-foreground sm:col-span-2 lg:col-span-4">Ces barèmes sont enregistrés pour le suivi financier. Leur application doit respecter les conditions validées avec chaque prestataire.</p>
         </div>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={countryProvider} onChange={(e)=>setCountryProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
@@ -312,7 +312,7 @@ export function PaymentOperationsConsole() {
           <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise (ex. XOF)" value={countryCurrency} onChange={(e)=>setCountryCurrency(e.target.value)}/>
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={countryCoverage} onChange={(e)=>setCountryCoverage(e.target.value)}><option value="needs_confirmation">À confirmer</option><option value="documented">Documentée</option><option value="merchant_confirmed">Marchand confirmé</option><option value="unsupported">Non prise en charge</option></select>
           <input className="h-9 rounded-md border bg-background px-2 text-xs sm:col-span-2" placeholder="URL source / preuve contractuelle" value={countrySource} onChange={(e)=>setCountrySource(e.target.value)}/>
-          <button type="button" onClick={()=>void createCountryCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le pays (désactivé)</button>
+          <button type="button" onClick={()=>void createCountryCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter la couverture du pays</button>
         </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Marchand</th><th className="p-2">Éligibilité marchand</th><th className="p-2">Payeur</th><th className="p-2">Éligibilité payeur</th><th className="p-2">Règlement</th><th className="p-2">Statut règlement</th><th className="p-2">Devise</th><th className="p-2">Couverture</th><th className="p-2">Activée</th></tr></thead>
@@ -329,18 +329,18 @@ export function PaymentOperationsConsole() {
         <p className="mt-1 text-xs text-muted-foreground">Vue d’ensemble des marchés et des services pris en charge selon les informations disponibles auprès des prestataires.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Marchés référencés</p><strong className="text-xl">{data.catalog.length}</strong></div>
-          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Capacités documentées</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="documented").length}</strong></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Services documentés</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="documented").length}</strong></div>
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">À confirmer</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="needs_confirmation").length}</strong></div>
-          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Capacités activées</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.enabled).length}</strong></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Services activés</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.enabled).length}</strong></div>
         </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs">
-          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays</th><th className="p-2">Code</th><th className="p-2">Devise</th><th className="p-2">Région</th><th className="p-2">Référentiel</th></tr></thead>
+          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays</th><th className="p-2">Code</th><th className="p-2">Devise</th><th className="p-2">Région</th><th className="p-2">Statut</th></tr></thead>
           <tbody>{data.catalog.map((row: any)=><tr key={row.country_code} className="border-b last:border-0"><td className="p-2 font-medium">{row.country_name}</td><td className="p-2">{row.country_code}</td><td className="p-2">{row.currency}</td><td className="p-2">{regionLabel(row.region)}</td><td className="p-2">{row.active ? "Actif" : "Archivé"}</td></tr>)}</tbody>
         </table></div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Couverture par prestataire</h4>
         <p className="mb-2 text-xs text-muted-foreground">Chaque couverture est activée uniquement après confirmation du prestataire et validation du compte marchand.</p>
         <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-xs">
-          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Dimension</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">État de preuve</th><th className="p-2">Activée</th><th className="p-2">Source / remarque</th></tr></thead>
+          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Dimension</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Validation</th><th className="p-2">Activée</th><th className="p-2">Source / remarque</th></tr></thead>
           <tbody>{data.capabilities.map((row: any)=><tr key={row.id} className="border-b last:border-0">
             <td className="p-2 font-medium uppercase">{providerLabel(row.provider_id)}</td><td className="p-2">{capabilityLabel(row.capability_type)}</td><td className="p-2">{countryLabel(row.country_code)}</td><td className="p-2">{methodLabel(row.method_id)}</td><td className="p-2">{fmt(row.currency)}</td><td className="p-2">{statusLabel(row.coverage_status)}</td>
             <td className="p-2"><input aria-label={"Activer capacité "+row.provider_id+" "+row.capability_type} type="checkbox" checked={row.enabled} disabled={row.coverage_status!=="merchant_confirmed"} onChange={(e)=>void auditUpdate("payment_provider_country_capabilities","id",row.id,"payment_provider_country_capability","payment.capability.enabled",{enabled:row.enabled,coverage_status:row.coverage_status},{enabled:e.target.checked})}/></td>
@@ -350,7 +350,7 @@ export function PaymentOperationsConsole() {
       </section>
 
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
-        <h3 className="font-semibold">Moyens de paiement par pays</h3><p className="mt-1 text-xs text-muted-foreground">Visa et Mastercard sont suivis séparément. Les méthodes documentées restent inactives jusqu’à confirmation du compte marchand.</p>
+        <h3 className="font-semibold">Moyens de paiement par pays</h3><p className="mt-1 text-xs text-muted-foreground">Visa et Mastercard sont suivis séparément. Les moyens référencés restent inactifs jusqu’à confirmation du compte marchand.</p>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={methodProvider} onChange={(e)=>setMethodProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
           <select className="h-9 min-w-0 rounded-md border bg-background px-2 text-xs" value={methodCountry} onChange={(e)=>setMethodCountry(e.target.value)}>{COUNTRY_OPTIONS.map(([code,label])=><option key={code} value={code}>{label}</option>)}</select>
@@ -358,7 +358,7 @@ export function PaymentOperationsConsole() {
           <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise (XOF)" value={methodCurrency} onChange={(e)=>setMethodCurrency(e.target.value)}/>
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={methodCoverage} onChange={(e)=>setMethodCoverage(e.target.value)}><option value="needs_confirmation">À confirmer</option><option value="documented">Documentée</option><option value="merchant_confirmed">Marchand confirmé</option><option value="unsupported">Non prise en charge</option></select>
           <input className="h-9 rounded-md border bg-background px-2 text-xs sm:col-span-2" placeholder="URL source / preuve contractuelle" value={methodSource} onChange={(e)=>setMethodSource(e.target.value)}/>
-          <button type="button" onClick={()=>void createMethodCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le moyen (désactivé)</button>
+          <button type="button" onClick={()=>void createMethodCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le moyen de paiement</button>
         </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Statut</th><th className="p-2">Actif</th></tr></thead>
@@ -370,7 +370,7 @@ export function PaymentOperationsConsole() {
       </section>
 
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
-        <h3 className="font-semibold">Routage intelligent</h3><p className="mt-1 text-xs text-muted-foreground">Les règles sont indépendantes par pays, usage, méthode et devise. Pour les achats ElooGo au Bénin, QosPay est prioritaire et FedaPay peut prendre le relais. Les paiements des entreprises restent soumis à la validation de leur couverture marchande.</p>
+        <h3 className="font-semibold">Priorité des prestataires</h3><p className="mt-1 text-xs text-muted-foreground">Définissez l’ordre des prestataires selon le pays et le type de paiement. Pour les achats ElooGo au Bénin, QosPay est prioritaire et FedaPay peut prendre le relais. Les paiements des entreprises restent soumis à la validation de leur couverture marchande.</p>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays marchand</th><th className="p-2">Payeur</th><th className="p-2">Usage</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Ordre</th><th className="p-2">Active</th></tr></thead>
           <tbody>{data.rules.map((row: any) => {
@@ -395,12 +395,12 @@ export function PaymentOperationsConsole() {
       </section>
 
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Transactions</h3><p className="mt-1 text-xs text-muted-foreground">Vue des transactions centralisées, avec séparation des revenus ElooGo et des encaissements marchands.</p></div><button type="button" onClick={exportTransactions} className="rounded-lg border px-3 py-2 text-xs font-medium">Exporter CSV</button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Transactions</h3><p className="mt-1 text-xs text-muted-foreground">Consultez les paiements ElooGo et ceux des entreprises dans une même vue.</p></div><button type="button" onClick={exportTransactions} className="rounded-lg border px-3 py-2 text-xs font-medium">Exporter CSV</button></div>
         <div className="mt-3 grid gap-2 sm:grid-cols-3"><input className="h-9 rounded-md border bg-background px-3 text-sm" placeholder="Rechercher une référence, entreprise, pays…" value={search} onChange={(e)=>setSearch(e.target.value)}/><select className="h-9 rounded-md border bg-background px-3 text-sm" value={transactionStatus} onChange={(e)=>setTransactionStatus(e.target.value)}><option value="all">Tous les statuts</option>{["created","pending","succeeded","failed","cancelled","refunded","review_required"].map(x=><option key={x} value={x}>{statusLabel(x)}</option>)}</select><select className="h-9 rounded-md border bg-background px-3 text-sm" value={transactionOwner} onChange={(e)=>setTransactionOwner(e.target.value)}><option value="all">Tous les propriétaires</option><option value="eloogo">ElooGo</option><option value="merchant">Marchands</option></select></div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[920px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Date</th><th className="p-2">Propriétaire</th><th className="p-2">Usage</th><th className="p-2">Prestataire</th><th className="p-2">Pays payeur / marchand</th><th className="p-2">Méthode</th><th className="p-2">Montant</th><th className="p-2">Statut</th></tr></thead>
           <tbody>{visibleTransactions.map((row: any)=><tr key={row.id} className="border-b last:border-0"><td className="p-2">{new Date(row.created_at).toLocaleString("fr-FR")}</td><td className="p-2">{statusLabel(row.owner_type)}</td><td className="p-2">{purposeLabel(row.purpose)}</td><td className="p-2">{providerLabel(row.provider_id)}</td><td className="p-2">{countryLabel(row.payer_country)} / {countryLabel(row.merchant_country)}</td><td className="p-2">{methodLabel(row.method_id)}</td><td className="p-2 font-medium">{money(row.amount,row.currency)}</td><td className="p-2">{statusLabel(row.status)}</td></tr>)}</tbody>
-        </table>{visibleTransactions.length===0 && <p className="p-3 text-xs text-muted-foreground">Aucune transaction centralisée ne correspond aux filtres.</p>}</div>
+        </table>{visibleTransactions.length===0 && <p className="p-3 text-xs text-muted-foreground">Aucun paiement ne correspond aux filtres.</p>}</div>
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
@@ -436,11 +436,11 @@ export function PaymentOperationsConsole() {
           <div className="flex justify-between rounded-lg border p-3"><span>Actions récentes</span><strong>{data.audit.length}</strong></div>
         </div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Derniers paiements initiés</h4>
-        <div className="space-y-2">{data.attempts.slice(0,6).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · {fmt(row.provider_reference ?? "Référence indisponible")}</span><span>{statusLabel(row.status)} · {new Date(row.started_at).toLocaleString("fr-FR")}</span></div>)}{data.attempts.length===0 && <p className="text-xs text-muted-foreground">Aucune tentative centralisée enregistrée.</p>}</div>
+        <div className="space-y-2">{data.attempts.slice(0,6).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · {fmt(row.provider_reference ?? "Référence indisponible")}</span><span>{statusLabel(row.status)} · {new Date(row.started_at).toLocaleString("fr-FR")}</span></div>)}{data.attempts.length===0 && <p className="text-xs text-muted-foreground">Aucun paiement initié enregistré.</p>}</div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Remboursements</h4>
         <div className="space-y-2">{data.refunds.slice(0,5).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · {fmt(row.provider_reference ?? "Référence indisponible")}</span><span>{money(row.amount,row.currency)} · {statusLabel(row.status)}</span></div>)}{data.refunds.length===0 && <p className="text-xs text-muted-foreground">Aucun remboursement enregistré.</p>}</div>
-        <h4 className="mb-2 mt-4 text-sm font-semibold">Webhooks récents</h4>
-        <div className="space-y-2">{data.webhooks.slice(0,5).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · Notification de paiement</span><span>{row.signature_valid ? "Signature valide" : "Signature à vérifier"} · {statusLabel(row.processing_status)}</span></div>)}{data.webhooks.length===0 && <p className="text-xs text-muted-foreground">Aucun webhook centralisé enregistré.</p>}</div>
+        <h4 className="mb-2 mt-4 text-sm font-semibold">Notifications de paiement récentes</h4>
+        <div className="space-y-2">{data.webhooks.slice(0,5).map((row: any)=><div key={row.id} className="flex flex-wrap justify-between gap-2 rounded-lg border p-3 text-xs"><span>{providerLabel(row.provider_id)} · Notification de paiement</span><span>{row.signature_valid ? "Signature valide" : "Signature à vérifier"} · {statusLabel(row.processing_status)}</span></div>)}{data.webhooks.length===0 && <p className="text-xs text-muted-foreground">Aucune notification de paiement reçue.</p>}</div>
         <h4 className="mb-2 mt-4 text-sm font-semibold">Activité récente</h4>
         <div className="space-y-2">{data.audit.slice(0,8).map((row: any)=><div key={row.id} className="rounded-lg border p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><strong>{auditLabel(row.action)}</strong><span className="text-muted-foreground">{new Date(row.created_at).toLocaleString("fr-FR")}</span></div></div>)}
         {data.audit.length===0 && <p className="text-xs text-muted-foreground">Aucune action journalisée.</p>}</div></div>
