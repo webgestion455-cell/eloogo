@@ -798,7 +798,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (error || !order) throw new Error("Commande introuvable.");
     if (order.payment_status === "paid") return { status: "paid" as const };
     if (order.status === "cancelled") return { status: "cancelled" as const };
-    if (!["unpaid", "pending", "failed", "cancelled"].includes(order.payment_status ?? "")) {
+    if (!["failed", "cancelled"].includes(order.payment_status ?? "")) {
       return { status: "unavailable" as const };
     }
     if (!["card", "mobile_money"].includes(order.payment_method ?? "")) return { status: "unavailable" as const };
