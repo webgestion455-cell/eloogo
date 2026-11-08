@@ -176,24 +176,31 @@ describe("QOSPAY MSISDN normalization", () => {
 
 
 describe("QOSPAY live collection gate", () => {
-  it("fails closed when QOSPAY_ENV is absent or not live", () => {
-    const previous = process.env["QOSPAY_ENV"];
+  it("fails closed when the environment is absent or not live", () => {
+    const previousEnv = process.env["QOSPAY_ENV"];
+    const previousConfirmed = process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"];
     delete process.env["QOSPAY_ENV"];
+    process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"] = "true";
     expect(isQosPayLiveEnabled()).toBe(false);
-    expect(() => assertQosPayLiveCollectionEnabled()).toThrow(/QOSPAY_ENV=live/);
+    expect(() => assertQosPayLiveCollectionEnabled()).toThrow(/confirmation/);
     process.env["QOSPAY_ENV"] = "test";
     expect(isQosPayLiveEnabled()).toBe(false);
-    expect(() => assertQosPayLiveCollectionEnabled()).toThrow(/QOSPAY_ENV=live/);
-    if (previous === undefined) delete process.env["QOSPAY_ENV"];
-    else process.env["QOSPAY_ENV"] = previous;
+    expect(() => assertQosPayLiveCollectionEnabled()).toThrow(/confirmation/);
+    if (previousEnv === undefined) delete process.env["QOSPAY_ENV"]; else process.env["QOSPAY_ENV"] = previousEnv;
+    if (previousConfirmed === undefined) delete process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"]; else process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"] = previousConfirmed;
   });
 
-  it("allows collection only when QOSPAY_ENV is explicitly live", () => {
-    const previous = process.env["QOSPAY_ENV"];
+  it("requires explicit confirmation of live credentials in addition to QOSPAY_ENV=live", () => {
+    const previousEnv = process.env["QOSPAY_ENV"];
+    const previousConfirmed = process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"];
     process.env["QOSPAY_ENV"] = "live";
+    delete process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"];
+    expect(isQosPayLiveEnabled()).toBe(false);
+    expect(() => assertQosPayLiveCollectionEnabled()).toThrow(/confirmation/);
+    process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"] = "true";
     expect(isQosPayLiveEnabled()).toBe(true);
     expect(() => assertQosPayLiveCollectionEnabled()).not.toThrow();
-    if (previous === undefined) delete process.env["QOSPAY_ENV"];
-    else process.env["QOSPAY_ENV"] = previous;
+    if (previousEnv === undefined) delete process.env["QOSPAY_ENV"]; else process.env["QOSPAY_ENV"] = previousEnv;
+    if (previousConfirmed === undefined) delete process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"]; else process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"] = previousConfirmed;
   });
 });
