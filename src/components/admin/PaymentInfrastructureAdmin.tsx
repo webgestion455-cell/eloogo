@@ -53,7 +53,7 @@ export function PaymentInfrastructureAdmin() {
     setCheckingFedaPay(true);
     try {
       const result = await verifyFedaPay({ data: {} });
-      if (result.ok) toast.success("Connexion API FedaPay vérifiée : " + result.accountCount + " compte(s). Le statut du compte marchand reste à confirmer séparément.");
+      if (result.ok) toast.success("Connexion API FedaPay vérifiée : " + result.sampleCount + " transaction(s) d’échantillon vérifiée(s). Le statut du compte marchand reste à confirmer séparément.");
       else toast.error("Connexion FedaPay non validée. Vérifiez les clés et l’environnement configuré.");
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } catch (error) {
@@ -98,7 +98,7 @@ export function PaymentInfrastructureAdmin() {
     setCheckingQosPay(true);
     try {
       const result = await verifyQosPay({ data: {} });
-      if (result.ok) toast.success("Connexion QosPay vérifiée : " + result.operatorCount + " opérateur(s) Mobile Money détecté(s).");
+      if (result.ok) toast.success("API QosPay connectée : " + result.operatorCount + " opérateur(s) détecté(s). La couverture reste désactivée jusqu’à confirmation de la collecte live.");
       else toast.error("Connexion QosPay non validée. Vérifie les identifiants et l'activation API auprès de Qosic.");
       await qc.invalidateQueries({ queryKey: ["payment-infrastructure-providers"] });
     } catch (error) {
@@ -171,7 +171,7 @@ export function PaymentInfrastructureAdmin() {
               {provider.id === "fedapay" && <button type="button" onClick={() => void checkFedaPay()} disabled={checkingFedaPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingFedaPay ? "Vérification API…" : "Tester la connexion API FedaPay"}</button>}
               {provider.id === "kkiapay" && <button type="button" onClick={() => void checkKkiapay()} disabled={checkingKkiapay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingKkiapay ? "Vérification API…" : "Tester la connexion API KKiaPay"}</button>}
               {provider.id === "kkiapay" && row?.account_status === "pending_verification" && row.api_status === "connected" && <button type="button" onClick={() => void confirmKkiapayAccount()} disabled={confirmingKkiapay} className="w-full rounded-lg border border-success/30 px-3 py-2 text-xs font-medium transition hover:bg-success/5 disabled:opacity-50">{confirmingKkiapay ? "Confirmation…" : "Confirmer l'approbation du compte marchand"}</button>}
-              {provider.id === "qospay" && <button type="button" onClick={() => void checkQosPay()} disabled={checkingQosPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingQosPay ? "Vérification de l'API…" : "Tester la connexion QosPay et synchroniser les opérateurs"}</button>}
+              {provider.id === "qospay" && <button type="button" onClick={() => void checkQosPay()} disabled={checkingQosPay} className="w-full rounded-lg border px-3 py-2 text-xs font-medium transition hover:bg-muted disabled:opacity-50">{checkingQosPay ? "Vérification de l'API…" : "Tester la connexion API QosPay"}</button>}
               <div className="text-xs text-muted-foreground">Dernier contrôle : {row?.last_checked_at?new Date(row.last_checked_at).toLocaleString("fr-FR"):"Jamais"}</div>
               {row?.last_error&&<p className="break-words rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{row.last_error}</p>}
             </div>
