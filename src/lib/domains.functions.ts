@@ -44,7 +44,7 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay", "qospay"]), operatorId: z.string().min(1).max(80).optional(), msisdn: z.string().min(8).max(20).optional(), idempotencyKey: z.string().uuid().optional() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["fedapay", "qospay"]), operatorId: z.string().min(1).max(80).optional(), msisdn: z.string().min(8).max(20).optional(), idempotencyKey: z.string().uuid().optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
@@ -55,7 +55,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!(feats as Record<string, unknown> | null)?.["custom_domain"]) return { status: "plan_required" as const };
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
-    if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
+    if (!vis.mobile_money) return { status: "provider_not_configured" as const };
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const isBenin = normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ";
     const { data: fedapayProvider } = await db.from("payment_providers")
@@ -65,13 +65,9 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       && !fedapayProvider.maintenance);
     if (data.provider === "qospay" && !isBenin) throw new Error("invalid_payment_region");
     if (isBenin && data.provider === "fedapay") throw new Error("qospay_required_for_benin");
-    const providerConfigured = data.provider === "stripe"
-      ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
-      : data.provider === "paypal"
-        ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
-        : data.provider === "qospay"
-          ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
-          : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && fedapayReady);
+    const providerConfigured = data.provider === "qospay"
+      ? Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
+      : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"] && fedapayReady);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     if (data.provider === "qospay") {
       const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
@@ -140,31 +136,6 @@ export const purchaseDomain = createServerFn({ method: "POST" })
         return { status: "pending" as const, transRef, amount_xof: amountXof, reconciliationRequired: true as const };
       }
       return { status: "pending" as const, transRef, amount_xof: amountXof };
-    }
-    if (data.provider === "stripe") {
-      const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
-      const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
-        "line_items[0][price_data][unit_amount]": String(Math.round(total * 100)), "line_items[0][price_data][product_data][name]": label,
-        client_reference_id: data.tenantId, "metadata[type]": "domain", "metadata[tenant_id]": data.tenantId, "metadata[domain_id]": String(id), "metadata[price_usd]": String(total), "metadata[years]": String(data.years),
-        ...(email ? { customer_email: email } : {}),
-        success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}&retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}` });
-      const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${ref}-${total}-${Math.floor(Date.now() / 60000)}` }, body });
-      const j = (await r.json().catch(() => ({}))) as { url?: string };
-      if (!r.ok || !j.url) return fail("stripe domain", r.status, j);
-      return { status: "redirect" as const, url: j.url };
-    }
-    if (data.provider === "paypal") {
-      const cid = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"]; if (!cid || !secret) return { status: "provider_not_configured" as const };
-      const base = process.env["PAYPAL_ENV"] === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
-      const tr = await fetch(`${base}/v1/oauth2/token`, { method: "POST", headers: { Authorization: `Basic ${btoa(`${cid}:${secret}`)}`, "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" });
-      const { access_token } = (await tr.json().catch(() => ({}))) as { access_token?: string };
-      if (!access_token) return fail("paypal token", tr.status, {});
-      const r = await fetch(`${base}/v2/checkout/orders`, { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "PayPal-Request-Id": `${ref}:${Math.floor(Date.now() / 60000)}` },
-        body: JSON.stringify({ intent: "CAPTURE", purchase_units: [{ custom_id: ref, description: label, amount: { currency_code: "USD", value: total.toFixed(2) } }], application_context: { return_url: `${origin}/api/public/paypal-return?retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}`, brand_name: "ElooGo" } }) });
-      const j = (await r.json().catch(() => ({}))) as { links?: { rel: string; href: string }[] };
-      const url = j.links?.find((l) => l.rel === "approve" || l.rel === "payer-action")?.href;
-      if (!url) return fail("paypal order", r.status, j);
-      return { status: "redirect" as const, url };
     }
     // FedaPay (Mobile Money: MTN MoMo, Moov, Orange, Wave…)
     const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
