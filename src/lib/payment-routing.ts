@@ -18,7 +18,20 @@ export type PaymentRouteDecision =
   | { status: "routable"; primary: PaymentProviderId; fallbacks: PaymentProviderId[]; reason: string }
   | { status: "unavailable"; reason: string };
 
-const normalizeCountry = (value: string) => value.trim().toUpperCase();
+/** Normalize country codes and localized country names before applying payment rules. */
+export function normalizePaymentCountry(value: string): string {
+  const normalized = value.trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
+  const aliases: Record<string, string> = {
+    BENIN: "BJ", BJ: "BJ", COTEDIVOIRE: "CI", IVORYCOAST: "CI", CI: "CI",
+    TOGO: "TG", TG: "TG", CAMEROUN: "CM", CAMEROON: "CM", CM: "CM",
+    PAYSBAS: "NL", NETHERLANDS: "NL", NL: "NL", SENEGAL: "SN", SN: "SN",
+    BURKINAFASO: "BF", BF: "BF", MALI: "ML", ML: "ML", NIGER: "NE", NE: "NE",
+    GUINEE: "GN", GUINEACONAKRY: "GN", GN: "GN", FRANCE: "FR", FR: "FR",
+    ALLEMAGNE: "DE", GERMANY: "DE", DE: "DE", INDE: "IN", INDIA: "IN", IN: "IN",
+  };
+  return aliases[normalized] ?? (/^[A-Z]{2}$/.test(normalized) ? normalized : "");
+}
+const normalizeCountry = normalizePaymentCountry;
 const normalizeCurrency = (value: string) => value.trim().toUpperCase();
 export const DEFAULT_COUNTRY_ROUTING: Record<string, PaymentProviderId[]> = { BJ: ["qospay", "kkiapay"] };
 
