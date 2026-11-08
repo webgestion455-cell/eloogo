@@ -1,8 +1,8 @@
-export type MethodKey = "card" | "paypal" | "mobile_money";
+export type MethodKey = "card" | "mobile_money";
 export type VisibleMethods = Record<MethodKey, boolean>;
 
-const ALL_METHODS_VISIBLE: VisibleMethods = { card: true, paypal: true, mobile_money: true };
-const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false };
+const ALL_METHODS_VISIBLE: VisibleMethods = { card: true, mobile_money: true };
+const NO_METHODS_VISIBLE: VisibleMethods = { card: false, mobile_money: false };
 
 /**
  * Resolve the platform's explicit payment-method configuration.
@@ -14,7 +14,6 @@ export function resolveVisibleMethods(value: unknown): VisibleMethods {
     : {};
   return {
     card: pm.card !== false,
-    paypal: pm.paypal !== false,
     mobile_money: pm.mobile_money !== false,
   };
 }
