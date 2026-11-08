@@ -84,8 +84,10 @@ function LiveMessageWalletPage(){
 
  if(tenant.sector!=="live_chat"||!can("billing.manage")) return <Forbidden/>;
  async function buy(){
-  window.location.assign(`/app/${tenant.slug}/payment?purpose=live_credits&quantity=${encodeURIComponent(quantity)}`);
-  return;
+  if (typeof window !== "undefined") {
+   window.location.assign(`/app/${tenant.slug}/payment?purpose=live_credits&quantity=${encodeURIComponent(quantity)}`);
+   return;
+  }
   if(isBenin&&!restoreDone){toast.info("Vérification de vos éventuels paiements en cours…");return;}
   if(qosReference&&qosStatus!=="failed"){toast.info("Une demande QosPay est encore en cours ou nécessite une vérification. N'effectuez pas un second paiement.");return;}
   setBusy(true);
