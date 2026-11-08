@@ -86,8 +86,8 @@ function Billing() {
   }, [tenant.id, isBenin, qosReference]);
 
   const methods = data?.cfg ? methodsFor(region).filter((m) =>
-    data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false
-    && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : (isBenin ? data.cfg.qospay : data.cfg.fedapay))
+    data.cfg.visible[m as "card" | "mobile_money"] !== false
+    && (isBenin ? data.cfg.qospay : data.cfg.fedapay)
   ) : [];
 
   useEffect(() => {
@@ -213,7 +213,7 @@ function Billing() {
   return (
     <>
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
-      {data && !data.stripe && !data.cfg.paypal && !data.cfg.fedapay && !data.cfg.qospay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
+      {data && !data.cfg.fedapay && !data.cfg.qospay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
       <section className="grid gap-2 rounded-xl border bg-card p-5 text-sm shadow-soft sm:grid-cols-4">
         <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
         <p><span className="block text-muted-foreground">Statut</span><b>{statusText(data?.sub?.status, tenant.locale)}</b></p>
@@ -232,7 +232,7 @@ function Billing() {
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : (isBenin ? data?.cfg.qospay : data?.cfg.fedapay); const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (MTN, Moov, Orange, Wave)" }[m]; return (
+        {methods.map((m) => { const on = isBenin ? data?.cfg.qospay : data?.cfg.fedapay; const label = "Mobile Money"; return (
           <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-soft ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? (m === "mobile_money" && isBenin && data?.cfg.qospay ? "QOSPAY disponible" : "Disponible") : "Pas encore activé"}</span></span></button>); })}
       </div>
       {isBenin && method === "mobile_money" && data?.cfg.qospay && (
