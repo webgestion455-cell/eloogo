@@ -20,6 +20,23 @@ describe("FedaPay API credential check", () => {
     await expect(verifyFedaPayApiKey("bad-key", "test")).rejects.toThrow("fedapay_invalid_credentials");
   });
 
+  it("captures only a safe provider error code for HTTP 400 diagnostics", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      code: "invalid_request",
+      message: "Customer phone +22900000000 and private transaction details",
+    }), { status: 400 })));
+    await expect(verifyFedaPayApiKey("key", "live"))
+      .rejects.toThrow("fedapay_api_unavailable_http_400_invalid_request");
+  });
+
+  it("does not expose raw provider response messages", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      message: "private customer data must never be exposed",
+    }), { status: 400 })));
+    await expect(verifyFedaPayApiKey("key", "live"))
+      .rejects.not.toThrow("private customer data");
+  });
+
   it("rejects malformed successful responses", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify([]), { status: 200 })));
     await expect(verifyFedaPayApiKey("key", "test")).rejects.toThrow("fedapay_invalid_api_response");
