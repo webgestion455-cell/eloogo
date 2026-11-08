@@ -8,7 +8,7 @@ import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 import {
   createQosPayTransactionReference, getQosPayTransactionStatus, normalizeQosPayTransactionStatus,
   normalizeQosPayMsisdn, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection,
-  resolveQosPayCollectionOperator,
+  resolveQosPayCollectionOperator, isQosPayLiveEnabled,
 } from "@/lib/qospay.server";
 
 export const getLiveMessageWallet = createServerFn({ method: "GET" })
@@ -53,7 +53,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   if(country!=="BJ") throw new Error("invalid_payment_region");
   if(!data.operatorId||!data.msisdn||!data.idempotencyKey) throw new Error("qospay_details_required");
   const {data:provider}=await supabaseAdmin.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id","qospay").maybeSingle();
-  if(!provider?.enabled||provider.environment!=="live"||provider.account_status!=="active"||provider.api_status!=="connected"||provider.maintenance) return {status:"not_configured" as const};
+  if(!isQosPayLiveEnabled()||!provider?.enabled||provider.environment!=="live"||provider.account_status!=="active"||provider.api_status!=="connected"||provider.maintenance) return {status:"not_configured" as const};
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
   if(!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
   const groups=qosPayCollectionGroups(await listQosPayOperators(),"BJ");

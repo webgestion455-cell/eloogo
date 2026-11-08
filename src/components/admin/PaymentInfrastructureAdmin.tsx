@@ -18,7 +18,7 @@ type ProviderRow = {
   environment: "test" | "live";
   account_status: "not_configured" | "pending_verification" | "active" | "suspended";
   maintenance: boolean;
-  api_status: "not_checked" | "connected" | "error" | "not_configured";
+  api_status: "not_checked" | "connected" | "error" | "not_configured" | "needs_live_credentials";
   webhook_url: string | null;
   last_checked_at: string | null;
   last_error: string | null;
@@ -35,7 +35,7 @@ const statusLabel: Record<ProviderRow["account_status"], string> = {
   not_configured:"Non configuré", pending_verification:"Vérification requise", active:"Compte confirmé", suspended:"Compte suspendu",
 };
 const apiLabel: Record<ProviderRow["api_status"], string> = {
-  not_checked:"Non vérifié", connected:"Connecté", error:"Erreur API", not_configured:"Identifiants absents",
+  not_checked:"Non vérifié", connected:"Connecté", error:"Erreur API", not_configured:"Identifiants absents", needs_live_credentials:"Identifiants live non confirmés",
 };
 
 export function PaymentInfrastructureAdmin() {

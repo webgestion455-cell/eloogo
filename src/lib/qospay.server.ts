@@ -219,6 +219,17 @@ function credentials() {
   return { clientKey, clientSecret };
 }
 
+/** Production collections are fail-closed until QOSIC supplies confirmed live credentials. */
+export function isQosPayLiveEnabled(): boolean {
+  return process.env["QOSPAY_ENV"]?.trim().toLowerCase() === "live";
+}
+
+export function assertQosPayLiveCollectionEnabled(): void {
+  if (!isQosPayLiveEnabled()) {
+    throw new QosPayError("Les encaissements QOSPAY sont désactivés : confirmez les identifiants de production puis configurez QOSPAY_ENV=live.");
+  }
+}
+
 function safeProviderMessage(value: unknown): string | null {
   if (typeof value !== "string") return null;
   return value.slice(0, 180).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\+?\d[\d\s().-]{6,}\d\b/g, "[phone]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
@@ -378,6 +389,7 @@ function collectionProviderReference(result: QosCollectionResult): string | null
  * reconcile the transaction by this same reference after timeouts/unknown outcomes.
  */
 export async function requestQosPayCollection(input: QosCollectionRequest): Promise<QosCollectionResult> {
+  assertQosPayLiveCollectionEnabled();
   if (!input.transRef.trim() || !/^[A-Za-z0-9_-]{8,80}$/.test(input.transRef)) {
     throw new QosPayError("Référence de transaction QOSPAY invalide.");
   }
@@ -469,6 +481,7 @@ export type QosHostedCheckoutInput = {
  * used as a compatibility fallback so existing QOSPAY credentials can be tested.
  */
 export async function createQosPayHostedCheckout(input: QosHostedCheckoutInput): Promise<string> {
+  assertQosPayLiveCollectionEnabled();
   const qosKey = (process.env["QOSPAY_CHECKOUT_KEY"] || "").trim();
   if (!qosKey) throw new QosPayError("La clé QOSPAY Checkout n'est pas configurée.");
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > 25000000) throw new QosPayError("Montant Checkout QOSPAY invalide.");
