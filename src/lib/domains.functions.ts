@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { normalizePaymentCountry } from "@/lib/payment-routing";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
-import { resolveFedaPayBase } from "@/lib/fedapay-environment";
+import { isFedaPayLiveConfiguration, resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 import { createQosPayTransactionReference, getQosPayTransactionStatus, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, listQosPayOperators, qosPayCollectionGroups, requestQosPayCollection, resolveQosPayCollectionOperator } from "@/lib/qospay.server";
 
@@ -60,7 +60,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const isBenin = normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ";
     const { data: fedapayProvider } = await db.from("payment_providers")
       .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
-    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
+    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")
       && fedapayProvider.account_status === "active"
       && !fedapayProvider.maintenance);
     if (data.provider === "qospay" && !isBenin) throw new Error("invalid_payment_region");
@@ -137,7 +137,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
       return { status: "pending" as const, transRef, amount_xof: amountXof };
     }
     // FedaPay (Mobile Money: MTN MoMo, Moov, Orange, Wave…)
-    const key = process.env["FEDAPAY_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
+    const key = process.env["FEDAPAY_SECRET_KEY"]?.trim(); if (!key) return { status: "provider_not_configured" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
     const { data: tenantContact } = await context.supabase.from("tenants").select("phone,country").eq("id", data.tenantId).maybeSingle();
     const claimPhone = (context.claims as { phone?: string } | undefined)?.phone;
