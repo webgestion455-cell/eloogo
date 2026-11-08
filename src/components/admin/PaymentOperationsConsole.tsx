@@ -289,7 +289,7 @@ export function PaymentOperationsConsole() {
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="font-semibold">Couverture internationale</h3><p className="mt-1 text-xs text-muted-foreground">Consultez les pays couverts, les moyens disponibles et les conditions de règlement de chaque prestataire.</p></div>
-          <span className="rounded-full border px-2.5 py-1 text-xs">{data.catalog.length} marchés · {data.capabilities.length} services référencés</span>
+          <span className="rounded-full border px-2.5 py-1 text-xs">{data.catalog.length} marchés · {data.capabilities.length} couvertures référencées</span>
         </div>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feeProvider} onChange={(e)=>setFeeProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
@@ -329,9 +329,9 @@ export function PaymentOperationsConsole() {
         <p className="mt-1 text-xs text-muted-foreground">Vue d’ensemble des marchés et des services pris en charge selon les informations disponibles auprès des prestataires.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Marchés référencés</p><strong className="text-xl">{data.catalog.length}</strong></div>
-          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Services documentés</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="documented").length}</strong></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Couvertures documentées</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="documented").length}</strong></div>
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">À confirmer</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="needs_confirmation").length}</strong></div>
-          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Services activés</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.enabled).length}</strong></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Couvertures activées</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.enabled).length}</strong></div>
         </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays</th><th className="p-2">Code</th><th className="p-2">Devise</th><th className="p-2">Région</th><th className="p-2">Statut</th></tr></thead>
