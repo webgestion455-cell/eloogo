@@ -370,7 +370,7 @@ export function PaymentOperationsConsole() {
       </section>
 
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
-        <h3 className="font-semibold">Routage intelligent</h3><p className="mt-1 text-xs text-muted-foreground">Les règles sont indépendantes par pays, usage, méthode et devise. Au Bénin, QosPay est prioritaire ; FedaPay peut prendre le relais lorsqu’il est disponible et autorisé.</p>
+        <h3 className="font-semibold">Routage intelligent</h3><p className="mt-1 text-xs text-muted-foreground">Les règles sont indépendantes par pays, usage, méthode et devise. Pour les achats ElooGo au Bénin, QosPay est prioritaire et FedaPay peut prendre le relais. Les paiements des entreprises restent soumis à la validation de leur couverture marchande.</p>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
           <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays marchand</th><th className="p-2">Payeur</th><th className="p-2">Usage</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Ordre</th><th className="p-2">Active</th></tr></thead>
           <tbody>{data.rules.map((row: any) => {
