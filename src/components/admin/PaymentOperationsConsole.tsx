@@ -196,7 +196,7 @@ export function PaymentOperationsConsole() {
     if (error) { toast.error("Impossible d'ajouter cette couverture pour le moment."); return; }
     const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
     await adminDb.from("payment_audit_logs").insert({ actor_id: userData.user?.id ?? null, action: "payment.country.created", entity_type: "payment_country", entity_id: countryProvider + ":" + merchantCountry + ":" + payerCountry, old_value: null, new_value: payload });
-    toast.success("Couverture ajoutée désactivée. Active-la uniquement après confirmation.");
+    toast.success("Couverture enregistrée. Elle restera inactive jusqu’à confirmation.");
     await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
   }
 
@@ -214,7 +214,7 @@ export function PaymentOperationsConsole() {
     if (error) { toast.error("Impossible d'ajouter ce moyen de paiement pour le moment."); return; }
     const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
     await adminDb.from("payment_audit_logs").insert({ actor_id: userData.user?.id ?? null, action: "payment.method.created", entity_type: "provider_payment_method", entity_id: methodProvider + ":" + methodCountry + ":" + methodId, old_value: null, new_value: payload });
-    toast.success("Moyen de paiement ajouté désactivé. Active-le uniquement après confirmation.");
+    toast.success("Moyen de paiement enregistré. Il restera inactif jusqu’à confirmation.");
     await qc.invalidateQueries({ queryKey: ["payment-operations-console"] });
   }
 
@@ -292,7 +292,7 @@ export function PaymentOperationsConsole() {
           <span className="rounded-full border px-2.5 py-1 text-xs">{data.catalog.length} marchés · {data.capabilities.length} couvertures référencées</span>
         </div>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
-          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feeProvider} onChange={(e)=>setFeeProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
+          <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feeProvider} onChange={(e)=>setFeeProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QosPay</option></select>
           <select className="h-9 min-w-0 rounded-md border bg-background px-2 text-xs" value={feeCountry} onChange={(e)=>setFeeCountry(e.target.value)}>{COUNTRY_OPTIONS.map(([code,label])=><option key={code} value={code}>{label}</option>)}</select>
           <select className="h-9 min-w-0 rounded-md border bg-background px-2 text-xs" value={feeMethod} onChange={(e)=>setFeeMethod(e.target.value)}><option value="mtn_momo">MTN Mobile Money</option><option value="moov_money">Moov Money</option><option value="celtiis_cash">Celtiis Cash</option><option value="orange_money">Orange Money</option><option value="wave">Wave</option><option value="free_money">Free Money</option><option value="tmoney">T-Money</option><option value="visa">Visa</option><option value="mastercard">Mastercard</option></select>
           <input className="h-9 rounded-md border bg-background px-2 text-xs" placeholder="Devise" value={feeCurrency} onChange={(e)=>setFeeCurrency(e.target.value)}/>
@@ -340,7 +340,7 @@ export function PaymentOperationsConsole() {
         <h4 className="mb-2 mt-4 text-sm font-semibold">Couverture par prestataire</h4>
         <p className="mb-2 text-xs text-muted-foreground">Chaque couverture est activée uniquement après confirmation du prestataire et validation du compte marchand.</p>
         <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-xs">
-          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Dimension</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Validation</th><th className="p-2">Activée</th><th className="p-2">Source / remarque</th></tr></thead>
+          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Service</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">Validation</th><th className="p-2">Activée</th><th className="p-2">Source / remarque</th></tr></thead>
           <tbody>{data.capabilities.map((row: any)=><tr key={row.id} className="border-b last:border-0">
             <td className="p-2 font-medium uppercase">{providerLabel(row.provider_id)}</td><td className="p-2">{capabilityLabel(row.capability_type)}</td><td className="p-2">{countryLabel(row.country_code)}</td><td className="p-2">{methodLabel(row.method_id)}</td><td className="p-2">{fmt(row.currency)}</td><td className="p-2">{statusLabel(row.coverage_status)}</td>
             <td className="p-2"><input aria-label={"Activer capacité "+row.provider_id+" "+row.capability_type} type="checkbox" checked={row.enabled} disabled={row.coverage_status!=="merchant_confirmed"} onChange={(e)=>void auditUpdate("payment_provider_country_capabilities","id",row.id,"payment_provider_country_capability","payment.capability.enabled",{enabled:row.enabled,coverage_status:row.coverage_status},{enabled:e.target.checked})}/></td>
