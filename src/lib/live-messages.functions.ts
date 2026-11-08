@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { normalizePaymentCountry } from "@/lib/payment-routing";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
-import { resolveFedaPayBase } from "@/lib/fedapay-environment";
+import { isFedaPayLiveConfiguration, resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 import {
   createQosPayTransactionReference, getQosPayTransactionStatus, normalizeQosPayTransactionStatus,
@@ -109,9 +109,9 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  }
  const {data:fedapayProvider}=await supabaseAdmin.from("payment_providers")
   .select("enabled,environment,account_status,api_status,maintenance").eq("id","fedapay").maybeSingle();
- if(!fedapayProvider?.enabled||fedapayProvider.environment!=="live"||process.env["FEDAPAY_ENV"]!=="live"||fedapayProvider.account_status!=="active"
+ if(!fedapayProvider?.enabled||fedapayProvider.environment!=="live"||!isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"],process.env["FEDAPAY_SECRET_KEY"]??"")||fedapayProvider.account_status!=="active"
   ||fedapayProvider.maintenance) return {status:"not_configured" as const};
- const key=process.env["FEDAPAY_SECRET_KEY"];
+ const key=process.env["FEDAPAY_SECRET_KEY"]?.trim();
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");
  if(!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
