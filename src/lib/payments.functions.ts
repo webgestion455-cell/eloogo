@@ -494,7 +494,7 @@ export const verifyFedaPayConnection = createServerFn({ method: "POST" })
       if (!key || !process.env["FEDAPAY_WEBHOOK_SECRET"]) throw new Error("fedapay_not_configured");
       const { verifyFedaPayApiKey } = await import("@/lib/fedapay-health.server");
       const result = await verifyFedaPayApiKey(key, process.env["FEDAPAY_ENV"]);
-      if (result.accountCount < 1) throw new Error("fedapay_no_merchant_account");
+      // A valid API key may have no transactions yet; an empty list is still authenticated.
       const { error } = await supabaseAdmin.from("payment_providers").update({
         api_status: "connected", last_checked_at: now, last_error: null, updated_at: now,
       }).eq("id", "fedapay");
@@ -502,9 +502,9 @@ export const verifyFedaPayConnection = createServerFn({ method: "POST" })
       await supabaseAdmin.from("payment_audit_logs").insert({
         actor_id: context.userId, action: "payment.provider.fedapay.connection_verified",
         entity_type: "payment_provider", entity_id: "fedapay",
-        new_value: { accountCount: result.accountCount, checkedAt: now },
+        new_value: { authenticated: result.authenticated, resource: result.resource, sampleCount: result.sampleCount, checkedAt: now },
       });
-      return { ok: true as const, accountCount: result.accountCount, checkedAt: now };
+      return { ok: true as const, resource: result.resource, sampleCount: result.sampleCount, checkedAt: now };
     } catch (error) {
       const safeMessage = error instanceof Error && error.message.startsWith("fedapay_")
         ? error.message : "fedapay_api_connection_failed";
