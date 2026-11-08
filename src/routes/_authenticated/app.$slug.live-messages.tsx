@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getLiveMessageWallet, createLiveMessageCheckout, getPendingQosPayLivePurchase, checkQosPayLivePurchaseStatus } from "@/lib/live-messages.functions";
 import { getQosPaySubscriptionOperators, paymentsConfigured } from "@/lib/payments.functions";
+import { normalizePaymentCountry } from "@/lib/payment-routing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/live-messages")({
  head: () => ({meta:[{title:"Messages & crédits — ElooGo Live"},{name:"description",content:"Consommation et achat de messages ElooGo Live."}]}),
@@ -32,7 +33,7 @@ function LiveMessageWalletPage(){
  const operatorsFn=useServerFn(getQosPaySubscriptionOperators);
  const restoreFn=useServerFn(getPendingQosPayLivePurchase);
  const checkFn=useServerFn(checkQosPayLivePurchaseStatus);
- const isBenin=["BJ","BENIN"].includes(String(tenant.country??"").trim().toUpperCase());
+ const isBenin=normalizePaymentCountry(String(tenant.country??""))==="BJ";
  const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
  const config=useQuery({queryKey:["payment-config-live"],queryFn:()=>configFn(),enabled:isBenin});
  const operators=useQuery({queryKey:["qospay-live-operators",tenant.id],queryFn:()=>operatorsFn({data:{tenantId:tenant.id}}),enabled:isBenin&&Boolean(config.data?.qospay)});
