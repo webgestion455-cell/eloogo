@@ -61,8 +61,8 @@ export function PaymentOperationsConsole() {
   const query = useQuery({
     queryKey: ["payment-operations-console"],
     queryFn: async () => {
-      const [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit, tenants] = await Promise.all([
-        adminDb.from("payment_countries").select("id,provider_id,merchant_country,payer_country,settlement_country,currency,coverage_status,enabled,source_url,checked_at").order("provider_id").order("merchant_country"),
+      const [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit, tenants, capabilities, catalog] = await Promise.all([
+        adminDb.from("payment_countries").select("id,provider_id,merchant_country,payer_country,settlement_country,currency,coverage_status,merchant_eligibility_status,payer_eligibility_status,settlement_status,coverage_notes,enabled,source_url,checked_at").order("provider_id").order("merchant_country"),
         adminDb.from("provider_payment_methods").select("id,provider_id,country_code,method_id,currency,coverage_status,enabled,source_url,checked_at").order("provider_id").order("country_code"),
         adminDb.from("payment_routing_rules").select("id,merchant_country,payer_country,purpose,method_id,currency,provider_order,enabled,updated_at").order("merchant_country").order("purpose"),
         adminDb.from("payment_fees").select("id,provider_id,country_code,method_id,currency,provider_fee_fixed,provider_fee_rate,platform_fee_fixed,platform_fee_rate,fee_payer,effective_from,effective_to").order("effective_from", { ascending: false }),
@@ -74,8 +74,10 @@ export function PaymentOperationsConsole() {
         adminDb.from("merchant_payment_settings").select("tenant_id,enabled,collection_mode,updated_at").order("updated_at", { ascending: false }),
         adminDb.from("payment_audit_logs").select("id,actor_id,action,entity_type,entity_id,created_at").order("created_at", { ascending: false }).limit(100),
         adminDb.from("tenants").select("id,name").order("name").limit(500),
+        adminDb.from("payment_provider_country_capabilities").select("id,provider_id,country_code,capability_type,method_id,currency,coverage_status,enabled,source_url,notes,checked_at").order("provider_id").order("capability_type").limit(500),
+        adminDb.from("payment_country_catalog").select("country_code,country_name,currency,region,active,source_url,checked_at").order("country_name"),
       ]);
-      for (const result of [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit, tenants]) {
+      for (const result of [countries, methods, rules, fees, transactions, attempts, refunds, webhooks, accounts, settings, audit, tenants, capabilities, catalog]) {
         if (result.error) throw result.error;
       }
       return {
@@ -83,6 +85,7 @@ export function PaymentOperationsConsole() {
         fees: fees.data ?? [], transactions: transactions.data ?? [], attempts: attempts.data ?? [],
         refunds: refunds.data ?? [], webhooks: webhooks.data ?? [], accounts: accounts.data ?? [],
         settings: settings.data ?? [], audit: audit.data ?? [], tenants: tenants.data ?? [],
+        capabilities: capabilities.data ?? [], catalog: catalog.data ?? [],
       };
     },
     staleTime: 15_000,
@@ -102,7 +105,7 @@ export function PaymentOperationsConsole() {
   async function auditUpdate(table: string, idColumn: string, id: string, entityType: string, action: string, before: unknown, patch: Record<string, unknown>) {
     const { data: userData } = await (await import("@/integrations/supabase/client")).supabase.auth.getUser();
     const timestamp = new Date().toISOString();
-    const timestampPatch = table === "payment_countries" || table === "provider_payment_methods"
+    const timestampPatch = table === "payment_countries" || table === "provider_payment_methods" || table === "payment_provider_country_capabilities"
       ? { checked_at: timestamp }
       : { updated_at: timestamp };
     const { error } = await adminDb.from(table).update({ ...patch, ...timestampPatch }).eq(idColumn, id);
@@ -227,7 +230,7 @@ export function PaymentOperationsConsole() {
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="font-semibold">Couverture internationale</h3><p className="mt-1 text-xs text-muted-foreground">Pays marchand, pays payeur, règlement et devise restent distincts. Une couverture non confirmée ne peut pas être activée.</p></div>
-          <span className="rounded-full border px-2.5 py-1 text-xs">{data.countries.length} pays / routes catalogués</span>
+          <span className="rounded-full border px-2.5 py-1 text-xs">{data.catalog.length} marchés · {data.capabilities.length} capacités documentées</span>
         </div>
         <div className="mt-3 grid gap-2 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
           <select className="h-9 rounded-md border bg-background px-2 text-xs" value={feeProvider} onChange={(e)=>setFeeProvider(e.target.value)}><option value="fedapay">FedaPay</option><option value="kkiapay">KKiaPay</option><option value="qospay">QOSPAY</option></select>
@@ -253,11 +256,36 @@ export function PaymentOperationsConsole() {
           <button type="button" onClick={()=>void createCountryCoverage()} className="rounded-lg border px-3 py-2 text-xs font-medium">Ajouter le pays (désactivé)</button>
         </div>
         <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs">
-          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Marchand</th><th className="p-2">Payeur</th><th className="p-2">Règlement</th><th className="p-2">Devise</th><th className="p-2">Couverture</th><th className="p-2">Activée</th></tr></thead>
+          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Marchand</th><th className="p-2">Éligibilité marchand</th><th className="p-2">Payeur</th><th className="p-2">Éligibilité payeur</th><th className="p-2">Règlement</th><th className="p-2">Statut règlement</th><th className="p-2">Devise</th><th className="p-2">Couverture</th><th className="p-2">Activée</th></tr></thead>
           <tbody>{data.countries.map((row: any) => <tr key={row.id} className="border-b last:border-0">
-            <td className="p-2 font-medium uppercase">{row.provider_id}</td><td className="p-2">{row.merchant_country}</td><td className="p-2">{row.payer_country}</td><td className="p-2">{fmt(row.settlement_country)}</td><td className="p-2">{row.currency}</td>
+            <td className="p-2 font-medium uppercase">{row.provider_id}</td><td className="p-2">{row.merchant_country}</td><td className="p-2">{row.merchant_eligibility_status}</td><td className="p-2">{row.payer_country}</td><td className="p-2">{row.payer_eligibility_status}</td><td className="p-2">{fmt(row.settlement_country)}</td><td className="p-2">{row.settlement_status}</td><td className="p-2">{row.currency}</td>
             <td className="p-2">{row.coverage_status}</td>
             <td className="p-2"><input aria-label={"Activer couverture " + row.provider_id + " " + row.merchant_country} type="checkbox" checked={row.enabled} disabled={row.coverage_status !== "merchant_confirmed"} onChange={(e) => void auditUpdate("payment_countries","id",row.id,"payment_country","payment.country.enabled", { enabled: row.enabled, coverage_status: row.coverage_status }, { enabled: e.target.checked })}/></td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>
+
+      <section className="rounded-2xl border bg-card p-4 sm:p-5">
+        <h3 className="font-semibold">Référentiel international des marchés</h3>
+        <p className="mt-1 text-xs text-muted-foreground">Référentiel dynamique issu des capacités documentées des prestataires. La devise locale n'implique pas que le règlement ou l'encaissement soit activé.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Marchés référencés</p><strong className="text-xl">{data.catalog.length}</strong></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Capacités documentées</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="documented").length}</strong></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">À confirmer</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.coverage_status==="needs_confirmation").length}</strong></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Capacités activées</p><strong className="text-xl">{data.capabilities.filter((x: any)=>x.enabled).length}</strong></div>
+        </div>
+        <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs">
+          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Pays</th><th className="p-2">Code</th><th className="p-2">Devise</th><th className="p-2">Région</th><th className="p-2">Référentiel</th></tr></thead>
+          <tbody>{data.catalog.map((row: any)=><tr key={row.country_code} className="border-b last:border-0"><td className="p-2 font-medium">{row.country_name}</td><td className="p-2">{row.country_code}</td><td className="p-2">{row.currency}</td><td className="p-2">{row.region}</td><td className="p-2">{row.active ? "Actif" : "Archivé"}</td></tr>)}</tbody>
+        </table></div>
+        <h4 className="mb-2 mt-4 text-sm font-semibold">Capacités par prestataire et dimension</h4>
+        <p className="mb-2 text-xs text-muted-foreground">Éligibilité du marchand, collecte du payeur, règlement et couverture géographique des cartes sont gérés séparément. Une capacité documentée ne suffit pas à activer une collecte.</p>
+        <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-xs">
+          <thead><tr className="border-b text-muted-foreground"><th className="p-2">Prestataire</th><th className="p-2">Dimension</th><th className="p-2">Pays</th><th className="p-2">Moyen</th><th className="p-2">Devise</th><th className="p-2">État de preuve</th><th className="p-2">Activée</th><th className="p-2">Source / remarque</th></tr></thead>
+          <tbody>{data.capabilities.map((row: any)=><tr key={row.id} className="border-b last:border-0">
+            <td className="p-2 font-medium uppercase">{row.provider_id}</td><td className="p-2">{row.capability_type}</td><td className="p-2">{fmt(row.country_code)}</td><td className="p-2">{fmt(row.method_id)}</td><td className="p-2">{fmt(row.currency)}</td><td className="p-2">{row.coverage_status}</td>
+            <td className="p-2"><input aria-label={"Activer capacité "+row.provider_id+" "+row.capability_type} type="checkbox" checked={row.enabled} disabled={row.coverage_status!=="merchant_confirmed"} onChange={(e)=>void auditUpdate("payment_provider_country_capabilities","id",row.id,"payment_provider_country_capability","payment.capability.enabled",{enabled:row.enabled,coverage_status:row.coverage_status},{enabled:e.target.checked})}/></td>
+            <td className="max-w-[420px] p-2"><span className="block">{fmt(row.notes)}</span>{row.source_url && <a className="text-primary underline" href={row.source_url} target="_blank" rel="noreferrer">Source officielle</a>}</td>
           </tr>)}</tbody>
         </table></div>
       </section>
