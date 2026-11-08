@@ -164,13 +164,13 @@ export function PaymentInfrastructureAdmin() {
       </div>
 
       {query.isLoading && <p className="text-sm text-muted-foreground">Chargement de la configuration…</p>}
-      {query.isError && <div className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">Impossible de lire les prestataires. Vérifie la migration Supabase et les droits Superadmin.</div>}
+      {query.isError && <div className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">Impossible de charger la configuration des prestataires. Actualisez la page ou contactez l’assistance.</div>}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
         {PROVIDERS.map((provider)=>{
           const row=query.data?.find((item)=>item.id===provider.id);
           return <section key={provider.id} className="min-w-0 rounded-2xl border bg-card p-4 sm:p-5">
             <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{provider.name}</h3><p className="mt-1 min-h-10 text-xs text-muted-foreground">{provider.description}</p></div>
-              <span className="rounded-full border px-2 py-1 text-[10px] font-medium">{row?statusLabel[row.account_status]:"Migration requise"}</span>
+              <span className="rounded-full border px-2 py-1 text-[10px] font-medium">{row?statusLabel[row.account_status] :"Configuration indisponible"}</span>
             </div>
             <div className="mt-4 space-y-3 border-t pt-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2"><span>Activation</span><Switch checked={Boolean(row?.enabled)} disabled={!row||(!row.enabled&&(row.account_status!=="active"||row.api_status!=="connected"))} onCheckedChange={(v)=>row&&void update(row,{enabled:v})}/></div>
