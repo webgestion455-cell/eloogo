@@ -221,12 +221,13 @@ function credentials() {
 
 /** Production collections are fail-closed until QOSIC supplies confirmed live credentials. */
 export function isQosPayLiveEnabled(): boolean {
-  return process.env["QOSPAY_ENV"]?.trim().toLowerCase() === "live";
+  return process.env["QOSPAY_ENV"]?.trim().toLowerCase() === "live"
+    && process.env["QOSPAY_LIVE_CREDENTIALS_CONFIRMED"]?.trim().toLowerCase() === "true";
 }
 
 export function assertQosPayLiveCollectionEnabled(): void {
   if (!isQosPayLiveEnabled()) {
-    throw new QosPayError("Les encaissements QOSPAY sont désactivés : confirmez les identifiants de production puis configurez QOSPAY_ENV=live.");
+    throw new QosPayError("Les encaissements QOSPAY restent désactivés jusqu'à confirmation des identifiants et de l'accès aux encaissements de production par QOSIC.");
   }
 }
 
