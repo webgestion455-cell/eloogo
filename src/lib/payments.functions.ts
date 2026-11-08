@@ -108,8 +108,17 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   const { data: beninMethods } = await supabaseAdmin.from("provider_payment_methods")
     .select("provider_id,method_id,currency,coverage_status,enabled")
     .eq("country_code", "BJ").eq("currency", "XOF").eq("enabled", true).eq("coverage_status", "merchant_confirmed");
+  const { data: beninCapabilities } = await supabaseAdmin.from("payment_provider_country_capabilities")
+    .select("provider_id,coverage_status,enabled").eq("country_code", "BJ").eq("capability_type", "payer_collection")
+    .eq("enabled", true).eq("coverage_status", "merchant_confirmed");
+  const { data: beninCountries } = await supabaseAdmin.from("payment_countries")
+    .select("provider_id,coverage_status,settlement_status,enabled").eq("merchant_country", "BJ").eq("payer_country", "BJ")
+    .eq("currency", "XOF").eq("enabled", true).eq("coverage_status", "merchant_confirmed").eq("settlement_status", "confirmed");
   const hasConfirmedBeninMethod = (id: string) => Boolean(beninMethods?.some((item) => item.provider_id === id
     && ["mtn_momo", "moov_money", "celtiis_cash"].includes(String(item.method_id))));
+  const hasConfirmedBeninCoverage = (id: string) => hasConfirmedBeninMethod(id)
+    && Boolean(beninCapabilities?.some((item) => item.provider_id === id))
+    && Boolean(beninCountries?.some((item) => item.provider_id === id));
   const providerReady = (id: string, requireRecentApiCheck = true) => {
     const provider = providers?.find((item) => item.id === id);
     return Boolean(provider?.enabled && provider.environment === "live"
@@ -119,8 +128,8 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   };
   return {
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
-      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay") && hasConfirmedBeninMethod("fedapay") && visible.mobile_money,
-    qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && hasConfirmedBeninMethod("qospay") && visible.mobile_money,
+      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay") && hasConfirmedBeninCoverage("fedapay") && visible.mobile_money,
+    qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && hasConfirmedBeninCoverage("qospay") && visible.mobile_money,
     kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
     visible,
   };
