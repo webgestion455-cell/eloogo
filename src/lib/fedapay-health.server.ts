@@ -21,16 +21,32 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {
+    // Keep diagnostics useful without logging raw provider bodies, which may contain
+    // customer or transaction data. Only a short, allow-listed machine error code survives.
+    const responseText = await response.text().catch(() => "");
+    let providerCode = "";
+    try {
+      const body = JSON.parse(responseText) as Record<string, unknown>;
+      const nestedError = body.error && typeof body.error === "object"
+        ? body.error as Record<string, unknown> : null;
+      const candidate = body.code ?? nestedError?.code ?? body.type ?? body.error;
+      if (typeof candidate === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(candidate)) {
+        providerCode = candidate;
+      }
+    } catch {
+      // Non-JSON responses are represented by the HTTP status only.
+    }
     console.error("FedaPay API key check rejected", {
       httpStatus: response.status,
       apiHost: new URL(base).hostname,
       keyType,
       keyLength: key.length,
       keyFingerprint,
+      providerCode: providerCode || undefined,
     });
     throw new Error(response.status === 401 || response.status === 403
       ? `fedapay_invalid_credentials_http_${response.status}_${keyType}_${keyFingerprint}`
-      : `fedapay_api_unavailable_http_${response.status}_${keyFingerprint}`);
+      : `fedapay_api_unavailable_http_${response.status}_${providerCode || "unknown"}_${keyFingerprint}`);
   }
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
