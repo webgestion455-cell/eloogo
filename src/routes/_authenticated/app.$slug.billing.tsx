@@ -57,7 +57,7 @@ function Billing() {
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
       const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
-      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
+      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], cfg: c };
     },
   });
 
@@ -185,7 +185,7 @@ function Billing() {
         setQosStatus("pending");
         toast.info("Demande envoyée. Confirmez le paiement sur votre téléphone. ElooGo vérifie automatiquement le statut auprès de QosPay.");
       } else {
-        const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
+        const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: "fedapay" } });
         if (r.status === "redirect") window.location.href = r.url;
         else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
       }
