@@ -1,7 +1,7 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest, submitPublicReview, submitPublicRestaurantReservation } from "@/lib/public-site.functions";
 import { cancelPendingOrder, getAvailableOrderPaymentMethods, startOrderCheckout, verifyFedaPayReturn, verifyKkiapayOrder } from "@/lib/order-checkout.functions";
-import { runKkiapayWidget } from "@/lib/kkiapay-widget.client";
+import { runKkiapayWidget } from "@/lib/kkiapay-widget";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
