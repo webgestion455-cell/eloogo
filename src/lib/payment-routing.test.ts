@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSafeToFailover, isProviderReadyForLivePayments, resolvePaymentRoute, type ProviderRouteCandidate } from "./payment-routing";
+import { isSafeToFailover, isProviderReadyForLivePayments, normalizePaymentCountry, resolvePaymentRoute, type ProviderRouteCandidate } from "./payment-routing";
 const base = (provider: ProviderRouteCandidate["provider"], priority: number): ProviderRouteCandidate => ({
   provider, enabled: true, environment: "live", accountStatus: "active", priority,
   supportedPurposes: ["eloogo_subscription","eloogo_live_credits","eloogo_domain","merchant_order","public_site"],
@@ -8,6 +8,16 @@ const base = (provider: ProviderRouteCandidate["provider"], priority: number): P
   confirmedMethods: ["mtn_momo","moov_money","celtiis_cash","visa","mastercard"],
 });
 describe("central payment routing", () => {
+  it("normalizes localized country names used by tenant profiles", () => {
+    expect(normalizePaymentCountry("Bénin")).toBe("BJ");
+    expect(normalizePaymentCountry("Côte d'Ivoire")).toBe("CI");
+    expect(normalizePaymentCountry("Cameroun")).toBe("CM");
+    expect(normalizePaymentCountry("Togo")).toBe("TG");
+  });
+  it("applies Benin routing to the localized tenant country name", () => {
+    expect(resolvePaymentRoute({merchantCountry:"Bénin",payerCountry:"Bénin",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
+  });
   it("prioritizes QosPay then KKiaPay in Benin and excludes FedaPay by default", () => {
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
       [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
