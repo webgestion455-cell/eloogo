@@ -84,6 +84,8 @@ function LiveMessageWalletPage(){
 
  if(tenant.sector!=="live_chat"||!can("billing.manage")) return <Forbidden/>;
  async function buy(){
+  window.location.assign(`/app/${tenant.slug}/payment?purpose=live_credits&quantity=${encodeURIComponent(quantity)}`);
+  return;
   if(isBenin&&!restoreDone){toast.info("Vérification de vos éventuels paiements en cours…");return;}
   if(qosReference&&qosStatus!=="failed"){toast.info("Une demande QosPay est encore en cours ou nécessite une vérification. N'effectuez pas un second paiement.");return;}
   setBusy(true);
@@ -122,7 +124,7 @@ function LiveMessageWalletPage(){
    <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-3"><Wallet className="h-5 w-5"/></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">{unitPrice.toLocaleString("fr-FR")} FCFA par message prépayé, sans abonnement supplémentaire.</p></div></div>
    <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
    <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={e=>setQuantity(e.target.value)} />
-   {isBenin&&<div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+   {isBenin&&<div className="hidden space-y-3 rounded-xl border bg-muted/20 p-4">
     <p className="text-sm font-semibold">{config.data?.qospay ? "Paiement Mobile Money par QosPay" : "Paiement Mobile Money par FedaPay"}</p>
     {!config.data?.qospay?<p className="text-sm text-muted-foreground">{config.data?.fedapay ? "FedaPay est proposé pour régler cet achat. Vous serez redirigé vers son espace de paiement sécurisé." : "Aucun prestataire n'est actuellement disponible. Réessayez ultérieurement."}</p>:<>
      <label className="block space-y-1 text-sm"><span className="font-medium">Opérateur Mobile Money</span>
@@ -140,7 +142,7 @@ function LiveMessageWalletPage(){
     <p className="mt-1 text-xs text-muted-foreground">Référence : {qosReference}</p>
     <p className="mt-1 text-xs text-muted-foreground">{qosStatus==="failed"?"Vous pouvez effectuer une nouvelle tentative.":qosStatus==="review_required"?"Ne relancez pas ce paiement ; contactez le support ElooGo.":"Ne relancez pas un second paiement. Le statut est vérifié automatiquement."}</p>
    </div>}
-   <Button onClick={buy} disabled={busy||query.isLoading||config.isLoading||!Number.isInteger(Number(quantity))||Number(quantity)<1||Number(quantity)>1000000||(isBenin ? (config.data?.qospay ? (!restoreDone||!qosOperator||!qosPhone.trim()) : !config.data?.fedapay) : !config.data?.fedapay)||(Boolean(qosReference)&&qosStatus!=="failed")} className="w-full sm:w-auto">{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Acheter des crédits</Button>
+   <Button onClick={buy} disabled={busy||query.isLoading||config.isLoading||!Number.isInteger(Number(quantity))||Number(quantity)<1||Number(quantity)>1000000} className="w-full sm:w-auto">{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<ArrowUpRight className="mr-2 h-4 w-4"/>}Acheter des crédits</Button>
    <p className="text-xs text-muted-foreground">Les crédits sont ajoutés uniquement après confirmation du paiement par le prestataire. Une simple demande acceptée ou en attente ne crédite jamais le portefeuille.</p>
   </section>
   <section className="rounded-xl border p-5">
