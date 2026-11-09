@@ -205,6 +205,32 @@ export async function getMessages(
  * Subscribe to authorized message changes for one conversation.
  * Realtime delivery is still subject to the table's Supabase RLS policies.
  */
+
+/** Refresh the authorized conversation list when conversation metadata changes. */
+export function subscribeToConversations(
+  tenantId: string,
+  onChange: () => void,
+) {
+  const client = requireSupabase();
+  const channel = client
+    .channel(`mobile-conversations:${tenantId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'tenant_conversations',
+        filter: `tenant_id=eq.${tenantId}`,
+      },
+      () => onChange(),
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
 export function subscribeToMessages(
   tenantId: string,
   conversationId: string,
