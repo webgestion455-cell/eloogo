@@ -27,9 +27,11 @@ describe("central payment routing", () => {
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
       [qos,base("fedapay",2),base("kkiapay",3)])).toMatchObject({status:"routable",primary:"kkiapay",fallbacks:[]});
   });
-  it("allows FedaPay for an eligible non-Benin payer, not for Benin", () => {
-    expect(resolvePaymentRoute({merchantCountry:"CI",payerCountry:"CI",currency:"XOF",purpose:"merchant_order",method:"mtn_momo",providerOverride:"fedapay"},
-      [base("fedapay",1),base("kkiapay",2),base("qospay",3)]).status).toBe("routable");
+  it("allows FedaPay for an eligible non-Benin payer, but never for a Benin merchant or payer", () => {
+    const providers = [base("fedapay",1),base("kkiapay",2),base("qospay",3)];
+    expect(resolvePaymentRoute({merchantCountry:"CI",payerCountry:"CI",currency:"XOF",purpose:"merchant_order",method:"mtn_momo",providerOverride:"fedapay"},providers).status).toBe("routable");
+    expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo",providerOverride:"fedapay"},providers).status).toBe("unavailable");
+    expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"CI",currency:"XOF",purpose:"merchant_order",method:"mtn_momo",providerOverride:"fedapay"},providers).status).toBe("unavailable");
   });
   it("does not route an account awaiting provider verification", () => {
     const p=base("qospay",1); p.accountStatus="pending_verification";
