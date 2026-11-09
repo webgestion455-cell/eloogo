@@ -1,8 +1,8 @@
 import { resolveFedaPayBase } from "./fedapay-environment";
 
-export type FedaPayApiCheck = { authenticated: true; resource: "transactions"; sampleCount: number | null };
+export type FedaPayApiCheck = { authenticated: true; resource: "settings"; sampleCount: number | null };
 
-/** Verify the FedaPay key against the same documented read-only API resource used by checkout. No charge is created. */
+/** Verify the FedaPay key against the same documented read-only settings resource. No charge is created. */
 export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: string): Promise<FedaPayApiCheck> {
   const key = secretKey.trim();
   if (!key) throw new Error("fedapay_not_configured");
@@ -13,9 +13,9 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
   const keyType = /^sk_live_/i.test(key) ? "live_secret"
     : /^sk_(sandbox|test)_/i.test(key) ? "sandbox_secret" : "unrecognized_secret_format";
 
-  // Use the documented payment API read endpoint, not the dashboard-only account-management API.
+  // Use the documented read-only API settings endpoint.
   // Listing transactions is read-only and does not create a charge.
-  const response = await fetch(`${base}/v1/transactions`, {
+  const response = await fetch(`${base}/v1/settings`, {
     method: "GET",
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
     signal: AbortSignal.timeout(15000),
@@ -42,7 +42,7 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
   }
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("fedapay_invalid_api_response");
-  const rows = payload.transactions ?? payload["v1/transactions"] ?? payload.data;
+  const rows = payload.settings ?? payload["v1/settings"] ?? payload.data;
   if (payload.success !== true || !Array.isArray(rows)) throw new Error("fedapay_invalid_api_response");
-  return { authenticated: true, resource: "transactions", sampleCount: rows.length };
+  return { authenticated: true, resource: "settings", sampleCount: rows.length };
 }
