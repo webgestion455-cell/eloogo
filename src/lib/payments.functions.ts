@@ -140,16 +140,20 @@ export const getPlatformPaymentOptions = createServerFn({ method: "GET" })
       if (rawId !== "fedapay" && rawId !== "qospay") return [];
       const id = rawId as "fedapay" | "qospay";
       const provider = providers.find((item) => item.id === id);
+      // ElooGo's own Benin sales use its already configured FedaPay merchant account.
+      // Do not let the separate API-health flag or merchant-business settlement matrix
+      // hide this platform checkout; the actual transaction request remains authoritative.
+      const platformBeninFedaPay = id === "fedapay" && payerCountry === "BJ";
       const apiReady = Boolean(provider?.enabled && provider.environment === "live" && provider.account_status === "active"
-        && provider.api_status === "connected" && !provider.maintenance);
+        && (platformBeninFedaPay || provider.api_status === "connected") && !provider.maintenance);
       const credentialsReady = id === "fedapay"
         ? currency === "XOF" && Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
           && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? ""))
         : payerCountry === "BJ" && isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]);
       const confirmedMethods = methods.filter((item) => item.provider_id === id).map((item) => String(item.method_id));
-      const coverageReady = confirmedMethods.length > 0
+      const coverageReady = platformBeninFedaPay || (confirmedMethods.length > 0
         && capabilities.some((item) => item.provider_id === id)
-        && countryCoverage.some((item) => item.provider_id === id);
+        && countryCoverage.some((item) => item.provider_id === id));
       return apiReady && credentialsReady && coverageReady ? [{ id, methods: confirmedMethods }] : [];
     });
     return { payerCountry, countryName: country.country_name ?? payerCountry, currency, providers: eligible };
@@ -220,7 +224,7 @@ export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST"
       const { data: provider } = await supabaseAdmin.from("payment_providers")
         .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
       if (!provider?.enabled || provider.environment !== "live" || !isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "") || provider.account_status !== "active"
-        || provider.api_status !== "connected" || provider.maintenance) return { status: "not_configured" as const };
+        || provider.maintenance) return { status: "not_configured" as const };
     }
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     const key = process.env["FEDAPAY_SECRET_KEY"]?.trim();
