@@ -303,7 +303,7 @@ export const startQosPaySubscriptionCollection = createServerFn({ method: "POST"
     const { data: qosProvider } = await supabaseAdmin.from("payment_providers")
       .select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
     if (!qosProvider?.enabled || qosProvider.environment !== "live" || qosProvider.account_status !== "active"
-      || qosProvider.api_status !== "connected" || qosProvider.maintenance) throw new Error("payment_provider_not_ready");
+      || qosProvider.maintenance) throw new Error("payment_provider_not_ready");
     const [{ data: price }] = await Promise.all([
       context.supabase.from("plan_prices").select("currency,monthly,yearly").eq("plan_code", data.plan).eq("region", data.region).single(),
     ]);
