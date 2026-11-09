@@ -1,8 +1,12 @@
 import { resolveFedaPayBase } from "./fedapay-environment";
 
-export type FedaPayApiCheck = { authenticated: true; resource: "accounts"; sampleCount: number | null };
+export type FedaPayApiCheck = { authenticated: true; resource: "transactions"; sampleCount: number | null };
 
-/** Verify the FedaPay key against the same documented read-only API resource used by checkout. No charge is created. */
+/**
+ * Read-only credential check against FedaPay's documented transaction-list endpoint.
+ * Do not use undocumented account endpoints: a false negative must never make a valid
+ * merchant key appear broken in Superadmin.
+ */
 export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: string): Promise<FedaPayApiCheck> {
   const key = secretKey.trim();
   if (!key) throw new Error("fedapay_not_configured");
@@ -13,9 +17,8 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
   const keyType = /^sk_live_/i.test(key) ? "live_secret"
     : /^sk_(sandbox|test)_/i.test(key) ? "sandbox_secret" : "unrecognized_secret_format";
 
-  // FedaPay documents GET /v1/accounts and returns the authenticated account list.
-  // This probes the same API family used to create checkout sessions without charging anyone.
-  const response = await fetch(`${base}/v1/accounts`, {
+  // GET /v1/transactions is listed in FedaPay's current API reference and creates no charge.
+  const response = await fetch(`${base}/v1/transactions?per_page=1`, {
     method: "GET",
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
     signal: AbortSignal.timeout(15000),
@@ -27,7 +30,7 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
       const body = JSON.parse(responseText) as Record<string, unknown>;
       const nestedError = body.error && typeof body.error === "object"
         ? body.error as Record<string, unknown> : null;
-      const candidate = body.code ?? nestedError?.code ?? body.type ?? body.error;
+      const candidate = body.code ?? nestedError?.code ?? body.type;
       if (typeof candidate === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(candidate)) providerCode = candidate;
     } catch {
       // Non-JSON responses are represented by the HTTP status only.
@@ -41,8 +44,12 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
       : `fedapay_api_unavailable_http_${response.status}_${providerCode || "unknown"}_${keyFingerprint}`);
   }
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("fedapay_invalid_api_response");
-  const rows = payload.accounts ?? payload["v1/accounts"] ?? payload.data;
-  if (payload.success !== true || !Array.isArray(rows)) throw new Error("fedapay_invalid_api_response");
-  return { authenticated: true, resource: "accounts", sampleCount: rows.length };
+  const transactions = payload && !Array.isArray(payload)
+    ? payload.transactions ?? payload["v1/transactions"] ?? payload.data
+    : null;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)
+    || payload.success !== true || !Array.isArray(transactions)) {
+    throw new Error("fedapay_invalid_api_response");
+  }
+  return { authenticated: true, resource: "transactions", sampleCount: transactions.length };
 }
