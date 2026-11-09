@@ -6,9 +6,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ActionButton,
   AppScreen,
@@ -24,17 +24,45 @@ import { useColors } from '@/hooks/useColors';
 export default function MessagesScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { activeWorkspace } = useWorkspace();
-  const allowed = activeWorkspace
+  const { activeWorkspace, workspaces, selectWorkspace, isLoading: workspacesLoading } = useWorkspace();
+  const { tenantId, tenantSlug } = useLocalSearchParams<{ tenantId?: string; tenantSlug?: string }>();
+  const targetWorkspace = tenantId
+    ? workspaces.find((workspace) => workspace.id === tenantId)
+    : tenantSlug
+      ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+      : undefined;
+  const workspaceTargetId = tenantId || targetWorkspace?.id;
+  const workspaceReady = (!tenantId && !tenantSlug) || activeWorkspace?.id === workspaceTargetId;
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (
+      workspaceTargetId &&
+      activeWorkspace &&
+      activeWorkspace.id !== workspaceTargetId &&
+      workspaces.some((workspace) => workspace.id === workspaceTargetId)
+    ) {
+      selectWorkspace(workspaceTargetId);
+    }
+  }, [workspaceTargetId, activeWorkspace?.id, workspaces, selectWorkspace]);
+  const allowed = activeWorkspace && workspaceReady
     ? hasPermission(activeWorkspace, 'messages.view')
     : false;
   const query = useQuery({
     queryKey: ['conversations', activeWorkspace?.id],
     queryFn: () => getConversations(activeWorkspace!.id),
-    enabled: Boolean(activeWorkspace && allowed),
+    enabled: Boolean(activeWorkspace && workspaceReady && allowed),
     staleTime: 15_000,
     refetchInterval: 30_000,
   });
+
+  useEffect(() => {
+    if (!activeWorkspace || !allowed) return;
+    return subscribeToConversations(activeWorkspace.id, () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['conversations', activeWorkspace.id],
+      });
+    });
+  }, [activeWorkspace?.id, allowed, queryClient]);
 
   return (
     <AppScreen

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -27,11 +27,24 @@ export default function RecordsScreen() {
   const colors = useColors();
   const router = useRouter();
   const { user } = useAuth();
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces, selectWorkspace } = useWorkspace();
+  const { tenantId, tenantSlug } = useLocalSearchParams<{ tenantId?: string; tenantSlug?: string }>();
+  const targetWorkspace = tenantId
+    ? workspaces.find((workspace) => workspace.id === tenantId)
+    : tenantSlug
+      ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+      : undefined;
+  const workspaceTargetId = tenantId || targetWorkspace?.id;
+  const workspaceReady = (!tenantId && !tenantSlug) || activeWorkspace?.id === workspaceTargetId;
+  useEffect(() => {
+    if (workspaceTargetId && activeWorkspace && activeWorkspace.id !== workspaceTargetId) {
+      selectWorkspace(workspaceTargetId);
+    }
+  }, [workspaceTargetId, activeWorkspace?.id, selectWorkspace]);
   const recordsQuery = useQuery({
     queryKey: ['records', activeWorkspace?.id],
     queryFn: () => getRecords(activeWorkspace!.id),
-    enabled: Boolean(activeWorkspace && user),
+    enabled: Boolean(activeWorkspace && workspaceReady && user),
     staleTime: 20_000,
   });
   const visibleRecords =
@@ -69,7 +82,7 @@ export default function RecordsScreen() {
             />
           }
         />
-      ) : recordsQuery.isLoading ? (
+      ) : !workspaceReady || recordsQuery.isLoading ? (
         <LoadingPanel label="Chargement de l’activité…" />
       ) : recordsQuery.error ? (
         <StatePanel

@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type ScrollViewProps,
   type TextInputProps,
 } from 'react-native';
@@ -19,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type AppScreenProps = {
   children: ReactNode;
+  header?: ReactNode;
   tabbed?: boolean;
   contentContainerStyle?: ScrollViewProps['contentContainerStyle'];
   refreshControl?: ScrollViewProps['refreshControl'];
@@ -26,24 +28,46 @@ type AppScreenProps = {
 
 export function AppScreen({
   children,
+  header,
   tabbed = true,
   contentContainerStyle,
   refreshControl,
 }: AppScreenProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const horizontalPadding = width < 360 ? 14 : width >= 768 ? 32 : 20;
+  const contentWidth = width >= 768 ? 1040 : undefined;
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]}>
+      {header ? (
+        <View
+          style={[
+            styles.fixedHeader,
+            {
+              paddingTop:
+                Platform.OS === 'web'
+                  ? Math.max(67, insets.top + 12)
+                  : insets.top + 12,
+              paddingHorizontal: horizontalPadding,
+              maxWidth: contentWidth,
+            },
+          ]}
+        >
+          {header}
+        </View>
+      ) : null}
       <ScrollView
         keyboardShouldPersistTaps="handled"
         refreshControl={refreshControl}
         contentContainerStyle={[
           styles.screenContent,
           {
-            paddingTop:
-              Platform.OS === 'web'
-                ? Math.max(67, insets.top + 12)
-                : insets.top + 12,
+            width: '100%',
+            alignSelf: 'center',
+            maxWidth: contentWidth,
+            paddingHorizontal: horizontalPadding,
+            paddingTop: header ? 8 : Platform.OS === 'web' ? Math.max(67, insets.top + 12) : insets.top + 12,
             paddingBottom:
               Platform.OS === 'web'
                 ? tabbed
@@ -338,7 +362,8 @@ export function StatusPill({ label, positive = false }: { label: string; positiv
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  screenContent: { paddingHorizontal: 20, gap: 18 },
+  screenContent: { gap: 18 },
+  fixedHeader: { alignSelf: 'center', width: '100%', paddingBottom: 6 },
   brandHeader: {
     alignItems: 'center',
     flexDirection: 'row',

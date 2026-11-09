@@ -1,1 +1,7 @@
 project_id = "oibvuplacrxpycqcfwmy"
+
+[functions.eloogo-notification-dispatch]
+verify_jwt = false
+
+[functions.mobile-message-media]
+verify_jwt = true

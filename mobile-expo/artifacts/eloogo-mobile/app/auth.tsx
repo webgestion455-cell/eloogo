@@ -19,6 +19,7 @@ import {
 } from '@/src/lib/supabase';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useColors } from '@/hooks/useColors';
+import { GoogleMark } from '@/src/components/GoogleMark';
 
 type AuthMode = 'login' | 'register' | 'reset';
 const LOGIN_REDIRECT = 'app.eloogo://login-callback/';
@@ -333,14 +334,26 @@ export default function AuthScreen() {
                 </Text>
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
               </View>
-              <ActionButton
-                label="Continuer avec Google"
-                icon="chrome"
-                variant="quiet"
-                onPress={() => void continueWithGoogle()}
-                disabled={busy}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Continuer avec Google"
                 testID="auth-google"
-              />
+                disabled={busy}
+                onPress={() => void continueWithGoogle()}
+                style={({ pressed }) => [
+                  styles.googleButton,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    opacity: busy ? 0.55 : pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                <GoogleMark size={20} />
+                <Text style={[styles.googleButtonText, { color: colors.foreground }]}>
+                  Continuer avec Google
+                </Text>
+              </Pressable>
             </>
           ) : null}
 
@@ -374,6 +387,8 @@ export default function AuthScreen() {
 }
 
 const styles = StyleSheet.create({
+  googleButton: { alignItems: 'center', borderRadius: 15, borderWidth: 1, flexDirection: 'row', gap: 12, justifyContent: 'center', minHeight: 50, paddingHorizontal: 16 },
+  googleButtonText: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
   root: { flex: 1 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   content: { gap: 28, paddingHorizontal: 22 },

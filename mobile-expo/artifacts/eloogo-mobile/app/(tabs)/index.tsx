@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -39,15 +39,30 @@ export default function HomeScreen() {
   const {
     workspaces,
     activeWorkspace,
+    selectWorkspace,
     isLoading: spacesLoading,
     error: spacesError,
     refreshWorkspaces,
   } = useWorkspace();
+  const { tenantId, tenantSlug } = useLocalSearchParams<{ tenantId?: string; tenantSlug?: string }>();
+  const targetWorkspace = tenantId
+    ? workspaces.find((workspace) => workspace.id === tenantId)
+    : tenantSlug
+      ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+      : undefined;
+  const workspaceTargetId = tenantId || targetWorkspace?.id;
+  const workspaceReady = (!tenantId && !tenantSlug) || activeWorkspace?.id === workspaceTargetId;
+
+  useEffect(() => {
+    if (workspaceTargetId && activeWorkspace && activeWorkspace.id !== workspaceTargetId) {
+      selectWorkspace(workspaceTargetId);
+    }
+  }, [workspaceTargetId, activeWorkspace?.id, selectWorkspace]);
 
   const recordsQuery = useQuery({
     queryKey: ['records', activeWorkspace?.id],
     queryFn: () => getRecords(activeWorkspace!.id),
-    enabled: Boolean(activeWorkspace && user),
+    enabled: Boolean(activeWorkspace && workspaceReady && user),
     staleTime: 20_000,
   });
   const notificationsQuery = useQuery({
@@ -60,7 +75,7 @@ export default function HomeScreen() {
     queryKey: ['conversations', activeWorkspace?.id],
     queryFn: () => getConversations(activeWorkspace!.id),
     enabled: Boolean(
-      activeWorkspace && hasPermission(activeWorkspace, 'messages.view'),
+      activeWorkspace && workspaceReady && hasPermission(activeWorkspace, 'messages.view'),
     ),
     staleTime: 15_000,
   });
@@ -86,7 +101,7 @@ export default function HomeScreen() {
 
   const refresh = async () => {
     const tasks: Promise<unknown>[] = [refreshWorkspaces()];
-    if (activeWorkspace && user) {
+    if (activeWorkspace && workspaceReady && user) {
       tasks.push(recordsQuery.refetch(), notificationsQuery.refetch());
       if (hasPermission(activeWorkspace, 'messages.view')) {
         tasks.push(messagesQuery.refetch());
@@ -95,8 +110,44 @@ export default function HomeScreen() {
     await Promise.all(tasks);
   };
 
+  if ((tenantId || tenantSlug) && !workspaceReady) {
+    return (
+      <AppScreen>
+        {spacesLoading ? (
+          <LoadingPanel label="Ouverture de votre espace…" />
+        ) : (
+          <StatePanel
+            icon="briefcase"
+            title="Espace introuvable"
+            message="Cet espace n’est pas disponible avec votre compte."
+            action={<ActionButton label="Voir mes espaces" icon="grid" onPress={() => router.push('/(tabs)/spaces')} />}
+          />
+        )}
+      </AppScreen>
+    );
+  }
+
   return (
     <AppScreen
+      header={
+        <BrandHeader
+          rightAction={
+            <View style={styles.headerActions}>
+              <IconButton
+                icon="bell"
+                accessibilityLabel="Notifications"
+                badge={unreadCount > 0}
+                onPress={() => router.push('/(tabs)/notifications')}
+              />
+              <IconButton
+                icon="user"
+                accessibilityLabel="Mon profil"
+                onPress={() => router.push('/profile')}
+              />
+            </View>
+          }
+        />
+      }
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -105,24 +156,6 @@ export default function HomeScreen() {
         />
       }
     >
-      <BrandHeader
-        rightAction={
-          <View style={styles.headerActions}>
-            <IconButton
-              icon="bell"
-              accessibilityLabel="Notifications"
-              badge={unreadCount > 0}
-              onPress={() => router.push('/(tabs)/notifications')}
-            />
-            <IconButton
-              icon="user"
-              accessibilityLabel="Mon profil"
-              onPress={() => router.push('/profile')}
-            />
-          </View>
-        }
-      />
-
       <PageHeading
         eyebrow="Votre espace professionnel"
         title={`Bonjour, ${greetingName}`}

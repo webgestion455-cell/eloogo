@@ -35,7 +35,8 @@
         {
           "configureAndroidBackup": true
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

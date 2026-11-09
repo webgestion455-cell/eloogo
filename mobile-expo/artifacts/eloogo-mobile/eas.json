@@ -36,7 +36,8 @@
         "buildType": "apk",
         "image": "ubuntu-22.04-jdk-17-ndk-r26b"
       },
-      "node": "22.13.0"
+      "node": "22.13.0",
+      "environment": "production"
     }
   },
   "submit": {
