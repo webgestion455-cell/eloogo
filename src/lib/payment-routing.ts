@@ -33,7 +33,7 @@ export function normalizePaymentCountry(value: string): string {
 }
 const normalizeCountry = normalizePaymentCountry;
 const normalizeCurrency = (value: string) => value.trim().toUpperCase();
-export const DEFAULT_COUNTRY_ROUTING: Record<string, PaymentProviderId[]> = { BJ: ["qospay", "fedapay", "kkiapay"] };
+export const DEFAULT_COUNTRY_ROUTING: Record<string, PaymentProviderId[]> = { BJ: ["qospay", "kkiapay"] };
 
 export function resolvePaymentRoute(request: PaymentRouteRequest, providers: ProviderRouteCandidate[],
   countryPriorities: Record<string, PaymentProviderId[]> = DEFAULT_COUNTRY_ROUTING): PaymentRouteDecision {
