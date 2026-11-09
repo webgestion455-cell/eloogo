@@ -24,20 +24,26 @@ import { useColors } from '@/hooks/useColors';
 export default function MessagesScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { activeWorkspace, workspaces, selectWorkspace } = useWorkspace();
-  const { tenantId } = useLocalSearchParams<{ tenantId?: string }>();
-  const workspaceReady = !tenantId || activeWorkspace?.id === tenantId;
+  const { activeWorkspace, workspaces, selectWorkspace, isLoading: workspacesLoading } = useWorkspace();
+  const { tenantId, tenantSlug } = useLocalSearchParams<{ tenantId?: string; tenantSlug?: string }>();
+  const targetWorkspace = tenantId
+    ? workspaces.find((workspace) => workspace.id === tenantId)
+    : tenantSlug
+      ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+      : undefined;
+  const workspaceTargetId = tenantId || targetWorkspace?.id;
+  const workspaceReady = (!tenantId && !tenantSlug) || activeWorkspace?.id === workspaceTargetId;
   const queryClient = useQueryClient();
   useEffect(() => {
     if (
-      tenantId &&
+      workspaceTargetId &&
       activeWorkspace &&
-      activeWorkspace.id !== tenantId &&
-      workspaces.some((workspace) => workspace.id === tenantId)
+      activeWorkspace.id !== workspaceTargetId &&
+      workspaces.some((workspace) => workspace.id === workspaceTargetId)
     ) {
-      selectWorkspace(tenantId);
+      selectWorkspace(workspaceTargetId);
     }
-  }, [tenantId, activeWorkspace?.id, workspaces, selectWorkspace]);
+  }, [workspaceTargetId, activeWorkspace?.id, workspaces, selectWorkspace]);
   const allowed = activeWorkspace && workspaceReady
     ? hasPermission(activeWorkspace, 'messages.view')
     : false;
