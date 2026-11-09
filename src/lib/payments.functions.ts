@@ -78,8 +78,10 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
       const status = Number(qosError?.httpStatus);
       const code = typeof qosError?.responseCode === "string" && /^[A-Za-z0-9_-]{1,24}$/.test(qosError.responseCode)
         ? qosError.responseCode : "";
-      const safeMessage = message.startsWith("QOSPAY_") && message !== "QOSPAY_AUTH_REJECTED" && message !== "QOSPAY_API_REJECTED"
-        ? message
+      const safeMessage = status === 429
+        ? "QOSPAY_RATE_LIMITED_HTTP_429"
+        : message.startsWith("QOSPAY_") && message !== "QOSPAY_AUTH_REJECTED" && message !== "QOSPAY_API_REJECTED"
+          ? message
         : message.startsWith("QOSPAY_AUTH_")
           ? `QOSPAY_AUTH_HTTP_${Number.isInteger(status) && status > 0 ? status : "UNKNOWN"}_CODE_${code || "UNKNOWN"}`
           : message.startsWith("QOSPAY_API_")
