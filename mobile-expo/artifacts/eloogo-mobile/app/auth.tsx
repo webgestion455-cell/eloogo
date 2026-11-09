@@ -32,6 +32,8 @@ export default function AuthScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetCodeSent, setResetCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -47,6 +49,8 @@ export default function AuthScreen() {
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
+    setResetCode('');
+    setResetCodeSent(false);
     setError('');
     setMessage('');
   };
@@ -80,6 +84,10 @@ export default function AuthScreen() {
       setError('Saisissez une adresse e-mail valide.');
       return;
     }
+    if (mode === 'reset' && resetCodeSent && !/^\\d{6}$/.test(resetCode.trim())) {
+      setError('Saisissez le code à 6 chiffres reçu par e-mail.');
+      return;
+    }
     if (mode !== 'reset' && password.length < 8) {
       setError('Le mot de passe doit contenir au moins 8 caractères.');
       return;
@@ -105,14 +113,22 @@ export default function AuthScreen() {
           );
         }
       } else if (mode === 'reset') {
-        const { error: authError } = await auth.resetPasswordForEmail(
-          email.trim(),
-          { redirectTo: 'app.eloogo://reset-password' },
-        );
-        if (authError) throw authError;
-        setMessage(
-          'Si cette adresse est enregistrée, un lien de réinitialisation vous sera envoyé.',
-        );
+        if (!resetCodeSent) {
+          const { error: authError } = await auth.resetPasswordForEmail(email.trim());
+          if (authError) throw authError;
+          setResetCodeSent(true);
+          setMessage(
+            'Si cette adresse est enregistrée, un code de vérification à 6 chiffres vient de lui être envoyé.',
+          );
+        } else {
+          const { error: verifyError } = await auth.verifyOtp({
+            email: email.trim(),
+            token: resetCode.trim(),
+            type: 'recovery',
+          });
+          if (verifyError) throw verifyError;
+          router.replace('/reset-password');
+        }
       } else {
         const { error: authError } = await auth.signInWithPassword({
           email: email.trim(),
@@ -207,7 +223,7 @@ export default function AuthScreen() {
           </Text>
           <Text style={[styles.formSubtitle, { color: colors.mutedForeground }]}>
             {isReset
-              ? 'Nous vous enverrons un lien sécurisé par e-mail.'
+              ? 'Recevez un code de vérification par e-mail, puis choisissez un nouveau mot de passe.'
               : isRegister
                 ? 'Un accès unique à tous vos espaces professionnels.'
                 : 'Connectez-vous pour retrouver votre activité.'}
@@ -236,6 +252,18 @@ export default function AuthScreen() {
               returnKeyType={isReset ? 'send' : 'next'}
               testID="auth-email"
             />
+            {isReset && resetCodeSent ? (
+              <DataField
+                label="Code de vérification"
+                value={resetCode}
+                onChangeText={setResetCode}
+                placeholder="Code à 6 chiffres"
+                keyboardType="number-pad"
+                maxLength={6}
+                autoCapitalize="none"
+                testID="auth-reset-code"
+              />
+            ) : null}
             {!isReset ? (
               <DataField
                 label="Mot de passe"
@@ -271,12 +299,12 @@ export default function AuthScreen() {
               busy
                 ? 'Patientez…'
                 : isReset
-                  ? 'Envoyer le lien'
+                  ? resetCodeSent ? 'Vérifier le code' : 'Envoyer le code'
                   : isRegister
                     ? 'Créer mon compte'
                     : 'Se connecter'
             }
-            icon={isReset ? 'send' : isRegister ? 'user-plus' : 'arrow-right'}
+            icon={isReset ? (resetCodeSent ? 'check' : 'send') : isRegister ? 'user-plus' : 'arrow-right'}
             onPress={() => void submit()}
             disabled={busy}
             testID="auth-submit"
