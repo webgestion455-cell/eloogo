@@ -275,7 +275,7 @@ Deno.serve(async (request) => {
 
     if (!notification.push_sent_at && expoSubscriptions.length) {
       const validExpoSubscriptions = expoSubscriptions.filter((item) =>
-        /^Expo(nent)?PushToken\\[[^\\]]+\\]$/.test(item.expo_push_token),
+        /^Expo(nent)?PushToken\[[^\]]+\]$/.test(item.expo_push_token),
       );
       if (validExpoSubscriptions.length) {
         if (!subscriptions.length) pushAttemptDelta = 1;
