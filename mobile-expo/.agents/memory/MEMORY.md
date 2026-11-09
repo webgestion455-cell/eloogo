@@ -1,0 +1,1 @@
+- [ElooGo product scope](eloogo-product-scope.md) — the user says the web version is finalized and the mobile app is the remaining deliverable.
