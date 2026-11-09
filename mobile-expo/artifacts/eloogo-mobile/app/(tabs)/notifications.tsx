@@ -117,11 +117,11 @@ export default function NotificationsScreen() {
     try {
       const url = new URL(target, 'https://eloogo.app');
       const pathAllowed =
-        /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-        /^\\/track\\/[a-f0-9]{32}$/.test(url.pathname) ||
-        /^\\/s\\/[a-z0-9-]+$/.test(url.pathname) ||
-        /^\\/admin(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
-        /^\\/support(?:\\/[a-z0-9_-]+)*$/.test(url.pathname);
+        /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+        /^\/track\/[a-f0-9]{32}$/.test(url.pathname) ||
+        /^\/s\/[a-z0-9-]+$/.test(url.pathname) ||
+        /^\/admin(?:\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+        /^\/support(?:\/[a-z0-9_-]+)*$/.test(url.pathname);
       const params = [...url.searchParams];
       const validConversation = (value: string) =>
         /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -130,11 +130,11 @@ export default function NotificationsScreen() {
         (params.length === 1 &&
           ((params[0][0] === 'conversation' &&
             validConversation(params[0][1]) &&
-            (/\\/messages$|\\/chat-clients$|\\/customer-email$/.test(url.pathname) ||
+            (/\/messages$|\/chat-clients$|\/customer-email$/.test(url.pathname) ||
               url.pathname.startsWith('/support/'))) ||
             (params[0][0] === 'supportConversation' &&
               validConversation(params[0][1]) &&
-              /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname))));
+              /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname))));
       if (url.origin !== 'https://eloogo.app' || url.hash || !pathAllowed || !validParams) {
         return;
       }
@@ -142,7 +142,7 @@ export default function NotificationsScreen() {
       const conversationId =
         url.searchParams.get('conversation') ||
         url.searchParams.get('supportConversation');
-      const tenantSlug = url.pathname.match(/^\\/app\\/([^/]+)/)?.[1];
+      const tenantSlug = url.pathname.match(/^\/app\/([^/]+)/)?.[1];
       const targetWorkspace = tenantSlug
         ? workspaces.find((workspace) => workspace.slug === tenantSlug)
         : undefined;
@@ -157,16 +157,16 @@ export default function NotificationsScreen() {
             ...(targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {}),
           },
         });
-      } else if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
+      } else if (/\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
         router.push({
           pathname: '/(tabs)/messages',
           params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
         });
-      } else if (/\\/notifications$/.test(url.pathname)) {
+      } else if (/\/notifications$/.test(url.pathname)) {
         router.push('/(tabs)/notifications');
-      } else if (/^\\/app\\/[^/]+$/.test(url.pathname)) {
+      } else if (/^\/app\/[^/]+$/.test(url.pathname)) {
         router.push('/(tabs)');
-      } else if (/\\/records(?:\\/|$)/.test(url.pathname)) {
+      } else if (/\/records(?:\/|$)/.test(url.pathname)) {
         router.push('/(tabs)/records');
       } else {
         // The mobile home is the safe landing point for authenticated SaaS routes
