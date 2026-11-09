@@ -83,7 +83,7 @@ function PaymentPage() {
   const available = useMemo(() => {
     const items: Array<{ id: "qospay" | "fedapay"; title: string; detail: string; ready: boolean }> = [
       { id: "qospay", title: "QosPay", detail: "Mobile Money · MTN, Moov et Celtiis selon disponibilité", ready: isBenin && Boolean(config.data?.qospay) },
-      { id: "fedapay", title: "FedaPay", detail: "Paiement Mobile Money via la page sécurisée FedaPay", ready: isBenin && Boolean(config.data?.fedapay) },
+      { id: "fedapay", title: "FedaPay", detail: "Paiement Mobile Money via la page sécurisée FedaPay", ready: !isBenin && Boolean(config.data?.fedapay) },
     ];
     return items.filter((item) => item.ready);
   }, [config.data, isBenin]);
