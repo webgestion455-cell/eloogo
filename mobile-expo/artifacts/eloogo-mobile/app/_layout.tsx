@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -14,13 +14,23 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 if (Platform.OS !== 'web') {
   void SplashScreen.preventAutoHideAsync();
 }
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +43,74 @@ const queryClient = new QueryClient({
 });
 
 function RootLayoutNav() {
+  const router = useRouter();
+  const handledResponse = useRef<string | null>(null);
+
+  useEffect(() => {
+    const openFromData = (data: Record<string, unknown>) => {
+      const actionUrl =
+        typeof data.action_url === 'string'
+          ? data.action_url
+          : typeof data.url === 'string'
+            ? data.url
+            : '';
+      let conversationId =
+        typeof data.conversation_id === 'string' ? data.conversation_id : '';
+      if (actionUrl.startsWith('/') && !actionUrl.startsWith('//')) {
+        try {
+          const url = new URL(actionUrl, 'https://eloogo.app');
+          if (url.origin === 'https://eloogo.app') {
+            conversationId =
+              conversationId ||
+              url.searchParams.get('conversation') ||
+              url.searchParams.get('supportConversation') ||
+              '';
+            if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
+              if (!conversationId) {
+                router.push('/(tabs)/messages');
+                return;
+              }
+            } else if (/\\/notifications$/.test(url.pathname)) {
+              router.push('/(tabs)/notifications');
+              return;
+            }
+          }
+        } catch {
+          // Fall through to the notifications inbox.
+        }
+      }
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId)) {
+        router.push({
+          pathname: '/conversation/[id]',
+          params: { id: conversationId },
+        });
+      } else {
+        router.push('/(tabs)/notifications');
+      }
+    };
+
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const requestId = response.notification.request.identifier;
+      if (handledResponse.current === requestId) return;
+      handledResponse.current = requestId;
+      openFromData(
+        response.notification.request.content.data as Record<string, unknown>,
+      );
+    });
+
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (!response) return;
+      const requestId = response.notification.request.identifier;
+      if (handledResponse.current === requestId) return;
+      handledResponse.current = requestId;
+      openFromData(
+        response.notification.request.content.data as Record<string, unknown>,
+      );
+    });
+
+    return () => subscription.remove();
+  }, [router]);
+
   return (
     <Stack screenOptions={{ headerShown: false, headerBackTitle: 'Retour' }}>
       <Stack.Screen name="(tabs)" />
