@@ -235,7 +235,7 @@ export default function ConversationScreen() {
         setSendError('Format non pris en charge. Choisissez une image, un audio ou un document courant.');
         return;
       }
-      const size = asset.size ?? 0;
+      const size = asset.size ?? (await fetch(asset.uri).then((response) => response.blob()).then((blob) => blob.size));
       if (!size || size > 5 * 1024 * 1024) {
         setSendError('La pièce jointe doit peser au maximum 5 Mo.');
         return;
