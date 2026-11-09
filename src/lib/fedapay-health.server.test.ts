@@ -4,12 +4,12 @@ import { verifyFedaPayApiKey } from "./fedapay-health.server";
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("FedaPay API credential check", () => {
-  it("uses the key's environment and the documented read-only transactions endpoint", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, transactions: [] }), { status: 200 }));
+  it("uses the key's environment and the documented read-only customers endpoint", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, customers: [] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await verifyFedaPayApiKey("sk_live_test", "test");
-    expect(result).toEqual({ authenticated: true, resource: "transactions", sampleCount: 0 });
-    expect(fetchMock).toHaveBeenCalledWith("https://api.fedapay.com/v1/transactions?per_page=1", expect.objectContaining({
+    expect(result).toEqual({ authenticated: true, resource: "customers", sampleCount: 0 });
+    expect(fetchMock).toHaveBeenCalledWith("https://api.fedapay.com/v1/customers", expect.objectContaining({
       method: "GET", headers: expect.objectContaining({ Authorization: "Bearer sk_live_test" }),
     }));
   });

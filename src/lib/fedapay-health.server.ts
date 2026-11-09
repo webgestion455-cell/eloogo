@@ -1,9 +1,9 @@
 import { resolveFedaPayBase } from "./fedapay-environment";
 
-export type FedaPayApiCheck = { authenticated: true; resource: "transactions"; sampleCount: number | null };
+export type FedaPayApiCheck = { authenticated: true; resource: "customers"; sampleCount: number | null };
 
 /**
- * Read-only credential check against FedaPay's documented transaction-list endpoint.
+ * Read-only credential check against FedaPay's documented customers-list endpoint.
  * Do not use undocumented account endpoints: a false negative must never make a valid
  * merchant key appear broken in Superadmin.
  */
@@ -17,8 +17,8 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
   const keyType = /^sk_live_/i.test(key) ? "live_secret"
     : /^sk_(sandbox|test)_/i.test(key) ? "sandbox_secret" : "unrecognized_secret_format";
 
-  // GET /v1/transactions is listed in FedaPay's current API reference and creates no charge.
-  const response = await fetch(`${base}/v1/transactions?per_page=1`, {
+  // GET /v1/customers is a documented read-only list endpoint and creates no charge.
+  const response = await fetch(`${base}/v1/customers`, {
     method: "GET",
     headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
     signal: AbortSignal.timeout(15000),
@@ -44,12 +44,12 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
       : `fedapay_api_unavailable_http_${response.status}_${providerCode || "unknown"}_${keyFingerprint}`);
   }
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
-  const transactions = payload && !Array.isArray(payload)
-    ? payload.transactions ?? payload["v1/transactions"] ?? payload.data
+  const customers = payload && !Array.isArray(payload)
+    ? payload.customers ?? payload["v1/customers"] ?? payload.data
     : null;
   if (!payload || typeof payload !== "object" || Array.isArray(payload)
-    || payload.success !== true || !Array.isArray(transactions)) {
+    || payload.success !== true || !Array.isArray(customers)) {
     throw new Error("fedapay_invalid_api_response");
   }
-  return { authenticated: true, resource: "transactions", sampleCount: transactions.length };
+  return { authenticated: true, resource: "customers", sampleCount: customers.length };
 }
