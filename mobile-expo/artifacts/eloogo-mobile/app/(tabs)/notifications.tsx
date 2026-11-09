@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { enableNativePush, disableNativePush, getNativePushStatus } from '@/src/lib/push';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -28,30 +28,43 @@ export default function NotificationsScreen() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { user } = useAuth();
-  const { activeWorkspace, workspaces, selectWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces, selectWorkspace, isLoading: workspacesLoading } = useWorkspace();
+  const { tenantId, tenantSlug } = useLocalSearchParams<{ tenantId?: string; tenantSlug?: string }>();
+  const targetWorkspace = tenantId
+    ? workspaces.find((workspace) => workspace.id === tenantId)
+    : tenantSlug
+      ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+      : undefined;
+  const workspaceTargetId = tenantId || targetWorkspace?.id;
+  const workspaceReady = (!tenantId && !tenantSlug) || activeWorkspace?.id === workspaceTargetId;
+  useEffect(() => {
+    if (workspaceTargetId && activeWorkspace && activeWorkspace.id !== workspaceTargetId) {
+      selectWorkspace(workspaceTargetId);
+    }
+  }, [workspaceTargetId, activeWorkspace?.id, selectWorkspace]);
   const [actionError, setActionError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const query = useQuery({
     queryKey: ['notifications', activeWorkspace?.id, user?.id],
     queryFn: () => getNotifications(activeWorkspace!.id, user!.id),
-    enabled: Boolean(activeWorkspace && user),
+    enabled: Boolean(activeWorkspace && workspaceReady && user),
     staleTime: 15_000,
   });
 
 
   useEffect(() => {
-    if (!activeWorkspace || !user) return;
+    if (!activeWorkspace || !user || !workspaceReady) return;
     return subscribeToNotifications(activeWorkspace.id, user.id, () => {
       void queryClient.invalidateQueries({
         queryKey: ['notifications', activeWorkspace.id, user.id],
       });
     });
-  }, [activeWorkspace?.id, user?.id, queryClient]);
+  }, [activeWorkspace?.id, user?.id, queryClient, workspaceReady]);
 
   useEffect(() => {
     let active = true;
-    if (!activeWorkspace || !user) {
+    if (!activeWorkspace || !user || !workspaceReady) {
       setPushEnabled(false);
       return () => { active = false; };
     }
@@ -63,10 +76,10 @@ export default function NotificationsScreen() {
         if (active) setPushEnabled(false);
       });
     return () => { active = false; };
-  }, [activeWorkspace?.id, user?.id]);
+  }, [activeWorkspace?.id, user?.id, workspaceReady]);
 
   const togglePush = async () => {
-    if (!activeWorkspace || !user || pushBusy) return;
+    if (!activeWorkspace || !user || !workspaceReady || pushBusy) return;
     setPushBusy(true);
     setActionError('');
     try {
@@ -95,7 +108,7 @@ export default function NotificationsScreen() {
   };
 
   const openNotification = async (notification: NonNullable<typeof query.data>[number]) => {
-    if (!activeWorkspace || !user) return;
+    if (!activeWorkspace || !user || !workspaceReady) return;
     setActionError('');
     try {
       if (!notification.read_at) {
@@ -189,6 +202,18 @@ export default function NotificationsScreen() {
       // Ignore malformed destinations; never open an untrusted external URL.
     }
   };
+
+  if ((tenantId || tenantSlug) && !workspaceReady) {
+    return (
+      <AppScreen>
+        {workspacesLoading ? (
+          <LoadingPanel label="Ouverture de votre espace…" />
+        ) : (
+          <StatePanel icon="briefcase" title="Espace introuvable" message="Cet espace n’est pas disponible avec votre compte." action={<ActionButton label="Voir mes espaces" icon="grid" onPress={() => router.push('/(tabs)/spaces')} />} />
+        )}
+      </AppScreen>
+    );
+  }
 
   return (
     <AppScreen
