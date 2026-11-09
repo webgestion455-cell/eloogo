@@ -31,7 +31,16 @@ function LiveMessageWalletPage(){
    const result=await checkout({data:{tenantId:tenant.id,quantity:count}});
    if(result.status==="not_configured"){toast.error("Le paiement Mobile Money n’est pas configuré sur cette plateforme.");return;}
    window.location.assign(result.url);
-  }catch(e){toast.error(e instanceof Error?e.message:"Impossible d’initialiser le paiement.");}
+  }catch(e){
+   const detail=e instanceof Error?e.message:"";
+   if(detail.includes("payment_provider_timeout")){
+    toast.error("FedaPay met trop de temps à répondre. Vérifiez votre historique avant de relancer l’achat : si la transaction a été créée, vos crédits seront ajoutés après confirmation.");
+   }else if(detail.includes("payment_provider_error")){
+    toast.error("FedaPay n’a pas pu préparer le paiement. Aucun crédit n’a été débité par ElooGo ; vérifiez votre historique avant de réessayer.");
+   }else{
+    toast.error(detail||"Impossible d’initialiser le paiement.");
+   }
+  }
   finally{setBusy(false);}
  }
  const wallet=query.data?.wallet;
