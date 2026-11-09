@@ -78,7 +78,7 @@ function RootLayoutNav() {
               if (!conversationId) {
                 router.push({
                   pathname: '/(tabs)/messages',
-                  params: targetWorkspace ? { tenantId: targetWorkspace.id } : {},
+                  params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : tenantSlug ? { tenantSlug } : {},
                 });
                 return;
               }
