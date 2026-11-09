@@ -35,7 +35,7 @@ function PaymentPage() {
   const { tenant, can } = useTenant();
   const search = Route.useSearch();
   const isBenin = normalizePaymentCountry(String(tenant.country ?? "")) === "BJ";
-  const region = isBenin ? "africa" : "world";
+  const region = ["XOF", "GNF"].includes(String(tenant.currency ?? "").toUpperCase()) ? "africa" : "world";
   const cfgFn = useServerFn(paymentsConfigured);
   const qosOperatorsFn = useServerFn(getQosPaySubscriptionOperators);
   const fedaSubscriptionFn = useServerFn(createFedaPaySubscriptionCheckout);
@@ -61,7 +61,7 @@ function PaymentPage() {
   const [restoreDone, setRestoreDone] = useState(false);
   const idempotency = useRef<{ signature: string; key: string } | null>(null);
 
-  const config = useQuery({ queryKey: ["payment-center-config", tenant.id], queryFn: () => cfgFn(), staleTime: 15000 });
+  const config = useQuery({ queryKey: ["payment-center-config", tenant.id], queryFn: () => cfgFn({ data: { tenantId: tenant.id } }), staleTime: 15000 });
   const prices = usePlanPrices();
   const wallet = useQuery({
     queryKey: ["payment-center-live-wallet", tenant.id],
