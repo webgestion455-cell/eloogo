@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -17,7 +17,7 @@ import {
   StatePanel,
   Surface,
 } from '@/src/components/ui';
-import { formatDate, getConversations, hasPermission } from '@/src/lib/data';
+import { formatDate, getConversations, hasPermission, subscribeToConversations } from '@/src/lib/data';
 import { useWorkspace } from '@/src/providers/workspace-provider';
 import { useColors } from '@/hooks/useColors';
 

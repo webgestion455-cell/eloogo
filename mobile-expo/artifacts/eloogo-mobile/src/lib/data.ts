@@ -200,6 +200,98 @@ export async function getMessages(
   return (data ?? []) as ElooGoMessage[];
 }
 
+
+/**
+ * Subscribe to authorized message changes for one conversation.
+ * Realtime delivery is still subject to the table's Supabase RLS policies.
+ */
+
+/** Refresh the authorized conversation list when conversation metadata changes. */
+export function subscribeToConversations(
+  tenantId: string,
+  onChange: () => void,
+) {
+  const client = requireSupabase();
+  const channel = client
+    .channel(`mobile-conversations:${tenantId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'tenant_conversations',
+        filter: `tenant_id=eq.${tenantId}`,
+      },
+      () => onChange(),
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+export function subscribeToMessages(
+  tenantId: string,
+  conversationId: string,
+  onChange: () => void,
+) {
+  const client = requireSupabase();
+  const channel = client
+    .channel(`mobile-messages:${tenantId}:${conversationId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'tenant_messages',
+        filter: `tenant_id=eq.${tenantId}`,
+      },
+      (payload) => {
+        const row = (payload.new ?? payload.old) as
+          | { conversation_id?: string }
+          | undefined;
+        if (row?.conversation_id === conversationId) onChange();
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+/** Subscribe to the signed-in user's notifications in the active tenant. */
+export function subscribeToNotifications(
+  tenantId: string,
+  userId: string,
+  onChange: () => void,
+) {
+  const client = requireSupabase();
+  const channel = client
+    .channel(`mobile-notifications:${tenantId}:${userId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'notifications',
+        filter: `tenant_id=eq.${tenantId}`,
+      },
+      (payload) => {
+        const row = (payload.new ?? payload.old) as
+          | { user_id?: string | null }
+          | undefined;
+        if (row?.user_id === userId) onChange();
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
 export async function sendMessage(
   tenantId: string,
   conversationId: string,

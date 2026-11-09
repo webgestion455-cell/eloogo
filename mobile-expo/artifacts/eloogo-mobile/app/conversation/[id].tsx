@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -24,6 +24,7 @@ import {
   getMessages,
   hasPermission,
   sendMessage,
+  subscribeToMessages,
 } from '@/src/lib/data';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useWorkspace } from '@/src/providers/workspace-provider';
@@ -48,8 +49,20 @@ export default function ConversationScreen() {
     queryFn: () => getMessages(activeWorkspace!.id, String(id)),
     enabled: Boolean(activeWorkspace && id && canView),
     staleTime: 10_000,
-    refetchInterval: 20_000,
   });
+
+  useEffect(() => {
+    if (!activeWorkspace || !id || !canView) return;
+    return subscribeToMessages(activeWorkspace.id, String(id), () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['messages', activeWorkspace.id, id],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['conversations', activeWorkspace.id],
+      });
+    });
+  }, [activeWorkspace?.id, id, canView, queryClient]);
+
   const conversationsQuery = useQuery({
     queryKey: ['conversations', activeWorkspace?.id],
     queryFn: () => getConversations(activeWorkspace!.id),
