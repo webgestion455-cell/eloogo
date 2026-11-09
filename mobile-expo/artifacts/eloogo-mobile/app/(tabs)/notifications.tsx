@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ActionButton,
@@ -24,6 +25,7 @@ import { useColors } from '@/hooks/useColors';
 export default function NotificationsScreen() {
   const colors = useColors();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const { user } = useAuth();
   const { activeWorkspace } = useWorkspace();
   const [actionError, setActionError] = useState('');
@@ -44,18 +46,72 @@ export default function NotificationsScreen() {
     });
   }, [activeWorkspace?.id, user?.id, queryClient]);
 
-  const markRead = async (id: string) => {
+  const openNotification = async (notification: NonNullable<typeof query.data>[number]) => {
     if (!activeWorkspace || !user) return;
     setActionError('');
     try {
-      await markNotificationRead(id, activeWorkspace.id, user.id);
-      await queryClient.invalidateQueries({
-        queryKey: ['notifications', activeWorkspace.id, user.id],
-      });
+      if (!notification.read_at) {
+        await markNotificationRead(notification.id, activeWorkspace.id, user.id);
+        await queryClient.invalidateQueries({
+          queryKey: ['notifications', activeWorkspace.id, user.id],
+        });
+      }
     } catch {
       setActionError(
         'Cette notification n’a pas pu être marquée comme lue. Réessayez.',
       );
+      return;
+    }
+
+    const target = notification.action_url;
+    if (!target || !target.startsWith('/') || target.startsWith('//')) return;
+
+    try {
+      const url = new URL(target, 'https://eloogo.app');
+      const pathAllowed =
+        /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+        /^\\/track\\/[a-f0-9]{32}$/.test(url.pathname) ||
+        /^\\/s\\/[a-z0-9-]+$/.test(url.pathname) ||
+        /^\\/admin(?:\\/[a-z0-9_-]+)*$/.test(url.pathname) ||
+        /^\\/support(?:\\/[a-z0-9_-]+)*$/.test(url.pathname);
+      const params = [...url.searchParams];
+      const validConversation = (value: string) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+      const validParams =
+        params.length === 0 ||
+        (params.length === 1 &&
+          ((params[0][0] === 'conversation' &&
+            validConversation(params[0][1]) &&
+            (/\\/messages$|\\/chat-clients$|\\/customer-email$/.test(url.pathname) ||
+              url.pathname.startsWith('/support/'))) ||
+            (params[0][0] === 'supportConversation' &&
+              validConversation(params[0][1]) &&
+              /^\\/app\\/[a-z0-9-]+(?:\\/[a-z0-9_-]+)*$/.test(url.pathname))));
+      if (url.origin !== 'https://eloogo.app' || url.hash || !pathAllowed || !validParams) {
+        return;
+      }
+
+      const conversationId = url.searchParams.get('conversation');
+      if (conversationId) {
+        router.push({
+          pathname: '/conversation/[id]',
+          params: { id: conversationId },
+        });
+      } else if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
+        router.push('/(tabs)/messages');
+      } else if (/\\/notifications$/.test(url.pathname)) {
+        router.push('/(tabs)/notifications');
+      } else if (/^\\/app\\/[^/]+$/.test(url.pathname)) {
+        router.push('/(tabs)');
+      } else if (/\\/records(?:\\/|$)/.test(url.pathname)) {
+        router.push('/(tabs)/records');
+      } else {
+        // The mobile home is the safe landing point for authenticated SaaS routes
+        // that do not yet have a dedicated native screen.
+        router.push('/(tabs)');
+      }
+    } catch {
+      // Ignore malformed destinations; never open an untrusted external URL.
     }
   };
 
@@ -114,14 +170,12 @@ export default function NotificationsScreen() {
             return (
               <Pressable
                 key={notification.id}
-                accessibilityRole={unread ? 'button' : undefined}
+                accessibilityRole="button"
                 accessibilityLabel={
-                  unread ? `Marquer comme lu : ${notification.title}` : notification.title
+                  `Ouvrir la notification : ${notification.title}`
                 }
                 testID={`notification-${notification.id}`}
-                onPress={() => {
-                  if (unread) void markRead(notification.id);
-                }}
+                onPress={() => void openNotification(notification)}
               >
                 <Surface
                   style={[
