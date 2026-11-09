@@ -167,7 +167,15 @@ function AuthPage() {
             <>
               {mode !== "forgot" && (
                 <>
-                  <Button type="button" variant="outline" className="mt-6 w-full" onClick={google}>Continuer avec Google</Button>
+                  <Button type="button" variant="outline" className="mt-6 w-full" onClick={google}>
+                    <svg aria-hidden="true" viewBox="0 0 48 48" className="mr-2 h-5 w-5 shrink-0">
+                      <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.6-4.1 6v5h6.7c3.9-3.6 6-8.8 6-14.7z"/>
+                      <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5c-1.8 1.2-4.1 2-6.8 2-5.2 0-9.6-3.5-11.2-8.2H5.9v5.2C9.2 39.6 16 44 24 44z"/>
+                      <path fill="#FBBC05" d="M12.8 28c-.4-1.2-.7-2.6-.7-4s.2-2.8.7-4v-5.2H5.9C4.5 17.6 3.7 20.7 3.7 24s.8 6.4 2.2 9.2l6.9-5.2z"/>
+                      <path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.8 29.5 4 24 4 16 4 9.2 8.4 5.9 14.8l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"/>
+                    </svg>
+                    Continuer avec Google
+                  </Button>
                   <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />ou<span className="h-px flex-1 bg-border" /></div>
                 </>
               )}
