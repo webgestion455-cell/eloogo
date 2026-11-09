@@ -84,7 +84,7 @@ export default function AuthScreen() {
       setError('Saisissez une adresse e-mail valide.');
       return;
     }
-    if (mode === 'reset' && resetCodeSent && !/^\\d{6}$/.test(resetCode.trim())) {
+    if (mode === 'reset' && resetCodeSent && !/^\d{6}$/.test(resetCode.trim())) {
       setError('Saisissez le code à 6 chiffres reçu par e-mail.');
       return;
     }
