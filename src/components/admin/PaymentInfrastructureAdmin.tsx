@@ -43,7 +43,7 @@ function providerErrorMessage(value: string | null, provider: ProviderRow["id"])
   if (value.startsWith("fedapay_invalid_credentials")) return "Le prestataire refuse la clé de production. Vérifiez la clé secrète active et l'environnement du compte.";
   if (value.startsWith("fedapay_api_unavailable_http_400")) return "Le contrôle de connexion FedaPay a été rejeté (HTTP 400). Cela ne suffit pas à conclure que la clé API est invalide.";
   if (value.startsWith("fedapay_api_unavailable")) return "Le service FedaPay n'a pas répondu correctement. Réessayez le contrôle de connexion.";
-  if (value === "QOSPAY_RATE_LIMITED_HTTP_429") return "QosPay a temporairement limité les requêtes (HTTP 429). Cela ne prouve pas que les identifiants sont invalides ; réessayez après un délai.";
+  if (value === "QOSPAY_RATE_LIMITED_HTTP_429" || value.startsWith("QOSPAY_AUTH_HTTP_429") || value.startsWith("QOSPAY_API_HTTP_429")) return "QosPay a temporairement limité les requêtes (HTTP 429). Cela ne prouve pas que les identifiants sont invalides ; réessayez après un délai.";
   if (value.startsWith("QOSPAY_AUTH_")) return "QosPay a refusé l'authentification. Les accès API doivent être confirmés auprès de QOSIC.";
   if (value.startsWith("QOSPAY_API_") || value === "QOSPAY_API_CONNECTION_FAILED") return "La connexion QosPay n'a pas pu être vérifiée. Vérifiez les accès et l'activation du compte.";
   if (value === "QOSPAY_LIVE_CREDENTIALS_NOT_CONFIRMED") return "Les accès d'encaissement en production ne sont pas encore confirmés.";
