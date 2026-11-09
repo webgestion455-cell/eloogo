@@ -100,38 +100,52 @@ export const verifyQosPayConnection = createServerFn({ method: "POST" })
     }
   });
 
-export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
-  const { visibleMethods } = await import("./payment-visibility.server");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const visible = await visibleMethods();
-  const { data: providers } = await supabaseAdmin.from("payment_providers")
-    .select("id,enabled,environment,account_status,api_status,maintenance")
-    .in("id", ["fedapay", "kkiapay", "qospay"]);
-  const { data: beninMethods } = await supabaseAdmin.from("provider_payment_methods")
-    .select("provider_id,method_id,currency,coverage_status,enabled")
-    .eq("country_code", "BJ").eq("currency", "XOF").eq("enabled", true).eq("coverage_status", "merchant_confirmed");
-  const { data: beninCountries } = await supabaseAdmin.from("payment_countries")
-    .select("provider_id,coverage_status,settlement_status,enabled").eq("merchant_country", "BJ").eq("payer_country", "BJ")
-    .eq("currency", "XOF").eq("enabled", true).eq("coverage_status", "merchant_confirmed"); // Collection eligibility is independent of the later settlement/payout workflow.
-  const hasConfirmedBeninMethod = (id: string) => Boolean(beninMethods?.some((item) => item.provider_id === id
-    && ["mtn_momo", "moov_money", "celtiis_cash"].includes(String(item.method_id))));
-  const hasConfirmedBeninCoverage = (id: string) => hasConfirmedBeninMethod(id)
-    && Boolean(beninCountries?.some((item) => item.provider_id === id));
-  const providerReady = (id: string, requireRecentApiCheck = false) => {
-    const provider = providers?.find((item) => item.id === id);
-    return Boolean(provider?.enabled && provider.environment === "live"
-      && provider.account_status === "active"
-      && (!requireRecentApiCheck || provider.api_status === "connected")
-      && !provider.maintenance);
-  };
-  return {
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
-      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay") && visible.mobile_money,
-    qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && hasConfirmedBeninCoverage("qospay") && visible.mobile_money,
-    kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
-    visible,
-  };
-});
+export const paymentsConfigured = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "billing.manage" });
+    if (!allowed) throw new Error("forbidden");
+    const { data: tenant } = await context.supabase.from("tenants").select("country,currency").eq("id", data.tenantId).maybeSingle();
+    if (!tenant) throw new Error("tenant_not_found");
+    const country = normalizePaymentCountry(String(tenant.country ?? ""));
+    const currency = String(tenant.currency ?? "").toUpperCase();
+    const { visibleMethods } = await import("./payment-visibility.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const visible = await visibleMethods();
+    const [{ data: providers }, { data: countries }, { data: methods }] = await Promise.all([
+      supabaseAdmin.from("payment_providers")
+        .select("id,enabled,environment,account_status,maintenance")
+        .in("id", ["fedapay", "kkiapay", "qospay"]),
+      supabaseAdmin.from("payment_countries").select("provider_id")
+        .eq("merchant_country", country).eq("payer_country", country).eq("currency", currency)
+        .eq("enabled", true).eq("coverage_status", "merchant_confirmed"),
+      supabaseAdmin.from("provider_payment_methods").select("provider_id,method_id")
+        .eq("country_code", country).eq("currency", currency)
+        .eq("enabled", true).eq("coverage_status", "merchant_confirmed"),
+    ]);
+    const providerReady = (id: string) => {
+      const provider = providers?.find((item) => item.id === id);
+      return Boolean(provider?.enabled && provider.environment === "live"
+        && provider.account_status === "active" && !provider.maintenance);
+    };
+    const confirmedCoverage = (id: string) => Boolean(
+      countries?.some((item) => item.provider_id === id)
+      && methods?.some((item) => item.provider_id === id),
+    );
+    const fedapay = country !== "BJ" && ["XOF", "GNF"].includes(currency)
+      && Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
+        && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? ""))
+      && providerReady("fedapay") && confirmedCoverage("fedapay") && visible.mobile_money;
+    const qospay = country === "BJ" && currency === "XOF"
+      && isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
+      && providerReady("qospay") && confirmedCoverage("qospay") && visible.mobile_money;
+    const kkiapay = Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"]
+      && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"]
+      && process.env["KKIAPAY_ENV"] === "live")
+      && providerReady("kkiapay") && confirmedCoverage("kkiapay");
+    return { fedapay, qospay, kkiapay, visible };
+  });
 
 /**
  * One-period subscription payment through FedaPay when it is the selected eligible provider.
