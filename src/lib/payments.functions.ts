@@ -119,7 +119,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   const hasConfirmedBeninCoverage = (id: string) => hasConfirmedBeninMethod(id)
     && Boolean(beninCapabilities?.some((item) => item.provider_id === id))
     && Boolean(beninCountries?.some((item) => item.provider_id === id));
-  const providerReady = (id: string, requireRecentApiCheck = true) => {
+  const providerReady = (id: string, requireRecentApiCheck = false) => {
     const provider = providers?.find((item) => item.id === id);
     return Boolean(provider?.enabled && provider.environment === "live"
       && provider.account_status === "active"
@@ -128,7 +128,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   };
   return {
     fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"]?.trim() && process.env["FEDAPAY_WEBHOOK_SECRET"]?.trim()
-      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay") && hasConfirmedBeninCoverage("fedapay") && visible.mobile_money,
+      && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")) && providerReady("fedapay") && visible.mobile_money,
     qospay: isQosPayLiveEnabled() && Boolean(process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"]) && providerReady("qospay") && hasConfirmedBeninCoverage("qospay") && visible.mobile_money,
     kkiapay: Boolean(process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live") && providerReady("kkiapay"),
     visible,
@@ -147,6 +147,7 @@ export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST"
     if (!allowed) throw new Error("forbidden");
     const { data: tenantInfo } = await context.supabase.from("tenants").select("slug,country").eq("id", data.tenantId).maybeSingle();
     if (!tenantInfo?.slug) throw new Error("forbidden");
+    if (normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ") throw new Error("invalid_payment_region");
     const retryTo = `/app/${tenantInfo.slug}/billing?plan=${data.plan}&cycle=${data.cycle}`;
     const { data: pr } = await context.supabase.from("plan_prices").select("currency, monthly, yearly").eq("plan_code", data.plan).eq("region", data.region).single();
     if (!pr) throw new Error("invalid_plan");
@@ -162,8 +163,7 @@ export const createFedaPaySubscriptionCheckout = createServerFn({ method: "POST"
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: provider } = await supabaseAdmin.from("payment_providers")
         .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
-      if (!provider?.enabled || provider.environment !== "live" || !isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "") || provider.account_status !== "active"
-        || provider.api_status !== "connected" || provider.maintenance) return { status: "not_configured" as const };
+      if (!provider?.enabled || provider.environment !== "live" || !isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "") || provider.account_status !== "active" || provider.maintenance) return { status: "not_configured" as const };
     }
     if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
     const key = process.env["FEDAPAY_SECRET_KEY"]?.trim();
@@ -539,7 +539,7 @@ export const confirmKkiapayMerchantAccount = createServerFn({ method: "POST" })
     const { data: provider, error: lookupError } = await supabaseAdmin.from("payment_providers")
       .select("enabled,environment,api_status,account_status").eq("id", "kkiapay").maybeSingle();
     if (lookupError || !provider) throw new Error("kkiapay_provider_not_found");
-    if (provider.environment !== "live" || provider.api_status !== "connected"
+    if (provider.environment !== "live"
       || provider.account_status !== "pending_verification" || !process.env["KKIAPAY_WEBHOOK_SECRET"]) {
       throw new Error("kkiapay_live_account_not_ready_for_confirmation");
     }
