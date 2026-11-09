@@ -6,7 +6,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AuthProvider } from '@/src/providers/auth-provider';
-import { WorkspaceProvider } from '@/src/providers/workspace-provider';
+import { WorkspaceProvider, useWorkspace } from '@/src/providers/workspace-provider';
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -44,6 +44,7 @@ const queryClient = new QueryClient({
 
 function RootLayoutNav() {
   const router = useRouter();
+  const { workspaces } = useWorkspace();
   const handledResponse = useRef<string | null>(null);
 
   useEffect(() => {
@@ -65,9 +66,16 @@ function RootLayoutNav() {
               url.searchParams.get('conversation') ||
               url.searchParams.get('supportConversation') ||
               '';
+            const tenantSlug = url.pathname.match(/^\\/app\\/([^/]+)/)?.[1];
+            const targetWorkspace = tenantSlug
+              ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+              : undefined;
             if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
               if (!conversationId) {
-                router.push('/(tabs)/messages');
+                router.push({
+                  pathname: '/(tabs)/messages',
+                  params: targetWorkspace ? { tenantId: targetWorkspace.id } : {},
+                });
                 return;
               }
             } else if (/\\/notifications$/.test(url.pathname)) {
@@ -82,7 +90,16 @@ function RootLayoutNav() {
       if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId)) {
         router.push({
           pathname: '/conversation/[id]',
-          params: { id: conversationId },
+          params: {
+            id: conversationId,
+            ...(typeof actionUrl === 'string' && actionUrl.startsWith('/')
+              ? (() => {
+                  const slug = actionUrl.match(/^\\/app\\/([^/]+)/)?.[1];
+                  const workspace = slug ? workspaces.find((item) => item.slug === slug) : undefined;
+                  return workspace ? { tenantId: workspace.id } : {};
+                })()
+              : {}),
+          },
         });
       } else {
         router.push('/(tabs)/notifications');
