@@ -53,7 +53,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   if(country!=="BJ") throw new Error("invalid_payment_region");
   if(!data.operatorId||!data.msisdn||!data.idempotencyKey) throw new Error("qospay_details_required");
   const {data:provider}=await supabaseAdmin.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id","qospay").maybeSingle();
-  if(!isQosPayLiveEnabled()||!provider?.enabled||provider.environment!=="live"||provider.account_status!=="active"||provider.api_status!=="connected"||provider.maintenance) return {status:"not_configured" as const};
+  if(!isQosPayLiveEnabled()||!provider?.enabled||provider.environment!=="live"||provider.account_status!=="active"||provider.maintenance) return {status:"not_configured" as const};
   const {visibleMethods}=await import("@/lib/payment-visibility.server");
   if(!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
   const groups=qosPayCollectionGroups(await listQosPayOperators(),"BJ");
@@ -107,10 +107,10 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
   }
   return {status:"pending" as const,transRef,total_fcfa:total,quantity:data.quantity};
  }
+ if(normalizePaymentCountry(String(tenant.country??""))==="BJ") return {status:"not_configured" as const};
  const {data:fedapayProvider}=await supabaseAdmin.from("payment_providers")
   .select("enabled,environment,account_status,api_status,maintenance").eq("id","fedapay").maybeSingle();
- if(!fedapayProvider?.enabled||fedapayProvider.environment!=="live"||!isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"],process.env["FEDAPAY_SECRET_KEY"]??"")||fedapayProvider.account_status!=="active"
-  ||fedapayProvider.api_status!=="connected"||fedapayProvider.maintenance) return {status:"not_configured" as const};
+ if(!fedapayProvider?.enabled||fedapayProvider.environment!=="live"||!isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"],process.env["FEDAPAY_SECRET_KEY"]??"")||fedapayProvider.account_status!=="active"||fedapayProvider.maintenance) return {status:"not_configured" as const};
  const key=process.env["FEDAPAY_SECRET_KEY"]?.trim();
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");
