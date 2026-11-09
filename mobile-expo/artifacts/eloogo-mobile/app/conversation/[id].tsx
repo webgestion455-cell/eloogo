@@ -35,19 +35,30 @@ export default function ConversationScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tenantId } = useLocalSearchParams<{ id: string; tenantId?: string }>();
   const { user } = useAuth();
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces, selectWorkspace } = useWorkspace();
+  const workspaceReady = !tenantId || activeWorkspace?.id === tenantId;
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
-  const canView = activeWorkspace
+  useEffect(() => {
+    if (
+      tenantId &&
+      activeWorkspace &&
+      activeWorkspace.id !== tenantId &&
+      workspaces.some((workspace) => workspace.id === tenantId)
+    ) {
+      selectWorkspace(tenantId);
+    }
+  }, [tenantId, activeWorkspace?.id, workspaces, selectWorkspace]);
+  const canView = activeWorkspace && workspaceReady
     ? hasPermission(activeWorkspace, 'messages.view')
     : false;
   const query = useQuery({
     queryKey: ['messages', activeWorkspace?.id, id],
     queryFn: () => getMessages(activeWorkspace!.id, String(id)),
-    enabled: Boolean(activeWorkspace && id && canView),
+    enabled: Boolean(activeWorkspace && workspaceReady && id && canView),
     staleTime: 10_000,
   });
 
@@ -66,7 +77,7 @@ export default function ConversationScreen() {
   const conversationsQuery = useQuery({
     queryKey: ['conversations', activeWorkspace?.id],
     queryFn: () => getConversations(activeWorkspace!.id),
-    enabled: Boolean(activeWorkspace && canView),
+    enabled: Boolean(activeWorkspace && workspaceReady && canView),
     staleTime: 15_000,
   });
   const conversation = conversationsQuery.data?.find(
