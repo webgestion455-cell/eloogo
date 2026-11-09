@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -16,7 +16,7 @@ import {
   StatePanel,
   Surface,
 } from '@/src/components/ui';
-import { getNotifications, markNotificationRead } from '@/src/lib/data';
+import { getNotifications, markNotificationRead, subscribeToNotifications } from '@/src/lib/data';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useWorkspace } from '@/src/providers/workspace-provider';
 import { useColors } from '@/hooks/useColors';
@@ -33,6 +33,16 @@ export default function NotificationsScreen() {
     enabled: Boolean(activeWorkspace && user),
     staleTime: 15_000,
   });
+
+
+  useEffect(() => {
+    if (!activeWorkspace || !user) return;
+    return subscribeToNotifications(activeWorkspace.id, user.id, () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['notifications', activeWorkspace.id, user.id],
+      });
+    });
+  }, [activeWorkspace?.id, user?.id, queryClient]);
 
   const markRead = async (id: string) => {
     if (!activeWorkspace || !user) return;
