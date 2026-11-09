@@ -16,20 +16,23 @@ describe("central payment routing", () => {
   });
   it("applies Benin routing to the localized tenant country name", () => {
     expect(resolvePaymentRoute({merchantCountry:"Bénin",payerCountry:"Bénin",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
-      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["fedapay","kkiapay"]});
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
   });
-  it("prioritizes QosPay, then FedaPay, then KKiaPay in Benin when each route is eligible", () => {
+  it("prioritizes QosPay then KKiaPay in Benin and excludes FedaPay by default", () => {
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
-      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["fedapay","kkiapay"]});
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
   });
-  it("falls back to FedaPay in Benin when QosPay is unavailable", () => {
-    const qos = base("qospay",1); qos.enabled = false;
-    expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
-      [qos,base("fedapay",2),base("kkiapay",3)])).toMatchObject({status:"routable",primary:"fedapay",fallbacks:["kkiapay"]});
+  it("excludes FedaPay when the merchant is in Benin even if the payer is abroad", () => {
+    expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"CI",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
   });
-  it("allows an explicit FedaPay route in Benin when the provider is confirmed and enabled", () => {
+  it("excludes FedaPay when the payer is in Benin even if the merchant is abroad", () => {
+    expect(resolvePaymentRoute({merchantCountry:"CI",payerCountry:"BJ",currency:"XOF",purpose:"merchant_order",method:"mtn_momo"},
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)])).toMatchObject({status:"routable",primary:"qospay",fallbacks:["kkiapay"]});
+  });
+  it("rejects an explicit FedaPay override when Benin is involved", () => {
     expect(resolvePaymentRoute({merchantCountry:"BJ",payerCountry:"CI",currency:"XOF",purpose:"merchant_order",method:"mtn_momo",providerOverride:"fedapay"},
-      [base("fedapay",1),base("kkiapay",2),base("qospay",3)]).status).toBe("routable");
+      [base("fedapay",1),base("kkiapay",2),base("qospay",3)]).status).toBe("unavailable");
   });
   it("does not route an account awaiting provider verification", () => {
     const p=base("qospay",1); p.accountStatus="pending_verification";

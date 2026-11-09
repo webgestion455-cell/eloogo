@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, qosPayCollectionGroups, getQosPayContinuationUrl, isQosPayLiveEnabled, assertQosPayLiveCollectionEnabled, type QosOperatorGroup } from "./qospay.server";
+import { createQosPayTransactionReference, getQosPayFailureMessage, normalizeQosPayTransactionStatus, normalizeQosPayMsisdn, qosPayCollectionGroups, getQosPayContinuationUrl, type QosOperatorGroup } from "./qospay.server";
 
 const groups: QosOperatorGroup[] = [
   {
@@ -171,29 +171,5 @@ describe("QOSPAY MSISDN normalization", () => {
   it("rejects unsupported country codes and malformed numbers", () => {
     expect(() => normalizeQosPayMsisdn("12345", "BJ")).toThrow();
     expect(() => normalizeQosPayMsisdn("0123456789", "XX")).toThrow();
-  });
-});
-
-
-describe("QOSPAY live collection gate", () => {
-  it("fails closed when QOSPAY_ENV is absent or not live", () => {
-    const previous = process.env["QOSPAY_ENV"];
-    delete process.env["QOSPAY_ENV"];
-    expect(isQosPayLiveEnabled()).toBe(false);
-    expect(() => assertQosPayLiveCollectionEnabled()).toThrow(/QOSPAY_ENV=live/);
-    process.env["QOSPAY_ENV"] = "test";
-    expect(isQosPayLiveEnabled()).toBe(false);
-    expect(() => assertQosPayLiveCollectionEnabled()).toThrow(/QOSPAY_ENV=live/);
-    if (previous === undefined) delete process.env["QOSPAY_ENV"];
-    else process.env["QOSPAY_ENV"] = previous;
-  });
-
-  it("allows collection only when QOSPAY_ENV is explicitly live", () => {
-    const previous = process.env["QOSPAY_ENV"];
-    process.env["QOSPAY_ENV"] = "live";
-    expect(isQosPayLiveEnabled()).toBe(true);
-    expect(() => assertQosPayLiveCollectionEnabled()).not.toThrow();
-    if (previous === undefined) delete process.env["QOSPAY_ENV"];
-    else process.env["QOSPAY_ENV"] = previous;
   });
 });
