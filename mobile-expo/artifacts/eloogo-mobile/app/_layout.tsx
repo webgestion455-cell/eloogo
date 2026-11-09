@@ -57,6 +57,8 @@ function RootLayoutNav() {
             : '';
       let conversationId =
         typeof data.conversation_id === 'string' ? data.conversation_id : '';
+      let targetWorkspaceId: string | undefined;
+      let targetTenantSlug: string | undefined;
       if (actionUrl.startsWith('/') && !actionUrl.startsWith('//')) {
         try {
           const url = new URL(actionUrl, 'https://eloogo.app');
@@ -70,6 +72,8 @@ function RootLayoutNav() {
             const targetWorkspace = tenantSlug
               ? workspaces.find((workspace) => workspace.slug === tenantSlug)
               : undefined;
+            targetWorkspaceId = targetWorkspace?.id;
+            targetTenantSlug = tenantSlug;
             if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
               if (!conversationId) {
                 router.push({
@@ -92,13 +96,8 @@ function RootLayoutNav() {
           pathname: '/conversation/[id]',
           params: {
             id: conversationId,
-            ...(typeof actionUrl === 'string' && actionUrl.startsWith('/')
-              ? (() => {
-                  const slug = actionUrl.match(/^\\/app\\/([^/]+)/)?.[1];
-                  const workspace = slug ? workspaces.find((item) => item.slug === slug) : undefined;
-                  return workspace ? { tenantId: workspace.id } : {};
-                })()
-              : {}),
+            ...(targetWorkspaceId ? { tenantId: targetWorkspaceId } : {}),
+            ...(targetTenantSlug ? { tenantSlug: targetTenantSlug } : {}),
           },
         });
       } else {
@@ -126,7 +125,7 @@ function RootLayoutNav() {
     });
 
     return () => subscription.remove();
-  }, [router]);
+  }, [router, workspaces]);
 
   return (
     <Stack screenOptions={{ headerShown: false, headerBackTitle: 'Retour' }}>
