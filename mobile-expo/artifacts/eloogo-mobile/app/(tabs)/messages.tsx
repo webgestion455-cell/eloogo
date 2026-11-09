@@ -127,7 +127,7 @@ export default function MessagesScreen() {
                     numberOfLines={2}
                     style={[styles.preview, { color: colors.mutedForeground }]}
                   >
-                    {conversation.last_message_preview || 'Ouvrir la conversation'}
+                    {'Ouvrir la conversation'}
                   </Text>
                 </View>
                 <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
