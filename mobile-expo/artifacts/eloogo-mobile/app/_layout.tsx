@@ -68,13 +68,13 @@ function RootLayoutNav() {
               url.searchParams.get('conversation') ||
               url.searchParams.get('supportConversation') ||
               '';
-            const tenantSlug = url.pathname.match(/^\\/app\\/([^/]+)/)?.[1];
+            const tenantSlug = url.pathname.match(/^\/app\/([^/]+)/)?.[1];
             const targetWorkspace = tenantSlug
               ? workspaces.find((workspace) => workspace.slug === tenantSlug)
               : undefined;
             targetWorkspaceId = targetWorkspace?.id;
             targetTenantSlug = tenantSlug;
-            if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
+            if (/\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
               if (!conversationId) {
                 router.push({
                   pathname: '/(tabs)/messages',
@@ -82,7 +82,7 @@ function RootLayoutNav() {
                 });
                 return;
               }
-            } else if (/\\/notifications$/.test(url.pathname)) {
+            } else if (/\/notifications$/.test(url.pathname)) {
               router.push('/(tabs)/notifications');
               return;
             }
