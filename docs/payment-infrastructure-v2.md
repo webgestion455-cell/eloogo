@@ -6,7 +6,7 @@ This additive foundation introduces a central routing domain and a separate fina
 ## Provider activation policy
 All providers are created disabled and in test mode. Production routing requires explicit enablement, Cloudflare credentials, a confirmed active merchant account, and a confirmed country/method/currency route. Catalogue entries do not authorize collections.
 
-Benin's default payer-country preference is QosPay, then KKiaPay. FedaPay is not selected by the default rule. Fallback is permitted only after the original attempt has been reconciled and a terminal no-debit result verified.
+Benin's default payer-country preference is QosPay, then KKiaPay. FedaPay is excluded from all Benin routes. Fallback is permitted only after the original attempt has been reconciled and a terminal no-debit result verified.
 
 ## Cloudflare Pages secrets to configure later
 FedaPay: FEDAPAY_SECRET_KEY, FEDAPAY_WEBHOOK_SECRET, FEDAPAY_ENV.
@@ -22,10 +22,10 @@ QosPay: https://eloogo.app/api/webhooks/qospay
 The QosPay callback body is a notification only; confirm transaction status through the authenticated status API before fulfillment. KKiaPay webhook events carry an x-kkiapay-secret signature that must be verified against the configured hash.
 
 ## Commercial boundary
-No shared platform merchant account may collect funds for merchants until the provider has explicitly authorized the SaaS/marketplace model and the merchant account/sub-account arrangement. Otherwise use merchant-owned accounts and direct settlement.
+ElooGo keeps the two existing company collection modes: (1) direct collection using the company's own provider credentials and payment settings already stored in its backoffice; (2) ElooGo platform collection using ElooGo's configured provider account, followed by payout requests through the existing ElooGo payout workflow. Company-level merchant-account onboarding or per-company merchant_payment_accounts records are not prerequisites for platform collection. Provider-specific contractual permissions for platform collection and payouts must still be respected and verified before enabling each provider.
 
 ## Country coverage
-Documented country availability and merchant account activation are separate facts. This migration intentionally enables no country, method, provider, merchant account or routing rule. No card brand, operator or settlement corridor is automatically enabled.
+Documented country availability and ElooGo's global provider account activation are separate facts. This migration intentionally enables no country, method, provider or routing rule. No card brand, operator or settlement corridor is automatically enabled.
 
 
 ## International coverage matrix (2026-11-08)
