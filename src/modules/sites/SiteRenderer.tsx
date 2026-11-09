@@ -1,6 +1,7 @@
 import { sendOrderConfirmation } from "@/lib/email.functions";
 import { submitPublicRequest, submitPublicReview, submitPublicRestaurantReservation } from "@/lib/public-site.functions";
-import { cancelPendingOrder, getAvailableOrderPaymentMethods, markOrderPaymentFailed, startOrderCheckout, verifyFedaPayReturn } from "@/lib/order-checkout.functions";
+import { cancelPendingOrder, getAvailableOrderPaymentMethods, startOrderCheckout, verifyFedaPayReturn, verifyKkiapayOrder } from "@/lib/order-checkout.functions";
+import { runKkiapayWidget } from "@/lib/kkiapay-widget";
 import { PaymentLogo, PaymentMethodBadge } from "@/components/payments/PaymentLogos";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -1300,9 +1301,11 @@ function Checkout({
   const getAvailableMethods = useServerFn(getAvailableOrderPaymentMethods);
   const [serverMethods, setServerMethods] = useState<string[] | null>(null);
   const [serverPaymentDetails, setServerPaymentDetails] = useState<{
+    qosOperators?: { operatorId: string; description: string }[];
     mobileMoney: { operator: string; phone: string; holder: string } | null;
     bank: { name: string; account: string; holder: string } | null;
   } | null>(null);
+  const [qosOperatorId, setQosOperatorId] = useState("");
   const [methodsLoading, setMethodsLoading] = useState(true);
   useEffect(() => {
     let alive = true;
@@ -1314,6 +1317,7 @@ function Checkout({
         if (!alive) return;
         setServerMethods(result.methods);
         setServerPaymentDetails(result.paymentDetails ?? null);
+        setQosOperatorId(result.paymentDetails?.qosOperators?.[0]?.operatorId ?? "");
       })
       .catch(() => { if (alive) setServerMethods([]); })
       .finally(() => { if (alive) setMethodsLoading(false); });
@@ -1483,6 +1487,7 @@ function Checkout({
           items: payloadItems,
           promo: f.promo.trim() || undefined,
           paymentMethod,
+          operatorId: paymentMethod === "mobile_money" ? qosOperatorId || undefined : undefined,
         },
       });
 
@@ -1493,6 +1498,46 @@ function Checkout({
         navigate({ to: `/track/${res.token}` });
       } else if (res.status === "redirect" && res.url) {
         window.location.href = res.url;
+      } else if (res.status === "kkiapay_widget") {
+        let transactionId: string | null = null;
+        try {
+          transactionId = await runKkiapayWidget({
+            amount: res.amount,
+            key: res.publicKey,
+            orderId: res.order_id,
+            sandbox: res.sandbox,
+            country: res.country,
+            phone: f.phone,
+            name: f.name,
+            email: f.email || undefined,
+            paymentMethod: paymentMethod === "card" ? "card" : "momo",
+          });
+          if (!transactionId) {
+            toast.error("Paiement non confirmé. Le statut reste en attente de vérification afin d’éviter tout double débit.");
+            navigate({ to: `/track/${res.token}` });
+            return;
+          }
+          const verified = await verifyKkiapayOrder({
+            data: { orderId: res.order_id, trackingToken: res.token, transactionId },
+          });
+          if (verified.paymentStatus === "paid") {
+            toast.success("Paiement confirmé avec succès.");
+          } else if (verified.paymentStatus === "rejected") {
+            toast.error("KKiaPay a refusé ou interrompu le paiement.");
+          } else {
+            toast.message("Paiement reçu en cours de vérification. Le suivi sera actualisé.");
+          }
+          setCart({});
+          onClose();
+          navigate({ to: `/track/${res.token}` });
+        } catch (error) {
+          if (!transactionId) {
+            await markOrderPaymentFailed({ data: { orderId: res.order_id, trackingToken: res.token } }).catch(() => undefined);
+          }
+          console.error("KKiaPay order verification failed", error);
+          toast.error("La transaction n'a pas encore pu être confirmée. Consultez le suivi avant de recommencer.");
+          navigate({ to: `/track/${res.token}` });
+        }
       }
     } catch (err: any) {
       console.error("Order checkout error:", err);
@@ -1763,6 +1808,24 @@ function Checkout({
                     </label>
                   ))}
                 </div>
+                )}
+                {paymentMethod === "mobile_money" && !serverPaymentDetails?.mobileMoney && (serverPaymentDetails?.qosOperators?.length ?? 0) > 0 && (
+                  <div className="rounded-xl border border-site/30 bg-site/5 p-3 space-y-2">
+                    <Label className="text-xs font-semibold">Votre opérateur Mobile Money</Label>
+                    <select
+                      required
+                      className="h-10 w-full rounded-lg border bg-background px-3 text-xs"
+                      value={qosOperatorId}
+                      onChange={(event) => setQosOperatorId(event.target.value)}
+                    >
+                      {(serverPaymentDetails?.qosOperators ?? []).map((operator) => (
+                        <option key={operator.operatorId} value={operator.operatorId}>{operator.description}</option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      Une demande de paiement sécurisée sera envoyée sur le numéro de téléphone indiqué.
+                    </p>
+                  </div>
                 )}
                 {paymentMethod === "mobile_money" && serverPaymentDetails?.mobileMoney && (
                   <div className="rounded-xl border border-site/30 bg-site/5 p-3 text-xs leading-relaxed">

@@ -50,5 +50,6 @@ export function formatPrice(n: number, currency: string) {
 
 /** Payment methods proposed per region for subscriptions. */
 export function methodsFor(region: Region) {
-  return region === "africa" ? ["mobile_money", "card", "paypal"] : ["card", "paypal"];
+  // Only show Mobile Money where the current provider adapters and merchant coverage exist.
+  return region === "africa" ? ["mobile_money"] : [];
 }

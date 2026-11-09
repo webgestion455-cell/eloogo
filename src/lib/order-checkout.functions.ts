@@ -1,12 +1,31 @@
 import { createServerFn } from "@tanstack/react-start";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { toStripeMinorUnits } from "@/lib/stripe-money";
 import { resolveAvailableOrderPaymentMethods } from "@/lib/order-payment-methods";
 import { z } from "zod";
 // The privileged Supabase client is imported only inside server handlers below.
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { guardPublicSubmission } from "@/lib/public-abuse-protection.server";
+
+function qosOperatorMethodId(operatorId: string, description?: string): string | null {
+  const label = (operatorId + " " + (description ?? "")).toUpperCase();
+  if (/MTN/.test(label)) return "mtn_momo";
+  if (/MOOV/.test(label)) return "moov_money";
+  if (/CELTIIS|SBIN/.test(label)) return "celtiis_cash";
+  return null;
+}
+
+function tenantCountryCode(settings: Record<string, unknown>): string {
+  const raw = String(settings.country_code ?? settings.country ?? "").trim();
+  const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
+  if (normalized === "BJ" || normalized === "BENIN") return "BJ";
+  if (normalized === "CI" || normalized === "COTEDIVOIRE" || normalized === "IVORYCOAST") return "CI";
+  if (normalized === "TG" || normalized === "TOGO") return "TG";
+  if (normalized === "SN" || normalized === "SENEGAL") return "SN";
+  if (normalized === "BF" || normalized === "BURKINAFASO") return "BF";
+  if (normalized === "ML" || normalized === "MALI") return "ML";
+  return /^[A-Z]{2}$/.test(normalized) ? normalized : "";
+}
 
 const ItemSchema = z.object({
   item_id: z.string().uuid(),
@@ -29,6 +48,7 @@ const CheckoutInput = z.object({
   items: z.array(ItemSchema).min(1),
   promo: z.string().optional().default(""),
   paymentMethod: z.enum(["cash", "mobile_money", "card", "transfer"]),
+  operatorId: z.string().trim().max(80).optional(),
 });
 
 /** Safe manual payment instructions for the holder of a valid order-tracking token. */
@@ -87,12 +107,76 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const settings = (tenant.settings ?? {}) as Record<string, unknown>;
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
     const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
-    const [{ data: secrets }, visible] = await Promise.all([
-      db.from("tenant_payment_secrets").select("fedapay_secret_key,stripe_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
+    const [secretsResult, visible, qosProviderResult,
+      kkiapayProviderResult, kkiapayCoverageResult, fedapayProviderResult, qosCoverageResult, qosMethodsResult, kkiapayMethodsResult] = await Promise.all([
+      db.from("tenant_payment_secrets").select("fedapay_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
       import("@/lib/payment-visibility.server").then((m) => m.visibleMethods()),
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "kkiapay").maybeSingle(),
+      db.from("payment_countries").select("id").eq("provider_id", "kkiapay")
+        .eq("merchant_country", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("payer_country", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle(),
+      db.from("payment_countries").select("id").eq("provider_id", "qospay")
+        .eq("merchant_country", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("payer_country", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+      db.from("provider_payment_methods").select("method_id").eq("provider_id", "qospay")
+        .eq("country_code", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
+      db.from("provider_payment_methods").select("method_id").eq("provider_id", "kkiapay")
+        .eq("country_code", tenantCountryCode((settings as Record<string, unknown>)))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .in("method_id", ["mtn_momo", "moov_money", "celtiis_cash", "orange_money", "free_money", "tmoney", "visa", "mastercard"])
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
     ]);
-    const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
-    const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
+    const secrets = secretsResult.data;
+    const tenantCountry = String((settings as Record<string, unknown>).country_code ?? (settings as Record<string, unknown>).country ?? "");
+    const kkiapayAvailable = Boolean(collectionMode === "platform" && process.env["KKIAPAY_PUBLIC_KEY"] && process.env["KKIAPAY_PRIVATE_KEY"]
+      && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live" && kkiapayProviderResult.data?.enabled
+      && kkiapayProviderResult.data.environment === "live"
+      && kkiapayProviderResult.data.account_status === "active"
+      && !kkiapayProviderResult.data.maintenance
+      && (kkiapayCoverageResult.data?.length ?? 0) > 0
+      && (kkiapayMethodsResult.data?.length ?? 0) > 0);
+    const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
+      && qosProviderResult.data.environment === "live"
+      && qosProviderResult.data.account_status === "active"
+      && process.env["QOSPAY_ENV"] === "live"
+      && !qosProviderResult.data.maintenance
+      && (qosCoverageResult.data?.length ?? 0) > 0
+      && (qosMethodsResult.data?.length ?? 0) > 0
+      && tenantCountry);
+    let qosOperators: Array<{ operatorId: string; description: string }> = [];
+    if (qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
+      try {
+        const qos = await import("@/lib/qospay.server");
+        const groups = qos.qosPayCollectionGroups(await qos.listQosPayOperators(), tenantCountry);
+        const confirmedMethods = new Set((qosMethodsResult.data ?? []).map((row) => String(row.method_id)));
+        qosOperators = groups.flatMap((group) => group.operators
+          .filter((operator) => {
+            const methodId = qosOperatorMethodId(operator.operatorId, operator.description);
+            return Boolean(methodId && confirmedMethods.has(methodId));
+          })
+          .map((operator) => ({
+            operatorId: operator.operatorId,
+            description: operator.description || operator.operatorId,
+          })));
+      } catch (error) {
+        console.warn("QOSPAY order operators unavailable", error instanceof Error ? error.name : "unknown");
+      }
+    }
+    const fedapayReady = Boolean(fedapayProviderResult.data?.enabled
+      && fedapayProviderResult.data.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
+      && fedapayProviderResult.data.account_status === "active"
+      && !fedapayProviderResult.data.maintenance);
+    const fedapayKey = tenantCountryCode(settings) === "BJ" ? undefined : collectionMode === "platform"
+      ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
+      : secrets?.fedapay_secret_key;
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && !fedapayKey
       && typeof settings.direct_mobile_money_phone === "string"
@@ -103,12 +187,16 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
     const onlinePaymentsAllowed = !featureError && (features as Record<string, unknown> | null)?.["online_payments"] === true;
     const methods = resolveAvailableOrderPaymentMethods(configured, String(tenant.currency ?? "XOF"), {
-      card: onlinePaymentsAllowed && Boolean(stripeKey) && (collectionMode === "direct" || visible.card),
-      mobile_money: manualMobileMoneyConfigured || (onlinePaymentsAllowed && Boolean(fedapayKey) && (collectionMode === "direct" || visible.mobile_money)),
+      card: onlinePaymentsAllowed && collectionMode === "platform" && visible.card && Boolean(kkiapayAvailable && (kkiapayMethodsResult.data ?? []).some((row) => ["visa", "mastercard"].includes(String(row.method_id)))),
+      mobile_money: manualMobileMoneyConfigured || (onlinePaymentsAllowed && (collectionMode === "direct" ? Boolean(fedapayKey) : visible.mobile_money && (qosOperators.length > 0 || Boolean(kkiapayAvailable && (kkiapayMethodsResult.data ?? []).some((row) => ["mtn_momo", "moov_money", "celtiis_cash", "orange_money", "free_money", "tmoney"].includes(String(row.method_id)))) || Boolean(fedapayKey)))),
     }).filter((method) => method !== "transfer" || manualBankConfigured);
     return {
       methods,
       paymentDetails: {
+        qosOperators,
+        kkiapayAvailable,
+        kkiapayPublicKey: kkiapayAvailable ? process.env["KKIAPAY_PUBLIC_KEY"] : null,
+        kkiapaySandbox: process.env["KKIAPAY_ENV"] !== "live",
         mobileMoney: manualMobileMoneyConfigured ? {
           operator: String(settings.direct_mobile_money_operator ?? ""),
           phone: String(settings.direct_mobile_money_phone ?? ""),
@@ -156,6 +244,68 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const manualMobileMoneyConfigured = collectionMode === "direct"
       && typeof s.direct_mobile_money_phone === "string"
       && s.direct_mobile_money_phone.trim().length >= 6;
+    const tenantCountry = String(s.country_code ?? s.country ?? "");
+    const [qosProviderResult, qosCoverageResult, qosMethodsResult] = await Promise.all([
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
+      db.from("payment_countries").select("id").eq("provider_id", "qospay")
+        .eq("merchant_country", tenantCountryCode(s)).eq("payer_country", tenantCountryCode(s))
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+      db.from("provider_payment_methods").select("method_id").eq("provider_id", "qospay")
+        .eq("country_code", tenantCountryCode(s)).eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
+    ]);
+    const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
+      && qosProviderResult.data.environment === "live"
+      && qosProviderResult.data.account_status === "active"
+      && !qosProviderResult.data.maintenance
+      && (qosCoverageResult.data?.length ?? 0) > 0
+      && (qosMethodsResult.data?.length ?? 0) > 0
+      && tenantCountry);
+    let qosOperator: { operatorId: string; description: string; countryCode: string; currencyCode: string } | null = null;
+    let qosMsisdn: string | null = null;
+    if (data.paymentMethod === "mobile_money" && qosAuthorized && String(tenant.currency ?? "").toUpperCase() === "XOF") {
+      if (!data.operatorId) throw new Error("Veuillez sélectionner votre opérateur Mobile Money.");
+      const qos = await import("@/lib/qospay.server");
+      qosOperator = await qos.resolveQosPayCollectionOperator(tenantCountry, data.operatorId);
+      const confirmedMethodIds = new Set((qosMethodsResult.data ?? []).map((row) => String(row.method_id)));
+      const selectedMethodId = qosOperator ? qosOperatorMethodId(qosOperator.operatorId, qosOperator.description) : null;
+      if (!qosOperator || !selectedMethodId || !confirmedMethodIds.has(selectedMethodId)) {
+        throw new Error("L'opérateur sélectionné n'est pas confirmé pour ce pays.");
+      }
+      try {
+        qosMsisdn = qos.normalizeQosPayMsisdn(data.phone, tenantCountry);
+      } catch {
+        throw new Error("Le numéro de téléphone ne correspond pas au pays sélectionné.");
+      }
+    }
+    const normalizedCountry = tenantCountry.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/gi, "").toUpperCase();
+    const isBeninCountry = normalizedCountry === "BJ" || normalizedCountry === "BENIN";
+    const kkiapayPublicKey = process.env["KKIAPAY_PUBLIC_KEY"]?.trim();
+    const kkiapayPrivateKey = process.env["KKIAPAY_PRIVATE_KEY"]?.trim();
+    const kkiapaySecret = process.env["KKIAPAY_SECRET"]?.trim();
+    const kkiapayCoverageCountry = tenantCountryCode(s);
+    const [kkiapayProviderResult, kkiapayCoverageResult, kkiapayMethodsResult] = await Promise.all([
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "kkiapay").maybeSingle(),
+      db.from("payment_countries").select("id").eq("provider_id", "kkiapay")
+        .eq("merchant_country", kkiapayCoverageCountry).eq("payer_country", kkiapayCoverageCountry)
+        .eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+      db.from("provider_payment_methods").select("method_id").eq("provider_id", "kkiapay")
+        .eq("country_code", kkiapayCoverageCountry).eq("currency", String(tenant.currency ?? "").toUpperCase())
+        .in("method_id", ["mtn_momo", "moov_money", "celtiis_cash", "orange_money", "free_money", "tmoney", "visa", "mastercard"])
+        .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
+    ]);
+    const kkiapayAuthorized = Boolean(collectionMode === "platform" && kkiapayPublicKey && kkiapayPrivateKey && kkiapaySecret && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live"
+      && kkiapayProviderResult.data?.enabled && kkiapayProviderResult.data.environment === "live"
+      && kkiapayProviderResult.data.account_status === "active"
+      && !kkiapayProviderResult.data.maintenance && (kkiapayCoverageResult.data?.length ?? 0) > 0
+      && (kkiapayMethodsResult.data?.length ?? 0) > 0);
+    const confirmedKkiapayMethodIds = new Set((kkiapayMethodsResult.data ?? []).map((row) => String(row.method_id)));
+    const kkiapayMobileMoneyAuthorized = kkiapayAuthorized
+      && ["mtn_momo", "moov_money", "celtiis_cash", "orange_money", "free_money", "tmoney"].some((method) => confirmedKkiapayMethodIds.has(method));
+    const kkiapayCardAuthorized = kkiapayAuthorized
+      && (confirmedKkiapayMethodIds.has("visa") || confirmedKkiapayMethodIds.has("mastercard"));
     const manualBankConfigured = collectionMode === "direct"
       && typeof s.direct_bank_account === "string"
       && s.direct_bank_account.trim().length >= 4;
@@ -165,15 +315,24 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const { visibleMethods } = await import("@/lib/payment-visibility.server");
     const visibility = await visibleMethods();
 
-    const { data: paymentSecrets } = await db
-      .from("tenant_payment_secrets")
-      .select("fedapay_secret_key, stripe_secret_key")
-      .eq("tenant_id", tenant.id)
-      .maybeSingle();
-
-    const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : paymentSecrets?.fedapay_secret_key;
-    const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : paymentSecrets?.stripe_secret_key;
+    const [{ data: paymentSecrets }, { data: fedapayProvider }] = await Promise.all([
+      db.from("tenant_payment_secrets")
+        .select("fedapay_secret_key")
+        .eq("tenant_id", tenant.id)
+        .maybeSingle(),
+      db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance")
+        .eq("id", "fedapay").maybeSingle(),
+    ]);
+    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
+      && fedapayProvider.account_status === "active"
+      && !fedapayProvider.maintenance);
+    const fedapayKey = isBeninCountry ? undefined : collectionMode === "platform"
+      ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
+      : paymentSecrets?.fedapay_secret_key;
     const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
+    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayMobileMoneyAuthorized && !manualMobileMoney) {
+      throw new Error("Aucun moyen de paiement ElooGo actif et confirmé n'est disponible pour cette commande au Bénin.");
+    }
 
     if (data.paymentMethod === "card" || (data.paymentMethod === "mobile_money" && !manualMobileMoney)) {
       const { data: features, error: featureError } = await db.rpc("tenant_features", { _tenant: tenant.id });
@@ -191,11 +350,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     if (data.paymentMethod === "mobile_money" && fedapayKey && String(tenant.currency ?? "XOF").toUpperCase() !== "XOF") {
       throw new Error("FedaPay Mobile Money accepte actuellement les commandes en XOF. Choisissez la carte bancaire ou un paiement hors ligne pour cette devise.");
     }
-    if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoney) {
+    if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoney && !qosOperator && !kkiapayMobileMoneyAuthorized) {
       throw new Error("Le paiement Mobile Money n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
     }
-    if (data.paymentMethod === "card" && !stripeKey) {
-      throw new Error("Le paiement par carte n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
+    if (data.paymentMethod === "card" && !kkiapayCardAuthorized) {
+      throw new Error("Le paiement par carte KKiaPay n'est pas activé pour ce pays.");
     }
 
     // Si le client a saisi une adresse sans partager le GPS, tenter une géolocalisation
@@ -307,10 +466,156 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
 
     const originUrl = trustedAppOrigin();
     // En cas d'annulation ou d'échec en ligne, on redirige vers le site public avec le paramètre d'annulation
-    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&provider=stripe&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
+    const cancelUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?payment_cancelled=1&provider=kkiapay&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     // FedaPay renvoie ici l'ID et le statut réel de la transaction (approved/canceled/declined).
     const fedapayReturnUrl = `${originUrl}/s/${encodeURIComponent(data.slug)}?provider=fedapay&order_id=${encodeURIComponent(order_id)}&tracking_token=${encodeURIComponent(tracking_token)}`;
     const successUrl = `${originUrl}/track/${encodeURIComponent(tracking_token)}?payment_pending=1`;
+
+    if (data.paymentMethod === "card" && kkiapayCardAuthorized) {
+      const { error: refError } = await db.from("orders").update({
+        payment_mode: "platform",
+        payment_flow: "online",
+        payment_reference: "kkiapay:" + order_id,
+        payment_status: "pending",
+        updated_at: new Date().toISOString(),
+      }).eq("id", order_id).neq("payment_status", "paid");
+      if (refError) throw new Error("Impossible de préparer la transaction carte KKiaPay.");
+      return {
+        status: "kkiapay_widget" as const,
+        order_id,
+        token: tracking_token,
+        amount: Math.round(total),
+        currency: String(tenant.currency ?? "XOF").toUpperCase(),
+        publicKey: kkiapayPublicKey!,
+        sandbox: false,
+        country: kkiapayCoverageCountry,
+        phone: data.phone,
+        name: data.name,
+        email: data.email || undefined,
+      };
+    }
+
+    if (data.paymentMethod === "mobile_money" && !qosOperator && kkiapayMobileMoneyAuthorized && (isBeninCountry || !fedapayKey)) {
+      const { error: refError } = await db.from("orders").update({
+        payment_mode: "platform",
+        payment_flow: "online",
+        payment_reference: "kkiapay:" + order_id,
+        payment_status: "pending",
+        updated_at: new Date().toISOString(),
+      }).eq("id", order_id).neq("payment_status", "paid");
+      if (refError) throw new Error("Impossible de préparer la transaction KKiaPay.");
+      return {
+        status: "kkiapay_widget" as const,
+        order_id,
+        token: tracking_token,
+        amount: Math.round(total),
+        currency: String(tenant.currency ?? "XOF").toUpperCase(),
+        publicKey: kkiapayPublicKey!,
+        sandbox: process.env["KKIAPAY_ENV"] !== "live",
+        country: kkiapayCoverageCountry,
+        phone: data.phone,
+        name: data.name,
+        email: data.email || undefined,
+      };
+    }
+
+    // QOSPAY Merchant API — collecte uniquement si l'établissement a explicitement
+    // autorisé le mode plateforme et possède un compte marchand actif.
+    if (data.paymentMethod === "mobile_money" && qosOperator) {
+      const qos = await import("@/lib/qospay.server");
+      const transRef = qos.createQosPayTransactionReference();
+      const { error: refError } = await db.from("orders").update({
+        payment_mode: "platform",
+        payment_flow: "online",
+        payment_reference: transRef,
+        payment_status: "pending",
+        updated_at: new Date().toISOString(),
+      }).eq("id", order_id).neq("payment_status", "paid");
+      if (refError) throw new Error("Impossible d'associer la référence QOSPAY à la commande.");
+      const msisdn = qosMsisdn;
+      if (!msisdn) throw new Error("Numéro Mobile Money QOSPAY invalide.");
+      const nameParts = data.name.trim().split(/\s+/);
+      try {
+        const result = await qos.requestQosPayCollection({
+          amount: String(Math.round(total)),
+          transRef,
+          msisdn,
+          operatorId: qosOperator.operatorId,
+          countryCode: qosOperator.countryCode,
+          currencyCode: qosOperator.currencyCode,
+          firstName: nameParts[0] || "Client",
+          lastName: nameParts.slice(1).join(" ") || "Client",
+          customerEmail: data.email || undefined,
+        });
+        const continuationUrl = qos.getQosPayContinuationUrl(result);
+        return {
+          status: "redirect" as const,
+          url: continuationUrl || originUrl + "/track/" + encodeURIComponent(tracking_token) + "?payment_pending=1",
+          token: tracking_token,
+          order_id,
+        };
+      } catch (error) {
+        const httpStatus = error && typeof error === "object" && "httpStatus" in error
+          ? Number((error as { httpStatus?: unknown }).httpStatus) : 0;
+        const responseCode = error && typeof error === "object" && "responseCode" in error
+          ? String((error as { responseCode?: unknown }).responseCode ?? "") : "";
+        const definitelyRejected = responseCode === "PERSISTENCE_FAILED"
+          || (httpStatus >= 400 && httpStatus < 500 && ![408, 429].includes(httpStatus));
+        if (definitelyRejected) {
+          console.error("QOSPAY order collection was rejected before payment", {
+            orderId: order_id, transRef, httpStatus: httpStatus || null, responseCode: responseCode || null,
+          });
+          // Safe failover is allowed only for a definitive pre-debit rejection.
+          // Pending, timeout and 5xx outcomes remain pending to prevent a second debit.
+          if (kkiapayMobileMoneyAuthorized && (isBeninCountry || !fedapayKey)) {
+            const { error: fallbackError } = await db.from("orders").update({
+              payment_mode: "platform",
+              payment_flow: "online",
+              payment_reference: "kkiapay:" + order_id,
+              payment_status: "pending",
+              updated_at: new Date().toISOString(),
+            }).eq("id", order_id).eq("payment_reference", transRef).neq("payment_status", "paid");
+            if (fallbackError) throw new Error("Impossible de préparer le repli KKiaPay après le refus QOSPAY.");
+            return {
+              status: "kkiapay_widget" as const,
+              order_id,
+              token: tracking_token,
+              amount: Math.round(total),
+              currency: String(tenant.currency ?? "XOF").toUpperCase(),
+              publicKey: kkiapayPublicKey!,
+              sandbox: process.env["KKIAPAY_ENV"] !== "live",
+              country: kkiapayCoverageCountry,
+              phone: data.phone,
+              name: data.name,
+              email: data.email || undefined,
+            };
+          }
+          await db.from("orders").update({
+            payment_status: "failed",
+            updated_at: new Date().toISOString(),
+          }).eq("id", order_id).eq("payment_reference", transRef).neq("payment_status", "paid");
+          return {
+            status: "redirect" as const,
+            url: originUrl + "/track/" + encodeURIComponent(tracking_token) + "?payment_interrupted=1",
+            token: tracking_token,
+            order_id,
+          };
+        }
+        // A timeout or server-side 5xx after a financial POST is ambiguous:
+        // keep the order pending and let webhook/status reconciliation decide.
+        console.error("QOSPAY order collection requires reconciliation", {
+          orderId: order_id,
+          transRef,
+          errorName: error instanceof Error ? error.name : "unknown",
+        });
+        return {
+          status: "redirect" as const,
+          url: originUrl + "/track/" + encodeURIComponent(tracking_token) + "?payment_pending=1",
+          token: tracking_token,
+          order_id,
+        };
+      }
+    }
 
     // CAS 2 : PAIEMENT EN LIGNE MOBILE MONEY (FedaPay)
     if (data.paymentMethod === "mobile_money") {
@@ -403,60 +708,26 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       }
     }
 
-    // CAS 3 : PAIEMENT EN LIGNE CARTE BANCAIRE (Stripe)
-    if (data.paymentMethod === "card") {
-      const key = stripeKey;
 
-      if (!key) {
-        console.warn("Stripe key not configured");
-        await db.from("orders").delete().eq("id", order_id);
-        throw new Error("Paiement par carte bancaire indisponible.");
-      }
-
-      const currency = (tenant.currency || "EUR").toLowerCase();
-      const unitAmount = toStripeMinorUnits(total, currency);
-
-      const params = new URLSearchParams({
-        mode: "payment",
-        "line_items[0][quantity]": "1",
-        "line_items[0][price_data][currency]": currency,
-        "line_items[0][price_data][unit_amount]": String(unitAmount),
-        "line_items[0][price_data][product_data][name]": `Commande #${number} — ${tenant.name}`,
-        "metadata[type]": "order",
-        "metadata[order_id]": order_id,
-        "metadata[tenant_id]": tenant.id,
-        "metadata[token]": tracking_token,
-        "metadata[payment_mode]": collectionMode,
-        success_url: successUrl,
-        cancel_url: cancelUrl,
-      });
-
-      try {
-        const sRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${key}`,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: params,
-        });
-
-        const sJson = (await sRes.json()) as { id?: string; url?: string; error?: { message: string } };
-        if (!sRes.ok || !sJson.url) {
-          console.error("Stripe session error:", sJson.error);
-          await db.from("orders").delete().eq("id", order_id);
-          throw new Error(sJson.error?.message || "Erreur lors de la création de la session de paiement par carte.");
-        }
-
-        await db.from("orders").update({ payment_reference: sJson.id, payment_status: "pending", updated_at: new Date().toISOString() }).eq("id", order_id);
-        return { status: "redirect" as const, url: sJson.url, token: tracking_token, order_id };
-      } catch (err: any) {
-        await db.from("orders").delete().eq("id", order_id);
-        throw err;
-      }
-    }
 
     return { status: "ok" as const, token: tracking_token, number };
+  });
+
+/** Verify a KKiaPay widget transaction on the server before showing the order as paid. */
+export const verifyKkiapayOrder = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({
+    orderId: z.string().uuid(),
+    trackingToken: z.string().regex(/^[a-f0-9]{32}$/i),
+    transactionId: z.string().trim().min(4).max(120).regex(/^[A-Za-z0-9_-]+$/),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    const { settleKkiapayOrder } = await import("@/lib/kkiapay-order.server");
+    const result = await settleKkiapayOrder({
+      orderId: data.orderId,
+      transactionId: data.transactionId,
+      trackingToken: data.trackingToken,
+    });
+    return { paymentStatus: result };
   });
 
 /**
@@ -507,7 +778,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (error || !order) throw new Error("Commande introuvable.");
     if (order.payment_status === "paid") return { status: "paid" as const };
     if (order.status === "cancelled") return { status: "cancelled" as const };
-    if (!["unpaid", "pending", "failed", "cancelled"].includes(order.payment_status ?? "")) {
+    if (!["failed", "cancelled"].includes(order.payment_status ?? "")) {
       return { status: "unavailable" as const };
     }
     if (!["card", "mobile_money"].includes(order.payment_method ?? "")) return { status: "unavailable" as const };
@@ -522,48 +793,52 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (!configured.includes(order.payment_method)) return { status: "provider_unavailable" as const };
     const collectionMode = (order.payment_mode ?? settings.payment_collection_mode ?? "platform") as "platform" | "direct";
     const { data: secrets } = await db.from("tenant_payment_secrets")
-      .select("fedapay_secret_key,stripe_secret_key")
+      .select("fedapay_secret_key")
       .eq("tenant_id", tenant.id).maybeSingle();
-    const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
     const origin = trustedAppOrigin();
     const track = `${origin}/track/${encodeURIComponent(data.trackingToken)}`;
-    const cancel = `${origin}/s/${encodeURIComponent(tenant.slug)}?payment_cancelled=1&provider=${order.payment_method === "card" ? "stripe" : "fedapay"}&order_id=${encodeURIComponent(order.id)}&tracking_token=${encodeURIComponent(data.trackingToken)}`;
+    const cancel = `${origin}/s/${encodeURIComponent(tenant.slug)}?payment_cancelled=1&provider=${order.payment_method === "card" ? "kkiapay" : "fedapay"}&order_id=${encodeURIComponent(order.id)}&tracking_token=${encodeURIComponent(data.trackingToken)}`;
 
     if (order.payment_method === "card") {
-      if (!stripeKey) return { status: "provider_unavailable" as const };
-      const currency = String(tenant.currency ?? "XOF").toLowerCase();
-      const amount = toStripeMinorUnits(Number(order.total), currency);
-      if (!Number.isFinite(amount) || amount <= 0) throw new Error("Montant de commande invalide.");
-      const params = new URLSearchParams({
-        mode: "payment",
-        "line_items[0][quantity]": "1",
-        "line_items[0][price_data][currency]": currency,
-        "line_items[0][price_data][unit_amount]": String(amount),
-        "line_items[0][price_data][product_data][name]": `Commande #${order.number} — ${tenant.name}`,
-        "metadata[type]": "order",
-        "metadata[order_id]": order.id,
-        "metadata[tenant_id]": tenant.id,
-        "metadata[token]": data.trackingToken,
-        "metadata[payment_mode]": collectionMode,
-        success_url: track + "?payment_pending=1",
-        cancel_url: cancel,
-      });
-      const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${stripeKey}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `order-retry-${order.id}-${Math.floor(Date.now() / 60000)}` },
-        body: params,
-      });
-      const payload = await response.json().catch(() => ({})) as { id?: string; url?: string; error?: { message?: string } };
-      if (!response.ok || !payload.id || !payload.url) {
-        console.error("Stripe retry checkout failed:", payload.error?.message);
-        throw new Error("Le prestataire n'a pas pu préparer le paiement. Réessayez dans un instant.");
-      }
+      if (collectionMode !== "platform") return { status: "provider_unavailable" as const };
+      const country = tenantCountryCode(settings);
+      const [provider, coverage, methods] = await Promise.all([
+        db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "kkiapay").maybeSingle(),
+        db.from("payment_countries").select("id").eq("provider_id", "kkiapay").eq("merchant_country", country).eq("payer_country", country)
+          .eq("currency", String(tenant.currency ?? "XOF").toUpperCase()).eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
+        db.from("provider_payment_methods").select("method_id").eq("provider_id", "kkiapay").eq("country_code", country)
+          .eq("currency", String(tenant.currency ?? "XOF").toUpperCase()).in("method_id", ["visa", "mastercard"])
+          .eq("coverage_status", "merchant_confirmed").eq("enabled", true),
+      ]);
+      const publicKey = process.env["KKIAPAY_PUBLIC_KEY"]?.trim();
+      const ready = Boolean(publicKey && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"]
+        && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live"
+        && provider.data?.enabled && provider.data.environment === "live" && provider.data.account_status === "active"
+        && !provider.data.maintenance && (coverage.data?.length ?? 0) > 0
+        && (methods.data?.length ?? 0) > 0);
+      if (!ready) return { status: "provider_unavailable" as const };
       const { error: saveError } = await db.from("orders").update({
-        payment_reference: payload.id, payment_status: "pending", updated_at: new Date().toISOString(),
+        payment_reference: "kkiapay:" + order.id,
+        payment_mode: "platform",
+        payment_flow: "online",
+        payment_status: "pending",
+        updated_at: new Date().toISOString(),
       }).eq("id", order.id).neq("payment_status", "paid");
       if (saveError) throw new Error("Impossible d'enregistrer la nouvelle tentative de paiement.");
-      return { status: "redirect" as const, url: payload.url };
+      return {
+        status: "kkiapay_widget" as const,
+        order_id: order.id,
+        token: data.trackingToken,
+        amount: Math.round(Number(order.total)),
+        currency: String(tenant.currency ?? "XOF").toUpperCase(),
+        publicKey: publicKey!,
+        sandbox: false,
+        country,
+        phone: String(order.customer_phone ?? ""),
+        name: String(order.customer_name ?? "Client"),
+        email: customerEmail || undefined,
+      };
     }
 
     if (!fedapayKey) return { status: "provider_unavailable" as const };
