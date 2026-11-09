@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -24,15 +24,27 @@ import { useColors } from '@/hooks/useColors';
 export default function MessagesScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces, selectWorkspace } = useWorkspace();
+  const { tenantId } = useLocalSearchParams<{ tenantId?: string }>();
+  const workspaceReady = !tenantId || activeWorkspace?.id === tenantId;
   const queryClient = useQueryClient();
-  const allowed = activeWorkspace
+  useEffect(() => {
+    if (
+      tenantId &&
+      activeWorkspace &&
+      activeWorkspace.id !== tenantId &&
+      workspaces.some((workspace) => workspace.id === tenantId)
+    ) {
+      selectWorkspace(tenantId);
+    }
+  }, [tenantId, activeWorkspace?.id, workspaces, selectWorkspace]);
+  const allowed = activeWorkspace && workspaceReady
     ? hasPermission(activeWorkspace, 'messages.view')
     : false;
   const query = useQuery({
     queryKey: ['conversations', activeWorkspace?.id],
     queryFn: () => getConversations(activeWorkspace!.id),
-    enabled: Boolean(activeWorkspace && allowed),
+    enabled: Boolean(activeWorkspace && workspaceReady && allowed),
     staleTime: 15_000,
     refetchInterval: 30_000,
   });
