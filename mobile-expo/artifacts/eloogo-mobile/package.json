@@ -8,7 +8,8 @@
     "build": "node scripts/build.js",
     "serve": "node server/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "eas-build-pre-install": "npm install --global pnpm@12.18.0 && cp \"$PWD/pnpm-lock.yaml\" \"$EAS_BUILD_WORKINGDIR/mobile-expo/pnpm-lock.yaml\" && test -s \"$EAS_BUILD_WORKINGDIR/mobile-expo/pnpm-lock.yaml\" && cd \"$EAS_BUILD_WORKINGDIR/mobile-expo\" && pnpm install --no-frozen-lockfile"
+    "eas-build-pre-install": "npm install --global pnpm@12.18.0 && cp \"$PWD/pnpm-lock.yaml\" \"$EAS_BUILD_WORKINGDIR/mobile-expo/pnpm-lock.yaml\" && test -s \"$EAS_BUILD_WORKINGDIR/mobile-expo/pnpm-lock.yaml\" && cd \"$EAS_BUILD_WORKINGDIR/mobile-expo\" && pnpm install --no-frozen-lockfile",
+    "eas-build-post-install": "pnpm run typecheck"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
