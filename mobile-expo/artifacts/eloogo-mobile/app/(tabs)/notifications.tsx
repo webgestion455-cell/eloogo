@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { enableNativePush, disableNativePush, getNativePushStatus } from '@/src/lib/push';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ActionButton,
@@ -29,6 +30,8 @@ export default function NotificationsScreen() {
   const { user } = useAuth();
   const { activeWorkspace } = useWorkspace();
   const [actionError, setActionError] = useState('');
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const query = useQuery({
     queryKey: ['notifications', activeWorkspace?.id, user?.id],
     queryFn: () => getNotifications(activeWorkspace!.id, user!.id),
@@ -45,6 +48,51 @@ export default function NotificationsScreen() {
       });
     });
   }, [activeWorkspace?.id, user?.id, queryClient]);
+
+  useEffect(() => {
+    let active = true;
+    if (!activeWorkspace || !user) {
+      setPushEnabled(false);
+      return () => { active = false; };
+    }
+    void getNativePushStatus(activeWorkspace.id, user.id)
+      .then((enabled) => {
+        if (active) setPushEnabled(enabled);
+      })
+      .catch(() => {
+        if (active) setPushEnabled(false);
+      });
+    return () => { active = false; };
+  }, [activeWorkspace?.id, user?.id]);
+
+  const togglePush = async () => {
+    if (!activeWorkspace || !user || pushBusy) return;
+    setPushBusy(true);
+    setActionError('');
+    try {
+      if (pushEnabled) {
+        await disableNativePush(activeWorkspace.id, user.id);
+        setPushEnabled(false);
+      } else {
+        const result = await enableNativePush(activeWorkspace.id, user.id);
+        if (result.enabled) {
+          setPushEnabled(true);
+        } else if (result.reason === 'permission_denied') {
+          setActionError(
+            'Les notifications sont refusées sur cet appareil. Autorisez-les dans les paramètres Android de l’application ElooGo.',
+          );
+        } else {
+          setActionError('Les notifications natives ne sont pas disponibles sur cette plateforme.');
+        }
+      }
+    } catch {
+      setActionError(
+        'Impossible d’activer les notifications sur cet appareil. Vérifiez votre connexion puis réessayez.',
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const openNotification = async (notification: NonNullable<typeof query.data>[number]) => {
     if (!activeWorkspace || !user) return;
@@ -130,6 +178,32 @@ export default function NotificationsScreen() {
         title="Notifications"
         subtitle="Les dernières informations liées à votre espace."
       />
+      {activeWorkspace && user ? (
+        <Surface style={styles.pushCard}>
+          <View style={styles.pushRow}>
+            <View style={[styles.iconWrap, { backgroundColor: colors.accent }]}>
+              <Feather name="smartphone" size={18} color={colors.accentForeground} />
+            </View>
+            <View style={styles.copy}>
+              <Text style={[styles.title, { color: colors.foreground }]}>
+                Notifications sur cet appareil
+              </Text>
+              <Text style={[styles.body, { color: colors.mutedForeground }]}>
+                {pushEnabled
+                  ? 'Les alertes ElooGo peuvent apparaître même lorsque l’application est en arrière-plan.'
+                  : 'Activez les alertes pour recevoir les informations importantes sur ce téléphone.'}
+              </Text>
+            </View>
+          </View>
+          <ActionButton
+            label={pushBusy ? 'Patientez…' : pushEnabled ? 'Désactiver les notifications' : 'Activer les notifications'}
+            icon={pushBusy ? 'loader' : pushEnabled ? 'bell-off' : 'bell'}
+            variant="quiet"
+            disabled={pushBusy}
+            onPress={() => void togglePush()}
+          />
+        </Surface>
+      ) : null}
       {actionError ? (
         <Text style={[styles.actionError, { color: colors.destructive }]}>
           {actionError}
@@ -222,6 +296,8 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
+  pushCard: { gap: 12, padding: 15 },
+  pushRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   list: { gap: 10 },
   notificationCard: { alignItems: 'flex-start', flexDirection: 'row', gap: 12, padding: 15 },
   iconWrap: { alignItems: 'center', borderRadius: 13, height: 42, justifyContent: 'center', width: 42 },
