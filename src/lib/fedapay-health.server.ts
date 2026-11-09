@@ -3,7 +3,7 @@ import { resolveFedaPayBase } from "./fedapay-environment";
 export type FedaPayApiCheck = { authenticated: true; resource: "customers"; sampleCount: number | null };
 
 /**
- * Read-only credential check against FedaPay's documented transaction-list endpoint.
+ * Read-only credential check against FedaPay's documented customers-list endpoint.
  * Do not use undocumented account endpoints: a false negative must never make a valid
  * merchant key appear broken in Superadmin.
  */
@@ -44,12 +44,12 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
       : `fedapay_api_unavailable_http_${response.status}_${providerCode || "unknown"}_${keyFingerprint}`);
   }
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
-  const transactions = payload && !Array.isArray(payload)
+  const customers = payload && !Array.isArray(payload)
     ? payload.customers ?? payload["v1/customers"] ?? payload.data
     : null;
   if (!payload || typeof payload !== "object" || Array.isArray(payload)
-    || payload.success !== true || !Array.isArray(transactions)) {
+    || payload.success !== true || !Array.isArray(customers)) {
     throw new Error("fedapay_invalid_api_response");
   }
-  return { authenticated: true, resource: "customers", sampleCount: transactions.length };
+  return { authenticated: true, resource: "customers", sampleCount: customers.length };
 }
