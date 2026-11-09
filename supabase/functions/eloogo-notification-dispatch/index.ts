@@ -220,7 +220,7 @@ Deno.serve(async (request) => {
 
       if (!platform && notification.tenant_id) {
         const expoResponse = await rest(
-          `expo_push_subscriptions?select=id,expo_push_token&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}`,
+          `expo_push_subscriptions?select=id,expo_push_token&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}&is_enabled=eq.true`,
         );
         if (expoResponse.ok) expoSubscriptions = await expoResponse.json();
         else failures.push("expo_subscriptions");
