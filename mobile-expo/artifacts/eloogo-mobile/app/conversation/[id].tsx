@@ -143,22 +143,29 @@ export default function ConversationScreen() {
   const queryClient = useQueryClient();
   const { id, tenantId } = useLocalSearchParams<{ id: string; tenantId?: string }>();
   const { user } = useAuth();
-  const { activeWorkspace, workspaces, selectWorkspace } = useWorkspace();
-  const workspaceReady = !tenantId || activeWorkspace?.id === tenantId;
+  const { activeWorkspace, workspaces, selectWorkspace, isLoading: workspacesLoading } = useWorkspace();
+  const { tenantSlug } = useLocalSearchParams<{ tenantSlug?: string }>();
+  const targetWorkspace = tenantId
+    ? workspaces.find((workspace) => workspace.id === tenantId)
+    : tenantSlug
+      ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+      : undefined;
+  const workspaceTargetId = tenantId || targetWorkspace?.id;
+  const workspaceReady = (!tenantId && !tenantSlug) || activeWorkspace?.id === workspaceTargetId;
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<SelectedAttachment | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   useEffect(() => {
     if (
-      tenantId &&
+      workspaceTargetId &&
       activeWorkspace &&
-      activeWorkspace.id !== tenantId &&
-      workspaces.some((workspace) => workspace.id === tenantId)
+      activeWorkspace.id !== workspaceTargetId &&
+      workspaces.some((workspace) => workspace.id === workspaceTargetId)
     ) {
-      selectWorkspace(tenantId);
+      selectWorkspace(workspaceTargetId);
     }
-  }, [tenantId, activeWorkspace?.id, workspaces, selectWorkspace]);
+  }, [workspaceTargetId, activeWorkspace?.id, workspaces, selectWorkspace]);
   const canView = activeWorkspace && workspaceReady
     ? hasPermission(activeWorkspace, 'messages.view')
     : false;
@@ -204,7 +211,13 @@ export default function ConversationScreen() {
     Boolean(activeWorkspace && hasPermission(activeWorkspace, sendPermission)) &&
     conversation?.status !== 'resolved';
 
+  if (!activeWorkspace && workspacesLoading) {
+    return <View style={[styles.stateWrap, { backgroundColor: colors.background }]}><LoadingPanel label="Ouverture de votre espace…" /></View>;
+  }
   if (!activeWorkspace) return <Redirect href="/(tabs)/spaces" />;
+  if (!workspaceReady) {
+    return <View style={[styles.stateWrap, { backgroundColor: colors.background }]}><LoadingPanel label="Ouverture de la conversation…" /></View>;
+  }
 
   const pickAttachment = async () => {
     if (sending || !canSend) return;
