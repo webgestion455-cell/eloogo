@@ -5,11 +5,11 @@ import { db } from "@/lib/db";
 
 const adminDb = db as any;
 const PROVIDER_ORDER_OPTIONS = [
-  ["qospay", "fedapay", "kkiapay"],
   ["fedapay", "qospay", "kkiapay"],
+  ["fedapay", "kkiapay", "qospay"],
   ["qospay", "kkiapay", "fedapay"],
   ["kkiapay", "qospay", "fedapay"],
-  ["fedapay", "kkiapay", "qospay"],
+  ["qospay", "fedapay", "kkiapay"],
   ["kkiapay", "fedapay", "qospay"],
 ];
 const COUNTRY_OPTIONS: Array<[string, string]> = [
@@ -100,14 +100,14 @@ export function PaymentOperationsConsole() {
   const [platformFixed, setPlatformFixed] = useState("0");
   const [platformRate, setPlatformRate] = useState("0");
   const [feePayer, setFeePayer] = useState("merchant");
-  const [countryProvider, setCountryProvider] = useState("qospay");
+  const [countryProvider, setCountryProvider] = useState("fedapay");
   const [merchantCountry, setMerchantCountry] = useState("BJ");
   const [payerCountry, setPayerCountry] = useState("BJ");
   const [settlementCountry, setSettlementCountry] = useState("BJ");
   const [countryCurrency, setCountryCurrency] = useState("XOF");
   const [countryCoverage, setCountryCoverage] = useState("needs_confirmation");
   const [countrySource, setCountrySource] = useState("");
-  const [methodProvider, setMethodProvider] = useState("qospay");
+  const [methodProvider, setMethodProvider] = useState("fedapay");
   const [methodCountry, setMethodCountry] = useState("BJ");
   const [methodId, setMethodId] = useState("mtn_momo");
   const [methodCurrency, setMethodCurrency] = useState("XOF");
