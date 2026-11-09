@@ -31,7 +31,7 @@ export default function ResetPasswordScreen() {
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <Feather name="link-2" size={25} color={colors.accentForeground} />
         <Text style={[styles.message, { color: colors.foreground }]}>
-          Ouvrez le lien de réinitialisation envoyé par ElooGo pour continuer.
+          Vérifiez d’abord le code reçu par e-mail depuis l’écran de réinitialisation.
         </Text>
         <ActionButton
           label="Retour à la connexion"
@@ -69,7 +69,7 @@ export default function ResetPasswordScreen() {
       if (updateError) throw updateError;
       setMessage('Votre mot de passe a été mis à jour.');
     } catch {
-      setError('Le changement n’a pas abouti. Ouvrez un nouveau lien et réessayez.');
+      setError('Le changement n’a pas abouti. Recommencez la vérification par e-mail et réessayez.');
     } finally {
       setBusy(false);
     }
