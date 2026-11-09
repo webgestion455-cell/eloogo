@@ -219,17 +219,6 @@ function credentials() {
   return { clientKey, clientSecret };
 }
 
-/** Production collections are fail-closed until QOSIC supplies confirmed live credentials. */
-export function isQosPayLiveEnabled(): boolean {
-  return process.env["QOSPAY_ENV"]?.trim().toLowerCase() === "live";
-}
-
-export function assertQosPayLiveCollectionEnabled(): void {
-  if (!isQosPayLiveEnabled()) {
-    throw new QosPayError("Les encaissements QOSPAY sont désactivés : confirmez les identifiants de production puis configurez QOSPAY_ENV=live.");
-  }
-}
-
 function safeProviderMessage(value: unknown): string | null {
   if (typeof value !== "string") return null;
   return value.slice(0, 180).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\+?\d[\d\s().-]{6,}\d\b/g, "[phone]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
@@ -251,8 +240,7 @@ async function login(): Promise<string> {
   const token = payload.token?.token;
   console.info("QOSPAY auth result", { httpStatus: response.status, responseCode: payload.responseCode ?? null, tokenReceived: Boolean(token), providerMessage: safeProviderMessage(payload.message) });
   if (!response.ok || payload.responseCode !== "00" || typeof token !== "string" || !token) {
-    // Preserve provider status/code without persisting free-form provider messages.
-    throw new QosPayError("QOSPAY_AUTH_REJECTED", response.status, payload.responseCode);
+    throw new QosPayError(safeProviderMessage(payload.message) || "Authentification QOSPAY impossible.", response.status, payload.responseCode);
   }
   const expiry = payload.token?.tokenExpiry ? Date.parse(payload.token.tokenExpiry) : NaN;
   // Keep a safety margin; if expiry is missing, use a conservative 5-minute cache.
@@ -290,7 +278,7 @@ async function authenticated<T>(path: string, init: RequestInit = {}): Promise<Q
       continue;
     }
     if (!response.ok || payload.success !== true || payload.responseCode !== "00") {
-      throw new QosPayError("QOSPAY_API_REJECTED", response.status, payload.responseCode);
+      throw new QosPayError(safeProviderMessage(payload.message) || "La requête QOSPAY a échoué.", response.status, payload.responseCode);
     }
     return payload;
   }
@@ -390,7 +378,6 @@ function collectionProviderReference(result: QosCollectionResult): string | null
  * reconcile the transaction by this same reference after timeouts/unknown outcomes.
  */
 export async function requestQosPayCollection(input: QosCollectionRequest): Promise<QosCollectionResult> {
-  assertQosPayLiveCollectionEnabled();
   if (!input.transRef.trim() || !/^[A-Za-z0-9_-]{8,80}$/.test(input.transRef)) {
     throw new QosPayError("Référence de transaction QOSPAY invalide.");
   }
@@ -482,7 +469,6 @@ export type QosHostedCheckoutInput = {
  * used as a compatibility fallback so existing QOSPAY credentials can be tested.
  */
 export async function createQosPayHostedCheckout(input: QosHostedCheckoutInput): Promise<string> {
-  assertQosPayLiveCollectionEnabled();
   const qosKey = (process.env["QOSPAY_CHECKOUT_KEY"] || "").trim();
   if (!qosKey) throw new QosPayError("La clé QOSPAY Checkout n'est pas configurée.");
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0 || input.amount > 25000000) throw new QosPayError("Montant Checkout QOSPAY invalide.");

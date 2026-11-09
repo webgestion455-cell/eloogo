@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, Phone, Printer, ArrowLeft, Clock, ShieldCheck, MapPin, Store, Smartphone, LoaderCircle, MessageCircle, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
-import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions, verifyKkiapayOrder } from "@/lib/order-checkout.functions";
-import { runKkiapayWidget } from "@/lib/kkiapay-widget";
+import { subscribeOrderPush, unsubscribeOrderPush, orderPushSubscriptionStatus, resumeOrderPayment, resolveOrderDestination, getManualOrderPaymentInstructions } from "@/lib/order-checkout.functions";
 import { formatMoney, t } from "@/lib/i18n";
 import { LiveMap, distanceKm, type RouteInfo } from "@/components/LiveMap";
 import { Button } from "@/components/ui/button";
@@ -286,36 +285,6 @@ function Track() {
                     const result = await resumePayment({ data: { trackingToken: token } });
                     if (result.status === "redirect") {
                       window.location.href = result.url;
-                      return;
-                    }
-                    if (result.status === "kkiapay_widget") {
-                      const transactionId = await runKkiapayWidget({
-                        amount: result.amount,
-                        key: result.publicKey,
-                        orderId: result.order_id,
-                        sandbox: result.sandbox,
-                        country: result.country,
-                        phone: String(data.customer_phone ?? ""),
-                        name: String(data.customer_name ?? "Client"),
-                        paymentMethod: data.payment_method === "card" ? "card" : "momo",
-                      });
-                      if (!transactionId) {
-                        toast.message("Paiement non confirmé. La commande reste en vérification pour éviter tout double débit.");
-                        await refetch();
-                        return;
-                      }
-                      const verified = await verifyKkiapayOrder({
-                        data: { orderId: result.order_id, trackingToken: token, transactionId },
-                      });
-                      if (verified.paymentStatus === "paid") {
-                        toast.success("Paiement confirmé avec succès.");
-                        await refetch();
-                      } else if (verified.paymentStatus === "rejected") {
-                        toast.error("KKiaPay a refusé le paiement. Une nouvelle tentative sera possible après vérification.");
-                        await refetch();
-                      } else {
-                        toast.message("Paiement en cours de vérification.");
-                      }
                       return;
                     }
                     if (result.status === "paid") {

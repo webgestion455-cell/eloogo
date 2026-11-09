@@ -209,7 +209,6 @@ Deno.serve(async (request) => {
     }
 
     let subscriptions: { id: string; endpoint: string; subscription: unknown }[] = [];
-    let expoSubscriptions: { id: string; expo_push_token: string }[] = [];
     if (notification.user_id && pushEnabled) {
       const subsPath = platform
         ? `platform_push_subscriptions?select=id,endpoint,subscription&user_id=eq.${notification.user_id}`
@@ -217,14 +216,6 @@ Deno.serve(async (request) => {
       const subsResponse = await rest(subsPath);
       if (subsResponse.ok) subscriptions = await subsResponse.json();
       else failures.push("subscriptions");
-
-      if (!platform && notification.tenant_id) {
-        const expoResponse = await rest(
-          `expo_push_subscriptions?select=id,expo_push_token&user_id=eq.${notification.user_id}&tenant_id=eq.${notification.tenant_id}&is_enabled=eq.true`,
-        );
-        if (expoResponse.ok) expoSubscriptions = await expoResponse.json();
-        else failures.push("expo_subscriptions");
-      }
     } else if (!platform && !notification.user_id && notification.event_key.startsWith("customer.order.") && !notification.push_sent_at) {
       const tokenMatch = notification.action_url.match(/^\/track\/([a-f0-9]{32})$/);
       if (tokenMatch) {
@@ -271,70 +262,6 @@ Deno.serve(async (request) => {
       }));
       pushSent = outcomes.some((x) => x.status === "fulfilled");
       if (outcomes.some((x) => x.status === "rejected")) failures.push("push");
-    }
-
-    if (!notification.push_sent_at && expoSubscriptions.length) {
-      const validExpoSubscriptions = expoSubscriptions.filter((item) =>
-        /^Expo(nent)?PushToken\[[^\]]+\]$/.test(item.expo_push_token),
-      );
-      if (validExpoSubscriptions.length) {
-        if (!subscriptions.length) pushAttemptDelta = 1;
-        let delivered = 0;
-        for (let offset = 0; offset < validExpoSubscriptions.length; offset += 100) {
-          const batch = validExpoSubscriptions.slice(offset, offset + 100);
-          try {
-            const response = await fetch("https://exp.host/--/api/v2/push/send", {
-              method: "POST",
-              headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify(batch.map((item) => ({
-                to: item.expo_push_token,
-                sound: "default",
-                priority: "high",
-                channelId: "default",
-                title: notification.title.slice(0, 120),
-                body: notification.body.slice(0, 500),
-                data: {
-                  notification_id: notification.id,
-                  action_url: notification.action_url,
-                  tenant_id: notification.tenant_id,
-                },
-                ttl: 86400,
-              }))),
-            });
-            if (!response.ok) {
-              failures.push("expo_push");
-              continue;
-            }
-            const result = await response.json() as {
-              data?: { status?: string; details?: { error?: string }; message?: string }[];
-            };
-            const tickets = Array.isArray(result.data) ? result.data : [];
-            for (let index = 0; index < tickets.length; index++) {
-              const ticket = tickets[index];
-              const item = batch[index];
-              if (ticket?.status === "ok") {
-                delivered++;
-                await rest(`expo_push_subscriptions?id=eq.${item.id}`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ last_used_at: new Date().toISOString() }),
-                });
-              } else if (ticket?.details?.error === "DeviceNotRegistered") {
-                await rest(`expo_push_subscriptions?id=eq.${item.id}`, {
-                  method: "DELETE",
-                });
-              } else {
-                failures.push("expo_push");
-              }
-            }
-          } catch {
-            failures.push("expo_push");
-          }
-        }
-        pushSent = pushSent || delivered > 0;
-      }
     }
 
     await rest(`${table}?id=eq.${notification.id}`, {

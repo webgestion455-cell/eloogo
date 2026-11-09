@@ -34,7 +34,7 @@ export async function settleKkiapayOrder(input: {
       if (!existingIncome) {
         const { error: incomeError } = await db.from("ledger_entries").insert({
           tenant_id: order.tenant_id, kind: "income", amount: order.net_amount ?? order.total,
-          currency, method: order.payment_method === "card" ? "card" : "mobile_money", reference: eventId,
+          currency, method: "mobile_money", reference: eventId,
           label: "Encaissement commande #" + order.number + " KKiaPay (net commission)",
           reconciled: true, occurred_at: new Date().toISOString(),
         });
@@ -48,7 +48,7 @@ export async function settleKkiapayOrder(input: {
         if (!existingFee) {
           const { error: feeError } = await db.from("ledger_entries").insert({
             tenant_id: order.tenant_id, kind: "fee", amount: order.commission_amount,
-            currency, method: order.payment_method === "card" ? "card" : "mobile_money", reference: feeRef,
+            currency, method: "mobile_money", reference: feeRef,
             label: "Commission ElooGo commande #" + order.number + " (" + order.commission_rate + "%)",
             reconciled: true, occurred_at: new Date().toISOString(),
           });
@@ -117,7 +117,7 @@ export async function settleKkiapayOrder(input: {
     if (!existingIncome) {
       const { error: incomeError } = await db.from("ledger_entries").insert({
         tenant_id: order.tenant_id, kind: "income", amount: order.net_amount ?? order.total,
-        currency: expectedCurrency, method: order.payment_method === "card" ? "card" : "mobile_money", reference: eventId,
+        currency: expectedCurrency, method: "mobile_money", reference: eventId,
         label: "Encaissement commande #" + order.number + " KKiaPay (net commission)",
         reconciled: true, occurred_at: new Date().toISOString(),
       });
@@ -131,7 +131,7 @@ export async function settleKkiapayOrder(input: {
       if (!existingFee) {
         const { error: feeError } = await db.from("ledger_entries").insert({
           tenant_id: order.tenant_id, kind: "fee", amount: order.commission_amount,
-          currency: expectedCurrency, method: order.payment_method === "card" ? "card" : "mobile_money", reference: feeRef,
+          currency: expectedCurrency, method: "mobile_money", reference: feeRef,
           label: "Commission ElooGo commande #" + order.number + " (" + order.commission_rate + "%)",
           reconciled: true, occurred_at: new Date().toISOString(),
         });
