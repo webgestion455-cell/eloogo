@@ -5,11 +5,15 @@ import { createClient } from '@supabase/supabase-js';
 
 // These are public client settings (never use a service_role/secret key here).
 // EAS environment variables may override them for staging or other deployments.
+const configuredSupabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+const configuredPublishableKey =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+
+// Empty EAS variables must not override the known public project configuration.
 const supabaseUrl =
-  process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://oibvuplacrxpycqcfwmy.supabase.co';
+  configuredSupabaseUrl || 'https://oibvuplacrxpycqcfwmy.supabase.co';
 const supabasePublishableKey =
-  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-  'sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo';
+  configuredPublishableKey || 'sb_publishable_YstjrcKxg-zH4u_3i3XUIQ_LJUSE4jo';
 
 const browserStorage = {
   getItem: async (key: string) =>
