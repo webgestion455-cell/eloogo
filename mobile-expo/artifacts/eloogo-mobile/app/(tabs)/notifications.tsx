@@ -154,13 +154,13 @@ export default function NotificationsScreen() {
           pathname: '/conversation/[id]',
           params: {
             id: conversationId,
-            ...(targetWorkspace ? { tenantId: targetWorkspace.id } : {}),
+            ...(targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {}),
           },
         });
       } else if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
         router.push({
           pathname: '/(tabs)/messages',
-          params: targetWorkspace ? { tenantId: targetWorkspace.id } : {},
+          params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
         });
       } else if (/\\/notifications$/.test(url.pathname)) {
         router.push('/(tabs)/notifications');
