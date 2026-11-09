@@ -47,8 +47,10 @@ export function resolvePaymentRoute(request: PaymentRouteRequest, providers: Pro
       ? (countryPriorities["BJ"] ?? DEFAULT_COUNTRY_ROUTING["BJ"])
       : countryPriorities[payerCountry];
   const ordered: PaymentProviderId[] = countryRule?.length ? countryRule : ["fedapay", "kkiapay", "qospay"];
+  const excludesFedaPay = payerCountry === "BJ" || merchantCountry === "BJ";
   const requestedOrder = request.providerOverride ? [request.providerOverride] : ordered;
-  const candidates = providers.filter((provider) => provider.enabled && !provider.maintenance
+  const candidates = providers.filter((provider) => !(excludesFedaPay && provider.provider === "fedapay")
+    && provider.enabled && !provider.maintenance
     && provider.accountStatus === "active" && provider.supportedPurposes.includes(request.purpose)
     && provider.supportedMethods.includes(request.method)
     && (!provider.confirmedMethods || provider.confirmedMethods.includes(request.method))
