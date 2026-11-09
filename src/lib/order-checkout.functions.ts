@@ -143,22 +143,14 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && process.env["KKIAPAY_SECRET"] && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live" && kkiapayProviderResult.data?.enabled
       && kkiapayProviderResult.data.environment === "live"
       && kkiapayProviderResult.data.account_status === "active"
-      && kkiapayProviderResult.data.api_status === "connected"
       && !kkiapayProviderResult.data.maintenance
-      && qosMerchantResult.data?.enabled === true
-      && qosMerchantResult.data.collection_mode === "platform_authorized"
-      && kkiapayAccountResult.data?.account_status === "active"
       && (kkiapayCoverageResult.data?.length ?? 0) > 0
       && (kkiapayMethodsResult.data?.length ?? 0) > 0);
     const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
       && qosProviderResult.data.environment === "live"
       && qosProviderResult.data.account_status === "active"
-      && qosProviderResult.data.api_status === "connected"
       && process.env["QOSPAY_ENV"] === "live"
       && !qosProviderResult.data.maintenance
-      && qosMerchantResult.data?.enabled === true
-      && qosMerchantResult.data.collection_mode === "platform_authorized"
-      && qosAccountResult.data?.account_status === "active"
       && (qosCoverageResult.data?.length ?? 0) > 0
       && (qosMethodsResult.data?.length ?? 0) > 0
       && tenantCountry);
@@ -184,7 +176,6 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const fedapayReady = Boolean(fedapayProviderResult.data?.enabled
       && fedapayProviderResult.data.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
       && fedapayProviderResult.data.account_status === "active"
-      && fedapayProviderResult.data.api_status === "connected"
       && !fedapayProviderResult.data.maintenance);
     const fedapayKey = tenantCountryCode(settings) === "BJ" ? undefined : collectionMode === "platform"
       ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
@@ -272,11 +263,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
       && qosProviderResult.data.environment === "live"
       && qosProviderResult.data.account_status === "active"
-      && qosProviderResult.data.api_status === "connected"
       && !qosProviderResult.data.maintenance
-      && qosMerchantResult.data?.enabled === true
-      && qosMerchantResult.data.collection_mode === "platform_authorized"
-      && qosAccountResult.data?.account_status === "active"
       && (qosCoverageResult.data?.length ?? 0) > 0
       && (qosMethodsResult.data?.length ?? 0) > 0
       && tenantCountry);
@@ -317,10 +304,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     ]);
     const kkiapayAuthorized = Boolean(collectionMode === "platform" && kkiapayPublicKey && kkiapayPrivateKey && kkiapaySecret && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live"
       && kkiapayProviderResult.data?.enabled && kkiapayProviderResult.data.environment === "live"
-      && kkiapayProviderResult.data.account_status === "active" && kkiapayProviderResult.data.api_status === "connected"
-      && !kkiapayProviderResult.data.maintenance && qosMerchantResult.data?.enabled === true
-      && qosMerchantResult.data.collection_mode === "platform_authorized"
-      && kkiapayAccountResult.data?.account_status === "active" && (kkiapayCoverageResult.data?.length ?? 0) > 0
+      && kkiapayProviderResult.data.account_status === "active"
+      && !kkiapayProviderResult.data.maintenance && (kkiapayCoverageResult.data?.length ?? 0) > 0
       && (kkiapayMethodsResult.data?.length ?? 0) > 0);
     const confirmedKkiapayMethodIds = new Set((kkiapayMethodsResult.data ?? []).map((row) => String(row.method_id)));
     const kkiapayMobileMoneyAuthorized = kkiapayAuthorized
@@ -345,14 +330,14 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         .eq("id", "fedapay").maybeSingle(),
     ]);
     const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
-      && fedapayProvider.account_status === "active" && fedapayProvider.api_status === "connected"
+      && fedapayProvider.account_status === "active"
       && !fedapayProvider.maintenance);
     const fedapayKey = isBeninCountry ? undefined : collectionMode === "platform"
       ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
       : paymentSecrets?.fedapay_secret_key;
     const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
     if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayMobileMoneyAuthorized && !manualMobileMoney) {
-      throw new Error("Aucun compte QOSPAY ou KKiaPay marchand autorisé n'est configuré pour cet établissement au Bénin.");
+      throw new Error("Aucun moyen de paiement ElooGo actif et confirmé n'est disponible pour cette commande au Bénin.");
     }
 
     if (data.paymentMethod === "card" || (data.paymentMethod === "mobile_money" && !manualMobileMoney)) {
@@ -838,9 +823,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
       const ready = Boolean(publicKey && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"]
         && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live"
         && provider.data?.enabled && provider.data.environment === "live" && provider.data.account_status === "active"
-        && provider.data.api_status === "connected" && !provider.data.maintenance
-        && merchantSettings.data?.enabled === true && merchantSettings.data.collection_mode === "platform_authorized"
-        && merchantAccount.data?.account_status === "active" && (coverage.data?.length ?? 0) > 0
+        && provider.data.api_status === "connected" && !provider.data.maintenance && (coverage.data?.length ?? 0) > 0
         && (methods.data?.length ?? 0) > 0);
       if (!ready) return { status: "provider_unavailable" as const };
       const { error: saveError } = await db.from("orders").update({
