@@ -83,7 +83,22 @@ function RootLayoutNav() {
                 return;
               }
             } else if (/\/notifications$/.test(url.pathname)) {
-              router.push('/(tabs)/notifications');
+              router.push({
+                pathname: '/(tabs)/notifications',
+                params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : tenantSlug ? { tenantSlug } : {},
+              });
+              return;
+            } else if (/\/records(?:\/|$)/.test(url.pathname)) {
+              router.push({
+                pathname: '/(tabs)/records',
+                params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : tenantSlug ? { tenantSlug } : {},
+              });
+              return;
+            } else if (/^\/app\/[^/]+$/.test(url.pathname)) {
+              router.push({
+                pathname: '/(tabs)',
+                params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : tenantSlug ? { tenantSlug } : {},
+              });
               return;
             }
           }
