@@ -34,7 +34,7 @@ function safeReleaseUrl(value?: string) {
   if (!value) return "";
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.origin === DOWNLOAD_ORIGIN ? url.href : "";
+    return url.protocol === "https:" && (url.origin === DOWNLOAD_ORIGIN || (url.origin === "https://expo.dev" && url.pathname.startsWith("/artifacts/eas/"))) ? url.href : "";
   } catch {
     return "";
   }
