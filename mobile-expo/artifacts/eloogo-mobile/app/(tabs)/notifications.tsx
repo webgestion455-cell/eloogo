@@ -28,7 +28,7 @@ export default function NotificationsScreen() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { user } = useAuth();
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces, selectWorkspace } = useWorkspace();
   const [actionError, setActionError] = useState('');
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -139,14 +139,29 @@ export default function NotificationsScreen() {
         return;
       }
 
-      const conversationId = url.searchParams.get('conversation');
+      const conversationId =
+        url.searchParams.get('conversation') ||
+        url.searchParams.get('supportConversation');
+      const tenantSlug = url.pathname.match(/^\\/app\\/([^/]+)/)?.[1];
+      const targetWorkspace = tenantSlug
+        ? workspaces.find((workspace) => workspace.slug === tenantSlug)
+        : undefined;
+      if (targetWorkspace && targetWorkspace.id !== activeWorkspace.id) {
+        selectWorkspace(targetWorkspace.id);
+      }
       if (conversationId) {
         router.push({
           pathname: '/conversation/[id]',
-          params: { id: conversationId },
+          params: {
+            id: conversationId,
+            ...(targetWorkspace ? { tenantId: targetWorkspace.id } : {}),
+          },
         });
       } else if (/\\/(messages|chat-clients|customer-email)$/.test(url.pathname)) {
-        router.push('/(tabs)/messages');
+        router.push({
+          pathname: '/(tabs)/messages',
+          params: targetWorkspace ? { tenantId: targetWorkspace.id } : {},
+        });
       } else if (/\\/notifications$/.test(url.pathname)) {
         router.push('/(tabs)/notifications');
       } else if (/^\\/app\\/[^/]+$/.test(url.pathname)) {
