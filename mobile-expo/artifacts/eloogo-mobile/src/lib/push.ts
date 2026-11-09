@@ -12,6 +12,7 @@ export async function getNativePushStatus(tenantId: string, userId: string) {
     .select('id')
     .eq('tenant_id', tenantId)
     .eq('user_id', userId)
+    .eq('is_enabled', true)
     .limit(1);
   if (error) throw error;
   return Boolean(data?.length);
@@ -54,6 +55,7 @@ export async function enableNativePush(tenantId: string, userId: string) {
         tenant_id: tenantId,
         expo_push_token: token.data,
         platform,
+        is_enabled: true,
         last_used_at: new Date().toISOString(),
       },
       { onConflict: 'user_id,tenant_id,expo_push_token' },
@@ -71,7 +73,7 @@ export async function disableNativePush(tenantId: string, userId: string) {
   const token = await Notifications.getExpoPushTokenAsync({ projectId });
   const { error } = await requireSupabase()
     .from('expo_push_subscriptions')
-    .delete()
+    .update({ is_enabled: false, last_used_at: new Date().toISOString() })
     .eq('tenant_id', tenantId)
     .eq('user_id', userId)
     .eq('expo_push_token', token.data);
