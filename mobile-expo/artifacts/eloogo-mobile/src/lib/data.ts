@@ -90,33 +90,28 @@ export async function getWorkspaces(userId: string): Promise<Workspace[]> {
 
   if (!memberships.length) return memberships;
 
-  const sectors = [...new Set(memberships.map((item) => item.sector))];
-  const roles = [...new Set(memberships.map((item) => item.role))];
-  let permissionRows: Record<string, any>[] = [];
+  // Use the same server-side permission resolver as the web SaaS.
+  // It binds the result to auth.uid() and the requested tenant, avoiding
+  // drift between mobile role mapping and the authoritative access model.
+  const permissionSets = await Promise.all(
+    memberships.map(async (workspace) => {
+      try {
+        const { data: permissions, error: permissionError } = await client.rpc(
+          'my_permissions',
+          { _tenant: workspace.id },
+        );
+        if (permissionError) throw permissionError;
+        return Array.isArray(permissions) ? permissions.map(String) : [];
+      } catch {
+        // Fail closed if the authoritative permission resolver is unavailable.
+        return [];
+      }
+    }),
+  );
 
-  try {
-    const { data: rows, error: permissionError } = await client
-      .from('role_permissions')
-      .select('sector, role, permission')
-      .in('sector', sectors)
-      .in('role', roles);
-    if (permissionError) throw permissionError;
-    permissionRows = rows ?? [];
-  } catch {
-    // Non-owner navigation fails closed if the permission catalogue is unavailable.
-  }
-
-  return memberships.map((workspace) => ({
+  return memberships.map((workspace, index) => ({
     ...workspace,
-    permissions:
-      workspace.role.toLowerCase() === 'owner'
-        ? ['*']
-        : permissionRows
-            .filter(
-              (row) =>
-                row.sector === workspace.sector && row.role === workspace.role,
-            )
-            .map((row) => String(row.permission)),
+    permissions: permissionSets[index] ?? [],
   }));
 }
 
