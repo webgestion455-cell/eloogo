@@ -60,9 +60,8 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const isBenin = normalizePaymentCountry(String(tenantInfo.country ?? "")) === "BJ";
     const { data: fedapayProvider } = await db.from("payment_providers")
       .select("enabled,environment,account_status,api_status,maintenance").eq("id", "fedapay").maybeSingle();
-    const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")
-      && fedapayProvider.account_status === "active" && fedapayProvider.api_status === "connected"
-      && !fedapayProvider.maintenance);
+    const fedapayReady = Boolean(!isBenin && fedapayProvider?.enabled && fedapayProvider.environment === "live" && isFedaPayLiveConfiguration(process.env["FEDAPAY_ENV"], process.env["FEDAPAY_SECRET_KEY"] ?? "")
+      && fedapayProvider.account_status === "active" && !fedapayProvider.maintenance);
     if (data.provider === "qospay" && !isBenin) throw new Error("invalid_payment_region");
     const providerConfigured = data.provider === "qospay"
       ? Boolean(process.env["QOSPAY_ENV"] === "live" && process.env["QOSPAY_CLIENT_KEY"] && process.env["QOSPAY_CLIENT_SECRET"])
@@ -70,7 +69,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     if (data.provider === "qospay") {
       const { data: provider } = await (db as any).from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle();
-      if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.api_status !== "connected" || provider.maintenance) return { status: "provider_not_configured" as const };
+      if (!provider?.enabled || provider.environment !== "live" || provider.account_status !== "active" || provider.maintenance) return { status: "provider_not_configured" as const };
       if (!data.operatorId || !data.msisdn || !data.idempotencyKey) throw new Error("qospay_details_required");
     }
     const reg = await import("./registrar.server");
