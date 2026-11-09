@@ -1,0 +1,13 @@
+name: Publish ElooGo production OTA update
+on:
+  workflow_dispatch: {}
+
+jobs:
+  publish_production_update:
+    name: Publish Android production OTA update
+    type: update
+    environment: production
+    params:
+      channel: production
+      platform: android
+      message: "ElooGo production OTA release"
