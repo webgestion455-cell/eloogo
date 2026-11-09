@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ActionButton,
   AppScreen,
@@ -25,6 +25,7 @@ export default function MessagesScreen() {
   const colors = useColors();
   const router = useRouter();
   const { activeWorkspace } = useWorkspace();
+  const queryClient = useQueryClient();
   const allowed = activeWorkspace
     ? hasPermission(activeWorkspace, 'messages.view')
     : false;
@@ -35,6 +36,15 @@ export default function MessagesScreen() {
     staleTime: 15_000,
     refetchInterval: 30_000,
   });
+
+  useEffect(() => {
+    if (!activeWorkspace || !allowed) return;
+    return subscribeToConversations(activeWorkspace.id, () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['conversations', activeWorkspace.id],
+      });
+    });
+  }, [activeWorkspace?.id, allowed, queryClient]);
 
   return (
     <AppScreen
