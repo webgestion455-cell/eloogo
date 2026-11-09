@@ -97,6 +97,25 @@ export default function HomeScreen() {
 
   return (
     <AppScreen
+      header={
+        <BrandHeader
+          rightAction={
+            <View style={styles.headerActions}>
+              <IconButton
+                icon="bell"
+                accessibilityLabel="Notifications"
+                badge={unreadCount > 0}
+                onPress={() => router.push('/(tabs)/notifications')}
+              />
+              <IconButton
+                icon="user"
+                accessibilityLabel="Mon profil"
+                onPress={() => router.push('/profile')}
+              />
+            </View>
+          }
+        />
+      }
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -105,24 +124,6 @@ export default function HomeScreen() {
         />
       }
     >
-      <BrandHeader
-        rightAction={
-          <View style={styles.headerActions}>
-            <IconButton
-              icon="bell"
-              accessibilityLabel="Notifications"
-              badge={unreadCount > 0}
-              onPress={() => router.push('/(tabs)/notifications')}
-            />
-            <IconButton
-              icon="user"
-              accessibilityLabel="Mon profil"
-              onPress={() => router.push('/profile')}
-            />
-          </View>
-        }
-      />
-
       <PageHeading
         eyebrow="Votre espace professionnel"
         title={`Bonjour, ${greetingName}`}
