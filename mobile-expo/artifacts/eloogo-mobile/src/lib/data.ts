@@ -38,7 +38,6 @@ export type ElooGoConversation = {
   title: string | null;
   status: string | null;
   last_message_at: string | null;
-  last_message_preview: string | null;
   created_at: string | null;
 };
 
@@ -178,7 +177,7 @@ export async function getConversations(
   const { data, error } = await requireSupabase()
     .from('tenant_conversations')
     .select(
-      'id, type, title, status, last_message_at, last_message_preview, created_at',
+      'id, type, title, status, last_message_at, created_at',
     )
     .eq('tenant_id', tenantId)
     .order('last_message_at', { ascending: false })
