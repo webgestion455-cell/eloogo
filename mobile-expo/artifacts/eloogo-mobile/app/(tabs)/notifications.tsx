@@ -165,7 +165,10 @@ export default function NotificationsScreen() {
       } else if (/\/notifications$/.test(url.pathname)) {
         router.push('/(tabs)/notifications');
       } else if (/^\/app\/[^/]+$/.test(url.pathname)) {
-        router.push('/(tabs)');
+        router.push({
+          pathname: '/(tabs)',
+          params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
+        });
       } else if (/\/records(?:\/|$)/.test(url.pathname)) {
         router.push('/(tabs)/records');
       } else {
