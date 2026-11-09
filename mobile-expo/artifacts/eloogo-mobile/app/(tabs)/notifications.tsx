@@ -163,18 +163,27 @@ export default function NotificationsScreen() {
           params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
         });
       } else if (/\/notifications$/.test(url.pathname)) {
-        router.push('/(tabs)/notifications');
+        router.push({
+          pathname: '/(tabs)/notifications',
+          params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
+        });
       } else if (/^\/app\/[^/]+$/.test(url.pathname)) {
         router.push({
           pathname: '/(tabs)',
           params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
         });
       } else if (/\/records(?:\/|$)/.test(url.pathname)) {
-        router.push('/(tabs)/records');
+        router.push({
+          pathname: '/(tabs)/records',
+          params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
+        });
       } else {
         // The mobile home is the safe landing point for authenticated SaaS routes
         // that do not yet have a dedicated native screen.
-        router.push('/(tabs)');
+        router.push({
+          pathname: '/(tabs)',
+          params: targetWorkspace ? { tenantId: targetWorkspace.id, tenantSlug: targetWorkspace.slug } : {},
+        });
       }
     } catch {
       // Ignore malformed destinations; never open an untrusted external URL.
