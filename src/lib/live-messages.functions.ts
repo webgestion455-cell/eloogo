@@ -124,20 +124,37 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  if(error||!purchase) throw new Error("purchase_create_failed");
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
  const origin=trustedAppOrigin();
- const response=await fetch(`${base}/v1/transactions`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),body:JSON.stringify({
-  description:`ElooGo Live — ${data.quantity} messages`,items:1,amount:total,currency:{iso:"XOF"},
-  callback_url:`${origin}/app/${tenant.slug}/billing?live_messages=return`,
-  customer:{email,firstname:"Client",lastname:"ElooGo",phone_number:phone},
-  custom_metadata:{type:"live_chat_messages",tenant_id:tenant.id,purchase_id:purchase.id,quantity:data.quantity,amount:total,currency:"XOF"}
- })});
+ let response: Response;
+ try {
+  response=await fetch(`${base}/v1/transactions`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(30000),body:JSON.stringify({
+   description:`ElooGo Live — ${data.quantity} messages`,items:1,amount:total,currency:{iso:"XOF"},
+   callback_url:`${origin}/app/${tenant.slug}/billing?live_messages=return`,
+   customer:{email,firstname:"Client",lastname:"ElooGo",phone_number:phone},
+   custom_metadata:{type:"live_chat_messages",tenant_id:tenant.id,purchase_id:purchase.id,quantity:data.quantity,amount:total,currency:"XOF"}
+  })});
+ } catch(error) {
+  console.error("FedaPay Live transaction request timed out",error instanceof Error?error.name:"unknown");
+  throw new Error("payment_provider_timeout");
+ }
  const json=await response.json().catch(()=>null) as Record<string,any>|null;
  const tx=json?.["v1/transaction"]??json?.transaction??json?.data?.transaction??json?.data??json;
- if(!response.ok||!tx?.id){await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id);throw new Error("payment_provider_error");}
- const tokenResponse=await fetch(`${base}/v1/transactions/${tx.id}/token`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000)});
+ if(!response.ok||!tx?.id){
+  await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed"}).eq("id",purchase.id);
+  throw new Error("payment_provider_error");
+ }
+ const providerReference=String(tx.id);
+ const {error:referenceError}=await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:providerReference}).eq("id",purchase.id);
+ if(referenceError) console.error("FedaPay Live reference persistence deferred",referenceError.code);
+ let tokenResponse: Response;
+ try {
+  tokenResponse=await fetch(`${base}/v1/transactions/${encodeURIComponent(providerReference)}/token`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(30000)});
+ } catch(error) {
+  console.error("FedaPay Live token request timed out",error instanceof Error?error.name:"unknown");
+  throw new Error("payment_provider_timeout");
+ }
  const tokenJson=await tokenResponse.json().catch(()=>null) as Record<string,any>|null;
  const url=tokenJson?.["v1/transaction"]?.payment_url??tokenJson?.transaction?.payment_url??tokenJson?.payment_url??tokenJson?.url;
- if(!tokenResponse.ok||typeof url!=="string"||!url.startsWith("https://")){await supabaseAdmin.from("tenant_live_message_purchases").update({status:"failed",provider_reference:String(tx.id)}).eq("id",purchase.id);throw new Error("payment_provider_error");}
- await supabaseAdmin.from("tenant_live_message_purchases").update({provider_reference:String(tx.id)}).eq("id",purchase.id);
+ if(!tokenResponse.ok||typeof url!=="string"||!url.startsWith("https://")) throw new Error("payment_provider_error");
  return {status:"redirect" as const,url,total_fcfa:total,quantity:data.quantity};
 });
 
