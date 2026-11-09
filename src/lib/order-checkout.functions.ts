@@ -107,15 +107,12 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
     const settings = (tenant.settings ?? {}) as Record<string, unknown>;
     const configured = Array.isArray(settings.payment_methods) ? settings.payment_methods : [];
     const collectionMode = settings.payment_collection_mode === "direct" ? "direct" : "platform";
-    const [secretsResult, visible, qosProviderResult, qosMerchantResult, qosAccountResult,
-      kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult, fedapayProviderResult, qosCoverageResult, qosMethodsResult, kkiapayMethodsResult] = await Promise.all([
+    const [secretsResult, visible, qosProviderResult,
+      kkiapayProviderResult, kkiapayCoverageResult, fedapayProviderResult, qosCoverageResult, qosMethodsResult, kkiapayMethodsResult] = await Promise.all([
       db.from("tenant_payment_secrets").select("fedapay_secret_key").eq("tenant_id", tenant.id).maybeSingle(),
       import("@/lib/payment-visibility.server").then((m) => m.visibleMethods()),
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
-      db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
-      db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "qospay").maybeSingle(),
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "kkiapay").maybeSingle(),
-      db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "kkiapay").maybeSingle(),
       db.from("payment_countries").select("id").eq("provider_id", "kkiapay")
         .eq("merchant_country", tenantCountryCode((settings as Record<string, unknown>)))
         .eq("payer_country", tenantCountryCode((settings as Record<string, unknown>)))
@@ -248,10 +245,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       && typeof s.direct_mobile_money_phone === "string"
       && s.direct_mobile_money_phone.trim().length >= 6;
     const tenantCountry = String(s.country_code ?? s.country ?? "");
-    const [qosProviderResult, qosMerchantResult, qosAccountResult, qosCoverageResult, qosMethodsResult] = await Promise.all([
+    const [qosProviderResult, qosCoverageResult, qosMethodsResult] = await Promise.all([
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "qospay").maybeSingle(),
-      db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
-      db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "qospay").maybeSingle(),
       db.from("payment_countries").select("id").eq("provider_id", "qospay")
         .eq("merchant_country", tenantCountryCode(s)).eq("payer_country", tenantCountryCode(s))
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
@@ -290,9 +285,8 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const kkiapayPrivateKey = process.env["KKIAPAY_PRIVATE_KEY"]?.trim();
     const kkiapaySecret = process.env["KKIAPAY_SECRET"]?.trim();
     const kkiapayCoverageCountry = tenantCountryCode(s);
-    const [kkiapayProviderResult, kkiapayAccountResult, kkiapayCoverageResult, kkiapayMethodsResult] = await Promise.all([
+    const [kkiapayProviderResult, kkiapayCoverageResult, kkiapayMethodsResult] = await Promise.all([
       db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "kkiapay").maybeSingle(),
-      db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "kkiapay").maybeSingle(),
       db.from("payment_countries").select("id").eq("provider_id", "kkiapay")
         .eq("merchant_country", kkiapayCoverageCountry).eq("payer_country", kkiapayCoverageCountry)
         .eq("currency", String(tenant.currency ?? "").toUpperCase())
@@ -809,10 +803,8 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (order.payment_method === "card") {
       if (collectionMode !== "platform") return { status: "provider_unavailable" as const };
       const country = tenantCountryCode(settings);
-      const [provider, merchantSettings, merchantAccount, coverage, methods] = await Promise.all([
+      const [provider, coverage, methods] = await Promise.all([
         db.from("payment_providers").select("enabled,environment,account_status,api_status,maintenance").eq("id", "kkiapay").maybeSingle(),
-        db.from("merchant_payment_settings").select("enabled,collection_mode").eq("tenant_id", tenant.id).maybeSingle(),
-        db.from("merchant_payment_accounts").select("account_status").eq("tenant_id", tenant.id).eq("provider_id", "kkiapay").maybeSingle(),
         db.from("payment_countries").select("id").eq("provider_id", "kkiapay").eq("merchant_country", country).eq("payer_country", country)
           .eq("currency", String(tenant.currency ?? "XOF").toUpperCase()).eq("coverage_status", "merchant_confirmed").eq("enabled", true).limit(1),
         db.from("provider_payment_methods").select("method_id").eq("provider_id", "kkiapay").eq("country_code", country)
