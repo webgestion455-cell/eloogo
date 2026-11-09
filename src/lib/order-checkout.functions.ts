@@ -356,11 +356,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     if (data.paymentMethod === "mobile_money" && fedapayKey && String(tenant.currency ?? "XOF").toUpperCase() !== "XOF") {
       throw new Error("FedaPay Mobile Money accepte actuellement les commandes en XOF. Choisissez la carte bancaire ou un paiement hors ligne pour cette devise.");
     }
-    if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoney) {
+    if (data.paymentMethod === "mobile_money" && !fedapayKey && !manualMobileMoney && !qosOperator && !kkiapayMobileMoneyAuthorized) {
       throw new Error("Le paiement Mobile Money n'est pas configuré pour cet établissement. Choisissez un autre moyen de paiement.");
     }
     if (data.paymentMethod === "card" && !kkiapayCardAuthorized) {
-      throw new Error("Le paiement par carte KKiaPay n'est pas activé pour ce pays et ce compte marchand.");
+      throw new Error("Le paiement par carte KKiaPay n'est pas activé pour ce pays.");
     }
 
     // Si le client a saisi une adresse sans partager le GPS, tenter une géolocalisation
@@ -823,7 +823,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
       const ready = Boolean(publicKey && process.env["KKIAPAY_PRIVATE_KEY"] && process.env["KKIAPAY_SECRET"]
         && process.env["KKIAPAY_WEBHOOK_SECRET"] && process.env["KKIAPAY_ENV"] === "live"
         && provider.data?.enabled && provider.data.environment === "live" && provider.data.account_status === "active"
-        && provider.data.api_status === "connected" && !provider.data.maintenance && (coverage.data?.length ?? 0) > 0
+        && !provider.data.maintenance && (coverage.data?.length ?? 0) > 0
         && (methods.data?.length ?? 0) > 0);
       if (!ready) return { status: "provider_unavailable" as const };
       const { error: saveError } = await db.from("orders").update({
