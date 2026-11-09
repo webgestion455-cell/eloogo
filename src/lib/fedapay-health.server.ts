@@ -44,5 +44,5 @@ export async function verifyFedaPayApiKey(secretKey: string, configuredMode?: st
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("fedapay_invalid_api_response");
   const rows = payload.transactions ?? payload["v1/transactions"] ?? payload.data;
   if (payload.success !== true || !Array.isArray(rows)) throw new Error("fedapay_invalid_api_response");
-  return { authenticated: true, resource: "accounts", sampleCount: rows.length };
+  return { authenticated: true, resource: "transactions", sampleCount: rows.length };
 }
