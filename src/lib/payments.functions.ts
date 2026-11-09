@@ -113,7 +113,7 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
     .eq("enabled", true).eq("coverage_status", "merchant_confirmed");
   const { data: beninCountries } = await supabaseAdmin.from("payment_countries")
     .select("provider_id,coverage_status,settlement_status,enabled").eq("merchant_country", "BJ").eq("payer_country", "BJ")
-    .eq("currency", "XOF").eq("enabled", true).eq("coverage_status", "merchant_confirmed").eq("settlement_status", "confirmed");
+    .eq("currency", "XOF").eq("enabled", true).eq("coverage_status", "merchant_confirmed"); // Collection eligibility is independent of the later settlement/payout workflow.
   const hasConfirmedBeninMethod = (id: string) => Boolean(beninMethods?.some((item) => item.provider_id === id
     && ["mtn_momo", "moov_money", "celtiis_cash"].includes(String(item.method_id))));
   const hasConfirmedBeninCoverage = (id: string) => hasConfirmedBeninMethod(id)
