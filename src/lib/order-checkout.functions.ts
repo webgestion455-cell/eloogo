@@ -143,7 +143,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && !kkiapayProviderResult.data.maintenance
       && (kkiapayCoverageResult.data?.length ?? 0) > 0
       && (kkiapayMethodsResult.data?.length ?? 0) > 0);
-    const qosAuthorized = Boolean(collectionMode === "platform" && qosProviderResult.data?.enabled
+    const qosAuthorized = Boolean(collectionMode === "platform" && tenantCountryCode(s) !== "BJ" && qosProviderResult.data?.enabled
       && qosProviderResult.data.environment === "live"
       && qosProviderResult.data.account_status === "active"
       && process.env["QOSPAY_ENV"] === "live"
@@ -174,7 +174,7 @@ export const getAvailableOrderPaymentMethods = createServerFn({ method: "GET" })
       && fedapayProviderResult.data.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
       && fedapayProviderResult.data.account_status === "active"
       && !fedapayProviderResult.data.maintenance);
-    const fedapayKey = tenantCountryCode(settings) === "BJ" ? undefined : collectionMode === "platform"
+    const fedapayKey = collectionMode === "platform"
       ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
       : secrets?.fedapay_secret_key;
     const manualMobileMoneyConfigured = collectionMode === "direct"
@@ -326,11 +326,11 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     const fedapayReady = Boolean(fedapayProvider?.enabled && fedapayProvider.environment === "live" && process.env["FEDAPAY_ENV"] === "live"
       && fedapayProvider.account_status === "active"
       && !fedapayProvider.maintenance);
-    const fedapayKey = isBeninCountry ? undefined : collectionMode === "platform"
+    const fedapayKey = collectionMode === "platform"
       ? (fedapayReady ? process.env["FEDAPAY_SECRET_KEY"] : undefined)
       : paymentSecrets?.fedapay_secret_key;
     const manualMobileMoney = manualMobileMoneyConfigured && !fedapayKey;
-    if (data.paymentMethod === "mobile_money" && isBeninCountry && !qosOperator && !kkiapayMobileMoneyAuthorized && !manualMobileMoney) {
+    if (data.paymentMethod === "mobile_money" && isBeninCountry && !fedapayKey && !qosOperator && !kkiapayMobileMoneyAuthorized && !manualMobileMoney) {
       throw new Error("Aucun moyen de paiement ElooGo actif et confirmé n'est disponible pour cette commande au Bénin.");
     }
 
