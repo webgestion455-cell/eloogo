@@ -4,12 +4,12 @@ import { verifyFedaPayApiKey } from "./fedapay-health.server";
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("FedaPay API credential check", () => {
-  it("uses the key's environment and authenticates against the documented read-only accounts endpoint", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, accounts: [] }), { status: 200 }));
+  it("uses the key's environment and the documented read-only transactions endpoint", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, transactions: [] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await verifyFedaPayApiKey("sk_live_test", "test");
-    expect(result).toEqual({ authenticated: true, resource: "accounts", sampleCount: 0 });
-    expect(fetchMock).toHaveBeenCalledWith("https://api.fedapay.com/v1/accounts", expect.objectContaining({
+    expect(result).toEqual({ authenticated: true, resource: "transactions", sampleCount: 0 });
+    expect(fetchMock).toHaveBeenCalledWith("https://api.fedapay.com/v1/transactions?per_page=1", expect.objectContaining({
       method: "GET", headers: expect.objectContaining({ Authorization: "Bearer sk_live_test" }),
     }));
   });
@@ -39,7 +39,7 @@ describe("FedaPay API credential check", () => {
   });
 
   it("does not treat a provider-level unsuccessful payload as authenticated", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: false, accounts: [] }), { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: false, transactions: [] }), { status: 200 })));
     await expect(verifyFedaPayApiKey("key", "test")).rejects.toThrow("fedapay_invalid_api_response");
   });
 });
