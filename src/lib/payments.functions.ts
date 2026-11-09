@@ -117,7 +117,6 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   const hasConfirmedBeninMethod = (id: string) => Boolean(beninMethods?.some((item) => item.provider_id === id
     && ["mtn_momo", "moov_money", "celtiis_cash"].includes(String(item.method_id))));
   const hasConfirmedBeninCoverage = (id: string) => hasConfirmedBeninMethod(id)
-    && Boolean(beninCapabilities?.some((item) => item.provider_id === id))
     && Boolean(beninCountries?.some((item) => item.provider_id === id));
   const providerReady = (id: string, requireRecentApiCheck = false) => {
     const provider = providers?.find((item) => item.id === id);
