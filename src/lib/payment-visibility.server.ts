@@ -1,8 +1,8 @@
-export type MethodKey = "card" | "paypal" | "mobile_money" | "stripe" | "fedapay";
+export type MethodKey = "card" | "paypal" | "mobile_money" | "stripe" | "fedapay" | "qospay";
 export type VisibleMethods = Record<MethodKey, boolean>;
 
-const ALL_METHODS_VISIBLE: VisibleMethods = { card: true, paypal: true, mobile_money: true, stripe: true, fedapay: true };
-const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, stripe: false, fedapay: false };
+const ALL_METHODS_VISIBLE: VisibleMethods = { card: true, paypal: true, mobile_money: true, stripe: true, fedapay: true, qospay: true };
+const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, stripe: false, fedapay: false, qospay: false };
 
 /**
  * Resolve the platform's explicit payment-method configuration.
@@ -21,7 +21,7 @@ export function resolveVisibleMethods(value: unknown): VisibleMethods {
     mobile_money: mobileMoney,
     // Provider-level flags override legacy category flags without breaking existing settings.
     stripe: pm.stripe === undefined ? card : pm.stripe === true,
-    fedapay: pm.fedapay === undefined ? mobileMoney : pm.fedapay === true,
+    fedapay: pm.fedapay === undefined ? mobileMoney : pm.fedapay === true,\n    qospay: pm.qospay === undefined ? mobileMoney : pm.qospay === true,
   };
 }
 
