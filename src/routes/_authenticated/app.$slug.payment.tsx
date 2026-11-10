@@ -50,8 +50,8 @@ function PaymentPage() {
   const getOperators = useServerFn(getQosPayOperators);
   const buyLiveQos = useServerFn(createQosPayLiveMessageCheckout);
   const checkQos = useServerFn(checkQosPayPayment);
-  const operatorsQuery = useQuery({ queryKey: ["qospay-operators"], queryFn: () => getOperators(), enabled: Boolean(config.data?.qospay), staleTime: 60_000 });
   const config = useQuery({ queryKey: ["payment-page-config"], queryFn: () => cfg(), staleTime: 30_000 });
+  const operatorsQuery = useQuery({ queryKey: ["qospay-operators"], queryFn: () => getOperators(), enabled: Boolean(config.data?.qospay), staleTime: 60_000 });
   const domainQuote = useQuery({
     queryKey: ["payment-page-domain", tenant.id, params.domain],
     queryFn: () => quote({ data: { tenantId: tenant.id, domain: params.domain! } }),
@@ -70,7 +70,7 @@ function PaymentPage() {
 
   const ready: Record<string, boolean> = {
     fedapay: Boolean(config.data?.fedapay && params.region === "africa"),
-    qospay: Boolean(config.data?.qospay && params.region === "africa" && params.purpose !== "live" ? true : config.data?.qospay && params.region === "africa"),
+    qospay: Boolean(config.data?.qospay && params.region === "africa"),
     stripe: Boolean(config.data?.stripe && params.purpose !== "live"),
     paypal: Boolean(config.data?.paypal && params.purpose !== "live"),
   };
@@ -85,21 +85,49 @@ function PaymentPage() {
     if (!activeProvider) return toast.error("Aucun moyen de paiement disponible.");
     setBusy(true);
     try {
-      let result: { status: string; url?: string };
+      let result: { status: string; url?: string; transRef?: string; continuationUrl?: string | null };
       if (params.purpose === "subscription") {
         if (!params.plan) throw new Error("missing_plan");
         const base = { tenantId: tenant.id, plan: params.plan, cycle: params.cycle, region: params.region };
         result = activeProvider.id === "stripe"
           ? await stripeSubscription({ data: base })
-          : await alt({ data: { ...base, provider: activeProvider.id === "paypal" ? "paypal" : "fedapay" } });
+          : await alt({ data: {
+              ...base,
+              provider: activeProvider.id,
+              ...(activeProvider.id === "qospay" ? {
+                countryCode: qosCountryCode,
+                operatorId: qosOperatorId || currentQosOperator?.operatorId,
+                currencyCode: selectedQosCountry?.currencies.find((currency) => currency === "XOF") ?? "XOF",
+                msisdn: qosPhone,
+              } : {}),
+            } });
       } else if (params.purpose === "domain") {
         if (!params.domain) throw new Error("missing_domain");
         result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: activeProvider.id, ...(activeProvider.id === "qospay" ? { countryCode: qosCountryCode, operatorId: qosOperatorId, currencyCode: "XOF", msisdn: qosPhone } : {}) } });
       } else {
-        if (!params.quantity || activeProvider.id !== "fedapay") throw new Error("provider_not_supported_for_live");
-        result = await buyLive({ data: { tenantId: tenant.id, quantity: params.quantity } });
+        if (!params.quantity) throw new Error("missing_quantity");
+        if (activeProvider.id === "qospay") {
+          result = await buyLiveQos({ data: {
+            tenantId: tenant.id,
+            quantity: params.quantity,
+            countryCode: qosCountryCode,
+            operatorId: qosOperatorId || currentQosOperator?.operatorId || "",
+            currencyCode: "XOF",
+            msisdn: qosPhone,
+          } });
+        } else if (activeProvider.id === "fedapay") {
+          result = await buyLive({ data: { tenantId: tenant.id, quantity: params.quantity } });
+        } else {
+          throw new Error("provider_not_supported_for_live");
+        }
       }
       if (result.status === "pending" && "transRef" in result && result.transRef) { setQosRef(result.transRef); if ("continuationUrl" in result && result.continuationUrl) { window.location.assign(result.continuationUrl); return; } toast.info("Demande envoyée. Validez le paiement sur votre téléphone."); return; }
+      if (result.status === "pending" && result.transRef) {
+        setQosRef(result.transRef);
+        if (result.continuationUrl) { window.location.assign(result.continuationUrl); return; }
+        toast.info("Demande envoyée. Validez le paiement sur votre téléphone.");
+        return;
+      }
       if (result.status === "redirect" && result.url) { window.location.assign(result.url); return; }
       toast.error("Le paiement n'est pas disponible pour cette opération.");
     } catch (error) {
