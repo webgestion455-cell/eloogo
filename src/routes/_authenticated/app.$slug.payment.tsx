@@ -64,7 +64,17 @@ function PaymentPage() {
   const [qosPhone, setQosPhone] = useState("");
   const [qosRef, setQosRef] = useState<string | null>(params.qospay_ref ?? null);
   const qosStatus = useQuery({ queryKey: ["qospay-status", qosRef], queryFn: () => checkQos({ data: { transRef: qosRef! } }), enabled: Boolean(qosRef), refetchInterval: (query) => ["successful", "failed", "reversal_review_required", "unknown"].includes(String(query.state.data?.status)) ? false : 5000 });
-  useEffect(() => { if (qosStatus.data?.status === "successful") { toast.success("Paiement confirmé."); window.location.assign("/paiement/succes"); } }, [qosStatus.data?.status]);
+  useEffect(() => {
+    if (qosStatus.data?.status === "successful") {
+      toast.success("Paiement confirmé.");
+      const destination = params.purpose === "live"
+        ? `/app/${tenant.slug}/live-messages`
+        : params.purpose === "domain"
+          ? `/app/${tenant.slug}/domains_`
+          : `/app/${tenant.slug}/billing`;
+      window.location.assign(destination);
+    }
+  }, [qosStatus.data?.status, params.purpose, tenant.slug]);
   const [busy, setBusy] = useState(false);
   if (!can("billing.manage") && !can("settings.manage")) return <Forbidden />;
 
@@ -186,7 +196,7 @@ function PaymentPage() {
                   <input className="h-11 w-full rounded-lg border bg-background px-3 text-sm" type="tel" autoComplete="tel" placeholder="Votre numéro Mobile Money" value={qosPhone} onChange={(e) => setQosPhone(e.target.value)} />
                   <p className="text-xs text-muted-foreground">Saisissez le numéro associé au compte Mobile Money à débiter. Il n’est pas repris automatiquement de votre profil.</p>
                 </>}
-                {qosRef && <p className="text-sm text-muted-foreground">Paiement en attente de confirmation… {qosStatus.data?.status === "failed" ? "Le paiement a échoué." : qosStatus.data?.status === "reversal_review_required" ? "Vérification requise par QOSPAY." : ""}</p>}
+                {qosRef && <p className="text-sm text-muted-foreground">Paiement en attente de confirmation… {qosStatus.data?.status === "failed" ? "Le paiement a échoué." : qosStatus.data?.status === "reversal_review_required" ? "Vérification requise par QOSPAY. Ne relancez pas ce paiement." : ""}</p>}
               </div>
             )}
             {activeProvider?.id === "fedapay" && (
@@ -204,7 +214,7 @@ function PaymentPage() {
             {params.purpose === "domain" && domainQuote.data?.status !== "ok" && <p className="mt-2 text-xs text-muted-foreground">{domainQuote.isLoading ? "Vérification du domaine…" : "Domaine indisponible ou tarif non vérifié."}</p>}
             <div className="my-5 border-t" />
             <div className="flex items-center justify-between gap-3 text-sm"><span className="text-muted-foreground">Paiement</span><span className="font-semibold">{activeProvider?.name ?? "—"}</span></div>
-            <Button className="mt-5 min-h-12 w-full" size="lg" disabled={busy || !activeProvider || (params.purpose === "domain" && domainQuote.data?.status !== "ok") || (activeProvider?.id === "qospay" && (!currentQosOperator || !qosPhone.trim() || operatorsQuery.isLoading || qosStatus.data?.status === "pending"))} onClick={startPayment}>
+            <Button className="mt-5 min-h-12 w-full" size="lg" disabled={busy || !activeProvider || (params.purpose === "domain" && domainQuote.data?.status !== "ok") || (activeProvider?.id === "qospay" && (!currentQosOperator || !qosPhone.trim() || operatorsQuery.isLoading || ["pending", "reversal_review_required"].includes(String(qosStatus.data?.status))))} onClick={startPayment}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />} Payer
             </Button>
             <p className="mt-3 text-center text-[11px] text-muted-foreground">Confirmation sécurisée par le prestataire</p>
