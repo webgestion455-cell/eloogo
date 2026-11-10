@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod";
-import { ArrowLeft, Check, CreditCard, Lock, Loader2, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowLeft, Check, CreditCard, Lock, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
