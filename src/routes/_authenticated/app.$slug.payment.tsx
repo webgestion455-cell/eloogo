@@ -91,6 +91,13 @@ function PaymentPage() {
     : params.purpose === "live" ? `${(params.quantity ?? 0).toLocaleString("fr-FR")} messages`
     : `ElooGo ${params.plan ?? "Pro"} · ${params.cycle === "yearly" ? "Annuel" : "Mensuel"}`;
 
+  const qosCountries = operatorsQuery.data?.countries ?? [];
+  const selectedQosCountry = qosCountries.find((country) => country.countryCode === qosCountryCode)
+    ?? qosCountries.find((country) => country.countryCode === "229")
+    ?? qosCountries[0];
+  const qosOperators = selectedQosCountry?.operators ?? [];
+  const currentQosOperator = qosOperators.find((operator) => operator.operatorId === qosOperatorId) ?? qosOperators[0];
+
   async function startPayment() {
     if (!activeProvider) return toast.error("Aucun moyen de paiement disponible.");
     setBusy(true);
