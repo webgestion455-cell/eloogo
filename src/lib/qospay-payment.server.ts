@@ -75,6 +75,12 @@ export async function createQosPayIntent(input: {
           : [[key, String(value).slice(0, 180)]];
       }),
     );
+    const { error: responseSaveError } = await db.from("qospay_payment_intents").update({
+      provider_reference: typeof data.responseData?.reference === "string" ? data.responseData.reference : null,
+      metadata: { ...input.metadata, provider_instructions: paymentInstructions },
+      updated_at: new Date().toISOString(),
+    }).eq("id", intent.id);
+    if (responseSaveError) console.error("QOSPAY response metadata could not be saved", responseSaveError.message);
     return {
       status: "pending" as const,
       transRef,
