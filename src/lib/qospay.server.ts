@@ -22,6 +22,21 @@ export type QosCountry = {
   currencies: string[];
 };
 
+export function qospayProviderFailureCode(httpStatus: number, responseCode: string, message: string) {
+  const normalized = message.toLowerCase();
+  if (normalized.includes("no active providers") || normalized.includes("no provider found") || normalized.includes("operator not found") || normalized.includes("operator is not configured")) return "qospay_route_not_configured";
+  if (normalized.includes("ip address not allowed") || normalized.includes("source ip")) return "qospay_ip_not_allowed";
+  if (normalized.includes("service not available") || normalized.includes("service is not enabled") || normalized.includes("service not enabled")) return "qospay_service_not_enabled";
+  if (normalized.includes("no dedicated wallet") || normalized.includes("no wallet is configured") || normalized.includes("wallet is not configured")) return "qospay_wallet_not_configured";
+  if (normalized.includes("insufficient funds")) return "qospay_insufficient_merchant_balance";
+  if (normalized.includes("currency")) return "qospay_currency_not_supported";
+  if (normalized.includes("msisdn") || normalized.includes("account number")) return "qospay_customer_identifier_invalid";
+  if (normalized.includes("amount") || normalized.includes("limit")) return "qospay_amount_or_limit_invalid";
+  if (normalized.includes("provider invocation failed")) return "qospay_provider_invocation_failed";
+  if (httpStatus >= 500) return "qospay_provider_unavailable";
+  return `qospay_provider_http_${httpStatus || "unknown"}_code_${responseCode || "unknown"}`;
+}
+
 function credentials() {
   const clientKey = process.env["QOSPAY_CLIENT_KEY"]?.trim();
   const clientSecret = process.env["QOSPAY_CLIENT_SECRET"]?.trim();
@@ -43,8 +58,9 @@ async function qosRequest<T>(path: string, token: string, init: RequestInit = {}
   const payload = await response.json().catch(() => null) as QosEnvelope<T> | null;
   if (!response.ok || !payload || payload.success !== true || payload.responseCode !== "00") {
     const message = typeof payload?.message === "string" ? payload.message.slice(0, 180) : "provider_request_failed";
-    console.error("QOSPAY API request failed", { path, status: response.status, responseCode: payload?.responseCode ?? "unknown", message });
-    throw new Error("qospay_provider_error");
+    const code = qospayProviderFailureCode(response.status, String(payload?.responseCode ?? ""), message);
+    console.error("QOSPAY API request failed", { path, status: response.status, responseCode: payload?.responseCode ?? "unknown", code, message });
+    throw new Error(code);
   }
   return payload.data as T;
 }

@@ -59,9 +59,18 @@ export async function completeAuthFromUrl(url: string) {
   const params = new URLSearchParams(parsed.search);
   const fragment = new URLSearchParams(parsed.hash.replace(/^#/, ''));
   const code = params.get('code');
+  const callbackError =
+    params.get('error_description') ??
+    params.get('error') ??
+    fragment.get('error_description') ??
+    fragment.get('error');
+
+  if (callbackError) {
+    throw new Error(decodeURIComponent(callbackError.replace(/\+/g, ' ')));
+  }
 
   if (code) {
-    const { error } = await client.auth.exchangeCodeForSession(url);
+    const { error } = await client.auth.exchangeCodeForSession(code);
     if (error) throw error;
     return;
   }

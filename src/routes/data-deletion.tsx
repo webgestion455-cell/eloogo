@@ -16,10 +16,15 @@ const REQUEST_BODY = [
   "Nom ou URL de mon espace ElooGo (si applicable) :",
   "Méthode de connexion : (email / Google / Facebook)",
   "Adresse e-mail utilisée avec Google ou Facebook (si différente) :",
+  "Nom de l’espace ou de l’entreprise concernée :",
+  "Données précises concernées (si la demande ne porte pas sur tout le compte) :",
+  "Période approximative ou références utiles (sans mot de passe ni code) :",
+  "Souhaitez-vous fermer tout le compte ou uniquement supprimer certaines données ?",
   "",
   "Je confirme être autorisé(e) à effectuer cette demande.",
+  "Je comprends que certaines pièces comptables peuvent être conservées lorsque la loi l’impose.",
   "",
-  "Merci de me confirmer la prise en charge et la suppression.",
+  "Merci de confirmer la réception, les éventuelles informations complémentaires nécessaires et la fin du traitement.",
 ].join("\n");
 
 export const Route = createFileRoute("/data-deletion")({
@@ -115,6 +120,63 @@ function DataDeletionPage() {
           <Reveal className="rounded-2xl border p-6 md:p-8">
             <h2 className="text-xl font-semibold">Données publiées par une entreprise</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Si vos informations figurent sur le site public d’une entreprise cliente ElooGo (par exemple une commande, une réservation ou un message), adressez également votre demande à cette entreprise, qui est responsable de ces données. ElooGo l’assiste en tant que prestataire technique lorsque cela est nécessaire.</p>
+          </Reveal>
+
+          <Reveal className="rounded-2xl border p-6 md:p-8">
+            <h2 className="text-xl font-semibold">Ce qui est supprimé et comment le traitement est effectué</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Une fois votre identité vérifiée et la portée de la demande confirmée, ElooGo applique les opérations adaptées aux données concernées. Selon les systèmes et les obligations applicables, cela peut inclure :</p>
+            <ul className="mt-5 space-y-3 text-sm leading-relaxed text-muted-foreground">
+              <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>La désactivation de l’accès au compte et la révocation des sessions actives lorsque cela est nécessaire pour sécuriser la clôture.</span></li>
+              <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>La suppression du profil et des informations personnelles de compte qui ne doivent plus être conservées.</span></li>
+              <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>La suppression des associations de connexion Google ou Facebook et des identifiants OAuth stockés par ElooGo lorsqu’ils ne sont plus nécessaires.</span></li>
+              <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>La suppression ou l’anonymisation des préférences et autres données personnelles rattachées au compte, selon leur finalité et les contraintes légales.</span></li>
+              <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>La suppression des contenus que vous contrôlez, lorsque leur suppression ne porte pas atteinte aux droits d’autres utilisateurs ou à la continuité légitime d’un espace professionnel.</span></li>
+            </ul>
+            <div className="mt-5 rounded-xl bg-muted/60 p-4 text-sm leading-relaxed text-muted-foreground">
+              <p className="font-semibold text-foreground">Suppression totale ou partielle</p>
+              <p className="mt-1">Vous pouvez demander la fermeture complète du compte ou préciser les données que vous souhaitez faire effacer. Si une suppression isolée risque d’affecter un espace partagé, une commande, une facture ou les droits d’un autre membre, notre équipe vous indiquera les options possibles avant de procéder.</p>
+            </div>
+          </Reveal>
+
+          <Reveal className="rounded-2xl border p-6 md:p-8">
+            <h2 className="text-xl font-semibold">Informations à inclure dans votre demande</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Ces informations nous permettent de retrouver le bon compte sans vous demander de communiquer des éléments secrets.</p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {[
+                ["Identification", "Nom complet et adresse e-mail utilisée pour ouvrir le compte ElooGo."],
+                ["Espace concerné", "Nom de l’entreprise, nom de l’espace ou adresse URL de l’espace ElooGo."],
+                ["Connexion sociale", "Indiquez si vous utilisiez Google, Facebook ou l’adresse e-mail ; précisez l’adresse sociale si elle est différente."],
+                ["Portée de la demande", "Précisez si vous souhaitez supprimer le compte entier ou certaines données identifiables."],
+              ].map(([title, body]) => (
+                <div key={title} className="rounded-xl border bg-card p-4">
+                  <h3 className="font-semibold">{title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{body}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">Important :</strong> ne joignez jamais de mot de passe, code OTP, code de récupération, cookie de session, jeton OAuth, clé API ou pièce d’identité non sollicitée. Si une vérification renforcée est réellement nécessaire, ElooGo vous expliquera séparément le moyen sécurisé à utiliser.</p>
+          </Reveal>
+
+          <Reveal className="rounded-2xl border p-6 md:p-8">
+            <h2 className="text-xl font-semibold">Ce qui n’est pas supprimé automatiquement</h2>
+            <ul className="mt-4 list-disc space-y-3 pl-5 text-sm leading-relaxed text-muted-foreground">
+              <li>Votre compte Facebook ou Google reste géré par Meta ou Google. Pour révoquer leur autorisation, utilisez les liens officiels indiqués plus haut.</li>
+              <li>Les informations dont une entreprise cliente est responsable (par exemple une commande passée auprès d’un commerce) peuvent nécessiter une demande adressée directement à cette entreprise.</li>
+              <li>Les documents comptables et éléments nécessaires à la défense de droits ou au respect d’une obligation légale peuvent être conservés de façon limitée et avec un accès restreint pendant la durée applicable.</li>
+              <li>Les copies déjà téléchargées ou conservées indépendamment par des tiers ne peuvent pas être effacées à distance par ElooGo ; contactez également le destinataire concerné si nécessaire.</li>
+            </ul>
+            <p className="mt-5 text-sm leading-relaxed text-muted-foreground">Si une partie de la demande ne peut pas être exécutée immédiatement ou intégralement, nous vous indiquerons les données concernées, le motif et, lorsque cela s’applique, la durée de conservation restante.</p>
+          </Reveal>
+
+          <Reveal className="rounded-2xl border p-6 md:p-8">
+            <h2 className="text-xl font-semibold">Accusé de réception et suivi</h2>
+            <ol className="mt-4 space-y-3 text-sm leading-relaxed text-muted-foreground">
+              <li><strong className="text-foreground">Réception :</strong> un accusé de réception est visé sous 7 jours ouvrés à l’adresse de contact communiquée.</li>
+              <li><strong className="text-foreground">Vérification :</strong> si des informations manquent ou si le titulaire du compte doit être confirmé, nous vous contactons sans vous demander de secret d’authentification.</li>
+              <li><strong className="text-foreground">Traitement :</strong> l’objectif est de terminer sous 30 jours après vérification de l’identité et réception des informations nécessaires.</li>
+              <li><strong className="text-foreground">Prolongation :</strong> si la demande est complexe, concerne plusieurs espaces ou nécessite des vérifications supplémentaires, le délai peut être prolongé. Nous vous en informons avec le motif et le calendrier estimé.</li>
+              <li><strong className="text-foreground">Clôture :</strong> une confirmation vous est envoyée lorsque les opérations applicables sont terminées, avec les éventuelles exceptions de conservation légale.</li>
+            </ol>
           </Reveal>
         </div>
 
