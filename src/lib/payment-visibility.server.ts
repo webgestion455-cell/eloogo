@@ -21,7 +21,8 @@ export function resolveVisibleMethods(value: unknown): VisibleMethods {
     mobile_money: mobileMoney,
     // Provider-level flags override legacy category flags without breaking existing settings.
     stripe: pm.stripe === undefined ? card : pm.stripe === true,
-    fedapay: pm.fedapay === undefined ? mobileMoney : pm.fedapay === true,\n    qospay: pm.qospay === undefined ? mobileMoney : pm.qospay === true,
+    fedapay: pm.fedapay === undefined ? mobileMoney : pm.fedapay === true,
+    qospay: pm.qospay === undefined ? mobileMoney : pm.qospay === true,
   };
 }
 
