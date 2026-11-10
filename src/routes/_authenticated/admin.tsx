@@ -30,6 +30,7 @@ import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 import { Opportunities } from "./admin-opportunites";
 import { LiveMessageAdmin } from "@/components/admin/LiveMessageAdmin";
+import { resetQosPaySecret } from "@/lib/qospay-admin.functions";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -628,6 +629,8 @@ const PM = [
 ] as const;
 function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   const qc = useQueryClient();
+  const resetSecret = useServerFn(resetQosPaySecret);
+  const [resetting, setResetting] = useState(false);
   const cur = {
     stripe: pm?.["stripe"] === undefined ? pm?.["card"] !== false : pm["stripe"] === true,
     paypal: pm?.["paypal"] !== false,
@@ -636,6 +639,21 @@ function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   async function toggle(id: keyof typeof cur, on: boolean) {
     const { error } = await db.from("platform_settings").update({ payment_methods: { ...(pm ?? {}), [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);
     if (error) toast.error(friendlyError(error)); else { toast.success(on ? "Prestataire activé" : "Prestataire désactivé"); qc.invalidateQueries({ queryKey: ["platform"] }); qc.invalidateQueries({ queryKey: ["payment-page-config"] }); }
+  }
+  async function rotateQosPaySecret() {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      const result = await resetSecret({ data: { confirm: true } });
+      if (result.status === "email_sent") toast.success("QOSPAY a envoyé le nouveau secret à l’adresse e-mail du compte marchand.");
+      else if (result.status === "not_configured") toast.error("Les identifiants QOSPAY ne sont pas configurés dans l’environnement Production.");
+      else if (result.status === "login_failed") toast.error("QOSPAY a refusé l’authentification. Aucun reset confirmé ; vérifiez les identifiants et le statut du compte.");
+      else toast.error("QOSPAY n’a pas confirmé la rotation. Ne relancez pas l’opération avant vérification.");
+    } catch (error) {
+      toast.error(friendlyError(error));
+    } finally {
+      setResetting(false);
+    }
   }
   return (
     <div className="space-y-3 rounded-2xl border bg-background p-4 sm:p-6">
@@ -648,11 +666,13 @@ function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
           <Switch aria-label={`Activer ${m.label}`} checked={cur[m.id]} onCheckedChange={(v) => toggle(m.id, v)} />
         </div>
       ))}
-      <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">QosPay et KKiaPay ne sont pas encore proposés : leurs parcours de paiement et confirmations serveur ne sont pas finalisés.</div>
+      <section className="space-y-3 rounded-xl border border-dashed p-4">
+        <div><p className="font-semibold">QOSPAY · Rotation du secret marchand</p><p className="text-sm text-muted-foreground">L’action utilise les identifiants déjà stockés dans Cloudflare Production. QOSPAY envoie le nouveau secret à l’adresse e-mail du compte marchand. Cette opération invalide l’ancien secret ; ne l’exécutez qu’une seule fois.</p></div>
+        <Button type="button" onClick={() => void rotateQosPaySecret()} disabled={resetting}>{resetting ? "Rotation en cours…" : "Demander le nouveau secret QOSPAY"}</Button>
+      </section>
     </div>
   );
 }
-
 
 function ThemePolicyView({ mode: currentMode }: { mode: ThemePolicy }) {
   const qc = useQueryClient();
