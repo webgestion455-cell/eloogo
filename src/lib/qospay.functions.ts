@@ -89,9 +89,14 @@ export const checkQosPayPayment = createServerFn({ method: "POST" })
   .inputValidator((value: unknown) => z.object({ transRef: z.string().trim().min(1).max(100) }).parse(value))
   .handler(async ({ data, context }) => {
     const { data: intent } = await (await import("@/integrations/supabase/client.server")).supabaseAdmin
-      .from("qospay_payment_intents").select("tenant_id,purpose").eq("trans_ref", data.transRef).maybeSingle();
+      .from("qospay_payment_intents").select("tenant_id,purpose,metadata").eq("trans_ref", data.transRef).maybeSingle();
     if (!intent) return { status: "unknown" as const };
     const { data: allowed } = await context.supabase.rpc("has_tenant_permission", { _tenant: intent.tenant_id, _perm: intent.purpose === "domain" ? "settings.manage" : "billing.manage" });
     if (!allowed) throw new Error("forbidden");
-    return reconcileQosPayIntent(data.transRef);
+    const result = await reconcileQosPayIntent(data.transRef);
+    const metadata = (intent.metadata ?? {}) as Record<string, unknown>;
+    const paymentInstructions = metadata.provider_instructions && typeof metadata.provider_instructions === "object"
+      ? metadata.provider_instructions as Record<string, string>
+      : {};
+    return { ...result, paymentInstructions };
   });
