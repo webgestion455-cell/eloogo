@@ -51,12 +51,17 @@ async function qosRequest<T>(path: string, token: string, init: RequestInit = {}
 
 export async function qosPayToken() {
   const { clientKey, clientSecret } = credentials();
-  const response = await fetch(`${QOSPAY_BASE}/api/v1/auth/login`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ clientKey, clientSecret }),
-    signal: AbortSignal.timeout(15000),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${QOSPAY_BASE}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ clientKey, clientSecret }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new Error("qospay_auth_failed");
+  }
   const payload = await response.json().catch(() => null) as { responseCode?: string; token?: { token?: string } } | null;
   const token = payload?.token?.token;
   if (!response.ok || payload?.responseCode !== "00" || typeof token !== "string" || !token) {
