@@ -38,6 +38,20 @@ const providers = [
   { id: "paypal", name: "PayPal", subtitle: "Compte PayPal ou carte compatible", logo: "paypal" },
 ] as const;
 
+function qospayErrorMessage(error: unknown) {
+  const code = error instanceof Error ? error.message : String(error ?? "");
+  if (code.includes("qospay_auth_401_invalid_api_key")) return "QOSPAY refuse la clé API (401). La clé Client Key configurée ne correspond pas à une clé API active.";
+  if (code.includes("qospay_auth_401_invalid_secret")) return "QOSPAY refuse le secret API (401). Le Client Secret configuré n’est pas le secret actuellement actif.";
+  if (code.includes("qospay_auth_403_account_locked")) return "Le compte API QOSPAY est verrouillé (403). Attendez la fin du verrouillage avant tout nouvel essai.";
+  if (code.includes("qospay_auth_403_account_inactive")) return "QOSPAY indique que le compte marchand est inactif (403). Le support QOSPAY doit le réactiver.";
+  if (code.includes("qospay_auth_403_service_not_enabled")) return "Le service de paiement QOSPAY n’est pas activé pour ce compte (403). Demandez son activation au support.";
+  if (code.includes("qospay_auth_403_ip_not_allowed")) return "QOSPAY bloque l’adresse IP source (403). Le support doit autoriser l’IP de sortie utilisée par ElooGo.";
+  if (code.includes("qospay_auth_403")) return "QOSPAY refuse l’accès au compte marchand (403). Le support doit vérifier l’état du compte et les autorisations API.";
+  if (code.includes("qospay_auth_401")) return "QOSPAY refuse les identifiants API (401). Vérifiez la Client Key et le Client Secret actifs.";
+  if (code.includes("qospay_auth_network_error")) return "ElooGo ne parvient pas à joindre le service d’authentification QOSPAY. Aucun paiement n’a été lancé.";
+  return "Connexion QOSPAY impossible. Vérifiez l’état du compte marchand et ses identifiants API.";
+}
+
 function PaymentPage() {
   const { tenant, can } = useTenant();
   const params = Route.useSearch();
@@ -154,6 +168,7 @@ function PaymentPage() {
       if (detail.includes("qospay_operator_and_phone_required")) toast.error("Sélectionnez un opérateur et saisissez votre numéro de paiement.");
       else if (detail.includes("payment_phone_required")) toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.");
       else if (detail.includes("payment_email_required")) toast.error("Une adresse e-mail valide est nécessaire pour ce paiement.");
+      else if (detail.startsWith("qospay_auth_")) toast.error(qospayErrorMessage(detail));
       else toast.error("Impossible de démarrer le paiement. Aucun montant n'a été débité.");
     } finally { setBusy(false); }
   }
@@ -196,7 +211,7 @@ function PaymentPage() {
             {activeProvider?.id === "qospay" && (
               <div className="mt-5 space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
                 <p className="text-xs font-semibold text-muted-foreground">PAIEMENT QOSPAY</p>
-                {operatorsQuery.isLoading ? <p className="text-sm text-muted-foreground">Chargement des opérateurs…</p> : qosCountries.length === 0 ? <p className="text-sm text-destructive">Aucun opérateur QOSPAY disponible pour ce compte.</p> : <>
+                {operatorsQuery.isLoading ? <p className="text-sm text-muted-foreground">Chargement des opérateurs…</p> : operatorsQuery.isError ? <p role="alert" className="text-sm text-destructive">{qospayErrorMessage(operatorsQuery.error)}</p> : qosCountries.length === 0 ? <p className="text-sm text-destructive">Aucun opérateur QOSPAY disponible pour ce compte.</p> : <>
                   <label className="block text-sm font-medium">Pays</label>
                   <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedQosCountry?.countryCode ?? ""} onChange={(e) => { setQosCountryCode(e.target.value); setQosOperatorId(""); }} >{qosCountries.map((country) => <option key={country.countryCode} value={country.countryCode}>{country.name}</option>)}</select>
                   <label className="block text-sm font-medium">Opérateur</label>
