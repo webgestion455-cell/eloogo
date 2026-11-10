@@ -9,7 +9,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
-import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
+import { quoteDomain } from "@/lib/domains.functions";
 import { paymentsConfigured } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/domains_/checkout")({
@@ -32,7 +32,7 @@ const METHODS = [
 function Checkout() {
   const { tenant, can } = useTenant();
   const { domain } = Route.useSearch();
-  const quote = useServerFn(quoteDomain), buy = useServerFn(purchaseDomain), cfg = useServerFn(paymentsConfigured);
+  const quote = useServerFn(quoteDomain), cfg = useServerFn(paymentsConfigured);
   const q = useQuery({ queryKey: ["dq", tenant.id, domain], queryFn: () => quote({ data: { tenantId: tenant.id, domain } }), retry: false });
   const pay = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
   const [years, setYears] = useState(1);
