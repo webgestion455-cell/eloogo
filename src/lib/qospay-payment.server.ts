@@ -26,7 +26,8 @@ export async function createQosPayIntent(input: {
   lastName?: string;
   metadata: Record<string, unknown>;
 }) {
-  if (!/^[0-9]{6,24}$/.test(input.msisdn.trim())) throw new Error("qospay_invalid_msisdn");
+  const msisdn = input.msisdn.replace(/[\\s()+.-]/g, "");
+  if (!/^[0-9]{6,24}$/.test(msisdn)) throw new Error("qospay_invalid_msisdn");
   const { discoverQosPayOperators } = await import("@/lib/qospay.server");
   const countries = await discoverQosPayOperators();
   const country = countries.find((item) => item.countryCode === input.countryCode &&
@@ -51,7 +52,7 @@ export async function createQosPayIntent(input: {
     const response = await requestQosPayCollection({
       amount: input.amount,
       transRef,
-      msisdn: input.msisdn,
+      msisdn,
       operatorId: input.operatorId,
       countryCode: input.countryCode,
       currencyCode: input.currencyCode,
