@@ -165,9 +165,17 @@ export async function reconcileQosPayIntent(transRef: string) {
     if (!/^[0-9a-f-]{36}$/i.test(domainId) || !Number.isInteger(years) || years < 1 || years > 5) {
       throw new Error("qospay_invalid_domain_purchase");
     }
-    const { fulfillDomainOrder } = await import("@/lib/registrar.server");
-    const fulfilled = await fulfillDomainOrder({ domainId, paymentRef: `qospay_${providerReference}`, paidAmount: requestedAmount, currency: intent.currency_code, years });
-    if (!fulfilled) throw new Error("qospay_domain_fulfillment_failed");
+    const paymentRef = `qospay_${providerReference}`;
+    const { data: existingDomain, error: domainLookupError } = await db.from("domains")
+      .select("status,payment_ref").eq("id", domainId).maybeSingle();
+    if (domainLookupError || !existingDomain) throw new Error("qospay_domain_lookup_failed");
+    const alreadyFulfilled = existingDomain.payment_ref === paymentRef &&
+      ["pending_dns", "active"].includes(String(existingDomain.status));
+    if (!alreadyFulfilled) {
+      const { fulfillDomainOrder } = await import("@/lib/registrar.server");
+      const fulfilled = await fulfillDomainOrder({ domainId, paymentRef, paidAmount: requestedAmount, currency: intent.currency_code, years });
+      if (!fulfilled) throw new Error("qospay_domain_fulfillment_failed");
+    }
   } else {
     const ref = String(meta.ref ?? "");
     const [tenantId, planCode, cycle] = ref.split(":");
