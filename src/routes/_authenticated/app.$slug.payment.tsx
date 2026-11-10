@@ -49,6 +49,17 @@ function qospayErrorMessage(error: unknown) {
   if (code.includes("qospay_auth_403")) return "QOSPAY refuse l’accès au compte marchand (403). Le support doit vérifier l’état du compte et les autorisations API.";
   if (code.includes("qospay_auth_401")) return "QOSPAY refuse les identifiants API (401). Vérifiez la Client Key et le Client Secret actifs.";
   if (code.includes("qospay_auth_network_error")) return "ElooGo ne parvient pas à joindre le service d’authentification QOSPAY. Aucun paiement n’a été lancé.";
+  if (code.includes("qospay_route_not_configured")) return "QOSPAY a authentifié le marchand, mais aucune route de collecte active n’est configurée pour ce pays ou cet opérateur. QOSPAY doit activer la route côté marchand.";
+  if (code.includes("qospay_ip_not_allowed")) return "QOSPAY bloque l’adresse IP source pour les collectes. Demandez au support QOSPAY de vérifier la liste blanche IP du service de collecte.";
+  if (code.includes("qospay_service_not_enabled")) return "Le service de collecte Mobile Money n’est pas activé pour ce compte marchand QOSPAY.";
+  if (code.includes("qospay_wallet_not_configured")) return "Aucun portefeuille marchand ou portefeuille dédié n’est configuré pour cette devise ou cet opérateur. QOSPAY doit provisionner le portefeuille.";
+  if (code.includes("qospay_insufficient_merchant_balance")) return "Le solde du portefeuille marchand QOSPAY est insuffisant pour couvrir cette opération et ses frais.";
+  if (code.includes("qospay_currency_not_supported")) return "La devise choisie n’est pas activée pour cet opérateur. Sélectionnez une devise proposée par QOSPAY ou demandez son activation.";
+  if (code.includes("qospay_customer_identifier_invalid")) return "QOSPAY n’accepte pas ce numéro. Vérifiez le numéro Mobile Money au format international et l’opérateur sélectionné.";
+  if (code.includes("qospay_amount_or_limit_invalid")) return "Le montant ne respecte pas les limites de QOSPAY pour cet opérateur. Vérifiez le minimum, le maximum et les plafonds du marchand.";
+  if (code.includes("qospay_provider_invocation_failed")) return "QOSPAY a rejeté l’appel au réseau Mobile Money après traitement initial. Ne relancez pas immédiatement : le statut doit être vérifié auprès de QOSPAY.";
+  if (code.includes("qospay_provider_unavailable")) return "Le service de paiement QOSPAY est temporairement indisponible. Réessayez plus tard après vérification du statut.";
+  if (code.includes("qospay_provider_http_")) return "QOSPAY a refusé la demande de collecte. Le code technique est " + code + ". Transmettez ce code au support QOSPAY.";
   return "Connexion QOSPAY impossible. Vérifiez l’état du compte marchand et ses identifiants API.";
 }
 
@@ -114,6 +125,11 @@ function PaymentPage() {
   const currentQosOperator = qosOperators.find((operator) => operator.operatorId === qosOperatorId) ?? qosOperators[0];
   async function startPayment() {
     if (!activeProvider) return toast.error("Aucun moyen de paiement disponible.");
+    if (activeProvider.id === "qospay") {
+      if (!currentQosOperator) return toast.error("Aucun opérateur de collecte compatible n’est disponible pour ce pays.");
+      const normalizedPhone = qosPhone.replace(/[\\s()+.-]/g, "");
+      if (!/^[0-9]{6,24}$/.test(normalizedPhone)) return toast.error("Saisissez le numéro Mobile Money au format international, avec l’indicatif du pays (ex. +229…).");
+    }
     setBusy(true);
     try {
       let result: { status: string; url?: string; transRef?: string; continuationUrl?: string | null; paymentInstructions?: Record<string, string> };
@@ -134,7 +150,7 @@ function PaymentPage() {
             } });
       } else if (params.purpose === "domain") {
         if (!params.domain) throw new Error("missing_domain");
-        result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: activeProvider.id, ...(activeProvider.id === "qospay" ? { countryCode: selectedQosCountry?.countryCode ?? qosCountryCode, operatorId: qosOperatorId, currencyCode: "XOF", msisdn: qosPhone } : {}) } });
+        result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: activeProvider.id, ...(activeProvider.id === "qospay" ? { countryCode: selectedQosCountry?.countryCode ?? qosCountryCode, operatorId: qosOperatorId || currentQosOperator?.operatorId || "", currencyCode: "XOF", msisdn: qosPhone } : {}) } });
       } else {
         if (!params.quantity) throw new Error("missing_quantity");
         if (activeProvider.id === "qospay") {
