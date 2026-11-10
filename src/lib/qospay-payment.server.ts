@@ -73,8 +73,14 @@ export async function createQosPayIntent(input: {
       providerMessage: typeof data.userMessage === "string" ? data.userMessage.slice(0, 160) : null,
     };
   } catch (error) {
-    await db.from("qospay_payment_intents").update({ status: "FAILED", updated_at: new Date().toISOString() }).eq("id", intent.id);
-    throw error;
+    if (error instanceof Error && error.message === "qospay_provider_error") {
+      await db.from("qospay_payment_intents").update({ status: "FAILED", updated_at: new Date().toISOString() }).eq("id", intent.id);
+      throw error;
+    }
+    // A network timeout has an ambiguous outcome: keep the same reference pending
+    // so reconciliation can determine whether QOSPAY accepted the collection.
+    console.error("QOSPAY collection outcome is ambiguous; keeping reference pending", { transRef });
+    return { status: "pending" as const, transRef, continuationUrl: null, providerMessage: "Vérification du statut en cours" };
   }
 }
 
@@ -88,7 +94,12 @@ export async function reconcileQosPayIntent(transRef: string) {
     return { status: intent.status.toLowerCase() as "successful" | "failed" | "reversal_review_required" };
   }
 
-  const remote = await getQosPayTransactionStatus(transRef);
+  let remote;
+  try { remote = await getQosPayTransactionStatus(transRef); }
+  catch (error) {
+    if (error instanceof Error && error.message === "qospay_provider_error") return { status: "pending" as const };
+    throw error;
+  }
   if (remote.transRef !== transRef) throw new Error("qospay_reference_mismatch");
   const remoteStatus = String(remote.status ?? "").toUpperCase();
   if (remoteStatus === "PENDING") return { status: "pending" as const };
