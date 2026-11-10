@@ -1,0 +1,153 @@
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { requestQosPayCollection, getQosPayTransactionStatus } from "@/lib/qospay.server";
+import { activatePaidPeriod } from "@/lib/activate-plan.server";
+
+type Intent = {
+  id: string;
+  trans_ref: string;
+  tenant_id: string;
+  purpose: "subscription" | "domain" | "live_messages";
+  amount: number;
+  currency_code: string;
+  status: string;
+  metadata: Record<string, unknown>;
+};
+
+export async function createQosPayIntent(input: {
+  tenantId: string;
+  purpose: Intent["purpose"];
+  amount: number;
+  currencyCode: string;
+  countryCode: string;
+  operatorId: string;
+  msisdn: string;
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  metadata: Record<string, unknown>;
+}) {
+  const transRef = `ELG-${crypto.randomUUID()}`;
+  const { data: intent, error } = await db.from("qospay_payment_intents").insert({
+    trans_ref: transRef,
+    tenant_id: input.tenantId,
+    purpose: input.purpose,
+    amount: input.amount,
+    currency_code: input.currencyCode.toUpperCase(),
+    metadata: input.metadata,
+    status: "PENDING",
+  }).select("id,trans_ref").single();
+  if (error || !intent) throw new Error("qospay_intent_create_failed");
+
+  try {
+    const response = await requestQosPayCollection({
+      amount: input.amount,
+      transRef,
+      msisdn: input.msisdn,
+      operatorId: input.operatorId,
+      countryCode: input.countryCode,
+      currencyCode: input.currencyCode,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      customerEmail: input.email,
+    });
+    const data = response ?? {};
+    const immediate = String(data.code ?? "").trim();
+    if (immediate === "00" || immediate === "0" || String(data.userMessage ?? "").toUpperCase() === "SUCCESSFUL") {
+      // The provider's own status endpoint remains the source of truth, even for immediate success.
+      await db.from("qospay_payment_intents").update({ provider_reference: String(data.responseData?.reference ?? "") || null }).eq("id", intent.id);
+    }
+    return {
+      status: "pending" as const,
+      transRef,
+      continuationUrl: typeof data.continuationUrl === "string" && /^https:\/\//i.test(data.continuationUrl) ? data.continuationUrl : null,
+      providerMessage: typeof data.userMessage === "string" ? data.userMessage.slice(0, 160) : null,
+    };
+  } catch (error) {
+    await db.from("qospay_payment_intents").update({ status: "FAILED", updated_at: new Date().toISOString() }).eq("id", intent.id);
+    throw error;
+  }
+}
+
+export async function reconcileQosPayIntent(transRef: string) {
+  if (!/^ELG-[0-9a-f-]{36}$/i.test(transRef)) throw new Error("invalid_qospay_reference");
+  const { data: intent, error } = await db.from("qospay_payment_intents")
+    .select("id,trans_ref,tenant_id,purpose,amount,currency_code,status,metadata")
+    .eq("trans_ref", transRef).maybeSingle();
+  if (error || !intent) return { status: "unknown" as const };
+  if (intent.status === "SUCCESSFUL" || intent.status === "FAILED" || intent.status === "REVERSAL_REVIEW_REQUIRED") {
+    return { status: intent.status.toLowerCase() as "successful" | "failed" | "reversal_review_required" };
+  }
+
+  const remote = await getQosPayTransactionStatus(transRef);
+  if (remote.transRef !== transRef) throw new Error("qospay_reference_mismatch");
+  const remoteStatus = String(remote.status ?? "").toUpperCase();
+  if (remoteStatus === "PENDING") return { status: "pending" as const };
+  if (remoteStatus === "REVERSAL_REVIEW_REQUIRED") {
+    await db.from("qospay_payment_intents").update({ status: remoteStatus, updated_at: new Date().toISOString() }).eq("id", intent.id).eq("status", "PENDING");
+    return { status: "reversal_review_required" as const };
+  }
+  if (remoteStatus === "FAILED") {
+    await db.from("qospay_payment_intents").update({ status: "FAILED", updated_at: new Date().toISOString() }).eq("id", intent.id).eq("status", "PENDING");
+    return { status: "failed" as const };
+  }
+  if (remoteStatus !== "SUCCESSFUL") return { status: "pending" as const };
+
+  const requestedAmount = Number(remote.requestedAmount);
+  if (!Number.isFinite(requestedAmount) || Math.round(requestedAmount * 100) !== Math.round(Number(intent.amount) * 100)) {
+    console.error("QOSPAY payment amount mismatch", { transRef, expected: intent.amount, actual: remote.requestedAmount });
+    throw new Error("qospay_amount_mismatch");
+  }
+
+  const meta = (intent.metadata ?? {}) as Record<string, unknown>;
+  const providerReference = remote.providerReference ?? transRef;
+  if (intent.purpose === "live_messages") {
+    const purchaseId = String(meta.purchase_id ?? "");
+    const quantity = Number(meta.quantity);
+    if (!/^[0-9a-f-]{36}$/i.test(purchaseId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000) {
+      throw new Error("qospay_invalid_live_purchase");
+    }
+    const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases")
+      .select("id,tenant_id,message_quantity,total_fcfa,status")
+      .eq("id", purchaseId).maybeSingle();
+    if (purchaseError || !purchase || purchase.tenant_id !== intent.tenant_id ||
+      Number(purchase.message_quantity) !== quantity || Number(purchase.total_fcfa) !== requestedAmount) {
+      throw new Error("qospay_live_purchase_mismatch");
+    }
+    const { error: creditError } = await db.rpc("confirm_live_message_purchase", {
+      p_purchase_id: purchaseId,
+      p_provider_reference: `qospay_${providerReference}`,
+      p_paid_amount: requestedAmount,
+    });
+    if (creditError) throw new Error("qospay_live_credit_failed");
+  } else if (intent.purpose === "domain") {
+    const domainId = String(meta.domain_id ?? "");
+    const years = Number(meta.years);
+    if (!/^[0-9a-f-]{36}$/i.test(domainId) || !Number.isInteger(years) || years < 1 || years > 5) {
+      throw new Error("qospay_invalid_domain_purchase");
+    }
+    const { fulfillDomainOrder } = await import("@/lib/registrar.server");
+    const fulfilled = await fulfillDomainOrder({ domainId, paymentRef: `qospay_${providerReference}`, paidAmount: requestedAmount, currency: intent.currency_code, years });
+    if (!fulfilled) throw new Error("qospay_domain_fulfillment_failed");
+  } else {
+    const ref = String(meta.ref ?? "");
+    if (!ref) throw new Error("qospay_subscription_reference_missing");
+    await activatePaidPeriod({
+      eventId: `qospay_${providerReference}`,
+      provider: "qospay",
+      ref,
+      amount: requestedAmount,
+      currency: intent.currency_code,
+      payload: { transRef, providerReference, status: remoteStatus, amount: requestedAmount },
+      priceUsd: typeof meta.price_usd === "number" ? meta.price_usd : null,
+    });
+  }
+
+  const { error: updateError } = await db.from("qospay_payment_intents").update({
+    status: "SUCCESSFUL",
+    provider_reference: providerReference,
+    confirmed_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }).eq("id", intent.id).eq("status", "PENDING");
+  if (updateError) throw new Error("qospay_intent_finalize_failed");
+  return { status: "successful" as const };
+}
