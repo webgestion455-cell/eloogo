@@ -94,7 +94,7 @@ export async function reconcileQosPayIntent(transRef: string) {
     return { status: intent.status.toLowerCase() as "successful" | "failed" | "reversal_review_required" };
   }
 
-  let remote;
+  let remote: Awaited<ReturnType<typeof getQosPayTransactionStatus>>;
   try { remote = await getQosPayTransactionStatus(transRef); }
   catch (error) {
     if (error instanceof Error && error.message === "qospay_provider_error") return { status: "pending" as const };
@@ -109,6 +109,9 @@ export async function reconcileQosPayIntent(transRef: string) {
   }
   if (remoteStatus === "FAILED") {
     await db.from("qospay_payment_intents").update({ status: "FAILED", updated_at: new Date().toISOString() }).eq("id", intent.id).eq("status", "PENDING");
+    if (intent.purpose === "live_messages" && typeof intent.metadata?.purchase_id === "string") {
+      await db.from("tenant_live_message_purchases").update({ status: "failed" }).eq("id", intent.metadata.purchase_id).eq("status", "pending");
+    }
     return { status: "failed" as const };
   }
   if (remoteStatus !== "SUCCESSFUL") return { status: "pending" as const };
