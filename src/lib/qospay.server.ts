@@ -1,0 +1,131 @@
+const QOSPAY_BASE = "https://api.qosgateway.qosic.net/qospay";
+
+type QosEnvelope<T> = {
+  success?: boolean;
+  responseCode?: string;
+  message?: string;
+  data?: T;
+};
+
+export type QosOperator = {
+  operatorId: string;
+  description: string;
+  category?: string;
+  customerIdentificationType?: "MSISDN" | "ACCOUNT_NUMBER" | "EITHER" | string;
+};
+
+export type QosCountry = {
+  countryCode: string;
+  name: string;
+  providerServiceType: string;
+  operators: QosOperator[];
+  currencies: string[];
+};
+
+function credentials() {
+  const clientKey = process.env["QOSPAY_CLIENT_KEY"]?.trim();
+  const clientSecret = process.env["QOSPAY_CLIENT_SECRET"]?.trim();
+  if (!clientKey || !clientSecret) throw new Error("qospay_not_configured");
+  return { clientKey, clientSecret };
+}
+
+async function qosRequest<T>(path: string, token: string, init: RequestInit = {}) {
+  const response = await fetch(`${QOSPAY_BASE}${path}`, {
+    ...init,
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+    signal: init.signal ?? AbortSignal.timeout(15000),
+  });
+  const payload = await response.json().catch(() => null) as QosEnvelope<T> | null;
+  if (!response.ok || !payload || payload.success !== true || payload.responseCode !== "00") {
+    const message = typeof payload?.message === "string" ? payload.message.slice(0, 180) : "provider_request_failed";
+    console.error("QOSPAY API request failed", { path, status: response.status, responseCode: payload?.responseCode ?? "unknown", message });
+    throw new Error("qospay_provider_error");
+  }
+  return payload.data as T;
+}
+
+export async function qosPayToken() {
+  const { clientKey, clientSecret } = credentials();
+  let response: Response;
+  try {
+    response = await fetch(`${QOSPAY_BASE}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ clientKey, clientSecret }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new Error("qospay_auth_failed");
+  }
+  const payload = await response.json().catch(() => null) as { responseCode?: string; token?: { token?: string } } | null;
+  const token = payload?.token?.token;
+  if (!response.ok || payload?.responseCode !== "00" || typeof token !== "string" || !token) {
+    console.error("QOSPAY authentication failed", { status: response.status, responseCode: payload?.responseCode ?? "unknown" });
+    throw new Error("qospay_auth_failed");
+  }
+  return token;
+}
+
+export async function discoverQosPayOperators() {
+  const token = await qosPayToken();
+  const data = await qosRequest<QosCountry[]>("/api/v1/payment/operators/list", token);
+  if (!Array.isArray(data)) throw new Error("qospay_invalid_operator_response");
+  return data.map((country) => ({
+    ...country,
+    operators: Array.isArray(country.operators) ? country.operators : [],
+    currencies: Array.isArray(country.currencies) ? country.currencies : [],
+  }));
+}
+
+export async function requestQosPayCollection(input: {
+  amount: number;
+  transRef: string;
+  msisdn: string;
+  operatorId: string;
+  countryCode: string;
+  currencyCode: string;
+  firstName?: string;
+  lastName?: string;
+  customerEmail?: string;
+}) {
+  if (!Number.isFinite(input.amount) || input.amount <= 0 || !/^[-A-Za-z0-9_:]{8,100}$/.test(input.transRef)) {
+    throw new Error("qospay_invalid_payment");
+  }
+  const token = await qosPayToken();
+  return qosRequest<{
+    code?: string;
+    userMessage?: string;
+    continuationUrl?: string | null;
+    responseData?: Record<string, unknown> | null;
+  }>("/api/v1/payment/collections/request", token, {
+    method: "POST",
+    body: JSON.stringify({
+      amount: input.amount.toFixed(2),
+      transRef: input.transRef,
+      msisdn: input.msisdn,
+      operatorId: input.operatorId,
+      countryCode: input.countryCode,
+      currencyCode: input.currencyCode.toUpperCase(),
+      ...(input.firstName ? { firstName: input.firstName } : {}),
+      ...(input.lastName ? { lastName: input.lastName } : {}),
+      ...(input.customerEmail ? { customerEmail: input.customerEmail } : {}),
+    }),
+  });
+}
+
+export async function getQosPayTransactionStatus(transRef: string) {
+  const token = await qosPayToken();
+  return qosRequest<{
+    status: "PENDING" | "SUCCESSFUL" | "FAILED" | string;
+    responseCode?: string;
+    transRef: string;
+    providerReference?: string | null;
+    requestedAmount?: string | number;
+    amountPaid?: string | number;
+  }>(`/api/v1/transactions/status/${encodeURIComponent(transRef)}`, token);
+}
