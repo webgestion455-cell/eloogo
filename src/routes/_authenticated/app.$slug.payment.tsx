@@ -59,7 +59,7 @@ function PaymentPage() {
     retry: false,
   });
   const [selected, setSelected] = useState<"stripe" | "paypal" | "fedapay" | "qospay">("qospay");
-  const [qosCountryCode, setQosCountryCode] = useState("229");
+  const [qosCountryCode, setQosCountryCode] = useState("BJ");
   const [qosOperatorId, setQosOperatorId] = useState("");
   const [qosPhone, setQosPhone] = useState("");
   const [qosRef, setQosRef] = useState<string | null>(params.qospay_ref ?? null);
@@ -93,7 +93,7 @@ function PaymentPage() {
 
   const qosCountries = operatorsQuery.data?.countries ?? [];
   const selectedQosCountry = qosCountries.find((country) => country.countryCode === qosCountryCode)
-    ?? qosCountries.find((country) => country.countryCode === "229")
+    ?? qosCountries.find((country) => country.countryCode === "BJ")
     ?? qosCountries[0];
   const qosOperators = selectedQosCountry?.operators ?? [];
   const currentQosOperator = qosOperators.find((operator) => operator.operatorId === qosOperatorId) ?? qosOperators[0];
@@ -207,7 +207,7 @@ function PaymentPage() {
                   <label className="block text-sm font-medium">Opérateur</label>
                   <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={currentQosOperator?.operatorId ?? ""} onChange={(e) => setQosOperatorId(e.target.value)}>{qosOperators.map((operator) => <option key={operator.operatorId} value={operator.operatorId}>{operator.description}</option>)}</select>
                   <label className="block text-sm font-medium">Numéro de paiement</label>
-                  <input className="h-11 w-full rounded-lg border bg-background px-3 text-sm" type="tel" autoComplete="tel" placeholder="229XXXXXXXX" value={qosPhone} onChange={(e) => setQosPhone(e.target.value)} />
+                  <input className="h-11 w-full rounded-lg border bg-background px-3 text-sm" type="tel" autoComplete="tel" placeholder="+229 XX XX XX XX" value={qosPhone} onChange={(e) => setQosPhone(e.target.value)} />
                   <p className="text-xs text-muted-foreground">Saisissez le numéro associé au compte Mobile Money à débiter. Il n’est pas repris automatiquement de votre profil.</p>
                 </>}
                 {qosRef && <p className="text-sm text-muted-foreground">Paiement en attente de confirmation… {qosStatus.data?.status === "failed" ? "Le paiement a échoué." : qosStatus.data?.status === "reversal_review_required" ? "Vérification requise par QOSPAY. Ne relancez pas ce paiement." : ""}</p>}
