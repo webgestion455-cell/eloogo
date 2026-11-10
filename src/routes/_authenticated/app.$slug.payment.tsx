@@ -9,7 +9,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
-import { paymentsConfigured, createAltCheckout } from "@/lib/payments.functions";
+import { paymentsConfigured, createAltCheckout, createSubscriptionCheckout } from "@/lib/payments.functions";
 import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
 import { createLiveMessageCheckout } from "@/lib/live-messages.functions";
 
@@ -30,9 +30,11 @@ export const Route = createFileRoute("/_authenticated/app/$slug/payment")({
 });
 
 const providers = [
-  { id: "fedapay", name: "FedaPay", detail: "Mobile Money et cartes selon votre opérateur", logo: "fedapay", accent: "border-amber-400/50" },
-  { id: "qospay", name: "QosPay", detail: "Paiement Mobile Money", logo: "mobile_money", accent: "border-blue-400/50" },
-  { id: "kkiapay", name: "KKiaPay", detail: "Mobile Money et paiement local", logo: "mobile_money", accent: "border-emerald-400/50" },
+  { id: "fedapay", name: "FedaPay", detail: "Mobile Money et cartes selon votre opérateur", logo: "mobile_money" },
+  { id: "qospay", name: "QosPay", detail: "Mobile Money · activation production requise", logo: "mobile_money" },
+  { id: "kkiapay", name: "KKiaPay", detail: "Mobile Money et cartes · identifiants requis", logo: "mobile_money" },
+  { id: "stripe", name: "Carte bancaire", detail: "Visa, Mastercard via Stripe", logo: "card" },
+  { id: "paypal", name: "PayPal", detail: "Compte PayPal ou carte via PayPal", logo: "paypal" },
 ] as const;
 
 function PaymentPage() {
@@ -40,6 +42,7 @@ function PaymentPage() {
   const params = Route.useSearch();
   const cfg = useServerFn(paymentsConfigured);
   const alt = useServerFn(createAltCheckout);
+  const stripeSubscription = useServerFn(createSubscriptionCheckout);
   const quote = useServerFn(quoteDomain);
   const buyDomain = useServerFn(purchaseDomain);
   const buyLive = useServerFn(createLiveMessageCheckout);
@@ -50,7 +53,7 @@ function PaymentPage() {
     enabled: params.purpose === "domain" && Boolean(params.domain),
     retry: false,
   });
-  const [selected, setSelected] = useState<"fedapay" | "qospay" | "kkiapay">("fedapay");
+  const [selected, setSelected] = useState<"stripe" | "paypal" | "fedapay" | "qospay" | "kkiapay">("fedapay");
   const [busy, setBusy] = useState(false);
   if (!can("billing.manage") && !can("settings.manage")) return <Forbidden />;
 
@@ -60,6 +63,8 @@ function PaymentPage() {
     fedapay: Boolean(config.data?.fedapay && params.region === "africa"),
     qospay: false,
     kkiapay: false,
+    stripe: Boolean(config.data?.stripe),
+    paypal: Boolean(config.data?.paypal),
   };
   const totalLabel = params.purpose === "domain"
     ? domainQuote.data?.status === "ok" ? `${(domainQuote.data.price * params.years).toFixed(2)} USD` : "Vérification du domaine…"
@@ -73,12 +78,16 @@ function PaymentPage() {
       let result: { status: string; url?: string };
       if (params.purpose === "subscription") {
         if (!params.plan) throw new Error("missing_plan");
-        result = await alt({ data: { tenantId: tenant.id, plan: params.plan, cycle: params.cycle, region: params.region, provider: "fedapay" } });
+        const base = { tenantId: tenant.id, plan: params.plan, cycle: params.cycle, region: params.region };
+        result = selected === "stripe"
+          ? await stripeSubscription({ data: base })
+          : await alt({ data: { ...base, provider: selected === "paypal" ? "paypal" : "fedapay" } });
       } else if (params.purpose === "domain") {
         if (!params.domain) throw new Error("missing_domain");
-        result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: "fedapay" } });
+        result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: selected === "stripe" ? "stripe" : selected === "paypal" ? "paypal" : "fedapay" } });
       } else {
         if (!params.quantity) throw new Error("missing_quantity");
+        if (selected !== "fedapay") throw new Error("provider_not_supported_for_live");
         result = await buyLive({ data: { tenantId: tenant.id, quantity: params.quantity } });
       }
       if (result.status === "redirect" && result.url) { window.location.assign(result.url); return; }
@@ -104,10 +113,10 @@ function PaymentPage() {
           <div className="mt-6 space-y-3">
             {providers.map((provider) => {
               const active = selected === provider.id;
-              const available = ready[provider.id];
+              const available = ready[provider.id] && (params.purpose !== "live" || provider.id === "fedapay");
               return <button key={provider.id} type="button" disabled={!available} onClick={() => setSelected(provider.id)} className={`flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-card p-4 text-left transition sm:gap-4 sm:p-5 ${active ? "border-primary ring-2 ring-primary/20" : "hover:border-foreground/30"} disabled:cursor-not-allowed disabled:opacity-55`}>
                 <PaymentLogo method={provider.logo} className="h-11 w-16 shrink-0" />
-                <span className="min-w-0 flex-1"><span className="block font-semibold">{provider.name}</span><span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{provider.detail}</span><span className={`mt-1 inline-flex text-[11px] font-medium ${available ? "text-emerald-600" : "text-muted-foreground"}`}>{available ? "Disponible" : "Activation en cours"}</span></span>
+                <span className="min-w-0 flex-1"><span className="block font-semibold">{provider.name}</span><span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{provider.detail}</span><span className={`mt-1 inline-flex text-[11px] font-medium ${available ? "text-emerald-600" : "text-muted-foreground"}`}>{available ? "Disponible" : provider.id === "qospay" ? "Mode Live non confirmé" : provider.id === "kkiapay" ? "Configuration requise" : params.purpose === "live" ? "Non disponible pour les crédits Live" : "Non configuré"}</span></span>
                 <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border ${active ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}>{active && <Check className="h-3 w-3" />}</span>
               </button>;
             })}
