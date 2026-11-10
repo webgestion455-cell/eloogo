@@ -98,12 +98,6 @@ function PaymentPage() {
     ?? qosCountries[0];
   const qosOperators = selectedQosCountry?.operators ?? [];
   const currentQosOperator = qosOperators.find((operator) => operator.operatorId === qosOperatorId) ?? qosOperators[0];
-  useEffect(() => {
-    if (qosCountries.length && !qosCountries.some((country) => country.countryCode === qosCountryCode)) {
-      setQosCountryCode(qosCountries.find((country) => country.countryCode === "229")?.countryCode ?? qosCountries[0]!.countryCode);
-    }
-  }, [qosCountries, qosCountryCode]);
-
   async function startPayment() {
     if (!activeProvider) return toast.error("Aucun moyen de paiement disponible.");
     setBusy(true);
