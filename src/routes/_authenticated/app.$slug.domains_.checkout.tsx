@@ -51,17 +51,7 @@ function Checkout() {
   async function submit() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
-    try {
-      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen } });
-      if (r.status === "redirect") { window.location.href = r.url; return; }
-      toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "";
-      if (detail.includes("payment_phone_required")) toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.");
-      else if (detail.includes("payment_email_required")) toast.error("Une adresse e-mail valide est nécessaire pour le paiement.");
-      else toast.error("Le paiement n'a pas pu démarrer. Vérifiez votre connexion et réessayez.");
-    }
-    setBusy(false);
+    window.location.assign(`/app/${tenant.slug}/payment?purpose=domain&domain=${encodeURIComponent(domain)}&years=${years}&region=africa`);
   }
 
   return (
