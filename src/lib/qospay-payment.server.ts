@@ -130,8 +130,18 @@ export async function reconcileQosPayIntent(transRef: string) {
     if (!fulfilled) throw new Error("qospay_domain_fulfillment_failed");
   } else {
     const ref = String(meta.ref ?? "");
-    if (!ref) throw new Error("qospay_subscription_reference_missing");
-    await activatePaidPeriod({
+    const [tenantId, planCode, cycle] = ref.split(":");
+    if (!tenantId || !["pro", "business"].includes(planCode ?? "") || !["monthly", "yearly"].includes(cycle ?? "")) {
+      throw new Error("qospay_subscription_reference_missing");
+    }
+    const { data: price, error: priceError } = await db.from("plan_prices")
+      .select("currency,monthly,yearly").eq("plan_code", planCode).eq("region", "africa").maybeSingle();
+    const expectedAmount = Number(cycle === "yearly" ? price?.yearly : price?.monthly);
+    if (priceError || !price || String(price.currency).toUpperCase() !== intent.currency_code ||
+      Math.round(expectedAmount * 100) !== Math.round(requestedAmount * 100)) {
+      throw new Error("qospay_subscription_amount_mismatch");
+    }
+    const activated = await activatePaidPeriod({
       eventId: `qospay_${providerReference}`,
       provider: "qospay",
       ref,
@@ -140,6 +150,7 @@ export async function reconcileQosPayIntent(transRef: string) {
       payload: { transRef, providerReference, status: remoteStatus, amount: requestedAmount },
       priceUsd: typeof meta.price_usd === "number" ? meta.price_usd : null,
     });
+    if (!activated) throw new Error("qospay_subscription_activation_failed");
   }
 
   const { error: updateError } = await db.from("qospay_payment_intents").update({
