@@ -9,14 +9,30 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
   .handler(async () => {
     const { visibleMethods } = await import("@/lib/payment-visibility.server");
     if (!(await visibleMethods()).qospay) return { status: "disabled" as const, countries: [] };
-    const countries = await discoverQosPayOperators();
-    return {
-      status: "ok" as const,
-      countries: countries.filter((country) =>
-        (country.providerServiceType === "Collection" || country.providerServiceType === "CollectionAndFundsTransfer") &&
-        country.currencies.some((currency) => currency.toUpperCase() === "XOF"),
-      ),
-    };
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    try {
+      const countries = await discoverQosPayOperators();
+      await db.from("payment_providers").update({
+        api_status: "connected",
+        last_checked_at: new Date().toISOString(),
+        last_error: null,
+        webhook_url: "https://eloogo.app/api/webhooks/qospay",
+      }).eq("id", "qospay");
+      return {
+        status: "ok" as const,
+        countries: countries.filter((country) =>
+          (country.providerServiceType === "Collection" || country.providerServiceType === "CollectionAndFundsTransfer") &&
+          country.currencies.some((currency) => currency.toUpperCase() === "XOF"),
+        ),
+      };
+    } catch (error) {
+      await db.from("payment_providers").update({
+        api_status: "error",
+        last_checked_at: new Date().toISOString(),
+        last_error: error instanceof Error ? error.message.slice(0, 160) : "QOSPAY unavailable",
+      }).eq("id", "qospay");
+      throw error;
+    }
   });
 
 export const createQosPayLiveMessageCheckout = createServerFn({ method: "POST" })
