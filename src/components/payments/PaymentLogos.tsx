@@ -245,3 +245,32 @@ export function PaymentMethodBadge({
     </span>
   );
 }
+
+
+const NETWORKS = [
+  { name: "MTN MoMo", color: "#F5C400", text: "#171717" },
+  { name: "Moov Money", color: "#0875C9", text: "#FFFFFF" },
+  { name: "Orange Money", color: "#F47721", text: "#FFFFFF" },
+  { name: "Wave", color: "#1B6BFF", text: "#FFFFFF" },
+  { name: "Free Money", color: "#D71920", text: "#FFFFFF" },
+  { name: "Airtel Money", color: "#E32636", text: "#FFFFFF" },
+  { name: "Togocel", color: "#D51F2A", text: "#FFFFFF" },
+  { name: "Celtiis", color: "#2A8B57", text: "#FFFFFF" },
+] as const;
+
+/** Compact vector wordmarks for the mobile-money networks supported across markets. */
+export function PaymentNetworkMarks() {
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label="Réseaux de paiement mobile">
+      {NETWORKS.map((network) => (
+        <span key={network.name} className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2 py-1.5 shadow-sm">
+          <svg viewBox="0 0 18 18" className="h-4 w-4 shrink-0" role="img" aria-label={network.name}>
+            <rect x="1" y="1" width="16" height="16" rx="5" fill={network.color} />
+            <path d="M5 9h8M9 5v8" stroke={network.text} strokeWidth="1.7" strokeLinecap="round" />
+          </svg>
+          <span className="whitespace-nowrap text-[10px] font-semibold leading-none">{network.name}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
