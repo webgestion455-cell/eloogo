@@ -91,7 +91,11 @@ function DataDeletionPage() {
             </ul>
             <div className="mt-6 rounded-xl bg-muted/60 p-4 text-sm leading-relaxed text-muted-foreground">
               <p className="font-semibold text-foreground">Google Login et Facebook Login</p>
-              <p className="mt-1">La demande concerne les informations de profil reçues par ElooGo lors de la connexion et leur association à votre compte ElooGo. Elle ne supprime pas votre compte Google ou Facebook et ne modifie pas les données détenues par Google ou Meta. Vous pouvez également retirer ElooGo des applications autorisées dans les paramètres de sécurité de ces services.</p>
+              <p className="mt-1">La demande concerne les informations de profil reçues par ElooGo lors de la connexion et leur association à votre compte ElooGo. Elle ne supprime pas votre compte Google ou Facebook et ne modifie pas les données détenues par Google ou Meta.</p>
+              <ul className="mt-3 list-disc space-y-2 pl-5">
+                <li><strong className="text-foreground">Facebook :</strong> ouvrez les paramètres <a className="underline underline-offset-4" href="https://www.facebook.com/settings?tab=applications" target="_blank" rel="noreferrer">Applications et sites web</a>, sélectionnez ElooGo puis choisissez Supprimer. Envoyez également votre demande à ElooGo pour effacer les données du compte ElooGo.</li>
+                <li><strong className="text-foreground">Google :</strong> ouvrez <a className="underline underline-offset-4" href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">les connexions de votre compte Google</a>, sélectionnez ElooGo et retirez l’accès. Envoyez séparément votre demande à ElooGo pour supprimer le compte et les données conservées par ElooGo.</li>
+              </ul>
             </div>
           </Reveal>
 
