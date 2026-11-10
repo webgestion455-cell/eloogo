@@ -13,7 +13,7 @@ import { formatDateTime, statusText } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { createSubscriptionCheckout, createAltCheckout, paymentsConfigured } from "@/lib/payments.functions";
+import { paymentsConfigured } from "@/lib/payments.functions";
 import { REGIONS, formatPrice, usePlanPrices, useRegion, methodsFor } from "@/lib/pricing";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/billing")({
@@ -29,9 +29,7 @@ function Billing() {
   const [yearly, setYearly] = useState(search.cycle === "yearly");
   const auto = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const checkout = useServerFn(createSubscriptionCheckout);
   const cfg = useServerFn(paymentsConfigured);
-  const alt = useServerFn(createAltCheckout);
   const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
   const [method, setMethod] = useState<string>("card");
