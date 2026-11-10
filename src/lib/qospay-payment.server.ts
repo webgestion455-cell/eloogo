@@ -83,7 +83,7 @@ export async function createQosPayIntent(input: {
       paymentInstructions,
     };
   } catch (error) {
-    if (error instanceof Error && error.message === "qospay_provider_error") {
+    if (error instanceof Error && ["qospay_provider_error", "qospay_auth_failed"].includes(error.message)) {
       await db.from("qospay_payment_intents").update({ status: "FAILED", updated_at: new Date().toISOString() }).eq("id", intent.id);
       throw error;
     }
