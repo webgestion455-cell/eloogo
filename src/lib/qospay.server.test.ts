@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { discoverQosPayOperators, getQosPayTransactionStatus, requestQosPayCollection } from "./qospay.server";
+import { discoverQosPayOperators, getQosPayTransactionStatus, qospayAuthFailureCode, requestQosPayCollection } from "./qospay.server";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -15,6 +15,13 @@ function auth() {
 }
 
 describe("QOSPAY API client", () => {
+  it("classifies the provider's exact authentication rejection without exposing credentials", () => {
+    expect(qospayAuthFailureCode(401, "401", "Invalid API KEY information")).toBe("qospay_auth_401_invalid_api_key");
+    expect(qospayAuthFailureCode(401, "401", "Invalid login information")).toBe("qospay_auth_401_invalid_secret");
+    expect(qospayAuthFailureCode(403, "403", "Your account is locked due to multiple failed login attempts")).toBe("qospay_auth_403_account_locked");
+    expect(qospayAuthFailureCode(403, "403", "IP address not allowed")).toBe("qospay_auth_403_ip_not_allowed");
+  });
+
   it("authenticates and discovers collection operators dynamically", async () => {
     vi.stubEnv("QOSPAY_CLIENT_KEY", "merchant-key");
     vi.stubEnv("QOSPAY_CLIENT_SECRET", "merchant-secret");
