@@ -62,7 +62,7 @@ export async function createQosPayIntent(input: {
     });
     const data = response ?? {};
     const immediate = String(data.code ?? "").trim();
-    if (immediate === "00" || immediate === "0" || String(data.userMessage ?? "").toUpperCase() === "SUCCESSFUL") {
+    if (immediate === "00" || immediate === "0" || ["SUCCESS", "SUCCESSFUL"].includes(String(data.userMessage ?? "").toUpperCase())) {
       // The provider's own status endpoint remains the source of truth, even for immediate success.
       await db.from("qospay_payment_intents").update({ provider_reference: String(data.responseData?.reference ?? "") || null }).eq("id", intent.id);
     }
