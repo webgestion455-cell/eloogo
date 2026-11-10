@@ -26,6 +26,15 @@ export async function createQosPayIntent(input: {
   lastName?: string;
   metadata: Record<string, unknown>;
 }) {
+  if (!/^\\+?[0-9]{6,24}$/.test(input.msisdn.trim())) throw new Error("qospay_invalid_msisdn");
+  const { discoverQosPayOperators } = await import("@/lib/qospay.server");
+  const countries = await discoverQosPayOperators();
+  const country = countries.find((item) => item.countryCode === input.countryCode &&
+    (item.providerServiceType === "Collection" || item.providerServiceType === "CollectionAndFundsTransfer"));
+  const operator = country?.operators.find((item) => item.operatorId === input.operatorId);
+  if (!country || !operator || !country.currencies.some((currency) => currency.toUpperCase() === input.currencyCode.toUpperCase())) {
+    throw new Error("qospay_operator_not_available");
+  }
   const transRef = `ELG-${crypto.randomUUID()}`;
   const { data: intent, error } = await db.from("qospay_payment_intents").insert({
     trans_ref: transRef,
