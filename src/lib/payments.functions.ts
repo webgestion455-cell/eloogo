@@ -59,7 +59,8 @@ export const paymentsConfigured = createServerFn({ method: "GET" }).handler(asyn
   return {
     stripe: Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"]) && visible.stripe,
     paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]) && visible.paypal,
-    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.fedapay,\n    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"]?.trim() && process.env["QOSPAY_CLIENT_SECRET"]?.trim()) && visible.qospay,
+    fedapay: Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]) && visible.fedapay,
+    qospay: Boolean(process.env["QOSPAY_CLIENT_KEY"]?.trim() && process.env["QOSPAY_CLIENT_SECRET"]?.trim()) && visible.qospay,
     visible,
   };
 });
@@ -86,8 +87,14 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     const ref = `${data.tenantId}:${data.plan}:${data.cycle}`;
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
-    if (data.provider === "paypal" ? !vis.paypal : !vis.fedapay) return { status: "not_configured" as const };
-    if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };\n    if (data.provider === "qospay") {\n      if (!data.countryCode || !data.operatorId || !data.currencyCode || !data.msisdn) throw new Error("qospay_operator_and_phone_required");\n      if (data.currencyCode.toUpperCase() !== String(pr.currency).toUpperCase()) throw new Error("invalid_payment_currency");\n      const { createQosPayIntent } = await import("@/lib/qospay-payment.server");\n      return createQosPayIntent({ tenantId: data.tenantId, purpose: "subscription", amount, currencyCode: data.currencyCode, countryCode: data.countryCode, operatorId: data.operatorId, msisdn: data.msisdn, email: context.claims?.email ?? undefined, metadata: { ref, price_usd: null, plan: data.plan, cycle: data.cycle, region: data.region } });\n    }
+    if (data.provider === "paypal" ? !vis.paypal : data.provider === "qospay" ? !vis.qospay : !vis.fedapay) return { status: "not_configured" as const };
+    if (data.provider === "fedapay" && !process.env["FEDAPAY_WEBHOOK_SECRET"]) return { status: "not_configured" as const };
+    if (data.provider === "qospay") {
+      if (!data.countryCode || !data.operatorId || !data.currencyCode || !data.msisdn) throw new Error("qospay_operator_and_phone_required");
+      if (data.currencyCode.toUpperCase() !== String(pr.currency).toUpperCase()) throw new Error("invalid_payment_currency");
+      const { createQosPayIntent } = await import("@/lib/qospay-payment.server");
+      return createQosPayIntent({ tenantId: data.tenantId, purpose: "subscription", amount, currencyCode: data.currencyCode, countryCode: data.countryCode, operatorId: data.operatorId, msisdn: data.msisdn, email: context.claims?.email ?? undefined, metadata: { ref, price_usd: null, plan: data.plan, cycle: data.cycle, region: data.region } });
+    }
     if (data.provider === "paypal") {
       const id = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"];
       if (!id || !secret) return { status: "not_configured" as const };
