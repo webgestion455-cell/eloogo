@@ -647,8 +647,8 @@ function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
       const result = await resetSecret({ data: { confirm: true } });
       if (result.status === "email_sent") toast.success("QOSPAY a envoyé le nouveau secret à l’adresse e-mail du compte marchand.");
       else if (result.status === "not_configured") toast.error("Les identifiants QOSPAY ne sont pas configurés dans l’environnement Production.");
-      else if (result.status === "login_failed") toast.error("QOSPAY a refusé l’authentification. Aucun reset confirmé ; vérifiez les identifiants et le statut du compte.");
-      else toast.error("QOSPAY n’a pas confirmé la rotation. Ne relancez pas l’opération avant vérification.");
+      else if (result.status === "login_failed") toast.error(`Connexion QOSPAY refusée (HTTP ${result.httpStatus}, code ${result.responseCode}) : ${result.message}. Aucun reset effectué. Vérifiez la clé/secret Production ou contactez QOSPAY si le compte est verrouillé.`);
+      else if (result.status === "reset_not_confirmed") toast.error(`Connexion QOSPAY réussie, mais reset non confirmé (HTTP ${result.httpStatus}, code ${result.responseCode}) : ${result.message}. Ne relancez pas avant vérification.`);
     } catch (error) {
       toast.error(friendlyError(error));
     } finally {
