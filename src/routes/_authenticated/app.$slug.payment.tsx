@@ -63,6 +63,7 @@ function PaymentPage() {
   const [qosOperatorId, setQosOperatorId] = useState("");
   const [qosPhone, setQosPhone] = useState("");
   const [qosRef, setQosRef] = useState<string | null>(params.qospay_ref ?? null);
+  const [qosInstructions, setQosInstructions] = useState<Record<string, string> | null>(null);
   const qosStatus = useQuery({ queryKey: ["qospay-status", qosRef], queryFn: () => checkQos({ data: { transRef: qosRef! } }), enabled: Boolean(qosRef), refetchInterval: (query) => ["successful", "failed", "reversal_review_required", "unknown"].includes(String(query.state.data?.status)) ? false : 5000 });
   useEffect(() => {
     if (qosStatus.data?.status === "successful") {
@@ -107,7 +108,7 @@ function PaymentPage() {
     if (!activeProvider) return toast.error("Aucun moyen de paiement disponible.");
     setBusy(true);
     try {
-      let result: { status: string; url?: string; transRef?: string; continuationUrl?: string | null };
+      let result: { status: string; url?: string; transRef?: string; continuationUrl?: string | null; paymentInstructions?: Record<string, string> };
       if (params.purpose === "subscription") {
         if (!params.plan) throw new Error("missing_plan");
         const base = { tenantId: tenant.id, plan: params.plan, cycle: params.cycle, region: params.region };
@@ -210,7 +211,12 @@ function PaymentPage() {
                   <input className="h-11 w-full rounded-lg border bg-background px-3 text-sm" type="tel" autoComplete="tel" placeholder="+229 XX XX XX XX" value={qosPhone} onChange={(e) => setQosPhone(e.target.value)} />
                   <p className="text-xs text-muted-foreground">Saisissez le numéro associé au compte Mobile Money à débiter. Il n’est pas repris automatiquement de votre profil.</p>
                 </>}
-                {qosRef && <p className="text-sm text-muted-foreground">Paiement en attente de confirmation… {qosStatus.data?.status === "failed" ? "Le paiement a échoué." : qosStatus.data?.status === "reversal_review_required" ? "Vérification requise par QOSPAY. Ne relancez pas ce paiement." : ""}</p>}
+                {qosRef && <div className="space-y-2 rounded-xl bg-muted/50 p-3 text-sm">
+                  <p className="font-medium">Confirmation du paiement</p>
+                  <p className="text-muted-foreground">Référence : {qosRef}</p>
+                  {qosInstructions && Object.entries(qosInstructions).map(([key, value]) => <p key={key} className="break-words"><span className="font-medium">{({ bank_name: "Banque", account_number: "Numéro de compte", account_name: "Nom du bénéficiaire", amountToPay: "Montant à payer", currency: "Devise", status: "Statut", reference: "Référence prestataire", instructions: "Instructions", payment_instructions: "Instructions", message: "Message" } as Record<string, string>)[key] ?? key} :</span> {value}</p>)}
+                  <p className="text-muted-foreground">{qosStatus.data?.status === "failed" ? "Le paiement a échoué." : qosStatus.data?.status === "reversal_review_required" ? "Vérification requise par QOSPAY. Ne relancez pas ce paiement." : qosStatus.data?.status === "successful" ? "Paiement confirmé." : "Validez la demande sur votre téléphone ou suivez les instructions ci-dessus. Vérification automatique en cours."}</p>
+                </div>}
               </div>
             )}
             {activeProvider?.id === "fedapay" && (
