@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { discoverQosPayOperators, getQosPayTransactionStatus, qospayAuthFailureCode, requestQosPayCollection } from "./qospay.server";
+import { discoverQosPayOperators, getQosPayTransactionStatus, qospayAuthFailureCode, qospayProviderFailureCode, requestQosPayCollection } from "./qospay.server";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -20,6 +20,13 @@ describe("QOSPAY API client", () => {
     expect(qospayAuthFailureCode(401, "401", "Invalid login information")).toBe("qospay_auth_401_invalid_secret");
     expect(qospayAuthFailureCode(403, "403", "Your account is locked due to multiple failed login attempts")).toBe("qospay_auth_403_account_locked");
     expect(qospayAuthFailureCode(403, "403", "IP address not allowed")).toBe("qospay_auth_403_ip_not_allowed");
+  });
+
+  it("classifies collection failures into actionable merchant diagnostics", () => {
+    expect(qospayProviderFailureCode(400, "400", "No active providers found for merchant")).toBe("qospay_route_not_configured");
+    expect(qospayProviderFailureCode(403, "403", "IP address not allowed")).toBe("qospay_ip_not_allowed");
+    expect(qospayProviderFailureCode(400, "400", "No dedicated wallet is configured for this provider and currency")).toBe("qospay_wallet_not_configured");
+    expect(qospayProviderFailureCode(400, "400", "Insufficient funds in merchant wallet")).toBe("qospay_insufficient_merchant_balance");
   });
 
   it("authenticates and discovers collection operators dynamically", async () => {
