@@ -26,36 +26,52 @@ export async function createQosPayIntent(input: {
   lastName?: string;
   metadata: Record<string, unknown>;
 }) {
-  const msisdn = input.msisdn.replaceAll(" ", "").replaceAll("+", "").replaceAll("-", "").replaceAll("(", "").replaceAll(")", "").replaceAll(".", "");
-  if (!/^[0-9]{6,24}$/.test(msisdn)) throw new Error("qospay_invalid_msisdn");
-  const { discoverQosPayOperators } = await import("@/lib/qospay.server");
-  const countries = await discoverQosPayOperators();
-  const country = countries.find((item) => item.countryCode === input.countryCode &&
-    (item.providerServiceType === "Collection" || item.providerServiceType === "CollectionAndFundsTransfer"));
-  const operator = country?.operators.find((item) => item.operatorId === input.operatorId);
-  if (!country || !operator || !country.currencies.some((currency) => currency.toUpperCase() === input.currencyCode.toUpperCase())) {
-    throw new Error("qospay_operator_not_available");
-  }
+  const msisdn = input.msisdn.replace(/[\\s()+.-]/g, "");
+  const normalizedCountryCode = input.countryCode.trim().toUpperCase();
+  const normalizedOperatorId = input.operatorId.trim().toUpperCase();
+  const normalizedCurrencyCode = input.currencyCode.trim().toUpperCase();
   const transRef = `ELG-${crypto.randomUUID()}`;
   const { data: intent, error } = await db.from("qospay_payment_intents").insert({
     trans_ref: transRef,
     tenant_id: input.tenantId,
     purpose: input.purpose,
     amount: input.amount,
-    currency_code: input.currencyCode.toUpperCase(),
-    metadata: input.metadata,
+    currency_code: normalizedCurrencyCode,
+    metadata: { ...input.metadata, preflight: { stage: "started", countryCode: normalizedCountryCode, operatorId: normalizedOperatorId, currencyCode: normalizedCurrencyCode } },
     status: "PENDING",
   }).select("id,trans_ref").single();
   if (error || !intent) throw new Error("qospay_intent_create_failed");
 
   try {
+    if (!/^[0-9]{6,24}$/.test(msisdn)) throw new Error("qospay_invalid_msisdn");
+    const { discoverQosPayOperators } = await import("@/lib/qospay.server");
+    const countries = await discoverQosPayOperators();
+    const country = countries.find((item) =>
+      item.countryCode.trim().toUpperCase() === normalizedCountryCode &&
+      ["collection", "collectionandfundstransfer"].includes(item.providerServiceType.replace(/[\\s_&-]/g, "").toLowerCase())
+    );
+    const operator = country?.operators.find((item) => item.operatorId.trim().toUpperCase() === normalizedOperatorId);
+    const currencyAvailable = country?.currencies.some((currency) => currency.trim().toUpperCase() === normalizedCurrencyCode);
+    if (!country || !operator || !currencyAvailable) {
+      const detail = !country ? "country_or_collection_service_missing" : !operator ? "operator_not_in_discovery" : "currency_not_enabled_for_country";
+      await db.from("qospay_payment_intents").update({
+        status: "FAILED",
+        metadata: { ...input.metadata, preflight: { stage: "rejected", detail, countryCode: normalizedCountryCode, operatorId: normalizedOperatorId, currencyCode: normalizedCurrencyCode, availableCountryCodes: countries.map((item) => item.countryCode), availableOperatorIds: country?.operators.map((item) => item.operatorId) ?? [], availableCurrencies: country?.currencies ?? [] } },
+        updated_at: new Date().toISOString(),
+      }).eq("id", intent.id);
+      throw new Error(detail === "currency_not_enabled_for_country" ? "qospay_currency_not_supported" : "qospay_operator_not_available");
+    }
+    await db.from("qospay_payment_intents").update({
+      metadata: { ...input.metadata, preflight: { stage: "passed", countryCode: normalizedCountryCode, operatorId: operator.operatorId, currencyCode: normalizedCurrencyCode } },
+      updated_at: new Date().toISOString(),
+    }).eq("id", intent.id);
     const response = await requestQosPayCollection({
       amount: input.amount,
       transRef,
       msisdn,
-      operatorId: input.operatorId,
-      countryCode: input.countryCode,
-      currencyCode: input.currencyCode,
+      operatorId: operator.operatorId,
+      countryCode: country.countryCode,
+      currencyCode: normalizedCurrencyCode,
       firstName: input.firstName,
       lastName: input.lastName,
       customerEmail: input.email,
@@ -90,7 +106,11 @@ export async function createQosPayIntent(input: {
     };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("qospay_")) {
-      await db.from("qospay_payment_intents").update({ status: "FAILED", updated_at: new Date().toISOString() }).eq("id", intent.id);
+      await db.from("qospay_payment_intents").update({
+        status: "FAILED",
+        metadata: { ...input.metadata, diagnostic: { stage: "collection_or_preflight", code: error.message } },
+        updated_at: new Date().toISOString(),
+      }).eq("id", intent.id);
       throw error;
     }
     // A network timeout has an ambiguous outcome: keep the same reference pending
