@@ -29,9 +29,9 @@ const SECTIONS: LegalSection[] = [
      "Données métier saisies par les entreprises : commandes, réservations, clients, fiches et documents.",
      "Visiteurs des sites : informations envoyées volontairement par formulaire (nom, téléphone, email, message, adresse de livraison, position si vous la partagez)."],
   ] },
-  { title: "Connexion avec Google", body: [
-    "Si vous choisissez « Continuer avec Google », nous recevons uniquement votre nom, votre adresse email et votre photo de profil, afin de créer et sécuriser votre compte.",
-    "Nous n'accédons ni à vos emails, ni à vos contacts, ni à vos fichiers Google. Ces données ne sont jamais vendues, ni utilisées pour de la publicité, ni partagées avec des tiers hors des prestataires techniques nécessaires au service. L'usage des informations reçues des API Google respecte la Google API Services User Data Policy, y compris les exigences d'usage limité (Limited Use).",
+  { title: "Connexion avec Google et Facebook", body: [
+    "Si vous choisissez Google Login ou Facebook Login, ElooGo reçoit les informations de profil autorisées par le fournisseur et nécessaires à la création et à la sécurisation de votre compte, notamment votre nom et votre adresse email lorsqu’ils sont fournis, ainsi qu’une photo de profil si elle est disponible.",
+    "ElooGo n’accède pas à vos emails, contacts, messages privés ou fichiers personnels auprès de ces fournisseurs. Ces informations ne sont pas vendues ni utilisées à des fins publicitaires. Pour Google, leur utilisation respecte la Google API Services User Data Policy, y compris les exigences d’usage limité (Limited Use).",
   ] },
   { title: "Pourquoi nous les utilisons", body: [
     ["Fournir le service : créer votre espace, publier votre site, traiter commandes et réservations.",
@@ -68,6 +68,10 @@ const SECTIONS: LegalSection[] = [
   { title: "Mineurs", body: [
     "Le service s'adresse aux entreprises et à leurs équipes adultes. Les données d'élèves saisies par une école restent sous la responsabilité de l'établissement.",
   ] },
+  { title: "Suppression de votre compte et de vos données", body: [
+    "Vous pouvez demander la suppression définitive de votre compte ElooGo et des données personnelles associées, y compris les données de profil et identifiants liés à Google Login ou Facebook Login. La demande peut être envoyée à contact@eloogo.app ; les étapes, informations à fournir et délais sont détaillés sur notre page dédiée.",
+    "Nous visons un traitement sous 30 jours après vérification de la demande. Les sauvegardes résiduelles sont purgées sous 90 jours. Les données soumises à une obligation légale de conservation, comme certaines pièces comptables, sont conservées séparément pendant la durée imposée puis supprimées.",
+  ], link: { href: "/data-deletion", label: "Consulter la procédure de suppression des données" } },
   { title: "Modifications", body: [
     "Nous pouvons mettre à jour cette politique. Toute modification importante est annoncée par email ou dans le tableau de bord avant son entrée en vigueur.",
   ] },
