@@ -53,7 +53,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!(feats as Record<string, unknown> | null)?.["custom_domain"]) return { status: "plan_required" as const };
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
-    if (!(data.provider === "stripe" ? vis.card : data.provider === "paypal" ? vis.paypal : vis.mobile_money)) return { status: "provider_not_configured" as const };
+    if (!(data.provider === "stripe" ? vis.stripe : data.provider === "paypal" ? vis.paypal : vis.fedapay)) return { status: "provider_not_configured" as const };
     const providerConfigured = data.provider === "stripe"
       ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
       : data.provider === "paypal"
