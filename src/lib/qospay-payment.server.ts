@@ -26,7 +26,7 @@ export async function createQosPayIntent(input: {
   lastName?: string;
   metadata: Record<string, unknown>;
 }) {
-  const msisdn = input.msisdn.replace(/[\\s()+.-]/g, "");
+  const msisdn = input.msisdn.replaceAll(" ", "").replaceAll("+", "").replaceAll("-", "").replaceAll("(", "").replaceAll(")", "").replaceAll(".", "");
   if (!/^[0-9]{6,24}$/.test(msisdn)) throw new Error("qospay_invalid_msisdn");
   const { discoverQosPayOperators } = await import("@/lib/qospay.server");
   const countries = await discoverQosPayOperators();
