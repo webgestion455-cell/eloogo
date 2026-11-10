@@ -40,6 +40,10 @@ const providers = [
 
 function qospayErrorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : String(error ?? "");
+  if (code.includes("qospay_invalid_msisdn")) return "Le numéro doit être saisi au format international, avec l’indicatif du pays.";
+  if (code.includes("qospay_operator_not_available")) return "Cet opérateur n’est pas activé pour les collectes sur votre compte QOSPAY.";
+  if (code.includes("qospay_intent_create_failed")) return "ElooGo n’a pas pu enregistrer la demande de paiement. Aucun paiement n’a été envoyé à QOSPAY.";
+  if (code.includes("qospay_provider_error")) return "QOSPAY a rejeté la demande de paiement. Vérifiez le statut auprès du marchand avant de réessayer.";
   if (code.includes("qospay_auth_401_invalid_api_key")) return "QOSPAY refuse la clé API (401). La clé Client Key configurée ne correspond pas à une clé API active.";
   if (code.includes("qospay_auth_401_invalid_secret")) return "QOSPAY refuse le secret API (401). Le Client Secret configuré n’est pas le secret actuellement actif.";
   if (code.includes("qospay_auth_403_account_locked")) return "Le compte API QOSPAY est verrouillé (403). Attendez la fin du verrouillage avant tout nouvel essai.";
