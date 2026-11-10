@@ -1,6 +1,6 @@
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
 
-export type LegalSection = { title: string; body: (string | string[])[] };
+export type LegalSection = { title: string; body: (string | string[])[]; link?: { href: string; label: string } };
 
 /** Shared layout for legal pages: hero, sticky table of contents, numbered sections. */
 export function LegalPage({ eyebrow, title, intro, updated, sections }: { eyebrow: string; title: string; intro: string; updated: string; sections: LegalSection[] }) {
@@ -26,6 +26,7 @@ export function LegalPage({ eyebrow, title, intro, updated, sections }: { eyebro
                   ? <ul key={k} className="list-disc space-y-1.5 pl-5">{b.map((li) => <li key={li}>{li}</li>)}</ul>
                   : <p key={k}>{b}</p>)}
               </div>
+              {s.link && <p className="mt-4"><a href={s.link.href} className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline underline-offset-4 hover:text-foreground">{s.link.label}</a></p>}
             </Reveal>
           ))}
           <p className="text-sm text-muted-foreground">Contact : <a className="font-medium text-foreground underline" href="mailto:contact@eloogo.app">contact@eloogo.app</a> · <a className="font-medium text-foreground underline" href="https://eloogo.app">https://eloogo.app</a></p>

@@ -49,6 +49,24 @@ async function qosRequest<T>(path: string, token: string, init: RequestInit = {}
   return payload.data as T;
 }
 
+export function qospayAuthFailureCode(httpStatus: number, responseCode: string, message: string) {
+  const normalized = message.toLowerCase();
+  if (httpStatus === 401 || responseCode === "401") {
+    if (normalized.includes("api key")) return "qospay_auth_401_invalid_api_key";
+    if (normalized.includes("login information") || normalized.includes("password")) return "qospay_auth_401_invalid_secret";
+    return "qospay_auth_401_unauthorized";
+  }
+  if (httpStatus === 403 || responseCode === "403") {
+    if (normalized.includes("locked")) return "qospay_auth_403_account_locked";
+    if (normalized.includes("not active") || normalized.includes("inactive")) return "qospay_auth_403_account_inactive";
+    if (normalized.includes("service not available") || normalized.includes("service is not enabled")) return "qospay_auth_403_service_not_enabled";
+    if (normalized.includes("ip address") || normalized.includes("source ip")) return "qospay_auth_403_ip_not_allowed";
+    return "qospay_auth_403_forbidden";
+  }
+  if (httpStatus >= 500) return `qospay_auth_${httpStatus}_provider_unavailable`;
+  return `qospay_auth_${httpStatus || "unknown"}_response_${responseCode || "unknown"}`;
+}
+
 export async function qosPayToken() {
   const { clientKey, clientSecret } = credentials();
   let response: Response;
@@ -60,13 +78,23 @@ export async function qosPayToken() {
       signal: AbortSignal.timeout(15000),
     });
   } catch {
-    throw new Error("qospay_auth_failed");
+    throw new Error("qospay_auth_network_error");
   }
-  const payload = await response.json().catch(() => null) as { responseCode?: string; token?: { token?: string } } | null;
+  const payload = await response.json().catch(() => null) as {
+    responseCode?: string;
+    message?: string;
+    token?: { token?: string };
+  } | null;
   const token = payload?.token?.token;
   if (!response.ok || payload?.responseCode !== "00" || typeof token !== "string" || !token) {
-    console.error("QOSPAY authentication failed", { status: response.status, responseCode: payload?.responseCode ?? "unknown" });
-    throw new Error("qospay_auth_failed");
+    const code = qospayAuthFailureCode(
+      response.status,
+      String(payload?.responseCode ?? ""),
+      typeof payload?.message === "string" ? payload.message : "",
+    );
+    // Preserve the provider's diagnostic category without ever logging credentials or bearer tokens.
+    console.error("QOSPAY authentication rejected", { httpStatus: response.status, responseCode: payload?.responseCode ?? "missing", code });
+    throw new Error(code);
   }
   return token;
 }
