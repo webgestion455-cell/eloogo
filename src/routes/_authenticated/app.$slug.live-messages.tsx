@@ -3,12 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { MessageCircle, Wallet, ArrowUpRight, Loader2 } from "lucide-react";
-import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getLiveMessageWallet, createLiveMessageCheckout } from "@/lib/live-messages.functions";
+import { getLiveMessageWallet } from "@/lib/live-messages.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/live-messages")({
  head: () => ({meta:[{title:"Messages & crédits — ElooGo Live"},{name:"description",content:"Consommation et achat de messages ElooGo Live."}]}),
@@ -19,20 +18,14 @@ function LiveMessageWalletPage(){
  const [quantity,setQuantity]=useState("100");
  const [busy,setBusy]=useState(false);
  const load=useServerFn(getLiveMessageWallet);
- const checkout=useServerFn(createLiveMessageCheckout);
  const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
  const count=Math.max(1,Math.min(1000000,Math.floor(Number(quantity)||1)));
  const unitPrice=query.data?.pricing.unit_price_fcfa ?? 25;
  const total=count*unitPrice;
  if(tenant.sector!=="live_chat"||!can("billing.manage")) return <Forbidden/>;
- async function buy(){
+ function buy(){
   setBusy(true);
-  try{
-   const result=await checkout({data:{tenantId:tenant.id,quantity:count}});
-   if(result.status==="not_configured"){toast.error("Le paiement Mobile Money n’est pas configuré sur cette plateforme.");return;}
-   window.location.assign(result.url);
-  }catch(e){toast.error(e instanceof Error?e.message:"Impossible d’initialiser le paiement.");}
-  finally{setBusy(false);}
+  window.location.assign(`/app/${tenant.slug}/payment?purpose=live&quantity=${count}&region=africa`);
  }
  const wallet=query.data?.wallet;
  return <div className="space-y-6">

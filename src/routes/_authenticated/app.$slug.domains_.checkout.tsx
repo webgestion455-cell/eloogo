@@ -9,7 +9,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
-import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
+import { quoteDomain } from "@/lib/domains.functions";
 import { paymentsConfigured } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/domains_/checkout")({
@@ -32,7 +32,7 @@ const METHODS = [
 function Checkout() {
   const { tenant, can } = useTenant();
   const { domain } = Route.useSearch();
-  const quote = useServerFn(quoteDomain), buy = useServerFn(purchaseDomain), cfg = useServerFn(paymentsConfigured);
+  const quote = useServerFn(quoteDomain), cfg = useServerFn(paymentsConfigured);
   const q = useQuery({ queryKey: ["dq", tenant.id, domain], queryFn: () => quote({ data: { tenantId: tenant.id, domain } }), retry: false });
   const pay = useQuery({ queryKey: ["pay-cfg"], queryFn: () => cfg() });
   const [years, setYears] = useState(1);
@@ -51,17 +51,7 @@ function Checkout() {
   async function submit() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
-    try {
-      const r = await buy({ data: { tenantId: tenant.id, domain, years, provider: chosen } });
-      if (r.status === "redirect") { window.location.href = r.url; return; }
-      toast.error(ERR[r.status] ?? "Achat impossible pour le moment.");
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "";
-      if (detail.includes("payment_phone_required")) toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.");
-      else if (detail.includes("payment_email_required")) toast.error("Une adresse e-mail valide est nécessaire pour le paiement.");
-      else toast.error("Le paiement n'a pas pu démarrer. Vérifiez votre connexion et réessayez.");
-    }
-    setBusy(false);
+    window.location.assign(`/app/${tenant.slug}/payment?purpose=domain&domain=${encodeURIComponent(domain)}&years=${years}&region=africa`);
   }
 
   return (
