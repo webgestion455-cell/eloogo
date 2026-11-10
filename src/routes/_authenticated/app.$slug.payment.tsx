@@ -120,14 +120,14 @@ function PaymentPage() {
             } });
       } else if (params.purpose === "domain") {
         if (!params.domain) throw new Error("missing_domain");
-        result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: activeProvider.id, ...(activeProvider.id === "qospay" ? { countryCode: qosCountryCode, operatorId: qosOperatorId, currencyCode: "XOF", msisdn: qosPhone } : {}) } });
+        result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: activeProvider.id, ...(activeProvider.id === "qospay" ? { countryCode: selectedQosCountry?.countryCode ?? qosCountryCode, operatorId: qosOperatorId, currencyCode: "XOF", msisdn: qosPhone } : {}) } });
       } else {
         if (!params.quantity) throw new Error("missing_quantity");
         if (activeProvider.id === "qospay") {
           result = await buyLiveQos({ data: {
             tenantId: tenant.id,
             quantity: params.quantity,
-            countryCode: qosCountryCode,
+            countryCode: selectedQosCountry?.countryCode ?? qosCountryCode,
             operatorId: qosOperatorId || currentQosOperator?.operatorId || "",
             currencyCode: "XOF",
             msisdn: qosPhone,
