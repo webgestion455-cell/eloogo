@@ -70,30 +70,9 @@ function Billing() {
       return;
     }
     setBusy(code);
-    try {
-      const base = { tenantId: tenant.id, plan: code as "pro" | "business", cycle: (yearly ? "yearly" : "monthly") as "yearly" | "monthly", region };
-      const m = methods.includes(method) ? method : methods[0];
-      const r = m === "card" ? await checkout({ data: base }) : await alt({ data: { ...base, region, provider: m === "paypal" ? "paypal" : "fedapay" } });
-      if (r.status === "redirect") window.location.href = r.url;
-      else toast.info("Le paiement en ligne n'est pas encore activé sur la plateforme.");
-    } catch (error) {
-      console.error("Subscription checkout failed", error);
-      const detail = error instanceof Error ? error.message : "";
-      if (detail.includes("invalid_plan") || detail.includes("invalid_payment_region")) {
-        toast.error("Le tarif ou le moyen de paiement de cette région n’est pas disponible. Vérifiez la région sélectionnée.");
-      } else if (detail.includes("payment_phone_required")) {
-        toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace pour utiliser Mobile Money.");
-      } else if (detail.includes("payment_email_required")) {
-        toast.error("Une adresse e-mail valide est nécessaire pour ouvrir le paiement sécurisé.");
-      } else if (detail.includes("payment_provider")) {
-        toast.error("Le prestataire de paiement ne répond pas correctement. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
-      } else if (detail.includes("forbidden")) {
-        toast.error("Votre compte ne dispose pas de l’autorisation de gérer cet abonnement.");
-      } else {
-        toast.error("Impossible d’ouvrir le paiement pour le moment. Aucun paiement n’a été confirmé ; réessayez dans quelques instants.");
-      }
-    }
-    setBusy(null);
+    const selectedRegion = region;
+    const selectedCycle = yearly ? "yearly" : "monthly";
+    window.location.assign(`/app/${tenant.slug}/payment?purpose=subscription&plan=${code}&cycle=${selectedCycle}&region=${selectedRegion}`);
   }
   return (
     <>
