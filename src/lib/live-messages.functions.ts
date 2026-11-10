@@ -34,7 +34,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  const key=process.env["FEDAPAY_SECRET_KEY"];
  if(!key||!process.env["FEDAPAY_WEBHOOK_SECRET"]) return {status:"not_configured" as const};
  const {visibleMethods}=await import("@/lib/payment-visibility.server");
- if(!(await visibleMethods()).mobile_money) return {status:"not_configured" as const};
+ if(!(await visibleMethods()).fedapay) return {status:"not_configured" as const};
  const email=context.claims?.email??"";
  const claimPhone=(context.claims as typeof context.claims & {phone?:string})?.phone;
  const phone=resolveFedaPayCustomerPhone(tenant.phone,tenant.country,claimPhone);
