@@ -622,28 +622,33 @@ function LogsView() {
 }
 
 const PM = [
-  { id: "card", label: "Carte bancaire", desc: "Visa, Mastercard via Stripe" },
-  { id: "paypal", label: "PayPal", desc: "Compte PayPal ou carte via PayPal" },
-  { id: "mobile_money", label: "Mobile Money", desc: "MTN, Moov, Orange, Wave via FedaPay" },
-];
+  { id: "stripe", label: "Stripe", desc: "Cartes bancaires · abonnements et domaines", logo: "card" },
+  { id: "paypal", label: "PayPal", desc: "Compte PayPal ou carte · abonnements et domaines", logo: "paypal" },
+  { id: "fedapay", label: "FedaPay", desc: "MTN MoMo, Moov, Orange, Wave… · abonnements, domaines et crédits Live", logo: "mobile_money" },
+] as const;
 function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   const qc = useQueryClient();
-  const cur = { card: pm?.["card"] !== false, paypal: pm?.["paypal"] !== false, mobile_money: pm?.["mobile_money"] !== false };
-  async function toggle(id: string, on: boolean) {
-    const { error } = await db.from("platform_settings").update({ payment_methods: { ...cur, [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);
-    if (error) toast.error(friendlyError(error)); else { toast.success(on ? "Moyen de paiement visible" : "Moyen de paiement masqué"); qc.invalidateQueries({ queryKey: ["platform"] }); }
+  const cur = {
+    stripe: pm?.["stripe"] === undefined ? pm?.["card"] !== false : pm["stripe"] === true,
+    paypal: pm?.["paypal"] !== false,
+    fedapay: pm?.["fedapay"] === undefined ? pm?.["mobile_money"] !== false : pm["fedapay"] === true,
+  };
+  async function toggle(id: keyof typeof cur, on: boolean) {
+    const { error } = await db.from("platform_settings").update({ payment_methods: { ...(pm ?? {}), [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);
+    if (error) toast.error(friendlyError(error)); else { toast.success(on ? "Prestataire activé" : "Prestataire désactivé"); qc.invalidateQueries({ queryKey: ["platform"] }); qc.invalidateQueries({ queryKey: ["payment-page-config"] }); }
   }
   return (
-    <div className="space-y-3 rounded-2xl border bg-background p-6">
-      <div><p className="font-semibold">Moyens de paiement des abonnements et domaines</p><p className="text-sm text-muted-foreground">Masquez un moyen de paiement pour toute la plateforme. Il disparaît des pages Abonnement et Domaines, et le serveur le refuse.</p></div>
+    <div className="space-y-3 rounded-2xl border bg-background p-4 sm:p-6">
+      <div><p className="font-semibold">Prestataires de paiement</p><p className="text-sm text-muted-foreground">Chaque commande est indépendante. Un prestataire masqué est également refusé côté serveur.</p></div>
       {PM.map((m) => (
-        <div key={m.id} className="flex items-center gap-4 rounded-xl border p-4">
-          <PaymentLogo method={m.id} className="h-10 w-14 shrink-0" />
+        <div key={m.id} className="flex min-w-0 items-center gap-3 rounded-xl border p-3 sm:gap-4 sm:p-4">
+          <PaymentLogo method={m.logo} className="h-10 w-14 shrink-0" />
           <div className="min-w-0 flex-1"><p className="font-medium">{m.label}</p><p className="text-xs text-muted-foreground">{m.desc}</p></div>
-          <span className={`hidden text-xs sm:inline ${cur[m.id as keyof typeof cur] ? "text-success" : "text-muted-foreground"}`}>{cur[m.id as keyof typeof cur] ? "Visible" : "Masqué"}</span>
-          <Switch aria-label={`Afficher ${m.label}`} checked={cur[m.id as keyof typeof cur]} onCheckedChange={(v) => toggle(m.id, v)} />
+          <span className={`hidden text-xs sm:inline ${cur[m.id] ? "text-success" : "text-muted-foreground"}`}>{cur[m.id] ? "Activé" : "Désactivé"}</span>
+          <Switch aria-label={`Activer ${m.label}`} checked={cur[m.id]} onCheckedChange={(v) => toggle(m.id, v)} />
         </div>
       ))}
+      <div className="rounded-xl border border-dashed p-3 text-xs text-muted-foreground">QosPay et KKiaPay ne sont pas encore proposés : leurs parcours de paiement et confirmations serveur ne sont pas finalisés.</div>
     </div>
   );
 }
