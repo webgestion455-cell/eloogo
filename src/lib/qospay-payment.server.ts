@@ -66,11 +66,21 @@ export async function createQosPayIntent(input: {
       // The provider's own status endpoint remains the source of truth, even for immediate success.
       await db.from("qospay_payment_intents").update({ provider_reference: String(data.responseData?.reference ?? "") || null }).eq("id", intent.id);
     }
+    const instructionKeys = ["bank_name", "account_number", "account_name", "amountToPay", "currency", "status", "reference", "instructions", "payment_instructions", "message"];
+    const paymentInstructions = Object.fromEntries(
+      instructionKeys.flatMap((key) => {
+        const value = data.responseData?.[key];
+        return value == null || (typeof value !== "string" && typeof value !== "number")
+          ? []
+          : [[key, String(value).slice(0, 180)]];
+      }),
+    );
     return {
       status: "pending" as const,
       transRef,
       continuationUrl: typeof data.continuationUrl === "string" && /^https:\/\//i.test(data.continuationUrl) ? data.continuationUrl : null,
       providerMessage: typeof data.userMessage === "string" ? data.userMessage.slice(0, 160) : null,
+      paymentInstructions,
     };
   } catch (error) {
     if (error instanceof Error && error.message === "qospay_provider_error") {
@@ -80,7 +90,7 @@ export async function createQosPayIntent(input: {
     // A network timeout has an ambiguous outcome: keep the same reference pending
     // so reconciliation can determine whether QOSPAY accepted the collection.
     console.error("QOSPAY collection outcome is ambiguous; keeping reference pending", { transRef });
-    return { status: "pending" as const, transRef, continuationUrl: null, providerMessage: "Vérification du statut en cours" };
+    return { status: "pending" as const, transRef, continuationUrl: null, providerMessage: "Vérification du statut en cours", paymentInstructions: {} };
   }
 }
 
