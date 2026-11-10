@@ -42,7 +42,7 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay"]) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay", "qospay"]), countryCode: z.string().trim().min(1).max(8).optional(), operatorId: z.string().trim().min(1).max(80).optional(), currencyCode: z.string().trim().length(3).optional(), msisdn: z.string().trim().min(6).max(24).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
@@ -53,12 +53,12 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!(feats as Record<string, unknown> | null)?.["custom_domain"]) return { status: "plan_required" as const };
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
-    if (!(data.provider === "stripe" ? vis.stripe : data.provider === "paypal" ? vis.paypal : vis.fedapay)) return { status: "provider_not_configured" as const };
+    if (!(data.provider === "stripe" ? vis.stripe : data.provider === "paypal" ? vis.paypal : data.provider === "qospay" ? vis.qospay : vis.fedapay)) return { status: "provider_not_configured" as const };
     const providerConfigured = data.provider === "stripe"
       ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
       : data.provider === "paypal"
         ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
-        : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
+        : data.provider === "qospay" ? Boolean(process.env["QOSPAY_CLIENT_KEY"]?.trim() && process.env["QOSPAY_CLIENT_SECRET"]?.trim()) : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     const reg = await import("./registrar.server");
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
@@ -81,6 +81,19 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const email = (context.claims as { email?: string } | undefined)?.email;
     const fail = (where: string, status: number, body: unknown) => { const b = body && typeof body === "object" ? body as Record<string, any> : {}; const message = String(b.message ?? b.errors?.[0]?.message ?? "unknown").slice(0, 160); console.error(`${where} [${status}]`, { providerMessage: message }); return { status: "provider_error" as const }; };
 
+    if (data.provider === "qospay") {
+      if (!data.countryCode || !data.operatorId || !data.currencyCode || !data.msisdn || data.currencyCode.toUpperCase() !== "XOF") {
+        throw new Error("qospay_operator_and_phone_required");
+      }
+      const { createQosPayIntent } = await import("@/lib/qospay-payment.server");
+      const amountXof = reg.toXof(total);
+      return createQosPayIntent({
+        tenantId: data.tenantId, purpose: "domain", amount: amountXof, currencyCode: "XOF",
+        countryCode: data.countryCode, operatorId: data.operatorId, msisdn: data.msisdn,
+        email: email ?? undefined,
+        metadata: { domain_id: id, years: data.years, domain: data.domain, price_usd: total },
+      });
+    }
     if (data.provider === "stripe") {
       const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
       const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
