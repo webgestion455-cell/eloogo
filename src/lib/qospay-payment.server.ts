@@ -26,7 +26,7 @@ export async function createQosPayIntent(input: {
   lastName?: string;
   metadata: Record<string, unknown>;
 }) {
-  const msisdn = input.msisdn.replace(/[\\s()+.-]/g, "");
+  const msisdn = input.msisdn.replace(/[\s()+.-]/g, "");
   const normalizedCountryCode = input.countryCode.trim().toUpperCase();
   const normalizedOperatorId = input.operatorId.trim().toUpperCase();
   const normalizedCurrencyCode = input.currencyCode.trim().toUpperCase();
@@ -48,7 +48,7 @@ export async function createQosPayIntent(input: {
     const countries = await discoverQosPayOperators();
     const country = countries.find((item) =>
       item.countryCode.trim().toUpperCase() === normalizedCountryCode &&
-      ["collection", "collectionandfundstransfer"].includes(item.providerServiceType.replace(/[\\s_&-]/g, "").toLowerCase())
+      ["collection", "collectionandfundstransfer"].includes(item.providerServiceType.replace(/[\s_&-]/g, "").toLowerCase())
     );
     const operator = country?.operators.find((item) => item.operatorId.trim().toUpperCase() === normalizedOperatorId);
     const currencyAvailable = country?.currencies.some((currency) => currency.trim().toUpperCase() === normalizedCurrencyCode);
@@ -59,7 +59,7 @@ export async function createQosPayIntent(input: {
         metadata: { ...input.metadata, preflight: { stage: "rejected", detail, countryCode: normalizedCountryCode, operatorId: normalizedOperatorId, currencyCode: normalizedCurrencyCode, availableCountryCodes: countries.map((item) => item.countryCode), availableOperatorIds: country?.operators.map((item) => item.operatorId) ?? [], availableCurrencies: country?.currencies ?? [] } },
         updated_at: new Date().toISOString(),
       }).eq("id", intent.id);
-      throw new Error(detail === "currency_not_enabled_for_country" ? "qospay_currency_not_supported" : "qospay_operator_not_available");
+      throw new Error(detail === "currency_not_enabled_for_country" ? "qospay_currency_not_supported" : detail === "country_or_collection_service_missing" ? "qospay_country_service_not_available" : "qospay_operator_not_available");
     }
     await db.from("qospay_payment_intents").update({
       metadata: { ...input.metadata, preflight: { stage: "passed", countryCode: normalizedCountryCode, operatorId: operator.operatorId, currencyCode: normalizedCurrencyCode } },
@@ -106,11 +106,16 @@ export async function createQosPayIntent(input: {
     };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("qospay_")) {
-      await db.from("qospay_payment_intents").update({
+      const failureUpdate: Record<string, unknown> = {
         status: "FAILED",
-        metadata: { ...input.metadata, diagnostic: { stage: "collection_or_preflight", code: error.message } },
         updated_at: new Date().toISOString(),
-      }).eq("id", intent.id);
+      };
+      // Keep the detailed preflight payload (including available countries/operators)
+      // already persisted above; do not replace it with the generic UI error code.
+      if (!["qospay_operator_not_available", "qospay_country_service_not_available", "qospay_currency_not_supported"].includes(error.message)) {
+        failureUpdate.metadata = { ...input.metadata, diagnostic: { stage: "collection_or_preflight", code: error.message } };
+      }
+      await db.from("qospay_payment_intents").update(failureUpdate).eq("id", intent.id);
       throw error;
     }
     // A network timeout has an ambiguous outcome: keep the same reference pending
