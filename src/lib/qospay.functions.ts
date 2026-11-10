@@ -13,7 +13,8 @@ export const getQosPayOperators = createServerFn({ method: "GET" })
     return {
       status: "ok" as const,
       countries: countries.filter((country) =>
-        country.providerServiceType === "Collection" || country.providerServiceType === "CollectionAndFundsTransfer",
+        (country.providerServiceType === "Collection" || country.providerServiceType === "CollectionAndFundsTransfer") &&
+        country.currencies.some((currency) => currency.toUpperCase() === "XOF"),
       ),
     };
   });
