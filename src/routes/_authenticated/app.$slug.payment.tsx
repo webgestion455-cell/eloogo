@@ -97,6 +97,11 @@ function PaymentPage() {
     ?? qosCountries[0];
   const qosOperators = selectedQosCountry?.operators ?? [];
   const currentQosOperator = qosOperators.find((operator) => operator.operatorId === qosOperatorId) ?? qosOperators[0];
+  useEffect(() => {
+    if (qosCountries.length && !qosCountries.some((country) => country.countryCode === qosCountryCode)) {
+      setQosCountryCode(qosCountries.find((country) => country.countryCode === "229")?.countryCode ?? qosCountries[0]!.countryCode);
+    }
+  }, [qosCountries, qosCountryCode]);
 
   async function startPayment() {
     if (!activeProvider) return toast.error("Aucun moyen de paiement disponible.");
@@ -112,7 +117,7 @@ function PaymentPage() {
               ...base,
               provider: activeProvider.id,
               ...(activeProvider.id === "qospay" ? {
-                countryCode: qosCountryCode,
+                countryCode: selectedQosCountry?.countryCode ?? qosCountryCode,
                 operatorId: qosOperatorId || currentQosOperator?.operatorId,
                 currencyCode: selectedQosCountry?.currencies.find((currency) => currency === "XOF") ?? "XOF",
                 msisdn: qosPhone,
@@ -202,7 +207,7 @@ function PaymentPage() {
                   <label className="block text-sm font-medium">Opérateur</label>
                   <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={currentQosOperator?.operatorId ?? ""} onChange={(e) => setQosOperatorId(e.target.value)}>{qosOperators.map((operator) => <option key={operator.operatorId} value={operator.operatorId}>{operator.description}</option>)}</select>
                   <label className="block text-sm font-medium">Numéro de paiement</label>
-                  <input className="h-11 w-full rounded-lg border bg-background px-3 text-sm" type="tel" autoComplete="tel" placeholder="Votre numéro Mobile Money" value={qosPhone} onChange={(e) => setQosPhone(e.target.value)} />
+                  <input className="h-11 w-full rounded-lg border bg-background px-3 text-sm" type="tel" autoComplete="tel" placeholder="229XXXXXXXX" value={qosPhone} onChange={(e) => setQosPhone(e.target.value)} />
                   <p className="text-xs text-muted-foreground">Saisissez le numéro associé au compte Mobile Money à débiter. Il n’est pas repris automatiquement de votre profil.</p>
                 </>}
                 {qosRef && <p className="text-sm text-muted-foreground">Paiement en attente de confirmation… {qosStatus.data?.status === "failed" ? "Le paiement a échoué." : qosStatus.data?.status === "reversal_review_required" ? "Vérification requise par QOSPAY. Ne relancez pas ce paiement." : ""}</p>}
