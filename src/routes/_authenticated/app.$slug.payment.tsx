@@ -131,9 +131,11 @@ function PaymentPage() {
           throw new Error("provider_not_supported_for_live");
         }
       }
-      if (result.status === "pending" && "transRef" in result && result.transRef) { setQosRef(result.transRef); if ("continuationUrl" in result && result.continuationUrl) { window.location.assign(result.continuationUrl); return; } toast.info("Demande envoyée. Validez le paiement sur votre téléphone."); return; }
       if (result.status === "pending" && result.transRef) {
         setQosRef(result.transRef);
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.set("qospay_ref", result.transRef);
+        window.history.replaceState({}, "", currentUrl);
         if (result.continuationUrl) { window.location.assign(result.continuationUrl); return; }
         toast.info("Demande envoyée. Validez le paiement sur votre téléphone.");
         return;
