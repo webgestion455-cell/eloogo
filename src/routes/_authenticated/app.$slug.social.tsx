@@ -62,7 +62,7 @@ function SocialCommercePage() {
   const search = Route.useSearch();
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [selectedAccount, setSelectedAccount] = useState("");
-  const [selectedProduct, setSelectedProduct] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState("__site__");
   const [caption, setCaption] = useState("");
 
   const accountsQuery = useQuery({
@@ -124,7 +124,7 @@ function SocialCommercePage() {
     if (!selectedAccount || !selectedProduct) return;
     setBusyProvider("publish");
     try {
-      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, productId: selectedProduct, caption: caption.trim() || undefined });
+      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType: selectedProduct === "__site__" ? "site" : "product", ...(selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined });
       toast.success("Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
       setCaption("");
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
@@ -180,19 +180,16 @@ function SocialCommercePage() {
       </section>
 
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
-        <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier un produit</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Sélectionnez un produit déjà publié sur votre site ElooGo, puis choisissez le réseau social.</p>
-        {!["commerce", "fashion"].includes(tenant.sector) ? (
-          <div className="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">La publication depuis le catalogue produits sera disponible pour les secteurs Commerce et Mode. Les autres secteurs pourront partager leur site public dans une prochaine étape.</div>
-        ) : (
-          <div className="mt-4 grid gap-4">
+        <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
+        <p className="mt-1 text-sm text-muted-foreground">Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social.</p>
+        <div className="mt-4 grid gap-4">
             <div className="space-y-1.5">
-              <Label>Produit public</Label>
+              <Label>Contenu à publier</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
-                <option value="">Sélectionner un produit…</option>
+                <option value="__site__">Partager le site public</option>
                 {products.map((product) => <option key={product.id} value={product.id}>{product.title}{product.amount != null ? " · " + formatMoney(Number(product.amount), tenant.currency) : ""}</option>)}
               </select>
-              {products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Rendez d'abord un produit visible sur votre site.</p>}
+              {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Compte de destination</Label>
@@ -206,17 +203,17 @@ function SocialCommercePage() {
               <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} maxLength={2200} placeholder="Présentez votre produit, ses avantages et invitez les clients à visiter votre boutique…" />
               <p className="text-right text-xs text-muted-foreground">{caption.length}/2200</p>
             </div>
+            {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Voir le site public <ExternalLink className="h-3.5 w-3.5" /></a></div>}
             {chosenProduct && <div className="rounded-xl border p-3">
               <p className="font-semibold">{chosenProduct.title}</p>
               <p className="mt-1 text-sm text-muted-foreground">{chosenProduct.data.description ? String(chosenProduct.data.description) : "Produit ElooGo"}</p>
               <a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug + "/produit/" + chosenProduct.id} target="_blank" rel="noreferrer">Voir la fiche publique <ExternalLink className="h-3.5 w-3.5" /></a>
             </div>}
             {chosenAccount && <p className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">{accountHint(chosenAccount)}. Le paiement reste sur le site public du commerçant.</p>}
-            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || !chosenProduct}>
+            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct)}>
               {busyProvider === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Publier maintenant
             </Button>
-          </div>
-        )}
+        </div>
       </section>
 
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
