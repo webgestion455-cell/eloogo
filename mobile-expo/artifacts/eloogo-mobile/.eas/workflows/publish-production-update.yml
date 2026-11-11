@@ -1,6 +1,11 @@
 name: Publish ElooGo production OTA update
 on:
   workflow_dispatch: {}
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile-expo/artifacts/eloogo-mobile/**"
 
 jobs:
   publish_production_update:
