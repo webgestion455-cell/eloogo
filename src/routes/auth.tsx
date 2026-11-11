@@ -121,7 +121,12 @@ function AuthPage() {
       if (next) redirect.searchParams.set("next", safeNext(next));
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
-        options: { redirectTo: redirect.toString() },
+        options: {
+          redirectTo: redirect.toString(),
+          // Facebook must explicitly return the user's email for Supabase Auth.
+          // Google keeps its existing default scopes and behavior.
+          ...(provider === "facebook" ? { scopes: "email" } : {}),
+        },
       });
       if (error) throw error;
     } catch (error) {
