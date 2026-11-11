@@ -53,7 +53,7 @@ function platformIcon(provider: string) {
 function accountHint(account: SocialAccount) {
   if (account.provider === "facebook") return "Publication avec lien d'achat cliquable";
   if (account.provider === "instagram") return "Publication photo. Les liens en légende ne sont pas cliquables";
-  return "Publication photo. Choix de confidentialité selon les droits TikTok";
+  return "Lien non cliquable dans la légende ; ajoutez le site ElooGo dans la bio TikTok";
 }
 
 function SocialCommercePage() {
@@ -236,7 +236,7 @@ function SocialCommercePage() {
         <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
           <li>• Facebook publie sur une Page professionnelle, avec un lien d'achat cliquable vers le produit ElooGo.</li>
           <li>• Instagram exige un compte professionnel lié à une Page. Les liens dans les légendes ne sont pas cliquables.</li>
-          <li>• TikTok exige l'autorisation Content Posting API et un audit pour rendre les publications publiques.</li>
+          <li>• TikTok : le lien en légende n'est pas cliquable. Ajoutez votre site dans la bio ; la publication publique exige un audit et un domaine d'image vérifié.</li>
           <li>• Les commandes, stocks et paiements restent gérés dans ElooGo. Aucune intégration ne contourne les règles des plateformes.</li>
         </ul>
       </section>
