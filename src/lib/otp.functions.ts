@@ -453,7 +453,7 @@ export const completeSocialEmailOtp = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     accessToken: z.string().min(20).max(4096),
     email: z.string().trim().toLowerCase().email().max(200),
-    code: z.string().regex(/^\\d{4}$/),
+    code: z.string().length(4).refine((value) => [...value].every((digit) => digit >= "0" && digit <= "9")),
   }).parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
