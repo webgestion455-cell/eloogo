@@ -280,7 +280,10 @@ async function publish(request: Request, body: Json) {
   trackingUrl.searchParams.set("utm_medium", "social");
   trackingUrl.searchParams.set("utm_campaign", "eloogo_social_commerce");
   destinationUrl = trackingUrl.toString();
-  const caption = (parsed.data.caption || defaultCaption.replace(/https:\\/\\/eloogo\\.app[^\\s]*/g, destinationUrl)).trim();
+  const suppliedCaption = parsed.data.caption?.trim();
+  const caption = (suppliedCaption
+    ? (account.provider !== "facebook" && !suppliedCaption.includes(destinationUrl) ? suppliedCaption + "\n\n" + destinationUrl : suppliedCaption)
+    : defaultCaption.replace(/https:\/\/eloogo\.app[^\s]*/g, destinationUrl)).trim();
   const publicationId = crypto.randomUUID();
   let externalId: string | null = null;
   let externalUrl: string | null = null;
