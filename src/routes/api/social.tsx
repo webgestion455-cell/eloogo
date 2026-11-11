@@ -5,7 +5,7 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 type Provider = "facebook" | "tiktok";
 type Json = Record<string, any>;
 const APP_URL = (process.env.PUBLIC_APP_URL || "https://eloogo.app").replace(/\/$/, "");
-const CALLBACK_URL = APP_URL + "/api/social/callback";
+const CALLBACK_URL = APP_URL + "/api/social?callback=1";
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
@@ -51,7 +51,7 @@ async function decryptToken(value: string) {
 }
 async function readJson(response: Response): Promise<Json> {
   const data = await response.json().catch(() => ({})) as Json;
-  if (!response.ok || data.error) {
+  if (!response.ok || (data.error && data.error.code !== "ok")) {
     const message = data.error?.message || data.error_description || data.message || "provider_request_failed";
     throw new Error(String(message).slice(0, 300));
   }
@@ -279,7 +279,7 @@ async function publish(request: Request, body: Json) {
 }
 async function handler(request: Request) {
   const url = new URL(request.url);
-  if (request.method === "GET" && url.pathname.endsWith("/callback")) return callback(request);
+  if (request.method === "GET" && url.searchParams.get("callback") === "1") return callback(request);
   if (request.method === "GET") {
     const tenantId = url.searchParams.get("tenantId") || "";
     if (!z.string().uuid().safeParse(tenantId).success) return json({ error: "tenant_id_required" }, 400);
