@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppScreen, ActionButton, LoadingPanel, PageHeading, StatePanel, StatusPill, Surface } from '@/src/components/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AppScreen, ActionButton, LoadingPanel, StatePanel, StatusPill, Surface } from '@/src/components/ui';
 import { getKind } from '@/src/lib/kinds';
 import type { Field, Kind } from '@/src/lib/kinds';
 import { formatDate, hasPermission, moduleLabel, statusLabel } from '@/src/lib/data';
@@ -24,7 +24,36 @@ function fieldValue(draft: Draft, field: Field) {
   return draft.values[field.key] ?? '';
 }
 
-function initialDraft(kind: Kind, record?: RecordRow): Draft {
+function toDateTimeInput(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function parseDateTimeInput(value: string): string | null {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})$/.exec(value.trim());
+  if (!match) throw new Error('Saisissez une date et une heure au format AAAA-MM-JJ HH:MM.');
+  const [, yearText, monthText, dayText, hourText, minuteText] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const hour = Number(hourText), minute = Number(minuteText);
+  const date = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day ||
+      date.getHours() !== hour || date.getMinutes() !== minute) {
+    throw new Error('La date ou l’heure saisie n’existe pas.');
+  }
+  return date.toISOString();
+}
+
+function isValidDateInput(value: string) {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value.trim());
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+function initialDraft(kind: Kind, record?: RecordRow) {
   const values: Record<string, string> = {};
   for (const field of kind.fields) {
     let value = '';
@@ -38,7 +67,7 @@ function initialDraft(kind: Kind, record?: RecordRow): Draft {
     }
     values[field.key] = value;
   }
-  return { id: record?.id, values, is_public: record?.is_public ?? Boolean(kind.publicable) };
+  return { id: record?.id, values, is_public: record?.is_public ?? false };
 }
 
 function getReferenceOptions(tenantId: string, parentKind: string, field: Field) {
@@ -168,7 +197,7 @@ export default function ModuleRecordsScreen() {
         return;
       }
       if ((field.type === 'number' || field.type === 'money') && value) {
-        const n = Number(value);
+        const n = Number(value.replace(',', '.'));
         if (!Number.isFinite(n) || (field.min != null && n < field.min) || (field.max != null && n > field.max)) {
           Alert.alert('Valeur invalide', `Vérifiez le champ « ${field.label} ».`);
           return;
