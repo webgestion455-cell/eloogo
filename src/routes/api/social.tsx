@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
-type Provider = "facebook" | "tiktok";
 type Json = Record<string, any>;
 const APP_URL = (process.env.PUBLIC_APP_URL || "https://eloogo.app").replace(/\/$/, "");
 const CALLBACK_URL = APP_URL + "/api/social";
@@ -96,6 +95,31 @@ async function saveAccount(input: {
     disconnected_at: null, metadata: input.metadata ?? {},
   }, { onConflict: "tenant_id,provider,external_account_id" });
   if (error) throw new Error("social_account_save_failed");
+}
+async function usableAccessToken(account: Json): Promise<string> {
+  let token = await decryptToken(String(account.access_token_ciphertext));
+  if (account.provider !== "tiktok" || !account.token_expires_at || new Date(account.token_expires_at).getTime() > Date.now() + 5 * 60_000) return token;
+  if (!account.refresh_token_ciphertext) throw new Error("social_token_expired_reconnect_required");
+  const clientKey = process.env.TIKTOK_CLIENT_KEY;
+  const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+  if (!clientKey || !clientSecret) throw new Error("tiktok_credentials_missing");
+  const refreshToken = await decryptToken(String(account.refresh_token_ciphertext));
+  const refreshed = await readJson(await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-Control": "no-cache" },
+    body: new URLSearchParams({ client_key: clientKey, client_secret: clientSecret, grant_type: "refresh_token", refresh_token: refreshToken }),
+  }));
+  const data = refreshed.data ?? refreshed;
+  if (!data.access_token) throw new Error("social_token_refresh_failed_reconnect_required");
+  token = String(data.access_token);
+  const patch: Json = {
+    access_token_ciphertext: await encryptToken(token),
+    token_expires_at: new Date(Date.now() + Number(data.expires_in || 86400) * 1000).toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  if (data.refresh_token) patch.refresh_token_ciphertext = await encryptToken(String(data.refresh_token));
+  await db.from("tenant_social_accounts").update(patch).eq("id", account.id).eq("tenant_id", account.tenant_id);
+  return token;
 }
 async function callback(request: Request) {
   const url = new URL(request.url);
@@ -208,11 +232,11 @@ async function publish(request: Request, body: Json) {
   if (accountError || productError || !account) return json({ error: "social_account_not_found" }, 404);
   if (!product || !product.is_public || ["archived", "inactive", "unavailable"].includes(String(product.status || "").toLowerCase())) return json({ error: "product_not_public" }, 422);
   const data = (product.data && typeof product.data === "object" ? product.data : {}) as Json;
-  const productUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id);
+  const productUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id) + "?utm_source=" + encodeURIComponent(String(account.provider)) + "&utm_medium=social&utm_campaign=eloogo_social_commerce";
   const rawImage = typeof data.image === "string" ? data.image : "";
   const imageUrl = rawImage.startsWith("https://") ? rawImage : rawImage.startsWith("/api/public/media/") ? APP_URL + rawImage : "";
   const caption = (parsed.data.caption || [product.title, data.description, product.amount != null ? String(product.amount) + " " + auth.tenant.currency : "", productUrl].filter(Boolean).join("\n\n")).trim();
-  const token = await decryptToken(String(account.access_token_ciphertext));
+  const token = await usableAccessToken(account as Json);
   const publicationId = crypto.randomUUID();
   let externalId: string | null = null;
   let externalUrl: string | null = null;
