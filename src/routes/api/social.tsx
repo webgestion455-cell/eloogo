@@ -65,7 +65,7 @@ async function bearerUser(request: Request) {
 async function authorizeTenant(request: Request, tenantId: string) {
   const user = await bearerUser(request);
   if (!user) return null;
-  const { data: tenant, error } = await db.from("tenants").select("id,slug,name,sector,status,created_by").eq("id", tenantId).maybeSingle();
+  const { data: tenant, error } = await db.from("tenants").select("id,slug,name,sector,status,created_by,currency,locale").eq("id", tenantId).maybeSingle();
   if (error || !tenant || tenant.status !== "active") return null;
   let allowed = tenant.created_by === user.id;
   if (!allowed) {
@@ -313,7 +313,7 @@ async function publish(request: Request, body: Json) {
     destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id);
     imageUrl = mediaUrl(data.image, auth.tenant.id);
     metadata = { product_title: sourceTitle };
-    defaultCaption = [sourceTitle, data.description, product.amount != null ? String(product.amount) + " " + auth.tenant.currency : "", destinationUrl].filter(Boolean).join("\\n\\n");
+    defaultCaption = [sourceTitle, data.description, product.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(product.amount)) : "", destinationUrl].filter(Boolean).join("\\n\\n");
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
       .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
