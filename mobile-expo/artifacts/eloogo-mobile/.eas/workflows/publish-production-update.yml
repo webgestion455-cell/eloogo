@@ -10,4 +10,11 @@ jobs:
     params:
       channel: production
       platform: android
-      message: "ElooGo production OTA release"
+      message: "ElooGo Mobile: navigation principale et finalisation mobile"
+    hooks:
+      before_install_node_modules:
+        - name: Install the workspace-pinned pnpm version
+          run: npm install --global pnpm@12.18.0
+      after_install_node_modules:
+        - name: Validate mobile TypeScript
+          run: pnpm run typecheck

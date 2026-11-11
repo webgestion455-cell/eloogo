@@ -11,42 +11,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoadingPanel } from '@/src/components/ui';
 import { useAuth } from '@/src/providers/auth-provider';
 
-// IMPORTANT: iOS 26 uses NativeTabs for native tabs with liquid glass support.
-// NativeTabs intentionally does NOT use custom design tokens — liquid glass
-// is a system-level appearance provided by iOS and cannot be overridden.
-// Custom brand colors are applied only on the ClassicTabLayout path (older iOS / Android / web).
+// iOS 26 uses system NativeTabs. Android and earlier iOS versions use the
+// branded tab bar below; both layouts expose the same six destinations.
 function NativeTabLayout() {
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'house', selected: 'house.fill' }}
-        />
+        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
         <NativeTabs.Trigger.Label>Accueil</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="spaces">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'building.2', selected: 'building.2.fill' }}
-        />
+        <NativeTabs.Trigger.Icon sf={{ default: 'building.2', selected: 'building.2.fill' }} />
         <NativeTabs.Trigger.Label>Espaces</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="records">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'doc.text', selected: 'doc.text.fill' }}
-        />
-        <NativeTabs.Trigger.Label>Dossiers</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} />
+        <NativeTabs.Trigger.Label>Activité</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="messages">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }}
-        />
+        <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} />
         <NativeTabs.Trigger.Label>Messages</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="notifications">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'bell', selected: 'bell.fill' }}
-        />
+        <NativeTabs.Trigger.Icon sf={{ default: 'bell', selected: 'bell.fill' }} />
         <NativeTabs.Trigger.Label>Alertes</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="menu">
+        <NativeTabs.Trigger.Icon sf={{ default: 'line.3.horizontal', selected: 'line.3.horizontal' }} />
+        <NativeTabs.Trigger.Label>Menu</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -68,7 +60,7 @@ function ClassicTabLayout() {
         headerShown: false,
         tabBarLabelStyle: {
           fontFamily: 'Inter_500Medium',
-          fontSize: 10,
+          fontSize: 9,
         },
         tabBarStyle: {
           position: 'absolute',
@@ -119,7 +111,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="records"
         options={{
-          title: 'Dossiers',
+          title: 'Activité',
           tabBarIcon: ({ color }) => <Feather name="file-text" size={19} color={String(color ?? colors.foreground)} />,
         }}
       />
@@ -135,6 +127,13 @@ function ClassicTabLayout() {
         options={{
           title: 'Alertes',
           tabBarIcon: ({ color }) => <Feather name="bell" size={19} color={String(color ?? colors.foreground)} />,
+        }}
+      />
+      <Tabs.Screen
+        name="menu"
+        options={{
+          title: 'Menu',
+          tabBarIcon: ({ color }) => <Feather name="menu" size={20} color={String(color ?? colors.foreground)} />,
         }}
       />
     </Tabs>
