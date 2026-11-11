@@ -15,6 +15,8 @@ jobs:
       before_install_node_modules:
         - name: Install the workspace-pinned pnpm version
           run: npm install --global pnpm@12.18.0
+        - name: Refresh workspace lockfile metadata
+          run: pnpm install --lockfile-only --no-frozen-lockfile
       after_install_node_modules:
         - name: Validate mobile TypeScript
           run: pnpm run typecheck
