@@ -227,7 +227,7 @@ async function listAccounts(request: Request, tenantId: string) {
       }));
       const status = String(statusResult.data?.status || "");
       if (status === "PUBLISH_COMPLETE" || status === "FAILED") {
-        const patch = status === "PUBLISH_COMPLETE"
+        const patch: Json = status === "PUBLISH_COMPLETE"
           ? { status: "published", published_at: new Date().toISOString(), error_code: null }
           : { status: "failed", error_code: String(statusResult.data?.fail_reason || "tiktok_publish_failed").slice(0, 120) };
         await db.from("tenant_social_publications").update(patch).eq("id", post.id).eq("tenant_id", tenantId);
