@@ -1,7 +1,7 @@
 import { kindsFor } from "./kinds";
 import {
   LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation, ClipboardCheck, Boxes,
-  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, Star, MessageSquareText, MessageCircle, type LucideIcon,
+  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, Star, MessageSquareText, MessageCircle, Share2, type LucideIcon,
 } from "lucide-react";
 
 /** Sectors the platform can host. Only "available" ones can be created today. */
