@@ -33,8 +33,8 @@ The existing Facebook sign-in provider configuration in Supabase is separate fro
 
 ## OAuth callback URLs
 
-- Meta: `https://eloogo.app/api/social?callback=1`
-- TikTok: `https://eloogo.app/api/social?callback=1`
+- Meta: `https://eloogo.app/api/social`
+- TikTok: `https://eloogo.app/api/social`
 
 Add the exact callback URL to each provider app's allowed redirect URI list. Add the required app domains and HTTPS website/privacy/deletion URLs in the respective developer consoles.
 
