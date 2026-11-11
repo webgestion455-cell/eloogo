@@ -1,5 +1,3 @@
-import { type CSSProperties } from "react";
-
 const FEDAPAY_LOGO = "https://www.fedapay.com/_next/static/media/logo_fedapay.f31cf8ed.svg";
 const FEDAPAY_CHANNELS = [
   { name: "MTN MoMo", src: "https://dashboard.fedapay.com/storage/channel-logos/q8zbgaSmE0XeqCH4qEIlElScW5WAH3C1SSax0UXR.svg" },
