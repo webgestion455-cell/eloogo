@@ -25,21 +25,10 @@ create index if not exists tenant_social_accounts_tenant_provider_idx
   on public.tenant_social_accounts (tenant_id, provider, status);
 
 alter table public.tenant_social_accounts enable row level security;
-drop policy if exists "tenant social accounts read" on public.tenant_social_accounts;
-create policy "tenant social accounts read" on public.tenant_social_accounts
-  for select to authenticated using (public.has_tenant_permission(tenant_id, 'settings.manage'));
-drop policy if exists "tenant social accounts insert" on public.tenant_social_accounts;
-create policy "tenant social accounts insert" on public.tenant_social_accounts
-  for insert to authenticated with check (public.has_tenant_permission(tenant_id, 'settings.manage'));
-drop policy if exists "tenant social accounts update" on public.tenant_social_accounts;
-create policy "tenant social accounts update" on public.tenant_social_accounts
-  for update to authenticated using (public.has_tenant_permission(tenant_id, 'settings.manage'))
-  with check (public.has_tenant_permission(tenant_id, 'settings.manage'));
-drop policy if exists "tenant social accounts delete" on public.tenant_social_accounts;
-create policy "tenant social accounts delete" on public.tenant_social_accounts
-  for delete to authenticated using (public.has_tenant_permission(tenant_id, 'settings.manage'));
-grant select, insert, update, delete on public.tenant_social_accounts to authenticated;
-revoke all on public.tenant_social_accounts from anon;
+-- Account rows contain encrypted provider tokens; all reads and writes go through
+-- the authenticated server API using service_role, never directly from browsers.
+revoke all on public.tenant_social_accounts from anon, authenticated;
+grant all on public.tenant_social_accounts to service_role;
 
 create table if not exists public.tenant_social_oauth_states (
   state_hash text primary key,
@@ -85,15 +74,6 @@ create index if not exists tenant_social_publications_due_idx
   where status in ('draft', 'publishing');
 
 alter table public.tenant_social_publications enable row level security;
-drop policy if exists "tenant social publications read" on public.tenant_social_publications;
-create policy "tenant social publications read" on public.tenant_social_publications
-  for select to authenticated using (public.has_tenant_permission(tenant_id, 'settings.manage'));
-drop policy if exists "tenant social publications insert" on public.tenant_social_publications;
-create policy "tenant social publications insert" on public.tenant_social_publications
-  for insert to authenticated with check (public.has_tenant_permission(tenant_id, 'settings.manage'));
-drop policy if exists "tenant social publications update" on public.tenant_social_publications;
-create policy "tenant social publications update" on public.tenant_social_publications
-  for update to authenticated using (public.has_tenant_permission(tenant_id, 'settings.manage'))
-  with check (public.has_tenant_permission(tenant_id, 'settings.manage'));
-grant select, insert, update on public.tenant_social_publications to authenticated;
-revoke all on public.tenant_social_publications from anon;
+-- Publication history is served through the tenant-authorized server API.
+revoke all on public.tenant_social_publications from anon, authenticated;
+grant all on public.tenant_social_publications to service_role;
