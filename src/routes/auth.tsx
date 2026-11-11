@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/Logo";
 import { AuthOrb, MailFly } from "@/components/motion/Anim";
 import { OtpPanel } from "@/components/auth/OtpPanel";
-import { startSignup, verifySignup, startPasswordReset, completePasswordReset } from "@/lib/otp.functions";
+import { startSignup, verifySignup, startPasswordReset, completePasswordReset, startSocialEmailOtp, completeSocialEmailOtp } from "@/lib/otp.functions";
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
@@ -45,6 +45,11 @@ function AuthPage() {
   const [resetCode, setResetCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [socialEmailRequired, setSocialEmailRequired] = useState(false);
+  const [socialEmail, setSocialEmail] = useState("");
+  const [socialOtpSent, setSocialOtpSent] = useState(false);
+  const [socialOtpState, setSocialOtpState] = useState<"idle" | "checking" | "error" | "success">("idle");
+  const [socialOtpMessage, setSocialOtpMessage] = useState<string | undefined>();
 
   async function checkCode(code: string) {
     setOtp({ code, state: "checking" });
@@ -63,11 +68,18 @@ function AuthPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) navigate({ to: safeNext(next) as "/app" });
-    });
-    const { data } = supabase.auth.onAuthStateChange((e, s) => {
-      if (e === "SIGNED_IN" && s) navigate({ to: safeNext(next) as "/app" });
+    const routeUser = (user: import("@supabase/supabase-js").User | null) => {
+      if (!user) return;
+      if (!user.email && (user.app_metadata?.provider === "facebook" || user.app_metadata?.providers?.includes("facebook"))) {
+        setSocialEmailRequired(true);
+        return;
+      }
+      navigate({ to: safeNext(next) as "/app" });
+    };
+    supabase.auth.getUser().then(({ data }) => routeUser(data.user));
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" && session) routeUser(session.user);
+      if (event === "USER_UPDATED" && session?.user?.email) navigate({ to: safeNext(next) as "/app" });
     });
     return () => data.subscription.unsubscribe();
   }, [navigate, next]);
@@ -98,6 +110,52 @@ function AuthPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function sendSocialEmailCode() {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) { toast.error("Votre session a expiré. Recommencez la connexion Facebook."); return; }
+    setBusy(true);
+    try {
+      const result = await startSocialEmailOtp({ data: { accessToken: data.session.access_token, email: socialEmail } });
+      if (!result.ok) {
+        const messages: Record<string, string> = {
+          email_in_use: "Cette adresse e-mail est déjà associée à un autre compte ElooGo.",
+          rate_limited: "Veuillez patienter avant de demander un nouveau code.",
+          not_configured: "Le service d'envoi d'e-mails est momentanément indisponible.",
+          unauthorized: "La session Facebook a expiré. Recommencez la connexion.",
+          provider_error: "Impossible d'envoyer le code pour le moment.",
+        };
+        toast.error(messages[result.reason] ?? "Impossible d'envoyer le code.");
+        return;
+      }
+      setSocialOtpSent(true);
+      setSocialOtpState("idle");
+      toast.success("Code de vérification envoyé à votre adresse e-mail.");
+    } finally { setBusy(false); }
+  }
+
+  async function verifySocialEmailCode(code: string) {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) { setSocialOtpState("error"); setSocialOtpMessage("Votre session a expiré. Recommencez la connexion."); return; }
+    setSocialOtpState("checking");
+    const result = await completeSocialEmailOtp({ data: { accessToken: data.session.access_token, email: socialEmail, code } });
+    if (!result.ok) {
+      const messages: Record<string, string> = {
+        invalid: "Code incorrect. " + (result.left ?? 0) + " essai(s) restant(s).",
+        expired: "Code expiré. Demandez-en un nouveau.",
+        too_many: "Trop de tentatives. Demandez un nouveau code.",
+        email_in_use: "Cette adresse est déjà associée à un autre compte ElooGo.",
+        unauthorized: "Votre session a expiré. Recommencez la connexion.",
+        provider_error: "La vérification a échoué. Réessayez.",
+      };
+      setSocialOtpState("error");
+      setSocialOtpMessage(messages[result.reason] ?? "La vérification a échoué.");
+      return;
+    }
+    setSocialOtpState("success");
+    await supabase.auth.refreshSession();
+    navigate({ to: safeNext(next) as "/app" });
   }
 
   async function finishPasswordReset() {
@@ -170,7 +228,24 @@ function AuthPage() {
           <div className="mt-6 flex justify-center text-foreground">{sent || mode === "forgot" ? <MailFly className="h-24 w-24" /> : <AuthOrb className="h-24 w-24" />}</div>
           <h1 className="mt-4 text-center text-3xl font-semibold text-foreground">{title}</h1>
           <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Récupérez votre accès avec un code sécurisé envoyé par e-mail." : "Connectez-vous pour accéder à vos espaces."}</p>
-          {mode === "forgot" && resetStage === "code" ? (
+          {socialEmailRequired ? (
+            <div className="mt-6 space-y-4">
+              {!socialOtpSent ? (
+                <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendSocialEmailCode(); }}>
+                  <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+                    Facebook n'a pas transmis votre adresse e-mail. Pour sécuriser votre compte ElooGo, indiquez une adresse à laquelle vous avez accès. Nous vous enverrons un code de vérification.
+                  </div>
+                  <div className="space-y-1.5"><Label htmlFor="social-email">Votre adresse e-mail</Label><Input id="social-email" type="email" autoComplete="email" placeholder="vous@exemple.com" value={socialEmail} onChange={(e) => setSocialEmail(e.target.value)} required /></div>
+                  <Button type="submit" className="w-full" disabled={busy}>{busy ? "Envoi du code…" : "Recevoir mon code"}</Button>
+                </form>
+              ) : (
+                <OtpPanel email={socialEmail} state={socialOtpState} msg={socialOtpMessage}
+                  onComplete={(code) => { void verifySocialEmailCode(code); }}
+                  onResend={() => { void sendSocialEmailCode(); }}
+                  onBack={() => { setSocialOtpSent(false); setSocialOtpState("idle"); setSocialOtpMessage(undefined); }} />
+              )}
+            </div>
+          ) : mode === "forgot" && resetStage === "code" ? (
             <OtpPanel email={email} state="idle" onComplete={(code) => { setResetCode(code); setResetStage("password"); }} onResend={async () => { const r = await startPasswordReset({ data: { email } }); toast[r.ok ? "success" : "error"](r.ok ? "Nouveau code envoyé." : "Patientez avant de redemander un code."); }} onBack={() => setResetStage("email")} />
           ) : mode === "forgot" && resetStage === "password" ? (
             <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); void finishPasswordReset(); }}>
