@@ -32,7 +32,7 @@ function toDateTimeInput(value: string) {
 }
 
 function parseDateTimeInput(value: string): string | null {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(value.trim());
   if (!match) throw new Error('Saisissez une date et une heure au format AAAA-MM-JJ HH:MM.');
   const [, yearText, monthText, dayText, hourText, minuteText] = match;
   const year = Number(yearText), month = Number(monthText), day = Number(dayText);
@@ -46,7 +46,7 @@ function parseDateTimeInput(value: string): string | null {
 }
 
 function isValidDateInput(value: string) {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return false;
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   const date = new Date(year, month - 1, day);
@@ -61,6 +61,7 @@ function initialDraft(kind: Kind, record?: RecordRow) {
       value = CORE_FIELDS.has(field.key)
         ? String((record as unknown as Record<string, unknown>)[field.key] ?? '')
         : String(record.data?.[field.key] ?? '');
+      if (field.key === 'starts_at' && value) value = toDateTimeInput(value);
       if (field.key === 'portal_code' && /^\$2[aby]\$/.test(value)) value = '';
     } else if (field.key === 'status') {
       value = field.options?.[0] ?? '';
