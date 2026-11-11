@@ -212,9 +212,39 @@ async function listAccounts(request: Request, tenantId: string) {
   if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
   const [{ data: accounts, error }, { data: posts, error: postError }] = await Promise.all([
     db.from("tenant_social_accounts").select("id,tenant_id,provider,account_type,external_account_id,account_name,username,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status,connected_at,disconnected_at,metadata").eq("tenant_id", tenantId).order("provider").order("account_name"),
-    db.from("tenant_social_publications").select("id,provider,source_type,source_id,caption,destination_url,external_post_url,status,error_code,scheduled_at,published_at,created_at").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(30),
+    db.from("tenant_social_publications").select("id,provider,social_account_id,source_type,source_id,caption,destination_url,external_post_id,external_post_url,status,error_code,scheduled_at,published_at,created_at").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(30),
   ]);
   if (error || postError) return json({ error: "social_data_unavailable" }, 500);
+  let publications = (posts ?? []) as Json[];
+  for (const post of publications.filter((item) => item.provider === "tiktok" && item.status === "publishing" && item.external_post_id).slice(0, 10)) {
+    const account = (accounts ?? []).find((item: Json) => item.id === post.social_account_id);
+    if (!account || account.status !== "active") continue;
+    try {
+      const token = await usableAccessToken(account as Json);
+      const statusResult = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/status/fetch/", {
+        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
+        body: JSON.stringify({ publish_id: post.external_post_id }),
+      }));
+      const status = String(statusResult.data?.status || "");
+      if (status === "PUBLISH_COMPLETE" || status === "FAILED") {
+        const patch = status === "PUBLISH_COMPLETE"
+          ? { status: "published", published_at: new Date().toISOString(), error_code: null }
+          : { status: "failed", error_code: String(statusResult.data?.fail_reason || "tiktok_publish_failed").slice(0, 120) };
+        await db.from("tenant_social_publications").update(patch).eq("id", post.id).eq("tenant_id", tenantId);
+        post.status = patch.status;
+        post.error_code = patch.error_code;
+        if (patch.published_at) post.published_at = patch.published_at;
+      }
+    } catch (error) {
+      console.warn("[social tiktok publish status]", error);
+    }
+  }
+  const safePublications = publications.map((post) => {
+    const safe = { ...post };
+    delete safe.social_account_id;
+    delete safe.external_post_id;
+    return safe;
+  });
   const safeAccounts = await Promise.all((accounts ?? []).map(async (account: Json) => {
     let options = Array.isArray(account.metadata?.privacy_level_options) ? account.metadata.privacy_level_options as string[] : [];
     const checkedAt = account.metadata?.creator_info_checked_at ? new Date(String(account.metadata.creator_info_checked_at)).getTime() : 0;
@@ -238,7 +268,7 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.metadata;
     return { ...safe, privacy_level_options: options };
   }));
-  return json({ accounts: safeAccounts, publications: posts ?? [] });
+  return json({ accounts: safeAccounts, publications: safePublications });
 }
 function mediaUrl(value: unknown, tenantId: string): string {
   if (typeof value !== "string" || !value.trim()) return "";
