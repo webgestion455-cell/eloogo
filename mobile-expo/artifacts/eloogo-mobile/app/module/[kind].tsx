@@ -4,7 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppScreen, ActionButton, LoadingPanel, PageHeading, StatePanel, StatusPill, Surface } from '@/src/components/ui';
-import { Field, getKind, Kind } from '@/src/lib/kinds';
+import { getKind } from '@/src/lib/kinds';
+import type { Field, Kind } from '@/src/lib/kinds';
 import { formatDate, hasPermission, moduleLabel, statusLabel } from '@/src/lib/data';
 import { requireSupabase } from '@/src/lib/supabase';
 import { useWorkspace } from '@/src/providers/workspace-provider';
@@ -275,7 +276,7 @@ export default function ModuleRecordsScreen() {
           </Pressable>
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Modifier" onPress={() => openEdit(record)} style={styles.actionIcon}><Feather name="edit-2" size={17} color={colors.foreground} /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Supprimer" onPress={() => remove(record)} style={styles.actionIcon}><Feather name="trash-2" size={17} color={colors.destructive ?? '#dc2626'} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Supprimer" onPress={() => remove(record)} style={styles.actionIcon}><Feather name="trash-2" size={17} color={'#dc2626'} /></Pressable>
           </View>
         </Surface>
       ))}
