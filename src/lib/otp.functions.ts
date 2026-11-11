@@ -386,3 +386,112 @@ export const completePasswordReset = createServerFn({ method: "POST" })
     await supabaseAdmin.from("email_otps").delete().eq("email", challengeEmail);
     return { ok: true as const };
   });
+
+
+/** Facebook OAuth users whose provider omits email must prove control of an address before entering ElooGo. */
+const socialEmailChallengeKey = (userId: string) => "social-email:" + userId;
+
+export const startSocialEmailOtp = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({
+    accessToken: z.string().min(20).max(4096),
+    email: z.string().trim().toLowerCase().email().max(200),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    const key = process.env["RESEND_API_KEY"];
+    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
+    const user = authData.user;
+    if (authError || !user || user.email) return { ok: false as const, reason: "unauthorized" as const };
+
+    // Never let a social account claim an address already owned by another account.
+    for (let page = 1; page <= 20; page++) {
+      const { data: users, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) return { ok: false as const, reason: "provider_error" as const };
+      const owner = users.users.find((candidate) => candidate.email?.toLowerCase().trim() === data.email);
+      if (owner && owner.id !== user.id) return { ok: false as const, reason: "email_in_use" as const };
+      if (owner || users.users.length < 1000) break;
+    }
+
+    const challengeKey = socialEmailChallengeKey(user.id);
+    const { data: previous, error: readError } = await supabaseAdmin.from("email_otps")
+      .select("sent_count, updated_at").eq("email", challengeKey).maybeSingle();
+    if (readError) return { ok: false as const, reason: "provider_error" as const };
+    if (previous && previous.sent_count >= 5 && Date.now() - new Date(previous.updated_at).getTime() < 3600000)
+      return { ok: false as const, reason: "rate_limited" as const };
+    if (previous && Date.now() - new Date(previous.updated_at).getTime() < 30000)
+      return { ok: false as const, reason: "rate_limited" as const };
+
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
+    const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({
+      email: challengeKey,
+      code_hash: user.id + "." + await sha(user.id + ":" + data.email + ":" + code),
+      attempts: 0,
+      sent_count: (previous?.sent_count ?? 0) + 1,
+      expires_at: new Date(Date.now() + 600000).toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    if (saveError) return { ok: false as const, reason: "provider_error" as const };
+
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: FROM(), to: [data.email], subject: code + " est votre code de vérification ElooGo",
+        html: otpEmail(code, String(user.user_metadata?.["full_name"] ?? user.user_metadata?.["name"] ?? "").replace(/[<>&"']/g, "")),
+      }),
+    });
+    if (!response.ok) {
+      console.error("send Facebook account email OTP:", response.status, await response.text());
+      await supabaseAdmin.from("email_otps").delete().eq("email", challengeKey);
+      return { ok: false as const, reason: "provider_error" as const };
+    }
+    return { ok: true as const };
+  });
+
+export const completeSocialEmailOtp = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({
+    accessToken: z.string().min(20).max(4096),
+    email: z.string().trim().toLowerCase().email().max(200),
+    code: z.string().regex(/^\\d{4}$/),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
+    const user = authData.user;
+    if (authError || !user || user.email) return { ok: false as const, reason: "unauthorized" as const };
+
+    const challengeKey = socialEmailChallengeKey(user.id);
+    const { data: row, error: rowError } = await supabaseAdmin.from("email_otps")
+      .select("code_hash, attempts, expires_at").eq("email", challengeKey).maybeSingle();
+    if (rowError || !row || new Date(row.expires_at).getTime() < Date.now())
+      return { ok: false as const, reason: "expired" as const };
+    if (row.attempts >= 5) return { ok: false as const, reason: "too_many" as const };
+
+    const [storedUserId, storedHash] = String(row.code_hash).split(".");
+    const expectedHash = await sha(user.id + ":" + data.email + ":" + data.code);
+    if (storedUserId !== user.id || storedHash !== expectedHash) {
+      await supabaseAdmin.from("email_otps").update({ attempts: row.attempts + 1 }).eq("email", challengeKey);
+      return { ok: false as const, reason: "invalid" as const, left: Math.max(0, 4 - row.attempts) };
+    }
+
+    // Recheck uniqueness immediately before the privileged email assignment.
+    for (let page = 1; page <= 20; page++) {
+      const { data: users, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) return { ok: false as const, reason: "provider_error" as const };
+      const owner = users.users.find((candidate) => candidate.email?.toLowerCase().trim() === data.email);
+      if (owner && owner.id !== user.id) return { ok: false as const, reason: "email_in_use" as const };
+      if (owner || users.users.length < 1000) break;
+    }
+
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
+      email: data.email,
+      email_confirm: true,
+    });
+    if (updateError) {
+      console.error("attach verified email to social account:", updateError);
+      return { ok: false as const, reason: "provider_error" as const };
+    }
+    await supabaseAdmin.from("email_otps").delete().eq("email", challengeKey);
+    return { ok: true as const };
+  });
