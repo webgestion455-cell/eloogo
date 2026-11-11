@@ -105,7 +105,9 @@ function Admin() {
     const querySection = params.get("section") || "";
     if (SECTIONS.some((section) => section.id === querySection)) return querySection as SectionId;
     const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
-    return SECTIONS.some((section) => section.id === hashSection) ? hashSection as SectionId : "overview";
+    if (SECTIONS.some((section) => section.id === hashSection)) return hashSection as SectionId;
+    const savedSection = window.localStorage.getItem("eloogo-superadmin-section") || "";
+    return SECTIONS.some((section) => section.id === savedSection) ? savedSection as SectionId : "overview";
   });
   const setTab = (next: SectionId) => {
     setTabState(next);
@@ -119,7 +121,9 @@ function Admin() {
   useEffect(() => {
     const restoreSectionFromHistory = () => {
       const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
-      setTabState(SECTIONS.some((section) => section.id === hashSection) ? hashSection as SectionId : "overview");
+      const savedSection = window.localStorage.getItem("eloogo-superadmin-section") || "";
+      const restored = SECTIONS.some((section) => section.id === hashSection) ? hashSection : SECTIONS.some((section) => section.id === savedSection) ? savedSection : "overview";
+      setTabState(restored as SectionId);
       setDrawer(false);
     };
     window.addEventListener("popstate", restoreSectionFromHistory);
