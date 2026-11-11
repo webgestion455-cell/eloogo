@@ -231,7 +231,11 @@ async function listAccounts(request: Request, tenantId: string) {
         console.warn("[social tiktok creator info]", error);
       }
     }
-    const { access_token_ciphertext, refresh_token_ciphertext, tenant_id: _tenantId, metadata: _metadata, ...safe } = account;
+    const safe = { ...account };
+    delete safe.access_token_ciphertext;
+    delete safe.refresh_token_ciphertext;
+    delete safe.tenant_id;
+    delete safe.metadata;
     return { ...safe, privacy_level_options: options };
   }));
   return json({ accounts: safeAccounts, publications: posts ?? [] });
