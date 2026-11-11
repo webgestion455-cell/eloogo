@@ -16,7 +16,7 @@ import { formatMoney } from "@/lib/i18n";
 const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional() });
 type SocialAccount = {
   id: string; provider: "facebook" | "instagram" | "tiktok"; account_type: string;
-  account_name: string; username: string | null; status: string; token_expires_at: string | null;
+  account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[];
 };
 type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
 type SocialData = { accounts: SocialAccount[]; publications: { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null }[] };
@@ -53,7 +53,7 @@ function platformIcon(provider: string) {
 function accountHint(account: SocialAccount) {
   if (account.provider === "facebook") return "Publication avec lien d'achat cliquable";
   if (account.provider === "instagram") return "Publication photo. Les liens en légende ne sont pas cliquables";
-  return "Publication photo. La visibilité publique dépend de l'audit TikTok";
+  return "Publication photo. Choix de confidentialité selon les droits TikTok";
 }
 
 function SocialCommercePage() {
@@ -64,6 +64,7 @@ function SocialCommercePage() {
   const [selectedAccount, setSelectedAccount] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("__site__");
   const [caption, setCaption] = useState("");
+  const [privacyLevel, setPrivacyLevel] = useState("PUBLIC_TO_EVERYONE");
 
   const accountsQuery = useQuery({
     queryKey: ["social-accounts", tenant.id],
@@ -86,6 +87,12 @@ function SocialCommercePage() {
   const products = productsQuery.data ?? [];
   const chosenProduct = products.find((p) => p.id === selectedProduct);
   const chosenAccount = activeAccounts.find((a) => a.id === selectedAccount);
+  useEffect(() => {
+    if (chosenAccount?.provider === "tiktok") {
+      const options = chosenAccount.privacy_level_options ?? [];
+      setPrivacyLevel(options.includes("PUBLIC_TO_EVERYONE") ? "PUBLIC_TO_EVERYONE" : options[0] ?? "SELF_ONLY");
+    } else setPrivacyLevel("PUBLIC_TO_EVERYONE");
+  }, [selectedAccount, chosenAccount?.provider, chosenAccount?.privacy_level_options?.join("|")]);
 
   useEffect(() => {
     if (search.social_connected) toast.success("Compte " + platformName(search.social_connected) + " connecté.");
@@ -124,7 +131,7 @@ function SocialCommercePage() {
     if (!selectedAccount || !selectedProduct) return;
     setBusyProvider("publish");
     try {
-      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType: selectedProduct === "__site__" ? "site" : "product", ...(selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined });
+      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType: selectedProduct === "__site__" ? "site" : "product", ...(selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel } : {}) });
       toast.success("Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
       setCaption("");
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
@@ -209,8 +216,15 @@ function SocialCommercePage() {
               <p className="mt-1 text-sm text-muted-foreground">{chosenProduct.data.description ? String(chosenProduct.data.description) : "Produit ElooGo"}</p>
               <a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug + "/produit/" + chosenProduct.id} target="_blank" rel="noreferrer">Voir la fiche publique <ExternalLink className="h-3.5 w-3.5" /></a>
             </div>}
+            {chosenAccount?.provider === "tiktok" && <div className="space-y-1.5">
+              <Label>Confidentialité de la publication TikTok</Label>
+              <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={privacyLevel} onChange={(e) => setPrivacyLevel(e.target.value)} disabled={!chosenAccount.privacy_level_options?.length}>
+                {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
+              </select>
+              {!chosenAccount.privacy_level_options?.length && <p className="text-xs text-muted-foreground">Impossible de récupérer les options TikTok. Reconnectez le compte puis réessayez.</p>}
+            </div>}
             {chosenAccount && <p className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">{accountHint(chosenAccount)}. Le paiement reste sur le site public du commerçant.</p>}
-            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct)}>
+            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct) || (chosenAccount.provider === "tiktok" && !chosenAccount.privacy_level_options?.length)}>
               {busyProvider === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Publier maintenant
             </Button>
         </div>
