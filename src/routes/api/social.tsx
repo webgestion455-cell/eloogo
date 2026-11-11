@@ -275,6 +275,7 @@ async function publish(request: Request, body: Json) {
     defaultCaption = [sourceTitle, brand.tagline, hero.title, hero.subtitle, destinationUrl].filter(Boolean).join("\\n\\n");
   }
 
+  const untrackedDestinationUrl = destinationUrl;
   const trackingUrl = new URL(destinationUrl);
   trackingUrl.searchParams.set("utm_source", String(account.provider));
   trackingUrl.searchParams.set("utm_medium", "social");
@@ -283,7 +284,7 @@ async function publish(request: Request, body: Json) {
   const suppliedCaption = parsed.data.caption?.trim();
   const caption = (suppliedCaption
     ? (account.provider !== "facebook" && !suppliedCaption.includes(destinationUrl) ? suppliedCaption + "\n\n" + destinationUrl : suppliedCaption)
-    : defaultCaption.replace(/https:\/\/eloogo\.app[^\s]*/g, destinationUrl)).trim();
+    : defaultCaption.replace(untrackedDestinationUrl, destinationUrl)).trim();
   const publicationId = crypto.randomUUID();
   let externalId: string | null = null;
   let externalUrl: string | null = null;
