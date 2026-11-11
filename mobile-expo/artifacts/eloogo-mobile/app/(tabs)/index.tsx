@@ -162,6 +162,15 @@ export default function HomeScreen() {
         subtitle="Votre activité ElooGo, claire et accessible en mobilité."
       />
 
+      {activeWorkspace ? (
+        <ActionButton
+          label="Accéder aux modules métier"
+          icon="grid"
+          variant="secondary"
+          onPress={() => router.push('/modules' as any)}
+        />
+      ) : null}
+
       {spacesLoading ? <LoadingPanel label="Chargement de vos espaces…" /> : null}
       {spacesError ? (
         <StatePanel
