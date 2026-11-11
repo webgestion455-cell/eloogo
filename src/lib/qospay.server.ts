@@ -115,8 +115,8 @@ export async function qosPayToken() {
   return token;
 }
 
-export async function discoverQosPayOperators() {
-  const token = await qosPayToken();
+export async function discoverQosPayOperators(accessToken?: string) {
+  const token = accessToken ?? await qosPayToken();
   const data = await qosRequest<QosCountry[]>("/api/v1/payment/operators/list", token);
   if (!Array.isArray(data)) throw new Error("qospay_invalid_operator_response");
   return data.map((country) => ({
@@ -136,11 +136,12 @@ export async function requestQosPayCollection(input: {
   firstName?: string;
   lastName?: string;
   customerEmail?: string;
+  accessToken?: string;
 }) {
   if (!Number.isFinite(input.amount) || input.amount <= 0 || !/^[-A-Za-z0-9_:]{8,100}$/.test(input.transRef)) {
     throw new Error("qospay_invalid_payment");
   }
-  const token = await qosPayToken();
+  const token = input.accessToken ?? await qosPayToken();
   return qosRequest<{
     code?: string;
     userMessage?: string;
