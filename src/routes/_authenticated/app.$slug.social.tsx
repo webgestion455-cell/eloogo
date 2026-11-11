@@ -137,7 +137,8 @@ function SocialCommercePage() {
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Publication impossible.";
-      if (message.includes("tiktok_public_posting_requires_audit")) toast.error("TikTok doit d'abord valider l'audit de publication publique.");
+      if (message.includes("unaudited_client_can_only_post_to_private_accounts")) toast.error("TikTok limite encore cette application aux publications privées. Un audit est nécessaire pour publier publiquement.");
+      else if (message.includes("tiktok_privacy_level_not_allowed")) toast.error("Ce niveau de confidentialité n’est pas disponible pour ce compte TikTok.");
       else if (message.includes("product_image_required")) toast.error("Ajoutez une image publique au produit avant de publier sur Instagram ou TikTok.");
       else toast.error(message);
     } finally { setBusyProvider(null); }
