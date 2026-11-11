@@ -1,0 +1,333 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+
+type Provider = "facebook" | "tiktok";
+type Json = Record<string, any>;
+const APP_URL = (process.env.PUBLIC_APP_URL || "https://eloogo.app").replace(/\/$/, "");
+const CALLBACK_URL = APP_URL + "/api/social/callback";
+const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
+const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
+const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
+
+function json(data: unknown, status = 200) {
+  return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+}
+function redirectTo(tenantSlug: string, params: Record<string, string>) {
+  const target = new URL(APP_URL + "/app/" + encodeURIComponent(tenantSlug) + "/social");
+  for (const [key, value] of Object.entries(params)) target.searchParams.set(key, value);
+  return Response.redirect(target.toString(), 303);
+}
+function hex(bytes: Uint8Array) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function sha(value: string) {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
+}
+function base64(bytes: Uint8Array) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+function unbase64(value: string) {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+async function encryptionKey() {
+  const secret = process.env.SOCIAL_TOKEN_ENCRYPTION_KEY;
+  if (!secret || secret.length < 32) throw new Error("social_encryption_key_missing");
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function encryptToken(value: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await encryptionKey(), new TextEncoder().encode(value));
+  return "v1." + base64(iv) + "." + base64(new Uint8Array(encrypted));
+}
+async function decryptToken(value: string) {
+  const [version, iv, ciphertext] = value.split(".");
+  if (version !== "v1" || !iv || !ciphertext) throw new Error("social_token_invalid");
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unbase64(iv) }, await encryptionKey(), unbase64(ciphertext));
+  return new TextDecoder().decode(plain);
+}
+async function readJson(response: Response): Promise<Json> {
+  const data = await response.json().catch(() => ({})) as Json;
+  if (!response.ok || data.error) {
+    const message = data.error?.message || data.error_description || data.message || "provider_request_failed";
+    throw new Error(String(message).slice(0, 300));
+  }
+  return data;
+}
+async function bearerUser(request: Request) {
+  const token = (request.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return null;
+  const { data, error } = await db.auth.getUser(token);
+  return error || !data.user ? null : data.user;
+}
+async function authorizeTenant(request: Request, tenantId: string) {
+  const user = await bearerUser(request);
+  if (!user) return null;
+  const { data: tenant, error } = await db.from("tenants").select("id,slug,name,sector,status,created_by").eq("id", tenantId).maybeSingle();
+  if (error || !tenant || tenant.status !== "active") return null;
+  let allowed = tenant.created_by === user.id;
+  if (!allowed) {
+    const { data: member } = await db.from("tenant_members").select("role").eq("tenant_id", tenantId).eq("user_id", user.id).maybeSingle();
+    if (member?.role === "owner" || member?.role === "admin") allowed = true;
+    else if (member?.role) {
+      const { data: perms } = await db.from("role_permissions").select("permission").eq("sector", tenant.sector).eq("role", member.role).eq("permission", "settings.manage").limit(1);
+      allowed = Boolean(perms?.length);
+    }
+  }
+  return allowed ? { user, tenant } : null;
+}
+async function saveAccount(input: {
+  tenantId: string; provider: "facebook" | "instagram" | "tiktok";
+  accountType: "facebook_page" | "instagram_business" | "tiktok_profile";
+  externalId: string; name: string; username?: string | null; accessToken: string;
+  refreshToken?: string | null; expiresAt?: string | null; scopes: string[];
+  connectedBy: string; metadata?: Json;
+}) {
+  const { error } = await db.from("tenant_social_accounts").upsert({
+    tenant_id: input.tenantId, provider: input.provider, account_type: input.accountType,
+    external_account_id: input.externalId, account_name: input.name, username: input.username ?? null,
+    access_token_ciphertext: await encryptToken(input.accessToken),
+    refresh_token_ciphertext: input.refreshToken ? await encryptToken(input.refreshToken) : null,
+    token_expires_at: input.expiresAt ?? null, scopes: input.scopes, status: "active",
+    connected_by: input.connectedBy, connected_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    disconnected_at: null, metadata: input.metadata ?? {},
+  }, { onConflict: "tenant_id,provider,external_account_id" });
+  if (error) throw new Error("social_account_save_failed");
+}
+async function callback(request: Request) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  if (!state) return new Response("Invalid OAuth state", { status: 400 });
+  const stateHash = await sha(state);
+  const { data: stateRow, error: stateError } = await db.from("tenant_social_oauth_states")
+    .select("state_hash,tenant_id,user_id,provider,expires_at,consumed_at")
+    .eq("state_hash", stateHash).maybeSingle();
+  if (stateError || !stateRow || stateRow.consumed_at || new Date(stateRow.expires_at).getTime() < Date.now()) {
+    return new Response("OAuth session expired. Return to ElooGo and reconnect.", { status: 400 });
+  }
+  const { data: consumed } = await db.from("tenant_social_oauth_states").update({ consumed_at: new Date().toISOString() })
+    .eq("state_hash", stateHash).is("consumed_at", null).select("state_hash").maybeSingle();
+  if (!consumed) return new Response("OAuth state already used.", { status: 400 });
+  const { data: tenant } = await db.from("tenants").select("slug").eq("id", stateRow.tenant_id).maybeSingle();
+  const slug = tenant?.slug || "";
+  const providerError = url.searchParams.get("error_description") || url.searchParams.get("error");
+  if (providerError || !code) return redirectTo(slug, { social_error: "authorization_cancelled" });
+
+  try {
+    if (stateRow.provider === "facebook") {
+      const appId = process.env.META_SOCIAL_APP_ID;
+      const appSecret = process.env.META_SOCIAL_APP_SECRET;
+      if (!appId || !appSecret) throw new Error("meta_credentials_missing");
+      const exchangeUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/oauth/access_token");
+      exchangeUrl.search = new URLSearchParams({ client_id: appId, client_secret: appSecret, redirect_uri: CALLBACK_URL, code }).toString();
+      const shortToken = await readJson(await fetch(exchangeUrl));
+      const longUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/oauth/access_token");
+      longUrl.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: shortToken.access_token }).toString();
+      const longToken = await readJson(await fetch(longUrl));
+      const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/accounts");
+      accountsUrl.search = new URLSearchParams({ fields: "id,name,access_token,tasks,instagram_business_account{id,username}", limit: "100", access_token: longToken.access_token }).toString();
+      const accounts = await readJson(await fetch(accountsUrl));
+      let saved = 0;
+      for (const page of (accounts.data ?? []) as Json[]) {
+        if (!page.id || !page.access_token) continue;
+        await saveAccount({
+          tenantId: stateRow.tenant_id, provider: "facebook", accountType: "facebook_page",
+          externalId: String(page.id), name: String(page.name || "Page Facebook"), accessToken: String(page.access_token),
+          scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { tasks: page.tasks ?? [] },
+        });
+        saved++;
+        const ig = page.instagram_business_account;
+        if (ig?.id) {
+          await saveAccount({
+            tenantId: stateRow.tenant_id, provider: "instagram", accountType: "instagram_business",
+            externalId: String(ig.id), name: String(ig.username || page.name || "Instagram professionnel"),
+            username: ig.username ? String(ig.username) : null, accessToken: String(page.access_token),
+            scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { facebook_page_id: String(page.id), facebook_page_name: String(page.name || "") },
+          });
+          saved++;
+        }
+      }
+      if (!saved) return redirectTo(slug, { social_error: "no_eligible_meta_accounts" });
+      return redirectTo(slug, { social_connected: "facebook" });
+    }
+
+    const clientKey = process.env.TIKTOK_CLIENT_KEY;
+    const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+    if (!clientKey || !clientSecret) throw new Error("tiktok_credentials_missing");
+    const tokenResponse = await readJson(await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_key: clientKey, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: CALLBACK_URL }),
+    }));
+    const tokenData = tokenResponse.data ?? tokenResponse;
+    const userResponse = await readJson(await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url", {
+      headers: { Authorization: "Bearer " + tokenData.access_token },
+    }));
+    const profile = userResponse.data?.user ?? {};
+    await saveAccount({
+      tenantId: stateRow.tenant_id, provider: "tiktok", accountType: "tiktok_profile",
+      externalId: String(tokenData.open_id || profile.open_id), name: String(profile.display_name || profile.username || "TikTok"),
+      username: profile.username ? String(profile.username) : null, accessToken: String(tokenData.access_token),
+      refreshToken: tokenData.refresh_token ? String(tokenData.refresh_token) : null,
+      expiresAt: tokenData.expires_in ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : null,
+      scopes: String(tokenData.scope || "").split(",").filter(Boolean), connectedBy: stateRow.user_id,
+      metadata: { avatar_url: profile.avatar_url ?? null, refresh_expires_in: tokenData.refresh_expires_in ?? null },
+    });
+    return redirectTo(slug, { social_connected: "tiktok" });
+  } catch (error) {
+    console.error("[social oauth callback]", error);
+    return redirectTo(slug, { social_error: error instanceof Error ? error.message : "connection_failed" });
+  }
+}
+async function listAccounts(request: Request, tenantId: string) {
+  const auth = await authorizeTenant(request, tenantId);
+  if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+  const [{ data: accounts, error }, { data: posts, error: postError }] = await Promise.all([
+    db.from("tenant_social_accounts").select("id,provider,account_type,external_account_id,account_name,username,token_expires_at,scopes,status,connected_at,disconnected_at").eq("tenant_id", tenantId).order("provider").order("account_name"),
+    db.from("tenant_social_publications").select("id,provider,source_type,source_id,caption,destination_url,external_post_url,status,error_code,scheduled_at,published_at,created_at").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(30),
+  ]);
+  if (error || postError) return json({ error: "social_data_unavailable" }, 500);
+  return json({ accounts: accounts ?? [], publications: posts ?? [] });
+}
+async function publish(request: Request, body: Json) {
+  const parsed = z.object({
+    tenantId: z.string().uuid(), accountId: z.string().uuid(), productId: z.string().uuid(),
+    caption: z.string().trim().max(2200).optional(),
+  }).safeParse(body);
+  if (!parsed.success) return json({ error: "invalid_request" }, 400);
+  const auth = await authorizeTenant(request, parsed.data.tenantId);
+  if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+  const [{ data: account, error: accountError }, { data: product, error: productError }] = await Promise.all([
+    db.from("tenant_social_accounts").select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle(),
+    db.from("records").select("id,title,amount,data,is_public,status").eq("id", parsed.data.productId).eq("tenant_id", parsed.data.tenantId).eq("kind", "product").maybeSingle(),
+  ]);
+  if (accountError || productError || !account) return json({ error: "social_account_not_found" }, 404);
+  if (!product || !product.is_public || ["archived", "inactive", "unavailable"].includes(String(product.status || "").toLowerCase())) return json({ error: "product_not_public" }, 422);
+  const data = (product.data && typeof product.data === "object" ? product.data : {}) as Json;
+  const productUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id);
+  const rawImage = typeof data.image === "string" ? data.image : "";
+  const imageUrl = rawImage.startsWith("https://") ? rawImage : rawImage.startsWith("/api/public/media/") ? APP_URL + rawImage : "";
+  const caption = (parsed.data.caption || [product.title, data.description, product.amount != null ? String(product.amount) + " " + auth.tenant.currency : "", productUrl].filter(Boolean).join("\n\n")).trim();
+  const token = await decryptToken(String(account.access_token_ciphertext));
+  const publicationId = crypto.randomUUID();
+  let externalId: string | null = null;
+  let externalUrl: string | null = null;
+  let status: "published" | "publishing" = "published";
+  try {
+    if (account.provider === "facebook") {
+      const params = new URLSearchParams({ message: caption, link: productUrl, access_token: token });
+      const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params }));
+      externalId = String(result.id || "");
+      externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
+    } else if (account.provider === "instagram") {
+      if (!imageUrl) return json({ error: "product_image_required_for_instagram" }, 422);
+      const create = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/media", {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ image_url: imageUrl, caption, access_token: token }),
+      }));
+      const published = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/media_publish", {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ creation_id: String(create.id), access_token: token }),
+      }));
+      externalId = String(published.id || "");
+      if (externalId) {
+        const permalink = await fetch("https://graph.facebook.com/" + META_VERSION + "/" + externalId + "?fields=permalink&access_token=" + encodeURIComponent(token)).then(readJson).catch(() => ({} as Json));
+        externalUrl = permalink.permalink ? String(permalink.permalink) : null;
+      }
+    } else if (account.provider === "tiktok") {
+      if (!imageUrl) return json({ error: "product_image_required_for_tiktok" }, 422);
+      const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
+        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
+      }));
+      const options = creator.data?.privacy_level_options ?? [];
+      if (!options.includes("PUBLIC_TO_EVERYONE")) return json({ error: "tiktok_public_posting_requires_audit", allowedPrivacyLevels: options }, 409);
+      const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
+        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
+        body: JSON.stringify({
+          post_info: { title: String(product.title).slice(0, 90), description: caption.slice(0, 2200), privacy_level: "PUBLIC_TO_EVERYONE", disable_comment: false, auto_add_music: false },
+          source_info: { source: "PULL_FROM_URL", photo_images: [imageUrl] },
+          post_mode: "DIRECT_POST", media_type: "PHOTO",
+        }),
+      }));
+      externalId = String(result.data?.publish_id || "");
+      status = "publishing";
+    } else {
+      return json({ error: "unsupported_provider" }, 400);
+    }
+    const { error: saveError } = await db.from("tenant_social_publications").insert({
+      id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: account.provider,
+      source_type: "product", source_id: product.id, caption, destination_url: productUrl,
+      external_post_id: externalId, external_post_url: externalUrl, status, published_at: status === "published" ? new Date().toISOString() : null,
+      created_by: auth.user.id, idempotency_key: publicationId, metadata: { product_title: product.title },
+    });
+    if (saveError) return json({ error: "publication_audit_failed" }, 500);
+    return json({ publication: { id: publicationId, provider: account.provider, status, externalPostUrl: externalUrl, destinationUrl: productUrl } }, 201);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "provider_publish_failed";
+    await db.from("tenant_social_publications").insert({
+      id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: account.provider,
+      source_type: "product", source_id: product.id, caption, destination_url: productUrl,
+      status: "failed", error_code: message.slice(0, 120), created_by: auth.user.id,
+      idempotency_key: publicationId, metadata: { product_title: product.title },
+    });
+    return json({ error: "publication_failed", message: message.slice(0, 240) }, 502);
+  }
+}
+async function handler(request: Request) {
+  const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname.endsWith("/callback")) return callback(request);
+  if (request.method === "GET") {
+    const tenantId = url.searchParams.get("tenantId") || "";
+    if (!z.string().uuid().safeParse(tenantId).success) return json({ error: "tenant_id_required" }, 400);
+    return listAccounts(request, tenantId);
+  }
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  let body: Json;
+  try { body = await request.json() as Json; } catch { return json({ error: "invalid_json" }, 400); }
+  if (body.action === "start") {
+    const parsed = z.object({ action: z.literal("start"), tenantId: z.string().uuid(), provider: z.enum(["facebook", "tiktok"]) }).safeParse(body);
+    if (!parsed.success) return json({ error: "invalid_request" }, 400);
+    const auth = await authorizeTenant(request, parsed.data.tenantId);
+    if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+    const state = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const { error } = await db.from("tenant_social_oauth_states").insert({
+      state_hash: await sha(state), tenant_id: auth.tenant.id, user_id: auth.user.id,
+      provider: parsed.data.provider, expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+    });
+    if (error) return json({ error: "oauth_state_unavailable" }, 500);
+    let target: URL;
+    if (parsed.data.provider === "facebook") {
+      const appId = process.env.META_SOCIAL_APP_ID;
+      if (!appId) return json({ error: "meta_credentials_missing" }, 503);
+      target = new URL("https://www.facebook.com/" + META_VERSION + "/dialog/oauth");
+      target.search = new URLSearchParams({ client_id: appId, redirect_uri: CALLBACK_URL, state, response_type: "code", scope: META_SCOPES.join(",") }).toString();
+    } else {
+      const clientKey = process.env.TIKTOK_CLIENT_KEY;
+      if (!clientKey) return json({ error: "tiktok_credentials_missing" }, 503);
+      target = new URL("https://www.tiktok.com/v2/auth/authorize/");
+      target.search = new URLSearchParams({ client_key: clientKey, redirect_uri: CALLBACK_URL, state, response_type: "code", scope: TIKTOK_SCOPES.join(",") }).toString();
+    }
+    return json({ authorizationUrl: target.toString() });
+  }
+  if (body.action === "disconnect") {
+    const parsed = z.object({ action: z.literal("disconnect"), tenantId: z.string().uuid(), accountId: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) return json({ error: "invalid_request" }, 400);
+    const auth = await authorizeTenant(request, parsed.data.tenantId);
+    if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+    const { data, error } = await db.from("tenant_social_accounts").update({
+      status: "revoked", access_token_ciphertext: "", refresh_token_ciphertext: null, disconnected_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }).eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).select("id").maybeSingle();
+    if (error || !data) return json({ error: "social_account_not_found" }, 404);
+    return json({ disconnected: true });
+  }
+  if (body.action === "publish") return publish(request, body);
+  return json({ error: "unknown_action" }, 400);
+}
+export const Route = createFileRoute("/api/social")({ server: { handlers: {
+  GET: async ({ request }) => handler(request),
+  POST: async ({ request }) => handler(request),
+} } });
