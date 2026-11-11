@@ -90,6 +90,14 @@ export default function MenuScreen() {
           />
           <View style={[styles.separator, { backgroundColor: colors.border }]} />
           <MenuRow
+            icon="grid"
+            title="Modules métier"
+            subtitle="Accéder aux outils de gestion de votre secteur"
+            onPress={() => router.push('/modules' as any)}
+            testID="menu-modules"
+          />
+          <View style={[styles.separator, { backgroundColor: colors.border }]} />
+          <MenuRow
             icon="message-circle"
             title="Messages"
             subtitle="Retrouver vos conversations"
