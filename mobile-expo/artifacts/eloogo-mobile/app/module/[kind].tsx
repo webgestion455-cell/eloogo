@@ -207,10 +207,15 @@ export default function ModuleRecordsScreen() {
     setSaving(true);
     try {
       const client = requireSupabase();
-      const request = draft.id
-        ? client.from('records').update(payload).eq('tenant_id', activeWorkspace.id).eq('id', draft.id)
-        : client.from('records').insert(payload);
-      const { error } = await request;
+      let error: { message: string } | null = null;
+      if (draft.id) {
+        const result = await client.from('records').update(payload)
+          .eq('tenant_id', activeWorkspace.id).eq('id', draft.id);
+        error = result.error;
+      } else {
+        const result = await client.from('records').insert(payload);
+        error = result.error;
+      }
       if (error) throw error;
       setDraft(null);
       await queryClient.invalidateQueries({ queryKey: ['mobile-kind-records', activeWorkspace.id, kind.id] });
