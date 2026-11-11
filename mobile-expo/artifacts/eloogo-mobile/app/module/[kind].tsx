@@ -187,6 +187,10 @@ export default function ModuleRecordsScreen() {
       const original = query.data?.find((row) => row.id === draft.id)?.data?.portal_code;
       if (original && /^\$2[aby]\$/.test(original)) data.portal_code = original;
     }
+    if (kind.id === 'student' && !draft.id && !data.portal_code?.trim()) {
+      Alert.alert('Code d’accès requis', 'Définissez un code confidentiel pour le portail parent / élève.');
+      return;
+    }
     const title = draft.values.title?.trim();
     if (!title) {
       Alert.alert('Champ obligatoire', 'Veuillez renseigner le champ principal.');
