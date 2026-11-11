@@ -1,5 +1,5 @@
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { requestQosPayCollection, getQosPayTransactionStatus } from "@/lib/qospay.server";
+import { requestQosPayCollection, getQosPayTransactionStatus, qosPayToken, discoverQosPayOperators } from "@/lib/qospay.server";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
 
 type Intent = {
@@ -44,8 +44,10 @@ export async function createQosPayIntent(input: {
 
   try {
     if (!/^[0-9]{6,24}$/.test(msisdn)) throw new Error("qospay_invalid_msisdn");
-    const { discoverQosPayOperators } = await import("@/lib/qospay.server");
-    const countries = await discoverQosPayOperators();
+    // One authentication token is reused for operator preflight and collection.
+    // This avoids a second login during the same checkout (QOSPAY may rate-limit login calls).
+    const accessToken = await qosPayToken();
+    const countries = await discoverQosPayOperators(accessToken);
     const country = countries.find((item) =>
       item.countryCode.trim().toUpperCase() === normalizedCountryCode &&
       ["collection", "collectionandfundstransfer"].includes(item.providerServiceType.replace(/[\s_&-]/g, "").toLowerCase())
@@ -75,6 +77,7 @@ export async function createQosPayIntent(input: {
       firstName: input.firstName,
       lastName: input.lastName,
       customerEmail: input.email,
+      accessToken,
     });
     const data = response ?? {};
     const immediate = String(data.code ?? "").trim();

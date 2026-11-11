@@ -32,8 +32,8 @@ export const Route = createFileRoute("/_authenticated/app/$slug/payment")({
 });
 
 const providers = [
-  { id: "qospay", name: "QOSPAY", subtitle: "Paiement Mobile Money sécurisé", logo: "mobile_money" },
-  { id: "fedapay", name: "Mobile Money (FedaPay)", subtitle: "Paiement par portefeuille mobile", logo: "mobile_money" },
+  { id: "qospay", name: "QOSPAY", subtitle: "Paiement Mobile Money sécurisé", logo: "qospay" },
+  { id: "fedapay", name: "FedaPay", subtitle: "Mobile Money et cartes bancaires", logo: "fedapay" },
   { id: "stripe", name: "Carte bancaire", subtitle: "Visa, Mastercard et cartes compatibles", logo: "card" },
   { id: "paypal", name: "PayPal", subtitle: "Compte PayPal ou carte compatible", logo: "paypal" },
 ] as const;
@@ -44,6 +44,7 @@ function qospayErrorMessage(error: unknown) {
   if (code.includes("qospay_operator_not_available")) return "Cet opérateur n’est pas activé pour les collectes sur votre compte QOSPAY.";
   if (code.includes("qospay_intent_create_failed")) return "ElooGo n’a pas pu enregistrer la demande de paiement. Aucun paiement n’a été envoyé à QOSPAY.";
   if (code.includes("qospay_provider_error")) return "QOSPAY a rejeté la demande de paiement. Vérifiez le statut auprès du marchand avant de réessayer.";
+  if (code.includes("qospay_auth_429")) return "Le service d’authentification QOSPAY limite temporairement les demandes (HTTP 429). ElooGo a interrompu cette tentative avant le lancement du paiement. Patientez quelques minutes ; si le blocage persiste, QOSPAY doit vérifier la limite d’authentification de votre compte marchand.";
   if (code.includes("qospay_auth_401_invalid_api_key")) return "QOSPAY refuse la clé API (401). La clé Client Key configurée ne correspond pas à une clé API active.";
   if (code.includes("qospay_auth_401_invalid_secret")) return "QOSPAY refuse le secret API (401). Le Client Secret configuré n’est pas le secret actuellement actif.";
   if (code.includes("qospay_auth_403_account_locked")) return "Le compte API QOSPAY est verrouillé (403). Attendez la fin du verrouillage avant tout nouvel essai.";

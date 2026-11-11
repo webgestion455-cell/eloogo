@@ -83,40 +83,80 @@ export function qospayAuthFailureCode(httpStatus: number, responseCode: string, 
   return `qospay_auth_${httpStatus || "unknown"}_response_${responseCode || "unknown"}`;
 }
 
-export async function qosPayToken() {
-  const { clientKey, clientSecret } = credentials();
-  let response: Response;
+let cachedQosPayToken: string | null = null;
+let cachedQosPayTokenUntil = 0;
+let qosPayTokenRequest: Promise<string> | null = null;
+let qosPayAuthBlockedUntil = 0;
+
+function tokenCacheExpiry(token: string) {
+  // Respect an explicit JWT exp claim when QOSPAY provides one.
   try {
-    response = await fetch(`${QOSPAY_BASE}/api/v1/auth/login`, {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ clientKey, clientSecret }),
-      signal: AbortSignal.timeout(15000),
-    });
+    const payload = token.split(".")[1];
+    if (payload) {
+      const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+      const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="))) as { exp?: number };
+      if (typeof claims.exp === "number" && Number.isFinite(claims.exp)) return Math.max(Date.now(), claims.exp * 1000 - 30_000);
+    }
   } catch {
-    throw new Error("qospay_auth_network_error");
+    // Opaque tokens are cached only briefly; the provider remains authoritative.
   }
-  const payload = await response.json().catch(() => null) as {
-    responseCode?: string;
-    message?: string;
-    token?: { token?: string };
-  } | null;
-  const token = payload?.token?.token;
-  if (!response.ok || payload?.responseCode !== "00" || typeof token !== "string" || !token) {
-    const code = qospayAuthFailureCode(
-      response.status,
-      String(payload?.responseCode ?? ""),
-      typeof payload?.message === "string" ? payload.message : "",
-    );
-    // Preserve the provider's diagnostic category without ever logging credentials or bearer tokens.
-    console.error("QOSPAY authentication rejected", { httpStatus: response.status, responseCode: payload?.responseCode ?? "missing", code });
-    throw new Error(code);
-  }
-  return token;
+  return Date.now() + 15_000;
 }
 
-export async function discoverQosPayOperators() {
-  const token = await qosPayToken();
+export async function qosPayToken() {
+  const { clientKey, clientSecret } = credentials();
+  const now = Date.now();
+  if (cachedQosPayToken && cachedQosPayTokenUntil > now) return cachedQosPayToken;
+  if (qosPayAuthBlockedUntil > now) throw new Error("qospay_auth_429_response_429");
+  if (qosPayTokenRequest) return qosPayTokenRequest;
+
+  qosPayTokenRequest = (async () => {
+    let response: Response;
+    try {
+      response = await fetch(`${QOSPAY_BASE}/api/v1/auth/login`, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ clientKey, clientSecret }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new Error("qospay_auth_network_error");
+    }
+    const payload = await response.json().catch(() => null) as {
+      responseCode?: string;
+      message?: string;
+      token?: { token?: string };
+    } | null;
+    const token = payload?.token?.token;
+    if (!response.ok || payload?.responseCode !== "00" || typeof token !== "string" || !token) {
+      const code = qospayAuthFailureCode(
+        response.status,
+        String(payload?.responseCode ?? ""),
+        typeof payload?.message === "string" ? payload.message : "",
+      );
+      if (response.status === 429) {
+        const retryAfter = response.headers.get("retry-after");
+        const retrySeconds = retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter) ? Number(retryAfter) : 15;
+        qosPayAuthBlockedUntil = Date.now() + Math.max(5, Math.min(retrySeconds, 300)) * 1000;
+      }
+      console.error("QOSPAY authentication rejected", { httpStatus: response.status, responseCode: payload?.responseCode ?? "missing", code });
+      throw new Error(code);
+    }
+    cachedQosPayToken = token;
+    cachedQosPayTokenUntil = tokenCacheExpiry(token);
+    qosPayAuthBlockedUntil = 0;
+    return token;
+  })();
+
+  try {
+    return await qosPayTokenRequest;
+  } finally {
+    qosPayTokenRequest = null;
+  }
+}
+
+export async function discoverQosPayOperators(accessToken?: string) {
+  const token = accessToken ?? await qosPayToken();
   const data = await qosRequest<QosCountry[]>("/api/v1/payment/operators/list", token);
   if (!Array.isArray(data)) throw new Error("qospay_invalid_operator_response");
   return data.map((country) => ({
@@ -136,11 +176,12 @@ export async function requestQosPayCollection(input: {
   firstName?: string;
   lastName?: string;
   customerEmail?: string;
+  accessToken?: string;
 }) {
   if (!Number.isFinite(input.amount) || input.amount <= 0 || !/^[-A-Za-z0-9_:]{8,100}$/.test(input.transRef)) {
     throw new Error("qospay_invalid_payment");
   }
-  const token = await qosPayToken();
+  const token = input.accessToken ?? await qosPayToken();
   return qosRequest<{
     code?: string;
     userMessage?: string;
