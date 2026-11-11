@@ -80,7 +80,7 @@ export const NAV: NavItem[] = [
   { to: "deliberation", key: "deliberation", label: "Délibérations", icon: ScrollText, perm: "rec.deliberation", module: "school" },
   { to: "site", key: "site", label: "Site public", icon: Globe, perm: "site.edit", module: "sites" },
   { to: "reviews", key: "reviews", label: "Avis clients", icon: Star, perm: "site.edit", module: "core" },
-  { to: "marketing", key: "marketing", label: "Promos & avis", icon: Megaphone, perm: "marketing.manage", module: "marketing" },
+  { to: "marketing", key: "marketing", label: "Promos & avis", icon: Megaphone, perm: "marketing.manage", module: "marketing" },\n  { to: "social", key: "social", label: "Réseaux sociaux", icon: Share2, perm: "settings.manage", module: "core" },
   { to: "messages", key: "messages", label: "Messagerie", icon: MessageSquareText, perm: "messages.view", module: "core" },
   { to: "customer-email", key: "customer-email", label: "E-mails clients", icon: MessageSquareText, perm: "messages.manage", module: "core" },
   { to: "live-messages", key: "live-messages", label: "Messages & crédits", icon: Wallet, perm: "billing.manage", module: "core" },
@@ -126,7 +126,7 @@ export function navFor(sector: string, modules: string[]): (NavItem & { group: s
       .map((n) => ({ ...n, group: n.key === "billing" || n.key === "settings" || n.key === "team" || n.key === "domains" ? "Gestion" : "Messagerie" }));
   }
   const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module) || ((sector === "commerce" || sector === "fashion") && n.module === "delivery"));
-  const head = fixed.filter((n) => !["site", "reviews", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
+  const head = fixed.filter((n) => !["site", "reviews", "marketing", "social", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
   const tail = fixed.filter((n) => ["site", "reviews", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
   const kinds = kindsFor(sector, modules).filter((k) => !k.dedicatedRoute).map((k) => ({
     to: `m/${k.id}`, key: k.id, label: k.label, icon: k.icon, perm: `rec.${k.id}`, module: k.module,
