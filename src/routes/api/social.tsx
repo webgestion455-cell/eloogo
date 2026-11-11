@@ -217,38 +217,85 @@ async function listAccounts(request: Request, tenantId: string) {
   if (error || postError) return json({ error: "social_data_unavailable" }, 500);
   return json({ accounts: accounts ?? [], publications: posts ?? [] });
 }
+function mediaUrl(value: unknown, tenantId: string): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const raw = value.trim();
+  if (raw.startsWith("https://")) return raw;
+  if (raw.startsWith("/api/public/media/")) return APP_URL + raw;
+  if (raw.startsWith(tenantId + "/")) return APP_URL + "/api/public/media/" + raw;
+  return "";
+}
 async function publish(request: Request, body: Json) {
   const parsed = z.object({
-    tenantId: z.string().uuid(), accountId: z.string().uuid(), productId: z.string().uuid(),
+    tenantId: z.string().uuid(), accountId: z.string().uuid(),
+    sourceType: z.enum(["product", "site"]).default("product"),
+    productId: z.string().uuid().optional(),
     caption: z.string().trim().max(2200).optional(),
   }).safeParse(body);
-  if (!parsed.success) return json({ error: "invalid_request" }, 400);
+  if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId)) return json({ error: "invalid_request" }, 400);
   const auth = await authorizeTenant(request, parsed.data.tenantId);
   if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
-  const [{ data: account, error: accountError }, { data: product, error: productError }] = await Promise.all([
-    db.from("tenant_social_accounts").select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle(),
-    db.from("records").select("id,title,amount,data,is_public,status").eq("id", parsed.data.productId).eq("tenant_id", parsed.data.tenantId).eq("kind", "product").maybeSingle(),
-  ]);
-  if (accountError || productError || !account) return json({ error: "social_account_not_found" }, 404);
-  if (!product || !product.is_public || ["archived", "inactive", "unavailable"].includes(String(product.status || "").toLowerCase())) return json({ error: "product_not_public" }, 422);
-  const data = (product.data && typeof product.data === "object" ? product.data : {}) as Json;
-  const productUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id) + "?utm_source=" + encodeURIComponent(String(account.provider)) + "&utm_medium=social&utm_campaign=eloogo_social_commerce";
-  const rawImage = typeof data.image === "string" ? data.image : "";
-  const imageUrl = rawImage.startsWith("https://") ? rawImage : rawImage.startsWith("/api/public/media/") ? APP_URL + rawImage : "";
-  const caption = (parsed.data.caption || [product.title, data.description, product.amount != null ? String(product.amount) + " " + auth.tenant.currency : "", productUrl].filter(Boolean).join("\n\n")).trim();
-  const token = await usableAccessToken(account as Json);
+  const { data: account, error: accountError } = await db.from("tenant_social_accounts")
+    .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
+  if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
+
+  let sourceType: "product" | "site" = parsed.data.sourceType;
+  let sourceId: string | null = null;
+  let sourceTitle = auth.tenant.name;
+  let destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
+  let imageUrl = "";
+  let defaultCaption = auth.tenant.name + "\\n\\nDécouvrez notre site : " + destinationUrl;
+  let metadata: Json = { source_title: auth.tenant.name };
+
+  if (sourceType === "product") {
+    const { data: product, error: productError } = await db.from("records")
+      .select("id,title,amount,data,is_public,status").eq("id", parsed.data.productId!)
+      .eq("tenant_id", parsed.data.tenantId).eq("kind", "product").maybeSingle();
+    if (productError) return json({ error: "product_lookup_failed" }, 500);
+    if (!product || !product.is_public || ["archived", "inactive", "unavailable"].includes(String(product.status || "").toLowerCase())) return json({ error: "product_not_public" }, 422);
+    const data = (product.data && typeof product.data === "object" ? product.data : {}) as Json;
+    sourceId = String(product.id);
+    sourceTitle = String(product.title || auth.tenant.name);
+    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id);
+    imageUrl = mediaUrl(data.image, auth.tenant.id);
+    metadata = { product_title: sourceTitle };
+    defaultCaption = [sourceTitle, data.description, product.amount != null ? String(product.amount) + " " + auth.tenant.currency : "", destinationUrl].filter(Boolean).join("\\n\\n");
+  } else {
+    const { data: site, error: siteError } = await db.from("sites").select("published")
+      .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
+    if (siteError) return json({ error: "site_lookup_failed" }, 500);
+    if (!site?.published) return json({ error: "site_not_published" }, 422);
+    const published = site.published as Json;
+    const content = (published.content && typeof published.content === "object" ? published.content : published) as Json;
+    const brand = (content.brand && typeof content.brand === "object" ? content.brand : {}) as Json;
+    const hero = (content.hero && typeof content.hero === "object" ? content.hero : {}) as Json;
+    sourceTitle = String(brand.name || auth.tenant.name);
+    imageUrl = mediaUrl(hero.image || brand.logoUrl, auth.tenant.id);
+    metadata = { source_title: sourceTitle };
+    defaultCaption = [sourceTitle, brand.tagline, hero.title, hero.subtitle, destinationUrl].filter(Boolean).join("\\n\\n");
+  }
+
+  const trackingUrl = new URL(destinationUrl);
+  trackingUrl.searchParams.set("utm_source", String(account.provider));
+  trackingUrl.searchParams.set("utm_medium", "social");
+  trackingUrl.searchParams.set("utm_campaign", "eloogo_social_commerce");
+  destinationUrl = trackingUrl.toString();
+  const caption = (parsed.data.caption || defaultCaption.replace(/https:\\/\\/eloogo\\.app[^\\s]*/g, destinationUrl)).trim();
   const publicationId = crypto.randomUUID();
   let externalId: string | null = null;
   let externalUrl: string | null = null;
   let status: "published" | "publishing" = "published";
   try {
+    const token = await usableAccessToken(account as Json);
     if (account.provider === "facebook") {
-      const params = new URLSearchParams({ message: caption, link: productUrl, access_token: token });
-      const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params }));
+      const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ message: caption, link: destinationUrl, access_token: token }),
+      }));
       externalId = String(result.id || "");
       externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
     } else if (account.provider === "instagram") {
-      if (!imageUrl) return json({ error: "product_image_required_for_instagram" }, 422);
+      if (!imageUrl) return json({ error: "public_image_required_for_instagram" }, 422);
       const create = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/media", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ image_url: imageUrl, caption, access_token: token }),
@@ -263,7 +310,7 @@ async function publish(request: Request, body: Json) {
         externalUrl = permalink.permalink ? String(permalink.permalink) : null;
       }
     } else if (account.provider === "tiktok") {
-      if (!imageUrl) return json({ error: "product_image_required_for_tiktok" }, 422);
+      if (!imageUrl) return json({ error: "public_image_required_for_tiktok" }, 422);
       const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
       }));
@@ -272,7 +319,7 @@ async function publish(request: Request, body: Json) {
       const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
         body: JSON.stringify({
-          post_info: { title: String(product.title).slice(0, 90), description: caption.slice(0, 2200), privacy_level: "PUBLIC_TO_EVERYONE", disable_comment: false, auto_add_music: false },
+          post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 2200), privacy_level: "PUBLIC_TO_EVERYONE", disable_comment: false, auto_add_music: false },
           source_info: { source: "PULL_FROM_URL", photo_images: [imageUrl] },
           post_mode: "DIRECT_POST", media_type: "PHOTO",
         }),
@@ -284,26 +331,26 @@ async function publish(request: Request, body: Json) {
     }
     const { error: saveError } = await db.from("tenant_social_publications").insert({
       id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: account.provider,
-      source_type: "product", source_id: product.id, caption, destination_url: productUrl,
+      source_type: sourceType, source_id: sourceId, caption, destination_url: destinationUrl,
       external_post_id: externalId, external_post_url: externalUrl, status, published_at: status === "published" ? new Date().toISOString() : null,
-      created_by: auth.user.id, idempotency_key: publicationId, metadata: { product_title: product.title },
+      created_by: auth.user.id, idempotency_key: publicationId, metadata,
     });
     if (saveError) return json({ error: "publication_audit_failed" }, 500);
-    return json({ publication: { id: publicationId, provider: account.provider, status, externalPostUrl: externalUrl, destinationUrl: productUrl } }, 201);
+    return json({ publication: { id: publicationId, provider: account.provider, status, externalPostUrl: externalUrl, destinationUrl } }, 201);
   } catch (error) {
     const message = error instanceof Error ? error.message : "provider_publish_failed";
     await db.from("tenant_social_publications").insert({
       id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: account.provider,
-      source_type: "product", source_id: product.id, caption, destination_url: productUrl,
+      source_type: sourceType, source_id: sourceId, caption, destination_url: destinationUrl,
       status: "failed", error_code: message.slice(0, 120), created_by: auth.user.id,
-      idempotency_key: publicationId, metadata: { product_title: product.title },
+      idempotency_key: publicationId, metadata,
     });
     return json({ error: "publication_failed", message: message.slice(0, 240) }, 502);
   }
 }
 async function handler(request: Request) {
   const url = new URL(request.url);
-  if (request.method === "GET" && url.searchParams.has("code") && url.searchParams.has("state")) return callback(request);
+  if (request.method === "GET" && url.searchParams.has("state") && (url.searchParams.has("code") || url.searchParams.has("error"))) return callback(request);
   if (request.method === "GET") {
     const tenantId = url.searchParams.get("tenantId") || "";
     if (!z.string().uuid().safeParse(tenantId).success) return json({ error: "tenant_id_required" }, 400);
