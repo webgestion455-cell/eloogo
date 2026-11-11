@@ -200,7 +200,7 @@ function AuthPage() {
                       Continuer avec Google
                     </Button>
                     <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={facebook} disabled={busy}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" className="mr-2 h-5 w-5 shrink-0">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0">
                         <circle cx="12" cy="12" r="12" fill="#1877F2"/>
                         <path fill="#fff" d="M13.5 20v-7h2.35l.35-2.73H13.5V8.53c0-.79.22-1.33 1.35-1.33h1.44V4.76c-.25-.03-1.1-.11-2.1-.11-2.08 0-3.5 1.27-3.5 3.6v2.02H8.34V13h2.35v7h2.81Z"/>
                       </svg>
