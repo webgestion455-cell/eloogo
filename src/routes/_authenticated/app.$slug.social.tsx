@@ -70,6 +70,7 @@ function SocialCommercePage() {
     queryKey: ["social-accounts", tenant.id],
     queryFn: () => apiRequest<SocialData>("GET", tenant.id),
     retry: 1,
+    refetchInterval: (query) => query.state.data?.publications.some((post) => post.status === "publishing") ? 10000 : false,
   });
   const productsQuery = useQuery({
     queryKey: ["social-products", tenant.id],
