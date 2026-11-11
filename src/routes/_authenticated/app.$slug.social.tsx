@@ -1,0 +1,244 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Facebook, Instagram, Music2, Share2, ExternalLink, Link2, Send, Trash2, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { useTenant } from "@/modules/tenant-context";
+import { PageHeader, Forbidden } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { formatMoney } from "@/lib/i18n";
+
+const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional() });
+type SocialAccount = {
+  id: string; provider: "facebook" | "instagram" | "tiktok"; account_type: string;
+  account_name: string; username: string | null; status: string; token_expires_at: string | null;
+};
+type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
+type SocialData = { accounts: SocialAccount[]; publications: { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null }[] };
+
+export const Route = createFileRoute("/_authenticated/app/$slug/social")({
+  validateSearch: searchSchema,
+  head: () => ({ meta: [{ title: "Réseaux sociaux — ElooGo" }, { name: "description", content: "Connectez vos réseaux sociaux et diffusez vos produits." }] }),
+  component: SocialCommercePage,
+});
+
+async function apiRequest<T>(method: "GET" | "POST", tenantId: string, body?: Record<string, unknown>): Promise<T> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Session expirée. Reconnectez-vous.");
+  const url = method === "GET" ? "/api/social?tenantId=" + encodeURIComponent(tenantId) : "/api/social";
+  const response = await fetch(url, {
+    method,
+    headers: { Authorization: "Bearer " + token, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
+    ...(method === "POST" ? { body: JSON.stringify({ ...body, tenantId }) } : {}),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message || result.error || "Opération indisponible.");
+  return result as T;
+}
+
+function platformName(provider: string) {
+  return provider === "facebook" ? "Facebook" : provider === "instagram" ? "Instagram" : "TikTok";
+}
+function platformIcon(provider: string) {
+  if (provider === "facebook") return Facebook;
+  if (provider === "instagram") return Instagram;
+  return Music2;
+}
+function accountHint(account: SocialAccount) {
+  if (account.provider === "facebook") return "Publication avec lien d'achat cliquable";
+  if (account.provider === "instagram") return "Publication photo. Les liens en légende ne sont pas cliquables";
+  return "Publication photo. La visibilité publique dépend de l'audit TikTok";
+}
+
+function SocialCommercePage() {
+  const { tenant, can } = useTenant();
+  const queryClient = useQueryClient();
+  const search = Route.useSearch();
+  const [busyProvider, setBusyProvider] = useState<string | null>(null);
+  const [selectedAccount, setSelectedAccount] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState("__site__");
+  const [caption, setCaption] = useState("");
+
+  const accountsQuery = useQuery({
+    queryKey: ["social-accounts", tenant.id],
+    queryFn: () => apiRequest<SocialData>("GET", tenant.id),
+    retry: 1,
+  });
+  const productsQuery = useQuery({
+    queryKey: ["social-products", tenant.id],
+    queryFn: async () => {
+      const { data, error } = await db.from("records").select("id,title,amount,status,data")
+        .eq("tenant_id", tenant.id).eq("kind", "product").eq("is_public", true)
+        .order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return (data ?? []) as Product[];
+    },
+    enabled: ["commerce", "fashion"].includes(tenant.sector),
+  });
+  const accounts = accountsQuery.data?.accounts ?? [];
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active"), [accounts]);
+  const products = productsQuery.data ?? [];
+  const chosenProduct = products.find((p) => p.id === selectedProduct);
+  const chosenAccount = activeAccounts.find((a) => a.id === selectedAccount);
+
+  useEffect(() => {
+    if (search.social_connected) toast.success("Compte " + platformName(search.social_connected) + " connecté.");
+    if (search.social_error) {
+      const messages: Record<string, string> = {
+        authorization_cancelled: "Connexion annulée.",
+        no_eligible_meta_accounts: "Aucune Page Facebook admissible trouvée. Vérifiez vos rôles et autorisations Meta.",
+        meta_credentials_missing: "Les identifiants Meta ne sont pas encore configurés sur le serveur.",
+        tiktok_credentials_missing: "Les identifiants TikTok ne sont pas encore configurés sur le serveur.",
+      };
+      toast.error(messages[search.social_error] || "Connexion impossible : " + search.social_error);
+    }
+  }, [search.social_connected, search.social_error]);
+
+  async function connect(provider: "facebook" | "tiktok") {
+    setBusyProvider(provider);
+    try {
+      const result = await apiRequest<{ authorizationUrl: string }>("POST", tenant.id, { action: "start", provider });
+      window.location.assign(result.authorizationUrl);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Connexion impossible.");
+      setBusyProvider(null);
+    }
+  }
+  async function disconnect(account: SocialAccount) {
+    if (!confirm("Déconnecter " + account.account_name + " de " + platformName(account.provider) + " ?")) return;
+    setBusyProvider(account.id);
+    try {
+      await apiRequest("POST", tenant.id, { action: "disconnect", accountId: account.id });
+      toast.success("Compte déconnecté.");
+      await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Déconnexion impossible."); }
+    finally { setBusyProvider(null); }
+  }
+  async function publish() {
+    if (!selectedAccount || !selectedProduct) return;
+    setBusyProvider("publish");
+    try {
+      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType: selectedProduct === "__site__" ? "site" : "product", ...(selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined });
+      toast.success("Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
+      setCaption("");
+      await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Publication impossible.";
+      if (message.includes("tiktok_public_posting_requires_audit")) toast.error("TikTok doit d'abord valider l'audit de publication publique.");
+      else if (message.includes("product_image_required")) toast.error("Ajoutez une image publique au produit avant de publier sur Instagram ou TikTok.");
+      else toast.error(message);
+    } finally { setBusyProvider(null); }
+  }
+
+  if (!can("settings.manage")) return <Forbidden />;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Réseaux sociaux" desc="Diffusez vos produits sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo." />
+      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+        <div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Comptes connectés</h2></div>
+        <p className="mt-1 text-sm text-muted-foreground">Chaque entreprise connecte ses propres comptes. ElooGo ne publie jamais sur un profil personnel Facebook.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border p-4">
+            <div className="flex items-center gap-2"><Facebook className="h-5 w-5" /><Instagram className="h-5 w-5" /><strong>Meta</strong></div>
+            <p className="mt-2 text-sm text-muted-foreground">Connectez une Page Facebook. Les comptes Instagram professionnels liés seront détectés automatiquement.</p>
+            <Button className="mt-3 w-full" variant="outline" onClick={() => void connect("facebook")} disabled={busyProvider !== null}>
+              {busyProvider === "facebook" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}Connecter Facebook et Instagram
+            </Button>
+          </div>
+          <div className="rounded-xl border p-4">
+            <div className="flex items-center gap-2"><Music2 className="h-5 w-5" /><strong>TikTok</strong></div>
+            <p className="mt-2 text-sm text-muted-foreground">Connectez un profil TikTok. La publication publique nécessite l'approbation de l'application par TikTok.</p>
+            <Button className="mt-3 w-full" variant="outline" onClick={() => void connect("tiktok")} disabled={busyProvider !== null}>
+              {busyProvider === "tiktok" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}Connecter TikTok
+            </Button>
+          </div>
+        </div>
+        {accountsQuery.isLoading && <p className="mt-4 text-sm text-muted-foreground">Chargement des comptes…</p>}
+        {accountsQuery.isError && <p className="mt-4 text-sm text-destructive">Impossible de charger les connexions. Vérifiez la configuration du module et réessayez.</p>}
+        <div className="mt-4 space-y-2">
+          {accounts.map((account) => {
+            const Icon = platformIcon(account.provider);
+            return <div key={account.id} className="flex flex-wrap items-center gap-3 rounded-xl border p-3">
+              <Icon className="h-5 w-5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{account.account_name}</p>
+                <p className="text-xs text-muted-foreground">{platformName(account.provider)}{account.username ? " · @" + account.username : ""} · {accountHint(account)}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" />Connecté</span>
+              <Button size="sm" variant="ghost" disabled={busyProvider !== null} onClick={() => void disconnect(account)} aria-label="Déconnecter"><Trash2 className="h-4 w-4" /></Button>
+            </div>;
+          })}
+          {!accountsQuery.isLoading && accounts.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Aucun compte connecté pour le moment.</p>}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+        <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
+        <p className="mt-1 text-sm text-muted-foreground">Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social.</p>
+        <div className="mt-4 grid gap-4">
+            <div className="space-y-1.5">
+              <Label>Contenu à publier</Label>
+              <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
+                <option value="__site__">Partager le site public</option>
+                {products.map((product) => <option key={product.id} value={product.id}>{product.title}{product.amount != null ? " · " + formatMoney(Number(product.amount), tenant.currency) : ""}</option>)}
+              </select>
+              {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Compte de destination</Label>
+              <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedAccount} onChange={(e) => setSelectedAccount(e.target.value)}>
+                <option value="">Sélectionner un compte connecté…</option>
+                {activeAccounts.map((account) => <option key={account.id} value={account.id}>{platformName(account.provider)} · {account.account_name}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Légende de la publication (facultatif)</Label>
+              <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} maxLength={2200} placeholder="Présentez votre produit, ses avantages et invitez les clients à visiter votre boutique…" />
+              <p className="text-right text-xs text-muted-foreground">{caption.length}/2200</p>
+            </div>
+            {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Voir le site public <ExternalLink className="h-3.5 w-3.5" /></a></div>}
+            {chosenProduct && <div className="rounded-xl border p-3">
+              <p className="font-semibold">{chosenProduct.title}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{chosenProduct.data.description ? String(chosenProduct.data.description) : "Produit ElooGo"}</p>
+              <a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug + "/produit/" + chosenProduct.id} target="_blank" rel="noreferrer">Voir la fiche publique <ExternalLink className="h-3.5 w-3.5" /></a>
+            </div>}
+            {chosenAccount && <p className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">{accountHint(chosenAccount)}. Le paiement reste sur le site public du commerçant.</p>}
+            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct)}>
+              {busyProvider === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Publier maintenant
+            </Button>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+        <div className="flex items-center gap-2"><AlertCircle className="h-5 w-5 text-muted-foreground" /><h2 className="font-semibold">À savoir avant publication</h2></div>
+        <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+          <li>• Facebook publie sur une Page professionnelle, avec un lien d'achat cliquable vers le produit ElooGo.</li>
+          <li>• Instagram exige un compte professionnel lié à une Page. Les liens dans les légendes ne sont pas cliquables.</li>
+          <li>• TikTok exige l'autorisation Content Posting API et un audit pour rendre les publications publiques.</li>
+          <li>• Les commandes, stocks et paiements restent gérés dans ElooGo. Aucune intégration ne contourne les règles des plateformes.</li>
+        </ul>
+      </section>
+
+      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+        <h2 className="font-semibold">Historique des publications</h2>
+        <div className="mt-3 space-y-2">
+          {(accountsQuery.data?.publications ?? []).map((post) => <div key={post.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+            <span className="font-medium">{platformName(post.provider)}</span>
+            <span className="text-muted-foreground">{post.status === "published" ? "Publié" : post.status === "publishing" ? "En cours" : post.status === "failed" ? "Échec" : "Brouillon"}</span>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{post.caption}</span>
+            {post.external_post_url && <a href={post.external_post_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline"><ExternalLink className="h-3 w-3" />Voir</a>}
+            {post.error_code && <span className="w-full text-xs text-destructive">{post.error_code}</span>}
+          </div>)}
+          {!accountsQuery.isLoading && (accountsQuery.data?.publications.length ?? 0) === 0 && <p className="text-sm text-muted-foreground">Aucune publication pour le moment.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
