@@ -211,11 +211,30 @@ async function listAccounts(request: Request, tenantId: string) {
   const auth = await authorizeTenant(request, tenantId);
   if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
   const [{ data: accounts, error }, { data: posts, error: postError }] = await Promise.all([
-    db.from("tenant_social_accounts").select("id,provider,account_type,external_account_id,account_name,username,token_expires_at,scopes,status,connected_at,disconnected_at").eq("tenant_id", tenantId).order("provider").order("account_name"),
+    db.from("tenant_social_accounts").select("id,tenant_id,provider,account_type,external_account_id,account_name,username,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status,connected_at,disconnected_at,metadata").eq("tenant_id", tenantId).order("provider").order("account_name"),
     db.from("tenant_social_publications").select("id,provider,source_type,source_id,caption,destination_url,external_post_url,status,error_code,scheduled_at,published_at,created_at").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(30),
   ]);
   if (error || postError) return json({ error: "social_data_unavailable" }, 500);
-  return json({ accounts: accounts ?? [], publications: posts ?? [] });
+  const safeAccounts = await Promise.all((accounts ?? []).map(async (account: Json) => {
+    let options = Array.isArray(account.metadata?.privacy_level_options) ? account.metadata.privacy_level_options as string[] : [];
+    const checkedAt = account.metadata?.creator_info_checked_at ? new Date(String(account.metadata.creator_info_checked_at)).getTime() : 0;
+    if (account.provider === "tiktok" && account.status === "active" && (!options.length || checkedAt < Date.now() - 6 * 60 * 60_000)) {
+      try {
+        const token = await usableAccessToken(account);
+        const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
+          method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
+        }));
+        options = Array.isArray(creator.data?.privacy_level_options) ? creator.data.privacy_level_options : [];
+        const metadata = { ...(account.metadata ?? {}), privacy_level_options: options, creator_info_checked_at: new Date().toISOString() };
+        await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() }).eq("id", account.id).eq("tenant_id", tenantId);
+      } catch (error) {
+        console.warn("[social tiktok creator info]", error);
+      }
+    }
+    const { access_token_ciphertext, refresh_token_ciphertext, tenant_id: _tenantId, metadata: _metadata, ...safe } = account;
+    return { ...safe, privacy_level_options: options };
+  }));
+  return json({ accounts: safeAccounts, publications: posts ?? [] });
 }
 function mediaUrl(value: unknown, tenantId: string): string {
   if (typeof value !== "string" || !value.trim()) return "";
@@ -231,6 +250,7 @@ async function publish(request: Request, body: Json) {
     sourceType: z.enum(["product", "site"]).default("product"),
     productId: z.string().uuid().optional(),
     caption: z.string().trim().max(2200).optional(),
+    privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
   }).safeParse(body);
   if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId)) return json({ error: "invalid_request" }, 400);
   const auth = await authorizeTenant(request, parsed.data.tenantId);
@@ -319,12 +339,13 @@ async function publish(request: Request, body: Json) {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
       }));
       const options = creator.data?.privacy_level_options ?? [];
-      if (!options.includes("PUBLIC_TO_EVERYONE")) return json({ error: "tiktok_public_posting_requires_audit", allowedPrivacyLevels: options }, 409);
+      const privacyLevel = parsed.data.privacyLevel;
+      if (!privacyLevel || !options.includes(privacyLevel)) return json({ error: "tiktok_privacy_level_not_allowed", allowedPrivacyLevels: options }, 422);
       const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
         body: JSON.stringify({
-          post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 2200), privacy_level: "PUBLIC_TO_EVERYONE", disable_comment: false, auto_add_music: false },
-          source_info: { source: "PULL_FROM_URL", photo_images: [imageUrl] },
+          post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: false, auto_add_music: false, brand_organic_toggle: true, brand_content_toggle: false },
+          source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: [imageUrl] },
           post_mode: "DIRECT_POST", media_type: "PHOTO",
         }),
       }));
