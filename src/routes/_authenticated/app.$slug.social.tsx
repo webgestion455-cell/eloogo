@@ -88,7 +88,7 @@ function SocialCommercePage() {
     },
     enabled: ["commerce", "fashion"].includes(tenant.sector),
   });
-  const roomQuery = useQuery({ queryKey: ["social-rooms", tenant.id], queryFn: async () => { const { data, error } = await db.from("records").select("id,title,amount,status,data").eq("tenant_id", tenant.id).eq("kind", "room").eq("is_public", true).order("created_at", { ascending: false }).limit(100); if (error) throw error; return (data ?? []) as Product[]; }, enabled: tenant.sector === "hotel" });
+  const roomQuery = useQuery({ queryKey: ["social-rooms", tenant.id], queryFn: async () => { const { data, error } = await db.from("records").select("id,title,amount,status,data").eq("tenant_id", tenant.id).eq("kind", "room").eq("is_public", true).eq("status", "disponible").order("created_at", { ascending: false }).limit(100); if (error) throw error; return (data ?? []) as Product[]; }, enabled: tenant.sector === "hotel" });
   const serviceQuery = useQuery({ queryKey: ["social-services", tenant.id], queryFn: async () => { const { data, error } = await db.from("records").select("id,title,amount,status,data").eq("tenant_id", tenant.id).eq("kind", "service").eq("is_public", true).order("created_at", { ascending: false }).limit(100); if (error) throw error; return (data ?? []) as Product[]; }, enabled: tenant.sector === "clinic" });
   const accounts = accountsQuery.data?.accounts ?? [];
   const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active" && a.publish_enabled), [accounts]);
