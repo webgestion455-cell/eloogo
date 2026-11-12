@@ -59,8 +59,8 @@ function accountHint(account: SocialAccount) {
 
 function SocialCommercePage() {
   const { tenant, can } = useTenant();
-  const socialEligible = ["commerce", "fashion", "restaurant", "hotel", "construction"].includes(tenant.sector);
-  const siteOnly = tenant.sector === "construction";
+  const socialEligible = ["commerce", "fashion", "restaurant", "hotel", "construction", "school"].includes(tenant.sector);
+  const siteOnly = ["construction", "school"].includes(tenant.sector);
   const queryClient = useQueryClient();
   const search = Route.useSearch();
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
@@ -165,7 +165,7 @@ function SocialCommercePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Réseaux sociaux" desc={siteOnly ? "Diffusez votre site et vos réalisations sur Facebook, Instagram et TikTok. Les demandes restent gérées sur votre site ElooGo." : "Diffusez vos produits, votre menu, vos offres et votre vitrine sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo."} />
+      <PageHeader title="Réseaux sociaux" desc={tenant.sector === "school" ? "Diffusez votre établissement, vos programmes et les informations de préinscription. Les inscriptions restent gérées sur votre site ElooGo." : siteOnly ? "Diffusez votre site et vos réalisations sur Facebook, Instagram et TikTok. Les demandes restent gérées sur votre site ElooGo." : "Diffusez vos produits, votre menu, vos offres et votre vitrine sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo."} />
       <section className="overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-4 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Synchronisation intelligente</h2></div><p className="mt-2 max-w-2xl text-sm text-muted-foreground">À chaque ajout ou modification d’un produit public ou d’un plat disponible, ElooGo prépare une présentation commerciale et la diffuse sur les Pages Facebook et comptes Instagram activés.</p></div><span className="rounded-full border bg-background px-3 py-1 text-xs font-semibold text-primary">{activeAccounts.length ? "Automatisation prête" : "À configurer"}</span></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Contenus suivis</p><p className="mt-1 text-sm font-semibold">Produits · Menus · Plats</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Présentation</p><p className="mt-1 text-sm font-semibold">Description · Prix · Hashtags</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Action adaptée</p><p className="mt-1 text-sm font-semibold">Acheter · Commander · Réserver</p></div></div>
@@ -202,7 +202,7 @@ function SocialCommercePage() {
 
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">{siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social."}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{tenant.sector === "school" ? "Partagez votre site, vos programmes et vos informations de préinscription, puis choisissez le réseau social." : siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social."}</p>
         <div className="mt-4 grid gap-4">
             <div className="space-y-1.5">
               <Label>Contenu à publier</Label>
