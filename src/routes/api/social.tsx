@@ -7,6 +7,8 @@ const APP_URL = (process.env.PUBLIC_APP_URL || "https://eloogo.app").replace(/\/
 const CALLBACK_URL = APP_URL + "/api/social";
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
+// New Meta Business apps use a saved login configuration instead of URL scopes.
+const META_SOCIAL_LOGIN_CONFIG_ID = (process.env.META_SOCIAL_LOGIN_CONFIG_ID || "").trim();
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
 // Social Commerce is available only to sectors with a relevant public-facing offer.
@@ -441,7 +443,15 @@ async function handler(request: Request) {
       const appId = process.env.META_SOCIAL_APP_ID;
       if (!appId) return json({ error: "meta_credentials_missing" }, 503);
       target = new URL("https://www.facebook.com/" + META_VERSION + "/dialog/oauth");
-      target.search = new URLSearchParams({ client_id: appId, redirect_uri: CALLBACK_URL, state, response_type: "code", scope: META_SCOPES.join(",") }).toString();
+      const oauthParams = new URLSearchParams({ client_id: appId, redirect_uri: CALLBACK_URL, state, response_type: "code" });
+      if (META_SOCIAL_LOGIN_CONFIG_ID) {
+        // Unified Login / Facebook Login for Business: permissions are defined in Meta.
+        oauthParams.set("config_id", META_SOCIAL_LOGIN_CONFIG_ID);
+      } else {
+        // Legacy OAuth for Meta apps that still accept explicit permission scopes.
+        oauthParams.set("scope", META_SCOPES.join(","));
+      }
+      target.search = oauthParams.toString();
     } else {
       const clientKey = process.env.TIKTOK_CLIENT_KEY;
       if (!clientKey) return json({ error: "tiktok_credentials_missing" }, 503);
