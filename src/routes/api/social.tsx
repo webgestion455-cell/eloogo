@@ -474,8 +474,43 @@ async function publish(request: Request, body: Json) {
     return json({ error: "publication_failed", message: message.slice(0, 240) }, 502);
   }
 }
+function xmlEscape(value: unknown): string {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&apos;");
+}
+async function catalogFeed(request: Request) {
+  const url = new URL(request.url);
+  const tenantId = url.searchParams.get("tenantId") || "";
+  const token = url.searchParams.get("token") || "";
+  if (!z.string().uuid().safeParse(tenantId).success || token.length < 32) return new Response("Not found", { status: 404 });
+  const { data: feed } = await db.from("tenant_social_catalog_feeds").select("token_hash").eq("tenant_id", tenantId).maybeSingle();
+  if (!feed || feed.token_hash !== await sha(token)) return new Response("Not found", { status: 404 });
+  const { data: tenant } = await db.from("tenants").select("id,slug,name,sector,currency,locale,status").eq("id", tenantId).maybeSingle();
+  if (!tenant || tenant.status !== "active") return new Response("Not found", { status: 404 });
+  const rows: Json[] = [];
+  if (["commerce", "fashion", "restaurant"].includes(tenant.sector)) {
+    const { data } = await db.from("records").select("id,title,amount,status,data").eq("tenant_id", tenantId).eq("kind", "product").eq("is_public", true).order("created_at", { ascending: false }).limit(5000);
+    for (const item of data ?? []) {
+      const d = (item.data && typeof item.data === "object" ? item.data : {}) as Json;
+      const image = mediaUrl(d.image || d.image_url, tenantId); if (!image) continue;
+      rows.push({ id: item.id, title: item.title, description: d.description || item.title, price: item.amount ?? d.price ?? 0, image, link: APP_URL + "/s/" + encodeURIComponent(tenant.slug) + "/produit/" + encodeURIComponent(item.id), availability: ["archived", "inactive", "unavailable"].includes(String(item.status || "").toLowerCase()) ? "out of stock" : "in stock" });
+    }
+  }
+  if (tenant.sector === "restaurant") {
+    const { data } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("tenant_id", tenantId).eq("available", true).order("sort").limit(5000);
+    for (const item of data ?? []) {
+      const image = mediaUrl(item.image_url, tenantId); if (!image) continue;
+      rows.push({ id: item.id, title: item.name, description: item.description || item.name, price: item.price || 0, image, link: APP_URL + "/s/" + encodeURIComponent(tenant.slug) + "#menu-item-" + encodeURIComponent(item.id), availability: "in stock" });
+    }
+  }
+  const currency = String(tenant.currency || "XOF").toUpperCase();
+  const money = (value: unknown) => { const amount = Number(value); return (Number.isFinite(amount) ? amount : 0).toFixed(["XOF", "XAF"].includes(currency) ? 0 : 2) + " " + currency; };
+  const items = rows.map((item) => "<item><g:id>" + xmlEscape(item.id) + "</g:id><g:title>" + xmlEscape(item.title) + "</g:title><g:description>" + xmlEscape(item.description) + "</g:description><g:availability>" + item.availability + "</g:availability><g:condition>new</g:condition><g:price>" + xmlEscape(money(item.price)) + "</g:price><g:link>" + xmlEscape(item.link) + "</g:link><g:image_link>" + xmlEscape(item.image) + "</g:image_link><g:brand>" + xmlEscape(tenant.name) + "</g:brand></item>").join("");
+  const body = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>${xmlEscape(tenant.name)} — Catalogue ElooGo</title><link>${APP_URL}/s/${encodeURIComponent(tenant.slug)}</link><description>Catalogue produits synchronisé depuis ElooGo</description>${items}</channel></rss>`;
+  return new Response(body, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+}
 async function handler(request: Request) {
   const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname.endsWith("/catalog")) return catalogFeed(request);
   if (request.method === "GET" && url.searchParams.has("state") && (url.searchParams.has("code") || url.searchParams.has("error"))) return callback(request);
   if (request.method === "GET") {
     const tenantId = url.searchParams.get("tenantId") || "";
@@ -522,6 +557,16 @@ async function handler(request: Request) {
       .eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).select("id").maybeSingle();
     if (error || !data) return json({ error: "social_account_not_found" }, 404);
     return json({ disconnected: true });
+  }
+  if (body.action === "create_catalog_feed") {
+    const parsed = z.object({ action: z.literal("create_catalog_feed"), tenantId: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) return json({ error: "invalid_request" }, 400);
+    const auth = await authorizeTenant(request, parsed.data.tenantId);
+    if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const { error } = await db.from("tenant_social_catalog_feeds").upsert({ tenant_id: auth.tenant.id, token_hash: await sha(token), created_by: auth.user.id, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+    if (error) return json({ error: "catalog_feed_create_failed" }, 500);
+    return json({ feedUrl: APP_URL + "/api/social/catalog?tenantId=" + encodeURIComponent(auth.tenant.id) + "&token=" + encodeURIComponent(token) });
   }
   if (body.action === "select_meta_accounts") {
     const parsed = z.object({ action: z.literal("select_meta_accounts"), tenantId: z.string().uuid(), candidateIds: z.array(z.string().uuid()).min(1).max(100) }).safeParse(body);
