@@ -305,6 +305,7 @@ async function publish(request: Request, body: Json) {
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
   if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
+  if (parsed.data.sourceType !== "site" && Array.isArray(account.metadata?.publish_sources) && !account.metadata.publish_sources.includes(parsed.data.sourceType)) return json({ error: "social_destination_source_not_enabled" }, 403);
 
   let sourceType: "product" | "menu_item" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
