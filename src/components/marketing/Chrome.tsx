@@ -81,7 +81,73 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
           <div className="space-y-3">
             <Logo />
             <p className="max-w-xs text-sm text-muted-foreground">L'infrastructure SaaS qui donne à chaque entreprise son site, son dashboard et ses outils métier.</p>
-            <a href="https://eloogo.app" className="text-sm font-medium hover:text-pink">eloogo.app</a>\n            <a href="/developers/" className="block text-sm font-medium text-primary hover:underline">Développeurs &amp; API <span aria-hidden="true">↗</span></a>
+<a href="/developers/" className="block text-sm font-medium text-primary hover:underline">Développeurs &amp; API <span aria-hidden="true">↗</span></a>
+          </div>
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8">
+            <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
+            <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"], ["/secteurs", "Tous les secteurs"]]} />
+            <FooterCol title="Entreprise" items={[["/assistance", "Centre d’assistance"], ["/carrieres", "Carrières"], ["/partenaires", "Partenaires"], ["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
+          </div>
+        </div>
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
+          <p>© {new Date().getFullYear()} ElooGo. Tous droits réservés.</p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1"><Link to="/privacy" className="hover:text-foreground">Politique de confidentialité</Link><Link to="/terms" className="hover:text-foreground">Conditions d'utilisation</Link><Link to="/data-deletion" className="hover:text-foreground">Suppression des données</Link><button type="button" onClick={openCookieSettings} className="hover:text-foreground">Cookies</button></p>
+        </div>
+      </footer>
+      <div className="h-16 md:hidden" />
+      <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+        {[{ to: "/", label: "Accueil" }, { to: "/fonctionnalites", label: "Produit" }, { to: "/secteurs", label: "Secteurs" }, { to: "/tarifs", label: "Tarifs" }, { to: "/auth", label: "Compte" }].map((l) => (
+          <Link key={l.to} to={l.to} activeOptions={{ exact: l.to === "/" }} className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-muted-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
+            <span className="h-1.5 w-1.5 rounded-full bg-primary opacity-0 transition [[aria-current=page]_&]:opacity-100" />{l.label}
+          </Link>
+        ))}
+      </nav>
+      <PublicSupportChatWidget />
+    </div>
+  );
+}
+
+function FooterCol({ title, items }: { title: string; items: [string, string][] }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-sm font-semibold">{title}</p>
+      <ul className="mt-3 space-y-2 break-words text-xs text-muted-foreground sm:text-sm">
+        {items.map(([to, l]) => <li key={l}><Link to={to} className="hover:text-foreground">{l}</Link></li>)}
+      </ul>
+    </div>
+  );
+}
+
+function CtaBand() {
+  return (
+    <section className="px-5 py-20">
+      <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-hero px-6 py-16 text-center text-primary-foreground md:py-24">
+        <div className="bg-grid absolute inset-0 opacity-30 invert" />
+        <h2 className="relative mx-auto max-w-2xl text-4xl font-semibold md:text-5xl">Lancez votre espace aujourd'hui.</h2>
+        <p className="relative mx-auto mt-4 max-w-lg text-primary-foreground/70">Site public, dashboard et outils métier prêts en quelques minutes. Sans carte bancaire.</p>
+        <Button asChild size="lg" variant="secondary" className="relative mt-8 rounded-full">
+          <Link to="/auth" search={{ mode: "signup" }}>Créer mon espace <ArrowRight className="ml-1 h-4 w-4" /></Link>
+        </Button>
+      </Reveal>
+    </section>
+  );
+}
+
+export function PageHero({ eyebrow, title, text }: { eyebrow: string; title: string; text: string }) {
+  return (
+    <section className="relative overflow-hidden">
+      <img src={bgImg} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-25 dark:opacity-20" />
+      <div className="bg-aurora" />
+      <div className="bg-grid absolute inset-0" />
+      <div className="relative mx-auto max-w-4xl px-5 pb-16 pt-20 text-center md:pt-28">
+        <p className="animate-rise text-sm font-medium text-muted-foreground">{eyebrow}</p>
+        <h1 className="text-gradient animate-rise mt-4 text-4xl font-semibold leading-[1.05] md:text-6xl">{title}</h1>
+        <p className="animate-rise mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">{text}</p>
+      </div>
+    </section>
+  );
+}
+
           </div>
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8">
             <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
