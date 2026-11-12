@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Fingerprint, ShieldCheck, LockKeyhole, ArrowRight } from "lucide-react";
+import { Fingerprint, ShieldCheck, ArrowRight } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { AuthOrb } from "@/components/motion/Anim";
 import { ThemeToggle } from "@/lib/theme";
