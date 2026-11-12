@@ -172,7 +172,7 @@ function AuthPage() {
     } catch { toast.error("La réinitialisation a échoué. Réessayez."); } finally { setBusy(false); }
   }
 
-  async function startSocialLogin(provider: "google" | "facebook") {
+  async function startSocialLogin(provider: "google" | "facebook" | "custom:instagram-login" | "custom:tiktok-login") {
     setBusy(true);
     try {
       const redirect = new URL("/auth", window.location.origin);
@@ -188,11 +188,8 @@ function AuthPage() {
       });
       if (error) throw error;
     } catch (error) {
-      toast.error(
-        provider === "facebook"
-          ? "Connexion Facebook impossible. Vérifiez la configuration du fournisseur Facebook dans Supabase."
-          : "Connexion Google impossible pour le moment.",
-      );
+      const providerLabel = provider === "custom:instagram-login" ? "Instagram" : provider === "custom:tiktok-login" ? "TikTok" : provider === "facebook" ? "Facebook" : "Google";
+      toast.error(`Connexion ${providerLabel} impossible. Vérifiez que le fournisseur est activé et configuré dans Supabase Authentication.`);
       setBusy(false);
     }
   }
@@ -203,6 +200,14 @@ function AuthPage() {
 
   async function facebook() {
     await startSocialLogin("facebook");
+  }
+
+  async function instagram() {
+    await startSocialLogin("custom:instagram-login");
+  }
+
+  async function tiktok() {
+    await startSocialLogin("custom:tiktok-login");
   }
 
   async function signInWithBiometricPasskey() {
@@ -298,14 +303,22 @@ function AuthPage() {
                         <path fill="#FBBC05" d="M12.8 28c-.4-1.2-.7-2.6-.7-4s.2-2.8.7-4v-5.2H5.9C4.5 17.6 3.7 20.7 3.7 24s.8 6.4 2.2 9.2l6.9-5.2z"/>
                         <path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.8 29.5 4 24 4 16 4 9.2 8.4 5.9 14.8l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"/>
                       </svg>
-                      Continuer avec Google
+                      {busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-current/25 border-t-current" /> Redirection…</> : "Continuer avec Google"}
                     </Button>
                     <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={facebook} disabled={busy}>
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0">
                         <circle cx="12" cy="12" r="12" fill="#1877F2"/>
                         <path fill="#fff" d="M13.5 20v-7h2.35l.35-2.73H13.5V8.53c0-.79.22-1.33 1.35-1.33h1.44V4.76c-.25-.03-1.1-.11-2.1-.11-2.08 0-3.5 1.27-3.5 3.6v2.02H8.34V13h2.35v7h2.81Z"/>
                       </svg>
-                      Continuer avec Facebook
+                      {busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-current/25 border-t-current" /> Redirection…</> : "Continuer avec Facebook"}
+                    </Button>
+                    <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={instagram} disabled={busy}>
+                      <span className="flex h-5 w-5 items-center justify-center rounded-md bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 text-[10px] font-bold text-white">◎</span>
+                      {busy ? "Redirection…" : "Continuer avec Instagram"}
+                    </Button>
+                    <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={tiktok} disabled={busy}>
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-black text-xs font-bold text-white">♪</span>
+                      {busy ? "Redirection…" : "Continuer avec TikTok"}
                     </Button>
                   </div>
                   {mode === "signin" && <Button type="button" variant="outline" className="mt-3 w-full min-h-11 justify-center gap-2" onClick={() => void signInWithBiometricPasskey()} disabled={busy}><Fingerprint className="h-5 w-5" />Se connecter avec une clé biométrique</Button>}
