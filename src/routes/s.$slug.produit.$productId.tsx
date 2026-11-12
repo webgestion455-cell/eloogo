@@ -35,8 +35,9 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
     const { product, site } = loaderData;
     const description = String(product.data.description ?? site.content.seo.description ?? "").slice(0, 300);
     const title = `${product.title} — ${site.content.brand.name}`;
-    const image = typeof product.data.image === "string" && product.data.image.startsWith("https://")
-      ? product.data.image
+    const imageCandidate = product.data.image || product.data.image_url;
+    const image = typeof imageCandidate === "string" && imageCandidate.startsWith("https://")
+      ? imageCandidate
       : undefined;
     return {
       meta: [
