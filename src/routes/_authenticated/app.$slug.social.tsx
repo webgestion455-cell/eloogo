@@ -19,6 +19,7 @@ type SocialAccount = {
   account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; picture_url?: string | null; category?: string | null; publish_enabled?: boolean;
 };
 type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
+type MenuItem = { id: string; name: string; description: string | null; price: number; image_url: string | null; available: boolean };
 type SocialData = { accounts: SocialAccount[]; publications: { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null }[] };
 
 export const Route = createFileRoute("/_authenticated/app/$slug/social")({
@@ -85,9 +86,21 @@ function SocialCommercePage() {
     },
     enabled: ["commerce", "fashion"].includes(tenant.sector),
   });
+  const menuQuery = useQuery({
+    queryKey: ["social-menu-items", tenant.id],
+    queryFn: async () => {
+      const { data, error } = await db.from("menu_items").select("id,name,description,price,image_url,available")
+        .eq("tenant_id", tenant.id).eq("available", true).order("sort", { ascending: true }).limit(100);
+      if (error) throw error;
+      return (data ?? []) as MenuItem[];
+    },
+    enabled: tenant.sector === "restaurant",
+  });
   const accounts = accountsQuery.data?.accounts ?? [];
   const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active" && a.publish_enabled !== false), [accounts]);
   const products = productsQuery.data ?? [];
+  const menuItems = menuQuery.data ?? [];
+  const chosenMenuItem = selectedProduct.startsWith("menu:") ? menuItems.find((item) => item.id === selectedProduct.slice(5)) : undefined;
   const chosenProduct = products.find((p) => p.id === selectedProduct);
   const chosenAccount = activeAccounts.find((a) => a.id === selectedAccount);
   useEffect(() => {
@@ -144,7 +157,8 @@ function SocialCommercePage() {
     if (!selectedAccount || !selectedProduct) return;
     setBusyProvider("publish");
     try {
-      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType: selectedProduct === "__site__" ? "site" : "product", ...(selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel } : {}) });
+      const isMenuItem = selectedProduct.startsWith("menu:");
+      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType: selectedProduct === "__site__" ? "site" : isMenuItem ? "menu_item" : "product", ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel } : {}) });
       toast.success("Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
       setCaption("");
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
@@ -219,15 +233,16 @@ function SocialCommercePage() {
 
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">{siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social."}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine, un produit ou un plat de votre catalogue, puis choisissez la destination sociale."}</p>
         <div className="mt-4 grid gap-4">
             <div className="space-y-1.5">
               <Label>Contenu à publier</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
                 <option value="__site__">Partager le site public</option>
                 {!siteOnly && products.map((product) => <option key={product.id} value={product.id}>{product.title}{product.amount != null ? " · " + formatMoney(Number(product.amount), tenant.currency) : ""}</option>)}
+                {tenant.sector === "restaurant" && menuItems.map((item) => <option key={item.id} value={"menu:" + item.id}>{item.name}{item.price != null ? " · " + formatMoney(Number(item.price), tenant.currency) : ""}</option>)}
               </select>
-              {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}
+              {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}{tenant.sector === "restaurant" && menuItems.length === 0 && !menuQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun plat disponible dans votre menu. Vous pouvez tout de même partager votre site.</p>}
             </div>
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2"><Label>Compte de destination</Label><span className="text-xs text-muted-foreground">{activeAccounts.length} destination(s) sélectionnée(s)</span></div>
@@ -243,6 +258,10 @@ function SocialCommercePage() {
               <p className="text-right text-xs text-muted-foreground">{caption.length}/2200</p>
             </div>
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Voir le site public <ExternalLink className="h-3.5 w-3.5" /></a></div>}
+            {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">
+              {chosenMenuItem.image_url ? <img src={chosenMenuItem.image_url} alt={chosenMenuItem.name} className="h-16 w-16 shrink-0 rounded-lg object-cover" /> : <div className="h-16 w-16 shrink-0 rounded-lg bg-muted" />}
+              <div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat du menu ElooGo"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p></div>
+            </div>}
             {chosenProduct && <div className="rounded-xl border p-3">
               <p className="font-semibold">{chosenProduct.title}</p>
               <p className="mt-1 text-sm text-muted-foreground">{chosenProduct.data.description ? String(chosenProduct.data.description) : "Produit ElooGo"}</p>
