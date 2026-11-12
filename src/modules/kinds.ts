@@ -71,7 +71,7 @@ export const KINDS: Kind[] = [
     icon: GraduationCap,
     fields: [
       T("Nom complet de l'élève"),
-      { key: "matricule", label: "Matricule / ID", type: "text", list: true, required: true, hint: "Ex : MAT-2026-001" },
+      { key: "matricule", label: "Matricule / ID", type: "text", list: true, required: false, hint: "Laissez vide pour générer automatiquement un matricule unique." },
       { key: "class", label: "Classe / Promotion", type: "ref", ref: "class", list: true, required: true },
       { key: "parent", label: "Parent / Responsable légal", type: "text", list: true },
       PH,
