@@ -483,7 +483,7 @@ begin
     ),'draft',now() from ranked
   on conflict (tenant_id,period_id,student_id) do update
     set average=excluded.average, rank=excluded.rank, subject_results=excluded.subject_results,
-        generated_at=now()
+        appreciation=excluded.appreciation, attendance_summary=excluded.attendance_summary, generated_at=now()
     where public.school_report_cards.status <> 'published';
 
   get diagnostics v_count = row_count;
