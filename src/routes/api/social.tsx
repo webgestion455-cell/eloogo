@@ -365,7 +365,7 @@ async function publish(request: Request, body: Json) {
     metadata = { menu_item_name: sourceTitle };
     const price = new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(item.price || 0));
     defaultCaption = [sourceTitle, item.description, price].filter(Boolean).join("\n\n");
-    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "#menu-item-" + encodeURIComponent(item.id);
+    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/menu/" + encodeURIComponent(item.id);
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
       .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
@@ -501,7 +501,7 @@ export async function catalogFeed(request: Request) {
     const { data } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("tenant_id", tenantId).eq("available", true).order("sort").limit(5000);
     for (const item of data ?? []) {
       const image = mediaUrl(item.image_url, tenantId); if (!image) continue;
-      rows.push({ id: item.id, title: item.name, description: item.description || item.name, price: item.price || 0, image, link: APP_URL + "/s/" + encodeURIComponent(tenant.slug) + "#menu-item-" + encodeURIComponent(item.id), availability: "in stock" });
+      rows.push({ id: item.id, title: item.name, description: item.description || item.name, price: item.price || 0, image, link: APP_URL + "/s/" + encodeURIComponent(tenant.slug) + "/menu/" + encodeURIComponent(item.id), availability: "in stock" });
     }
   }
   const currency = String(tenant.currency || "XOF").toUpperCase();
