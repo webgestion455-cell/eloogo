@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Forbidden } from "@/components/PageHeader";
 import { Logo } from "@/components/Logo";
 import { MfaGate } from "@/components/security/MfaGate";
+import { TenantAdminMfaGate } from "@/components/security/TenantAdminMfaGate";
 import { ThemeToggle } from "@/lib/theme";
 import { bottomNavFor, navFor, roleLabel } from "@/modules/registry";
 import { TenantProvider, makeCtx, type Tenant } from "@/modules/tenant-context";
@@ -18,8 +19,13 @@ import { ElooGoSupportChat } from "@/components/support/ElooGoSupportChat";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/app/$slug")({
-  component: () => <MfaGate><TenantLayout /></MfaGate>,
+  component: TenantRoute,
 });
+
+function TenantRoute() {
+  const { slug } = Route.useParams();
+  return <MfaGate><TenantAdminMfaGate slug={slug}><TenantLayout /></TenantAdminMfaGate></MfaGate>;
+}
 
 function TenantLayout() {
   const { slug } = Route.useParams();
