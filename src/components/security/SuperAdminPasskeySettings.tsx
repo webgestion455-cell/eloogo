@@ -12,16 +12,21 @@ export function SuperAdminPasskeySettings() {
   const [busy, setBusy] = useState(false);
   const [supported, setSupported] = useState(false);
   const [secure, setSecure] = useState(false);
+  const [setupError, setSetupError] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const { data, error } = await supabase.auth.passkey.list();
       if (error) throw error;
+      setSetupError("");
       setItems((data ?? []) as PasskeyItem[]);
     } catch (error) {
       console.error("[superadmin passkeys]", error);
-      toast.error("Impossible de charger les clés d’accès. Vérifiez que Passkeys est activé dans Supabase Auth.");
+      const message = error instanceof Error ? error.message : "";
+      setSetupError(/passkey_disabled/i.test(message)
+        ? "La fonction Passkeys n’est pas encore activée dans Supabase. Activez-la dans Authentication → Passkeys avec le domaine eloogo.app."
+        : "La liste des clés d’accès est momentanément indisponible.");
     } finally {
       setLoading(false);
     }
@@ -89,6 +94,7 @@ export function SuperAdminPasskeySettings() {
           <div className="flex items-center gap-3 rounded-xl border p-3"><ScanFace className="h-6 w-6 shrink-0 text-primary" /><div><p className="text-sm font-medium">Reconnaissance faciale</p><p className="text-xs text-muted-foreground">Selon les capacités de l’appareil</p></div></div>
         </div>
         {(!supported || !secure) && <div className="mt-4 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>{!secure ? "Ouvrez ElooGo sur une connexion HTTPS pour configurer une clé d’accès." : "Ce navigateur ne propose pas WebAuthn. Essayez un navigateur récent compatible."}</p></div>}
+        {setupError && <div className="mt-4 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>{setupError}</p></div>}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button onClick={() => void addPasskey()} disabled={busy || !supported || !secure}><ShieldCheck className="mr-2 h-4 w-4" />{busy ? "Veuillez patienter…" : "Ajouter une clé biométrique"}</Button>
           <Button variant="outline" onClick={() => void refresh()} disabled={loading || busy}><RefreshCw className="mr-2 h-4 w-4" />Actualiser</Button>
