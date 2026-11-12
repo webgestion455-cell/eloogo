@@ -37,10 +37,31 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
-  console.error(error);
+  console.error("[ElooGo root route failure]", error);
   const router = useRouter();
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    // The editor-only reporting hook is absent in production. Forward the
+    // sanitized browser exception to a same-origin Pages Function.
+    const detail = {
+      type: "tanstack_root_error",
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack?.slice(0, 12000) : undefined,
+      route: window.location.pathname,
+      build: "5b80ae38025f9a712921c247073ecd66051af218",
+      at: new Date().toISOString(),
+    };
+    try {
+      void fetch("/api/client-errors", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(detail),
+        keepalive: true,
+        credentials: "same-origin",
+      }).catch(() => undefined);
+    } catch {
+      // Diagnostics must never interfere with the error fallback.
+    }
   }, [error]);
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
