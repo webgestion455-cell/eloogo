@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { AuthOrb, MailFly } from "@/components/motion/Anim";
 import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startSignup, verifySignup, startPasswordReset, completePasswordReset, startSocialEmailOtp, completeSocialEmailOtp } from "@/lib/otp.functions";
 import { ThemeToggle } from "@/lib/theme";
-import { ShieldCheck, Lock, Globe2, Fingerprint } from "lucide-react";
+import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
 const search = z.object({ mode: z.enum(["signin", "signup", "forgot"]).optional(), next: z.string().optional() });
 
@@ -210,26 +210,6 @@ function AuthPage() {
     await startSocialLogin("custom:tiktok-login");
   }
 
-  async function signInWithBiometricPasskey() {
-    if (!window.isSecureContext || !("PublicKeyCredential" in window)) {
-      toast.error("La connexion biométrique nécessite un navigateur compatible et une connexion HTTPS.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const { error } = await supabase.auth.signInWithPasskey();
-      if (error) throw error;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      toast.error(/passkey_disabled/i.test(message)
-        ? "La connexion par clé biométrique doit d’abord être activée dans Supabase Authentication → Passkeys."
-        : /not found|credential/i.test(message)
-          ? "Aucune clé d’accès correspondante. Connectez-vous avec votre méthode habituelle puis ajoutez-en une dans les paramètres Super Admin."
-          : "La connexion biométrique a échoué ou a été annulée.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const title = mode === "signup" ? "Créer votre compte" : mode === "forgot" ? "Mot de passe oublié" : "Bon retour";
 
@@ -293,38 +273,6 @@ function AuthPage() {
             </div>
           ) : (
             <>
-              {mode !== "forgot" && (
-                <>
-                  <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={google} disabled={busy}>
-                      <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
-                        <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.6-4.1 6v5h6.7c3.9-3.6 6-8.8 6-14.7z"/>
-                        <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5c-1.8 1.2-4.1 2-6.8 2-5.2 0-9.6-3.5-11.2-8.2H5.9v5.2C9.2 39.6 16 44 24 44z"/>
-                        <path fill="#FBBC05" d="M12.8 28c-.4-1.2-.7-2.6-.7-4s.2-2.8.7-4v-5.2H5.9C4.5 17.6 3.7 20.7 3.7 24s.8 6.4 2.2 9.2l6.9-5.2z"/>
-                        <path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.8 29.5 4 24 4 16 4 9.2 8.4 5.9 14.8l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"/>
-                      </svg>
-                      {busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-current/25 border-t-current" /> Redirection…</> : "Continuer avec Google"}
-                    </Button>
-                    <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={facebook} disabled={busy}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0">
-                        <circle cx="12" cy="12" r="12" fill="#1877F2"/>
-                        <path fill="#fff" d="M13.5 20v-7h2.35l.35-2.73H13.5V8.53c0-.79.22-1.33 1.35-1.33h1.44V4.76c-.25-.03-1.1-.11-2.1-.11-2.08 0-3.5 1.27-3.5 3.6v2.02H8.34V13h2.35v7h2.81Z"/>
-                      </svg>
-                      {busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-current/25 border-t-current" /> Redirection…</> : "Continuer avec Facebook"}
-                    </Button>
-                    <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={instagram} disabled={busy}>
-                      <span className="flex h-5 w-5 items-center justify-center rounded-md bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 text-[10px] font-bold text-white">◎</span>
-                      {busy ? "Redirection…" : "Continuer avec Instagram"}
-                    </Button>
-                    <Button type="button" variant="outline" className="w-full min-h-11 justify-center gap-2" onClick={tiktok} disabled={busy}>
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-black text-xs font-bold text-white">♪</span>
-                      {busy ? "Redirection…" : "Continuer avec TikTok"}
-                    </Button>
-                  </div>
-                  {mode === "signin" && <Button type="button" variant="outline" className="mt-3 w-full min-h-11 justify-center gap-2" onClick={() => void signInWithBiometricPasskey()} disabled={busy}><Fingerprint className="h-5 w-5" />Se connecter avec une clé biométrique</Button>}
-                  <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />ou<span className="h-px flex-1 bg-border" /></div>
-                </>
-              )}
               <form onSubmit={submit} className="space-y-4">
                 {mode === "signup" && (
                   <div className="space-y-1.5"><Label htmlFor="name">Nom complet</Label><Input id="name" placeholder="Ex. Awa Koné" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></div>
@@ -335,6 +283,33 @@ function AuthPage() {
                 )}
                 <Button type="submit" className="w-full" disabled={busy}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le code" : "Se connecter"}</Button>
               </form>
+              {mode !== "forgot" && (
+                <div className="mt-5 space-y-3">
+                  <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[.14em] text-muted-foreground"><span className="h-px flex-1 bg-border" />Ou continuer avec<span className="h-px flex-1 bg-border" /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={google} disabled={busy}>
+                      <svg aria-hidden="true" viewBox="0 0 48 48" className="h-4 w-4 shrink-0"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.6-4.1 6v5h6.7c3.9-3.6 6-8.8 6-14.7z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5c-1.8 1.2-4.1 2-6.8 2-5.2 0-9.6-3.5-11.2-8.2H5.9v5.2C9.2 39.6 16 44 24 44z"/><path fill="#FBBC05" d="M12.8 28c-.4-1.2-.7-2.6-.7-4s.2-2.8.7-4v-5.2H5.9C4.5 17.6 3.7 20.7 3.7 24s.8 6.4 2.2 9.2l6.9-5.2z"/><path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.8 29.5 4 24 4 16 4 9.2 8.4 5.9 14.8l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"/></svg>
+                      {busy ? "Redirection…" : "Google"}
+                    </Button>
+                    <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={facebook} disabled={busy}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.5 20v-7h2.35l.35-2.73H13.5V8.53c0-.79.22-1.33 1.35-1.33h1.44V4.76c-.25-.03-1.1-.11-2.1-.11-2.08 0-3.5 1.27-3.5 3.6v2.02H8.34V13h2.35v7h2.81Z"/></svg>
+                      {busy ? "Redirection…" : "Facebook"}
+                    </Button>
+                    <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={instagram} disabled={busy}>
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 text-[10px] font-bold text-white">◎</span>
+                      {busy ? "Redirection…" : "Instagram"}
+                    </Button>
+                    <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={tiktok} disabled={busy}>
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-black text-[10px] font-bold text-white">♪</span>
+                      {busy ? "Redirection…" : "TikTok"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-4 border-t border-border pt-3 text-center">
+                <Link to="/superadmin-login" className="text-xs font-medium text-muted-foreground underline-offset-4 transition hover:text-primary hover:underline">Accès réservé au Super Admin ElooGo</Link>
+              </div>
               <div className="mt-6 flex flex-col gap-1 text-sm">
                 {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => { setResetStage("email"); setResetCode(""); setMode("forgot"); }}>Mot de passe oublié ?</button>}
                 {mode !== "signup" ? (
