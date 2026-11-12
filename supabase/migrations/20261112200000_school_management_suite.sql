@@ -819,6 +819,8 @@ begin
   update public.school_periods p set status='closed'
     from public.school_academic_years y
     where p.academic_year_id=y.id and y.status='closed' and p.status <> 'closed';
+  update public.school_invoices set status='overdue'
+    where due_date < current_date and status in ('issued','partial');
   return v_count;
 end $$;
 revoke all on function public.school_close_all_expired_years() from public,anon,authenticated;
