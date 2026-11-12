@@ -4,7 +4,7 @@ import { StatusAnim } from "@/components/motion/Anim";
 
 type State = "idle" | "checking" | "error" | "success";
 
-/** 4-digit code entry with auto-advance, paste support, shake on error and success animation. */
+/** Configurable four- or six-digit ElooGo code entry with auto-advance, paste support and animated feedback. */
 export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, showBack = true, digits = 4, title, description, successTitle = "Compte vérifié", successDescription = "Préparation de votre espace…", expiryText, onInput, showResend = true }: { email: string; state: State; msg?: string; onComplete: (code: string) => void; onResend: () => void; onBack: () => void; showBack?: boolean; digits?: 4 | 6; title?: string; description?: string; successTitle?: string; successDescription?: string; expiryText?: string; onInput?: () => void; showResend?: boolean }) {
   const [d, setD] = useState(Array.from({ length: digits }, () => ""));
   const refs = useRef<(HTMLInputElement | null)[]>([]);
