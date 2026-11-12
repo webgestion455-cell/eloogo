@@ -826,3 +826,82 @@ begin
     perform cron.schedule('eloogo-school-year-auto-close','5 0 * * *','select public.school_close_all_expired_years();');
   end if;
 end $$;
+
+
+-- Teachers can enter and submit their own grades, but only school administrators can validate.
+drop policy if exists school_grades_tenant_access on public.school_grades;
+create policy school_grades_read on public.school_grades for select to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'rec.grade'));
+create policy school_grades_insert on public.school_grades for insert to authenticated
+with check (public.has_tenant_permission(tenant_id,'school.manage') or
+  (public.has_tenant_permission(tenant_id,'rec.grade') and entered_by=auth.uid() and status in ('draft','submitted')));
+create policy school_grades_update on public.school_grades for update to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or
+  (public.has_tenant_permission(tenant_id,'rec.grade') and entered_by=auth.uid() and status in ('draft','submitted')))
+with check (public.has_tenant_permission(tenant_id,'school.manage') or
+  (public.has_tenant_permission(tenant_id,'rec.grade') and entered_by=auth.uid() and status in ('draft','submitted')));
+create policy school_grades_delete on public.school_grades for delete to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage'));
+
+drop policy if exists school_exams_tenant_access on public.school_exams;
+create policy school_exams_read on public.school_exams for select to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'rec.grade'));
+create policy school_exams_write on public.school_exams for all to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage'))
+with check (public.has_tenant_permission(tenant_id,'school.manage'));
+
+drop policy if exists school_report_cards_tenant_access on public.school_report_cards;
+create policy school_report_cards_read on public.school_report_cards for select to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'rec.grade'));
+create policy school_report_cards_write on public.school_report_cards for all to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage'))
+with check (public.has_tenant_permission(tenant_id,'school.manage'));
+
+create or replace function public.school_guard_exam_validation()
+returns trigger language plpgsql security invoker set search_path=public as $$
+begin
+  if new.status in ('validated','published') and not public.has_tenant_permission(new.tenant_id,'school.manage') then
+    raise exception 'exam_validation_requires_school_admin';
+  end if;
+  return new;
+end $$;
+drop trigger if exists school_exam_validation_guard on public.school_exams;
+create trigger school_exam_validation_guard before insert or update on public.school_exams
+for each row execute function public.school_guard_exam_validation();
+
+create or replace function public.school_guard_report_publication()
+returns trigger language plpgsql security invoker set search_path=public as $$
+begin
+  if new.status='published' and not public.has_tenant_permission(new.tenant_id,'school.manage') then
+    raise exception 'report_publication_requires_school_admin';
+  end if;
+  return new;
+end $$;
+drop trigger if exists school_report_publication_guard on public.school_report_cards;
+create trigger school_report_publication_guard before insert or update on public.school_report_cards
+for each row execute function public.school_guard_report_publication();
+
+create or replace function public.school_library_stock_guard()
+returns trigger language plpgsql security definer set search_path=public as $$
+declare v_available integer;
+begin
+  if tg_op='INSERT' then
+    select available_copies into v_available from public.school_library_books
+      where id=new.book_id and tenant_id=new.tenant_id for update;
+    if v_available is null or v_available < 1 then raise exception 'library_book_unavailable'; end if;
+    update public.school_library_books set available_copies=available_copies-1
+      where id=new.book_id and tenant_id=new.tenant_id;
+    return new;
+  elsif tg_op='UPDATE' then
+    if old.status <> 'returned' and new.status='returned' then
+      update public.school_library_books set available_copies=least(total_copies,available_copies+1)
+        where id=old.book_id and tenant_id=old.tenant_id;
+      new.returned_at:=coalesce(new.returned_at,current_date);
+    end if;
+    return new;
+  end if;
+  return new;
+end $$;
+drop trigger if exists school_library_stock_guard on public.school_library_loans;
+create trigger school_library_stock_guard before insert or update of status on public.school_library_loans
+for each row execute function public.school_library_stock_guard();
