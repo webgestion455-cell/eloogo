@@ -1,7 +1,7 @@
 import { kindsFor } from "./kinds";
 import {
   LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation, ClipboardCheck, Boxes,
-  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, Star, MessageSquareText, MessageCircle, Share2, type LucideIcon,
+  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, Star, MessageSquareText, MessageCircle, Share2, School, type LucideIcon,
 } from "lucide-react";
 
 /** Sectors the platform can host. Only "available" ones can be created today. */
@@ -69,6 +69,7 @@ export const NAV: NavItem[] = [
   { to: "orders", key: "orders", label: "Commandes", icon: Receipt, perm: "orders.view", module: "restaurant" },
   { to: "cash", key: "cash", label: "Caisse", icon: Wallet, perm: "cash.manage", module: "restaurant" },
   { to: "attendance", key: "attendance", label: "Présences & absences", icon: ClipboardCheck, perm: "rec.attendance", module: "school" },
+  { to: "school", key: "school-management", label: "Gestion scolaire", icon: School, perm: "school.manage", module: "school" },
   { to: "orders", key: "commerce-orders", label: "Commandes clients", icon: Receipt, perm: "orders.view", module: "commerce" },
   { to: "kitchen", key: "kitchen", label: "Écran cuisine", icon: ChefHat, perm: "kitchen.view", module: "restaurant" },
   { to: "menu", key: "menu", label: "Menu", icon: UtensilsCrossed, perm: "menu.manage", module: "restaurant" },
