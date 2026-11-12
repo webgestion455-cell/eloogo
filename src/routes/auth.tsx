@@ -214,7 +214,7 @@ function AuthPage() {
   const title = mode === "signup" ? "Créer votre compte" : mode === "forgot" ? "Mot de passe oublié" : "Bon retour";
 
   return (
-    <div className="grid min-h-screen md:grid-cols-2">
+    <div className="grid min-h-[100svh] md:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between dark:text-foreground">
         <div className="pointer-events-none absolute inset-0 bg-pink-glow opacity-60" />
         <div className="relative"><Logo inverted /></div>
@@ -228,12 +228,12 @@ function AuthPage() {
         </div>
         <p className="relative text-xs opacity-60">© ElooGo</p>
       </div>
-      <div className="flex items-center justify-center p-6">
+      <div className="flex items-start justify-center px-4 py-3 sm:items-center sm:p-6">
         <div className="w-full max-w-sm">
           <div className="flex items-center justify-between"><span className="md:hidden"><Logo /></span><ThemeToggle className="ml-auto" /></div>
-          <div className="mt-6 flex justify-center text-foreground">{sent || mode === "forgot" ? <MailFly className="h-24 w-24" /> : <AuthOrb className="h-24 w-24" />}</div>
-          <h1 className="mt-4 text-center text-3xl font-semibold text-foreground">{title}</h1>
-          <p className="mt-2 text-center text-sm text-muted-foreground">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Récupérez votre accès avec un code sécurisé envoyé par e-mail." : "Connectez-vous pour accéder à vos espaces."}</p>
+          <div className="mt-2 flex justify-center text-foreground sm:mt-6">{sent || mode === "forgot" ? <MailFly className="h-14 w-14 sm:h-24 sm:w-24" /> : <AuthOrb className="h-14 w-14 sm:h-24 sm:w-24" />}</div>
+          <h1 className="mt-2 text-center text-2xl font-semibold text-foreground sm:mt-4 sm:text-3xl">{title}</h1>
+          <p className="mt-1 text-center text-sm text-muted-foreground sm:mt-2">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Récupérez votre accès avec un code sécurisé envoyé par e-mail." : "Connectez-vous pour accéder à vos espaces."}</p>
           {socialEmailRequired ? (
             <div className="mt-6 space-y-4">
               {!socialOtpSent ? (
@@ -284,7 +284,7 @@ function AuthPage() {
                 <Button type="submit" className="w-full" disabled={busy}>{busy ? "Patientez…" : mode === "signup" ? "Créer mon compte" : mode === "forgot" ? "Envoyer le code" : "Se connecter"}</Button>
               </form>
               {mode !== "forgot" && (
-                <div className="mt-5 space-y-3">
+                <div className="mt-3 space-y-2 sm:mt-5 sm:space-y-3">
                   <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[.14em] text-muted-foreground"><span className="h-px flex-1 bg-border" />Ou continuer avec<span className="h-px flex-1 bg-border" /></div>
                   <div className="grid grid-cols-2 gap-2">
                     <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={google} disabled={busy}>
@@ -307,15 +307,13 @@ function AuthPage() {
                 </div>
               )}
 
-              {mode === "signin" && <div className="mt-4 border-t border-border pt-3 text-center">
-                <Link to="/superadmin-login" className="text-xs font-medium text-muted-foreground underline-offset-4 transition hover:text-primary hover:underline">Accès réservé au Super Admin ElooGo</Link>
-              </div>}
-              <div className="mt-6 flex flex-col gap-1 text-sm">
-                {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => { setResetStage("email"); setResetCode(""); setMode("forgot"); }}>Mot de passe oublié ?</button>}
+              {mode === "signin" &&  }
+              <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 text-sm sm:mt-5 sm:gap-3 sm:pt-4">
+                {mode === "signin" && <button type="button" className="self-end rounded-md px-2 py-1 font-semibold text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:bg-primary/5 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => { setResetStage("email"); setResetCode(""); setMode("forgot"); }}>Mot de passe oublié ?</button>}
                 {mode !== "signup" ? (
-                  <button type="button" className="text-left font-medium text-primary" onClick={() => setMode("signup")}>Pas encore de compte ? Créer un espace</button>
+                  <p className="text-center text-muted-foreground">Pas encore de compte ? <button type="button" className="inline-flex min-h-9 items-center rounded-md px-2 font-bold text-primary underline decoration-primary/50 underline-offset-4 transition-colors hover:bg-primary/5 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => setMode("signup")}>Créer un espace</button></p>
                 ) : (
-                  <button type="button" className="text-left font-medium text-primary" onClick={() => setMode("signin")}>Déjà un compte ? Se connecter</button>
+                  <p className="text-center text-muted-foreground">Déjà un compte ? <button type="button" className="inline-flex min-h-9 items-center rounded-md px-2 font-bold text-primary underline decoration-primary/50 underline-offset-4 transition-colors hover:bg-primary/5 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => setMode("signin")}>Se connecter</button></p>
                 )}
               </div>
             </>
