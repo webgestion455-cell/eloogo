@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Search, Pencil, Trash2, Download, Globe, FileText, Printer, Copy } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, formatDateTime, statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { getKind, type Field } from "@/modules/kinds";
@@ -28,6 +29,15 @@ export const Route = createFileRoute("/_authenticated/app/$slug/m/$kind")({
   }),
   component: RecordsPage,
 });
+
+async function syncSocialSource(tenantId: string, sourceId: string) {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return;
+  const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType: "product", sourceId }) });
+  if (!response.ok) throw new Error("La synchronisation sociale n’a pas pu démarrer.");
+  return await response.json() as { synced?: number; results?: { ok: boolean; error?: string }[] };
+}
 
 export type Rec = {
   id: string;
@@ -203,9 +213,9 @@ function RecordsPage() {
       is_public: Boolean(edit.is_public),
       data: recordData,
     };
-    const { error } = edit.id
-      ? await db.from("records").update(payload).eq("id", edit.id)
-      : await db.from("records").insert(payload);
+    const { data: savedRecord, error } = edit.id
+      ? await db.from("records").update(payload).eq("id", edit.id).select("id").maybeSingle()
+      : await db.from("records").insert(payload).select("id").maybeSingle();
     if (error) {
       const databaseMessage = String(error.message ?? "");
       if (databaseMessage.includes("records_school_matricule_unique")) return toast.error("Ce matricule est déjà attribué à un élève inscrit de cet établissement.");
@@ -227,6 +237,12 @@ function RecordsPage() {
       return toast.error(friendlyError(error));
     }
     toast.success("Enregistré");
+    if (kind.id === "product" && ["commerce", "fashion", "restaurant", "hotel"].includes(tenant.sector) && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && savedRecord?.id) {
+      void syncSocialSource(tenant.id, String(savedRecord.id)).then((result) => {
+        if (result?.synced) toast.success("Publication automatique envoyée sur " + result.synced + " destination(s).");
+        else if (result?.results?.some((item) => !item.ok)) toast.warning("Produit enregistré ; certaines publications nécessitent une vérification.");
+      }).catch(() => toast.warning("Produit enregistré ; la synchronisation sociale sera à relancer."));
+    }
     setEdit(null);
     setExistingPortalCodeHash(null);
     if (portalCodeToReveal) setSavedPortalCode(portalCodeToReveal);
