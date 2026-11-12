@@ -28,7 +28,8 @@ export async function runSchoolDailyMaintenance() {
     const { data: claimed, error: claimError } = await supabaseAdmin.from("school_student_access_outbox")
       .update({status:"sending",next_attempt_at:claimUntil}).eq("id",message.id).eq("status","pending").select("id").maybeSingle();
     if (claimError || !claimed) continue;
-    const hasStudentCode = Boolean(message.student_portal_code);
+    const studentCode = message.student_portal_code ?? "";
+    const hasStudentCode = studentCode.length > 0;
     const response = await fetch("https://api.resend.com/emails", {
       method:"POST",
       headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},
@@ -36,7 +37,7 @@ export async function runSchoolDailyMaintenance() {
         from:process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>",
         to:[message.recipient_email],
         subject:"Accès scolaire de "+message.student_name+" — "+message.school_name,
-        html:`<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(message.school_name)}</p><h1 style="font-size:22px">Votre accès scolaire est prêt</h1><p>Bonjour ${escape(message.recipient_name)}, le dossier de <b>${escape(message.student_name)}</b> est disponible.</p><p>Matricule : <b>${escape(message.matricule)}</b></p>${hasStudentCode?`<p>Code du portail élève : <b style="letter-spacing:2px">${escape(message.student_portal_code)}</b></p>`:""}<p>Code du portail famille : <b style="letter-spacing:2px;font-size:20px">${escape(message.family_code)}</b></p><p><a href="https://eloogo.app/portail-famille/${encodeURIComponent(message.school_slug)}">Ouvrir le portail famille</a></p><p style="font-size:12px;color:#777">Ne partagez pas ces codes. En cas de perte, contactez le secrétariat pour les renouveler.</p></main></body></html>`,
+        html:`<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(message.school_name)}</p><h1 style="font-size:22px">Votre accès scolaire est prêt</h1><p>Bonjour ${escape(message.recipient_name)}, le dossier de <b>${escape(message.student_name)}</b> est disponible.</p><p>Matricule : <b>${escape(message.matricule)}</b></p>${hasStudentCode?`<p>Code du portail élève : <b style="letter-spacing:2px">${escape(studentCode)}</b></p><p><a href="https://eloogo.app/portail/${encodeURIComponent(message.school_slug)}">Ouvrir le portail élève</a></p>`:""}<p>Code du portail famille : <b style="letter-spacing:2px;font-size:20px">${escape(message.family_code)}</b></p><p><a href="https://eloogo.app/portail-famille/${encodeURIComponent(message.school_slug)}">Ouvrir le portail famille</a></p><p style="font-size:12px;color:#777">Ne partagez pas ces codes. En cas de perte, contactez le secrétariat pour les renouveler.</p></main></body></html>`,
       }),
     });
     if (response.ok) {
