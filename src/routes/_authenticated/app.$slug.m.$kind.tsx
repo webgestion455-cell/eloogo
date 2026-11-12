@@ -17,6 +17,7 @@ import { ImageField } from "@/components/forms/ImageField";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { exportTableToPdf, type OfficialReceiptData } from "@/lib/pdf-export";
 import { ReceiptModal } from "@/components/receipts/ReceiptModal";
+import { sendStudentPortalAccess } from "@/lib/student.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/m/$kind")({
   head: () => ({
@@ -129,9 +130,21 @@ function RecordsPage() {
     return v == null ? "" : String(v);
   };
 
+  function generateStudentMatricule() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    const suffix = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+    return `ELG-${new Date().getFullYear()}-${suffix}`;
+  }
+
   function openNewRecord() {
     setExistingPortalCodeHash(null);
-    setEdit({ data: {}, status: statusField?.options?.[0] ?? null, is_public: Boolean(kind?.publicable) });
+    setEdit({
+      data: kind?.id === "student" ? { matricule: generateStudentMatricule() } : {},
+      status: statusField?.options?.[0] ?? null,
+      is_public: Boolean(kind?.publicable),
+    });
   }
 
   function openRecord(record: Rec) {
@@ -237,6 +250,26 @@ function RecordsPage() {
       return toast.error(friendlyError(error));
     }
     toast.success("Enregistré");
+    if (kind.id === "student" && portalCodeToReveal && savedRecord?.id && recordData.parent_email) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (!accessToken) throw new Error("Session expirée");
+        const delivery = await sendStudentPortalAccess({
+          data: {
+            accessToken,
+            tenantId: tenant.id,
+            studentId: String(savedRecord.id),
+            slug: tenant.slug,
+            code: portalCodeToReveal,
+          },
+        });
+        if (delivery.ok) toast.success("Les identifiants du portail ont été envoyés à l’adresse du responsable légal.");
+        else toast.warning("Élève enregistré. L’e-mail d’accès n’a pas pu être envoyé ; remettez le code affiché au responsable légal.");
+      } catch {
+        toast.warning("Élève enregistré. L’e-mail d’accès n’a pas pu être envoyé ; remettez le code affiché au responsable légal.");
+      }
+    }
     const socialSourceType = kind.id === "product" && ["commerce", "fashion", "restaurant"].includes(tenant.sector) ? "product" : kind.id === "room" && tenant.sector === "hotel" ? "room" : kind.id === "service" && tenant.sector === "clinic" ? "service" : null;
     if (socialSourceType && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && (socialSourceType !== "room" || String(payload.status || "").toLowerCase() === "disponible") && savedRecord?.id) {
       void syncSocialSource(tenant.id, String(savedRecord.id), socialSourceType).then((result) => {
