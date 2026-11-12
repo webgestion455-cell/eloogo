@@ -104,7 +104,7 @@ export const startTenantAdminMfa = createServerFn({ method: "POST" })
       await ctx.supabaseAdmin.from("email_otps").delete().eq("email", challenge);
       return { ok: false as const, reason: "email_delivery_failed" as const };
     }
-    return { ok: true as const, emailHint: maskEmail(ctx.user.email) };
+    return { ok: true as const, emailHint: maskEmail(ctx.email) };
   });
 
 export const verifyTenantAdminMfa = createServerFn({ method: "POST" })
