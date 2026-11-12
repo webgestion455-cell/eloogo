@@ -237,7 +237,7 @@ function RecordsPage() {
       return toast.error(friendlyError(error));
     }
     toast.success("Enregistré");
-    if (kind.id === "product" && payload.is_public && savedRecord?.id) {
+    if (kind.id === "product" && ["commerce", "fashion", "restaurant", "hotel"].includes(tenant.sector) && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && savedRecord?.id) {
       void syncSocialSource(tenant.id, String(savedRecord.id)).then((result) => {
         if (result?.synced) toast.success("Publication automatique envoyée sur " + result.synced + " destination(s).");
         else if (result?.results?.some((item) => !item.ok)) toast.warning("Produit enregistré ; certaines publications nécessitent une vérification.");
