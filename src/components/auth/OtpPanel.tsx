@@ -15,7 +15,7 @@ export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, show
 
   function put(i: number, value: string) {
     onInput?.();
-    const entered = value.replace(/\\D/g, "");
+    const entered = value.replace(/\D/g, "");
     if (!entered) { const nextDigits = [...d]; nextDigits[i] = ""; setD(nextDigits); return; }
     const nextDigits = [...d];
     for (let k = 0; k < entered.length && i + k < digits; k++) nextDigits[i + k] = entered[k]!;
