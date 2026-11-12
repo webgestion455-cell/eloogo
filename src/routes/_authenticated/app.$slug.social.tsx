@@ -58,6 +58,8 @@ function accountHint(account: SocialAccount) {
 
 function SocialCommercePage() {
   const { tenant, can } = useTenant();
+  const socialEligible = ["commerce", "fashion", "restaurant", "hotel", "construction"].includes(tenant.sector);
+  const siteOnly = tenant.sector === "construction";
   const queryClient = useQueryClient();
   const search = Route.useSearch();
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
@@ -146,10 +148,11 @@ function SocialCommercePage() {
   }
 
   if (!can("settings.manage")) return <Forbidden />;
+  if (!socialEligible) return <div className="space-y-3"><PageHeader title="Réseaux sociaux" desc="Cette fonctionnalité n’est pas disponible pour ce secteur d’activité." /><p className="text-sm text-muted-foreground">Social Commerce est réservé aux secteurs Commerce, Mode & couture, Restaurant, Hôtel et à la promotion du site pour le BTP.</p></div>;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Réseaux sociaux" desc="Diffusez vos produits sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo." />
+      <PageHeader title="Réseaux sociaux" desc={siteOnly ? "Diffusez votre site et vos réalisations sur Facebook, Instagram et TikTok. Les demandes restent gérées sur votre site ElooGo." : "Diffusez vos produits, votre menu, vos offres et votre vitrine sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo."} />
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
         <div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Comptes connectés</h2></div>
         <p className="mt-1 text-sm text-muted-foreground">Chaque entreprise connecte ses propres comptes. ElooGo ne publie jamais sur un profil personnel Facebook.</p>
@@ -190,13 +193,13 @@ function SocialCommercePage() {
 
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social."}</p>
         <div className="mt-4 grid gap-4">
             <div className="space-y-1.5">
               <Label>Contenu à publier</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
                 <option value="__site__">Partager le site public</option>
-                {products.map((product) => <option key={product.id} value={product.id}>{product.title}{product.amount != null ? " · " + formatMoney(Number(product.amount), tenant.currency) : ""}</option>)}
+                {!siteOnly && products.map((product) => <option key={product.id} value={product.id}>{product.title}{product.amount != null ? " · " + formatMoney(Number(product.amount), tenant.currency) : ""}</option>)}
               </select>
               {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}
             </div>
