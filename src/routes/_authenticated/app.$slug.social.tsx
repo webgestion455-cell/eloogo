@@ -16,7 +16,7 @@ import { formatMoney } from "@/lib/i18n";
 const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional() });
 type SocialAccount = {
   id: string; provider: "facebook" | "instagram" | "tiktok"; account_type: string;
-  account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; picture_url?: string | null; category?: string | null; publish_enabled?: boolean;
+  account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; publish_enabled: boolean; publish_sources?: string[]; picture_url?: string | null; category?: string | null;
 };
 type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
 type MenuItem = { id: string; name: string; description: string | null; price: number; image_url: string | null; available: boolean };
@@ -86,23 +86,16 @@ function SocialCommercePage() {
     },
     enabled: ["commerce", "fashion"].includes(tenant.sector),
   });
-  const menuQuery = useQuery({
-    queryKey: ["social-menu-items", tenant.id],
-    queryFn: async () => {
-      const { data, error } = await db.from("menu_items").select("id,name,description,price,image_url,available")
-        .eq("tenant_id", tenant.id).eq("available", true).order("sort", { ascending: true }).limit(100);
-      if (error) throw error;
-      return (data ?? []) as MenuItem[];
-    },
-    enabled: tenant.sector === "restaurant",
-  });
   const accounts = accountsQuery.data?.accounts ?? [];
-  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active" && a.publish_enabled !== false), [accounts]);
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active" && a.publish_enabled), [accounts]);
   const products = productsQuery.data ?? [];
+  const menuQuery = useQuery({ queryKey: ["social-menu", tenant.id], queryFn: async () => { const { data, error } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("tenant_id", tenant.id).eq("available", true).order("sort").limit(100); if (error) throw error; return (data ?? []) as MenuItem[]; }, enabled: tenant.sector === "restaurant" });
   const menuItems = menuQuery.data ?? [];
   const chosenMenuItem = selectedProduct.startsWith("menu:") ? menuItems.find((item) => item.id === selectedProduct.slice(5)) : undefined;
   const chosenProduct = products.find((p) => p.id === selectedProduct);
-  const chosenAccount = activeAccounts.find((a) => a.id === selectedAccount);
+  const selectedSourceType = selectedProduct.startsWith("menu:") ? "menu_item" : selectedProduct === "__site__" ? "site" : "product";
+  const eligibleAccounts = activeAccounts.filter((account) => selectedSourceType === "site" || !account.publish_sources?.length || account.publish_sources.includes(selectedSourceType));
+  const chosenAccount = eligibleAccounts.find((a) => a.id === selectedAccount);
   useEffect(() => {
     if (chosenAccount?.provider === "tiktok") {
       const options = chosenAccount.privacy_level_options ?? [];
@@ -133,15 +126,11 @@ function SocialCommercePage() {
       setBusyProvider(null);
     }
   }
-  async function configureAccount(account: SocialAccount, publishEnabled: boolean) {
+  async function configureAccount(account: SocialAccount, publishEnabled: boolean, publishSources = account.publish_sources ?? ["product", "menu_item"]) {
     setBusyProvider(account.id);
-    try {
-      await apiRequest("POST", tenant.id, { action: "configure", accountId: account.id, publishEnabled });
-      toast.success(publishEnabled ? "Page ajoutée aux destinations de publication." : "Page retirée des destinations de publication.");
-      await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Mise à jour impossible.");
-    } finally { setBusyProvider(null); }
+    try { await apiRequest("POST", tenant.id, { action: "configure", accountId: account.id, publishEnabled, publishSources }); toast.success(publishEnabled ? "Destination ajoutée à la synchronisation automatique." : "Destination retirée de la synchronisation automatique."); await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] }); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Mise à jour impossible."); }
+    finally { setBusyProvider(null); }
   }
   async function disconnect(account: SocialAccount) {
     if (!confirm("Déconnecter " + account.account_name + " de " + platformName(account.provider) + " ?")) return;
@@ -167,7 +156,6 @@ function SocialCommercePage() {
       if (message.includes("unaudited_client_can_only_post_to_private_accounts")) toast.error("TikTok limite encore cette application aux publications privées. Un audit est nécessaire pour publier publiquement.");
       else if (message.includes("tiktok_privacy_level_not_allowed")) toast.error("Ce niveau de confidentialité n’est pas disponible pour ce compte TikTok.");
       else if (message.includes("product_image_required")) toast.error("Ajoutez une image publique au produit avant de publier sur Instagram ou TikTok.");
-      else if (message.includes("social_destination_not_enabled")) toast.error("Activez d’abord cette page dans la liste des destinations autorisées.");
       else toast.error(message);
     } finally { setBusyProvider(null); }
   }
@@ -178,9 +166,13 @@ function SocialCommercePage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Réseaux sociaux" desc={siteOnly ? "Diffusez votre site et vos réalisations sur Facebook, Instagram et TikTok. Les demandes restent gérées sur votre site ElooGo." : "Diffusez vos produits, votre menu, vos offres et votre vitrine sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo."} />
+      <section className="overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-4 shadow-soft sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Synchronisation intelligente</h2></div><p className="mt-2 max-w-2xl text-sm text-muted-foreground">À chaque ajout ou modification d’un produit public ou d’un plat disponible, ElooGo prépare une présentation commerciale et la diffuse sur les Pages Facebook et comptes Instagram activés.</p></div><span className="rounded-full border bg-background px-3 py-1 text-xs font-semibold text-primary">{activeAccounts.length ? "Automatisation prête" : "À configurer"}</span></div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Contenus suivis</p><p className="mt-1 text-sm font-semibold">Produits · Menus · Plats</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Présentation</p><p className="mt-1 text-sm font-semibold">Description · Prix · Hashtags</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Action adaptée</p><p className="mt-1 text-sm font-semibold">Acheter · Commander · Réserver</p></div></div>
+      </section>
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
         <div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Comptes connectés</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Sélectionnez les Pages et profils à utiliser pour vos publications. Vous pouvez en activer plusieurs et laisser les autres connectés sans les utiliser. ElooGo ne publie jamais sur un profil personnel Facebook.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Chaque entreprise connecte ses propres comptes. ElooGo ne publie jamais sur un profil personnel Facebook.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border p-4">
             <div className="flex items-center gap-2"><Facebook className="h-5 w-5" /><Instagram className="h-5 w-5" /><strong>Meta</strong></div>
@@ -199,33 +191,10 @@ function SocialCommercePage() {
         </div>
         {accountsQuery.isLoading && <p className="mt-4 text-sm text-muted-foreground">Chargement des comptes…</p>}
         {accountsQuery.isError && <p className="mt-4 text-sm text-destructive">Impossible de charger les connexions. Vérifiez la configuration du module et réessayez.</p>}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground"><span>{accounts.length} compte(s) connecté(s)</span><span>{activeAccounts.length} destination(s) autorisée(s) pour publier</span></div>
-        <div className="mt-3 space-y-2">
+        <div className="mt-4 space-y-2">
           {accounts.map((account) => {
             const Icon = platformIcon(account.provider);
-            return <div key={account.id} className="group flex min-w-0 flex-col gap-3 rounded-2xl border bg-background p-3 transition-colors hover:border-primary/40 sm:flex-row sm:items-center sm:p-4">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full border bg-muted">
-                  {account.picture_url ? <img src={account.picture_url} alt={account.account_name} className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full w-full items-center justify-center"><Icon className="h-5 w-5 text-muted-foreground" /></div>}
-                  <span className="absolute bottom-0 right-0 rounded-full border-2 border-background bg-emerald-500 p-1" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{account.account_name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{platformName(account.provider)}{account.username ? " · @" + account.username : ""}{account.category ? " · " + account.category : ""}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{accountHint(account)}</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 sm:ml-auto sm:border-0 sm:pt-0">
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input type="checkbox" className="h-4 w-4 accent-primary" checked={account.publish_enabled !== false} disabled={busyProvider !== null || account.status !== "active"} onChange={(e) => void configureAccount(account, e.target.checked)} />
-                  <span className="font-medium">Autoriser les publications</span>
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" />Connecté</span>
-                  <Button size="sm" variant="ghost" disabled={busyProvider !== null} onClick={() => void disconnect(account)} aria-label={"Déconnecter " + account.account_name}><Trash2 className="h-4 w-4" /></Button>
-                </div>
-              </div>
-            </div>;
+            return <div key={account.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-background p-3 sm:flex-row sm:items-center sm:p-4"><div className="flex min-w-0 items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">{account.picture_url ? <img src={account.picture_url} alt="" className="h-full w-full object-cover" /> : <Icon className="h-5 w-5" />}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{account.account_name}</p><p className="truncate text-xs text-muted-foreground">{platformName(account.provider)}{account.username ? " · @" + account.username : ""}{account.category ? " · " + account.category : ""}</p></div></div><div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 sm:ml-auto sm:border-0 sm:pt-0"><label className="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={account.publish_enabled} disabled={busyProvider !== null || account.status !== "active"} onChange={(e) => void configureAccount(account, e.target.checked)} /><span className="font-medium">Synchronisation automatique</span></label><div className="flex flex-wrap gap-3 text-xs text-muted-foreground"><label className="flex items-center gap-1"><input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={account.publish_sources?.includes("product") ?? true} disabled={busyProvider !== null || account.status !== "active"} onChange={(e) => void configureAccount(account, account.publish_enabled, (account.publish_sources ?? ["product", "menu_item"]).filter((s) => s !== "product").concat(e.target.checked ? ["product"] : []))} />Produits</label>{tenant.sector === "restaurant" && <label className="flex items-center gap-1"><input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={account.publish_sources?.includes("menu_item") ?? true} disabled={busyProvider !== null || account.status !== "active"} onChange={(e) => void configureAccount(account, account.publish_enabled, (account.publish_sources ?? ["product", "menu_item"]).filter((s) => s !== "menu_item").concat(e.target.checked ? ["menu_item"] : []))} />Plats & menus</label>}</div><div className="flex items-center gap-2"><span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" />Connecté</span><Button size="sm" variant="ghost" disabled={busyProvider !== null} onClick={() => void disconnect(account)} aria-label="Déconnecter"><Trash2 className="h-4 w-4" /></Button></div></div></div>;
           })}
           {!accountsQuery.isLoading && accounts.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Aucun compte connecté pour le moment.</p>}
         </div>
@@ -233,24 +202,23 @@ function SocialCommercePage() {
 
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">{siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine, un produit ou un plat de votre catalogue, puis choisissez la destination sociale."}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social."}</p>
         <div className="mt-4 grid gap-4">
             <div className="space-y-1.5">
               <Label>Contenu à publier</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
                 <option value="__site__">Partager le site public</option>
                 {!siteOnly && products.map((product) => <option key={product.id} value={product.id}>{product.title}{product.amount != null ? " · " + formatMoney(Number(product.amount), tenant.currency) : ""}</option>)}
-                {tenant.sector === "restaurant" && menuItems.map((item) => <option key={item.id} value={"menu:" + item.id}>{item.name}{item.price != null ? " · " + formatMoney(Number(item.price), tenant.currency) : ""}</option>)}
+                {tenant.sector === "restaurant" && menuItems.map((item) => <option key={item.id} value={"menu:" + item.id}>{item.name} · {formatMoney(Number(item.price), tenant.currency)}</option>)}
               </select>
-              {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}{tenant.sector === "restaurant" && menuItems.length === 0 && !menuQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun plat disponible dans votre menu. Vous pouvez tout de même partager votre site.</p>}
+              {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}
             </div>
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2"><Label>Compte de destination</Label><span className="text-xs text-muted-foreground">{activeAccounts.length} destination(s) sélectionnée(s)</span></div>
+              <Label>Compte de destination</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedAccount} onChange={(e) => setSelectedAccount(e.target.value)}>
-                <option value="">Sélectionner une destination activée…</option>
-                {activeAccounts.map((account) => <option key={account.id} value={account.id}>{platformName(account.provider)} · {account.account_name}</option>)}
+                <option value="">Sélectionner un compte connecté…</option>
+                {eligibleAccounts.map((account) => <option key={account.id} value={account.id}>{platformName(account.provider)} · {account.account_name}</option>)}
               </select>
-              {activeAccounts.length === 0 && <p className="text-xs text-muted-foreground">Aucune destination activée. Cochez « Autoriser les publications » sur au moins une page ci-dessus.</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Légende de la publication (facultatif)</Label>
@@ -258,10 +226,7 @@ function SocialCommercePage() {
               <p className="text-right text-xs text-muted-foreground">{caption.length}/2200</p>
             </div>
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Voir le site public <ExternalLink className="h-3.5 w-3.5" /></a></div>}
-            {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">
-              {chosenMenuItem.image_url ? <img src={chosenMenuItem.image_url} alt={chosenMenuItem.name} className="h-16 w-16 shrink-0 rounded-lg object-cover" /> : <div className="h-16 w-16 shrink-0 rounded-lg bg-muted" />}
-              <div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat du menu ElooGo"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p></div>
-            </div>}
+            {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{chosenMenuItem.image_url ? <img src={chosenMenuItem.image_url} alt="" className="h-16 w-16 rounded-lg object-cover" /> : <div className="h-16 w-16 rounded-lg bg-muted" />}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p></div></div>}
             {chosenProduct && <div className="rounded-xl border p-3">
               <p className="font-semibold">{chosenProduct.title}</p>
               <p className="mt-1 text-sm text-muted-foreground">{chosenProduct.data.description ? String(chosenProduct.data.description) : "Produit ElooGo"}</p>
