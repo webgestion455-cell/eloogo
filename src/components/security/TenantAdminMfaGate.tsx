@@ -30,7 +30,9 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
       if (!result.ok) {
         setMessage(result.reason === "rate_limited"
           ? "Trop de demandes. Patientez avant de demander un nouveau code."
-          : "Impossible d’envoyer le code. Vérifiez la configuration e-mail ou réessayez.");
+          : result.reason === "email_missing"
+            ? "Votre compte administrateur ne possède pas d’adresse e-mail. Ajoutez une adresse vérifiée ou contactez le support ElooGo."
+            : "Impossible d’envoyer le code. Vérifiez la configuration e-mail ou réessayez.");
         setState("error");
         return;
       }
