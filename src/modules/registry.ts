@@ -69,6 +69,7 @@ export const NAV: NavItem[] = [
   { to: "orders", key: "orders", label: "Commandes", icon: Receipt, perm: "orders.view", module: "restaurant" },
   { to: "cash", key: "cash", label: "Caisse", icon: Wallet, perm: "cash.manage", module: "restaurant" },
   { to: "attendance", key: "attendance", label: "Présences & absences", icon: ClipboardCheck, perm: "rec.attendance", module: "school" },
+  { to: "school", key: "school-management", label: "Gestion scolaire", icon: School, perm: "school.manage", module: "school" },
   { to: "orders", key: "commerce-orders", label: "Commandes clients", icon: Receipt, perm: "orders.view", module: "commerce" },
   { to: "kitchen", key: "kitchen", label: "Écran cuisine", icon: ChefHat, perm: "kitchen.view", module: "restaurant" },
   { to: "menu", key: "menu", label: "Menu", icon: UtensilsCrossed, perm: "menu.manage", module: "restaurant" },
