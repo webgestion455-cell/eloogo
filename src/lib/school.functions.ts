@@ -61,6 +61,7 @@ export const convertAcceptedSchoolAdmission = createServerFn({ method: "POST" })
       previous_school: String(payload.previous_school ?? ""),
       admission_id: admission.id,
       portal_code: code,
+      family_portal_managed: true,
     };
     const { data: student, error: insertError } = await ctx.supabaseAdmin.from("records").insert({
       tenant_id: data.tenantId,
