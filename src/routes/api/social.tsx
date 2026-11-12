@@ -94,7 +94,7 @@ async function saveAccount(input: {
 }) {
   const { data: previous } = await db.from("tenant_social_accounts").select("metadata").eq("tenant_id", input.tenantId).eq("provider", input.provider).eq("external_account_id", input.externalId).maybeSingle();
   const previousMetadata = (previous?.metadata ?? {}) as Json;
-  const metadata = { ...previousMetadata, ...(input.metadata ?? {}), publish_enabled: previousMetadata.publish_enabled ?? input.metadata?.publish_enabled ?? false, publish_sources: previousMetadata.publish_sources ?? input.metadata?.publish_sources ?? ["product", "menu_item"] };
+  const metadata = { ...previousMetadata, ...(input.metadata ?? {}), publish_enabled: previousMetadata.publish_enabled ?? input.metadata?.publish_enabled ?? false, publish_sources: previousMetadata.publish_sources ?? input.metadata?.publish_sources ?? ["product", "menu_item", "room", "service"] };
   const { error } = await db.from("tenant_social_accounts").upsert({
     tenant_id: input.tenantId, provider: input.provider, account_type: input.accountType,
     external_account_id: input.externalId, account_name: input.name, username: input.username ?? null,
@@ -172,22 +172,24 @@ async function callback(request: Request) {
         const pageId = String(page.id);
         const pageName = String(page.name || "Page Facebook");
         const pageToken = String(page.access_token);
-        await db.from("tenant_social_oauth_candidates").upsert({
+        const { error: pageCandidateError } = await db.from("tenant_social_oauth_candidates").upsert({
           tenant_id: stateRow.tenant_id, state_hash: stateHash, provider: "facebook", account_type: "facebook_page",
           external_account_id: pageId, account_name: pageName, access_token_ciphertext: await encryptToken(pageToken),
           scopes: META_SCOPES, created_by: stateRow.user_id, expires_at: expiresAt,
           metadata: { tasks: page.tasks ?? [], category: page.category ?? null, picture_url: page.picture?.data?.url ?? null },
         }, { onConflict: "state_hash,provider,external_account_id" });
+        if (pageCandidateError) throw new Error("meta_page_candidate_save_failed");
         detected++;
         const ig = page.instagram_business_account;
         if (ig?.id) {
-          await db.from("tenant_social_oauth_candidates").upsert({
+          const { error: instagramCandidateError } = await db.from("tenant_social_oauth_candidates").upsert({
             tenant_id: stateRow.tenant_id, state_hash: stateHash, provider: "instagram", account_type: "instagram_business",
             external_account_id: String(ig.id), account_name: String(ig.username || pageName),
             username: ig.username ? String(ig.username) : null, access_token_ciphertext: await encryptToken(pageToken),
             scopes: META_SCOPES, created_by: stateRow.user_id, expires_at: expiresAt,
             metadata: { facebook_page_id: pageId, facebook_page_name: pageName, picture_url: ig.profile_picture_url ?? null },
           }, { onConflict: "state_hash,provider,external_account_id" });
+          if (instagramCandidateError) throw new Error("meta_instagram_candidate_save_failed");
           detected++;
         }
       }
