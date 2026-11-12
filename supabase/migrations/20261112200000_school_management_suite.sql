@@ -443,7 +443,7 @@ set search_path = public
 as $$
 declare v_count integer := 0;
 begin
-  if not public.has_tenant_permission(p_tenant, 'rec.grade') then
+  if not public.has_tenant_permission(p_tenant, 'school.manage') then
     raise exception 'forbidden';
   end if;
 
@@ -474,8 +474,13 @@ begin
     select sa.*, dense_rank() over(order by sa.average desc)::integer as class_rank
     from student_averages sa
   )
-  insert into public.school_report_cards(tenant_id,period_id,student_id,average,rank,subject_results,status,generated_at)
-  select p_tenant,p_period,student_id,average,class_rank,breakdown,'draft',now() from ranked
+  insert into public.school_report_cards(tenant_id,period_id,student_id,average,rank,subject_results,appreciation,attendance_summary,status,generated_at)
+  select p_tenant,p_period,student_id,average,class_rank,breakdown,
+    case when average>=16 then 'Très bien' when average>=14 then 'Bien' when average>=12 then 'Assez bien' when average>=10 then 'Passable' else 'Insuffisant' end,
+    jsonb_build_object(
+      'absences',(select count(*) from public.records a where a.tenant_id=p_tenant and a.kind='attendance' and a.data->>'student_id'=ranked.student_id::text and a.status in ('absent','absence justifiée')),
+      'retards',(select count(*) from public.records a where a.tenant_id=p_tenant and a.kind='attendance' and a.data->>'student_id'=ranked.student_id::text and a.status='retard')
+    ),'draft',now() from ranked
   on conflict (tenant_id,period_id,student_id) do update
     set average=excluded.average, rank=excluded.rank, subject_results=excluded.subject_results,
         generated_at=now()
@@ -594,7 +599,7 @@ as $$
 declare v_id uuid; v_no text; v_total numeric(14,2);
 begin
   if not (public.has_tenant_permission(p_tenant,'school.manage') or public.has_tenant_permission(p_tenant,'billing.manage')) then raise exception 'forbidden'; end if;
-  if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) not between 1 and 50 then raise exception 'invalid_invoice_lines'; end if;
+  if p_lines is null or jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) not between 1 and 50 then raise exception 'invalid_invoice_lines'; end if;
   if not exists(select 1 from public.records where id=p_student and tenant_id=p_tenant and kind='student') then raise exception 'invalid_student'; end if;
   if exists(select 1 from jsonb_array_elements(p_lines) x where length(trim(coalesce(x->>'description',''))) not between 1 and 240
     or coalesce((x->>'quantity')::numeric,0) <= 0 or coalesce((x->>'unit_price')::numeric,-1) < 0) then raise exception 'invalid_invoice_lines'; end if;
@@ -777,6 +782,8 @@ begin
     where tenant_id=p_tenant and status='active' and id<>p_year;
   update public.school_academic_years set status='active'
     where tenant_id=p_tenant and id=p_year;
+  update public.school_periods set status=case when current_date between starts_on and ends_on then 'active' else 'planned' end
+    where tenant_id=p_tenant and academic_year_id=p_year and status <> 'closed';
   return jsonb_build_object('active',true);
 end $$;
 grant execute on function public.school_activate_academic_year(uuid,uuid) to authenticated;
