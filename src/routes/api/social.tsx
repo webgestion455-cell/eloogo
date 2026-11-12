@@ -11,7 +11,7 @@ const META_SOCIAL_LOGIN_CONFIG_ID = (process.env.META_SOCIAL_LOGIN_CONFIG_ID || 
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
 // Social Commerce is available only to sectors with a relevant public-facing offer.
-const SOCIAL_COMMERCE_SECTORS = new Set(["commerce", "fashion", "restaurant", "hotel", "construction"]);
+const SOCIAL_COMMERCE_SECTORS = new Set(["commerce", "fashion", "restaurant", "hotel", "construction", "school"]);
 function socialCommerceAllowed(sector: string) {
   return SOCIAL_COMMERCE_SECTORS.has(String(sector || "").trim().toLowerCase());
 }
@@ -319,7 +319,7 @@ async function publish(request: Request, body: Json) {
   let metadata: Json = { source_title: auth.tenant.name };
 
   if (sourceType === "product") {
-    if (auth.tenant.sector === "construction") return json({ error: "social_product_publication_not_available_for_sector" }, 403);
+    if (!["commerce", "fashion", "restaurant", "hotel"].includes(auth.tenant.sector)) return json({ error: "social_product_publication_not_available_for_sector" }, 403);
     const { data: product, error: productError } = await db.from("records")
       .select("id,title,amount,data,is_public,status").eq("id", parsed.data.productId!)
       .eq("tenant_id", parsed.data.tenantId).eq("kind", "product").maybeSingle();
@@ -368,8 +368,8 @@ async function publish(request: Request, body: Json) {
   trackingUrl.searchParams.set("utm_medium", "social");
   trackingUrl.searchParams.set("utm_campaign", "eloogo_social_commerce");
   destinationUrl = trackingUrl.toString();
-  const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre séjour" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : "🛍️ Achetez maintenant";
-  const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Voyage #Réservation" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
+  const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre séjour" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : auth.tenant.sector === "school" ? "🎓 Découvrez nos programmes et préinscrivez-vous" : "🛍️ Achetez maintenant";
+  const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Voyage #Réservation" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "school" ? "#Éducation #Formation #Préinscription" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
   const generatedCaption = [defaultCaption.slice(0, 1500), account.provider === "instagram" ? actionText + " — lien en bio : " + destinationUrl : actionText + " : " + destinationUrl, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
   const suppliedCaption = parsed.data.caption?.trim();
   const caption = (suppliedCaption || generatedCaption).trim();
