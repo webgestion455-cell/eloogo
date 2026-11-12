@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { GraduationCap, ShieldCheck, LogIn, CalendarDays, BookOpen, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ export const Route=createFileRoute("/portail-famille/$slug")({
 type Family= {school:{name:string;slug:string;currency:string};guardian:{name:string;email:string};children:Array<{id:string;name:string;matricule:string;class:string|null;report_cards:Array<{period:string;average:number;rank:number;subjects:Array<{subject:string;average:number;coefficient:number}>}>;attendance:{absences:number;late:number};invoices:Array<{number:string;total:number;paid:number;balance:number;status:string;due_date:string|null}>}>};
 function FamilyPortal(){
   const {slug}=Route.useParams();const [email,setEmail]=useState("");const [code,setCode]=useState("");const [family,setFamily]=useState<Family|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
-  async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setFamily(null);try{const {data,error}=await (db as any).rpc("get_school_family_portal",{p_slug:slug,p_email:email.trim(),p_code:code.trim()});if(error)throw error;if(!data){setError("E-mail ou code incorrect. Vérifiez vos informations ou contactez l’établissement.");return;}setFamily(data as Family);}catch{setError("Le portail est momentanément indisponible. Réessayez dans quelques instants.");}finally{setBusy(false);}}
+  async function login(e:FormEvent){e.preventDefault();setBusy(true);setError("");setFamily(null);try{const {data,error}=await (db as any).rpc("get_school_family_portal",{p_slug:slug,p_email:email.trim(),p_code:code.trim()});if(error)throw error;if(!data){setError("E-mail ou code incorrect. Vérifiez vos informations ou contactez l’établissement.");return;}setFamily(data as Family);}catch{setError("Le portail est momentanément indisponible. Réessayez dans quelques instants.");}finally{setBusy(false);}}
   return <main className="min-h-[100svh] bg-muted/30 px-3 py-6 sm:px-6 sm:py-10">
     <div className="mx-auto w-full max-w-4xl space-y-5">
       <header className="rounded-3xl bg-primary p-5 text-primary-foreground sm:p-8"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-white/15"><GraduationCap className="h-6 w-6"/></span><div><p className="text-xs font-semibold uppercase tracking-[.16em] opacity-75">ElooGo · Éducation</p><h1 className="text-xl font-bold sm:text-2xl">Portail famille</h1></div></div><p className="mt-4 max-w-2xl text-sm leading-6 opacity-85">Retrouvez les informations scolaires de vos enfants, les bulletins publiés, les présences et la situation de scolarité depuis un seul espace sécurisé.</p></header>
