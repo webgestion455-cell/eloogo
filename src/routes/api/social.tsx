@@ -11,7 +11,7 @@ const META_SOCIAL_LOGIN_CONFIG_ID = (process.env.META_SOCIAL_LOGIN_CONFIG_ID || 
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
 // Social Commerce is available only to sectors with a relevant public-facing offer.
-const SOCIAL_COMMERCE_SECTORS = new Set(["commerce", "fashion", "restaurant", "hotel", "construction", "school"]);
+const SOCIAL_COMMERCE_SECTORS = new Set(["commerce", "fashion", "restaurant", "hotel", "construction", "school", "clinic"]);
 function socialCommerceAllowed(sector: string) {
   return SOCIAL_COMMERCE_SECTORS.has(String(sector || "").trim().toLowerCase());
 }
@@ -278,7 +278,7 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.refresh_token_ciphertext;
     delete safe.tenant_id;
     delete safe.metadata;
-    const publishSources = Array.isArray(account.metadata?.publish_sources) ? account.metadata.publish_sources : ["product", "menu_item"];
+    const publishSources = Array.isArray(account.metadata?.publish_sources) ? account.metadata.publish_sources : ["product", "menu_item", "room", "service"];
     return { ...safe, privacy_level_options: options, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
   }));
   return json({ accounts: safeAccounts, publications: safePublications });
@@ -294,14 +294,15 @@ function mediaUrl(value: unknown, tenantId: string): string {
 async function publish(request: Request, body: Json) {
   const parsed = z.object({
     tenantId: z.string().uuid(), accountId: z.string().uuid(),
-    sourceType: z.enum(["product", "menu_item", "site"]).default("product"),
+    sourceType: z.enum(["product", "menu_item", "room", "service", "site"]).default("product"),
     productId: z.string().uuid().optional(),
+    recordId: z.string().uuid().optional(),
     menuItemId: z.string().uuid().optional(),
     caption: z.string().trim().max(2200).optional(),
     privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
     autoSync: z.boolean().optional(),
   }).safeParse(body);
-  if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
+  if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (["room", "service"].includes(parsed.data.sourceType) && !parsed.data.recordId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
   const auth = await authorizeTenant(request, parsed.data.tenantId);
   if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
@@ -310,7 +311,7 @@ async function publish(request: Request, body: Json) {
   if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
   if (parsed.data.sourceType !== "site" && Array.isArray(account.metadata?.publish_sources) && !account.metadata.publish_sources.includes(parsed.data.sourceType)) return json({ error: "social_destination_source_not_enabled" }, 403);
 
-  let sourceType: "product" | "menu_item" | "site" = parsed.data.sourceType;
+  let sourceType: "product" | "menu_item" | "room" | "service" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
   let sourceTitle = auth.tenant.name;
   let destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
@@ -318,20 +319,23 @@ async function publish(request: Request, body: Json) {
   let defaultCaption = auth.tenant.name + "\n\nDécouvrez notre site";
   let metadata: Json = { source_title: auth.tenant.name };
 
-  if (sourceType === "product") {
-    if (!["commerce", "fashion", "restaurant", "hotel"].includes(auth.tenant.sector)) return json({ error: "social_product_publication_not_available_for_sector" }, 403);
-    const { data: product, error: productError } = await db.from("records")
-      .select("id,title,amount,data,is_public,status").eq("id", parsed.data.productId!)
-      .eq("tenant_id", parsed.data.tenantId).eq("kind", "product").maybeSingle();
-    if (productError) return json({ error: "product_lookup_failed" }, 500);
-    if (!product || !product.is_public || ["archived", "inactive", "unavailable"].includes(String(product.status || "").toLowerCase())) return json({ error: "product_not_public" }, 422);
-    const data = (product.data && typeof product.data === "object" ? product.data : {}) as Json;
-    sourceId = String(product.id);
-    sourceTitle = String(product.title || auth.tenant.name);
-    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id);
+  if (["product", "room", "service"].includes(sourceType)) {
+    const expectedSector = sourceType === "product" ? ["commerce", "fashion", "restaurant"] : sourceType === "room" ? ["hotel"] : ["clinic"];
+    if (!expectedSector.includes(auth.tenant.sector)) return json({ error: "social_record_publication_not_available_for_sector" }, 403);
+    const recordId = sourceType === "product" ? parsed.data.productId! : parsed.data.recordId!;
+    const { data: record, error: recordError } = await db.from("records")
+      .select("id,title,amount,data,is_public,status").eq("id", recordId)
+      .eq("tenant_id", parsed.data.tenantId).eq("kind", sourceType).maybeSingle();
+    if (recordError) return json({ error: "social_record_lookup_failed" }, 500);
+    if (!record || !record.is_public || ["archived", "inactive", "unavailable"].includes(String(record.status || "").toLowerCase())) return json({ error: "social_record_not_public" }, 422);
+    const data = (record.data && typeof record.data === "object" ? record.data : {}) as Json;
+    sourceId = String(record.id);
+    sourceTitle = String(record.title || auth.tenant.name);
+    if (sourceType === "product") destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(record.id);
     imageUrl = mediaUrl(data.image || data.image_url, auth.tenant.id);
-    metadata = { product_title: sourceTitle };
-    defaultCaption = [sourceTitle, data.description, product.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(product.amount)) : ""].filter(Boolean).join("\n\n");
+    metadata = { source_title: sourceTitle, source_kind: sourceType };
+    const amount = record.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(record.amount)) : "";
+    defaultCaption = [sourceTitle, data.description, amount].filter(Boolean).join("\n\n");
   } else if (sourceType === "menu_item") {
     if (auth.tenant.sector !== "restaurant") return json({ error: "social_menu_publication_not_available_for_sector" }, 403);
     const { data: item, error: itemError } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("id", parsed.data.menuItemId!).eq("tenant_id", parsed.data.tenantId).maybeSingle();
@@ -368,8 +372,8 @@ async function publish(request: Request, body: Json) {
   trackingUrl.searchParams.set("utm_medium", "social");
   trackingUrl.searchParams.set("utm_campaign", "eloogo_social_commerce");
   destinationUrl = trackingUrl.toString();
-  const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre séjour" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : auth.tenant.sector === "school" ? "🎓 Découvrez nos programmes et préinscrivez-vous" : "🛍️ Achetez maintenant";
-  const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Voyage #Réservation" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "school" ? "#Éducation #Formation #Préinscription" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
+  const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre chambre" : auth.tenant.sector === "clinic" ? "🩺 Prenez rendez-vous" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : auth.tenant.sector === "school" ? "🎓 Découvrez nos programmes et préinscrivez-vous" : "🛍️ Achetez maintenant";
+  const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Séjour #Réservation" : auth.tenant.sector === "clinic" ? "#Santé #Clinique #RendezVous" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "school" ? "#Éducation #Formation #Préinscription" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
   const generatedCaption = [defaultCaption.slice(0, 1500), account.provider === "instagram" ? actionText + " — lien en bio : " + destinationUrl : actionText + " : " + destinationUrl, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
   const suppliedCaption = parsed.data.caption?.trim();
   const caption = (suppliedCaption || generatedCaption).trim();
@@ -492,7 +496,7 @@ async function handler(request: Request) {
     return json({ disconnected: true });
   }
   if (body.action === "configure") {
-    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean(), publishSources: z.array(z.enum(["product", "menu_item"])).max(2).optional() }).safeParse(body);
+    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean(), publishSources: z.array(z.enum(["product", "menu_item", "room", "service"])).max(4).optional() }).safeParse(body);
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
@@ -504,7 +508,7 @@ async function handler(request: Request) {
     return json({ accountId: account.id, publish_enabled: parsed.data.publishEnabled });
   }
   if (body.action === "sync") {
-    const parsed = z.object({ action: z.literal("sync"), tenantId: z.string().uuid(), sourceType: z.enum(["product", "menu_item"]), sourceId: z.string().uuid() }).safeParse(body);
+    const parsed = z.object({ action: z.literal("sync"), tenantId: z.string().uuid(), sourceType: z.enum(["product", "menu_item", "room", "service"]), sourceId: z.string().uuid() }).safeParse(body);
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
@@ -514,7 +518,7 @@ async function handler(request: Request) {
     if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
     const results: Json[] = [];
     for (const account of selected) {
-      const payload = { tenantId: auth.tenant.id, accountId: account.id, sourceType: parsed.data.sourceType, ...(parsed.data.sourceType === "product" ? { productId: parsed.data.sourceId } : { menuItemId: parsed.data.sourceId }), autoSync: true };
+      const payload = { tenantId: auth.tenant.id, accountId: account.id, sourceType: parsed.data.sourceType, ...(parsed.data.sourceType === "menu_item" ? { menuItemId: parsed.data.sourceId } : parsed.data.sourceType === "product" ? { productId: parsed.data.sourceId } : { recordId: parsed.data.sourceId }), autoSync: true };
       const response = await publish(new Request(request.url, { method: "POST", headers: { Authorization: request.headers.get("Authorization") || "", "Content-Type": "application/json" }, body: JSON.stringify(payload) }), payload);
       const result = await response.json().catch(() => ({})) as Json;
       results.push({ accountId: account.id, provider: account.provider, ok: response.ok, ...(result.publication ? { status: result.publication.status } : { error: result.error || "publication_failed" }) });
