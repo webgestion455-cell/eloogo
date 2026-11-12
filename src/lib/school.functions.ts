@@ -206,10 +206,11 @@ export const getSchoolFamilyDocuments = createServerFn({ method: "POST" })
       p_slug:data.slug,p_email:data.email.trim().toLowerCase(),p_code:data.code.trim(),
     });
     if (familyError || !family) return { ok:false as const, documents:[] as Array<Record<string,unknown>> };
-    const tenantId = String((family.school as Record<string,unknown>)?.["id"] ?? "");
     const { data: tenant } = await supabaseAdmin.from("tenants").select("id").eq("slug",data.slug).eq("sector","school").maybeSingle();
     if (!tenant) return { ok:false as const, documents:[] as Array<Record<string,unknown>> };
-    const children = Array.isArray(family.children) ? family.children as Array<Record<string,unknown>> : [];
+    const familyData = family as unknown as Record<string,unknown>;
+    const childrenRaw = familyData["children"];
+    const children = Array.isArray(childrenRaw) ? childrenRaw as Array<Record<string,unknown>> : [];
     const ids = children.map(child=>String(child.id??"")).filter(Boolean);
     if (!ids.length) return { ok:true as const, documents:[] as Array<Record<string,unknown>> };
     const { data: docs, error } = await supabaseAdmin.from("school_documents")
