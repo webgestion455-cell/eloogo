@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarRange, BookOpen, ClipboardList, FileText, Users, Wallet, BriefcaseBusiness, LibraryBig, Bus, Utensils, Upload, GraduationCap, Plus, CheckCircle2, Printer, RefreshCw, ArrowRight, ShieldCheck } from "lucide-react";
+import { CalendarRange, BookOpen, ClipboardList, FileText, Users, Wallet, BriefcaseBusiness, LibraryBig , Upload, GraduationCap, Plus, Printer, RefreshCw, ArrowRight, ShieldCheck } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { convertAcceptedSchoolAdmission, sendSchoolGuardianAccess } from "@/lib/school.functions";
-import { sendStudentPortalAccess } from "@/lib/student.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/school")({
   head: () => ({ meta: [{ title: "Gestion scolaire — ElooGo" }, { name: "description", content: "Pilotage complet de votre établissement scolaire." }] }),
@@ -57,8 +56,8 @@ function useSchoolRecords(kind: string, tenantId: string, enabled = true) {
     },
   });
 }
-function SelectBox({ value, onChange, options, placeholder="Sélectionner" }: {value:string;onChange:(v:string)=>void;options:Choice[];placeholder?:string}) {
-  return <select value={value} onChange={e=>onChange(e.target.value)} className="h-10 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring">
+function SelectBox({ value, onChange, options, placeholder="Sélectionner", required=false }: {value:string;onChange:(v:string)=>void;options:Choice[];placeholder?:string;required?:boolean}) {
+  return <select required={required} value={value} onChange={e=>onChange(e.target.value)} className="h-10 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring">
     <option value="">{placeholder}</option>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
   </select>;
 }
@@ -76,20 +75,20 @@ function ResourceForm({ fields, onSubmit, submitLabel="Enregistrer", compact=fal
         {field.type==="textarea"
           ? <Textarea id={field.key} required={field.required} value={values[field.key]??""} onChange={e=>setValues(v=>({...v,[field.key]:e.target.value}))} rows={2} className="min-h-20 resize-y"/>
           : field.type==="select"
-            ? <SelectBox value={String(values[field.key]??"")} onChange={v=>setValues(x=>({...x,[field.key]:v}))} options={field.options??[]}/>
+            ? <SelectBox required={field.required} value={String(values[field.key]??"")} onChange={v=>setValues(x=>({...x,[field.key]:v}))} options={field.options??[]}/>
             : <Input id={field.key} type={field.type??"text"} required={field.required} min={field.min} step={field.step} placeholder={field.placeholder} value={values[field.key]??""} onChange={e=>setValues(v=>({...v,[field.key]:e.target.value}))} className="min-w-0"/>}
       </div>)}
     </div>
     <Button type="submit" disabled={busy} className="w-full rounded-xl sm:w-auto"><Plus className="mr-2 h-4 w-4"/>{busy?"Enregistrement…":submitLabel}</Button>
   </form>;
 }
-function Panel({title,description,children,aside}:{title:string;description?:string;children:ReactNode;aside?:React.ReactNode}) {
+function Panel({title,description,children,aside}:{title:string;description?:string;children:ReactNode;aside?:ReactNode}) {
   return <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h2 className="text-base font-semibold">{title}</h2>{description&&<p className="mt-1 text-sm text-muted-foreground">{description}</p>}</div>{aside}</div>{children}
   </section>;
 }
 function Empty({text}:{text:string}) { return <p className="rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">{text}</p>; }
-function Rows({rows,render}:{rows:Row[];render:(row:Row)=>React.ReactNode}) {
+function Rows({rows,render}:{rows:Row[];render:(row:Row)=>ReactNode}) {
   if (!rows.length) return <Empty text="Aucune donnée pour le moment." />;
   return <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-2">{rows.map(row=><div key={row.id} className="min-w-0 rounded-xl border bg-background p-3">{render(row)}</div>)}</div>;
 }
