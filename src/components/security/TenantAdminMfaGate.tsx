@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode, type FormEvent } from "react";
 import { ShieldCheck, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,7 +8,7 @@ import { getTenantAdminMfaStatus, startTenantAdminMfa, verifyTenantAdminMfa } fr
 
 type GateState = "checking" | "sending" | "challenge" | "verified" | "error";
 
-export function TenantAdminMfaGate({ slug, children }: { slug: string; children: React.ReactNode }) {
+export function TenantAdminMfaGate({ slug, children }: { slug: string; children: ReactNode }) {
   const [state, setState] = useState<GateState>("checking");
   const [code, setCode] = useState("");
   const [emailHint, setEmailHint] = useState("");
@@ -65,7 +65,7 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
     return () => { active = false; };
   }, [slug]);
 
-  async function verify(event: React.FormEvent) {
+  async function verify(event: FormEvent) {
     event.preventDefault();
     if (code.length !== 6 || busy) return;
     setBusy(true);
