@@ -51,7 +51,8 @@ export const startSignup = createServerFn({ method: "POST" })
     const hash = `${user.id}.${await sha(`${data.email}:${code}`)}`;
     await supabaseAdmin.from("email_otps").upsert({ email: data.email, code_hash: hash, attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600_000).toISOString(), updated_at: new Date().toISOString() });
     const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: FROM(), to: [data.email], subject: `${code} est votre code ElooGo`, html: otpEmail(code, data.name.replace(/[<>&"']/g, "")) }) });
+      body: JSON.stringify({ from: FROM(), to: [data.email], subject: `${code} est votre code ElooGo`, text: "Votre code de vérification ElooGo est " + code + ". Il expire dans 10 minutes.",
+        html: otpEmail(code, data.name.replace(/[<>&"']/g, "")) }) });
     if (!r.ok) { console.error("resend otp", r.status, await r.text()); return { ok: false as const, reason: "provider_error" }; }
     return { ok: true as const };
   });
@@ -140,6 +141,7 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: FROM(), to: [email], subject: `${code} est votre code ElooGo`,
+        text: "Votre code de vérification ElooGo est " + code + ". Il expire dans 10 minutes.",
         html: otpEmail(code, safeName),
       }),
     });
@@ -190,7 +192,8 @@ export const resendInvitationSignupCode = createServerFn({ method: "POST" })
     if (saveError) return { ok: false as const, reason: "provider_error" as const };
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: FROM(), to: [email], subject: `${code} est votre code ElooGo`, html: otpEmail(code, "") }),
+      body: JSON.stringify({ from: FROM(), to: [email], subject: `${code} est votre code ElooGo`, text: "Votre code de vérification ElooGo est " + code + ". Il expire dans 10 minutes.",
+        html: otpEmail(code, "") }),
     });
     if (!response.ok) {
       console.error("resend invitation OTP retry", response.status, await response.text());
@@ -253,7 +256,8 @@ export const startPlatformStaffInvitationSignup = createServerFn({ method: "POST
     const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({ email, code_hash: codeHash, attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now()+600000).toISOString(), updated_at: new Date().toISOString() });
     if (saveError) return { ok: false as const, reason: "provider_error" as const };
     const safe = data.name.replace(/[<>&"']/g, "");
-    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"}, body:JSON.stringify({from:FROM(),to:[email],subject:`${code} est votre code ElooGo`,html:otpEmail(code,safe)}) });
+    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"}, body:JSON.stringify({from:FROM(),to:[email],subject:`${code} est votre code ElooGo`,text: "Votre code de vérification ElooGo est " + code + ". Il expire dans 10 minutes.",
+        html: otpEmail(code,safe)}) });
     if (!response.ok) { console.error("staff invitation OTP email failed",response.status,await response.text()); return {ok:false as const,reason:"provider_error" as const}; }
     return { ok: true as const };
   });
@@ -283,7 +287,8 @@ export const startInvitationPasswordReset = createServerFn({ method: "POST" })
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
     const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({ email, code_hash: account.id + "." + await sha(email + ":" + code), attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600000).toISOString(), updated_at: new Date().toISOString() });
     if (saveError) { console.error("save invitation password reset OTP:", saveError); return { ok: false as const, reason: "provider_error" as const }; }
-    const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [email], subject: code + " est votre code de réinitialisation ElooGo", html: otpEmail(code, "") }) });
+    const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ from: FROM(), to: [email], subject: code + " est votre code de réinitialisation ElooGo", text: "Votre code de vérification ElooGo est " + code + ". Il expire dans 10 minutes.",
+        html: otpEmail(code, "") }) });
     if (!response.ok) { console.error("invitation password reset OTP email failed", response.status, await response.text()); await supabaseAdmin.from("email_otps").delete().eq("email", email); return { ok: false as const, reason: "provider_error" as const }; }
     return { ok: true as const };
   });
@@ -349,7 +354,8 @@ export const startPasswordReset = createServerFn({ method: "POST" })
     if (saveError) { console.error("save password reset OTP:", saveError); return { ok: false as const, reason: "provider_error" as const }; }
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: FROM(), to: [data.email], subject: code + " est votre code de réinitialisation ElooGo", html: otpEmail(code, "") }),
+      body: JSON.stringify({ from: FROM(), to: [data.email], subject: code + " est votre code de réinitialisation ElooGo", text: "Votre code de vérification ElooGo est " + code + ". Il expire dans 10 minutes.",
+        html: otpEmail(code, "") }),
     });
     if (!response.ok) {
       console.error("send password reset OTP:", response.status, await response.text());
@@ -438,6 +444,7 @@ export const startSocialEmailOtp = createServerFn({ method: "POST" })
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: FROM(), to: [data.email], subject: code + " est votre code de vérification ElooGo",
+        text: "Votre code de vérification ElooGo est " + code + ". Il expire dans 10 minutes.",
         html: otpEmail(code, String(user.user_metadata?.["full_name"] ?? user.user_metadata?.["name"] ?? "").replace(/[<>&"']/g, "")),
       }),
     });
