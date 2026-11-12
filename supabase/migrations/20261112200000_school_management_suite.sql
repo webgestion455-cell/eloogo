@@ -755,3 +755,46 @@ end $$;
 drop trigger if exists school_grade_validation_guard on public.school_grades;
 create trigger school_grade_validation_guard before insert or update on public.school_grades
 for each row execute function public.school_guard_grade_validation();
+
+
+alter table public.school_report_cards add column if not exists created_at timestamptz not null default now();
+alter table public.school_payroll_items drop constraint if exists school_payroll_items_net_nonnegative;
+alter table public.school_payroll_items add constraint school_payroll_items_net_nonnegative check (deductions <= base_salary + bonuses);
+
+create or replace function public.school_activate_academic_year(p_tenant uuid,p_year uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path=public
+as $$
+declare v_start date; v_end date;
+begin
+  if not public.has_tenant_permission(p_tenant,'school.manage') then raise exception 'forbidden'; end if;
+  select starts_on,ends_on into v_start,v_end from public.school_academic_years
+    where tenant_id=p_tenant and id=p_year and status <> 'closed' for update;
+  if not found then raise exception 'academic_year_not_found_or_closed'; end if;
+  if current_date < v_start or current_date > v_end then
+    raise exception 'academic_year_outside_dates';
+  end if;
+  update public.school_academic_years set status='planned'
+    where tenant_id=p_tenant and status='active' and id<>p_year;
+  update public.school_academic_years set status='active'
+    where tenant_id=p_tenant and id=p_year;
+  return jsonb_build_object('active',true);
+end $$;
+grant execute on function public.school_activate_academic_year(uuid,uuid) to authenticated;
+
+-- Private document storage, partitioned by tenant folder.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('school-documents','school-documents',false,15728640,
+  array['application/pdf','image/jpeg','image/png','image/webp','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+on conflict (id) do update set public=false,file_size_limit=15728640;
+drop policy if exists school_documents_storage_read on storage.objects;
+create policy school_documents_storage_read on storage.objects for select to authenticated
+using (bucket_id='school-documents' and public.has_tenant_permission(((storage.foldername(name))[1])::uuid,'school.manage'));
+drop policy if exists school_documents_storage_insert on storage.objects;
+create policy school_documents_storage_insert on storage.objects for insert to authenticated
+with check (bucket_id='school-documents' and public.has_tenant_permission(((storage.foldername(name))[1])::uuid,'school.manage'));
+drop policy if exists school_documents_storage_delete on storage.objects;
+create policy school_documents_storage_delete on storage.objects for delete to authenticated
+using (bucket_id='school-documents' and public.has_tenant_permission(((storage.foldername(name))[1])::uuid,'school.manage'));
