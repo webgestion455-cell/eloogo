@@ -327,7 +327,7 @@ async function publish(request: Request, body: Json) {
       .select("id,title,amount,data,is_public,status").eq("id", recordId)
       .eq("tenant_id", parsed.data.tenantId).eq("kind", sourceType).maybeSingle();
     if (recordError) return json({ error: "social_record_lookup_failed" }, 500);
-    if (!record || !record.is_public || ["archived", "inactive", "unavailable"].includes(String(record.status || "").toLowerCase())) return json({ error: "social_record_not_public" }, 422);
+    if (!record || !record.is_public || ["archived", "inactive", "unavailable"].includes(String(record.status || "").toLowerCase()) || (sourceType === "room" && String(record.status || "").toLowerCase() !== "disponible")) return json({ error: "social_record_not_public_or_available" }, 422);
     const data = (record.data && typeof record.data === "object" ? record.data : {}) as Json;
     sourceId = String(record.id);
     sourceTitle = String(record.title || auth.tenant.name);
