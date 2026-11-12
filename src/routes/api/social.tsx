@@ -92,6 +92,9 @@ async function saveAccount(input: {
   refreshToken?: string | null; expiresAt?: string | null; scopes: string[];
   connectedBy: string; metadata?: Json;
 }) {
+  const { data: previous } = await db.from("tenant_social_accounts").select("metadata").eq("tenant_id", input.tenantId).eq("provider", input.provider).eq("external_account_id", input.externalId).maybeSingle();
+  const previousMetadata = (previous?.metadata ?? {}) as Json;
+  const metadata = { ...previousMetadata, ...(input.metadata ?? {}), publish_enabled: previousMetadata.publish_enabled ?? input.metadata?.publish_enabled ?? false, publish_sources: previousMetadata.publish_sources ?? input.metadata?.publish_sources ?? ["product", "menu_item"] };
   const { error } = await db.from("tenant_social_accounts").upsert({
     tenant_id: input.tenantId, provider: input.provider, account_type: input.accountType,
     external_account_id: input.externalId, account_name: input.name, username: input.username ?? null,
@@ -99,7 +102,7 @@ async function saveAccount(input: {
     refresh_token_ciphertext: input.refreshToken ? await encryptToken(input.refreshToken) : null,
     token_expires_at: input.expiresAt ?? null, scopes: input.scopes, status: "active",
     connected_by: input.connectedBy, connected_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    disconnected_at: null, metadata: input.metadata ?? {},
+    disconnected_at: null, metadata,
   }, { onConflict: "tenant_id,provider,external_account_id" });
   if (error) throw new Error("social_account_save_failed");
 }
