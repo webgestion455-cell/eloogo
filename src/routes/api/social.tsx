@@ -9,6 +9,12 @@ const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
+// Social Commerce is available only to sectors with a relevant public-facing offer.
+const SOCIAL_COMMERCE_SECTORS = new Set(["commerce", "restaurant", "hotel", "construction"]);
+function socialCommerceAllowed(sector: string) {
+  return SOCIAL_COMMERCE_SECTORS.has(String(sector || "").trim().toLowerCase());
+}
+
 function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
@@ -66,7 +72,7 @@ async function authorizeTenant(request: Request, tenantId: string) {
   const user = await bearerUser(request);
   if (!user) return null;
   const { data: tenant, error } = await db.from("tenants").select("id,slug,name,sector,status,created_by,currency,locale").eq("id", tenantId).maybeSingle();
-  if (error || !tenant || tenant.status !== "active") return null;
+  if (error || !tenant || tenant.status !== "active" || !socialCommerceAllowed(tenant.sector)) return null;
   let allowed = tenant.created_by === user.id;
   if (!allowed) {
     const { data: member } = await db.from("tenant_members").select("role").eq("tenant_id", tenantId).eq("user_id", user.id).maybeSingle();
@@ -302,6 +308,7 @@ async function publish(request: Request, body: Json) {
   let metadata: Json = { source_title: auth.tenant.name };
 
   if (sourceType === "product") {
+    if (auth.tenant.sector === "construction") return json({ error: "social_product_publication_not_available_for_sector" }, 403);
     const { data: product, error: productError } = await db.from("records")
       .select("id,title,amount,data,is_public,status").eq("id", parsed.data.productId!)
       .eq("tenant_id", parsed.data.tenantId).eq("kind", "product").maybeSingle();
