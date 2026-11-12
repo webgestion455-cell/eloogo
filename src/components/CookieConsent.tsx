@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 
@@ -59,7 +58,7 @@ export function CookieConsent() {
           <CookieMark />
           <div className="min-w-0">
             <p id="ck-title" className="font-semibold">Votre vie privée, vos choix</p>
-            <p className="mt-1 text-sm text-muted-foreground">Nous utilisons des cookies essentiels au fonctionnement du service et, avec votre accord, des cookies de mesure et de marketing. Modifiable à tout moment. <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">Politique de confidentialité</Link></p>
+            <p className="mt-1 text-sm text-muted-foreground">Nous utilisons des cookies essentiels au fonctionnement du service et, avec votre accord, des cookies de mesure et de marketing. Modifiable à tout moment. <a href="/privacy" className="underline underline-offset-2 hover:text-foreground">Politique de confidentialité</a></p>
           </div>
         </div>
         {custom && (
