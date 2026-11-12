@@ -307,7 +307,6 @@ function AuthPage() {
                 </div>
               )}
 
-              {mode === "signin" &&  }
               <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 text-sm sm:mt-5 sm:gap-3 sm:pt-4">
                 {mode === "signin" && <button type="button" className="self-end rounded-md px-2 py-1 font-semibold text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:bg-primary/5 hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={() => { setResetStage("email"); setResetCode(""); setMode("forgot"); }}>Mot de passe oublié ?</button>}
                 {mode !== "signup" ? (
