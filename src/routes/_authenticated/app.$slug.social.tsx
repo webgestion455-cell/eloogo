@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Facebook, Instagram, Music2, Share2, ExternalLink, Link2, Send, Trash2, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
@@ -73,6 +73,7 @@ function SocialCommercePage() {
   const [privacyLevel, setPrivacyLevel] = useState("PUBLIC_TO_EVERYONE");
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
   const [catalogFeedUrl, setCatalogFeedUrl] = useState("");
+  const metaSelectionFocused = useRef(false);
 
   const accountsQuery = useQuery({
     queryKey: ["social-accounts", tenant.id],
@@ -127,6 +128,25 @@ function SocialCommercePage() {
       toast.error(messages[search.social_error] || "Connexion impossible : " + search.social_error);
     }
   }, [search.social_connected, search.social_error]);
+
+  useEffect(() => {
+    if (search.social_selection !== "meta" || metaSelectionFocused.current || !(accountsQuery.data?.candidates?.length)) return;
+    metaSelectionFocused.current = true;
+    const panel = document.getElementById("meta-account-selection");
+    if (!panel) return;
+    panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    const heading = panel.querySelector("h3");
+    if (heading instanceof HTMLElement) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  }, [search.social_selection, accountsQuery.data?.candidates?.length]);
+
+  function socialImage(value: unknown): string {
+    if (typeof value !== "string" || !value.trim()) return "";
+    const raw = value.trim();
+    if (/^https:\/\//i.test(raw)) return raw;
+    if (raw.startsWith("/api/public/media/")) return raw;
+    if (raw.startsWith(tenant.id + "/")) return "/api/public/media/" + raw;
+    return "";
+  }
 
   async function connect(provider: "facebook" | "tiktok") {
     setBusyProvider(provider);
@@ -201,6 +221,17 @@ function SocialCommercePage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Réseaux sociaux" desc={tenant.sector === "school" ? "Diffusez votre établissement, vos programmes et les informations de préinscription. Les inscriptions restent gérées sur votre site ElooGo." : tenant.sector === "clinic" ? "Diffusez vos prestations et facilitez la prise de rendez-vous, sans publier de données patients." : siteOnly ? "Diffusez votre site et vos réalisations sur Facebook, Instagram et TikTok. Les demandes restent gérées sur votre site ElooGo." : "Diffusez vos produits, votre menu, vos offres et votre vitrine sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo."} />
+        {(accountsQuery.data?.candidates?.length ?? 0) > 0 && <div id="meta-account-selection" tabIndex={-1} className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Choisir les destinations Meta</h3><p className="mt-1 text-sm text-muted-foreground">Cochez uniquement les Pages Facebook et comptes Instagram que cette entreprise souhaite connecter. Aucun compte ne sera ajouté sans votre sélection.</p></div><span className="rounded-full bg-background px-3 py-1 text-xs font-semibold">{accountsQuery.data?.candidates.length} détecté(s)</span></div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {(accountsQuery.data?.candidates ?? []).map((candidate) => <label key={candidate.id} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-background p-3">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={selectedCandidates.includes(candidate.id)} onChange={(event) => setSelectedCandidates((current) => event.target.checked ? [...current, candidate.id] : current.filter((id) => id !== candidate.id))} />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">{candidate.picture_url ? <img src={candidate.picture_url} alt="" className="h-full w-full object-cover" /> : candidate.provider === "facebook" ? <Facebook className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}</span>
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{candidate.account_name}</span><span className="block truncate text-xs text-muted-foreground">{platformName(candidate.provider)}{candidate.username ? " · @" + candidate.username : ""}{candidate.facebook_page_name ? " · Page " + candidate.facebook_page_name : ""}</span></span>
+            </label>)}
+          </div>
+          <Button className="mt-3 w-full sm:w-auto" onClick={() => void confirmMetaSelection()} disabled={!selectedCandidates.length || busyProvider !== null}>{busyProvider === "meta-selection" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Connecter les destinations sélectionnées ({selectedCandidates.length})</Button>
+        </div>}
       <section className="overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-4 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Synchronisation intelligente</h2></div><p className="mt-2 max-w-2xl text-sm text-muted-foreground">À chaque ajout ou modification d’un produit public ou d’un plat disponible, ElooGo prépare une présentation commerciale et la diffuse sur les Pages Facebook et comptes Instagram activés.</p></div><span className="rounded-full border bg-background px-3 py-1 text-xs font-semibold text-primary">{activeAccounts.length ? "Automatisation prête" : "À configurer"}</span></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Contenus suivis</p><p className="mt-1 text-sm font-semibold">Produits · Menus · Plats</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Présentation</p><p className="mt-1 text-sm font-semibold">Description · Prix · Hashtags</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Action adaptée</p><p className="mt-1 text-sm font-semibold">Acheter · Commander · Réserver</p></div></div>
@@ -228,17 +259,6 @@ function SocialCommercePage() {
             </Button>
           </div>
         </div>
-        {(accountsQuery.data?.candidates?.length ?? 0) > 0 && <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Choisir les destinations Meta</h3><p className="mt-1 text-sm text-muted-foreground">Cochez uniquement les Pages Facebook et comptes Instagram que cette entreprise souhaite connecter. Aucun compte ne sera ajouté sans votre sélection.</p></div><span className="rounded-full bg-background px-3 py-1 text-xs font-semibold">{accountsQuery.data?.candidates.length} détecté(s)</span></div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {(accountsQuery.data?.candidates ?? []).map((candidate) => <label key={candidate.id} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-background p-3">
-              <input type="checkbox" className="h-4 w-4 accent-primary" checked={selectedCandidates.includes(candidate.id)} onChange={(event) => setSelectedCandidates((current) => event.target.checked ? [...current, candidate.id] : current.filter((id) => id !== candidate.id))} />
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">{candidate.picture_url ? <img src={candidate.picture_url} alt="" className="h-full w-full object-cover" /> : candidate.provider === "facebook" ? <Facebook className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}</span>
-              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{candidate.account_name}</span><span className="block truncate text-xs text-muted-foreground">{platformName(candidate.provider)}{candidate.username ? " · @" + candidate.username : ""}{candidate.facebook_page_name ? " · Page " + candidate.facebook_page_name : ""}</span></span>
-            </label>)}
-          </div>
-          <Button className="mt-3 w-full sm:w-auto" onClick={() => void confirmMetaSelection()} disabled={!selectedCandidates.length || busyProvider !== null}>{busyProvider === "meta-selection" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Connecter les destinations sélectionnées ({selectedCandidates.length})</Button>
-        </div>}
         {accountsQuery.isLoading && <p className="mt-4 text-sm text-muted-foreground">Chargement des comptes…</p>}
         {accountsQuery.isError && <p className="mt-4 text-sm text-destructive">Impossible de charger les connexions. Vérifiez la configuration du module et réessayez.</p>}
         <div className="mt-4 space-y-2">
@@ -281,10 +301,12 @@ function SocialCommercePage() {
             {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{chosenMenuItem.image_url ? <img src={chosenMenuItem.image_url} alt="" className="h-16 w-16 rounded-lg object-cover" /> : <div className="h-16 w-16 rounded-lg bg-muted" />}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p></div></div>}
             {chosenRoom && <div className="flex items-center gap-3 rounded-xl border p-3">{chosenRoom.data?.image ? <img src={String(chosenRoom.data.image)} alt="" className="h-16 w-16 rounded-lg object-cover" /> : <div className="h-16 w-16 rounded-lg bg-muted" />}<div><p className="font-semibold">{chosenRoom.title}</p><p className="text-sm text-muted-foreground">Chambre · réservation sur votre site</p>{chosenRoom.amount != null && <p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenRoom.amount), tenant.currency)} / nuit</p>}</div></div>}
             {chosenService && <div className="flex items-center gap-3 rounded-xl border p-3">{chosenService.data?.image ? <img src={String(chosenService.data.image)} alt="" className="h-16 w-16 rounded-lg object-cover" /> : <div className="h-16 w-16 rounded-lg bg-muted" />}<div><p className="font-semibold">{chosenService.title}</p><p className="text-sm text-muted-foreground">{String(chosenService.data?.description || "Prestation de santé")}</p></div></div>}
-            {chosenProduct && <div className="rounded-xl border p-3">
-              <p className="font-semibold">{chosenProduct.title}</p>
+            {chosenProduct && <div className="flex items-center gap-3 rounded-xl border p-3">
+              {socialImage(chosenProduct.data.image || chosenProduct.data.image_url) ? <img src={socialImage(chosenProduct.data.image || chosenProduct.data.image_url)} alt={chosenProduct.title} className="h-20 w-20 shrink-0 rounded-lg object-cover" /> : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">Sans image</div>}
+              <div className="min-w-0"><p className="font-semibold">{chosenProduct.title}</p>
               <p className="mt-1 text-sm text-muted-foreground">{chosenProduct.data.description ? String(chosenProduct.data.description) : "Produit ElooGo"}</p>
-              <a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug + "/produit/" + chosenProduct.id} target="_blank" rel="noreferrer">Voir la fiche publique <ExternalLink className="h-3.5 w-3.5" /></a>
+              {chosenProduct.amount != null && <p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenProduct.amount), tenant.currency)}</p>}
+              <a className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline underline-offset-4" href={"/s/" + tenant.slug + "/produit/" + chosenProduct.id} target="_blank" rel="noreferrer">Voir la fiche publique <ExternalLink className="h-3.5 w-3.5" /></a></div>
             </div>}
             {chosenAccount?.provider === "tiktok" && <div className="space-y-1.5">
               <Label>Confidentialité de la publication TikTok</Label>
