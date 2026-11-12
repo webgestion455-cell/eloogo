@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { convertAcceptedSchoolAdmission, sendSchoolGuardianAccess } from "@/lib/school.functions";
+import { convertAcceptedSchoolAdmission, sendSchoolGuardianAccess, sendSchoolOverdueInvoiceReminders } from "@/lib/school.functions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/school")({
   head: () => ({ meta: [{ title: "Gestion scolaire — ElooGo" }, { name: "description", content: "Pilotage complet de votre établissement scolaire." }] }),
@@ -166,6 +166,26 @@ function SchoolManagementPage() {
     if(error) return toast.error(friendlyError(error));
     invalidate("school_academic_years","school_periods"); toast.success("Année scolaire clôturée.");
   }
+
+  useEffect(()=>{
+    if(tab!=="admissions"||!admissions.data||!classes.data)return;
+    const pending=admissions.data.filter(a=>a.status==="accepté"&&!a.data?.student_id&&
+      String(a.data?.parent_email??a.data?.email??"").includes("@")&&
+      (classes.data??[]).some(c=>c.title.toLowerCase()===String(a.data?.requested_class??"").toLowerCase()));
+    for(const admission of pending.slice(0,10)) void convertAdmission(admission);
+  },[tab,admissions.data,classes.data]);
+
+  useEffect(()=>{
+    if(tab!=="finance"||!financeAllowed)return;
+    let active=true;
+    void (async()=>{
+      const {data:session}=await supabase.auth.getSession();const token=session.session?.access_token;
+      if(!token)return;
+      const result=await sendSchoolOverdueInvoiceReminders({data:{accessToken:token,tenantId:tenant.id}});
+      if(active&&result.sent>0)toast.success(result.sent+" rappel(s) de scolarité envoyé(s) automatiquement.");
+    })().catch(()=>{});
+    return()=>{active=false;};
+  },[tab,financeAllowed,tenant.id]);
   async function convertAdmission(row:Row) {
     if(row.status!=="accepté") return toast.error("La demande doit d’abord être acceptée.");
     const parentEmail=String(row.data?.parent_email??row.data?.email??"").trim().toLowerCase();
@@ -246,7 +266,7 @@ function SchoolManagementPage() {
       </Panel>
       <div className="school-print-area rounded-2xl border bg-card p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold">Bulletins scolaires</h2><p className="text-sm text-muted-foreground">{tenant.name} · {periodOptions.find(p=>p.value===periodId)?.label??""}</p></div><span className="text-xs text-muted-foreground">{(reports.data??[]).filter(r=>r.period_id===periodId).length} bulletin(s)</span></div>
-        <Rows rows={(reports.data??[]).filter(r=>r.period_id===periodId)} render={r=><><div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className="font-semibold">{students.data?.find(s=>s.id===r.student_id)?.title??"Élève"}</p><p className="text-xs text-muted-foreground">Rang {r.rank} · {r.status}</p></div><p className="shrink-0 text-lg font-bold">{Number(r.average).toFixed(2)}/20</p></div><div className="mt-2 space-y-1">{(r.subject_results??[]).map((s:Row)=><div key={s.subject_id} className="flex justify-between gap-2 text-xs"><span>{s.subject}</span><span>{Number(s.average).toFixed(2)}/20 · coef. {s.coefficient}</span></div>)}</div>{schoolAdmin&&r.status!=="published"&&<Button size="sm" variant="outline" className="mt-3" onClick={async()=>{const {error}=await (db as any).from("school_report_cards").update({status:"published",published_at:new Date().toISOString()}).eq("id",r.id).eq("tenant_id",tenant.id);if(error)return toast.error(friendlyError(error));invalidate("school_report_cards");toast.success("Bulletin publié.");}}>Publier</Button>}</>}/>
+        <Rows rows={(reports.data??[]).filter(r=>r.period_id===periodId&&(!reportClassId||students.data?.some(s=>s.id===r.student_id&&String(s.data?.class??"")===reportClassId)))} render={r=><><div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className="font-semibold">{students.data?.find(s=>s.id===r.student_id)?.title??"Élève"}</p><p className="text-xs text-muted-foreground">Rang {r.rank} · {r.status}</p></div><p className="shrink-0 text-lg font-bold">{Number(r.average).toFixed(2)}/20</p></div><p className="mt-2 text-sm font-medium">{r.appreciation??""}</p><p className="text-xs text-muted-foreground">Absences : {r.attendance_summary?.absences??0} · Retards : {r.attendance_summary?.retards??0}</p><div className="mt-2 space-y-1">{(r.subject_results??[]).map((s:Row)=><div key={s.subject_id} className="flex justify-between gap-2 text-xs"><span>{s.subject}</span><span>{Number(s.average).toFixed(2)}/20 · coef. {s.coefficient}</span></div>)}</div>{schoolAdmin&&r.status!=="published"&&<Button size="sm" variant="outline" className="mt-3" onClick={async()=>{const {error}=await (db as any).from("school_report_cards").update({status:"published",published_at:new Date().toISOString()}).eq("id",r.id).eq("tenant_id",tenant.id);if(error)return toast.error(friendlyError(error));invalidate("school_report_cards");toast.success("Bulletin publié.");}}>Publier</Button>}</>}/>
       </div>
     </div>}
 
@@ -267,11 +287,12 @@ function SchoolManagementPage() {
         <ResourceForm fields={[{key:"invoice_id",label:"Facture",type:"select",required:true,options:(invoices.data??[]).filter(i=>!["paid","cancelled","draft"].includes(i.status)).map(i=>({value:i.id,label:i.invoice_number+" · Solde "+fmt(Number(i.total)-Number(i.paid_total),i.currency)}))},{key:"amount",label:"Montant reçu",type:"number",required:true,min:.01,step:1},{key:"method",label:"Mode de paiement",type:"select",required:true,options:[{value:"cash",label:"Espèces"},{value:"mobile_money",label:"Mobile Money"},{value:"bank_transfer",label:"Virement"},{value:"card",label:"Carte"},{value:"cheque",label:"Chèque"},{value:"other",label:"Autre"}]},{key:"reference",label:"Référence de transaction"},{key:"notes",label:"Note",type:"textarea"}]} onSubmit={async v=>{const {data,error}=await (db as any).rpc("school_record_payment",{p_tenant:tenant.id,p_invoice:v.invoice_id,p_amount:Number(v.amount),p_method:v.method,p_reference:v.reference||null,p_notes:v.notes||null});if(error)throw error;invalidate("school_invoices","school_payments");toast.success("Paiement enregistré · reçu "+data.receipt_number);}}/>
       </Panel>
       <Panel title="Factures et soldes" description="Suivez les montants dus, encaissés et les factures en retard.">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">Relances automatiques : les factures échues sont rappelées au responsable tous les 7 jours.</span><Button size="sm" variant="outline" onClick={async()=>{const {data:session}=await supabase.auth.getSession();const token=session.session?.access_token;if(!token)return toast.error("Session expirée.");const result=await sendSchoolOverdueInvoiceReminders({data:{accessToken:token,tenantId:tenant.id}});if(result.sent>0)toast.success(result.sent+" relance(s) envoyée(s).");else toast.info("Aucune relance à envoyer pour le moment.");}}>Relancer les impayés</Button></div>
         <Rows rows={invoices.data??[]} render={i=><><div className="flex justify-between gap-2"><div className="min-w-0"><b>{i.invoice_number}</b><p className="text-xs text-muted-foreground">{studentOptions.find(s=>s.value===i.student_id)?.label??"Élève"} · échéance {i.due_date??"—"}</p></div><span className="text-xs font-semibold">{i.status}</span></div><div className="mt-2 grid grid-cols-3 gap-2 text-xs"><div>Total <b className="block">{fmt(i.total,i.currency)}</b></div><div>Payé <b className="block">{fmt(i.paid_total,i.currency)}</b></div><div>Solde <b className="block">{fmt(Number(i.total)-Number(i.paid_total),i.currency)}</b></div></div></>}/>
       </Panel>
-      <Panel title="Reçus de paiement" description="Historique des versements enregistrés.">
+      <div className="school-print-area"><Panel title="Reçus de paiement" description="Historique des versements enregistrés.">
         <Rows rows={payments.data??[]} render={p=><><div className="flex items-center justify-between gap-2"><div><b>{p.payment_number}</b><p className="text-xs text-muted-foreground">{p.method} · {new Date(p.paid_at).toLocaleString("fr-FR")}</p></div><b>{fmt(p.amount,p.currency)}</b></div><Button size="sm" variant="outline" className="mt-2" onClick={()=>window.print()}><Printer className="mr-2 h-4 w-4"/>Imprimer le reçu</Button></>}/>
-      </Panel>
+      </Panel></div>
     </div>}
 
     {tab==="families"&&<div className="grid min-w-0 gap-4 xl:grid-cols-2">
@@ -314,6 +335,7 @@ function SchoolManagementPage() {
         <Panel title="Bibliothèque" description="Catalogue, exemplaires disponibles et emprunts.">
           <ResourceForm fields={[{key:"title",label:"Titre du livre",required:true},{key:"author",label:"Auteur"},{key:"isbn",label:"ISBN"},{key:"category",label:"Catégorie"},{key:"total_copies",label:"Exemplaires",type:"number",required:true,min:0,step:1},{key:"shelf",label:"Rayon"}]} onSubmit={async v=>insertRow("school_library_books",{...v,total_copies:Number(v.total_copies),available_copies:Number(v.total_copies)})}/>
           <Rows rows={books.data??[]} render={b=><><b>{b.title}<span className="block text-xs font-normal text-muted-foreground">{b.author??"Auteur non renseigné"} · {b.available_copies}/{b.total_copies} disponibles</span></b><ResourceForm compact fields={[{key:"student_id",label:"Emprunteur",type:"select",required:true,options:studentOptions},{key:"due_at",label:"À rendre le",type:"date",required:true}]} onSubmit={async v=>insertRow("school_library_loans",{book_id:b.id,student_id:v.student_id,due_at:v.due_at,status:"borrowed"})}/></>}/>
+          <Rows rows={libraryLoans.data??[]} render={loan=><div className="flex items-center justify-between gap-2 text-xs"><span>{studentOptions.find(s=>s.value===loan.student_id)?.label??"Élève"} · {loan.due_at}<span className="block text-muted-foreground">{loan.status}</span></span>{loan.status!=="returned"&&<Button size="sm" variant="outline" onClick={async()=>{const {error}=await (db as any).from("school_library_loans").update({status:"returned",returned_at:new Date().toISOString().slice(0,10)}).eq("id",loan.id).eq("tenant_id",tenant.id);if(error)return toast.error(friendlyError(error));invalidate("school_library_loans","school_library_books");toast.success("Livre retourné.");}}>Retour</Button>}</div>}/> 
         </Panel>
         <Panel title="Transport scolaire" description="Créez les circuits, véhicules, conducteurs et points d’arrêt.">
           <ResourceForm fields={[{key:"name",label:"Nom du circuit",required:true},{key:"vehicle",label:"Véhicule"},{key:"driver_name",label:"Conducteur"},{key:"driver_phone",label:"Téléphone conducteur"},{key:"fee",label:"Tarif",type:"number",min:0,step:1},{key:"pickup_points",label:"Points d’arrêt (séparés par des virgules)",type:"textarea"}]} onSubmit={async v=>insertRow("school_transport_routes",{...v,fee:Number(v.fee||0),pickup_points:String(v.pickup_points??"").split(",").map((x:string)=>x.trim()).filter(Boolean),is_active:true})}/>
