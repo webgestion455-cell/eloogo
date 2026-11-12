@@ -363,7 +363,7 @@ async function publish(request: Request, body: Json) {
     metadata = { menu_item_name: sourceTitle };
     const price = new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(item.price || 0));
     defaultCaption = [sourceTitle, item.description, price].filter(Boolean).join("\n\n");
-    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
+    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "#menu-item-" + encodeURIComponent(item.id);
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
       .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
