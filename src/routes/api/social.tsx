@@ -329,7 +329,7 @@ async function publish(request: Request, body: Json) {
     sourceId = String(product.id);
     sourceTitle = String(product.title || auth.tenant.name);
     destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id);
-    imageUrl = mediaUrl(data.image, auth.tenant.id);
+    imageUrl = mediaUrl(data.image || data.image_url, auth.tenant.id);
     metadata = { product_title: sourceTitle };
     defaultCaption = [sourceTitle, data.description, product.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(product.amount)) : ""].filter(Boolean).join("\n\n");
   } else if (sourceType === "menu_item") {
