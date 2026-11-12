@@ -3156,6 +3156,81 @@ export type Database = {
         }
         Returns: Json
       }
+      school_student_access_outbox: {
+        Row: {
+          attempts: number
+          created_at: string
+          family_code: string
+          id: string
+          last_error: string | null
+          matricule: string
+          next_attempt_at: string
+          recipient_email: string
+          recipient_name: string
+          school_name: string
+          school_slug: string
+          sent_at: string | null
+          status: string
+          student_id: string
+          student_name: string
+          student_portal_code: string | null
+          tenant_id: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          family_code: string
+          id?: string
+          last_error?: string | null
+          matricule: string
+          next_attempt_at?: string
+          recipient_email: string
+          recipient_name: string
+          school_name: string
+          school_slug: string
+          sent_at?: string | null
+          status?: string
+          student_id: string
+          student_name: string
+          student_portal_code?: string | null
+          tenant_id: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          family_code?: string
+          id?: string
+          last_error?: string | null
+          matricule?: string
+          next_attempt_at?: string
+          recipient_email?: string
+          recipient_name?: string
+          school_name?: string
+          school_slug?: string
+          sent_at?: string | null
+          status?: string
+          student_id?: string
+          student_name?: string
+          student_portal_code?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_student_access_outbox_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "school_student_access_outbox_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     Functions: {
       get_school_family_portal: {
         Args: { p_code: string; p_email: string; p_slug: string }
