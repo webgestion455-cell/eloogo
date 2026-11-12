@@ -364,7 +364,7 @@ async function publish(request: Request, body: Json) {
   }
 
   const sourceFingerprint = await sha(JSON.stringify({ sourceType, sourceId, sourceTitle, defaultCaption, imageUrl, destinationUrl }));
-  const { data: recentPublications } = await db.from("tenant_social_publications").select("id,metadata,status").eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id).eq("source_type", sourceType).eq("source_id", sourceId).order("created_at", { ascending: false }).limit(20);
+  const { data: recentPublications } = await db.from("tenant_social_publications").select("id,metadata,status,external_post_id,external_post_url").eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id).eq("source_type", sourceType).eq("source_id", sourceId).order("created_at", { ascending: false }).limit(20);
   if (parsed.data.autoSync && (recentPublications ?? []).some((item: Json) => item.metadata?.source_fingerprint === sourceFingerprint && item.status !== "failed")) return json({ publication: { provider: account.provider, status: "already_synced", skipped: true } }, 200);
   metadata = { ...metadata, source_fingerprint: sourceFingerprint, auto_sync: parsed.data.autoSync === true };
   const trackingUrl = new URL(destinationUrl);
@@ -383,6 +383,19 @@ async function publish(request: Request, body: Json) {
   let status: "published" | "publishing" = "published";
   try {
     const token = await usableAccessToken(account as Json);
+    if (parsed.data.autoSync && account.provider === "facebook") {
+      const previous = (recentPublications ?? []).find((item: Json) => item.status === "published" && item.metadata?.auto_sync === true && item.external_post_id);
+      if (previous?.external_post_id) {
+        await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + previous.external_post_id, {
+          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ message: caption, access_token: token }),
+        }));
+        const nextMetadata = { ...(previous.metadata ?? {}), ...metadata, source_fingerprint: sourceFingerprint, auto_sync: true, last_auto_update_at: new Date().toISOString() };
+        const { error: updateError } = await db.from("tenant_social_publications").update({ caption, destination_url: destinationUrl, metadata: nextMetadata, updated_at: new Date().toISOString() }).eq("id", previous.id).eq("tenant_id", auth.tenant.id);
+        if (updateError) throw new Error("social_publication_update_audit_failed");
+        return json({ publication: { id: previous.id, provider: account.provider, status: "published", externalPostUrl: previous.external_post_url, destinationUrl, updated: true } }, 200);
+      }
+    }
     if (account.provider === "facebook") {
       const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
