@@ -5,7 +5,7 @@ import { StatusAnim } from "@/components/motion/Anim";
 type State = "idle" | "checking" | "error" | "success";
 
 /** 4-digit code entry with auto-advance, paste support, shake on error and success animation. */
-export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, showBack = true, digits = 4, title, description, successTitle = "Compte vérifié", successDescription = "Préparation de votre espace…", expiryText, onInput }: { email: string; state: State; msg?: string; onComplete: (code: string) => void; onResend: () => void; onBack: () => void; showBack?: boolean; digits?: 4 | 6; title?: string; description?: string; successTitle?: string; successDescription?: string; expiryText?: string; onInput?: () => void }) {
+export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, showBack = true, digits = 4, title, description, successTitle = "Compte vérifié", successDescription = "Préparation de votre espace…", expiryText, onInput, showResend = true }: { email: string; state: State; msg?: string; onComplete: (code: string) => void; onResend: () => void; onBack: () => void; showBack?: boolean; digits?: 4 | 6; title?: string; description?: string; successTitle?: string; successDescription?: string; expiryText?: string; onInput?: () => void; showResend?: boolean }) {
   const [d, setD] = useState(Array.from({ length: digits }, () => ""));
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const [cool, setCool] = useState(30);
@@ -18,9 +18,9 @@ export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, show
     const digits = v.replace(/\D/g, "");
     if (!digits) { const n = [...d]; n[i] = ""; setD(n); return; }
     const n = [...d];
-    for (let k = 0; k < digits.length && i + k < digits; k++) n[i + k] = digits[k]!;
+    for (let k = 0; k < entered.length && i + k < digits; k++) n[i + k] = entered[k]!;
     setD(n);
-    const next = Math.min(i + digits.length, digits - 1);
+    const next = Math.min(i + entered.length, digits - 1);
     refs.current[next]?.focus();
     if (n.length === digits && n.every(Boolean)) onComplete(n.join(""));
   }
@@ -49,10 +49,10 @@ export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, show
       </div>
       <style>{`@keyframes otpshake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}`}</style>
       <p className={`mt-4 min-h-5 text-sm ${state === "error" ? "text-destructive" : "text-muted-foreground"}`}>
-        {state === "checking" ? "Vérification…" : state === "error" ? msg : "{expiryText ?? "Le code expire dans 10 minutes."}"}
+        {state === "checking" ? "Vérification…" : state === "error" ? msg : (expiryText ?? "Le code expire dans 10 minutes.")}
       </p>
       <div className="mt-4 flex flex-col gap-1">
-        <Button variant="ghost" size="sm" disabled={cool > 0} onClick={() => { setCool(30); onResend(); }}>{cool > 0 ? `Renvoyer le code (${cool} s)` : "Renvoyer le code"}</Button>
+        {showResend && <Button variant="ghost" size="sm" disabled={cool > 0} onClick={() => { setCool(30); onResend(); }}>{cool > 0 ? `Renvoyer le code (${cool} s)` : "Renvoyer le code"}</Button>}
         {showBack && <Button variant="link" size="sm" onClick={onBack}>Modifier l'adresse email</Button>}
       </div>
     </div>
