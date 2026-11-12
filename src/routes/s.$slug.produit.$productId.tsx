@@ -51,6 +51,11 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
         { property: "og:title", content: title },
         { property: "og:description", content: description },
         { property: "og:type", content: "product" },
+        ...(product.amount != null ? [
+          { property: "product:price:amount", content: String(product.amount) },
+          { property: "product:price:currency", content: String(site.tenant.currency || "XOF") },
+          { property: "product:availability", content: "in stock" },
+        ] : []),
         { name: "twitter:card", content: image ? "summary_large_image" : "summary" },
         ...(image ? [{ property: "og:image", content: image }, { name: "twitter:image", content: image }] : []),
       ],
