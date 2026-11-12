@@ -300,7 +300,7 @@ function SchoolManagementPage() {
         </Panel>
       </div>
       <Panel title="Préparer une paie" description="Créez une période de paie et ses lignes individuelles. Les montants nets sont calculés automatiquement.">
-        <ResourceForm fields={[{key:"period_start",label:"Début de période",type:"date",required:true},{key:"period_end",label:"Fin de période",type:"date",required:true},{key:"currency",label:"Devise",type:"select",required:true,options:[{value:"XOF",label:"XOF"},{value:"EUR",label:"EUR"}]},{key:"staff_id",label:"Personnel",type:"select",required:true,options:staffOptions},{key:"base_salary",label:"Salaire de base",type:"number",required:true,min:0,step:1},{key:"bonuses",label:"Primes",type:"number",min:0,step:1},{key:"deductions",label:"Retenues",type:"number",min:0,step:1}]} onSubmit={async v=>{if(v.period_end<v.period_start)throw new Error("Période invalide.");const {data:run,error}=await (db as any).from("school_payroll_runs").insert({tenant_id:tenant.id,period_start:v.period_start,period_end:v.period_end,currency:v.currency}).select("id").single();if(error)throw error;const {error:itemError}=await (db as any).from("school_payroll_items").insert({tenant_id:tenant.id,payroll_run_id:run.id,staff_id:v.staff_id,base_salary:Number(v.base_salary),bonuses:Number(v.bonuses||0),deductions:Number(v.deductions||0)});if(itemError)throw itemError;invalidate("school_payroll_runs","school_payroll_items");toast.success("Période de paie préparée.");}}/>
+        <ResourceForm fields={[{key:"period_start",label:"Début de période",type:"date",required:true},{key:"period_end",label:"Fin de période",type:"date",required:true},{key:"currency",label:"Devise",type:"select",required:true,options:[{value:"XOF",label:"XOF"},{value:"EUR",label:"EUR"}]},{key:"staff_id",label:"Personnel",type:"select",required:true,options:staffOptions},{key:"base_salary",label:"Salaire de base",type:"number",required:true,min:0,step:1},{key:"bonuses",label:"Primes",type:"number",min:0,step:1},{key:"deductions",label:"Retenues",type:"number",min:0,step:1}]} onSubmit={async v=>{if(v.period_end<v.period_start)throw new Error("Période invalide.");let {data:run,error:runError}=await (db as any).from("school_payroll_runs").select("id,status").eq("tenant_id",tenant.id).eq("period_start",v.period_start).eq("period_end",v.period_end).maybeSingle();if(runError)throw runError;if(run&&run.status!=="draft")throw new Error("Cette paie est déjà approuvée ou clôturée.");if(!run){const created=await (db as any).from("school_payroll_runs").insert({tenant_id:tenant.id,period_start:v.period_start,period_end:v.period_end,currency:v.currency}).select("id").single();if(created.error)throw created.error;run=created.data;}const item=await (db as any).from("school_payroll_items").upsert({tenant_id:tenant.id,payroll_run_id:run.id,staff_id:v.staff_id,base_salary:Number(v.base_salary),bonuses:Number(v.bonuses||0),deductions:Number(v.deductions||0)},{onConflict:"tenant_id,payroll_run_id,staff_id"});if(item.error)throw item.error;const totals=await (db as any).from("school_payroll_items").select("net_amount").eq("tenant_id",tenant.id).eq("payroll_run_id",run.id);if(totals.error)throw totals.error;const total=(totals.data??[]).reduce((sum:any,row:any)=>sum+Number(row.net_amount||0),0);const updated=await (db as any).from("school_payroll_runs").update({total_amount:total}).eq("id",run.id).eq("tenant_id",tenant.id);if(updated.error)throw updated.error;invalidate("school_payroll_runs","school_payroll_items");toast.success("Ligne de paie enregistrée et total recalculé.");}}/>
         <Rows rows={payroll.data??[]} render={p=><p className="font-semibold">{p.period_start} → {p.period_end}<span className="block text-xs font-normal text-muted-foreground">{p.status} · {fmt(p.total_amount,p.currency)}</span></p>}/>
       </Panel>
     </div>}
@@ -332,6 +332,30 @@ function SchoolManagementPage() {
 
     {tab==="imports"&&<ImportPanel tenantId={tenant.id} slug={tenant.slug} onDone={()=>{void qc.invalidateQueries({queryKey:["school-records",tenant.id]});invalidate("school_import_batches");}} batches={imports.data??[]}/>}
   </div>;
+}
+
+function DocumentUpload({tenantId,students,staff,onSaved}:{tenantId:string;students:Choice[];staff:Choice[];onSaved:()=>void}) {
+  const [file,setFile]=useState<File|null>(null);const [title,setTitle]=useState("");const [documentType,setDocumentType]=useState("Autre");const [studentId,setStudentId]=useState("");const [staffId,setStaffId]=useState("");const [visibility,setVisibility]=useState("staff");const [busy,setBusy]=useState(false);
+  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!file)return;if(file.size>15*1024*1024)return toast.error("Le fichier dépasse la limite de 15 Mo.");if(!studentId&&!staffId)return toast.error("Associez le document à un élève ou un membre du personnel.");setBusy(true);
+    const safeName=file.name.replace(/[^a-zA-Z0-9._-]+/g,"_").slice(0,120);const path=tenantId+"/"+crypto.randomUUID()+"-"+safeName;
+    try{const {error:uploadError}=await supabase.storage.from("school-documents").upload(path,file,{contentType:file.type||"application/octet-stream",upsert:false});if(uploadError)throw uploadError;
+      const {data:auth}=await supabase.auth.getUser();const {error:rowError}=await (db as any).from("school_documents").insert({tenant_id:tenantId,student_id:studentId||null,staff_id:staffId||null,title:title.trim()||file.name,document_type:documentType,storage_path:path,visibility,uploaded_by:auth.user?.id});
+      if(rowError){await supabase.storage.from("school-documents").remove([path]);throw rowError;}
+      setFile(null);setTitle("");setStudentId("");setStaffId("");onSaved();toast.success("Document déposé dans le stockage privé.");
+    }catch(e){toast.error(friendlyError(e));}finally{setBusy(false);}
+  }
+  return <form onSubmit={upload} className="space-y-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="space-y-1.5"><Label>Fichier (PDF, image, Word, Excel)</Label><Input type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx" onChange={e=>setFile(e.target.files?.[0]??null)}/></div>
+      <div className="space-y-1.5"><Label>Titre du document</Label><Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Certificat de naissance"/></div>
+      <div className="space-y-1.5"><Label>Type de document</Label><Input value={documentType} onChange={e=>setDocumentType(e.target.value)}/></div>
+      <div className="space-y-1.5"><Label>Élève (facultatif)</Label><SelectBox value={studentId} onChange={setStudentId} options={students}/></div>
+      <div className="space-y-1.5"><Label>Personnel (facultatif)</Label><SelectBox value={staffId} onChange={setStaffId} options={staff}/></div>
+      <div className="space-y-1.5"><Label>Visibilité</Label><SelectBox value={visibility} onChange={setVisibility} options={[{value:"staff",label:"Personnel autorisé"},{value:"guardian",label:"Parent / responsable"},{value:"private",label:"Privé"}]}/></div>
+    </div>
+    <p className="text-xs text-muted-foreground">Fichiers privés, isolés par établissement, 15 Mo maximum. Les liens de consultation sont temporaires.</p>
+    <Button type="submit" disabled={busy||!file} className="w-full rounded-xl sm:w-auto"><Upload className="mr-2 h-4 w-4"/>{busy?"Dépôt sécurisé…":"Déposer le document"}</Button>
+  </form>;
 }
 
 function GradeEntry({student,grade,max,onSave}:{student:Row;grade?:Row;max:number;onSave:(score:number)=>Promise<void>}) {
