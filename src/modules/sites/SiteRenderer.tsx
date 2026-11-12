@@ -502,7 +502,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money, productS
               <h3 className="text-sm font-semibold uppercase tracking-widest text-site">{c.name}</h3>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 {items.map((i) => (
-                  <div key={i.id} className="flex gap-4 rounded-2xl border bg-card p-4">
+                  <div key={i.id} id={"menu-item-" + i.id} className="flex scroll-mt-28 gap-4 rounded-2xl border bg-card p-4">
                     {i.image_url && <SiteImage src={i.image_url} alt={i.name} sizes="80px" className="h-20 w-20 shrink-0 rounded-xl object-cover" />}
                     <div className="min-w-0 flex-1">
                       <div className="flex justify-between gap-2"><p className="font-semibold">{i.name}</p><p className="shrink-0 font-semibold text-site">{money(Number(i.price))}</p></div>
