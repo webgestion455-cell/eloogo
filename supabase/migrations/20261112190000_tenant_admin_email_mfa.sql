@@ -29,7 +29,6 @@ as $$
   join public.tenants t on t.id = m.tenant_id
   where m.user_id = auth.uid()
     and auth.uid() is not null
-    and t.status = 'active'
   order by t.name;
 $$;
 revoke all on function public.my_tenants_for_selection() from public, anon;
