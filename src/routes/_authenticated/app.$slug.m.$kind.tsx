@@ -30,11 +30,11 @@ export const Route = createFileRoute("/_authenticated/app/$slug/m/$kind")({
   component: RecordsPage,
 });
 
-async function syncSocialSource(tenantId: string, sourceId: string) {
+async function syncSocialSource(tenantId: string, sourceId: string, sourceType: "product" | "room" | "service") {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return;
-  const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType: "product", sourceId }) });
+  const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType, sourceId }) });
   if (!response.ok) throw new Error("La synchronisation sociale n’a pas pu démarrer.");
   return await response.json() as { synced?: number; results?: { ok: boolean; error?: string }[] };
 }
@@ -237,11 +237,12 @@ function RecordsPage() {
       return toast.error(friendlyError(error));
     }
     toast.success("Enregistré");
-    if (kind.id === "product" && ["commerce", "fashion", "restaurant", "hotel"].includes(tenant.sector) && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && savedRecord?.id) {
-      void syncSocialSource(tenant.id, String(savedRecord.id)).then((result) => {
+    const socialSourceType = kind.id === "product" && ["commerce", "fashion", "restaurant"].includes(tenant.sector) ? "product" : kind.id === "room" && tenant.sector === "hotel" ? "room" : kind.id === "service" && tenant.sector === "clinic" ? "service" : null;
+    if (socialSourceType && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && savedRecord?.id) {
+      void syncSocialSource(tenant.id, String(savedRecord.id), socialSourceType).then((result) => {
         if (result?.synced) toast.success("Publication automatique envoyée sur " + result.synced + " destination(s).");
-        else if (result?.results?.some((item) => !item.ok)) toast.warning("Produit enregistré ; certaines publications nécessitent une vérification.");
-      }).catch(() => toast.warning("Produit enregistré ; la synchronisation sociale sera à relancer."));
+        else if (result?.results?.some((item) => !item.ok)) toast.warning("Contenu enregistré ; certaines publications nécessitent une vérification.");
+      }).catch(() => toast.warning("Contenu enregistré ; la synchronisation sociale sera à relancer."));
     }
     setEdit(null);
     setExistingPortalCodeHash(null);
