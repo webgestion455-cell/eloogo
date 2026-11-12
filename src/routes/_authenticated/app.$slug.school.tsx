@@ -389,7 +389,15 @@ function GradeEntry({student,grade,max,onSave}:{student:Row;grade?:Row;max:numbe
   return <div className="flex min-w-0 items-center gap-3 rounded-xl border p-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{student.title}</p><p className="text-xs text-muted-foreground">{student.data?.matricule??"Sans matricule"} · {grade?.status??"Non noté"}</p></div><Input aria-label={"Note de "+student.title} type="number" min="0" max={max} step=".25" value={score} onChange={e=>setScore(e.target.value)} className="w-24 shrink-0"/><Button size="sm" disabled={busy||score===""||Number(score)<0||Number(score)>max} onClick={async()=>{setBusy(true);try{await onSave(Number(score));toast.success("Note enregistrée.");}catch(e){toast.error(friendlyError(e));}finally{setBusy(false);}}}>{busy?"…":"Enregistrer"}</Button></div>;
 }
 
+function normalizeImportDate(value:string) {
+  const v=String(value??"").trim();if(!v)return "";
+  if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;
+  if(/^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}$/.test(v)){const parts=v.split(/[/.\-]/);return parts[2]+"-"+parts[1].padStart(2,"0")+"-"+parts[0].padStart(2,"0");}
+  if(/^\d+(\.\d+)?$/.test(v)){const serial=Number(v);if(serial>20000&&serial<80000){const d=new Date(Date.UTC(1899,11,30)+serial*86400000);return d.toISOString().slice(0,10);}}
+  return v;
+}
 function parseDelimited(text:string) {
+  text=text.replace(/^\uFEFF/,"");
   const first=text.split(/\r?\n/,1)[0]??"";
   const delimiter=(first.match(/;/g)?.length??0)>(first.match(/,/g)?.length??0)?";":(first.match(/\t/g)?.length??0)>(first.match(/,/g)?.length??0)?"\t":",";
   const rows:string[][]=[];let row:string[]=[];let value="";let quoted=false;
@@ -436,13 +444,13 @@ function ImportPanel({tenantId,slug,onDone,batches}:{tenantId:string;slug:string
       if(kind==="fee"){
         const studentLabel=String(raw.student??"").trim();
         const student=(studentRows.data??[]).find((r:any)=>r.title.toLowerCase()===studentLabel.toLowerCase()||String((r.data as any)?.matricule??"").toLowerCase()===studentLabel.toLowerCase());
-        const amount=Number(raw.amount);const paid=Number(raw.paid||0);const currency=String(raw.currency||"XOF").toUpperCase();
+        const amount=Number(raw.amount);const paid=Number(raw.paid||0);const currency=String(raw.currency||"XOF").toUpperCase();const dueDate=normalizeImportDate(String(raw.due_date??""));
         if(!student){errors++;errorReport.push({line:i+1,error:"Élève introuvable"});continue;}
         if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(paid)||paid<0||paid>amount){errors++;errorReport.push({line:i+1,error:"Montant facturé ou réglé invalide"});continue;}
-        if((existingInvoices?.data??[]).some((inv:any)=>inv.student_id===student.id&&Number(inv.total)===amount&&String(inv.due_date??"")===String(raw.due_date??""))){skipped++;continue;}
-        const created=await (db as any).rpc("school_create_invoice",{p_tenant:tenantId,p_student:student.id,p_due_date:raw.due_date||null,p_currency:currency,p_lines:[{description:String(raw.term||"Frais scolaires"),quantity:1,unit_price:amount}],p_notes:"Import ancien logiciel : "+file.name});
+        if((existingInvoices?.data??[]).some((inv:any)=>inv.student_id===student.id&&Number(inv.total)===amount&&String(inv.due_date??"")===dueDate)){skipped++;continue;}
+        const created=await (db as any).rpc("school_create_invoice",{p_tenant:tenantId,p_student:student.id,p_due_date:dueDate||null,p_currency:currency,p_lines:[{description:String(raw.term||"Frais scolaires"),quantity:1,unit_price:amount}],p_notes:"Import ancien logiciel : "+file.name});
         if(created.error){errors++;errorReport.push({line:i+1,error:created.error.message.slice(0,180)});continue;}
-        if(paid>0){const method=["cash","mobile_money","bank_transfer","card","cheque","other"].includes(String(raw.method))?String(raw.method):"other";const payment=await (db as any).rpc("school_record_payment",{p_tenant:tenantId,p_invoice:created.data.invoice_id,p_amount:paid,p_method:method,p_reference:raw.reference||null,p_notes:"Versement importé"});if(payment.error){errors++;errorReport.push({line:i+1,error:"Facture créée, mais versement non importé : "+payment.error.message.slice(0,120)});}}
+        if(paid>0){const methodText=String(raw.method??"").toLowerCase();const method=methodText.includes("esp")||methodText.includes("cash")?"cash":methodText.includes("mobile")||methodText.includes("momo")?"mobile_money":methodText.includes("virement")||methodText.includes("bank")?"bank_transfer":methodText.includes("carte")||methodText.includes("card")?"card":methodText.includes("chèque")||methodText.includes("cheque")?"cheque":"other";const payment=await (db as any).rpc("school_record_payment",{p_tenant:tenantId,p_invoice:created.data.invoice_id,p_amount:paid,p_method:method,p_reference:raw.reference||null,p_notes:"Versement importé"});if(payment.error){errors++;errorReport.push({line:i+1,error:"Facture créée, mais versement non importé : "+payment.error.message.slice(0,120)});}}
         imported++;(existingInvoices?.data??[]).push({student_id:student.id,total:amount,due_date:raw.due_date||null});
         continue;
       }
@@ -460,7 +468,7 @@ function ImportPanel({tenantId,slug,onDone,batches}:{tenantId:string;slug:string
       if(!title){skipped++;errorReport.push({line:i+1,error:"Nom manquant"});continue;}
       const matricule=String(raw.matricule??"").trim();if(existingTitles.has(title.toLowerCase())||(kind==="student"&&matricule&&existingMats.has(matricule.toLowerCase()))){skipped++;continue;}
       const data:Row={...raw};delete data.title;let recordTitle=title;
-      if(kind==="student"){if(!raw.class){errors++;errorReport.push({line:i+1,error:"Classe obligatoire"});continue;}if(raw.class){const classId=classByName.get(String(raw.class).toLowerCase());if(!classId){errors++;errorReport.push({line:i+1,error:"Classe inconnue : "+raw.class});continue;}data.class=classId;}if(!data.matricule){const {data:mat,error}=await (db as any).rpc("school_next_matricule",{p_tenant:tenantId});if(error){errors++;errorReport.push({line:i+1,error:"Matricule non généré"});continue;}data.matricule=mat;}data.portal_code=crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();}
+      if(kind==="student"){if(raw.birthdate)data.birthdate=normalizeImportDate(String(raw.birthdate));if(!raw.class){errors++;errorReport.push({line:i+1,error:"Classe obligatoire"});continue;}if(raw.class){const classId=classByName.get(String(raw.class).toLowerCase());if(!classId){errors++;errorReport.push({line:i+1,error:"Classe inconnue : "+raw.class});continue;}data.class=classId;}if(!data.matricule){const {data:mat,error}=await (db as any).rpc("school_next_matricule",{p_tenant:tenantId});if(error){errors++;errorReport.push({line:i+1,error:"Matricule non généré"});continue;}data.matricule=mat;}data.portal_code=crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();}
       const {data:inserted,error}=await db.from("records").insert({tenant_id:tenantId,kind,title:recordTitle,status:kind==="student"?"inscrit":"active",data,created_by:auth.user.id}).select("id").single();
       if(error||!inserted){errors++;errorReport.push({line:i+1,error:error?.message.slice(0,180)??"Insertion impossible"});continue;}
       imported++;existingTitles.add(title.toLowerCase());if(matricule)existingMats.add(matricule.toLowerCase());
