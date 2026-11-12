@@ -10,7 +10,7 @@ const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_p
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
 // Social Commerce is available only to sectors with a relevant public-facing offer.
-const SOCIAL_COMMERCE_SECTORS = new Set(["commerce", "restaurant", "hotel", "construction"]);
+const SOCIAL_COMMERCE_SECTORS = new Set(["commerce", "fashion", "restaurant", "hotel", "construction"]);
 function socialCommerceAllowed(sector: string) {
   return SOCIAL_COMMERCE_SECTORS.has(String(sector || "").trim().toLowerCase());
 }
