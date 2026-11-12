@@ -11,7 +11,7 @@ import { AuthOrb, MailFly } from "@/components/motion/Anim";
 import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startSignup, verifySignup, startPasswordReset, completePasswordReset, startSocialEmailOtp, completeSocialEmailOtp } from "@/lib/otp.functions";
 import { ThemeToggle } from "@/lib/theme";
-import { ShieldCheck, Lock, Globe2 } from "lucide-react";
+import { ShieldCheck, Lock, Globe2, Fingerprint } from "lucide-react";
 
 const search = z.object({ mode: z.enum(["signin", "signup", "forgot"]).optional(), next: z.string().optional() });
 
@@ -205,6 +205,27 @@ function AuthPage() {
     await startSocialLogin("facebook");
   }
 
+  async function signInWithBiometricPasskey() {
+    if (!window.isSecureContext || !("PublicKeyCredential" in window)) {
+      toast.error("La connexion biométrique nécessite un navigateur compatible et une connexion HTTPS.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithPasskey();
+      if (error) throw error;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      toast.error(/passkey_disabled/i.test(message)
+        ? "La connexion par clé biométrique doit d’abord être activée dans Supabase Authentication → Passkeys."
+        : /not found|credential/i.test(message)
+          ? "Aucune clé d’accès correspondante. Connectez-vous avec votre méthode habituelle puis ajoutez-en une dans les paramètres Super Admin."
+          : "La connexion biométrique a échoué ou a été annulée.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const title = mode === "signup" ? "Créer votre compte" : mode === "forgot" ? "Mot de passe oublié" : "Bon retour";
 
   return (
@@ -287,6 +308,7 @@ function AuthPage() {
                       Continuer avec Facebook
                     </Button>
                   </div>
+                  {mode === "signin" && <Button type="button" variant="outline" className="mt-3 w-full min-h-11 justify-center gap-2" onClick={() => void signInWithBiometricPasskey()} disabled={busy}><Fingerprint className="h-5 w-5" />Se connecter avec une clé biométrique</Button>}
                   <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />ou<span className="h-px flex-1 bg-border" /></div>
                 </>
               )}
