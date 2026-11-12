@@ -165,28 +165,34 @@ async function callback(request: Request) {
       const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/accounts");
       accountsUrl.search = new URLSearchParams({ fields: "id,name,access_token,tasks,category,picture{url},instagram_business_account{id,username,profile_picture_url}", limit: "100", access_token: longToken.access_token }).toString();
       const accounts = await readJson(await fetch(accountsUrl));
-      let saved = 0;
+      let detected = 0;
+      const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
       for (const page of (accounts.data ?? []) as Json[]) {
         if (!page.id || !page.access_token) continue;
-        await saveAccount({
-          tenantId: stateRow.tenant_id, provider: "facebook", accountType: "facebook_page",
-          externalId: String(page.id), name: String(page.name || "Page Facebook"), accessToken: String(page.access_token),
-          scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { tasks: page.tasks ?? [], category: page.category ?? null, picture_url: page.picture?.data?.url ?? null, publish_enabled: false },
-        });
-        saved++;
+        const pageId = String(page.id);
+        const pageName = String(page.name || "Page Facebook");
+        const pageToken = String(page.access_token);
+        await db.from("tenant_social_oauth_candidates").upsert({
+          tenant_id: stateRow.tenant_id, state_hash: stateHash, provider: "facebook", account_type: "facebook_page",
+          external_account_id: pageId, account_name: pageName, access_token_ciphertext: await encryptToken(pageToken),
+          scopes: META_SCOPES, created_by: stateRow.user_id, expires_at: expiresAt,
+          metadata: { tasks: page.tasks ?? [], category: page.category ?? null, picture_url: page.picture?.data?.url ?? null },
+        }, { onConflict: "state_hash,provider,external_account_id" });
+        detected++;
         const ig = page.instagram_business_account;
         if (ig?.id) {
-          await saveAccount({
-            tenantId: stateRow.tenant_id, provider: "instagram", accountType: "instagram_business",
-            externalId: String(ig.id), name: String(ig.username || page.name || "Instagram professionnel"),
-            username: ig.username ? String(ig.username) : null, accessToken: String(page.access_token),
-            scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { facebook_page_id: String(page.id), facebook_page_name: String(page.name || ""), picture_url: ig.profile_picture_url ?? null, publish_enabled: false },
-          });
-          saved++;
+          await db.from("tenant_social_oauth_candidates").upsert({
+            tenant_id: stateRow.tenant_id, state_hash: stateHash, provider: "instagram", account_type: "instagram_business",
+            external_account_id: String(ig.id), account_name: String(ig.username || pageName),
+            username: ig.username ? String(ig.username) : null, access_token_ciphertext: await encryptToken(pageToken),
+            scopes: META_SCOPES, created_by: stateRow.user_id, expires_at: expiresAt,
+            metadata: { facebook_page_id: pageId, facebook_page_name: pageName, picture_url: ig.profile_picture_url ?? null },
+          }, { onConflict: "state_hash,provider,external_account_id" });
+          detected++;
         }
       }
-      if (!saved) return redirectTo(slug, { social_error: "no_eligible_meta_accounts" });
-      return redirectTo(slug, { social_connected: "facebook" });
+      if (!detected) return redirectTo(slug, { social_error: "no_eligible_meta_accounts" });
+      return redirectTo(slug, { social_selection: "meta" });
     }
 
     const clientKey = process.env.TIKTOK_CLIENT_KEY;
@@ -221,7 +227,7 @@ async function listAccounts(request: Request, tenantId: string) {
   const auth = await authorizeTenant(request, tenantId);
   if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
   const [{ data: accounts, error }, { data: posts, error: postError }] = await Promise.all([
-    db.from("tenant_social_accounts").select("id,tenant_id,provider,account_type,external_account_id,account_name,username,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status,connected_at,disconnected_at,metadata").eq("tenant_id", tenantId).order("provider").order("account_name"),
+    db.from("tenant_social_accounts").select("id,tenant_id,provider,account_type,external_account_id,account_name,username,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,scopes,status,connected_at,disconnected_at,metadata").eq("tenant_id", tenantId).eq("status", "active").order("provider").order("account_name"),
     db.from("tenant_social_publications").select("id,provider,social_account_id,source_type,source_id,caption,destination_url,external_post_id,external_post_url,status,error_code,scheduled_at,published_at,created_at").eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(30),
   ]);
   if (error || postError) return json({ error: "social_data_unavailable" }, 500);
@@ -281,7 +287,17 @@ async function listAccounts(request: Request, tenantId: string) {
     const publishSources = Array.isArray(account.metadata?.publish_sources) ? account.metadata.publish_sources : ["product", "menu_item", "room", "service"];
     return { ...safe, privacy_level_options: options, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
   }));
-  return json({ accounts: safeAccounts, publications: safePublications });
+  const { data: candidates, error: candidateError } = await db.from("tenant_social_oauth_candidates")
+    .select("id,provider,account_type,account_name,username,metadata,expires_at")
+    .eq("tenant_id", tenantId).gt("expires_at", new Date().toISOString()).order("provider").order("account_name");
+  if (candidateError) return json({ error: "social_candidates_unavailable" }, 500);
+  const safeCandidates = (candidates ?? []).map((candidate: Json) => ({
+    id: candidate.id, provider: candidate.provider, account_type: candidate.account_type,
+    account_name: candidate.account_name, username: candidate.username,
+    picture_url: candidate.metadata?.picture_url ?? null, category: candidate.metadata?.category ?? null,
+    facebook_page_name: candidate.metadata?.facebook_page_name ?? null,
+  }));
+  return json({ accounts: safeAccounts, publications: safePublications, candidates: safeCandidates });
 }
 function mediaUrl(value: unknown, tenantId: string): string {
   if (typeof value !== "string" || !value.trim()) return "";
@@ -502,11 +518,31 @@ async function handler(request: Request) {
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
-    const { data, error } = await db.from("tenant_social_accounts").update({
-      status: "revoked", access_token_ciphertext: "", refresh_token_ciphertext: null, disconnected_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    }).eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).select("id").maybeSingle();
+    const { data, error } = await db.from("tenant_social_accounts").delete()
+      .eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).select("id").maybeSingle();
     if (error || !data) return json({ error: "social_account_not_found" }, 404);
     return json({ disconnected: true });
+  }
+  if (body.action === "select_meta_accounts") {
+    const parsed = z.object({ action: z.literal("select_meta_accounts"), tenantId: z.string().uuid(), candidateIds: z.array(z.string().uuid()).min(1).max(100) }).safeParse(body);
+    if (!parsed.success) return json({ error: "invalid_request" }, 400);
+    const auth = await authorizeTenant(request, parsed.data.tenantId);
+    if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+    const { data: candidates, error } = await db.from("tenant_social_oauth_candidates").select("*")
+      .eq("tenant_id", auth.tenant.id).in("id", parsed.data.candidateIds).gt("expires_at", new Date().toISOString());
+    if (error) return json({ error: "social_candidates_unavailable" }, 500);
+    if (!candidates?.length || candidates.length !== parsed.data.candidateIds.length) return json({ error: "social_selection_expired" }, 422);
+    for (const candidate of candidates as Json[]) {
+      await saveAccount({
+        tenantId: auth.tenant.id, provider: candidate.provider, accountType: candidate.account_type,
+        externalId: candidate.external_account_id, name: candidate.account_name, username: candidate.username,
+        accessToken: await decryptToken(candidate.access_token_ciphertext), scopes: candidate.scopes ?? META_SCOPES,
+        connectedBy: auth.user.id, metadata: { ...(candidate.metadata ?? {}), publish_enabled: false },
+      });
+    }
+    const { error: deleteError } = await db.from("tenant_social_oauth_candidates").delete().eq("tenant_id", auth.tenant.id).in("id", parsed.data.candidateIds);
+    if (deleteError) return json({ error: "social_selection_cleanup_failed" }, 500);
+    return json({ selected: candidates.length });
   }
   if (body.action === "configure") {
     const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean(), publishSources: z.array(z.enum(["product", "menu_item", "room", "service"])).max(4).optional() }).safeParse(body);
