@@ -352,6 +352,7 @@ async function publish(request: Request, body: Json) {
     sourceId = String(record.id);
     sourceTitle = String(record.title || auth.tenant.name);
     if (sourceType === "product") destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(record.id);
+    if (sourceType === "room" || sourceType === "service") destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/partage/" + sourceType + "/" + encodeURIComponent(record.id);
     imageUrl = mediaUrl(data.image || data.image_url, auth.tenant.id);
     metadata = { source_title: sourceTitle, source_kind: sourceType };
     const amount = record.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(record.amount)) : "";
@@ -511,11 +512,6 @@ export async function catalogFeed(request: Request) {
     }
   }
   if (tenant.sector === "restaurant") {
-    const { data: publishedSite } = await db.from("sites").select("published").eq("tenant_id", tenantId).not("published", "is", null).maybeSingle();
-    const published = (publishedSite?.published && typeof publishedSite.published === "object" ? publishedSite.published : {}) as Json;
-    const siteContent = (published.content && typeof published.content === "object" ? published.content : published) as Json;
-    const sections = Array.isArray(siteContent.sections) ? siteContent.sections as Json[] : [];
-    const menuSection = sections.find((section) => section.type === "menu" && section.visible !== false) ?? sections.find((section) => section.type === "menu");
     const { data } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("tenant_id", tenantId).eq("available", true).order("sort").limit(5000);
     for (const item of data ?? []) {
       const image = mediaUrl(item.image_url, tenantId); if (!image) continue;
