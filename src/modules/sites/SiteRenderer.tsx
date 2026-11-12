@@ -1883,8 +1883,8 @@ function CommerceProductDetailPage({
 
         <article className="grid min-w-0 gap-6 lg:grid-cols-2 lg:gap-12">
           <div className="min-w-0 self-start overflow-hidden rounded-2xl border bg-muted/40 sm:rounded-3xl">
-            {typeof product.data.image === "string" && product.data.image
-              ? <SiteImage src={product.data.image} alt={product.title} sizes="(max-width: 1024px) 100vw, 50vw" className="aspect-square w-full object-contain p-2 sm:p-4" priority />
+            {typeof (product.data.image || product.data.image_url) === "string" && (product.data.image || product.data.image_url)
+              ? <SiteImage src={String(product.data.image || product.data.image_url)} alt={product.title} sizes="(max-width: 1024px) 100vw, 50vw" className="aspect-square w-full object-contain p-2 sm:p-4" priority />
               : <div className="grid aspect-square place-items-center text-muted-foreground"><Package className="h-16 w-16 sm:h-24 sm:w-24" /></div>}
           </div>
           <div className="flex min-w-0 flex-col">
