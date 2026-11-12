@@ -207,7 +207,7 @@ async function callback(request: Request) {
       refreshToken: tokenData.refresh_token ? String(tokenData.refresh_token) : null,
       expiresAt: tokenData.expires_in ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : null,
       scopes: String(tokenData.scope || "").split(",").filter(Boolean), connectedBy: stateRow.user_id,
-      metadata: { avatar_url: profile.avatar_url ?? null, refresh_expires_in: tokenData.refresh_expires_in ?? null },
+      metadata: { avatar_url: profile.avatar_url ?? null, picture_url: profile.avatar_url ?? null, publish_enabled: false, refresh_expires_in: tokenData.refresh_expires_in ?? null },
     });
     return redirectTo(slug, { social_connected: "tiktok" });
   } catch (error) {
@@ -300,6 +300,7 @@ async function publish(request: Request, body: Json) {
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
+  if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
 
   let sourceType: "product" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
