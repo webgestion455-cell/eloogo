@@ -24,13 +24,13 @@ async function context(data: z.infer<typeof inputSchema>) {
   const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
   const user = auth.user;
   const sessionId = sessionIdFromToken(data.accessToken);
-  if (authError || !user || !sessionId || !user.email) return null;
+  if (authError || !user || !sessionId) return null;
 
-  const email = user.email;
-  if (!email) return null;
+  // An administrator without an email must be blocked, never silently exempted.
+  const email = user.email ?? "";
   const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants")
     .select("id,name,slug,sector,status").eq("slug", data.slug).maybeSingle();
-  if (tenantError || !tenant || tenant.sector === "live_chat" || tenant.status !== "active") return null;
+  if (tenantError || !tenant || tenant.sector === "live_chat") return null;
   const { data: member, error: memberError } = await supabaseAdmin.from("tenant_members")
     .select("role").eq("user_id", user.id).eq("tenant_id", tenant.id).maybeSingle();
   if (memberError || !member) return null;
@@ -69,14 +69,16 @@ export const startTenantAdminMfa = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const ctx = await context(data);
     if (!ctx || !ctx.isAdmin) return { ok: false as const, reason: "forbidden" as const };
+    if (!ctx.email) return { ok: false as const, reason: "email_missing" as const };
     const key = process.env["RESEND_API_KEY"];
     if (!key) return { ok: false as const, reason: "email_not_configured" as const };
     const challenge = challengeKey(ctx.tenant.id, ctx.user.id, ctx.sessionId);
     const { data: previous, error: previousError } = await ctx.supabaseAdmin.from("email_otps")
       .select("sent_count,updated_at").eq("email", challenge).maybeSingle();
     if (previousError) return { ok: false as const, reason: "provider_error" as const };
-    if (previous && previous.sent_count >= 5 && Date.now() - new Date(previous.updated_at).getTime() < 3600000)
-      return { ok: false as const, reason: "rate_limited" as const };
+    const withinHour = Boolean(previous && Date.now() - new Date(previous.updated_at).getTime() < 3600000);
+    const recentCount = withinHour ? previous!.sent_count : 0;
+    if (recentCount >= 5) return { ok: false as const, reason: "rate_limited" as const };
     if (previous && Date.now() - new Date(previous.updated_at).getTime() < 30000)
       return { ok: true as const, emailHint: maskEmail(ctx.email), throttled: true as const };
 
@@ -85,7 +87,7 @@ export const startTenantAdminMfa = createServerFn({ method: "POST" })
       email: challenge,
       code_hash: await sha(`${ctx.user.id}:${ctx.tenant.id}:${ctx.sessionId}:${code}`),
       attempts: 0,
-      sent_count: (previous?.sent_count ?? 0) + 1,
+      sent_count: recentCount + 1,
       expires_at: new Date(Date.now() + 600000).toISOString(),
       updated_at: new Date().toISOString(),
     });
