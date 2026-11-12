@@ -509,17 +509,16 @@ export async function catalogFeed(request: Request) {
     }
   }
   if (tenant.sector === "restaurant") {
+    const { data: publishedSite } = await db.from("sites").select("published").eq("tenant_id", tenantId).not("published", "is", null).maybeSingle();
+    const published = (publishedSite?.published && typeof publishedSite.published === "object" ? publishedSite.published : {}) as Json;
+    const siteContent = (published.content && typeof published.content === "object" ? published.content : published) as Json;
+    const sections = Array.isArray(siteContent.sections) ? siteContent.sections as Json[] : [];
+    const menuSection = sections.find((section) => section.type === "menu" && section.visible !== false) ?? sections.find((section) => section.type === "menu");
+    const menuPagePath = menuSection?.id ? "/" + encodeURIComponent(String(menuSection.id)) : "";
     const { data } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("tenant_id", tenantId).eq("available", true).order("sort").limit(5000);
     for (const item of data ?? []) {
       const image = mediaUrl(item.image_url, tenantId); if (!image) continue;
-      rows.push({ id: item.id, title: item.name, description: item.description || item.name, price: item.price || 0, image, link: await (async () => {
-        const { data: publishedSite } = await db.from("sites").select("published").eq("tenant_id", tenantId).not("published", "is", null).maybeSingle();
-        const published = (publishedSite?.published && typeof publishedSite.published === "object" ? publishedSite.published : {}) as Json;
-        const siteContent = (published.content && typeof published.content === "object" ? published.content : published) as Json;
-        const sections = Array.isArray(siteContent.sections) ? siteContent.sections as Json[] : [];
-        const menuSection = sections.find((section) => section.type === "menu" && section.visible !== false) ?? sections.find((section) => section.type === "menu");
-        return APP_URL + "/s/" + encodeURIComponent(tenant.slug) + (menuSection?.id ? "/" + encodeURIComponent(String(menuSection.id)) : "") + "#menu-item-" + encodeURIComponent(item.id);
-      })(), availability: "in stock" });
+      rows.push({ id: item.id, title: item.name, description: item.description || item.name, price: item.price || 0, image, link: APP_URL + "/s/" + encodeURIComponent(tenant.slug) + menuPagePath + "#menu-item-" + encodeURIComponent(item.id), availability: "in stock" });
     }
   }
   const currency = String(tenant.currency || "XOF").toUpperCase();
