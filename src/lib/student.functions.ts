@@ -99,7 +99,7 @@ const attendanceNotificationSchema = z.object({
   accessToken: z.string().min(20).max(4096),
   tenantId: z.string().uuid(),
   classId: z.string().uuid(),
-  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   entries: z.array(z.object({
     student_id: z.string().uuid(),
     status: z.enum(["présent", "absent", "retard", "absence justifiée"]),
