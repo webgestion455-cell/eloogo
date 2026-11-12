@@ -93,7 +93,9 @@ function SocialCommercePage() {
   const menuItems = menuQuery.data ?? [];
   const chosenMenuItem = selectedProduct.startsWith("menu:") ? menuItems.find((item) => item.id === selectedProduct.slice(5)) : undefined;
   const chosenProduct = products.find((p) => p.id === selectedProduct);
-  const chosenAccount = activeAccounts.find((a) => a.id === selectedAccount);
+  const selectedSourceType = selectedProduct.startsWith("menu:") ? "menu_item" : selectedProduct === "__site__" ? "site" : "product";
+  const eligibleAccounts = activeAccounts.filter((account) => selectedSourceType === "site" || !account.publish_sources?.length || account.publish_sources.includes(selectedSourceType));
+  const chosenAccount = eligibleAccounts.find((a) => a.id === selectedAccount);
   useEffect(() => {
     if (chosenAccount?.provider === "tiktok") {
       const options = chosenAccount.privacy_level_options ?? [];
@@ -215,7 +217,7 @@ function SocialCommercePage() {
               <Label>Compte de destination</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedAccount} onChange={(e) => setSelectedAccount(e.target.value)}>
                 <option value="">Sélectionner un compte connecté…</option>
-                {activeAccounts.map((account) => <option key={account.id} value={account.id}>{platformName(account.provider)} · {account.account_name}</option>)}
+                {eligibleAccounts.map((account) => <option key={account.id} value={account.id}>{platformName(account.provider)} · {account.account_name}</option>)}
               </select>
             </div>
             <div className="space-y-1.5">
