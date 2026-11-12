@@ -44,6 +44,7 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
         : rawImage.startsWith(site.tenant.id + "/")
           ? "https://eloogo.app/api/public/media/" + rawImage
           : undefined;
+    const canonical = "https://eloogo.app/s/" + encodeURIComponent(params.slug) + "/produit/" + encodeURIComponent(params.productId);
     return {
       meta: [
         { title },
@@ -51,15 +52,16 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
         { property: "og:title", content: title },
         { property: "og:description", content: description },
         { property: "og:type", content: "product" },
+        { property: "og:url", content: canonical },
         ...(product.amount != null ? [
           { property: "product:price:amount", content: String(product.amount) },
           { property: "product:price:currency", content: String(site.tenant.currency || "XOF") },
           { property: "product:availability", content: "in stock" },
         ] : []),
         { name: "twitter:card", content: image ? "summary_large_image" : "summary" },
-        ...(image ? [{ property: "og:image", content: image }, { name: "twitter:image", content: image }] : []),
+        ...(image ? [{ property: "og:image", content: image }, { property: "og:image:secure_url", content: image }, { property: "og:image:alt", content: title }, { name: "twitter:image", content: image }] : []),
       ],
-      links: [{ rel: "canonical", href: `/s/${params.slug}/produit/${encodeURIComponent(params.productId)}` }],
+      links: [{ rel: "canonical", href: canonical }],
     };
   },
   notFoundComponent: ProductNotFound,
