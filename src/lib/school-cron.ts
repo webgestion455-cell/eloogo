@@ -10,6 +10,9 @@ export async function runSchoolDailyMaintenance() {
     console.warn("[school-cron] RESEND_API_KEY is not configured; overdue statuses were updated, reminders were skipped.");
     return { sent: 0, skipped: 0, reason: "email_not_configured" as const };
   }
+  const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char]!);
   // Deliver queued student and family credentials created by the normal student form.
   const now = new Date();
   const nowIso = now.toISOString();
@@ -57,9 +60,6 @@ export async function runSchoolDailyMaintenance() {
     .select("id,name,currency").eq("sector", "school").eq("status", "active").limit(500);
   if (tenantError) throw tenantError;
 
-  const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[char]!);
   let sent = 0;
   let skipped = 0;
 
