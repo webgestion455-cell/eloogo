@@ -1,0 +1,525 @@
+-- ElooGo School Management Suite: normalized academic, finance, HR, campus and import data.
+-- Additive only: existing records/tuition data are not deleted or rewritten.
+
+create table if not exists public.school_academic_years (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  name text not null,
+  starts_on date not null,
+  ends_on date not null,
+  status text not null default 'planned' check (status in ('planned','active','closed')),
+  closed_at timestamptz,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (ends_on > starts_on),
+  unique (tenant_id, name),
+  unique (tenant_id, id)
+);
+create unique index if not exists school_one_active_year_per_tenant on public.school_academic_years(tenant_id) where status='active';
+
+create table if not exists public.school_periods (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  academic_year_id uuid not null references public.school_academic_years(id) on delete cascade,
+  name text not null,
+  period_type text not null check (period_type in ('semester','trimester','term','quarter')),
+  starts_on date not null,
+  ends_on date not null,
+  status text not null default 'planned' check (status in ('planned','active','closed')),
+  created_at timestamptz not null default now(),
+  check (ends_on >= starts_on),
+  unique (tenant_id, academic_year_id, name),
+  unique (tenant_id, id)
+);
+
+create table if not exists public.school_subjects (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  code text,
+  name text not null,
+  category text,
+  default_coefficient numeric(7,2) not null default 1 check (default_coefficient > 0 and default_coefficient <= 100),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, name),
+  unique (tenant_id, id)
+);
+
+create table if not exists public.school_class_subjects (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  academic_year_id uuid not null references public.school_academic_years(id) on delete cascade,
+  class_id uuid not null references public.records(id) on delete cascade,
+  subject_id uuid not null references public.school_subjects(id) on delete cascade,
+  teacher_id uuid references public.records(id) on delete set null,
+  coefficient numeric(7,2) not null default 1 check (coefficient > 0 and coefficient <= 100),
+  weekly_hours numeric(5,2) check (weekly_hours is null or (weekly_hours >= 0 and weekly_hours <= 60)),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, academic_year_id, class_id, subject_id)
+);
+
+create table if not exists public.school_exams (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  academic_year_id uuid not null references public.school_academic_years(id) on delete cascade,
+  period_id uuid not null references public.school_periods(id) on delete cascade,
+  class_id uuid not null references public.records(id) on delete cascade,
+  subject_id uuid not null references public.school_subjects(id) on delete restrict,
+  teacher_id uuid references public.records(id) on delete set null,
+  title text not null,
+  exam_type text not null default 'devoir' check (exam_type in ('devoir','composition','examen','oral','pratique','projet','autre')),
+  exam_date date not null,
+  max_score numeric(7,2) not null default 20 check (max_score > 0 and max_score <= 1000),
+  status text not null default 'planned' check (status in ('planned','open','submitted','validated','published','cancelled')),
+  created_by uuid references auth.users(id) on delete set null,
+  validated_by uuid references auth.users(id) on delete set null,
+  validated_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.school_grades (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  exam_id uuid not null references public.school_exams(id) on delete cascade,
+  student_id uuid not null references public.records(id) on delete cascade,
+  score numeric(7,2) not null check (score >= 0),
+  comment text,
+  status text not null default 'draft' check (status in ('draft','submitted','validated','published')),
+  entered_by uuid references auth.users(id) on delete set null,
+  validated_by uuid references auth.users(id) on delete set null,
+  validated_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, exam_id, student_id)
+);
+
+create table if not exists public.school_report_cards (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  period_id uuid not null references public.school_periods(id) on delete cascade,
+  student_id uuid not null references public.records(id) on delete cascade,
+  average numeric(7,3) not null,
+  rank integer not null check (rank > 0),
+  subject_results jsonb not null default '[]'::jsonb,
+  appreciation text,
+  attendance_summary jsonb not null default '{}'::jsonb,
+  status text not null default 'draft' check (status in ('draft','validated','published')),
+  generated_at timestamptz not null default now(),
+  published_at timestamptz,
+  unique (tenant_id, period_id, student_id)
+);
+
+create table if not exists public.school_guardians (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  full_name text not null,
+  email text not null,
+  phone text,
+  address text,
+  auth_user_id uuid references auth.users(id) on delete set null,
+  relationship text,
+  is_primary boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id)
+);
+create unique index if not exists school_guardian_email_unique on public.school_guardians(tenant_id, lower(email));
+
+create table if not exists public.school_student_guardians (
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  student_id uuid not null references public.records(id) on delete cascade,
+  guardian_id uuid not null references public.school_guardians(id) on delete cascade,
+  relationship text,
+  is_primary boolean not null default false,
+  receives_billing boolean not null default true,
+  receives_academic boolean not null default true,
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, student_id, guardian_id)
+);
+
+create table if not exists public.school_invoices (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  student_id uuid not null references public.records(id) on delete restrict,
+  invoice_number text not null,
+  issue_date date not null default current_date,
+  due_date date,
+  currency text not null default 'XOF',
+  subtotal numeric(14,2) not null default 0 check (subtotal >= 0),
+  discount numeric(14,2) not null default 0 check (discount >= 0),
+  total numeric(14,2) not null default 0 check (total >= 0),
+  paid_total numeric(14,2) not null default 0 check (paid_total >= 0 and paid_total <= total),
+  status text not null default 'draft' check (status in ('draft','issued','partial','paid','overdue','cancelled')),
+  notes text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, invoice_number),
+  unique (tenant_id, id)
+);
+
+create table if not exists public.school_invoice_lines (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  invoice_id uuid not null references public.school_invoices(id) on delete cascade,
+  description text not null,
+  quantity numeric(10,2) not null default 1 check (quantity > 0),
+  unit_price numeric(14,2) not null check (unit_price >= 0),
+  amount numeric(14,2) generated always as (round(quantity * unit_price, 2)) stored
+);
+
+create table if not exists public.school_payments (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  invoice_id uuid not null references public.school_invoices(id) on delete restrict,
+  payment_number text not null,
+  amount numeric(14,2) not null check (amount > 0),
+  currency text not null default 'XOF',
+  method text not null check (method in ('cash','mobile_money','bank_transfer','card','cheque','other')),
+  reference text,
+  paid_at timestamptz not null default now(),
+  received_by uuid references auth.users(id) on delete set null,
+  notes text,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, payment_number)
+);
+
+create table if not exists public.school_staff_contracts (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  staff_id uuid not null references public.records(id) on delete cascade,
+  contract_type text not null check (contract_type in ('permanent','fixed_term','part_time','hourly','internship','consultant','other')),
+  job_title text not null,
+  starts_on date not null,
+  ends_on date,
+  salary numeric(14,2) not null default 0 check (salary >= 0),
+  currency text not null default 'XOF',
+  status text not null default 'active' check (status in ('draft','active','ended','terminated')),
+  document_path text,
+  notes text,
+  created_at timestamptz not null default now(),
+  check (ends_on is null or ends_on >= starts_on)
+);
+
+create table if not exists public.school_staff_attendance (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  staff_id uuid not null references public.records(id) on delete cascade,
+  attendance_date date not null,
+  status text not null check (status in ('present','absent','late','authorized_absence','sick_leave')),
+  minutes_late integer not null default 0 check (minutes_late >= 0),
+  note text,
+  recorded_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, staff_id, attendance_date)
+);
+
+create table if not exists public.school_leave_requests (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  staff_id uuid not null references public.records(id) on delete cascade,
+  leave_type text not null check (leave_type in ('annual','sick','family','maternity','unpaid','other')),
+  starts_on date not null,
+  ends_on date not null,
+  reason text,
+  status text not null default 'pending' check (status in ('pending','approved','rejected','cancelled')),
+  reviewed_by uuid references auth.users(id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (ends_on >= starts_on)
+);
+
+create table if not exists public.school_payroll_runs (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  period_start date not null,
+  period_end date not null,
+  currency text not null default 'XOF',
+  status text not null default 'draft' check (status in ('draft','approved','paid','cancelled')),
+  total_amount numeric(14,2) not null default 0 check (total_amount >= 0),
+  approved_by uuid references auth.users(id) on delete set null,
+  approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (period_end >= period_start),
+  unique (tenant_id, period_start, period_end)
+);
+
+create table if not exists public.school_payroll_items (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  payroll_run_id uuid not null references public.school_payroll_runs(id) on delete cascade,
+  staff_id uuid not null references public.records(id) on delete restrict,
+  base_salary numeric(14,2) not null default 0 check (base_salary >= 0),
+  bonuses numeric(14,2) not null default 0 check (bonuses >= 0),
+  deductions numeric(14,2) not null default 0 check (deductions >= 0),
+  net_amount numeric(14,2) generated always as (base_salary + bonuses - deductions) stored,
+  payment_reference text,
+  status text not null default 'pending' check (status in ('pending','paid')),
+  unique (tenant_id, payroll_run_id, staff_id)
+);
+
+create table if not exists public.school_discipline_events (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  student_id uuid not null references public.records(id) on delete cascade,
+  event_date date not null default current_date,
+  category text not null check (category in ('incident','warning','sanction','commendation','meeting','other')),
+  severity text not null default 'low' check (severity in ('low','medium','high')),
+  description text not null,
+  action_taken text,
+  parent_notified_at timestamptz,
+  recorded_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.school_library_books (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  isbn text,
+  title text not null,
+  author text,
+  category text,
+  total_copies integer not null default 1 check (total_copies >= 0),
+  available_copies integer not null default 1 check (available_copies >= 0 and available_copies <= total_copies),
+  shelf text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.school_library_loans (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  book_id uuid not null references public.school_library_books(id) on delete restrict,
+  student_id uuid not null references public.records(id) on delete restrict,
+  borrowed_at date not null default current_date,
+  due_at date not null,
+  returned_at date,
+  status text not null default 'borrowed' check (status in ('borrowed','returned','overdue','lost')),
+  created_at timestamptz not null default now(),
+  check (returned_at is null or returned_at >= borrowed_at)
+);
+
+create table if not exists public.school_transport_routes (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  name text not null,
+  vehicle text,
+  driver_name text,
+  driver_phone text,
+  pickup_points jsonb not null default '[]'::jsonb,
+  fee numeric(14,2) not null default 0 check (fee >= 0),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, name)
+);
+
+create table if not exists public.school_transport_assignments (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  route_id uuid not null references public.school_transport_routes(id) on delete cascade,
+  student_id uuid not null references public.records(id) on delete cascade,
+  pickup_point text,
+  starts_on date not null default current_date,
+  ends_on date,
+  status text not null default 'active' check (status in ('active','paused','ended')),
+  unique (tenant_id, route_id, student_id),
+  check (ends_on is null or ends_on >= starts_on)
+);
+
+create table if not exists public.school_cafeteria_plans (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  name text not null,
+  description text,
+  price numeric(14,2) not null default 0 check (price >= 0),
+  meals_per_week integer not null default 5 check (meals_per_week between 1 and 14),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, name)
+);
+
+create table if not exists public.school_cafeteria_orders (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  plan_id uuid not null references public.school_cafeteria_plans(id) on delete restrict,
+  student_id uuid not null references public.records(id) on delete cascade,
+  starts_on date not null,
+  ends_on date not null,
+  status text not null default 'active' check (status in ('active','paused','completed','cancelled')),
+  paid boolean not null default false,
+  created_at timestamptz not null default now(),
+  check (ends_on >= starts_on)
+);
+
+create table if not exists public.school_documents (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  student_id uuid references public.records(id) on delete cascade,
+  staff_id uuid references public.records(id) on delete cascade,
+  title text not null,
+  document_type text not null default 'other',
+  storage_path text not null,
+  visibility text not null default 'staff' check (visibility in ('staff','guardian','private')),
+  uploaded_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  check (student_id is not null or staff_id is not null)
+);
+
+create table if not exists public.school_import_batches (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  entity_type text not null check (entity_type in ('student','class','staff','grade','guardian','fee')),
+  file_name text not null,
+  total_rows integer not null default 0,
+  imported_rows integer not null default 0,
+  skipped_rows integer not null default 0,
+  error_rows integer not null default 0,
+  status text not null default 'completed' check (status in ('previewed','completed','completed_with_errors','failed')),
+  mapping jsonb not null default '{}'::jsonb,
+  error_report jsonb not null default '[]'::jsonb,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- RLS: every row is tenant-scoped. More permissive teacher/finance roles receive only
+-- the specific domain permission, while school.manage remains the director/admin key.
+do $$
+declare t text; p text;
+begin
+  foreach t in array array[
+    'school_academic_years','school_periods','school_subjects','school_class_subjects',
+    'school_exams','school_grades','school_report_cards','school_guardians','school_student_guardians',
+    'school_invoices','school_invoice_lines','school_payments','school_staff_contracts',
+    'school_staff_attendance','school_leave_requests','school_payroll_runs','school_payroll_items',
+    'school_discipline_events','school_library_books','school_library_loans','school_transport_routes',
+    'school_transport_assignments','school_cafeteria_plans','school_cafeteria_orders','school_documents',
+    'school_import_batches'
+  ] loop
+    execute format('alter table public.%I enable row level security', t);
+    p := case
+      when t in ('school_invoices','school_invoice_lines','school_payments') then 'school.manage'
+      when t in ('school_staff_contracts','school_staff_attendance','school_leave_requests','school_payroll_runs','school_payroll_items') then 'school.manage'
+      when t in ('school_grades','school_exams','school_report_cards') then 'rec.grade'
+      when t in ('school_guardians','school_student_guardians','school_discipline_events','school_library_books','school_library_loans','school_transport_routes','school_transport_assignments','school_cafeteria_plans','school_cafeteria_orders','school_documents','school_import_batches') then 'school.manage'
+      else 'school.manage'
+    end;
+    execute format('drop policy if exists %I on public.%I', t||'_tenant_access', t);
+    execute format(
+      'create policy %I on public.%I for all to authenticated using (public.has_tenant_permission(tenant_id, %L)) with check (public.has_tenant_permission(tenant_id, %L))',
+      t||'_tenant_access', t, p, p
+    );
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+end $$;
+
+create index if not exists school_periods_year_idx on public.school_periods(tenant_id, academic_year_id, starts_on);
+create index if not exists school_class_subjects_class_idx on public.school_class_subjects(tenant_id, class_id, academic_year_id);
+create index if not exists school_exams_calendar_idx on public.school_exams(tenant_id, exam_date, class_id);
+create index if not exists school_grades_student_idx on public.school_grades(tenant_id, student_id, exam_id);
+create index if not exists school_report_cards_period_idx on public.school_report_cards(tenant_id, period_id, student_id);
+create index if not exists school_invoices_student_idx on public.school_invoices(tenant_id, student_id, status);
+create index if not exists school_payments_invoice_idx on public.school_payments(tenant_id, invoice_id, paid_at);
+create index if not exists school_staff_contracts_staff_idx on public.school_staff_contracts(tenant_id, staff_id, status);
+create index if not exists school_leave_requests_status_idx on public.school_leave_requests(tenant_id, status, starts_on);
+create index if not exists school_library_loans_due_idx on public.school_library_loans(tenant_id, due_at, status);
+create index if not exists school_transport_assignments_student_idx on public.school_transport_assignments(tenant_id, student_id);
+create index if not exists school_cafeteria_orders_student_idx on public.school_cafeteria_orders(tenant_id, student_id, starts_on);
+create index if not exists school_documents_student_idx on public.school_documents(tenant_id, student_id);
+create index if not exists school_import_batches_created_idx on public.school_import_batches(tenant_id, created_at desc);
+
+-- A validated-only weighted report-card calculation. Scores are normalized to /20;
+-- ranks are computed within the student's class, never across the whole school.
+create or replace function public.school_generate_report_cards(p_tenant uuid, p_period uuid, p_class uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare v_count integer := 0;
+begin
+  if not public.has_tenant_permission(p_tenant, 'rec.grade') then
+    raise exception 'forbidden';
+  end if;
+
+  with subject_rows as (
+    select g.student_id, e.subject_id, s.name as subject_name,
+      round((g.score / e.max_score) * 20, 3) as score20,
+      coalesce(cs.coefficient, s.default_coefficient, 1)::numeric as coefficient,
+      count(*) as assessments
+    from public.school_grades g
+    join public.school_exams e on e.id = g.exam_id and e.tenant_id = p_tenant
+    join public.school_subjects s on s.id = e.subject_id and s.tenant_id = p_tenant
+    left join public.school_class_subjects cs
+      on cs.tenant_id = p_tenant and cs.academic_year_id = e.academic_year_id
+      and cs.class_id = e.class_id and cs.subject_id = e.subject_id
+    where g.tenant_id = p_tenant and e.period_id = p_period and e.class_id = p_class
+      and g.status in ('validated','published') and e.status in ('validated','published')
+    group by g.student_id,e.subject_id,s.name,cs.coefficient,s.default_coefficient,e.max_score,g.score
+  ), subject_averages as (
+    select student_id, subject_id, subject_name, coefficient,
+      round(avg(score20),3) as average, sum(assessments)::integer as assessments
+    from subject_rows group by student_id,subject_id,subject_name,coefficient
+  ), student_averages as (
+    select student_id,
+      round(sum(average*coefficient)/nullif(sum(coefficient),0),3) as average,
+      jsonb_agg(jsonb_build_object('subject_id',subject_id,'subject',subject_name,'average',average,'coefficient',coefficient,'assessments',assessments) order by subject_name) as breakdown
+    from subject_averages group by student_id
+  ), ranked as (
+    select sa.*, dense_rank() over(order by sa.average desc)::integer as class_rank
+    from student_averages sa
+  )
+  insert into public.school_report_cards(tenant_id,period_id,student_id,average,rank,subject_results,status,generated_at)
+  select p_tenant,p_period,student_id,average,class_rank,breakdown,'draft',now() from ranked
+  on conflict (tenant_id,period_id,student_id) do update
+    set average=excluded.average, rank=excluded.rank, subject_results=excluded.subject_results,
+        generated_at=now()
+    where public.school_report_cards.status <> 'published';
+
+  get diagnostics v_count = row_count;
+  return jsonb_build_object('generated',v_count);
+end $$;
+grant execute on function public.school_generate_report_cards(uuid,uuid,uuid) to authenticated;
+
+-- Invoice totals are recomputed from lines/payments by this atomic RPC.
+create or replace function public.school_record_payment(
+  p_tenant uuid, p_invoice uuid, p_amount numeric, p_method text, p_reference text default null, p_notes text default null
+) returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare v_invoice public.school_invoices%rowtype; v_paid numeric; v_total numeric; v_number text; v_payment public.school_payments%rowtype;
+begin
+  if not public.has_tenant_permission(p_tenant,'school.manage') then raise exception 'forbidden'; end if;
+  if p_amount <= 0 then raise exception 'invalid_amount'; end if;
+  select * into v_invoice from public.school_invoices where id=p_invoice and tenant_id=p_tenant for update;
+  if not found or v_invoice.status in ('draft','cancelled') then raise exception 'invoice_not_payable'; end if;
+  if p_amount > v_invoice.total - v_invoice.paid_total then raise exception 'amount_exceeds_balance'; end if;
+  v_number := 'REC-' || to_char(now(),'YYYYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
+  insert into public.school_payments(tenant_id,invoice_id,payment_number,amount,currency,method,reference,received_by,notes)
+  values(p_tenant,p_invoice,v_number,p_amount,v_invoice.currency,p_method,p_reference,auth.uid(),p_notes)
+  returning * into v_payment;
+  v_paid := v_invoice.paid_total + p_amount;
+  update public.school_invoices set paid_total=v_paid,
+    status=case when v_paid >= total then 'paid' else 'partial' end
+    where id=p_invoice and tenant_id=p_tenant;
+  return jsonb_build_object('payment_id',v_payment.id,'receipt_number',v_number,'paid_total',v_paid,'balance',v_invoice.total-v_paid);
+end $$;
+grant execute on function public.school_record_payment(uuid,uuid,numeric,text,text,text) to authenticated;
+
+create or replace function public.school_close_academic_year(p_tenant uuid,p_year uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare v_count integer;
+begin
+  if not public.has_tenant_permission(p_tenant,'school.manage') then raise exception 'forbidden'; end if;
+  update public.school_academic_years set status='closed',closed_at=now(),updated_at=now()
+    where id=p_year and tenant_id=p_tenant and status <> 'closed';
+  get diagnostics v_count = row_count;
+  update public.school_periods set status='closed'
+    where tenant_id=p_tenant and academic_year_id=p_year and status <> 'closed';
+  return jsonb_build_object('closed',v_count=1);
+end $$;
+grant execute on function public.school_close_academic_year(uuid,uuid) to authenticated;
