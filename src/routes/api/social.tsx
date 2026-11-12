@@ -161,7 +161,7 @@ async function callback(request: Request) {
       longUrl.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: shortToken.access_token }).toString();
       const longToken = await readJson(await fetch(longUrl));
       const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/accounts");
-      accountsUrl.search = new URLSearchParams({ fields: "id,name,access_token,tasks,instagram_business_account{id,username}", limit: "100", access_token: longToken.access_token }).toString();
+      accountsUrl.search = new URLSearchParams({ fields: "id,name,access_token,tasks,category,picture{url},instagram_business_account{id,username,profile_picture_url}", limit: "100", access_token: longToken.access_token }).toString();
       const accounts = await readJson(await fetch(accountsUrl));
       let saved = 0;
       for (const page of (accounts.data ?? []) as Json[]) {
@@ -169,7 +169,7 @@ async function callback(request: Request) {
         await saveAccount({
           tenantId: stateRow.tenant_id, provider: "facebook", accountType: "facebook_page",
           externalId: String(page.id), name: String(page.name || "Page Facebook"), accessToken: String(page.access_token),
-          scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { tasks: page.tasks ?? [] },
+          scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { tasks: page.tasks ?? [], category: page.category ?? null, picture_url: page.picture?.data?.url ?? null, publish_enabled: false },
         });
         saved++;
         const ig = page.instagram_business_account;
@@ -178,7 +178,7 @@ async function callback(request: Request) {
             tenantId: stateRow.tenant_id, provider: "instagram", accountType: "instagram_business",
             externalId: String(ig.id), name: String(ig.username || page.name || "Instagram professionnel"),
             username: ig.username ? String(ig.username) : null, accessToken: String(page.access_token),
-            scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { facebook_page_id: String(page.id), facebook_page_name: String(page.name || "") },
+            scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { facebook_page_id: String(page.id), facebook_page_name: String(page.name || ""), picture_url: ig.profile_picture_url ?? null, publish_enabled: false },
           });
           saved++;
         }
@@ -274,7 +274,7 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.refresh_token_ciphertext;
     delete safe.tenant_id;
     delete safe.metadata;
-    return { ...safe, privacy_level_options: options };
+    return { ...safe, privacy_level_options: options, picture_url: account.metadata?.picture_url ?? null, category: account.metadata?.category ?? null, publish_enabled: account.metadata?.publish_enabled !== false };
   }));
   return json({ accounts: safeAccounts, publications: safePublications });
 }
@@ -470,6 +470,20 @@ async function handler(request: Request) {
     }).eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).select("id").maybeSingle();
     if (error || !data) return json({ error: "social_account_not_found" }, 404);
     return json({ disconnected: true });
+  }
+  if (body.action === "configure") {
+    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean() }).safeParse(body);
+    if (!parsed.success) return json({ error: "invalid_request" }, 400);
+    const auth = await authorizeTenant(request, parsed.data.tenantId);
+    if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+    const { data: account, error } = await db.from("tenant_social_accounts").select("id,metadata")
+      .eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).maybeSingle();
+    if (error || !account) return json({ error: "social_account_not_found" }, 404);
+    const metadata = { ...(account.metadata ?? {}), publish_enabled: parsed.data.publishEnabled };
+    const { error: updateError } = await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() })
+      .eq("id", account.id).eq("tenant_id", auth.tenant.id);
+    if (updateError) return json({ error: "social_account_update_failed" }, 500);
+    return json({ accountId: account.id, publish_enabled: parsed.data.publishEnabled });
   }
   if (body.action === "publish") return publish(request, body);
   return json({ error: "unknown_action" }, 400);
