@@ -161,3 +161,4 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
       </section>
     </main>
   );
+}
