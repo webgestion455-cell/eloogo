@@ -43,7 +43,9 @@ function MenuItemSocialPage() {
   const { site, item } = Route.useLoaderData();
   const raw = String(item.image_url || "").trim();
   const image = raw.startsWith("https://") ? raw : raw.startsWith("/api/public/media/") ? raw : raw.startsWith(site.tenant.id + "/") ? "/api/public/media/" + raw : "";
-  const menuUrl = `/s/${site.tenant.slug}#menu-item-${encodeURIComponent(item.id)}`;
+  const menuSection = (site.content.sections ?? []).find((section) => section.type === "menu" && section.visible)
+    ?? (site.content.sections ?? []).find((section) => section.type === "menu");
+  const menuUrl = "/s/" + site.tenant.slug + (menuSection?.id ? "/" + encodeURIComponent(menuSection.id) : "") + "#menu-item-" + encodeURIComponent(item.id);
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-14">
       <article className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border bg-card shadow-xl md:grid-cols-2">
