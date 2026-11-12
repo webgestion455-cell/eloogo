@@ -10,6 +10,48 @@ export async function runSchoolDailyMaintenance() {
     console.warn("[school-cron] RESEND_API_KEY is not configured; overdue statuses were updated, reminders were skipped.");
     return { sent: 0, skipped: 0, reason: "email_not_configured" as const };
   }
+  // Deliver queued student and family credentials created by the normal student form.
+  const now = new Date();
+  const nowIso = now.toISOString();
+  await supabaseAdmin.from("school_student_access_outbox")
+    .update({status:"pending",next_attempt_at:nowIso})
+    .eq("status","sending").lt("next_attempt_at",nowIso);
+  const { data: pendingAccess, error: outboxError } = await supabaseAdmin.from("school_student_access_outbox")
+    .select("*").eq("status","pending").lte("next_attempt_at",nowIso).order("created_at",{ascending:true}).limit(100);
+  if (outboxError) console.error("[school-cron] student access outbox lookup failed",outboxError);
+  for (const message of pendingAccess ?? []) {
+    const claimUntil = new Date(Date.now()+30*60*1000).toISOString();
+    const { data: claimed, error: claimError } = await supabaseAdmin.from("school_student_access_outbox")
+      .update({status:"sending",next_attempt_at:claimUntil}).eq("id",message.id).eq("status","pending").select("id").maybeSingle();
+    if (claimError || !claimed) continue;
+    const hasStudentCode = Boolean(message.student_portal_code);
+    const response = await fetch("https://api.resend.com/emails", {
+      method:"POST",
+      headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},
+      body:JSON.stringify({
+        from:process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>",
+        to:[message.recipient_email],
+        subject:"Accès scolaire de "+message.student_name+" — "+message.school_name,
+        html:`<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(message.school_name)}</p><h1 style="font-size:22px">Votre accès scolaire est prêt</h1><p>Bonjour ${escape(message.recipient_name)}, le dossier de <b>${escape(message.student_name)}</b> est disponible.</p><p>Matricule : <b>${escape(message.matricule)}</b></p>${hasStudentCode?`<p>Code du portail élève : <b style="letter-spacing:2px">${escape(message.student_portal_code)}</b></p>`:""}<p>Code du portail famille : <b style="letter-spacing:2px;font-size:20px">${escape(message.family_code)}</b></p><p><a href="https://eloogo.app/portail-famille/${encodeURIComponent(message.school_slug)}">Ouvrir le portail famille</a></p><p style="font-size:12px;color:#777">Ne partagez pas ces codes. En cas de perte, contactez le secrétariat pour les renouveler.</p></main></body></html>`,
+      }),
+    });
+    if (response.ok) {
+      await supabaseAdmin.from("school_student_access_outbox").update({
+        status:"sent",sent_at:new Date().toISOString(),student_portal_code:null,family_code:"",last_error:null,
+        attempts:Number(message.attempts??0)+1,next_attempt_at:new Date().toISOString(),
+      }).eq("id",message.id);
+    } else {
+      const attempts=Number(message.attempts??0)+1;
+      const delayMinutes=Math.min(24*60,Math.pow(2,Math.min(attempts,10))*5);
+      await supabaseAdmin.from("school_student_access_outbox").update({
+        status:attempts>=8?"failed":"pending",attempts,
+        next_attempt_at:new Date(Date.now()+delayMinutes*60*1000).toISOString(),
+        last_error:(await response.text()).slice(0,500),
+      }).eq("id",message.id);
+      console.error("[school-cron] student credential email failed",message.id,response.status);
+    }
+  }
+
   const today = new Date().toISOString().slice(0, 10);
   const { data: tenants, error: tenantError } = await supabaseAdmin.from("tenants")
     .select("id,name,currency").eq("sector", "school").eq("status", "active").limit(500);
