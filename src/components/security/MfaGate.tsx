@@ -29,32 +29,88 @@ export { sessionIdOf };
 
 /** Requires the 6-digit authenticator code when the account has two-step sign-in enabled. */
 export function MfaGate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<"checking" | "ok" | "challenge">("checking");
+  const [state, setState] = useState<"checking" | "ok" | "challenge" | "enrolling" | "error">("checking");
+  const [enrollment, setEnrollment] = useState<{ factorId: string; qrCode: string; secret: string } | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => {
-      const need = data?.nextLevel === "aal2" && data.currentLevel !== "aal2";
-      setState(need ? "challenge" : "ok");
-      if (!need) registerDevice().catch(() => undefined);
-    });
-  }, []);
+  async function prepare() {
+    setState("checking");
+    setErrorMessage("");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) { setState("ok"); return; }
+      const { data: role, error: roleError } = await db.from("user_roles").select("id")
+        .eq("user_id", authData.user.id).eq("role", "admin").limit(1).maybeSingle();
+      if (roleError) throw roleError;
+      if (!role) { setState("ok"); return; }
+      const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] = await Promise.all([
+        supabase.auth.mfa.getAuthenticatorAssuranceLevel(), supabase.auth.mfa.listFactors(),
+      ]);
+      if (assuranceError) throw assuranceError;
+      if (factorsError) throw factorsError;
+      const verified = factors?.totp?.find((factor) => factor.status === "verified");
+      if (verified) {
+        setEnrollment(null);
+        const need = assurance?.nextLevel === "aal2" && assurance.currentLevel !== "aal2";
+        setState(need ? "challenge" : "ok");
+        if (!need) registerDevice().catch(() => undefined);
+        return;
+      }
+      for (const pending of (factors?.totp ?? []).filter((factor) => factor.status !== "verified")) {
+        await supabase.auth.mfa.unenroll({ factorId: pending.id }).catch(() => undefined);
+      }
+      const { data: enrolled, error: enrollError } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "ElooGo Super Admin" });
+      if (enrollError || !enrolled?.totp?.qr_code || !enrolled.totp.secret) throw enrollError ?? new Error("totp_enrollment_unavailable");
+      setEnrollment({ factorId: enrolled.id, qrCode: enrolled.totp.qr_code, secret: enrolled.totp.secret });
+      setState("enrolling");
+    } catch (error) {
+      console.error("[superadmin mfa]", error);
+      setErrorMessage("Impossible de préparer la vérification sécurisée. Réessayez.");
+      setState("error");
+    }
+  }
+  useEffect(() => { void prepare(); }, []);
 
   async function verify(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { data: f } = await supabase.auth.mfa.listFactors();
-    const factor = f?.totp.find((x) => x.status === "verified");
-    if (!factor) { setBusy(false); return setState("ok"); }
-    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() });
+    let factorId = enrollment?.factorId;
+    if (!factorId) {
+      const { data: f } = await supabase.auth.mfa.listFactors();
+      factorId = f?.totp.find((x) => x.status === "verified")?.id;
+    }
+    if (!factorId) { setBusy(false); setState("error"); setErrorMessage("Aucun facteur d’authentification vérifié n’est disponible."); return; }
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: code.trim() });
     setBusy(false);
-    if (error) return toast.error("Code incorrect ou expiré.");
+    if (error) { setCode(""); return toast.error("Code incorrect ou expiré."); }
+    setEnrollment(null);
     setState("ok");
     registerDevice().catch(() => undefined);
+    toast.success("Authentification renforcée activée.");
   }
 
   if (state === "checking") return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Vérification de la sécurité…</div>;
+  if (state === "error") return (
+    <div className="flex min-h-screen items-center justify-center p-5"><div className="w-full max-w-sm space-y-4 rounded-3xl border bg-card p-7 text-center shadow-deep">
+      <ShieldCheck className="mx-auto h-12 w-12 text-destructive" /><h1 className="text-xl font-semibold">Vérification de sécurité indisponible</h1>
+      <p className="text-sm text-muted-foreground">{errorMessage}</p><Button className="w-full" onClick={() => void prepare()}>Réessayer</Button>
+      <button type="button" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/auth"))} className="w-full text-sm text-muted-foreground">Se déconnecter</button>
+    </div></div>
+  );
+  if (state === "enrolling" && enrollment) return (
+    <div className="flex min-h-screen items-center justify-center p-5"><form onSubmit={verify} className="w-full max-w-md space-y-5 rounded-3xl border bg-card p-6 shadow-deep sm:p-8">
+      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-pink text-pink-foreground"><ShieldCheck className="h-7 w-7" /></span>
+      <div><h1 className="text-2xl font-semibold">Protégez votre Super Admin</h1><p className="mt-1 text-sm text-muted-foreground">L’authentification à deux facteurs est obligatoire. Scannez ce QR code avec Google Authenticator ou une application TOTP compatible.</p></div>
+      <div className="flex justify-center rounded-2xl border bg-white p-4"><img src={enrollment.qrCode} alt="QR code de configuration de l’authentification" className="h-48 w-48" /></div>
+      <div className="space-y-1.5"><Label>Clé de configuration manuelle</Label><code className="block select-all break-all rounded-xl bg-muted p-3 text-center text-sm tracking-wider">{enrollment.secret}</code></div>
+      <div className="space-y-1.5"><Label htmlFor="mfa-setup-code">Code à 6 chiffres</Label><Input id="mfa-setup-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} className="text-center text-2xl tracking-[0.5em]" autoFocus /></div>
+      <Button className="w-full" disabled={busy || code.length !== 6}>{busy ? "Activation…" : "Activer et sécuriser le Super Admin"}</Button>
+      <p className="text-center text-xs text-muted-foreground">Conservez votre clé dans un endroit sûr et ne la partagez jamais.</p>
+      <button type="button" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/auth"))} className="w-full text-center text-sm text-muted-foreground">Se déconnecter</button>
+    </form></div>
+  );
   if (state === "challenge") return (
     <div className="flex min-h-screen items-center justify-center p-5">
       <form onSubmit={verify} className="w-full max-w-sm space-y-5 rounded-3xl border bg-card p-8 shadow-deep">
