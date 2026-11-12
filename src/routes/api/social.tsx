@@ -7,7 +7,6 @@ const APP_URL = (process.env.PUBLIC_APP_URL || "https://eloogo.app").replace(/\/
 const CALLBACK_URL = APP_URL + "/api/social";
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
-// New Meta Business apps use a saved login configuration instead of URL scopes.
 const META_SOCIAL_LOGIN_CONFIG_ID = (process.env.META_SOCIAL_LOGIN_CONFIG_ID || "").trim();
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
@@ -93,6 +92,9 @@ async function saveAccount(input: {
   refreshToken?: string | null; expiresAt?: string | null; scopes: string[];
   connectedBy: string; metadata?: Json;
 }) {
+  const { data: previous } = await db.from("tenant_social_accounts").select("metadata").eq("tenant_id", input.tenantId).eq("provider", input.provider).eq("external_account_id", input.externalId).maybeSingle();
+  const previousMetadata = (previous?.metadata ?? {}) as Json;
+  const metadata = { ...previousMetadata, ...(input.metadata ?? {}), publish_enabled: previousMetadata.publish_enabled ?? input.metadata?.publish_enabled ?? false, publish_sources: previousMetadata.publish_sources ?? input.metadata?.publish_sources ?? ["product", "menu_item"] };
   const { error } = await db.from("tenant_social_accounts").upsert({
     tenant_id: input.tenantId, provider: input.provider, account_type: input.accountType,
     external_account_id: input.externalId, account_name: input.name, username: input.username ?? null,
@@ -100,7 +102,7 @@ async function saveAccount(input: {
     refresh_token_ciphertext: input.refreshToken ? await encryptToken(input.refreshToken) : null,
     token_expires_at: input.expiresAt ?? null, scopes: input.scopes, status: "active",
     connected_by: input.connectedBy, connected_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    disconnected_at: null, metadata: input.metadata ?? {},
+    disconnected_at: null, metadata,
   }, { onConflict: "tenant_id,provider,external_account_id" });
   if (error) throw new Error("social_account_save_failed");
 }
@@ -207,7 +209,7 @@ async function callback(request: Request) {
       refreshToken: tokenData.refresh_token ? String(tokenData.refresh_token) : null,
       expiresAt: tokenData.expires_in ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : null,
       scopes: String(tokenData.scope || "").split(",").filter(Boolean), connectedBy: stateRow.user_id,
-      metadata: { avatar_url: profile.avatar_url ?? null, picture_url: profile.avatar_url ?? null, publish_enabled: false, refresh_expires_in: tokenData.refresh_expires_in ?? null },
+      metadata: { avatar_url: profile.avatar_url ?? null, refresh_expires_in: tokenData.refresh_expires_in ?? null },
     });
     return redirectTo(slug, { social_connected: "tiktok" });
   } catch (error) {
@@ -270,11 +272,14 @@ async function listAccounts(request: Request, tenantId: string) {
       }
     }
     const safe = { ...account };
+    const publishEnabled = account.metadata?.publish_enabled !== false;
+    const pictureUrl = account.metadata?.picture_url ?? null;
     delete safe.access_token_ciphertext;
     delete safe.refresh_token_ciphertext;
     delete safe.tenant_id;
     delete safe.metadata;
-    return { ...safe, privacy_level_options: options, picture_url: account.metadata?.picture_url ?? null, category: account.metadata?.category ?? null, publish_enabled: account.metadata?.publish_enabled === true };
+    const publishSources = Array.isArray(account.metadata?.publish_sources) ? account.metadata.publish_sources : ["product", "menu_item"];
+    return { ...safe, privacy_level_options: options, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
   }));
   return json({ accounts: safeAccounts, publications: safePublications });
 }
@@ -294,6 +299,7 @@ async function publish(request: Request, body: Json) {
     menuItemId: z.string().uuid().optional(),
     caption: z.string().trim().max(2200).optional(),
     privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
+    autoSync: z.boolean().optional(),
   }).safeParse(body);
   if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
   const auth = await authorizeTenant(request, parsed.data.tenantId);
@@ -301,14 +307,15 @@ async function publish(request: Request, body: Json) {
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
-  if (account.metadata?.publish_enabled !== true) return json({ error: "social_destination_not_enabled" }, 403);
+  if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
+  if (parsed.data.sourceType !== "site" && Array.isArray(account.metadata?.publish_sources) && !account.metadata.publish_sources.includes(parsed.data.sourceType)) return json({ error: "social_destination_source_not_enabled" }, 403);
 
   let sourceType: "product" | "menu_item" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
   let sourceTitle = auth.tenant.name;
   let destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
   let imageUrl = "";
-  let defaultCaption = auth.tenant.name + "\\n\\nDécouvrez notre site : " + destinationUrl;
+  let defaultCaption = auth.tenant.name + "\n\nDécouvrez notre site";
   let metadata: Json = { source_title: auth.tenant.name };
 
   if (sourceType === "product") {
@@ -322,23 +329,21 @@ async function publish(request: Request, body: Json) {
     sourceId = String(product.id);
     sourceTitle = String(product.title || auth.tenant.name);
     destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(product.id);
-    imageUrl = mediaUrl(data.image, auth.tenant.id);
+    imageUrl = mediaUrl(data.image || data.image_url, auth.tenant.id);
     metadata = { product_title: sourceTitle };
-    defaultCaption = [sourceTitle, data.description, product.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(product.amount)) : "", destinationUrl].filter(Boolean).join("\\n\\n");
+    defaultCaption = [sourceTitle, data.description, product.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(product.amount)) : ""].filter(Boolean).join("\n\n");
   } else if (sourceType === "menu_item") {
     if (auth.tenant.sector !== "restaurant") return json({ error: "social_menu_publication_not_available_for_sector" }, 403);
-    const { data: item, error: itemError } = await db.from("menu_items")
-      .select("id,name,description,price,image_url,available").eq("id", parsed.data.menuItemId!)
-      .eq("tenant_id", parsed.data.tenantId).maybeSingle();
+    const { data: item, error: itemError } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("id", parsed.data.menuItemId!).eq("tenant_id", parsed.data.tenantId).maybeSingle();
     if (itemError) return json({ error: "menu_item_lookup_failed" }, 500);
     if (!item || !item.available) return json({ error: "menu_item_not_available" }, 422);
     sourceId = String(item.id);
     sourceTitle = String(item.name || auth.tenant.name);
-    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
     imageUrl = mediaUrl(item.image_url, auth.tenant.id);
     metadata = { menu_item_name: sourceTitle };
-    const price = item.price != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(item.price)) : "";
-    defaultCaption = [sourceTitle, item.description, price, destinationUrl].filter(Boolean).join("\\n\\n");
+    const price = new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(item.price || 0));
+    defaultCaption = [sourceTitle, item.description, price].filter(Boolean).join("\n\n");
+    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
       .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
@@ -351,19 +356,23 @@ async function publish(request: Request, body: Json) {
     sourceTitle = String(brand.name || auth.tenant.name);
     imageUrl = mediaUrl(hero.image || brand.logoUrl, auth.tenant.id);
     metadata = { source_title: sourceTitle };
-    defaultCaption = [sourceTitle, brand.tagline, hero.title, hero.subtitle, destinationUrl].filter(Boolean).join("\\n\\n");
+    defaultCaption = [sourceTitle, brand.tagline, hero.title, hero.subtitle].filter(Boolean).join("\n\n");
   }
 
-  const untrackedDestinationUrl = destinationUrl;
+  const sourceFingerprint = await sha(JSON.stringify({ sourceType, sourceId, sourceTitle, defaultCaption, imageUrl, destinationUrl }));
+  const { data: recentPublications } = await db.from("tenant_social_publications").select("id,metadata,status").eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id).eq("source_type", sourceType).eq("source_id", sourceId).order("created_at", { ascending: false }).limit(20);
+  if (parsed.data.autoSync && (recentPublications ?? []).some((item: Json) => item.metadata?.source_fingerprint === sourceFingerprint && item.status !== "failed")) return json({ publication: { provider: account.provider, status: "already_synced", skipped: true } }, 200);
+  metadata = { ...metadata, source_fingerprint: sourceFingerprint, auto_sync: parsed.data.autoSync === true };
   const trackingUrl = new URL(destinationUrl);
   trackingUrl.searchParams.set("utm_source", String(account.provider));
   trackingUrl.searchParams.set("utm_medium", "social");
   trackingUrl.searchParams.set("utm_campaign", "eloogo_social_commerce");
   destinationUrl = trackingUrl.toString();
+  const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre séjour" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : "🛍️ Achetez maintenant";
+  const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Voyage #Réservation" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
+  const generatedCaption = [defaultCaption.slice(0, 1500), account.provider === "instagram" ? actionText + " — lien en bio : " + destinationUrl : actionText + " : " + destinationUrl, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
   const suppliedCaption = parsed.data.caption?.trim();
-  const caption = (suppliedCaption
-    ? (account.provider !== "facebook" && !suppliedCaption.includes(destinationUrl) ? suppliedCaption + "\n\n" + destinationUrl : suppliedCaption)
-    : defaultCaption.replace(untrackedDestinationUrl, destinationUrl)).trim();
+  const caption = (suppliedCaption || generatedCaption).trim();
   const publicationId = crypto.randomUUID();
   let externalId: string | null = null;
   let externalUrl: string | null = null;
@@ -460,13 +469,8 @@ async function handler(request: Request) {
       if (!appId) return json({ error: "meta_credentials_missing" }, 503);
       target = new URL("https://www.facebook.com/" + META_VERSION + "/dialog/oauth");
       const oauthParams = new URLSearchParams({ client_id: appId, redirect_uri: CALLBACK_URL, state, response_type: "code" });
-      if (META_SOCIAL_LOGIN_CONFIG_ID) {
-        // Unified Login / Facebook Login for Business: permissions are defined in Meta.
-        oauthParams.set("config_id", META_SOCIAL_LOGIN_CONFIG_ID);
-      } else {
-        // Legacy OAuth for Meta apps that still accept explicit permission scopes.
-        oauthParams.set("scope", META_SCOPES.join(","));
-      }
+      if (META_SOCIAL_LOGIN_CONFIG_ID) oauthParams.set("config_id", META_SOCIAL_LOGIN_CONFIG_ID);
+      else oauthParams.set("scope", META_SCOPES.join(","));
       target.search = oauthParams.toString();
     } else {
       const clientKey = process.env.TIKTOK_CLIENT_KEY;
@@ -488,18 +492,34 @@ async function handler(request: Request) {
     return json({ disconnected: true });
   }
   if (body.action === "configure") {
-    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean() }).safeParse(body);
+    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean(), publishSources: z.array(z.enum(["product", "menu_item"])).max(2).optional() }).safeParse(body);
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
-    const { data: account, error } = await db.from("tenant_social_accounts").select("id,metadata")
-      .eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).maybeSingle();
+    const { data: account, error } = await db.from("tenant_social_accounts").select("id,metadata").eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).maybeSingle();
     if (error || !account) return json({ error: "social_account_not_found" }, 404);
-    const metadata = { ...(account.metadata ?? {}), publish_enabled: parsed.data.publishEnabled };
-    const { error: updateError } = await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() })
-      .eq("id", account.id).eq("tenant_id", auth.tenant.id);
+    const metadata = { ...(account.metadata ?? {}), publish_enabled: parsed.data.publishEnabled, ...(parsed.data.publishSources ? { publish_sources: parsed.data.publishSources } : {}) };
+    const { error: updateError } = await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() }).eq("id", account.id).eq("tenant_id", auth.tenant.id);
     if (updateError) return json({ error: "social_account_update_failed" }, 500);
     return json({ accountId: account.id, publish_enabled: parsed.data.publishEnabled });
+  }
+  if (body.action === "sync") {
+    const parsed = z.object({ action: z.literal("sync"), tenantId: z.string().uuid(), sourceType: z.enum(["product", "menu_item"]), sourceId: z.string().uuid() }).safeParse(body);
+    if (!parsed.success) return json({ error: "invalid_request" }, 400);
+    const auth = await authorizeTenant(request, parsed.data.tenantId);
+    if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+    const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram"]);
+    if (error) return json({ error: "social_destinations_unavailable" }, 500);
+    const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled !== false && (!Array.isArray(account.metadata?.publish_sources) || account.metadata.publish_sources.includes(parsed.data.sourceType)));
+    if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
+    const results: Json[] = [];
+    for (const account of selected) {
+      const payload = { tenantId: auth.tenant.id, accountId: account.id, sourceType: parsed.data.sourceType, ...(parsed.data.sourceType === "product" ? { productId: parsed.data.sourceId } : { menuItemId: parsed.data.sourceId }), autoSync: true };
+      const response = await publish(new Request(request.url, { method: "POST", headers: { Authorization: request.headers.get("Authorization") || "", "Content-Type": "application/json" }, body: JSON.stringify(payload) }), payload);
+      const result = await response.json().catch(() => ({})) as Json;
+      results.push({ accountId: account.id, provider: account.provider, ok: response.ok, ...(result.publication ? { status: result.publication.status } : { error: result.error || "publication_failed" }) });
+    }
+    return json({ synced: results.filter((item) => item.ok && item.status !== "already_synced").length, results });
   }
   if (body.action === "publish") return publish(request, body);
   return json({ error: "unknown_action" }, 400);
