@@ -161,7 +161,7 @@ async function callback(request: Request) {
       longUrl.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: shortToken.access_token }).toString();
       const longToken = await readJson(await fetch(longUrl));
       const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/accounts");
-      accountsUrl.search = new URLSearchParams({ fields: "id,name,access_token,tasks,instagram_business_account{id,username}", limit: "100", access_token: longToken.access_token }).toString();
+      accountsUrl.search = new URLSearchParams({ fields: "id,name,access_token,tasks,category,picture{url},instagram_business_account{id,username,profile_picture_url}", limit: "100", access_token: longToken.access_token }).toString();
       const accounts = await readJson(await fetch(accountsUrl));
       let saved = 0;
       for (const page of (accounts.data ?? []) as Json[]) {
@@ -169,7 +169,7 @@ async function callback(request: Request) {
         await saveAccount({
           tenantId: stateRow.tenant_id, provider: "facebook", accountType: "facebook_page",
           externalId: String(page.id), name: String(page.name || "Page Facebook"), accessToken: String(page.access_token),
-          scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { tasks: page.tasks ?? [] },
+          scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { tasks: page.tasks ?? [], category: page.category ?? null, picture_url: page.picture?.data?.url ?? null, publish_enabled: false },
         });
         saved++;
         const ig = page.instagram_business_account;
@@ -178,7 +178,7 @@ async function callback(request: Request) {
             tenantId: stateRow.tenant_id, provider: "instagram", accountType: "instagram_business",
             externalId: String(ig.id), name: String(ig.username || page.name || "Instagram professionnel"),
             username: ig.username ? String(ig.username) : null, accessToken: String(page.access_token),
-            scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { facebook_page_id: String(page.id), facebook_page_name: String(page.name || "") },
+            scopes: META_SCOPES, connectedBy: stateRow.user_id, metadata: { facebook_page_id: String(page.id), facebook_page_name: String(page.name || ""), picture_url: ig.profile_picture_url ?? null, publish_enabled: false },
           });
           saved++;
         }
@@ -207,7 +207,7 @@ async function callback(request: Request) {
       refreshToken: tokenData.refresh_token ? String(tokenData.refresh_token) : null,
       expiresAt: tokenData.expires_in ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : null,
       scopes: String(tokenData.scope || "").split(",").filter(Boolean), connectedBy: stateRow.user_id,
-      metadata: { avatar_url: profile.avatar_url ?? null, refresh_expires_in: tokenData.refresh_expires_in ?? null },
+      metadata: { avatar_url: profile.avatar_url ?? null, picture_url: profile.avatar_url ?? null, publish_enabled: false, refresh_expires_in: tokenData.refresh_expires_in ?? null },
     });
     return redirectTo(slug, { social_connected: "tiktok" });
   } catch (error) {
@@ -274,7 +274,7 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.refresh_token_ciphertext;
     delete safe.tenant_id;
     delete safe.metadata;
-    return { ...safe, privacy_level_options: options };
+    return { ...safe, privacy_level_options: options, picture_url: account.metadata?.picture_url ?? null, category: account.metadata?.category ?? null, publish_enabled: account.metadata?.publish_enabled !== false };
   }));
   return json({ accounts: safeAccounts, publications: safePublications });
 }
@@ -289,19 +289,21 @@ function mediaUrl(value: unknown, tenantId: string): string {
 async function publish(request: Request, body: Json) {
   const parsed = z.object({
     tenantId: z.string().uuid(), accountId: z.string().uuid(),
-    sourceType: z.enum(["product", "site"]).default("product"),
+    sourceType: z.enum(["product", "menu_item", "site"]).default("product"),
     productId: z.string().uuid().optional(),
+    menuItemId: z.string().uuid().optional(),
     caption: z.string().trim().max(2200).optional(),
     privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
   }).safeParse(body);
-  if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId)) return json({ error: "invalid_request" }, 400);
+  if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
   const auth = await authorizeTenant(request, parsed.data.tenantId);
   if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
+  if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
 
-  let sourceType: "product" | "site" = parsed.data.sourceType;
+  let sourceType: "product" | "menu_item" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
   let sourceTitle = auth.tenant.name;
   let destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
@@ -323,6 +325,20 @@ async function publish(request: Request, body: Json) {
     imageUrl = mediaUrl(data.image, auth.tenant.id);
     metadata = { product_title: sourceTitle };
     defaultCaption = [sourceTitle, data.description, product.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(product.amount)) : "", destinationUrl].filter(Boolean).join("\\n\\n");
+  } else if (sourceType === "menu_item") {
+    if (auth.tenant.sector !== "restaurant") return json({ error: "social_menu_publication_not_available_for_sector" }, 403);
+    const { data: item, error: itemError } = await db.from("menu_items")
+      .select("id,name,description,price,image_url,available").eq("id", parsed.data.menuItemId!)
+      .eq("tenant_id", parsed.data.tenantId).maybeSingle();
+    if (itemError) return json({ error: "menu_item_lookup_failed" }, 500);
+    if (!item || !item.available) return json({ error: "menu_item_not_available" }, 422);
+    sourceId = String(item.id);
+    sourceTitle = String(item.name || auth.tenant.name);
+    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
+    imageUrl = mediaUrl(item.image_url, auth.tenant.id);
+    metadata = { menu_item_name: sourceTitle };
+    const price = item.price != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(item.price)) : "";
+    defaultCaption = [sourceTitle, item.description, price, destinationUrl].filter(Boolean).join("\\n\\n");
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
       .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
@@ -470,6 +486,20 @@ async function handler(request: Request) {
     }).eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).select("id").maybeSingle();
     if (error || !data) return json({ error: "social_account_not_found" }, 404);
     return json({ disconnected: true });
+  }
+  if (body.action === "configure") {
+    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean() }).safeParse(body);
+    if (!parsed.success) return json({ error: "invalid_request" }, 400);
+    const auth = await authorizeTenant(request, parsed.data.tenantId);
+    if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+    const { data: account, error } = await db.from("tenant_social_accounts").select("id,metadata")
+      .eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).maybeSingle();
+    if (error || !account) return json({ error: "social_account_not_found" }, 404);
+    const metadata = { ...(account.metadata ?? {}), publish_enabled: parsed.data.publishEnabled };
+    const { error: updateError } = await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() })
+      .eq("id", account.id).eq("tenant_id", auth.tenant.id);
+    if (updateError) return json({ error: "social_account_update_failed" }, 500);
+    return json({ accountId: account.id, publish_enabled: parsed.data.publishEnabled });
   }
   if (body.action === "publish") return publish(request, body);
   return json({ error: "unknown_action" }, 400);
