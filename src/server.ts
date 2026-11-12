@@ -82,4 +82,14 @@ export default {
     }
     return applySecurityHeaders(request, response);
   },
+  async scheduled(_controller: { cron: string; scheduledTime: number }, _env: unknown, ctx: { waitUntil: (promise: Promise<unknown>) => void }) {
+    ctx.waitUntil((async () => {
+      try {
+        const { runSchoolDailyMaintenance } = await import("./lib/school-cron");
+        await runSchoolDailyMaintenance();
+      } catch (error) {
+        console.error("[school-cron] scheduled task failed", error);
+      }
+    })());
+  },
 };
