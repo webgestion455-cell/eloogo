@@ -154,17 +154,16 @@ export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST"
         if (fallback) recipients.push({id:null,email:fallback,name:String((student.data as Record<string,unknown>)?.["parent"] ?? "Responsable légal")});
       }
       for (const recipient of recipients) {
-        const { data: previous } = await ctx.supabaseAdmin.from("school_invoice_reminders").select("id,last_sent_at")
+        const { data: previous } = await ctx.supabaseAdmin.from("school_invoice_reminders").select("id,last_sent_at,reminder_count")
           .eq("tenant_id", data.tenantId).eq("invoice_id", invoice.id).eq("recipient_email", recipient.email).maybeSingle();
         if (previous && Date.now() - new Date(previous.last_sent_at).getTime() < 7*24*60*60*1000) { skipped++; continue; }
-        if (previous) {
-          const { error } = await ctx.supabaseAdmin.from("school_invoice_reminders").update({last_sent_at:new Date().toISOString(),reminder_count:1}).eq("id",previous.id);
-          if (error) { skipped++; continue; }
-        } else {
-          const { error } = await ctx.supabaseAdmin.from("school_invoice_reminders").insert({
+        let reminderId = previous?.id ?? null;
+        if (!previous) {
+          const { data: inserted, error } = await ctx.supabaseAdmin.from("school_invoice_reminders").insert({
             tenant_id:data.tenantId,invoice_id:invoice.id,guardian_id:recipient.id,recipient_email:recipient.email,
-          });
-          if (error) { skipped++; continue; }
+          }).select("id").single();
+          if (error || !inserted) { skipped++; continue; }
+          reminderId = inserted.id;
         }
         const balance = Number(invoice.total) - Number(invoice.paid_total);
         const response = await fetch("https://api.resend.com/emails", {
@@ -176,8 +175,16 @@ export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST"
             html:`<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(ctx.tenant.name)}</p><h1 style="font-size:22px">Rappel de paiement</h1><p>Bonjour ${escape(recipient.name)}, un solde de scolarité reste à régler pour <b>${escape(student.title)}</b>.</p><p>Facture : <b>${escape(invoice.invoice_number)}</b></p><p>Montant restant : <b>${new Intl.NumberFormat("fr-FR").format(balance)} ${escape(invoice.currency)}</b></p><p>Date limite : ${escape(String(invoice.due_date ?? ""))}</p><p>Merci de contacter le service de scolarité si le règlement a déjà été effectué.</p></main></body></html>`,
           }),
         });
-        if (response.ok) sent++;
-        else { skipped++; console.error("school overdue reminder failed",response.status,await response.text()); }
+        if (response.ok) {
+          if (previous) await ctx.supabaseAdmin.from("school_invoice_reminders").update({
+            last_sent_at:new Date().toISOString(),reminder_count:Number(previous.reminder_count??0)+1,
+          }).eq("id",reminderId);
+          sent++;
+        } else {
+          if (previous) await ctx.supabaseAdmin.from("school_invoice_reminders").update({last_sent_at:previous.last_sent_at}).eq("id",reminderId);
+          else if (reminderId) await ctx.supabaseAdmin.from("school_invoice_reminders").delete().eq("id",reminderId);
+          skipped++; console.error("school overdue reminder failed",response.status,await response.text());
+        }
       }
     }
     return {sent,skipped};
