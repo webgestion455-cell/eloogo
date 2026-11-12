@@ -38,7 +38,7 @@ async function context(data: z.infer<typeof inputSchema>) {
   let isAdmin = member.role === "owner";
   if (!isAdmin) {
     const { data: permissions, error } = await supabaseAdmin.from("role_permissions").select("permission")
-      .eq("sector", tenant.sector).eq("role", member.role).in("permission", ["settings.manage", "team.manage"]);
+      .eq("sector", tenant.sector).eq("role", member.role).in("permission", ["settings.manage", "team.manage", "school.manage"]);
     if (error) return null;
     isAdmin = (permissions ?? []).length > 0;
   }
