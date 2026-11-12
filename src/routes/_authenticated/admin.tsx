@@ -1,5 +1,6 @@
 import { RegionalPrices, TemplateEditor } from "@/components/admin/AdminExtras";
 import { MfaGate } from "@/components/security/MfaGate";
+import { SuperAdminPasskeySettings } from "@/components/security/SuperAdminPasskeySettings";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -63,6 +64,7 @@ const SECTIONS = [
   { id: "contact-forms", label: "Demandes du formulaire", icon: Mail, group: "Communication" },
   { id: "outreach", label: "Correspondance externe", icon: Send, group: "Communication" },
   { id: "email-brand", label: "Identité des communications", icon: Mail, group: "Communication" },
+  { id: "security", label: "Sécurité & authentification", icon: ShieldCheck, group: "Sécurité & audit" },
   { id: "logs", label: "Journal d'activité", icon: ScrollText, group: "Sécurité & audit" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Configuration" },
 ] as const;
@@ -236,6 +238,7 @@ function Admin() {
           {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
           {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} />}
           
+          {tab === "security" && <SuperAdminPasskeySettings />}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
