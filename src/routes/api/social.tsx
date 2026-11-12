@@ -180,7 +180,23 @@ async function callback(request: Request) {
         }, { onConflict: "state_hash,provider,external_account_id" });
         if (pageCandidateError) throw new Error("meta_page_candidate_save_failed");
         detected++;
-        const ig = page.instagram_business_account;
+        // Meta may omit the linked Instagram edge from the /me/accounts
+        // projection for some Page access-token combinations. Resolve it once
+        // per Page as a fallback so linked Professional accounts are not missed.
+        let ig = page.instagram_business_account as Json | undefined;
+        if (!ig?.id) {
+          try {
+            const instagramUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/" + encodeURIComponent(pageId));
+            instagramUrl.search = new URLSearchParams({
+              fields: "instagram_business_account{id,username,profile_picture_url}",
+              access_token: pageToken,
+            }).toString();
+            const pageDetails = await readJson(await fetch(instagramUrl));
+            ig = pageDetails.instagram_business_account as Json | undefined;
+          } catch (instagramLookupError) {
+            console.warn("[social instagram linked account lookup]", pageId, instagramLookupError);
+          }
+        }
         if (ig?.id) {
           const { error: instagramCandidateError } = await db.from("tenant_social_oauth_candidates").upsert({
             tenant_id: stateRow.tenant_id, state_hash: stateHash, provider: "instagram", account_type: "instagram_business",
