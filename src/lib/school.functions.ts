@@ -116,3 +116,69 @@ export const sendSchoolGuardianAccess = createServerFn({ method: "POST" })
     });
     return response.ok ? { ok: true as const } : { ok: false as const, reason: "email_failed" as const };
   });
+
+
+const reminderSchema = z.object({
+  accessToken: accessSchema,
+  tenantId: z.string().uuid(),
+});
+/** Sends overdue tuition reminders at most once per invoice/guardian every seven days. */
+export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => reminderSchema.parse(input))
+  .handler(async ({ data }) => {
+    const ctx = await authorizeSchoolAdmin(data.accessToken, data.tenantId);
+    if (!ctx) return { sent: 0, skipped: 0, reason: "forbidden" as const };
+    const apiKey = process.env["RESEND_API_KEY"];
+    if (!apiKey) return { sent: 0, skipped: 0, reason: "email_not_configured" as const };
+    const today = new Date().toISOString().slice(0, 10);
+    const { data: invoices, error: invoiceError } = await ctx.supabaseAdmin.from("school_invoices")
+      .select("id,invoice_number,student_id,total,paid_total,currency,due_date")
+      .eq("tenant_id", data.tenantId).in("status", ["issued","partial","overdue"]).lt("due_date", today).limit(250);
+    if (invoiceError) return { sent: 0, skipped: 0, reason: "invoice_lookup_failed" as const };
+    let sent = 0, skipped = 0;
+    const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+    for (const invoice of invoices ?? []) {
+      const { data: student } = await ctx.supabaseAdmin.from("records").select("id,title,data")
+        .eq("id", invoice.student_id).eq("tenant_id", data.tenantId).eq("kind", "student").maybeSingle();
+      if (!student) { skipped++; continue; }
+      const { data: links } = await ctx.supabaseAdmin.from("school_student_guardians").select("guardian_id")
+        .eq("tenant_id", data.tenantId).eq("student_id", student.id).eq("receives_billing", true);
+      let recipients: Array<{id:string|null;email:string;name:string}> = [];
+      if (links?.length) {
+        const { data: guardians } = await ctx.supabaseAdmin.from("school_guardians").select("id,email,full_name")
+          .eq("tenant_id", data.tenantId).in("id", links.map(link => link.guardian_id));
+        recipients = (guardians ?? []).map(g => ({id:g.id,email:g.email,name:g.full_name}));
+      }
+      if (!recipients.length) {
+        const fallback = String((student.data as Record<string,unknown>)?.["parent_email"] ?? "").trim().toLowerCase();
+        if (fallback) recipients.push({id:null,email:fallback,name:String((student.data as Record<string,unknown>)?.["parent"] ?? "Responsable légal")});
+      }
+      for (const recipient of recipients) {
+        const { data: previous } = await ctx.supabaseAdmin.from("school_invoice_reminders").select("id,last_sent_at")
+          .eq("tenant_id", data.tenantId).eq("invoice_id", invoice.id).eq("recipient_email", recipient.email).maybeSingle();
+        if (previous && Date.now() - new Date(previous.last_sent_at).getTime() < 7*24*60*60*1000) { skipped++; continue; }
+        if (previous) {
+          const { error } = await ctx.supabaseAdmin.from("school_invoice_reminders").update({last_sent_at:new Date().toISOString(),reminder_count:1}).eq("id",previous.id);
+          if (error) { skipped++; continue; }
+        } else {
+          const { error } = await ctx.supabaseAdmin.from("school_invoice_reminders").insert({
+            tenant_id:data.tenantId,invoice_id:invoice.id,guardian_id:recipient.id,recipient_email:recipient.email,
+          });
+          if (error) { skipped++; continue; }
+        }
+        const balance = Number(invoice.total) - Number(invoice.paid_total);
+        const response = await fetch("https://api.resend.com/emails", {
+          method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},
+          body:JSON.stringify({
+            from:process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>",
+            to:[recipient.email],
+            subject:"Rappel de scolarité — "+ctx.tenant.name,
+            html:`<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(ctx.tenant.name)}</p><h1 style="font-size:22px">Rappel de paiement</h1><p>Bonjour ${escape(recipient.name)}, un solde de scolarité reste à régler pour <b>${escape(student.title)}</b>.</p><p>Facture : <b>${escape(invoice.invoice_number)}</b></p><p>Montant restant : <b>${new Intl.NumberFormat("fr-FR").format(balance)} ${escape(invoice.currency)}</b></p><p>Date limite : ${escape(String(invoice.due_date ?? ""))}</p><p>Merci de contacter le service de scolarité si le règlement a déjà été effectué.</p></main></body></html>`,
+          }),
+        });
+        if (response.ok) sent++;
+        else { skipped++; console.error("school overdue reminder failed",response.status,await response.text()); }
+      }
+    }
+    return {sent,skipped};
+  });
