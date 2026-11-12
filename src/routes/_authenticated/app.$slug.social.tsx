@@ -153,6 +153,7 @@ function SocialCommercePage() {
       if (message.includes("unaudited_client_can_only_post_to_private_accounts")) toast.error("TikTok limite encore cette application aux publications privées. Un audit est nécessaire pour publier publiquement.");
       else if (message.includes("tiktok_privacy_level_not_allowed")) toast.error("Ce niveau de confidentialité n’est pas disponible pour ce compte TikTok.");
       else if (message.includes("product_image_required")) toast.error("Ajoutez une image publique au produit avant de publier sur Instagram ou TikTok.");
+      else if (message.includes("social_destination_not_enabled")) toast.error("Activez d’abord cette page dans la liste des destinations autorisées.");
       else toast.error(message);
     } finally { setBusyProvider(null); }
   }
@@ -184,7 +185,8 @@ function SocialCommercePage() {
         </div>
         {accountsQuery.isLoading && <p className="mt-4 text-sm text-muted-foreground">Chargement des comptes…</p>}
         {accountsQuery.isError && <p className="mt-4 text-sm text-destructive">Impossible de charger les connexions. Vérifiez la configuration du module et réessayez.</p>}
-        <div className="mt-4 space-y-2">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground"><span>{accounts.length} compte(s) connecté(s)</span><span>{activeAccounts.length} destination(s) autorisée(s) pour publier</span></div>
+        <div className="mt-3 space-y-2">
           {accounts.map((account) => {
             const Icon = platformIcon(account.provider);
             return <div key={account.id} className="group flex min-w-0 flex-col gap-3 rounded-2xl border bg-background p-3 transition-colors hover:border-primary/40 sm:flex-row sm:items-center sm:p-4">
@@ -228,11 +230,12 @@ function SocialCommercePage() {
               {["commerce", "fashion"].includes(tenant.sector) && products.length === 0 && !productsQuery.isLoading && <p className="text-xs text-muted-foreground">Aucun produit marqué comme public. Vous pouvez tout de même partager votre site.</p>}
             </div>
             <div className="space-y-1.5">
-              <Label>Compte de destination</Label>
+              <div className="flex flex-wrap items-center justify-between gap-2"><Label>Compte de destination</Label><span className="text-xs text-muted-foreground">{activeAccounts.length} destination(s) sélectionnée(s)</span></div>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedAccount} onChange={(e) => setSelectedAccount(e.target.value)}>
                 <option value="">Sélectionner une destination activée…</option>
                 {activeAccounts.map((account) => <option key={account.id} value={account.id}>{platformName(account.provider)} · {account.account_name}</option>)}
               </select>
+              {activeAccounts.length === 0 && <p className="text-xs text-muted-foreground">Aucune destination activée. Cochez « Autoriser les publications » sur au moins une page ci-dessus.</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Légende de la publication (facultatif)</Label>
