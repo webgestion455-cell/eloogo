@@ -118,6 +118,20 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
   }, []);
 
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash.startsWith("#menu-item-")) return;
+    const targetId = decodeURIComponent(window.location.hash.slice(1));
+    let attempts = 0;
+    let cancelled = false;
+    const revealTarget = () => {
+      if (cancelled) return;
+      const target = document.getElementById(targetId);
+      if (target) { target.scrollIntoView({ behavior: "auto", block: "center" }); return; }
+      if (attempts++ < 20) window.setTimeout(revealTarget, 100);
+    };
+    const frame = window.requestAnimationFrame(revealTarget);
+    return () => { cancelled = true; window.cancelAnimationFrame(frame); };
+  }, [site.tenant.slug, page]);
 
   const [productSearch, setProductSearch] = useState("");
   const [productCategory, setProductCategory] = useState("");
