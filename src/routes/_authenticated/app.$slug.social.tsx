@@ -16,7 +16,7 @@ import { formatMoney } from "@/lib/i18n";
 const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional() });
 type SocialAccount = {
   id: string; provider: "facebook" | "instagram" | "tiktok"; account_type: string;
-  account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[];
+  account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; publish_enabled: boolean; picture_url?: string | null; category?: string | null;
 };
 type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
 type SocialData = { accounts: SocialAccount[]; publications: { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null }[] };
