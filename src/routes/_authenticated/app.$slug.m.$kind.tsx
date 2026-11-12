@@ -238,7 +238,7 @@ function RecordsPage() {
     }
     toast.success("Enregistré");
     const socialSourceType = kind.id === "product" && ["commerce", "fashion", "restaurant"].includes(tenant.sector) ? "product" : kind.id === "room" && tenant.sector === "hotel" ? "room" : kind.id === "service" && tenant.sector === "clinic" ? "service" : null;
-    if (socialSourceType && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && savedRecord?.id) {
+    if (socialSourceType && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && (socialSourceType !== "room" || String(payload.status || "").toLowerCase() === "disponible") && savedRecord?.id) {
       void syncSocialSource(tenant.id, String(savedRecord.id), socialSourceType).then((result) => {
         if (result?.synced) toast.success("Publication automatique envoyée sur " + result.synced + " destination(s).");
         else if (result?.results?.some((item) => !item.ok)) toast.warning("Contenu enregistré ; certaines publications nécessitent une vérification.");
