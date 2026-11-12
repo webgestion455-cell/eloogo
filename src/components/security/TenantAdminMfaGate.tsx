@@ -93,29 +93,36 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
 
   const isLoading = state === "checking" || state === "sending";
   return (
-    <main className="relative isolate flex min-h-[100svh] items-center justify-center overflow-hidden bg-background px-4 py-8 sm:px-6">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-28 -top-32 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute -bottom-36 -right-24 h-80 w-80 rounded-full bg-pink/10 blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,hsl(var(--primary)/.07),transparent_52%)]" />
+    <div className="grid min-h-[100svh] md:grid-cols-2">
+      <div className="relative hidden overflow-hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between dark:text-foreground">
+        <div className="pointer-events-none absolute inset-0 bg-pink-glow opacity-60" />
+        <div className="relative"><Logo inverted /></div>
+        <div className="relative">
+          <p className="text-4xl font-semibold leading-tight tracking-tight">Votre établissement<br /><span className="text-pink-gradient">en toute sécurité.</span></p>
+          <ul className="mt-8 space-y-3 text-sm opacity-80">
+            <li>Protection des données de l’établissement</li>
+            <li>Vérification liée à votre session administrateur</li>
+            <li>Accès sécurisé aux outils de gestion</li>
+          </ul>
+        </div>
+        <p className="relative text-xs opacity-60">© ElooGo</p>
       </div>
-      <section className="w-full max-w-[min(100%,460px)] animate-in fade-in slide-in-from-bottom-3 duration-500">
-        <div className="mb-6 flex justify-center"><Logo /></div>
-        <div className="overflow-hidden rounded-[1.75rem] border border-border/70 bg-card/95 shadow-[0_24px_80px_-32px_hsl(var(--foreground)/.22)] backdrop-blur-xl">
-          <div className="h-1 w-full bg-gradient-to-r from-primary via-pink to-primary/50" />
-          <div className="p-5 sm:p-8">
-            {isLoading ? (
-              <div className="flex min-h-64 flex-col items-center justify-center gap-4 text-center" role="status" aria-live="polite">
-                <span className="h-10 w-10 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
-                <div><p className="font-semibold text-foreground">Protection de votre espace</p><p className="mt-1 text-sm text-muted-foreground">{message}</p></div>
-              </div>
-            ) : state === "challenge" ? (
+      <div className="flex min-h-[100svh] items-center justify-center px-5 py-8 sm:px-8">
+        <div className="w-full max-w-sm">
+          <div className="mb-7 flex justify-center"><span className="md:hidden"><Logo /></span></div>
+          {isLoading ? (
+            <div className="flex min-h-64 flex-col items-center justify-center gap-4 text-center" role="status" aria-live="polite">
+              <span className="h-10 w-10 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
+              <div><p className="font-semibold text-foreground">Protection de votre espace</p><p className="mt-1 text-sm text-muted-foreground">{message}</p></div>
+            </div>
+          ) : state === "challenge" ? (
+            <>
+              <div className="mb-5 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink text-pink-foreground"><svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"/><path strokeLinecap="round" strokeLinejoin="round" d="m9 12 2 2 4-4"/></svg></div><h1 className="mt-4 text-2xl font-semibold tracking-tight text-foreground">Vérification en deux étapes</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Confirmez votre identité pour protéger les données de votre établissement.</p></div>
               <OtpPanel
                 email={emailHint || "votre adresse administrateur"}
                 digits={6}
-                title="Vérification en deux étapes"
-                description="Pour protéger les données de votre établissement, saisissez le code sécurisé envoyé par e-mail."
-                expiryText="Ce code expire après 10 minutes. La validation restera liée à votre session et à cet établissement pendant 12 heures."
+                description="Saisissez le code sécurisé envoyé par e-mail."
+                expiryText="Ce code expire après 10 minutes. La validation reste liée à votre session et à cet établissement pendant 12 heures."
                 state={otpState}
                 msg={message}
                 successTitle="Accès sécurisé confirmé"
@@ -126,17 +133,17 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
                 onBack={() => undefined}
                 showBack={false}
               />
-            ) : (
-              <div className="space-y-5 py-4 text-center" role="alert">
-                <p className="text-lg font-semibold text-foreground">Vérification indisponible</p>
-                <p className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm leading-6 text-destructive">{message}</p>
-                <button type="button" onClick={() => void sendCode()} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90">Réessayer</button>
-              </div>
-            )}
-          </div>
+            </>
+          ) : (
+            <div className="space-y-5 py-4 text-center" role="alert">
+              <p className="text-lg font-semibold text-foreground">Vérification indisponible</p>
+              <p className="text-sm leading-6 text-destructive">{message}</p>
+              <button type="button" onClick={() => void sendCode()} className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90">Réessayer</button>
+            </div>
+          )}
+          <p className="mt-6 text-center text-[11px] text-muted-foreground">Sécurité et confidentialité · ElooGo</p>
         </div>
-        <p className="mt-5 text-center text-[11px] text-muted-foreground">Sécurité et confidentialité · ElooGo</p>
-      </section>
-    </main>
+      </div>
+    </div>
   );
 }
