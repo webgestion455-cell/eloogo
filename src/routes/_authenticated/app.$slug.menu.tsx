@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash2, Pencil, Image as ImageIcon } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
 import { formatMoney } from "@/lib/i18n";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
@@ -26,6 +27,15 @@ export const Route = createFileRoute("/_authenticated/app/$slug/menu")({
   }),
   component: MenuPage,
 });
+
+async function syncSocialMenuItem(tenantId: string, sourceId: string) {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return;
+  const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType: "menu_item", sourceId }) });
+  if (!response.ok) throw new Error("La synchronisation sociale n’a pas pu démarrer.");
+  return await response.json() as { synced?: number; results?: { ok: boolean; error?: string }[] };
+}
 
 type Item = {
   id?: string;
@@ -82,17 +92,25 @@ function MenuPage() {
       price: Number(it.price) || 0,
       image_url: it.image_url || null,
     };
-    const { error } = it.id
-      ? await db.from("menu_items").update(row).eq("id", it.id)
-      : await db.from("menu_items").insert(row);
+    const { data: savedItem, error } = it.id
+      ? await db.from("menu_items").update(row).eq("id", it.id).select("id").maybeSingle()
+      : await db.from("menu_items").insert(row).select("id").maybeSingle();
     if (error) return toast.error(friendlyError(error));
     toast.success("Plat enregistré");
+    if (row.available && savedItem?.id) {
+      void syncSocialMenuItem(tenant.id, String(savedItem.id)).then((result) => {
+        if (result?.synced) toast.success("Plat publié automatiquement sur " + result.synced + " destination(s).");
+        else if (result?.results?.some((item) => !item.ok)) toast.warning("Plat enregistré ; certaines publications nécessitent une vérification.");
+      }).catch(() => toast.warning("Plat enregistré ; la synchronisation sociale sera à relancer."));
+    }
     setEdit(null);
     refresh();
   }
 
   async function toggle(it: Item & { id: string }) {
-    await db.from("menu_items").update({ available: !it.available }).eq("id", it.id);
+    const { error } = await db.from("menu_items").update({ available: !it.available }).eq("id", it.id);
+    if (error) return toast.error(friendlyError(error));
+    if (!it.available) void syncSocialMenuItem(tenant.id, it.id).catch(() => toast.warning("Disponibilité mise à jour ; la synchronisation sociale n’a pas pu démarrer."));
     refresh();
   }
 
