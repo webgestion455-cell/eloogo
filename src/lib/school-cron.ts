@@ -8,7 +8,7 @@ export async function runSchoolDailyMaintenance() {
   const apiKey = process.env["RESEND_API_KEY"];
   if (!apiKey) {
     console.warn("[school-cron] RESEND_API_KEY is not configured; overdue statuses were updated, reminders were skipped.");
-    return { sent: 0, skipped: 0, reason: "email_not_configured" as const };
+    return { sent: 0, skipped: 0, accessSent: 0, reason: "email_not_configured" as const };
   }
   const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -22,6 +22,7 @@ export async function runSchoolDailyMaintenance() {
   const { data: pendingAccess, error: outboxError } = await supabaseAdmin.from("school_student_access_outbox")
     .select("*").eq("status","pending").lte("next_attempt_at",nowIso).order("created_at",{ascending:true}).limit(100);
   if (outboxError) console.error("[school-cron] student access outbox lookup failed",outboxError);
+  let accessSent=0;let accessSkipped=0;
   for (const message of pendingAccess ?? []) {
     const claimUntil = new Date(Date.now()+30*60*1000).toISOString();
     const { data: claimed, error: claimError } = await supabaseAdmin.from("school_student_access_outbox")
@@ -43,7 +44,9 @@ export async function runSchoolDailyMaintenance() {
         status:"sent",sent_at:new Date().toISOString(),student_portal_code:null,family_code:"",last_error:null,
         attempts:Number(message.attempts??0)+1,next_attempt_at:new Date().toISOString(),
       }).eq("id",message.id);
+      accessSent++;
     } else {
+      accessSkipped++;
       const attempts=Number(message.attempts??0)+1;
       const delayMinutes=Math.min(24*60,Math.pow(2,Math.min(attempts,10))*5);
       await supabaseAdmin.from("school_student_access_outbox").update({
@@ -130,6 +133,6 @@ export async function runSchoolDailyMaintenance() {
       }
     }
   }
-  console.info("[school-cron] daily school maintenance completed", { sent, skipped, schools: tenants?.length ?? 0 });
-  return { sent, skipped };
+  console.info("[school-cron] scheduled school maintenance completed", { accessSent, accessSkipped, remindersSent:sent, remindersSkipped:skipped, schools: tenants?.length ?? 0 });
+  return { sent, skipped, accessSent, accessSkipped };
 }
