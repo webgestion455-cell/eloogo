@@ -124,7 +124,7 @@ function TenantLayout() {
     "": "dashboard.view", orders: "orders.view", cash: "cash.manage", attendance: "rec.attendance",
     kitchen: "kitchen.view", menu: "menu.manage", ingredients: "inventory.manage", reservations: "reservations.manage",
     delivery: "delivery.manage", driver: "delivery.drive", deliberation: "rec.deliberation", site: "site.edit",
-    reviews: "site.edit", marketing: "marketing.manage", team: "team.manage", finance: "billing.manage", domains: "settings.manage",
+    reviews: "site.edit", marketing: "marketing.manage", social: "settings.manage", team: "team.manage", finance: "billing.manage", domains: "settings.manage",
     domains_: "settings.manage", billing: "billing.manage", audit: "audit.view", settings: "settings.manage",
     customers: "customers.view", messages: "messages.view", "chat-clients": "messages.manage", "customer-email": "messages.manage",
   };

@@ -1,7 +1,7 @@
 import { kindsFor } from "./kinds";
 import {
   LayoutDashboard, Receipt, ChefHat, UtensilsCrossed, CalendarDays, Users, Bike, Navigation, ClipboardCheck, Boxes,
-  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, Star, MessageSquareText, MessageCircle, type LucideIcon,
+  Globe, Megaphone, UserCog, CreditCard, ScrollText, Settings, Wallet, Link2, Star, MessageSquareText, MessageCircle, Share2, type LucideIcon,
 } from "lucide-react";
 
 /** Sectors the platform can host. Only "available" ones can be created today. */
@@ -81,6 +81,7 @@ export const NAV: NavItem[] = [
   { to: "site", key: "site", label: "Site public", icon: Globe, perm: "site.edit", module: "sites" },
   { to: "reviews", key: "reviews", label: "Avis clients", icon: Star, perm: "site.edit", module: "core" },
   { to: "marketing", key: "marketing", label: "Promos & avis", icon: Megaphone, perm: "marketing.manage", module: "marketing" },
+  { to: "social", key: "social", label: "Réseaux sociaux", icon: Share2, perm: "settings.manage", module: "core" },
   { to: "messages", key: "messages", label: "Messagerie", icon: MessageSquareText, perm: "messages.view", module: "core" },
   { to: "customer-email", key: "customer-email", label: "E-mails clients", icon: MessageSquareText, perm: "messages.manage", module: "core" },
   { to: "live-messages", key: "live-messages", label: "Messages & crédits", icon: Wallet, perm: "billing.manage", module: "core" },
@@ -121,13 +122,13 @@ export function bottomNavFor<T extends { key: string }>(items: T[], sector: stri
 /** Full navigation for a tenant: fixed items + generic record kinds of enabled modules. */
 export function navFor(sector: string, modules: string[]): (NavItem & { group: string })[] {
   if (sector === "live_chat") {
-    const dedicated = new Set(["dashboard", "customer-chat", "customer-email", "live-messages", "team", "domains", "billing", "settings"]);
+    const dedicated = new Set(["dashboard", "customer-chat", "customer-email", "live-messages", "social", "team", "domains", "billing", "settings"]);
     return NAV.filter((n) => dedicated.has(n.key) && (n.module === "core" || modules.includes(n.module)))
-      .map((n) => ({ ...n, group: n.key === "billing" || n.key === "settings" || n.key === "team" || n.key === "domains" ? "Gestion" : "Messagerie" }));
+      .map((n) => ({ ...n, group: n.key === "billing" || n.key === "settings" || n.key === "team" || n.key === "domains" || n.key === "social" ? "Gestion" : "Messagerie" }));
   }
   const fixed = NAV.filter((n) => n.module === "core" || modules.includes(n.module) || ((sector === "commerce" || sector === "fashion") && n.module === "delivery"));
-  const head = fixed.filter((n) => !["site", "reviews", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
-  const tail = fixed.filter((n) => ["site", "reviews", "marketing", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
+  const head = fixed.filter((n) => !["site", "reviews", "marketing", "social", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Activité" }));
+  const tail = fixed.filter((n) => ["site", "reviews", "marketing", "social", "team", "finance", "domains", "billing", "audit", "settings"].includes(n.key)).map((n) => ({ ...n, group: "Gestion" }));
   const kinds = kindsFor(sector, modules).filter((k) => !k.dedicatedRoute).map((k) => ({
     to: `m/${k.id}`, key: k.id, label: k.label, icon: k.icon, perm: `rec.${k.id}`, module: k.module,
     group: k.module === "crm" ? "CRM & finances" : k.module === "cms" ? "Contenu du site" : "Activité",
