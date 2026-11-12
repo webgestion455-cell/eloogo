@@ -13,16 +13,16 @@ export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, show
   useEffect(() => { if (state === "error") { setD(Array.from({ length: digits }, () => "")); setTimeout(() => refs.current[0]?.focus(), 50); } }, [state]);
   useEffect(() => { if (cool <= 0) return; const t = setTimeout(() => setCool(cool - 1), 1000); return () => clearTimeout(t); }, [cool]);
 
-  function put(i: number, v: string) {
+  function put(i: number, value: string) {
     onInput?.();
-    const digits = v.replace(/\D/g, "");
-    if (!digits) { const n = [...d]; n[i] = ""; setD(n); return; }
-    const n = [...d];
-    for (let k = 0; k < entered.length && i + k < digits; k++) n[i + k] = entered[k]!;
-    setD(n);
+    const entered = value.replace(/\\D/g, "");
+    if (!entered) { const nextDigits = [...d]; nextDigits[i] = ""; setD(nextDigits); return; }
+    const nextDigits = [...d];
+    for (let k = 0; k < entered.length && i + k < digits; k++) nextDigits[i + k] = entered[k]!;
+    setD(nextDigits);
     const next = Math.min(i + entered.length, digits - 1);
     refs.current[next]?.focus();
-    if (n.length === digits && n.every(Boolean)) onComplete(n.join(""));
+    if (nextDigits.length === digits && nextDigits.every(Boolean)) onComplete(nextDigits.join(""));
   }
 
   if (state === "success") return (
@@ -37,8 +37,9 @@ export function OtpPanel({ email, state, msg, onComplete, onResend, onBack, show
 
   return (
     <div className="mt-6 animate-rise rounded-2xl border border-border/70 bg-card p-5 text-center shadow-[0_18px_50px_-28px_hsl(var(--foreground)/.28)] sm:p-6">
+      {title && <p className="mb-2 text-lg font-semibold tracking-tight text-foreground">{title}</p>}
       <p className="text-sm text-muted-foreground">{description ?? `Nous avons envoyé un code à ${digits} chiffres à`}</p>
-      {title && <p className="mb-2 text-lg font-semibold tracking-tight text-foreground">{title}</p>}<p className="mt-1 break-all font-semibold text-foreground">{email}</p>
+      <p className="mt-1 break-all font-semibold text-foreground">{email}</p>
       <div className={`mt-6 flex justify-center gap-3 ${state === "error" ? "animate-[otpshake_.45s]" : ""}`}>
         {d.map((v, i) => (
           <input key={i} ref={(el) => { refs.current[i] = el; }} aria-label={`Chiffre ${i + 1}`} inputMode="numeric" autoComplete={i === 0 ? "one-time-code" : "off"} maxLength={i === 0 ? digits : 1} value={v} disabled={state === "checking"}
