@@ -36,9 +36,14 @@ export const Route = createFileRoute("/s/$slug/produit/$productId")({
     const description = String(product.data.description ?? site.content.seo.description ?? "").slice(0, 300);
     const title = `${product.title} — ${site.content.brand.name}`;
     const imageCandidate = product.data.image || product.data.image_url;
-    const image = typeof imageCandidate === "string" && imageCandidate.startsWith("https://")
-      ? imageCandidate
-      : undefined;
+    const rawImage = typeof imageCandidate === "string" ? imageCandidate.trim() : "";
+    const image = rawImage.startsWith("https://")
+      ? rawImage
+      : rawImage.startsWith("/api/public/media/")
+        ? "https://eloogo.app" + rawImage
+        : rawImage.startsWith(site.tenant.id + "/")
+          ? "https://eloogo.app/api/public/media/" + rawImage
+          : undefined;
     return {
       meta: [
         { title },
