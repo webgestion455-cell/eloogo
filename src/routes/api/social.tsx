@@ -289,12 +289,13 @@ function mediaUrl(value: unknown, tenantId: string): string {
 async function publish(request: Request, body: Json) {
   const parsed = z.object({
     tenantId: z.string().uuid(), accountId: z.string().uuid(),
-    sourceType: z.enum(["product", "site"]).default("product"),
+    sourceType: z.enum(["product", "menu_item", "site"]).default("product"),
     productId: z.string().uuid().optional(),
+    menuItemId: z.string().uuid().optional(),
     caption: z.string().trim().max(2200).optional(),
     privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
   }).safeParse(body);
-  if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId)) return json({ error: "invalid_request" }, 400);
+  if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
   const auth = await authorizeTenant(request, parsed.data.tenantId);
   if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
@@ -302,7 +303,7 @@ async function publish(request: Request, body: Json) {
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
   if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
 
-  let sourceType: "product" | "site" = parsed.data.sourceType;
+  let sourceType: "product" | "menu_item" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
   let sourceTitle = auth.tenant.name;
   let destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
@@ -324,6 +325,20 @@ async function publish(request: Request, body: Json) {
     imageUrl = mediaUrl(data.image, auth.tenant.id);
     metadata = { product_title: sourceTitle };
     defaultCaption = [sourceTitle, data.description, product.amount != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(product.amount)) : "", destinationUrl].filter(Boolean).join("\\n\\n");
+  } else if (sourceType === "menu_item") {
+    if (auth.tenant.sector !== "restaurant") return json({ error: "social_menu_publication_not_available_for_sector" }, 403);
+    const { data: item, error: itemError } = await db.from("menu_items")
+      .select("id,name,description,price,image_url,available").eq("id", parsed.data.menuItemId!)
+      .eq("tenant_id", parsed.data.tenantId).maybeSingle();
+    if (itemError) return json({ error: "menu_item_lookup_failed" }, 500);
+    if (!item || !item.available) return json({ error: "menu_item_not_available" }, 422);
+    sourceId = String(item.id);
+    sourceTitle = String(item.name || auth.tenant.name);
+    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
+    imageUrl = mediaUrl(item.image_url, auth.tenant.id);
+    metadata = { menu_item_name: sourceTitle };
+    const price = item.price != null ? new Intl.NumberFormat(auth.tenant.locale === "fr" ? "fr-FR" : auth.tenant.locale || "fr-FR", { style: "currency", currency: auth.tenant.currency || "XOF", maximumFractionDigits: ["XOF", "XAF"].includes(auth.tenant.currency || "XOF") ? 0 : 2 }).format(Number(item.price)) : "";
+    defaultCaption = [sourceTitle, item.description, price, destinationUrl].filter(Boolean).join("\\n\\n");
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
       .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
