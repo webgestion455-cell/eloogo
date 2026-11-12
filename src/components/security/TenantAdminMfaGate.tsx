@@ -129,7 +129,7 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
                 </div>
                 <label className="block space-y-2">
                   <span className="text-sm font-semibold text-foreground">Votre code de sécurité</span>
-                  <Input value={code} onChange={(event) => setCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000 000" className="h-14 rounded-xl border-border bg-background text-center text-2xl font-semibold tracking-[.42em] tabular-nums shadow-inner placeholder:tracking-[.35em] focus-visible:ring-2 focus-visible:ring-primary/30 sm:h-16 sm:text-3xl" autoFocus aria-label="Code de sécurité à six chiffres" />
+                  <Input value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000 000" className="h-14 rounded-xl border-border bg-background text-center text-2xl font-semibold tracking-[.42em] tabular-nums shadow-inner placeholder:tracking-[.35em] focus-visible:ring-2 focus-visible:ring-primary/30 sm:h-16 sm:text-3xl" autoFocus aria-label="Code de sécurité à six chiffres" />
                   <span className="block text-xs text-muted-foreground">Saisissez les 6 chiffres reçus. Le code expire après 10 minutes.</span>
                 </label>
                 <Button type="submit" className="group h-12 w-full rounded-xl text-sm font-semibold shadow-md shadow-primary/15 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg disabled:translate-y-0" disabled={busy || code.length !== 6}>
