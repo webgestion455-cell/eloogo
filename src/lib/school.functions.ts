@@ -81,23 +81,9 @@ export const convertAcceptedSchoolAdmission = createServerFn({ method: "POST" })
       return { ok: false as const, reason: "admission_update_failed" as const };
     }
 
-    let emailSent = false;
-    if (parentEmail && process.env["RESEND_API_KEY"]) {
-      const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + process.env["RESEND_API_KEY"], "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>",
-          to: [parentEmail],
-          subject: "Admission confirmée — accès au portail scolaire",
-          html: `<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(ctx.tenant.name)}</p><h1 style="font-size:23px">Admission confirmée</h1><p>Le dossier de <b>${escape(admission.title)}</b> est maintenant créé.</p><p>Matricule : <b>${escape(data.matricule)}</b></p><p>Code d’accès familial / élève : <b style="letter-spacing:2px">${code}</b></p><p><a href="https://eloogo.app/portail-famille/${encodeURIComponent(data.slug)}">Accéder au portail famille</a></p><p style="font-size:12px;color:#777">Conservez ce code en lieu sûr. Vous pourrez ensuite suivre les informations scolaires depuis votre espace.</p></main></body></html>`,
-        }),
-      });
-      emailSent = response.ok;
-      if (!response.ok) console.error("school admission email failed", response.status, await response.text());
-    }
-    return { ok: true as const, alreadyConverted: false as const, studentId: student.id, matricule: data.matricule, emailSent };
+    // Family credentials are created through the dedicated guardian flow after this conversion.
+    // Never send the individual student portal secret to the browser.
+    return { ok: true as const, alreadyConverted: false as const, studentId: student.id, matricule: data.matricule, emailSent: false as const };
   });
 
 const guardianEmailSchema = z.object({
