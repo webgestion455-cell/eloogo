@@ -307,9 +307,9 @@ function AuthPage() {
                 </div>
               )}
 
-              <div className="mt-4 border-t border-border pt-3 text-center">
+              {mode === "signin" && <div className="mt-4 border-t border-border pt-3 text-center">
                 <Link to="/superadmin-login" className="text-xs font-medium text-muted-foreground underline-offset-4 transition hover:text-primary hover:underline">Accès réservé au Super Admin ElooGo</Link>
-              </div>
+              </div>}
               <div className="mt-6 flex flex-col gap-1 text-sm">
                 {mode === "signin" && <button type="button" className="text-left text-muted-foreground hover:text-foreground" onClick={() => { setResetStage("email"); setResetCode(""); setMode("forgot"); }}>Mot de passe oublié ?</button>}
                 {mode !== "signup" ? (
