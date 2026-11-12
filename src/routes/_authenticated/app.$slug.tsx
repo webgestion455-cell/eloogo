@@ -127,7 +127,7 @@ function TenantLayout() {
   const items = allItems.filter((n) => data.can(n.perm));
   const bottom = bottomNavFor(items, data.tenant.sector, 4);
   const routePerms: Record<string, string> = {
-    "": "dashboard.view", orders: "orders.view", cash: "cash.manage", attendance: "rec.attendance",
+    "": "dashboard.view", orders: "orders.view", cash: "cash.manage", attendance: "rec.attendance", school: "school.manage",
     kitchen: "kitchen.view", menu: "menu.manage", ingredients: "inventory.manage", reservations: "reservations.manage",
     delivery: "delivery.manage", driver: "delivery.drive", deliberation: "rec.deliberation", site: "site.edit",
     reviews: "site.edit", marketing: "marketing.manage", social: "settings.manage", team: "team.manage", finance: "billing.manage", domains: "settings.manage",
