@@ -396,17 +396,24 @@ begin
   ] loop
     execute format('alter table public.%I enable row level security', t);
     p := case
-      when t in ('school_invoices','school_invoice_lines','school_payments') then 'school.manage'
-      when t in ('school_staff_contracts','school_staff_attendance','school_leave_requests','school_payroll_runs','school_payroll_items') then 'school.manage'
+      when t in ('school_invoices','school_invoice_lines','school_payments') then 'billing.manage'
+      when t in ('school_staff_contracts','school_staff_attendance','school_leave_requests','school_payroll_runs','school_payroll_items') then 'team.manage'
       when t in ('school_grades','school_exams','school_report_cards') then 'rec.grade'
       when t in ('school_guardians','school_student_guardians','school_discipline_events','school_library_books','school_library_loans','school_transport_routes','school_transport_assignments','school_cafeteria_plans','school_cafeteria_orders','school_documents','school_import_batches') then 'school.manage'
       else 'school.manage'
     end;
     execute format('drop policy if exists %I on public.%I', t||'_tenant_access', t);
-    execute format(
-      'create policy %I on public.%I for all to authenticated using (public.has_tenant_permission(tenant_id, %L)) with check (public.has_tenant_permission(tenant_id, %L))',
-      t||'_tenant_access', t, p, p
-    );
+    if t in ('school_grades','school_exams','school_report_cards') then
+      execute format(
+        'create policy %I on public.%I for all to authenticated using (public.has_tenant_permission(tenant_id, %L) or public.has_tenant_permission(tenant_id, %L)) with check (public.has_tenant_permission(tenant_id, %L) or public.has_tenant_permission(tenant_id, %L))',
+        t||'_tenant_access', t, 'school.manage', 'rec.grade', 'school.manage', 'rec.grade'
+      );
+    else
+      execute format(
+        'create policy %I on public.%I for all to authenticated using (public.has_tenant_permission(tenant_id, %L)) with check (public.has_tenant_permission(tenant_id, %L))',
+        t||'_tenant_access', t, p, p
+      );
+    end if;
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
 end $$;
@@ -489,7 +496,7 @@ set search_path = public
 as $$
 declare v_invoice public.school_invoices%rowtype; v_paid numeric; v_total numeric; v_number text; v_payment public.school_payments%rowtype;
 begin
-  if not public.has_tenant_permission(p_tenant,'school.manage') then raise exception 'forbidden'; end if;
+  if not (public.has_tenant_permission(p_tenant,'school.manage') or public.has_tenant_permission(p_tenant,'billing.manage')) then raise exception 'forbidden'; end if;
   if p_amount <= 0 then raise exception 'invalid_amount'; end if;
   select * into v_invoice from public.school_invoices where id=p_invoice and tenant_id=p_tenant for update;
   if not found or v_invoice.status in ('draft','cancelled') then raise exception 'invoice_not_payable'; end if;
@@ -523,3 +530,106 @@ begin
   return jsonb_build_object('closed',v_count=1);
 end $$;
 grant execute on function public.school_close_academic_year(uuid,uuid) to authenticated;
+
+
+-- Per-school matricule counter. The counter is locked atomically to avoid duplicate IDs.
+create table if not exists public.school_matricule_counters (
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  academic_year integer not null,
+  last_value bigint not null default 0 check (last_value >= 0),
+  primary key (tenant_id, academic_year)
+);
+alter table public.school_matricule_counters enable row level security;
+create policy school_matricule_counters_manage on public.school_matricule_counters
+  for all to authenticated using (public.has_tenant_permission(tenant_id,'school.manage'))
+  with check (public.has_tenant_permission(tenant_id,'school.manage'));
+grant select,insert,update,delete on public.school_matricule_counters to authenticated;
+
+create or replace function public.school_next_matricule(p_tenant uuid)
+returns text
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare v_year integer := extract(year from current_date)::integer; v_next bigint;
+begin
+  if not public.has_tenant_permission(p_tenant,'school.manage') then raise exception 'forbidden'; end if;
+  insert into public.school_matricule_counters(tenant_id,academic_year,last_value)
+  values(p_tenant,v_year,1)
+  on conflict (tenant_id,academic_year) do update
+    set last_value=public.school_matricule_counters.last_value+1
+  returning last_value into v_next;
+  return 'ELG-' || v_year::text || '-' || lpad(v_next::text,5,'0');
+end $$;
+grant execute on function public.school_next_matricule(uuid) to authenticated;
+
+create or replace function public.school_close_expired_years(p_tenant uuid)
+returns integer
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare v_count integer;
+begin
+  if not public.has_tenant_permission(p_tenant,'school.manage') then raise exception 'forbidden'; end if;
+  update public.school_academic_years
+    set status='closed',closed_at=coalesce(closed_at,now()),updated_at=now()
+    where tenant_id=p_tenant and status='active' and ends_on < current_date;
+  get diagnostics v_count = row_count;
+  update public.school_periods p set status='closed'
+    from public.school_academic_years y
+    where p.tenant_id=p_tenant and p.academic_year_id=y.id
+      and y.status='closed' and p.status <> 'closed';
+  return v_count;
+end $$;
+grant execute on function public.school_close_expired_years(uuid) to authenticated;
+
+create or replace function public.school_create_invoice(
+  p_tenant uuid, p_student uuid, p_due_date date, p_currency text, p_lines jsonb, p_notes text default null
+) returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare v_id uuid; v_no text; v_total numeric(14,2);
+begin
+  if not (public.has_tenant_permission(p_tenant,'school.manage') or public.has_tenant_permission(p_tenant,'billing.manage')) then raise exception 'forbidden'; end if;
+  if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) not between 1 and 50 then raise exception 'invalid_invoice_lines'; end if;
+  if not exists(select 1 from public.records where id=p_student and tenant_id=p_tenant and kind='student') then raise exception 'invalid_student'; end if;
+  if exists(select 1 from jsonb_array_elements(p_lines) x where length(trim(coalesce(x->>'description',''))) not between 1 and 240
+    or coalesce((x->>'quantity')::numeric,0) <= 0 or coalesce((x->>'unit_price')::numeric,-1) < 0) then raise exception 'invalid_invoice_lines'; end if;
+  v_total := (select coalesce(sum(round((x->>'quantity')::numeric * (x->>'unit_price')::numeric,2)),0) from jsonb_array_elements(p_lines) x);
+  v_no := 'FAC-' || to_char(now(),'YYYYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
+  insert into public.school_invoices(tenant_id,student_id,invoice_number,issue_date,due_date,currency,subtotal,total,status,notes,created_by)
+    values(p_tenant,p_student,v_no,current_date,p_due_date,coalesce(nullif(p_currency,''),'XOF'),v_total,v_total,'issued',p_notes,auth.uid())
+    returning id into v_id;
+  insert into public.school_invoice_lines(tenant_id,invoice_id,description,quantity,unit_price)
+    select p_tenant,v_id,x->>'description',(x->>'quantity')::numeric,(x->>'unit_price')::numeric from jsonb_array_elements(p_lines) x;
+  return jsonb_build_object('invoice_id',v_id,'invoice_number',v_no,'total',v_total);
+end $$;
+grant execute on function public.school_create_invoice(uuid,uuid,date,text,jsonb,text) to authenticated;
+
+-- Protect grade integrity: a score cannot exceed the exam's configured maximum.
+create or replace function public.school_validate_grade_score()
+returns trigger language plpgsql set search_path=public as $$
+declare v_max numeric;
+begin
+  select max_score into v_max from public.school_exams where id=new.exam_id and tenant_id=new.tenant_id;
+  if v_max is null then raise exception 'invalid_exam'; end if;
+  if new.score > v_max then raise exception 'score_exceeds_max'; end if;
+  return new;
+end $$;
+drop trigger if exists school_grade_score_guard on public.school_grades;
+create trigger school_grade_score_guard before insert or update of score,exam_id on public.school_grades
+for each row execute function public.school_validate_grade_score();
+
+-- Keep timestamps current for all editable core school entities.
+create or replace function public.school_touch_updated_at()
+returns trigger language plpgsql as $$
+begin new.updated_at=now(); return new; end $$;
+drop trigger if exists school_year_touch on public.school_academic_years;
+create trigger school_year_touch before update on public.school_academic_years for each row execute function public.school_touch_updated_at();
+drop trigger if exists school_exam_touch on public.school_exams;
+create trigger school_exam_touch before update on public.school_exams for each row execute function public.school_touch_updated_at();
+drop trigger if exists school_grade_touch on public.school_grades;
+create trigger school_grade_touch before update on public.school_grades for each row execute function public.school_touch_updated_at();
