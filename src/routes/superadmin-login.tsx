@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Fingerprint, ShieldCheck, ArrowRight } from "lucide-react";
+import { Fingerprint, ShieldCheck, LockKeyhole, ArrowRight } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { AuthOrb } from "@/components/motion/Anim";
 import { ThemeToggle } from "@/lib/theme";
@@ -85,40 +85,43 @@ function SuperAdminLogin() {
   }
 
   return (
-    <main className="relative isolate flex min-h-[100svh] items-center justify-center overflow-hidden bg-background px-4 py-8 sm:px-6">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-28 -top-32 h-80 w-80 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute -bottom-36 -right-24 h-80 w-80 rounded-full bg-pink/10 blur-3xl" />
-      </div>
-      <section className="w-full max-w-[440px] animate-in fade-in slide-in-from-bottom-3 duration-500">
-        <div className="mb-6 flex items-center justify-between"><Logo /><ThemeToggle /></div>
-        <div className="overflow-hidden rounded-[1.75rem] border border-border/70 bg-card/95 shadow-[0_24px_80px_-32px_hsl(var(--foreground)/.22)] backdrop-blur-xl">
-          <div className="h-1 bg-gradient-to-r from-primary via-pink to-primary/50" />
-          <div className="p-6 sm:p-9">
-            <div className="flex justify-center"><AuthOrb className="h-20 w-20" /></div>
-            <div className="mt-3 text-center">
-              <p className="text-[11px] font-bold uppercase tracking-[.18em] text-primary">Administration de la plateforme</p>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Espace Super Admin</h1>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">Connexion réservée à l’équipe d’administration centrale ElooGo.</p>
-            </div>
-            <form onSubmit={submit} className="mt-7 space-y-4">
-              <div className="space-y-1.5"><Label htmlFor="superadmin-email">Adresse e-mail</Label><Input id="superadmin-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@eloogo.app" required className="h-11 rounded-xl" /></div>
-              <div className="space-y-1.5"><Label htmlFor="superadmin-password">Mot de passe</Label><Input id="superadmin-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="h-11 rounded-xl" /></div>
-              <Button type="submit" className="h-12 w-full rounded-xl font-semibold shadow-md shadow-primary/15" disabled={busy}>
-                {busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-current/30 border-t-current" /> Vérification…</> : <>Accéder au Super Admin <ArrowRight className="h-4 w-4" /></>}
-              </Button>
-            </form>
-            <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted-foreground"><span className="h-px flex-1 bg-border" />Accès sécurisé<span className="h-px flex-1 bg-border" /></div>
-            <Button type="button" variant="outline" className="h-11 w-full rounded-xl" onClick={() => void passkey()} disabled={busy}>
-              <Fingerprint className="h-5 w-5" /> {busy ? "Vérification…" : "Se connecter avec une clé d’accès"}
-            </Button>
-            {message && <p role="alert" className="mt-4 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm leading-5 text-destructive">{message}</p>}
-            <div className="mt-6 flex items-start gap-2.5 rounded-xl bg-muted/50 p-3 text-xs leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><p>Les comptes Super Admin sont contrôlés avant l’ouverture du tableau de bord et restent soumis à la vérification renforcée de sécurité.</p></div>
-          </div>
+    <div className="grid min-h-[100svh] md:grid-cols-2">
+      <div className="relative hidden overflow-hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between dark:text-foreground">
+        <div className="pointer-events-none absolute inset-0 bg-pink-glow opacity-60" />
+        <div className="relative"><Logo inverted /></div>
+        <div className="relative">
+          <p className="text-4xl font-semibold leading-tight tracking-tight">L'administration<br /><span className="text-pink-gradient">de votre plateforme.</span></p>
+          <ul className="mt-8 space-y-3 text-sm opacity-80">
+            <li className="flex items-center gap-3"><ShieldCheck className="h-4 w-4" />Accès réservé à l'équipe centrale ElooGo</li>
+            <li className="flex items-center gap-3"><Fingerprint className="h-4 w-4" />Clés d'accès et authentification renforcée</li>
+            <li className="flex items-center gap-3"><LockKeyhole className="h-4 w-4" />Contrôle des autorisations avant chaque accès</li>
+          </ul>
         </div>
-        <div className="mt-5 text-center"><Link to="/auth" className="text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline">Retour à la connexion des entreprises</Link></div>
-        <p className="mt-4 text-center text-[11px] text-muted-foreground">ElooGo · Administration sécurisée</p>
-      </section>
-    </main>
+        <p className="relative text-xs opacity-60">© ElooGo</p>
+      </div>
+      <div className="flex min-h-[100svh] items-center justify-center px-5 py-8 sm:px-8">
+        <div className="w-full max-w-sm">
+          <div className="flex items-center justify-between"><span className="md:hidden"><Logo /></span><ThemeToggle className="ml-auto" /></div>
+          <div className="mt-6 flex justify-center text-foreground"><AuthOrb className="h-24 w-24" /></div>
+          <p className="mt-4 text-center text-xs font-semibold uppercase tracking-[.16em] text-primary">Administration de la plateforme</p>
+          <h1 className="mt-2 text-center text-3xl font-semibold tracking-tight text-foreground">Espace Super Admin</h1>
+          <p className="mt-2 text-center text-sm text-muted-foreground">Connexion réservée à l’équipe d’administration centrale ElooGo.</p>
+          <form onSubmit={submit} className="mt-7 space-y-4">
+            <div className="space-y-1.5"><Label htmlFor="superadmin-email">Adresse e-mail</Label><Input id="superadmin-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@eloogo.app" required className="h-11" /></div>
+            <div className="space-y-1.5"><Label htmlFor="superadmin-password">Mot de passe</Label><Input id="superadmin-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="h-11" /></div>
+            <Button type="submit" className="h-11 w-full font-semibold" disabled={busy}>
+              {busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-current/30 border-t-current" /> Vérification…</> : <>Accéder au Super Admin <ArrowRight className="h-4 w-4" /></>}
+            </Button>
+          </form>
+          <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted-foreground"><span className="h-px flex-1 bg-border" />Accès sécurisé<span className="h-px flex-1 bg-border" /></div>
+          <Button type="button" variant="outline" className="h-11 w-full" onClick={() => void passkey()} disabled={busy}>
+            <Fingerprint className="h-5 w-5" /> {busy ? "Vérification…" : "Se connecter avec une clé d’accès"}
+          </Button>
+          {message && <p role="alert" className="mt-4 text-sm text-destructive" aria-live="polite">{message}</p>}
+          <p className="mt-5 text-center text-xs leading-5 text-muted-foreground">Les autorisations Super Admin et la vérification renforcée restent obligatoires pour accéder au tableau de bord.</p>
+          <div className="mt-6 border-t pt-4 text-center"><Link to="/auth" className="text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline">Retour à la connexion des entreprises</Link></div>
+        </div>
+      </div>
+    </div>
   );
 }
