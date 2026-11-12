@@ -393,21 +393,33 @@ function ImportPanel({tenantId,slug,onDone,batches}:{tenantId:string;slug:string
   async function load(f:File|null){setFile(f);setSummary(null);if(!f)return;try{const ext=f.name.toLowerCase().split(".").pop();const parsed=ext==="xlsx"?await parseXlsx(f):parseDelimited(await f.text());if(parsed.length<2)throw new Error("Le fichier doit contenir une ligne d’en-tête et au moins une ligne de données.");setRows(parsed.slice(0,1001));const headers=parsed[0].map(x=>x.trim());const next:Row={};for(const field of fields){const match=headers.find(h=>h.toLowerCase()===field.key.toLowerCase())??headers.find(h=>h.toLowerCase().includes(field.label.toLowerCase().split(" ")[0]));if(match)next[field.key]=match;}setMapping(next);}catch(e){setRows([]);toast.error(friendlyError(e));}}
   async function runImport(){if(!file||rows.length<2)return;setBusy(true);let imported=0,skipped=0,errors=0;const headers=rows[0];try{
     const {data:auth}=await supabase.auth.getUser();
+    const {data:session}=await supabase.auth.getSession();const accessToken=session.session?.access_token;
+    if(!auth.user||!accessToken)throw new Error("Session expirée.");
     const {data:existing,error:existingError}=await db.from("records").select("id,title,data").eq("tenant_id",tenantId).eq("kind",kind);if(existingError)throw existingError;
+    const {data:studentRows,error:studentError}=kind==="grade"?await db.from("records").select("id,title,data").eq("tenant_id",tenantId).eq("kind","student"):{data:existing??[],error:null};if(studentError)throw studentError;
     const existingTitles=new Set((existing??[]).map(r=>r.title.trim().toLowerCase()));const existingMats=new Set((existing??[]).map(r=>String((r.data as any)?.matricule??"").trim().toLowerCase()));
     const classRows=kind==="student"?await db.from("records").select("id,title").eq("tenant_id",tenantId).eq("kind","class"):null;
     const classByName=new Map((classRows?.data??[]).map((c:any)=>[c.title.toLowerCase(),c.id]));
+    const familyCodes=new Map<string,string>();
     const errorReport:Row[]=[];
     for(let i=1;i<rows.length;i++){const line=rows[i];const raw:Row={};for(const field of fields){const header=mapping[field.key];const index=headers.indexOf(header);raw[field.key]=index>=0?String(line[index]??"").trim():"";}
       const title=String(raw.title??"").trim();if(!title){skipped++;errorReport.push({line:i+1,error:"Nom manquant"});continue;}
-      const matricule=String(raw.matricule??"").trim();if(existingTitles.has(title.toLowerCase())||(kind==="student"&&matricule&&existingMats.has(matricule.toLowerCase()))){skipped++;continue;}
-      const data:Row={...raw};delete data.title;
+      const matricule=String(raw.matricule??"").trim();if(kind!=="grade"&&existingTitles.has(title.toLowerCase())||(kind==="student"&&matricule&&existingMats.has(matricule.toLowerCase()))){skipped++;continue;}
+      const data:Row={...raw};delete data.title;let recordTitle=title;
       if(kind==="student"){if(raw.class){const classId=classByName.get(String(raw.class).toLowerCase());if(!classId){errors++;errorReport.push({line:i+1,error:"Classe inconnue : "+raw.class});continue;}data.class=classId;}if(!data.matricule){const {data:mat,error}=await (db as any).rpc("school_next_matricule",{p_tenant:tenantId});if(error){errors++;errorReport.push({line:i+1,error:"Matricule non généré"});continue;}data.matricule=mat;}data.portal_code=crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();}
-      if(kind==="grade"){const student=(existing??[]).find(r=>r.title.toLowerCase()===title.toLowerCase()||(r.data as any)?.matricule===title);if(!student){errors++;errorReport.push({line:i+1,error:"Élève introuvable"});continue;}data.student_id=student.id;data.score=Number(raw.score);data.coef=Number(raw.coef||1);}
-      const {error}=await db.from("records").insert({tenant_id:tenantId,kind,title,status:kind==="student"?"inscrit":"active",data,created_by:auth.user?.id});
-      if(error){errors++;errorReport.push({line:i+1,error:error.message.slice(0,180)});}else{imported++;existingTitles.add(title.toLowerCase());if(matricule)existingMats.add(matricule.toLowerCase());}
+      if(kind==="grade"){const student=(studentRows.data??[]).find((r:any)=>r.title.toLowerCase()===title.toLowerCase()||(r.data as any)?.matricule===title);if(!student){errors++;errorReport.push({line:i+1,error:"Élève introuvable"});continue;}recordTitle=student.id;data.title=student.id;data.score=Number(raw.score);data.coef=Number(raw.coef||1);}
+      const {data:inserted,error}=await db.from("records").insert({tenant_id:tenantId,kind,title:recordTitle,status:kind==="student"?"inscrit":kind==="grade"?"brouillon":"active",data,created_by:auth.user.id}).select("id").single();
+      if(error||!inserted){errors++;errorReport.push({line:i+1,error:error?.message.slice(0,180)??"Insertion impossible"});continue;}
+      imported++;existingTitles.add(title.toLowerCase());if(matricule)existingMats.add(matricule.toLowerCase());
+      if(kind==="student"&&String(data.parent_email??"").includes("@")){
+        const email=String(data.parent_email).trim().toLowerCase();let familyCode=familyCodes.get(email);
+        if(!familyCode){familyCode=crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();familyCodes.set(email,familyCode);}
+        const {data:guardianId,error:guardianError}=await (db as any).rpc("school_create_guardian",{p_tenant:tenantId,p_student:inserted.id,p_full_name:String(data.parent||"Responsable légal"),p_email:email,p_phone:String(data.phone||""),p_relationship:"Responsable légal",p_code:familyCode});
+        if(guardianError||!guardianId){errors++;errorReport.push({line:i+1,error:"Élève importé, mais compte famille non créé."});}
+        else {const mailed=await sendSchoolGuardianAccess({data:{accessToken,tenantId,guardianId,code:familyCode,slug}});if(!mailed.ok)errorReport.push({line:i+1,error:"Compte famille créé, mais e-mail non envoyé."});}
+      }
     }
-    await (db as any).from("school_import_batches").insert({tenant_id:tenantId,entity_type:kind,file_name:file.name,total_rows:rows.length-1,imported_rows:imported,skipped_rows:skipped,error_rows:errors,status:errors?"completed_with_errors":"completed",mapping,error_report:errorReport.slice(0,200),created_by:auth.user?.id});
+    await (db as any).from("school_import_batches").insert({tenant_id:tenantId,entity_type:kind,file_name:file.name,total_rows:rows.length-1,imported_rows:imported,skipped_rows:skipped,error_rows:errors,status:errors?"completed_with_errors":"completed",mapping,error_report:errorReport.slice(0,200),created_by:auth.user.id});
     setSummary({imported,skipped,errors});onDone();toast.success(imported+" ligne(s) importée(s).");
   }catch(e){toast.error(friendlyError(e));}finally{setBusy(false);}}
   return <div className="space-y-4">
