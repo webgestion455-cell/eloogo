@@ -72,6 +72,7 @@ function SocialCommercePage() {
   const [caption, setCaption] = useState("");
   const [privacyLevel, setPrivacyLevel] = useState("PUBLIC_TO_EVERYONE");
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
+  const [catalogFeedUrl, setCatalogFeedUrl] = useState("");
 
   const accountsQuery = useQuery({
     queryKey: ["social-accounts", tenant.id],
@@ -137,6 +138,15 @@ function SocialCommercePage() {
       setBusyProvider(null);
     }
   }
+  async function generateCatalogFeed() {
+    setBusyProvider("catalog-feed");
+    try {
+      const result = await apiRequest<{ feedUrl: string }>("POST", tenant.id, { action: "create_catalog_feed" });
+      setCatalogFeedUrl(result.feedUrl);
+      toast.success("Flux catalogue créé. Ajoutez cette URL comme source de données dans Meta Commerce Manager.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Création du flux impossible."); }
+    finally { setBusyProvider(null); }
+  }
   async function confirmMetaSelection() {
     if (!selectedCandidates.length) return toast.error("Sélectionnez au moins une Page ou un compte Instagram.");
     setBusyProvider("meta-selection");
@@ -195,6 +205,10 @@ function SocialCommercePage() {
         <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Synchronisation intelligente</h2></div><p className="mt-2 max-w-2xl text-sm text-muted-foreground">À chaque ajout ou modification d’un produit public ou d’un plat disponible, ElooGo prépare une présentation commerciale et la diffuse sur les Pages Facebook et comptes Instagram activés.</p></div><span className="rounded-full border bg-background px-3 py-1 text-xs font-semibold text-primary">{activeAccounts.length ? "Automatisation prête" : "À configurer"}</span></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Contenus suivis</p><p className="mt-1 text-sm font-semibold">Produits · Menus · Plats</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Présentation</p><p className="mt-1 text-sm font-semibold">Description · Prix · Hashtags</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Action adaptée</p><p className="mt-1 text-sm font-semibold">Acheter · Commander · Réserver</p></div></div>
       </section>
+      {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Catalogue produits pour Meta</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Flux catalogue structuré et actualisé depuis ElooGo : identifiant, titre, description, prix, disponibilité, lien direct et image réelle. Les articles sans image publique sont exclus.</p></div><Button variant="outline" onClick={() => void generateCatalogFeed()} disabled={busyProvider !== null}>{busyProvider === "catalog-feed" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}Générer le flux catalogue</Button></div>
+        {catalogFeedUrl && <div className="mt-4 space-y-2 rounded-xl border bg-muted/30 p-3"><Label>URL sécurisée du flux catalogue</Label><div className="flex flex-col gap-2 sm:flex-row"><input readOnly value={catalogFeedUrl} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-xs" /><Button variant="secondary" onClick={() => { void navigator.clipboard.writeText(catalogFeedUrl); toast.success("URL copiée."); }}>Copier</Button></div><p className="text-xs text-muted-foreground">Dans Meta Commerce Manager : Catalogue, Sources de données, Flux de données, Ajouter un flux. Collez cette URL et choisissez une actualisation quotidienne.</p></div>}
+      </section>}
       <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
         <div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Comptes connectés</h2></div>
         <p className="mt-1 text-sm text-muted-foreground">Chaque entreprise connecte ses propres comptes. ElooGo ne publie jamais sur un profil personnel Facebook.</p>
