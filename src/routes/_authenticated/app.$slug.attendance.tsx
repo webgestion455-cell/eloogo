@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, CheckCircle2, ClipboardCheck, Clock3, Search, Save, Users, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { db, friendlyError } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
+import { notifySchoolAttendanceParents } from "@/lib/student.functions";
 import { useTenant } from "@/modules/tenant-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -158,6 +160,18 @@ function AttendancePage() {
       if (error) throw error;
       const saved = Number((data as { saved?: number } | null)?.saved ?? entries.length);
       toast.success(`${saved} fiche(s) de présence enregistrée(s).`);
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (accessToken) {
+          const notices = await notifySchoolAttendanceParents({
+            data: { accessToken, tenantId: tenant.id, classId, date, entries },
+          });
+          if (notices.sent > 0) toast.success(`${notices.sent} notification(s) envoyée(s) aux parents.`);
+        }
+      } catch {
+        toast.warning("L’appel est enregistré, mais certaines notifications aux parents restent à vérifier.");
+      }
       await queryClient.invalidateQueries({ queryKey: ["attendance-records", tenant.id, classId, date] });
       await queryClient.invalidateQueries({ queryKey: ["records", tenant.id, "attendance"] });
     } catch (error) {

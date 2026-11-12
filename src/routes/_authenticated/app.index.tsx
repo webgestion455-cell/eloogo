@@ -20,10 +20,12 @@ function Spaces() {
   const { data, isLoading } = useQuery({
     queryKey: ["my-tenants"],
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      const { data, error } = await db.from("tenant_members").select("role, tenants(id, slug, name, sector, plan_code)").eq("user_id", u.user?.id ?? "");
+      const { data, error } = await db.rpc("my_tenants_for_selection");
       if (error) throw error;
-      return data as unknown as { role: string; tenants: { id: string; slug: string; name: string; sector: string; plan_code: string } }[];
+      return (data ?? []).map((row: { id: string; slug: string; name: string; sector: string; plan_code: string; role: string }) => ({
+        role: row.role,
+        tenants: { id: row.id, slug: row.slug, name: row.name, sector: row.sector, plan_code: row.plan_code },
+      })) as { role: string; tenants: { id: string; slug: string; name: string; sector: string; plan_code: string } }[];
     },
   });
 
