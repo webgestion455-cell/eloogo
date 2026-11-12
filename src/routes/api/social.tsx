@@ -274,7 +274,7 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.refresh_token_ciphertext;
     delete safe.tenant_id;
     delete safe.metadata;
-    return { ...safe, privacy_level_options: options, picture_url: account.metadata?.picture_url ?? null, category: account.metadata?.category ?? null, publish_enabled: account.metadata?.publish_enabled !== false };
+    return { ...safe, privacy_level_options: options, picture_url: account.metadata?.picture_url ?? null, category: account.metadata?.category ?? null, publish_enabled: account.metadata?.publish_enabled === true };
   }));
   return json({ accounts: safeAccounts, publications: safePublications });
 }
@@ -301,7 +301,7 @@ async function publish(request: Request, body: Json) {
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
-  if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
+  if (account.metadata?.publish_enabled !== true) return json({ error: "social_destination_not_enabled" }, 403);
 
   let sourceType: "product" | "menu_item" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
