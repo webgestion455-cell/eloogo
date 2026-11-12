@@ -477,7 +477,7 @@ async function publish(request: Request, body: Json) {
 function xmlEscape(value: unknown): string {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&apos;");
 }
-async function catalogFeed(request: Request) {
+export async function catalogFeed(request: Request) {
   const url = new URL(request.url);
   const tenantId = url.searchParams.get("tenantId") || "";
   const token = url.searchParams.get("token") || "";
