@@ -575,7 +575,7 @@ if (s.type === "gallery") return content.gallery.length ? <section id={s.id} cla
             ? <CommerceProductCatalog products={displayList as CatalogProduct[]} money={money} add={add} productHref={productHref} detailLabel={site.tenant.sector === "fashion" ? "Voir l’article" : "Voir le produit"} />
             : <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {displayList.map((r) => (
-                  <article key={r.id} className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                  <article key={r.id} id={"social-record-" + r.id} className="group flex min-w-0 scroll-mt-28 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
                     <div className="relative overflow-hidden bg-muted">
                       {r.data.image ? <SiteImage src={r.data.image} alt={r.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="aspect-[5/4] max-h-56 w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="flex aspect-[5/4] max-h-56 w-full items-center justify-center bg-muted text-muted-foreground"><Package className="h-12 w-12 stroke-[1.5]" /></div>}
                       {r.amount != null && <div className="absolute bottom-2.5 right-2.5 rounded-full border bg-background/90 px-3 py-1 text-xs font-bold text-foreground shadow-sm backdrop-blur-md">{money(Number(r.amount))}{s.type === "rooms" ? " / nuit" : ""}</div>}
