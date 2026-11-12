@@ -86,7 +86,7 @@ function PaymentPage() {
         result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: activeProvider.id } });
       } else {
         if (!params.quantity) throw new Error("missing_quantity");
-        } else if (activeProvider.id === "fedapay") {
+        if (activeProvider.id === "fedapay") {
           result = await buyLive({ data: { tenantId: tenant.id, quantity: params.quantity } });
         } else {
           throw new Error("provider_not_supported_for_live");
