@@ -275,7 +275,8 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.refresh_token_ciphertext;
     delete safe.tenant_id;
     delete safe.metadata;
-    return { ...safe, privacy_level_options: options, publish_enabled: publishEnabled, picture_url: pictureUrl };
+    const publishSources = Array.isArray(account.metadata?.publish_sources) ? account.metadata.publish_sources : ["product", "menu_item"];
+    return { ...safe, privacy_level_options: options, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
   }));
   return json({ accounts: safeAccounts, publications: safePublications });
 }
@@ -356,7 +357,7 @@ async function publish(request: Request, body: Json) {
 
   const sourceFingerprint = await sha(JSON.stringify({ sourceType, sourceId, sourceTitle, defaultCaption, imageUrl, destinationUrl }));
   const { data: recentPublications } = await db.from("tenant_social_publications").select("id,metadata,status").eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id).eq("source_type", sourceType).eq("source_id", sourceId).order("created_at", { ascending: false }).limit(20);
-  if ((recentPublications ?? []).some((item: Json) => item.metadata?.source_fingerprint === sourceFingerprint && item.status !== "failed")) return json({ publication: { provider: account.provider, status: "already_synced", skipped: true } }, 200);
+  if (parsed.data.autoSync && (recentPublications ?? []).some((item: Json) => item.metadata?.source_fingerprint === sourceFingerprint && item.status !== "failed")) return json({ publication: { provider: account.provider, status: "already_synced", skipped: true } }, 200);
   metadata = { ...metadata, source_fingerprint: sourceFingerprint, auto_sync: parsed.data.autoSync === true };
   const trackingUrl = new URL(destinationUrl);
   trackingUrl.searchParams.set("utm_source", String(account.provider));
@@ -365,7 +366,7 @@ async function publish(request: Request, body: Json) {
   destinationUrl = trackingUrl.toString();
   const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre séjour" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : "🛍️ Achetez maintenant";
   const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Voyage #Réservation" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
-  const generatedCaption = [defaultCaption, account.provider === "instagram" ? actionText + " — lien en bio : " + destinationUrl : actionText + " : " + destinationUrl, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n");
+  const generatedCaption = [defaultCaption.slice(0, 1500), account.provider === "instagram" ? actionText + " — lien en bio : " + destinationUrl : actionText + " : " + destinationUrl, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
   const suppliedCaption = parsed.data.caption?.trim();
   const caption = (suppliedCaption || generatedCaption).trim();
   const publicationId = crypto.randomUUID();
@@ -487,13 +488,13 @@ async function handler(request: Request) {
     return json({ disconnected: true });
   }
   if (body.action === "configure") {
-    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean() }).safeParse(body);
+    const parsed = z.object({ action: z.literal("configure"), tenantId: z.string().uuid(), accountId: z.string().uuid(), publishEnabled: z.boolean(), publishSources: z.array(z.enum(["product", "menu_item"])).max(2).optional() }).safeParse(body);
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
     const { data: account, error } = await db.from("tenant_social_accounts").select("id,metadata").eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).maybeSingle();
     if (error || !account) return json({ error: "social_account_not_found" }, 404);
-    const metadata = { ...(account.metadata ?? {}), publish_enabled: parsed.data.publishEnabled };
+    const metadata = { ...(account.metadata ?? {}), publish_enabled: parsed.data.publishEnabled, ...(parsed.data.publishSources ? { publish_sources: parsed.data.publishSources } : {}) };
     const { error: updateError } = await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() }).eq("id", account.id).eq("tenant_id", auth.tenant.id);
     if (updateError) return json({ error: "social_account_update_failed" }, 500);
     return json({ accountId: account.id, publish_enabled: parsed.data.publishEnabled });
@@ -505,7 +506,7 @@ async function handler(request: Request) {
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
     const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram"]);
     if (error) return json({ error: "social_destinations_unavailable" }, 500);
-    const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled !== false);
+    const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled !== false && (!Array.isArray(account.metadata?.publish_sources) || account.metadata.publish_sources.includes(parsed.data.sourceType)));
     if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
     const results: Json[] = [];
     for (const account of selected) {
