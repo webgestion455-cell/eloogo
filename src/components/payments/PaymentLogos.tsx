@@ -16,11 +16,6 @@ export function PaymentLogo({ method, className = "h-8 w-14" }: { method: string
       <img src={FEDAPAY_LOGO} alt="FedaPay" className="max-h-7 w-full object-contain" loading="eager" />
     </span>;
   }
-  if (key === "qospay") {
-    return <span aria-label="QOSPAY" className="inline-flex h-full min-h-10 w-16 shrink-0 items-center justify-center rounded-lg border bg-white px-1.5">
-      <span className="text-[13px] font-extrabold tracking-tight text-slate-900">QOS<span className="text-orange-600">PAY</span></span>
-    </span>;
-  }
   if (key === "paypal") {
     return <span className="inline-flex h-full min-h-10 w-16 shrink-0 items-center justify-center rounded-lg border bg-white px-2">
       <svg viewBox="0 0 72 24" className={className} role="img" aria-label="PayPal">
