@@ -9,7 +9,7 @@ binding = "ASSETS"
 run_worker_first = true
 
 [triggers]
-crons = ["0 7 * * *"]
+crons = ["*/15 * * * *"]
 
 [observability]
 enabled = true
