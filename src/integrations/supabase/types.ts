@@ -14,6 +14,81 @@ export type Database = {
   }
   public: {
     Tables: {
+      school_parent_notification_log: {
+        Row: {
+          attendance_date: string
+          attendance_status: string
+          created_at: string
+          id: string
+          recipient_email: string
+          sent_at: string | null
+          status: string
+          student_id: string
+          tenant_id: string
+        }
+        Insert: {
+          attendance_date: string
+          attendance_status: string
+          created_at?: string
+          id?: string
+          recipient_email: string
+          sent_at?: string | null
+          status?: string
+          student_id: string
+          tenant_id: string
+        }
+        Update: {
+          attendance_date?: string
+          attendance_status?: string
+          created_at?: string
+          id?: string
+          recipient_email?: string
+          sent_at?: string | null
+          status?: string
+          student_id?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_parent_notification_log_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "school_parent_notification_log_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_admin_mfa_sessions: {
+        Row: {
+          expires_at: string
+          session_id: string
+          tenant_id: string
+          user_id: string
+          verified_at: string
+        }
+        Insert: {
+          expires_at: string
+          session_id: string
+          tenant_id: string
+          user_id: string
+          verified_at?: string
+        }
+        Update: {
+          expires_at?: string
+          session_id?: string
+          tenant_id?: string
+          user_id?: string
+          verified_at?: string
+        }
+        Relationships: []
+      }
       audit_logs: {
         Row: {
           action: string
@@ -1403,6 +1478,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      my_tenants_for_selection: {
+        Args: never
+        Returns: {
+          id: string
+          name: string
+          plan_code: string | null
+          role: string
+          sector: string
+          slug: string
+        }[]
+      }
       accept_invitation: { Args: { p_token: string }; Returns: Json }
       admin_delete_tenant: { Args: { p_tenant: string }; Returns: undefined }
       admin_grant_plan: {
