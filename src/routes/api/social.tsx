@@ -269,7 +269,7 @@ async function listAccounts(request: Request, tenantId: string) {
       }
     }
     const safe = { ...account };
-    const publishEnabled = account.metadata?.publish_enabled === true;
+    const publishEnabled = account.metadata?.publish_enabled !== false;
     const pictureUrl = account.metadata?.picture_url ?? null;
     delete safe.access_token_ciphertext;
     delete safe.refresh_token_ciphertext;
@@ -303,7 +303,7 @@ async function publish(request: Request, body: Json) {
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
-  if (account.metadata?.publish_enabled !== true) return json({ error: "social_destination_not_enabled" }, 403);
+  if (account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
 
   let sourceType: "product" | "menu_item" | "site" = parsed.data.sourceType;
   let sourceId: string | null = null;
@@ -505,7 +505,7 @@ async function handler(request: Request) {
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
     const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram"]);
     if (error) return json({ error: "social_destinations_unavailable" }, 500);
-    const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled === true);
+    const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled !== false);
     if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
     const results: Json[] = [];
     for (const account of selected) {
