@@ -132,6 +132,7 @@ export function MfaGate({ children }: { children: ReactNode }) {
           onResend={() => undefined}
           onBack={() => undefined}
           showBack={false}
+          showResend={false}
         />
         <button type="button" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/superadmin-login"))} className="mt-3 w-full text-center text-sm text-muted-foreground transition hover:text-foreground">Se déconnecter</button>
       </div>
