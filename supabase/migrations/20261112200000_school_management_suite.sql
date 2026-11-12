@@ -773,9 +773,6 @@ begin
   select starts_on,ends_on into v_start,v_end from public.school_academic_years
     where tenant_id=p_tenant and id=p_year and status <> 'closed' for update;
   if not found then raise exception 'academic_year_not_found_or_closed'; end if;
-  if current_date < v_start or current_date > v_end then
-    raise exception 'academic_year_outside_dates';
-  end if;
   update public.school_academic_years set status='planned'
     where tenant_id=p_tenant and status='active' and id<>p_year;
   update public.school_academic_years set status='active'
@@ -798,3 +795,34 @@ with check (bucket_id='school-documents' and public.has_tenant_permission(((stor
 drop policy if exists school_documents_storage_delete on storage.objects;
 create policy school_documents_storage_delete on storage.objects for delete to authenticated
 using (bucket_id='school-documents' and public.has_tenant_permission(((storage.foldername(name))[1])::uuid,'school.manage'));
+
+
+create or replace function public.school_close_all_expired_years()
+returns integer
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare v_count integer;
+begin
+  update public.school_academic_years
+    set status='closed',closed_at=coalesce(closed_at,now()),updated_at=now()
+    where status='active' and ends_on < current_date;
+  get diagnostics v_count = row_count;
+  update public.school_periods p set status='closed'
+    from public.school_academic_years y
+    where p.academic_year_id=y.id and y.status='closed' and p.status <> 'closed';
+  return v_count;
+end $$;
+revoke all on function public.school_close_all_expired_years() from public,anon,authenticated;
+grant execute on function public.school_close_all_expired_years() to service_role;
+
+do $$
+declare v_job bigint;
+begin
+  if exists(select 1 from pg_extension where extname='pg_cron') then
+    select jobid into v_job from cron.job where jobname='eloogo-school-year-auto-close' limit 1;
+    if v_job is not null then perform cron.unschedule(v_job); end if;
+    perform cron.schedule('eloogo-school-year-auto-close','5 0 * * *','select public.school_close_all_expired_years();');
+  end if;
+end $$;
