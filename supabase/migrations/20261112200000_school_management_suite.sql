@@ -633,3 +633,12 @@ drop trigger if exists school_exam_touch on public.school_exams;
 create trigger school_exam_touch before update on public.school_exams for each row execute function public.school_touch_updated_at();
 drop trigger if exists school_grade_touch on public.school_grades;
 create trigger school_grade_touch before update on public.school_grades for each row execute function public.school_touch_updated_at();
+
+
+-- Grant the dedicated school administration capability to operational school admins.
+insert into public.role_permissions(sector,role,permission)
+values
+  ('school','director','school.manage'),
+  ('school','secretary','school.manage'),
+  ('school','accountant','school.manage')
+on conflict (sector,role,permission) do nothing;
