@@ -20,7 +20,8 @@ type SocialAccount = {
 };
 type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
 type MenuItem = { id: string; name: string; description: string | null; price: number; image_url: string | null; available: boolean };
-type SocialData = { accounts: SocialAccount[]; publications: { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null }[] };
+type SocialCandidate = { id: string; provider: "facebook" | "instagram"; account_type: string; account_name: string; username: string | null; picture_url?: string | null; category?: string | null; facebook_page_name?: string | null };
+type SocialData = { candidates: SocialCandidate[]; accounts: SocialAccount[]; publications: { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null }[] };
 
 export const Route = createFileRoute("/_authenticated/app/$slug/social")({
   validateSearch: searchSchema,
@@ -70,6 +71,7 @@ function SocialCommercePage() {
   const [selectedProduct, setSelectedProduct] = useState("__site__");
   const [caption, setCaption] = useState("");
   const [privacyLevel, setPrivacyLevel] = useState("PUBLIC_TO_EVERYONE");
+  const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
 
   const accountsQuery = useQuery({
     queryKey: ["social-accounts", tenant.id],
@@ -113,6 +115,7 @@ function SocialCommercePage() {
 
   useEffect(() => {
     if (search.social_connected) toast.success("Compte " + platformName(search.social_connected) + " connecté.");
+    if (search.social_selection) toast.success("Sélectionnez les Pages et comptes Meta à connecter.");
     if (search.social_error) {
       const messages: Record<string, string> = {
         authorization_cancelled: "Connexion annulée.",
@@ -133,6 +136,17 @@ function SocialCommercePage() {
       toast.error(error instanceof Error ? error.message : "Connexion impossible.");
       setBusyProvider(null);
     }
+  }
+  async function confirmMetaSelection() {
+    if (!selectedCandidates.length) return toast.error("Sélectionnez au moins une Page ou un compte Instagram.");
+    setBusyProvider("meta-selection");
+    try {
+      const result = await apiRequest<{ selected: number }>("POST", tenant.id, { action: "select_meta_accounts", candidateIds: selectedCandidates });
+      toast.success(result.selected + " destination(s) Meta connectée(s).");
+      setSelectedCandidates([]);
+      await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Sélection Meta impossible."); }
+    finally { setBusyProvider(null); }
   }
   async function configureAccount(account: SocialAccount, publishEnabled: boolean, publishSources = account.publish_sources ?? ["product", "menu_item", "room", "service"]) {
     setBusyProvider(account.id);
@@ -187,7 +201,7 @@ function SocialCommercePage() {
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border p-4">
             <div className="flex items-center gap-2"><Facebook className="h-5 w-5" /><Instagram className="h-5 w-5" /><strong>Meta</strong></div>
-            <p className="mt-2 text-sm text-muted-foreground">Connectez une Page Facebook. Les comptes Instagram professionnels liés seront détectés automatiquement.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Connectez votre compte Meta. Vous pourrez ensuite choisir précisément les Pages Facebook et comptes Instagram à ajouter.</p>
             <Button className="mt-3 w-full" variant="outline" onClick={() => void connect("facebook")} disabled={busyProvider !== null}>
               {busyProvider === "facebook" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}Connecter Facebook et Instagram
             </Button>
@@ -200,6 +214,17 @@ function SocialCommercePage() {
             </Button>
           </div>
         </div>
+        {(accountsQuery.data?.candidates?.length ?? 0) > 0 && <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Choisir les destinations Meta</h3><p className="mt-1 text-sm text-muted-foreground">Cochez uniquement les Pages Facebook et comptes Instagram que cette entreprise souhaite connecter. Aucun compte ne sera ajouté sans votre sélection.</p></div><span className="rounded-full bg-background px-3 py-1 text-xs font-semibold">{accountsQuery.data?.candidates.length} détecté(s)</span></div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {(accountsQuery.data?.candidates ?? []).map((candidate) => <label key={candidate.id} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-background p-3">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={selectedCandidates.includes(candidate.id)} onChange={(event) => setSelectedCandidates((current) => event.target.checked ? [...current, candidate.id] : current.filter((id) => id !== candidate.id))} />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">{candidate.picture_url ? <img src={candidate.picture_url} alt="" className="h-full w-full object-cover" /> : candidate.provider === "facebook" ? <Facebook className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}</span>
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{candidate.account_name}</span><span className="block truncate text-xs text-muted-foreground">{platformName(candidate.provider)}{candidate.username ? " · @" + candidate.username : ""}{candidate.facebook_page_name ? " · Page " + candidate.facebook_page_name : ""}</span></span>
+            </label>)}
+          </div>
+          <Button className="mt-3 w-full sm:w-auto" onClick={() => void confirmMetaSelection()} disabled={!selectedCandidates.length || busyProvider !== null}>{busyProvider === "meta-selection" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Connecter les destinations sélectionnées ({selectedCandidates.length})</Button>
+        </div>}
         {accountsQuery.isLoading && <p className="mt-4 text-sm text-muted-foreground">Chargement des comptes…</p>}
         {accountsQuery.isError && <p className="mt-4 text-sm text-destructive">Impossible de charger les connexions. Vérifiez la configuration du module et réessayez.</p>}
         <div className="mt-4 space-y-2">
