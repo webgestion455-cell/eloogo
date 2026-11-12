@@ -95,7 +95,7 @@ function SocialCommercePage() {
   const roomQuery = useQuery({ queryKey: ["social-rooms", tenant.id], queryFn: async () => { const { data, error } = await db.from("records").select("id,title,amount,status,data").eq("tenant_id", tenant.id).eq("kind", "room").eq("is_public", true).eq("status", "disponible").order("created_at", { ascending: false }).limit(100); if (error) throw error; return (data ?? []) as Product[]; }, enabled: tenant.sector === "hotel" });
   const serviceQuery = useQuery({ queryKey: ["social-services", tenant.id], queryFn: async () => { const { data, error } = await db.from("records").select("id,title,amount,status,data").eq("tenant_id", tenant.id).eq("kind", "service").eq("is_public", true).order("created_at", { ascending: false }).limit(100); if (error) throw error; return (data ?? []) as Product[]; }, enabled: tenant.sector === "clinic" });
   const accounts = accountsQuery.data?.accounts ?? [];
-  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active" && a.publish_enabled), [accounts]);
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === "active"), [accounts]);
   const products = productsQuery.data ?? [];
   const menuQuery = useQuery({ queryKey: ["social-menu", tenant.id], queryFn: async () => { const { data, error } = await db.from("menu_items").select("id,name,description,price,image_url,available").eq("tenant_id", tenant.id).eq("available", true).order("sort").limit(100); if (error) throw error; return (data ?? []) as MenuItem[]; }, enabled: tenant.sector === "restaurant" });
   const menuItems = menuQuery.data ?? [];
@@ -106,7 +106,7 @@ function SocialCommercePage() {
   const chosenService = selectedProduct.startsWith("service:") ? services.find((item) => item.id === selectedProduct.slice(8)) : undefined;
   const chosenProduct = products.find((p) => p.id === selectedProduct);
   const selectedSourceType = selectedProduct.startsWith("menu:") ? "menu_item" : selectedProduct.startsWith("room:") ? "room" : selectedProduct.startsWith("service:") ? "service" : selectedProduct === "__site__" ? "site" : "product";
-  const eligibleAccounts = activeAccounts.filter((account) => selectedSourceType === "site" || !account.publish_sources?.length || account.publish_sources.includes(selectedSourceType));
+  const eligibleAccounts = activeAccounts;
   const chosenAccount = eligibleAccounts.find((a) => a.id === selectedAccount);
   useEffect(() => {
     if (chosenAccount?.provider === "tiktok") {
