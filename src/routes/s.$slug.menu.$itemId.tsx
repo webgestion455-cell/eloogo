@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { getPublicSite } from "@/lib/public-site.functions";
 import { formatMoney } from "@/lib/i18n";
@@ -17,18 +18,19 @@ export const Route = createFileRoute("/s/$slug/menu/$itemId")({
     const description = String(item.description || `Découvrez ${item.name} et commandez auprès de ${site.tenant.name}.`).slice(0, 300);
     const raw = String(item.image_url || "").trim();
     const image = raw.startsWith("https://") ? raw : raw.startsWith("/api/public/media/") ? "https://eloogo.app" + raw : raw.startsWith(site.tenant.id + "/") ? "https://eloogo.app/api/public/media/" + raw : undefined;
+    const canonical = "https://eloogo.app/s/" + encodeURIComponent(params.slug) + "/menu/" + encodeURIComponent(params.itemId);
     return {
       meta: [
         { title }, { name: "description", content: description },
         { property: "og:title", content: title }, { property: "og:description", content: description },
-        { property: "og:type", content: "product" },
+        { property: "og:type", content: "product" }, { property: "og:url", content: canonical },
         { property: "product:price:amount", content: String(item.price) },
         { property: "product:price:currency", content: String(site.tenant.currency || "XOF") },
         { property: "product:availability", content: "in stock" },
         { name: "twitter:card", content: image ? "summary_large_image" : "summary" },
-        ...(image ? [{ property: "og:image", content: image }, { property: "og:image:secure_url", content: image }, { name: "twitter:image", content: image }] : []),
+        ...(image ? [{ property: "og:image", content: image }, { property: "og:image:secure_url", content: image }, { property: "og:image:alt", content: title }, { name: "twitter:image", content: image }] : []),
       ],
-      links: [{ rel: "canonical", href: `/s/${params.slug}/menu/${encodeURIComponent(params.itemId)}` }],
+      links: [{ rel: "canonical", href: canonical }],
     };
   },
   notFoundComponent: () => <div className="flex min-h-screen items-center justify-center p-6 text-center"><div><h1 className="text-2xl font-semibold">Plat introuvable</h1><p className="mt-2 text-muted-foreground">Ce plat n’est plus disponible.</p><Link to="/s/$slug" params={{ slug: Route.useParams().slug }} className="mt-4 inline-block underline">Retour au restaurant</Link></div></div>,
@@ -46,6 +48,10 @@ function MenuItemSocialPage() {
   const menuSection = (site.content.sections ?? []).find((section) => section.type === "menu" && section.visible)
     ?? (site.content.sections ?? []).find((section) => section.type === "menu");
   const menuUrl = "/s/" + site.tenant.slug + (menuSection?.id ? "/" + encodeURIComponent(menuSection.id) : "") + "#menu-item-" + encodeURIComponent(item.id);
+  useEffect(() => {
+    const timer = window.setTimeout(() => window.location.replace(menuUrl), 180);
+    return () => window.clearTimeout(timer);
+  }, [menuUrl]);
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-14">
       <article className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border bg-card shadow-xl md:grid-cols-2">
@@ -55,8 +61,8 @@ function MenuItemSocialPage() {
           <h1 className="mt-3 text-3xl font-bold sm:text-4xl">{item.name}</h1>
           {item.description && <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-muted-foreground">{item.description}</p>}
           <p className="mt-6 text-2xl font-bold">{formatMoney(Number(item.price), site.tenant.currency)}</p>
-          <a href={menuUrl} className="mt-8 inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-sm transition hover:opacity-90">Commander maintenant</a>
-          <p className="mt-3 text-xs text-muted-foreground">La commande et le paiement sont effectués sur le site officiel du restaurant.</p>
+          <a href={menuUrl} className="mt-8 inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-sm transition hover:opacity-90">Ouvrir ce plat dans Notre carte</a>
+          <p className="mt-3 text-xs text-muted-foreground">Ouverture de Notre carte à l’emplacement exact de ce plat…</p>
         </div>
       </article>
     </main>
