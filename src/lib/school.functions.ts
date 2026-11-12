@@ -190,3 +190,35 @@ export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST"
     }
     return {sent,skipped};
   });
+
+
+const familyDocumentsSchema = z.object({
+  slug: slugSchema,
+  email: z.string().email().max(254),
+  code: z.string().min(8).max(40),
+});
+/** Returns short-lived links only after the family portal credential has been verified again. */
+export const getSchoolFamilyDocuments = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => familyDocumentsSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: family, error: familyError } = await supabaseAdmin.rpc("get_school_family_portal", {
+      p_slug:data.slug,p_email:data.email.trim().toLowerCase(),p_code:data.code.trim(),
+    });
+    if (familyError || !family) return { ok:false as const, documents:[] as Array<Record<string,unknown>> };
+    const tenantId = String((family.school as Record<string,unknown>)?.["id"] ?? "");
+    const { data: tenant } = await supabaseAdmin.from("tenants").select("id").eq("slug",data.slug).eq("sector","school").maybeSingle();
+    if (!tenant) return { ok:false as const, documents:[] as Array<Record<string,unknown>> };
+    const children = Array.isArray(family.children) ? family.children as Array<Record<string,unknown>> : [];
+    const ids = children.map(child=>String(child.id??"")).filter(Boolean);
+    if (!ids.length) return { ok:true as const, documents:[] as Array<Record<string,unknown>> };
+    const { data: docs, error } = await supabaseAdmin.from("school_documents")
+      .select("id,student_id,title,document_type,storage_path,created_at")
+      .eq("tenant_id",tenant.id).eq("visibility","guardian").in("student_id",ids).order("created_at",{ascending:false}).limit(100);
+    if (error) return { ok:false as const, documents:[] as Array<Record<string,unknown>> };
+    const signed = await Promise.all((docs??[]).map(async doc=>{
+      const { data:link } = await supabaseAdmin.storage.from("school-documents").createSignedUrl(doc.storage_path,300);
+      return link ? {id:doc.id,student_id:doc.student_id,title:doc.title,document_type:doc.document_type,created_at:doc.created_at,url:link.signedUrl} : null;
+    }));
+    return { ok:true as const, documents:signed.filter(Boolean) as Array<Record<string,unknown>> };
+  });
