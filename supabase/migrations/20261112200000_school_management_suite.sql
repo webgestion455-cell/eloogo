@@ -905,3 +905,37 @@ end $$;
 drop trigger if exists school_library_stock_guard on public.school_library_loans;
 create trigger school_library_stock_guard before insert or update of status on public.school_library_loans
 for each row execute function public.school_library_stock_guard();
+
+
+-- Invoice reminder idempotency: one guardian receives at most one reminder per invoice every 7 days.
+create table if not exists public.school_invoice_reminders (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  invoice_id uuid not null references public.school_invoices(id) on delete cascade,
+  guardian_id uuid references public.school_guardians(id) on delete set null,
+  recipient_email text not null,
+  last_sent_at timestamptz not null default now(),
+  reminder_count integer not null default 1,
+  unique (tenant_id,invoice_id,recipient_email)
+);
+alter table public.school_invoice_reminders enable row level security;
+create policy school_invoice_reminders_access on public.school_invoice_reminders for all to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'))
+with check (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'));
+grant select,insert,update,delete on public.school_invoice_reminders to authenticated;
+
+-- Academic and billing administrators may both manage school invoices and payments.
+drop policy if exists school_invoices_tenant_access on public.school_invoices;
+create policy school_invoices_tenant_access on public.school_invoices for all to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'))
+with check (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'));
+drop policy if exists school_invoice_lines_tenant_access on public.school_invoice_lines;
+create policy school_invoice_lines_tenant_access on public.school_invoice_lines for all to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'))
+with check (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'));
+drop policy if exists school_payments_tenant_access on public.school_payments;
+create policy school_payments_tenant_access on public.school_payments for all to authenticated
+using (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'))
+with check (public.has_tenant_permission(tenant_id,'school.manage') or public.has_tenant_permission(tenant_id,'billing.manage'));
+
+create index if not exists school_invoice_reminders_due_idx on public.school_invoice_reminders(tenant_id,last_sent_at);
