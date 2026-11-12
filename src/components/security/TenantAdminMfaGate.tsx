@@ -14,7 +14,8 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
   const [code, setCode] = useState("");
   const [emailHint, setEmailHint] = useState("");
   const [message, setMessage] = useState("Vérification de votre accès…");
-  const [busy, setBusy] = useState(false);\n  const [resendCooldown, setResendCooldown] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   async function token() {
     const { data, error } = await supabase.auth.getSession();
