@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/lib/db";
 import { Button } from "@/components/ui/button";
+import { OtpPanel } from "@/components/auth/OtpPanel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -29,11 +30,12 @@ export { sessionIdOf };
 
 /** Requires the 6-digit authenticator code when the account has two-step sign-in enabled. */
 export function MfaGate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<"checking" | "ok" | "challenge" | "enrolling" | "error">("checking");
+  const [state, setState] = useState<"checking" | "ok" | "challenge" | "enrolling" | "error" | "success">("checking");
   const [enrollment, setEnrollment] = useState<{ factorId: string; qrCode: string; secret: string } | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [challengeError, setChallengeError] = useState("");
 
   async function prepare() {
     setState("checking");
@@ -73,8 +75,7 @@ export function MfaGate({ children }: { children: ReactNode }) {
   }
   useEffect(() => { void prepare(); }, []);
 
-  async function verify(e: React.FormEvent) {
-    e.preventDefault();
+  async function verifyCode(value: string) {
     setBusy(true);
     let factorId = enrollment?.factorId;
     if (!factorId) {
@@ -82,11 +83,12 @@ export function MfaGate({ children }: { children: ReactNode }) {
       factorId = f?.totp.find((x) => x.status === "verified")?.id;
     }
     if (!factorId) { setBusy(false); setState("error"); setErrorMessage("Aucun facteur d’authentification vérifié n’est disponible."); return; }
-    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: code.trim() });
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: value.trim() });
     setBusy(false);
-    if (error) { setCode(""); return toast.error("Code incorrect ou expiré."); }
+    if (error) { setCode(""); setChallengeError("Code incorrect ou expiré. Vérifiez votre application et réessayez."); return; }
     setEnrollment(null);
-    setState("ok");
+    setState("success");
+    window.setTimeout(() => setState("ok"), 1100);
     registerDevice().catch(() => undefined);
     toast.success("Authentification renforcée activée.");
   }
@@ -100,7 +102,7 @@ export function MfaGate({ children }: { children: ReactNode }) {
     </div></div>
   );
   if (state === "enrolling" && enrollment) return (
-    <div className="flex min-h-screen items-center justify-center p-5"><form onSubmit={verify} className="w-full max-w-md space-y-5 rounded-3xl border bg-card p-6 shadow-deep sm:p-8">
+    <div className="flex min-h-screen items-center justify-center p-5"><form onSubmit={(e) => { e.preventDefault(); void verifyCode(code); }} className="w-full max-w-md space-y-5 rounded-3xl border bg-card p-6 shadow-deep sm:p-8">
       <span className="grid h-14 w-14 place-items-center rounded-2xl bg-pink text-pink-foreground"><ShieldCheck className="h-7 w-7" /></span>
       <div><h1 className="text-2xl font-semibold">Protégez votre Super Admin</h1><p className="mt-1 text-sm text-muted-foreground">L’authentification à deux facteurs est obligatoire. Scannez ce QR code avec Google Authenticator ou une application TOTP compatible.</p></div>
       <div className="flex justify-center rounded-2xl border bg-white p-4"><img src={enrollment.qrCode} alt="QR code de configuration de l’authentification" className="h-48 w-48" /></div>
@@ -111,16 +113,28 @@ export function MfaGate({ children }: { children: ReactNode }) {
       <button type="button" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/auth"))} className="w-full text-center text-sm text-muted-foreground">Se déconnecter</button>
     </form></div>
   );
-  if (state === "challenge") return (
-    <div className="flex min-h-screen items-center justify-center p-5">
-      <form onSubmit={verify} className="w-full max-w-sm space-y-5 rounded-3xl border bg-card p-8 shadow-deep">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-pink text-pink-foreground"><ShieldCheck className="h-7 w-7 svg-pop" /></span>
-        <div><h1 className="text-2xl font-semibold">Connexion en deux étapes</h1><p className="mt-1 text-sm text-muted-foreground">Ouvrez votre application d'authentification et saisissez le code à 6 chiffres.</p></div>
-        <div className="space-y-1.5"><Label htmlFor="mfa">Code de vérification</Label>
-          <Input id="mfa" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className="text-center text-2xl tracking-[0.5em]" autoFocus /></div>
-        <Button className="w-full rounded-full" disabled={busy || code.length !== 6}>{busy ? "Vérification…" : "Valider"}</Button>
-        <button type="button" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/auth"))} className="w-full text-center text-sm text-muted-foreground">Se déconnecter</button>
-      </form>
+  if (state === "challenge" || state === "success") return (
+    <div className="relative flex min-h-[100svh] items-center justify-center overflow-hidden bg-background px-4 py-8">
+      <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-pink/10 blur-3xl" />
+      <div className="w-full max-w-md rounded-[1.75rem] border border-border/70 bg-card/95 p-5 shadow-[0_24px_80px_-32px_hsl(var(--foreground)/.22)] sm:p-8">
+        <OtpPanel
+          email="Google Authenticator"
+          digits={6}
+          title="Connexion en deux étapes"
+          description="Ouvrez votre application d’authentification et saisissez le code temporaire à 6 chiffres."
+          expiryText="Le code change régulièrement. Utilisez le code actuellement affiché dans votre application."
+          state={state === "success" ? "success" : busy ? "checking" : challengeError ? "error" : "idle"}
+          msg={challengeError}
+          successTitle="Vérification réussie"
+          successDescription="Ouverture de votre espace Super Admin…"
+          onComplete={(value) => { setChallengeError(""); void verifyCode(value); }}
+          onInput={() => setChallengeError("")}
+          onResend={() => undefined}
+          onBack={() => undefined}
+          showBack={false}
+        />
+        <button type="button" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/superadmin-login"))} className="mt-3 w-full text-center text-sm text-muted-foreground transition hover:text-foreground">Se déconnecter</button>
+      </div>
     </div>
   );
   return <>{children}</>;
