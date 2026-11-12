@@ -26,12 +26,14 @@ async function context(data: z.infer<typeof inputSchema>) {
   const sessionId = sessionIdFromToken(data.accessToken);
   if (authError || !user || !sessionId || !user.email) return null;
 
-  const [{ data: tenant, error: tenantError }, { data: member, error: memberError }] = await Promise.all([
-    supabaseAdmin.from("tenants").select("id,name,slug,sector,status").eq("slug", data.slug).maybeSingle(),
-    supabaseAdmin.from("tenant_members").select("role").eq("user_id", user.id)
-      .eq("tenant_id", (await supabaseAdmin.from("tenants").select("id").eq("slug", data.slug).maybeSingle()).data?.id ?? "00000000-0000-0000-0000-000000000000").maybeSingle(),
-  ]);
-  if (tenantError || memberError || !tenant || !member || tenant.sector === "live_chat" || tenant.status !== "active") return null;
+  const email = user.email;
+  if (!email) return null;
+  const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants")
+    .select("id,name,slug,sector,status").eq("slug", data.slug).maybeSingle();
+  if (tenantError || !tenant || tenant.sector === "live_chat" || tenant.status !== "active") return null;
+  const { data: member, error: memberError } = await supabaseAdmin.from("tenant_members")
+    .select("role").eq("user_id", user.id).eq("tenant_id", tenant.id).maybeSingle();
+  if (memberError || !member) return null;
 
   let isAdmin = member.role === "owner";
   if (!isAdmin) {
@@ -40,7 +42,7 @@ async function context(data: z.infer<typeof inputSchema>) {
     if (error) return null;
     isAdmin = (permissions ?? []).length > 0;
   }
-  return { supabaseAdmin, user, tenant, sessionId, isAdmin };
+  return { supabaseAdmin, user, email, tenant, sessionId, isAdmin };
 }
 
 function maskEmail(email: string) {
@@ -76,7 +78,7 @@ export const startTenantAdminMfa = createServerFn({ method: "POST" })
     if (previous && previous.sent_count >= 5 && Date.now() - new Date(previous.updated_at).getTime() < 3600000)
       return { ok: false as const, reason: "rate_limited" as const };
     if (previous && Date.now() - new Date(previous.updated_at).getTime() < 30000)
-      return { ok: true as const, emailHint: maskEmail(ctx.user.email), throttled: true as const };
+      return { ok: true as const, emailHint: maskEmail(ctx.email), throttled: true as const };
 
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1000000).padStart(6, "0");
     const { error: saveError } = await ctx.supabaseAdmin.from("email_otps").upsert({
@@ -95,7 +97,7 @@ export const startTenantAdminMfa = createServerFn({ method: "POST" })
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [ctx.user.email], subject: "Votre code de sécurité ElooGo", html }),
+      body: JSON.stringify({ from, to: [ctx.email], subject: "Votre code de sécurité ElooGo", html }),
     });
     if (!response.ok) {
       console.error("tenant admin MFA email failed", response.status, await response.text());
