@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode, type FormEvent } from "react";
+import { useEffect, useState, useId, type ReactNode, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CalendarRange, BookOpen, ClipboardList, FileText, Users, Wallet, BriefcaseBusiness, LibraryBig, Upload, GraduationCap, Plus, Printer, RefreshCw, ArrowRight, ShieldCheck } from "lucide-react";
@@ -56,28 +56,29 @@ function useSchoolRecords(kind: string, tenantId: string, enabled = true) {
     },
   });
 }
-function SelectBox({ value, onChange, options, placeholder="Sélectionner", required=false }: {value:string;onChange:(v:string)=>void;options:Choice[];placeholder?:string;required?:boolean}) {
-  return <select required={required} value={value} onChange={e=>onChange(e.target.value)} className="h-10 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring">
+function SelectBox({ value, onChange, options, placeholder="Sélectionner", required=false, id }: {value:string;onChange:(v:string)=>void;options:Choice[];placeholder?:string;required?:boolean;id?:string}) {
+  return <select id={id} required={required} value={value} onChange={e=>onChange(e.target.value)} className="h-10 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring">
     <option value="">{placeholder}</option>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
   </select>;
 }
 function ResourceForm({ fields, onSubmit, submitLabel="Enregistrer", compact=false }: {fields:FieldConfig[];onSubmit:(values:Row)=>Promise<void>;submitLabel?:string;compact?:boolean}) {
   const [values,setValues]=useState<Row>({});
   const [busy,setBusy]=useState(false);
+  const formId=useId();
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true);
     try { await onSubmit(values); setValues({}); } catch(e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   return <form onSubmit={submit} className="space-y-3">
     <div className={compact?"grid grid-cols-1 gap-3 sm:grid-cols-2":"grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"}>
-      {fields.map(field=><div key={field.key} className="min-w-0 space-y-1.5">
-        <Label htmlFor={field.key}>{field.label}{field.required?" *":""}</Label>
+      {fields.map(field=>{const fieldId=formId+"-"+field.key;return <div key={field.key} className="min-w-0 space-y-1.5">
+        <Label htmlFor={fieldId}>{field.label}{field.required?" *":""}</Label>
         {field.type==="textarea"
-          ? <Textarea id={field.key} required={field.required} value={values[field.key]??""} onChange={e=>setValues(v=>({...v,[field.key]:e.target.value}))} rows={2} className="min-h-20 resize-y"/>
+          ? <Textarea id={fieldId} required={field.required} value={values[field.key]??""} onChange={e=>setValues(v=>({...v,[field.key]:e.target.value}))} rows={2} className="min-h-20 resize-y"/>
           : field.type==="select"
-            ? <SelectBox required={field.required} value={String(values[field.key]??"")} onChange={v=>setValues(x=>({...x,[field.key]:v}))} options={field.options??[]}/>
-            : <Input id={field.key} type={field.type??"text"} required={field.required} min={field.min} step={field.step} placeholder={field.placeholder} value={values[field.key]??""} onChange={e=>setValues(v=>({...v,[field.key]:e.target.value}))} className="min-w-0"/>}
-      </div>)}
+            ? <SelectBox id={fieldId} required={field.required} value={String(values[field.key]??"")} onChange={v=>setValues(x=>({...x,[field.key]:v}))} options={field.options??[]}/>
+            : <Input id={fieldId} type={field.type??"text"} required={field.required} min={field.min} step={field.step} placeholder={field.placeholder} value={values[field.key]??""} onChange={e=>setValues(v=>({...v,[field.key]:e.target.value}))} className="min-w-0"/>}
+      </div>})}
     </div>
     <Button type="submit" disabled={busy} className="w-full rounded-xl sm:w-auto"><Plus className="mr-2 h-4 w-4"/>{busy?"Enregistrement…":submitLabel}</Button>
   </form>;
@@ -128,7 +129,6 @@ function SchoolManagementPage() {
   const payroll=useSchoolRows("school_payroll_runs",tenant.id,tab==="staff"&&hrAllowed);
   const discipline=useSchoolRows("school_discipline_events",tenant.id,tab==="campus");
   const books=useSchoolRows("school_library_books",tenant.id,tab==="campus");
-  const loans=useSchoolRows("school_library_loans",tenant.id,tab==="campus");
   const routes=useSchoolRows("school_transport_routes",tenant.id,tab==="campus");
   const cafeteria=useSchoolRows("school_cafeteria_plans",tenant.id,tab==="campus");
   const documents=useSchoolRows("school_documents",tenant.id,tab==="campus");
