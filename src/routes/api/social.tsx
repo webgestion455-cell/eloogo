@@ -173,7 +173,7 @@ async function callback(request: Request) {
       }).toString();
       const longToken = await readJson(await fetch(longUrl));
       const accessToken = String(longToken.access_token || shortAccessToken);
-      const profileUrl = new URL("https://graph.instagram.com/" + String(shortToken.user_id));
+      const profileUrl = new URL("https://graph.instagram.com/" + META_VERSION + "/" + String(shortToken.user_id));
       profileUrl.search = new URLSearchParams({ fields: "user_id,username,account_type,profile_picture_url", access_token: accessToken }).toString();
       const profile = await readJson(await fetch(profileUrl));
       const accountType = String(profile.account_type || "").toUpperCase();
