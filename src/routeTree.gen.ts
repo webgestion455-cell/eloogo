@@ -462,6 +462,7 @@ export interface FileRoutesByTo {
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/s/$slug/produit/$productId': typeof SProductDetailRoute
+  '/s/$slug/partage/$kind/$recordId': typeof SShareRecordRoute
   '/s/$slug/menu/$itemId': typeof SMenuItemRoute
   '/track/$token': typeof TrackTokenRoute
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
