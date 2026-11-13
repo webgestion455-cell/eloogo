@@ -22,7 +22,8 @@ type SocialAccount = {
 type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
 type MenuItem = { id: string; name: string; description: string | null; price: number; image_url: string | null; available: boolean };
 type SocialCandidate = { id: string; provider: "facebook" | "instagram"; account_type: string; account_name: string; username: string | null; picture_url?: string | null; category?: string | null; facebook_page_name?: string | null };
-type SocialData = { candidates: SocialCandidate[]; accounts: SocialAccount[]; publications: { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null }[] };
+type SocialPublication = { id: string; provider: string; status: string; caption: string; destination_url: string; external_post_url: string | null; created_at: string; error_code: string | null; source_type: string; source_id: string | null };
+type SocialData = { candidates: SocialCandidate[]; accounts: SocialAccount[]; publications: SocialPublication[] };
 
 export const Route = createFileRoute("/_authenticated/app/$slug/social")({
   validateSearch: searchSchema,
@@ -209,6 +210,24 @@ function SocialCommercePage() {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Déconnexion impossible."); }
     finally { setBusyProvider(null); }
   }
+  function continueTikTokPublication(post: SocialPublication) {
+    const account = eligibleAccounts.find((item) => item.provider === "tiktok");
+    if (!account) {
+      toast.error("Aucun compte TikTok actif n’est connecté. Reconnectez votre compte TikTok.");
+      return;
+    }
+    const productValue = post.source_type === "menu_item" ? "menu:" + (post.source_id || "")
+      : post.source_type === "room" ? "room:" + (post.source_id || "")
+      : post.source_type === "service" ? "service:" + (post.source_id || "")
+      : post.source_type === "product" ? (post.source_id || "")
+      : "__site__";
+    setSelectedAccount(account.id);
+    setSelectedProduct(productValue);
+    setCaption("");
+    document.getElementById("social-publish-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    toast.info("Contenu sélectionné. Vérifiez la légende, choisissez la confidentialité et confirmez la publication TikTok.");
+  }
+
   async function publish() {
     if (!selectedAccount || !selectedProduct) return;
     if (chosenAccount?.provider === "tiktok" && selectedMediaIsVideo && !videoFile) return toast.error("Pour vérifier la durée et publier cette vidéo, sélectionnez aussi le fichier vidéo original.");
@@ -294,7 +313,7 @@ function SocialCommercePage() {
         </div>
       </section>
 
-      <section className="border-b border-border/70 pb-6 sm:pb-8">
+      <section id="social-publish-section" className="scroll-mt-20 border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
         
         <div className="mt-4 grid gap-4">
@@ -388,7 +407,13 @@ function SocialCommercePage() {
             <span className="text-muted-foreground">{post.error_code === "manual_consent_required" ? "À confirmer sur TikTok" : post.status === "published" ? "Publié" : post.status === "publishing" ? "En cours de traitement" : post.status === "failed" ? "Échec" : "Brouillon"}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{post.caption}</span>
             {post.external_post_url && <a href={post.external_post_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline"><ExternalLink className="h-3 w-3" />Voir</a>}
-            {post.error_code && <span className="w-full text-xs text-destructive">{post.error_code}</span>}
+            {post.error_code === "manual_consent_required" && post.provider === "tiktok" && <div className="w-full rounded-lg bg-muted/50 p-3">
+              <p className="text-xs text-muted-foreground">Cette publication n’a pas encore été envoyée. Finalisez-la dans le formulaire TikTok : confidentialité, consentement et envoi.</p>
+              <Button size="sm" className="mt-2" onClick={() => continueTikTokPublication(post)}>
+                <Send className="mr-2 h-3.5 w-3.5" />Finaliser et publier sur TikTok
+              </Button>
+            </div>}
+            {post.error_code && post.error_code !== "manual_consent_required" && <span className="w-full text-xs text-destructive">{post.error_code}</span>}
           </div>)}
           {!accountsQuery.isLoading && (accountsQuery.data?.publications.length ?? 0) === 0 && <p className="text-sm text-muted-foreground">Aucune publication pour le moment.</p>}
         </div>
