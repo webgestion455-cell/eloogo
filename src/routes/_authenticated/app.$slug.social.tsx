@@ -148,7 +148,7 @@ function SocialCommercePage() {
     return "";
   }
 
-  async function connect(provider: "facebook" | "tiktok") {
+  async function connect(provider: "facebook" | "instagram" | "tiktok") {
     setBusyProvider(provider);
     try {
       const result = await apiRequest<{ authorizationUrl: string }>("POST", tenant.id, { action: "start", provider });
@@ -168,7 +168,7 @@ function SocialCommercePage() {
     finally { setBusyProvider(null); }
   }
   async function confirmMetaSelection() {
-    if (!selectedCandidates.length) return toast.error("Sélectionnez au moins une Page ou un compte Instagram.");
+    if (!selectedCandidates.length) return toast.error("Sélectionnez au moins un compte.");
     setBusyProvider("meta-selection");
     try {
       const result = await apiRequest<{ selected: number }>("POST", tenant.id, { action: "select_meta_accounts", candidateIds: selectedCandidates });
@@ -222,41 +222,28 @@ function SocialCommercePage() {
     <div className="space-y-6">
       <PageHeader title="Réseaux sociaux" desc={tenant.sector === "school" ? "Diffusez votre établissement, vos programmes et les informations de préinscription. Les inscriptions restent gérées sur votre site ElooGo." : tenant.sector === "clinic" ? "Diffusez vos prestations et facilitez la prise de rendez-vous, sans publier de données patients." : siteOnly ? "Diffusez votre site et vos réalisations sur Facebook, Instagram et TikTok. Les demandes restent gérées sur votre site ElooGo." : "Diffusez vos produits, votre menu, vos offres et votre vitrine sur Facebook, Instagram et TikTok. Les clients passent commande et paient toujours sur votre site public ElooGo."} />
         {(accountsQuery.data?.candidates?.length ?? 0) > 0 && <div id="meta-account-selection" tabIndex={-1} className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Choisir les destinations Meta</h3><p className="mt-1 text-sm text-muted-foreground">Sélectionnez le profil Facebook personnel (identification uniquement), les Pages Facebook et les comptes Instagram professionnels admissibles. Aucun compte ne sera ajouté sans votre sélection.</p></div><span className="rounded-full bg-background px-3 py-1 text-xs font-semibold">{accountsQuery.data?.candidates.length} détecté(s)</span></div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Choisir les destinations Meta</h3><p className="mt-1 text-sm text-muted-foreground">Sélectionnez les comptes à associer à cet espace.</p></div><span className="rounded-full bg-background px-3 py-1 text-xs font-semibold">{accountsQuery.data?.candidates.length} détecté(s)</span></div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {(accountsQuery.data?.candidates ?? []).map((candidate) => <label key={candidate.id} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-background p-3">
               <input type="checkbox" className="h-4 w-4 accent-primary" checked={selectedCandidates.includes(candidate.id)} onChange={(event) => setSelectedCandidates((current) => event.target.checked ? [...current, candidate.id] : current.filter((id) => id !== candidate.id))} />
               <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">{candidate.picture_url ? <img src={candidate.picture_url} alt="" className="h-full w-full object-cover" /> : candidate.provider === "facebook" ? <Facebook className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}</span>
-              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{candidate.account_name}</span><span className="block truncate text-xs text-muted-foreground">{candidate.account_type === "facebook_profile" ? "Facebook · Profil personnel · identification uniquement" : candidate.provider === "instagram" ? "Instagram · Compte professionnel" : "Facebook · Page"}{candidate.username ? " · @" + candidate.username : ""}{candidate.facebook_page_name ? " · Page " + candidate.facebook_page_name : ""}</span></span>
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{candidate.account_name}</span><span className="block truncate text-xs text-muted-foreground">{candidate.account_type === "facebook_profile" ? "Profil personnel · lecture seule" : candidate.provider === "instagram" ? "Compte professionnel" : "Page Facebook"}{candidate.username ? " · @" + candidate.username : ""}{candidate.facebook_page_name ? " · Page " + candidate.facebook_page_name : ""}</span></span>
             </label>)}
           </div>
           <Button className="mt-3 w-full sm:w-auto" onClick={() => void confirmMetaSelection()} disabled={!selectedCandidates.length || busyProvider !== null}>{busyProvider === "meta-selection" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Connecter les destinations sélectionnées ({selectedCandidates.length})</Button>
         </div>}
-      <section className="border-b border-border/70 pb-6 sm:pb-8">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Synchronisation intelligente</h2></div><p className="mt-2 max-w-2xl text-sm text-muted-foreground">À chaque ajout ou modification d’un produit public ou d’un plat disponible, ElooGo prépare une présentation commerciale et la diffuse sur les Pages Facebook et comptes Instagram activés.</p></div><span className="rounded-full border bg-background px-3 py-1 text-xs font-semibold text-primary">{activeAccounts.some((account) => account.account_type !== "facebook_profile") ? "Automatisation prête" : "À configurer"}</span></div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Contenus suivis</p><p className="mt-1 text-sm font-semibold">Produits · Menus · Plats</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Présentation</p><p className="mt-1 text-sm font-semibold">Description · Prix · Hashtags</p></div><div className="rounded-xl border bg-background/80 p-3"><p className="text-xs text-muted-foreground">Action adaptée</p><p className="mt-1 text-sm font-semibold">Acheter · Commander · Réserver</p></div></div>
-      </section>
+      
       {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <section className="border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Catalogue produits pour Meta</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Flux catalogue structuré et actualisé depuis ElooGo : identifiant, titre, description, prix, disponibilité, lien direct et image réelle. Les articles sans image publique sont exclus.</p></div><Button variant="outline" onClick={() => void generateCatalogFeed()} disabled={busyProvider !== null}>{busyProvider === "catalog-feed" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}Générer le flux catalogue</Button></div>
         {catalogFeedUrl && <div className="mt-4 space-y-2 rounded-xl border bg-muted/30 p-3"><Label>URL sécurisée du flux catalogue</Label><div className="flex flex-col gap-2 sm:flex-row"><input readOnly value={catalogFeedUrl} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-xs" /><Button variant="secondary" onClick={() => { void navigator.clipboard.writeText(catalogFeedUrl); toast.success("URL copiée."); }}>Copier</Button></div><p className="text-xs text-muted-foreground">Dans Meta Commerce Manager : Catalogue, Sources de données, Flux de données, Ajouter un flux. Collez cette URL et choisissez une actualisation quotidienne.</p></div>}
       </section>}
       <section className="border-b border-border/70 pb-6 sm:pb-8">
-        <div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Comptes connectés</h2></div>
-        <p className="mt-1 text-sm text-muted-foreground">Chaque entreprise connecte ses propres comptes. Les profils personnels Facebook sont détectés pour identification uniquement : Meta n’autorise pas leur publication via cette API. Les comptes Instagram personnels ne sont pas exposés par l’API officielle ; seuls les comptes professionnels admissibles peuvent être connectés pour publier.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-            <div className="flex items-center gap-2"><Facebook className="h-5 w-5" /><Instagram className="h-5 w-5" /><strong>Meta</strong></div>
-            <p className="mt-2 text-sm text-muted-foreground">Connectez votre compte Facebook. ElooGo détectera votre profil personnel, vos Pages accessibles et les comptes Instagram professionnels admissibles liés à ces Pages.</p>
-            <Button className="mt-3 w-full" variant="outline" onClick={() => void connect("facebook")} disabled={busyProvider !== null}>
-              {busyProvider === "facebook" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}Connecter Facebook et Instagram
-            </Button>
-          </div>
-          <div className="rounded-xl border p-4">
-            <div className="flex items-center gap-2"><Music2 className="h-5 w-5" /><strong>TikTok</strong></div>
-            <p className="mt-2 text-sm text-muted-foreground">Connectez un profil TikTok. La publication publique nécessite l'approbation de l'application par TikTok.</p>
-            <Button className="mt-3 w-full" variant="outline" onClick={() => void connect("tiktok")} disabled={busyProvider !== null}>
-              {busyProvider === "tiktok" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}Connecter TikTok
-            </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">Comptes connectés</h2>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => void connect("facebook")} disabled={busyProvider !== null}>{busyProvider === "facebook" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Facebook className="mr-2 h-4 w-4" />}Facebook</Button>
+            <Button size="sm" variant="outline" onClick={() => void connect("instagram")} disabled={busyProvider !== null}>{busyProvider === "instagram" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Instagram className="mr-2 h-4 w-4" />}Instagram</Button>
+            <Button size="sm" variant="outline" onClick={() => void connect("tiktok")} disabled={busyProvider !== null}>{busyProvider === "tiktok" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Music2 className="mr-2 h-4 w-4" />}TikTok</Button>
           </div>
         </div>
         {accountsQuery.isLoading && <p className="mt-4 text-sm text-muted-foreground">Chargement des comptes…</p>}
@@ -322,15 +309,7 @@ function SocialCommercePage() {
         </div>
       </section>
 
-      <section className="border-b border-border/70 pb-6 sm:pb-8">
-        <div className="flex items-center gap-2"><AlertCircle className="h-5 w-5 text-muted-foreground" /><h2 className="font-semibold">À savoir avant publication</h2></div>
-        <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-          <li>• Facebook publie sur une Page professionnelle, avec un lien d'achat cliquable vers le produit ElooGo.</li>
-          <li>• Instagram exige un compte professionnel lié à une Page. Les liens dans les légendes ne sont pas cliquables.</li>
-          <li>• TikTok : le lien en légende n'est pas cliquable. Ajoutez votre site dans la bio ; la publication publique exige un audit et un domaine d'image vérifié.</li>
-          <li>• Les commandes, stocks et paiements restent gérés dans ElooGo. Aucune intégration ne contourne les règles des plateformes.</li>
-        </ul>
-      </section>
+      
 
       <section className="border-b border-border/70 pb-6 sm:pb-8">
         <h2 className="font-semibold">Historique des publications</h2>
