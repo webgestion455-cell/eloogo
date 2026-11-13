@@ -6,7 +6,7 @@ type Json = Record<string, any>;
 const APP_URL = (process.env.PUBLIC_APP_URL || "https://eloogo.app").replace(/\/$/, "");
 const CALLBACK_URL = APP_URL + "/api/social";
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
-const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
+const META_SCOPES = ["public_profile", "pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
 const META_SOCIAL_LOGIN_CONFIG_ID = (process.env.META_SOCIAL_LOGIN_CONFIG_ID || "").trim();
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
@@ -87,7 +87,7 @@ async function authorizeTenant(request: Request, tenantId: string) {
 }
 async function saveAccount(input: {
   tenantId: string; provider: "facebook" | "instagram" | "tiktok";
-  accountType: "facebook_page" | "instagram_business" | "tiktok_profile";
+  accountType: "facebook_page" | "facebook_profile" | "instagram_business" | "tiktok_profile";
   externalId: string; name: string; username?: string | null; accessToken: string;
   refreshToken?: string | null; expiresAt?: string | null; scopes: string[];
   connectedBy: string; metadata?: Json;
@@ -162,10 +162,30 @@ async function callback(request: Request) {
       const longUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/oauth/access_token");
       longUrl.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: shortToken.access_token }).toString();
       const longToken = await readJson(await fetch(longUrl));
+      // Facebook's standard public_profile permission can identify the signed-in
+      // personal profile. Meta does not permit publishing to personal timelines,
+      // so this candidate is stored as identity-only and guarded server-side.
+      const profileUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me");
+      profileUrl.search = new URLSearchParams({
+        fields: "id,name,picture.type(large)",
+        access_token: String(longToken.access_token),
+      }).toString();
+      const personalProfile = await readJson(await fetch(profileUrl));
+      let detected = 0;
+      if (personalProfile.id) {
+        const { error: profileCandidateError } = await db.from("tenant_social_oauth_candidates").upsert({
+          tenant_id: stateRow.tenant_id, state_hash: stateHash, provider: "facebook", account_type: "facebook_profile",
+          external_account_id: String(personalProfile.id), account_name: String(personalProfile.name || "Profil Facebook"),
+          access_token_ciphertext: await encryptToken(String(longToken.access_token)),
+          scopes: ["public_profile"], created_by: stateRow.user_id, expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+          metadata: { picture_url: personalProfile.picture?.data?.url ?? null, publishing_supported: false, identity_only: true },
+        }, { onConflict: "state_hash,provider,external_account_id" });
+        if (profileCandidateError) throw new Error("meta_profile_candidate_save_failed");
+        detected++;
+      }
       const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/accounts");
       accountsUrl.search = new URLSearchParams({ fields: "id,name,access_token,tasks,category,picture{url},instagram_business_account{id,username,profile_picture_url}", limit: "100", access_token: longToken.access_token }).toString();
       const accounts = await readJson(await fetch(accountsUrl));
-      let detected = 0;
       const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
       for (const page of (accounts.data ?? []) as Json[]) {
         if (!page.id || !page.access_token) continue;
@@ -296,7 +316,7 @@ async function listAccounts(request: Request, tenantId: string) {
       }
     }
     const safe = { ...account };
-    const publishEnabled = account.metadata?.publish_enabled !== false;
+    const publishEnabled = account.account_type !== "facebook_profile" && account.metadata?.publish_enabled !== false;
     const pictureUrl = account.metadata?.picture_url ?? null;
     delete safe.access_token_ciphertext;
     delete safe.refresh_token_ciphertext;
@@ -342,6 +362,7 @@ async function publish(request: Request, body: Json) {
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
+  if (account.account_type === "facebook_profile") return json({ error: "facebook_personal_profile_read_only" }, 403);
   // Manual publication remains available for every connected destination. These flags
   // govern background auto-sync only, never an explicit user publish action.
   if (parsed.data.autoSync && account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
@@ -626,8 +647,9 @@ async function handler(request: Request) {
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
-    const { data: account, error } = await db.from("tenant_social_accounts").select("id,metadata").eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).maybeSingle();
+    const { data: account, error } = await db.from("tenant_social_accounts").select("id,metadata,account_type").eq("id", parsed.data.accountId).eq("tenant_id", auth.tenant.id).maybeSingle();
     if (error || !account) return json({ error: "social_account_not_found" }, 404);
+    if (account.account_type === "facebook_profile" && parsed.data.publishEnabled) return json({ error: "facebook_personal_profile_read_only" }, 403);
     const metadata = { ...(account.metadata ?? {}), publish_enabled: parsed.data.publishEnabled, ...(parsed.data.publishSources ? { publish_sources: parsed.data.publishSources } : {}) };
     const { error: updateError } = await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() }).eq("id", account.id).eq("tenant_id", auth.tenant.id);
     if (updateError) return json({ error: "social_account_update_failed" }, 500);
@@ -638,7 +660,7 @@ async function handler(request: Request) {
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
-    const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram"]);
+    const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram"]).neq("account_type", "facebook_profile");
     if (error) return json({ error: "social_destinations_unavailable" }, 500);
     const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled !== false && (!Array.isArray(account.metadata?.publish_sources) || account.metadata.publish_sources.includes(parsed.data.sourceType)));
     if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
