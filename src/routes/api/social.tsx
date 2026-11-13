@@ -646,7 +646,7 @@ async function publish(request: Request, body: Json) {
       const privacyLevel = parsed.data.privacyLevel || "";
       if (creator.data?.creator_can_post === false) throw new Error("Ce compte TikTok ne peut pas publier pour le moment. Réessayez plus tard.");
       if (parsed.data.commercialDisclosure && !parsed.data.brandOrganicToggle && !parsed.data.brandContentToggle) throw new Error("Sélectionnez votre marque ou un partenariat de marque.");
-      if (parsed.data.brandContentToggle && privacyLevel === "SELF_ONLY") throw new Error("Le contenu de marque ne peut pas être publié avec la visibilité privée.");
+      if (parsed.data.brandContentToggle && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(privacyLevel)) throw new Error("Le contenu de marque doit être publié en visibilité publique ou entre amis.");
       if (parsed.data.allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
       if (parsed.data.allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
       if (parsed.data.allowStitch && creator.data?.stitch_disabled) throw new Error("TikTok a désactivé Stitch pour ce compte.");
@@ -765,7 +765,7 @@ async function publishVideo(request: Request, form: FormData) {
     const options = creator.data?.privacy_level_options ?? [];
     if (creator.data?.creator_can_post === false) throw new Error("Ce compte TikTok ne peut pas publier pour le moment. Réessayez plus tard.");
     if (commercialDisclosure && !brandOrganicToggle && !brandContentToggle) throw new Error("Sélectionnez votre marque ou un partenariat de marque.");
-    if (brandContentToggle && privacyLevel === "SELF_ONLY") throw new Error("Le contenu de marque ne peut pas être publié avec la visibilité privée.");
+    if (brandContentToggle && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(privacyLevel)) throw new Error("Le contenu de marque doit être publié en visibilité publique ou entre amis.");
     if (allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
     if (allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
     if (allowStitch && creator.data?.stitch_disabled) throw new Error("TikTok a désactivé Stitch pour ce compte.");
