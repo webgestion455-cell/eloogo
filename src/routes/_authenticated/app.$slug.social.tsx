@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/i18n";
 import { prepareVideoForElooGo, type PreparedVideoInfo } from "@/lib/video.functions";
+import { createVideoConversionUpload, finalizeVideoConversion, cancelVideoConversion, createMediaPreviewUrls } from "@/lib/media.functions";
 
 const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional(), social_selection: z.string().optional(), tiktokSandbox: z.coerce.string().optional() });
 type SocialAccount = {
@@ -60,6 +62,10 @@ function SocialCommercePage() {
   const socialEligible = ["commerce", "fashion", "restaurant", "hotel", "construction", "school", "clinic"].includes(tenant.sector);
   const siteOnly = ["construction", "school"].includes(tenant.sector);
   const queryClient = useQueryClient();
+  const startVideoConversion = useServerFn(createVideoConversionUpload);
+  const finishVideoConversion = useServerFn(finalizeVideoConversion);
+  const stopVideoConversion = useServerFn(cancelVideoConversion);
+  const createMediaPreviews = useServerFn(createMediaPreviewUrls);
   const search = Route.useSearch();
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [selectedAccount, setSelectedAccount] = useState("");
@@ -354,25 +360,54 @@ function SocialCommercePage() {
             </div>
             {chosenAccount?.provider === "tiktok" && <div className="space-y-2 rounded-xl border p-3">
               <Label htmlFor="tiktok-video-file">Ajouter une vidéo (facultatif)</Label>
-              <input id="tiktok-video-file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={async (event) => {
+              <input id="tiktok-video-file" type="file" accept="video/*,.mp4,.mov,.webm,.mkv,.avi,.3gp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={async (event) => {
                 const file = event.target.files?.[0] || null;
                 event.target.value = "";
                 if (!file) { setVideoFile(null); setVideoInfo(null); return; }
-                if (!["video/mp4", "video/quicktime", "video/webm"].includes(file.type) && !/\.(mp4|mov|webm)$/i.test(file.name)) { toast.error("Formats acceptés : MP4 (H.264 recommandé), MOV et WebM."); return; }
+                if (file.size < 1 || file.size > 180 * 1024 * 1024) { toast.error("Choisissez une vidéo de 180 Mo maximum avant conversion."); return; }
+                let conversionUid = "";
                 try {
-                  const extension = file.name.split(".").pop()?.toLowerCase() || "";
-                  const normalizedVideoType = extension === "mov" ? "video/quicktime" : extension === "webm" ? "video/webm" : "video/mp4";
-                  const typedFile = ["video/mp4", "video/quicktime", "video/webm"].includes(file.type) ? file : new File([file], file.name, { type: normalizedVideoType, lastModified: file.lastModified });
-                  const prepared = await prepareVideoForElooGo(typedFile);
+                  setVideoFile(null);
+                  setVideoInfo(null);
+                  toast.info("Préparation de la vidéo : conversion en MP4 universel pour les téléphones et navigateurs…");
+                  const upload = await startVideoConversion({ data: { tenantId: tenant.id, fileSize: file.size, fileName: file.name } });
+                  conversionUid = upload.uid;
+                  const form = new FormData();
+                  form.append("file", file, file.name);
+                  const uploadResponse = await fetch(upload.uploadURL, { method: "POST", body: form });
+                  if (!uploadResponse.ok) {
+                    const detail = await uploadResponse.text().catch(() => "");
+                    throw new Error(detail.slice(0, 180) || "L’envoi au convertisseur vidéo a échoué.");
+                  }
+                  let convertedPath = "";
+                  for (let attempt = 0; attempt < 120; attempt += 1) {
+                    const result = await finishVideoConversion({ data: { tenantId: tenant.id, uid: conversionUid } });
+                    if (result.status === "complete") { convertedPath = result.path; break; }
+                    await new Promise((resolve) => setTimeout(resolve, 4000));
+                  }
+                  if (!convertedPath) throw new Error("La conversion prend trop de temps. Réessayez avec une vidéo plus courte.");
+                  const previewResult = await createMediaPreviews({ data: { tenantId: tenant.id, paths: [convertedPath] } });
+                  const previewUrl = previewResult.urls[convertedPath];
+                  if (!previewUrl) throw new Error("Impossible de récupérer la vidéo MP4 convertie.");
+                  const mp4Response = await fetch(previewUrl);
+                  if (!mp4Response.ok) throw new Error("Impossible de télécharger le MP4 converti.");
+                  const mp4Blob = await mp4Response.blob();
+                  const mp4File = new File([mp4Blob], file.name.replace(/\.[^.]+$/, "") + ".mp4", { type: "video/mp4", lastModified: Date.now() });
+                  const prepared = await prepareVideoForElooGo(mp4File);
                   const maxDuration = chosenAccount.creator_info?.max_video_post_duration_sec ?? 600;
                   if (prepared.info.duration > maxDuration) throw new Error("Cette vidéo dépasse la durée maximale de " + maxDuration + " secondes autorisée par ce compte TikTok.");
                   setVideoFile(prepared.file);
-                  setVideoInfo(prepared.info);
-                  toast.success(prepared.info.converted ? "Vidéo redimensionnée automatiquement au format compatible." : "Vidéo vérifiée : format, résolution, durée et taille.");
-                } catch (error) { setVideoFile(null); setVideoInfo(null); toast.error(error instanceof Error ? error.message : "Impossible de préparer cette vidéo."); }
+                  setVideoInfo({ ...prepared.info, converted: true });
+                  toast.success("Vidéo convertie en MP4 H.264/AAC et prête pour TikTok.");
+                } catch (error) {
+                  if (conversionUid) await stopVideoConversion({ data: { tenantId: tenant.id, uid: conversionUid } }).catch(() => null);
+                  setVideoFile(null);
+                  setVideoInfo(null);
+                  toast.error(error instanceof Error ? error.message : "Impossible de convertir cette vidéo.");
+                }
               }} />
               {videoFile && videoInfo && <p className="text-xs text-muted-foreground">{videoFile.name} · {(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · {videoInfo.width} × {videoInfo.height} px · {Math.round(videoInfo.duration)} s{videoInfo.converted ? " · convertie automatiquement" : ""}</p>}
-              <p className="text-xs text-muted-foreground">MP4, MOV ou WebM · 360 à 4096 px · 23 à 60 images/s (limite TikTok) · durée maximale selon le compte · 64 Mo après optimisation. ElooGo vérifie la résolution et la durée, puis redimensionne/compresse automatiquement les vidéos trop lourdes ou trop grandes si le navigateur prend en charge l’encodage vidéo. Sans vidéo, ElooGo utilise la photo du contenu sélectionné.</p>
+              <p className="text-xs text-muted-foreground">Importez MP4, MOV, WebM, MKV, AVI ou 3GP (180 Mo maximum). ElooGo convertit la vidéo côté serveur en MP4 H.264/AAC avant l’envoi à TikTok ; le fichier final est limité à 64 Mo et la durée doit respecter la limite du compte. Sans vidéo, ElooGo utilise la photo du contenu sélectionné.</p>
             </div>}
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Découvrir le site <ExternalLink className="ml-2 h-3.5 w-3.5" /></a></div>}
             {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{socialPreview(chosenMenuItem.image_url, chosenMenuItem.name, "h-16 w-16 rounded-lg object-cover shrink-0")}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p><a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?menuItem=" + chosenMenuItem.id + "#menu-item-" + chosenMenuItem.id} target="_blank" rel="noreferrer">Commander maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div></div>}
