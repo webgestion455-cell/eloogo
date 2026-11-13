@@ -183,7 +183,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM, 360 à 4096 px, 10 min maximum et 64 Mo. Les vidéos trop grandes en résolution sont automatiquement redimensionnées si le navigateur le permet." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM, 360 à 4096 px, 10 min maximum, 256 Mo source avant optimisation et 64 Mo après conversion. Les vidéos trop grandes ou trop lourdes sont automatiquement redimensionnées/compactées si le navigateur le permet." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
