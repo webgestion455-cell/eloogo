@@ -318,7 +318,7 @@ async function callback(request: Request) {
       body: new URLSearchParams({ client_key: clientKey, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: CALLBACK_URL }),
     }));
     const tokenData = tokenResponse.data ?? tokenResponse;
-    const userResponse = await readJson(await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url", {
+    const userResponse = await readJson(await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", {
       headers: { Authorization: "Bearer " + tokenData.access_token },
     }));
     const profile = userResponse.data?.user ?? {};
