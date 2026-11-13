@@ -123,10 +123,11 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   }, [socialCompatible, value, tenantId]);
   async function upload(file: File) {
     const imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"];
-    const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
+    const videoTypes = ["video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "video/x-msvideo", "video/avi", "video/3gpp", "video/mpeg", "video/mp2t"];
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
-    const isVideo = allowVideo && (videoTypes.includes(file.type) || ["mp4", "mov", "webm"].includes(extension));
-    if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
+    const supportedVideoExtensions = ["mp4", "mov", "webm", "mkv", "avi", "3gp", "mpeg", "mpg", "ts"];
+    const isVideo = allowVideo && (file.type.startsWith("video/") || videoTypes.includes(file.type) || supportedVideoExtensions.includes(extension));
+    if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV, WebM, MKV, AVI et 3GP." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     const maxBytes = isVideo ? 180 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (180 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
@@ -180,11 +181,11 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       </div>
       <div className="flex items-center gap-3">
         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">
-          {value ? (/\.(mp4|mov|webm)(?:[?#]|$)/i.test(value) ? <video src={value.startsWith(tenantId + "/") ? "/api/public/media/" + value : value} className="h-full w-full object-cover" muted playsInline controls preload="metadata" /> : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
+          {value ? (/\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) ? <video src={value.startsWith(tenantId + "/") ? "/api/public/media/" + value : value} className="h-full w-full object-cover" muted playsInline controls preload="metadata" /> : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
-            <input ref={ref} type="file" accept={allowVideo ? "image/*,video/mp4,video/quicktime,video/webm" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+            <input ref={ref} type="file" accept={allowVideo ? "image/*,video/*,.mp4,.mov,.webm,.mkv,.avi,.3gp,.mpeg,.mpg,.ts" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
             <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => ref.current?.click()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{value ? (allowVideo ? "Remplacer le média" : "Remplacer l'image") : (allowVideo ? "Choisir une photo ou vidéo" : "Choisir une image")}
             </Button>
@@ -197,9 +198,9 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
               try {
                 const pathname = new URL(next).pathname;
                 const jpegImage = /\.jpe?g$/i.test(pathname);
-                const videoFile = allowVideo && /\.(mp4|mov|webm)$/i.test(pathname);
+                const videoFile = allowVideo && /\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)$/i.test(pathname);
                 if (!jpegImage && !videoFile) {
-                  toast.error(allowVideo ? "Utilisez un lien direct vers une photo JPG/JPEG ou une vidéo MP4, MOV ou WebM." : "Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
+                  toast.error(allowVideo ? "Utilisez un lien direct vers une photo JPG/JPEG ou une vidéo MP4, MOV, WebM, MKV, AVI ou 3GP." : "Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
                   return;
                 }
               } catch {
@@ -211,7 +212,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM, 180 Mo maximum avant conversion et 64 Mo après conversion. La vidéo est convertie côté serveur en MP4 H.264, puis stockée dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV, WebM, MKV, AVI ou 3GP (180 Mo maximum avant conversion, 64 Mo après). La vidéo est normalisée côté serveur en MP4 H.264/AAC, puis stockée dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
