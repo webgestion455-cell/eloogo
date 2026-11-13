@@ -147,7 +147,7 @@ function SocialCommercePage() {
   function socialPreview(value: unknown, alt: string, className: string) {
     const src = socialImage(value);
     if (!src) return <div className={className + " bg-muted"} />;
-    return /\\.(mp4|mov|webm)(?:[?#]|$)/i.test(src)
+    return /\.(mp4|mov|webm)(?:[?#]|$)/i.test(src)
       ? <video src={src} aria-label={alt} className={className} controls playsInline preload="metadata" />
       : <img src={src} alt={alt} className={className} />;
   }
