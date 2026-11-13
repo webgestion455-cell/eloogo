@@ -364,7 +364,13 @@ async function listAccounts(request: Request, tenantId: string) {
           ? statusResult.data.publicaly_available_post_id
           : [];
         const postId = postIds.length ? String(postIds[0]) : "";
-        const username = String(account.metadata?.creator_info?.creator_username || account.username || "").replace(/^@/, "").trim();
+        let username = String(account.metadata?.creator_info?.creator_username || account.username || "").replace(/^@/, "").trim();
+        if (!username) {
+          const creatorInfo = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
+            method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
+          }));
+          username = String(creatorInfo.data?.creator_username || "").replace(/^@/, "").trim();
+        }
         const tiktokUrl = postId && username
           ? "https://www.tiktok.com/@" + encodeURIComponent(username) + "/video/" + encodeURIComponent(postId)
           : username ? "https://www.tiktok.com/@" + encodeURIComponent(username) : null;
