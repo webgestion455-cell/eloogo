@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const EXT = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"];
+const EXT = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "mp4", "mov", "webm"];
 
 /** Gives a member a one-time signed upload URL in media/<tenant>/..., creating the private bucket if missing. */
 export const createMediaUpload = createServerFn({ method: "POST" })
@@ -13,7 +13,17 @@ export const createMediaUpload = createServerFn({ method: "POST" })
     if (!member) throw new Error("forbidden");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: bucket } = await supabaseAdmin.storage.getBucket("media");
-    if (!bucket) await supabaseAdmin.storage.createBucket("media", { public: false, fileSizeLimit: 5 * 1024 * 1024 });
+    const mediaOptions = {
+      fileSizeLimit: 64 * 1024 * 1024,
+      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif", "video/mp4", "video/quicktime", "video/webm"],
+    };
+    if (!bucket) {
+      const { error: createError } = await supabaseAdmin.storage.createBucket("media", { public: false, ...mediaOptions });
+      if (createError) throw new Error("upload_unavailable");
+    } else {
+      const { error: updateError } = await supabaseAdmin.storage.updateBucket("media", mediaOptions);
+      if (updateError) throw new Error("upload_unavailable");
+    }
     const path = `${data.tenantId}/${crypto.randomUUID()}.${data.ext === "jpeg" ? "jpg" : data.ext}`;
     const { data: signed, error } = await supabaseAdmin.storage.from("media").createSignedUploadUrl(path);
     if (error || !signed) { console.error("signed upload", error); throw new Error("upload_unavailable"); }
