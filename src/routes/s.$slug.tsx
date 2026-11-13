@@ -13,8 +13,8 @@ import { buildSectorStructuredData, serializeStructuredData } from "@/modules/si
 import { createMediaPreviewUrls } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/s/$slug")({
-  validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional(), product: z.string().uuid().optional(), menuItem: z.string().uuid().optional(), recordKind: z.enum(["room", "service"]).optional(), recordId: z.string().uuid().optional() }),
-  loaderDeps: ({ search }) => ({ product: search.product, menuItem: search.menuItem, recordKind: search.recordKind, recordId: search.recordId }),
+  validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional(), product: z.string().uuid().optional(), menuItem: z.string().uuid().optional(), recordKind: z.enum(["room", "service"]).optional(), recordId: z.string().uuid().optional(), socialImage: z.string().max(64).optional() }),
+  loaderDeps: ({ search }) => ({ product: search.product, menuItem: search.menuItem, recordKind: search.recordKind, recordId: search.recordId, socialImage: search.socialImage }),
   loader: async ({ params, deps }) => {
     const site = await getPublicSite({ data: { slug: params.slug } });
     if (!site) throw notFound();
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/s/$slug")({
     if (deps.product && !product) throw notFound();
     if (deps.menuItem && (!menuItem || site.tenant.sector !== "restaurant")) throw notFound();
     if ((deps.recordKind || deps.recordId) && !record) throw notFound();
-    return { site, product, menuItem, record };
+    return { site, product, menuItem, record, socialImage: deps.socialImage };
   },
   head: ({ loaderData, params }) => {
     if (!loaderData) return { meta: [{ title: "Site introuvable" }, { name: "robots", content: "noindex" }] };
@@ -34,7 +34,26 @@ export const Route = createFileRoute("/s/$slug")({
     const selectedTitle = loaderData.product?.title || loaderData.menuItem?.name || loaderData.record?.record.title;
     const title = selectedTitle ? String(selectedTitle) + " — " + tenant.name : content.seo.title;
     const description = String(loaderData.product?.data.description || loaderData.menuItem?.description || loaderData.record?.record.data.description || content.seo.description).slice(0, 300);
-    const img = content.seo.ogImage?.startsWith("https://") ? content.seo.ogImage : undefined;
+    const fallbackImage = content.seo.ogImage?.startsWith("https://") ? content.seo.ogImage : undefined;
+    const candidateImage = loaderData.product?.data?.image || loaderData.product?.data?.image_url || loaderData.menuItem?.image_url || loaderData.record?.record.data?.image || loaderData.record?.record.data?.image_url;
+    const selectedImage = typeof candidateImage === "string" ? candidateImage : "";
+    const ogImage = selectedImage.startsWith("https://")
+      ? selectedImage
+      : selectedImage.startsWith("/api/public/media/")
+        ? "https://eloogo.app" + selectedImage
+        : fallbackImage;
+    const ogImageType = ogImage && /\\.jpe?g(?:[?#]|$)/i.test(ogImage) ? "image/jpeg"
+      : ogImage && /\\.png(?:[?#]|$)/i.test(ogImage) ? "image/png"
+      : ogImage && /\\.webp(?:[?#]|$)/i.test(ogImage) ? "image/webp"
+      : undefined;
+    const canonicalUrl = new URL("/s/" + encodeURIComponent(params.slug), "https://eloogo.app");
+    if (loaderData.product) canonicalUrl.searchParams.set("product", String(loaderData.product.id));
+    else if (loaderData.menuItem) canonicalUrl.searchParams.set("menuItem", String(loaderData.menuItem.id));
+    else if (loaderData.record) {
+      canonicalUrl.searchParams.set("recordKind", loaderData.record.kind);
+      canonicalUrl.searchParams.set("recordId", String(loaderData.record.record.id));
+    }
+    if (loaderData.socialImage) canonicalUrl.searchParams.set("socialImage", loaderData.socialImage);
     const jsonLd = buildSectorStructuredData(tenant);
     return {
       meta: [
@@ -43,13 +62,20 @@ export const Route = createFileRoute("/s/$slug")({
         { property: "og:title", content: title },
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
+        { property: "og:url", content: canonicalUrl.toString() },
         { name: "twitter:card", content: "summary_large_image" },
-        ...(img ? [{ property: "og:image", content: img }, { name: "twitter:image", content: img }] : []),
+        ...(ogImage ? [
+          { property: "og:image", content: ogImage },
+          { property: "og:image:secure_url", content: ogImage },
+          { property: "og:image:alt", content: String(selectedTitle || tenant.name) },
+          { name: "twitter:image", content: ogImage },
+          ...(ogImageType ? [{ property: "og:image:type", content: ogImageType }] : []),
+        ] : []),
       ],
-      links: [{ rel: "canonical", href: loaderData.product ? `/s/${params.slug}?product=${loaderData.product.id}` : loaderData.menuItem ? `/s/${params.slug}?menuItem=${loaderData.menuItem.id}` : loaderData.record ? `/s/${params.slug}?recordKind=${loaderData.record.kind}&recordId=${loaderData.record.record.id}` : `/s/${params.slug}` }],
+      links: [{ rel: "canonical", href: canonicalUrl.toString() }],
       scripts: [{ type: "application/ld+json", children: serializeStructuredData(jsonLd) }],
     };
-  },
+  },,
   notFoundComponent: () => (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
       <h1 className="text-2xl font-semibold">Ce site n'existe pas</h1>
