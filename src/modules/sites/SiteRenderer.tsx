@@ -412,7 +412,10 @@ function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: {
   const [fallback, setFallback] = useState(false);
   const [hidden, setHidden] = useState(false);
   useEffect(() => { setFallback(false); setHidden(false); }, [src]);
-  if (!src || hidden) return <div className={`${className ?? ""} bg-muted`} role="img" aria-label={alt || "Image indisponible"} />;
+  if (!src || hidden) return <div className={`${className ?? ""} bg-muted`} role="img" aria-label={alt || "Média indisponible"} />;
+  if (/\.(mp4|mov|webm)(?:[?#]|$)/i.test(src)) {
+    return <video src={src} aria-label={alt} className={className} controls playsInline preload="metadata" />;
+  }
   const managed = src.startsWith("/api/public/media/");
   const srcSet = managed && !fallback ? [480, 768, 1280].map((width) => `${mediaVariantUrl(src, width, width > 960 ? 78 : 74)} ${width}w`).join(", ") : undefined;
   // Logos need only a small rendition; hero images get a capped, compressed rendition while srcSet adapts to the viewport.
