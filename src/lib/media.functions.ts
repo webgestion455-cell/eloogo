@@ -159,3 +159,16 @@ export const finalizeVideoConversion = createServerFn({ method: "POST" })
     await streamRequest(`/${data.uid}`, "DELETE").catch((error) => console.error("[ElooGo] temporary Stream cleanup failed", error));
     return { status: "complete" as const, path };
   });
+
+
+export const cancelVideoConversion = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), uid: z.string().regex(/^[a-f0-9]{32}$/i) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: member } = await context.supabase.rpc("is_tenant_member", { _tenant: data.tenantId });
+    if (!member) throw new Error("forbidden");
+    const video = await streamRequest(`/${data.uid}`);
+    if (video?.creator !== data.tenantId || video?.meta?.tenantId !== data.tenantId) throw new Error("forbidden");
+    await streamRequest(`/${data.uid}`, "DELETE");
+    return { cancelled: true };
+  });
