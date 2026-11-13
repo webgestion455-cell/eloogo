@@ -153,9 +153,9 @@ async function callback(request: Request) {
 
   try {
     if (stateRow.provider === "instagram") {
-      const appId = process.env.META_SOCIAL_APP_ID;
-      const appSecret = process.env.META_SOCIAL_APP_SECRET;
-      if (!appId || !appSecret) throw new Error("meta_credentials_missing");
+      const appId = process.env.INSTAGRAM_CLIENT_ID || process.env.META_SOCIAL_APP_ID;
+      const appSecret = process.env.INSTAGRAM_CLIENT_SECRET || process.env.META_SOCIAL_APP_SECRET;
+      if (!appId || !appSecret) throw new Error("instagram_credentials_missing");
       // Instagram Login is independent from Facebook Pages and detects Professional
       // Business/Creator accounts directly, including accounts not linked to a Page.
       const tokenForm = new URLSearchParams({
@@ -514,7 +514,7 @@ async function publish(request: Request, body: Json) {
     } else if (account.provider === "instagram") {
       if (!imageUrl) return json({ error: "public_image_required_for_instagram" }, 422);
       const instagramApiBase = account.metadata?.auth_method === "instagram_login" ? "https://graph.instagram.com" : "https://graph.facebook.com";
-      const versionPath = account.metadata?.auth_method === "instagram_login" ? "" : "/" + META_VERSION;
+      const versionPath = "/" + META_VERSION;
       const create = await readJson(await fetch(instagramApiBase + versionPath + "/" + account.external_account_id + "/media", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ image_url: imageUrl, caption, access_token: token }),
@@ -627,8 +627,8 @@ async function handler(request: Request) {
     if (error) return json({ error: "oauth_state_unavailable" }, 500);
     let target: URL;
     if (parsed.data.provider === "instagram") {
-      const appId = process.env.META_SOCIAL_APP_ID;
-      if (!appId) return json({ error: "meta_credentials_missing" }, 503);
+      const appId = process.env.INSTAGRAM_CLIENT_ID || process.env.META_SOCIAL_APP_ID;
+      if (!appId) return json({ error: "instagram_credentials_missing" }, 503);
       target = new URL("https://www.instagram.com/oauth/authorize");
       target.search = new URLSearchParams({
         client_id: appId, redirect_uri: CALLBACK_URL, state, response_type: "code",
