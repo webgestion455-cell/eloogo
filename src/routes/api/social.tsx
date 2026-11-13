@@ -444,7 +444,7 @@ async function publish(request: Request, body: Json) {
     caption: z.string().trim().max(2200).optional(),
     privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
     consent: z.boolean().optional(), allowComment: z.boolean().optional(), allowDuet: z.boolean().optional(), allowStitch: z.boolean().optional(),
-    brandOrganicToggle: z.boolean().optional(), brandContentToggle: z.boolean().optional(),
+    commercialDisclosure: z.boolean().optional(), brandOrganicToggle: z.boolean().optional(), brandContentToggle: z.boolean().optional(),
     autoSync: z.boolean().optional(),
   }).safeParse(body);
   if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (["room", "service"].includes(parsed.data.sourceType) && !parsed.data.recordId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
@@ -633,6 +633,7 @@ async function publish(request: Request, body: Json) {
       const options = creator.data?.privacy_level_options ?? [];
       const privacyLevel = parsed.data.privacyLevel || "";
       if (creator.data?.creator_can_post === false) throw new Error("Ce compte TikTok ne peut pas publier pour le moment. Réessayez plus tard.");
+      if (parsed.data.commercialDisclosure && !parsed.data.brandOrganicToggle && !parsed.data.brandContentToggle) throw new Error("Sélectionnez votre marque ou un partenariat de marque.");
       if (parsed.data.brandContentToggle && privacyLevel === "SELF_ONLY") throw new Error("Le contenu de marque ne peut pas être publié avec la visibilité privée.");
       if (parsed.data.allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
       if (parsed.data.allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
@@ -717,6 +718,7 @@ async function publishVideo(request: Request, form: FormData) {
   const allowComment = String(form.get("allowComment") || "") === "true";
   const allowDuet = String(form.get("allowDuet") || "") === "true";
   const allowStitch = String(form.get("allowStitch") || "") === "true";
+  const commercialDisclosure = String(form.get("commercialDisclosure") || "") === "true";
   const brandOrganicToggle = String(form.get("brandOrganicToggle") || "") === "true";
   const brandContentToggle = String(form.get("brandContentToggle") || "") === "true";
   const file = form.get("video");
@@ -750,6 +752,7 @@ async function publishVideo(request: Request, form: FormData) {
     }));
     const options = creator.data?.privacy_level_options ?? [];
     if (creator.data?.creator_can_post === false) throw new Error("Ce compte TikTok ne peut pas publier pour le moment. Réessayez plus tard.");
+    if (commercialDisclosure && !brandOrganicToggle && !brandContentToggle) throw new Error("Sélectionnez votre marque ou un partenariat de marque.");
     if (brandContentToggle && privacyLevel === "SELF_ONLY") throw new Error("Le contenu de marque ne peut pas être publié avec la visibilité privée.");
     if (allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
     if (allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
