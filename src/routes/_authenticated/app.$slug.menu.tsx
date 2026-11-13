@@ -101,11 +101,14 @@ function MenuPage() {
       void syncSocialMenuItem(tenant.id, String(savedItem.id)).then((result) => {
         const outcomes = result?.results ?? [];
         const succeeded = outcomes.filter((item) => item.ok);
-        const failed = outcomes.filter((item) => !item.ok);
+        const manual = outcomes.filter((item) => item.error === "manual_consent_required");
+        const failed = outcomes.filter((item) => !item.ok && item.error !== "manual_consent_required");
         const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider === "tiktok" ? "TikTok" : item.provider || "Réseau social").join(", ");
         if (failed.length) {
           const reasons = failed.map((item) => item.message || item.error || "échec").join(" ; ");
           toast.warning("Plat enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + " — " + reasons);
+        } else if (manual.length) {
+          toast.success("Plat enregistré. Publication automatique réussie : " + (names(succeeded) || "aucune") + ". TikTok : ouvrez Réseaux sociaux pour confirmer la publication.");
         } else if (succeeded.length) {
           toast.success("Plat publié automatiquement sur " + names(succeeded) + ".");
         }
