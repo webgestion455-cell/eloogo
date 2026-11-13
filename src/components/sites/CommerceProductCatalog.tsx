@@ -36,7 +36,9 @@ export function CommerceProductCatalog({ products, money, add, productHref, deta
                 <article key={product.id} className="group grid min-w-0 grid-cols-[100px_minmax(0,1fr)] overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:border-site/40 hover:shadow-md sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]">
                   <a href={productHref(product.id)} aria-label={`Voir le produit ${product.title}`} className="relative block min-h-[132px] overflow-hidden bg-muted sm:min-h-[160px] lg:min-h-[190px]">
                     {image
-                      ? <img src={image} alt={product.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                      ? /\.(mp4|mov|webm)(?:[?#]|$)/i.test(image)
+                        ? <video src={image} aria-label={product.title} controls playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />
+                        : <img src={image} alt={product.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
                       : <span className="absolute inset-0 grid place-items-center text-muted-foreground"><Package className="h-8 w-8 sm:h-10 sm:w-10" /></span>}
                     {compareAt > price && <span className="absolute left-1.5 top-1.5 rounded-full bg-destructive px-2 py-1 text-[10px] font-bold text-destructive-foreground sm:left-3 sm:top-3 sm:text-xs">Promotion</span>}
                   </a>
