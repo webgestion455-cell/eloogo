@@ -51,6 +51,11 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
         const accessToken = await token();
         const result = await getTenantAdminMfaStatus({ data: { accessToken, slug } });
         if (!active) return;
+        if (result.available === false) {
+          setMessage("ElooGo n’a pas pu retrouver votre appartenance à cet espace. Vos données sont intactes. Réessayez ou revenez à Mes espaces.");
+          setState("error");
+          return;
+        }
         if (!result.required || result.verified) {
           setState("verified");
           return;
