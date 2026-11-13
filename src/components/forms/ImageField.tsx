@@ -62,7 +62,7 @@ async function optimizeImage(file: File, forceJpeg = false): Promise<File> {
 }
 
 /** Upload a file into the tenant's media folder, or paste a link — both supported. */
-export function ImageField({ label, hint, value, onChange, tenantId, socialCompatible = false }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string; socialCompatible?: boolean }) {
+export function ImageField({ label, hint, value, onChange, tenantId, socialCompatible = false, allowVideo = false }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string; socialCompatible?: boolean; allowVideo?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"upload" | "url">("upload");
@@ -116,22 +116,26 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     return () => { cancelled = true; if (conversionRef.current === value) conversionRef.current = ""; };
   }, [socialCompatible, value, tenantId]);
   async function upload(file: File) {
-    if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"].includes(file.type)) return toast.error("Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
-    if (file.size > 5 * 1024 * 1024) return toast.error("Image trop lourde (5 Mo maximum).");
+    const imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"];
+    const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
+    if (!imageTypes.includes(file.type) && !(allowVideo && videoTypes.includes(file.type))) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
+    const isVideo = videoTypes.includes(file.type);
+    const maxBytes = isVideo ? 64 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo trop lourde (64 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
-      const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
+      const optimized = isVideo ? file : socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
       const fromName = optimized.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
-      const fromType = optimized.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "jpg";
-      const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
+      const fromType = optimized.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg").replace("quicktime", "mov") ?? "jpg";
+      const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "mp4", "mov", "webm"].includes(fromName) ? fromName : fromType;
       const { path, token } = await sign({ data: { tenantId, ext } });
       const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, optimized, { contentType: optimized.type, cacheControl: "31536000" });
       if (error) throw error;
       onChange(`/api/public/media/${path}`);
-      toast.success(optimized !== file ? "Image optimisée et envoyée" : "Image envoyée");
+      toast.success(isVideo ? "Vidéo envoyée" : optimized !== file ? "Image optimisée et envoyée" : "Image envoyée");
     } catch (e) {
       console.error("upload", e);
-      toast.error("Envoi impossible. Vérifiez le format (JPG, PNG, WebP, SVG) et réessayez.");
+      toast.error("Envoi impossible. Vérifiez le format et la taille du fichier.");
     } finally { setBusy(false); }
   }
   return (
@@ -144,11 +148,11 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       </div>
       <div className="flex items-center gap-3">
         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">
-          {value ? <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" /> : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
+          {value ? (/\.(mp4|mov|webm)(?:[?#]|$)/i.test(value) ? <video src={value.startsWith(tenantId + "/") ? "/api/public/media/" + value : value} className="h-full w-full object-cover" muted playsInline controls preload="metadata" /> : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
-            <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+            <input ref={ref} type="file" accept={allowVideo ? "image/*,video/mp4,video/quicktime,video/webm" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
             <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => ref.current?.click()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{value ? "Remplacer l'image" : "Choisir une image"}
             </Button>
@@ -172,7 +176,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum."}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (64 Mo)." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
