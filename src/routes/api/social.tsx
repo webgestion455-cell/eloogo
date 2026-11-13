@@ -569,7 +569,7 @@ async function publish(request: Request, body: Json) {
         body: new URLSearchParams({ image_url: imageUrl, caption, access_token: token }),
       }));
       const containerId = String(create.id || "").trim();
-      if (!/^\\d+$/.test(containerId)) throw new Error("Instagram n’a pas retourné un identifiant de média valide.");
+      if (!/^\d+$/.test(containerId)) throw new Error("Instagram n’a pas retourné un identifiant de média valide.");
       metadata = { ...metadata, instagram_container_id: containerId };
       await waitForInstagramContainer(instagramApiBase, versionPath, containerId, token);
       const published = await readJson(await fetch(instagramApiBase + versionPath + "/" + account.external_account_id + "/media_publish", {
