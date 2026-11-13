@@ -33,6 +33,7 @@ import { Route as PaiementStatusRouteImport } from './routes/paiement.$status'
 import { Route as PortailSlugRouteImport } from './routes/portail.$slug'
 import { Route as SSlugRouteImport } from './routes/s.$slug'
 import { Route as SProductDetailRouteImport } from './routes/s.$slug.produit.$productId'
+import { Route as SMenuItemRouteImport } from './routes/s.$slug.menu.$itemId'
 import { Route as TrackTokenRouteImport } from './routes/track.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
 import { Route as AuthenticatedAppSlugRouteImport } from './routes/_authenticated/app.$slug'
@@ -169,6 +170,11 @@ const SSlugRoute = SSlugRouteImport.update({
 const SProductDetailRoute = SProductDetailRouteImport.update({
   id: '/s/$slug/produit/$productId',
   path: '/s/$slug/produit/$productId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SMenuItemRoute = SMenuItemRouteImport.update({
+  id: '/s/$slug/menu/$itemId',
+  path: '/s/$slug/menu/$itemId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrackTokenRoute = TrackTokenRouteImport.update({
@@ -391,6 +397,7 @@ export interface FileRoutesByFullPath {
   '/portail/$slug': typeof PortailSlugRoute
   '/s/$slug': typeof SSlugRoute
   '/s/$slug/produit/$productId': typeof SProductDetailRoute
+  '/s/$slug/menu/$itemId': typeof SMenuItemRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
@@ -566,6 +573,7 @@ export interface FileRouteTypes {
     | '/portail/$slug'
     | '/s/$slug'
     | '/s/$slug/produit/$productId'
+    | '/s/$slug/menu/$itemId'
     | '/track/$token'
     | '/app/$slug'
     | '/api/internal/notification-email'
@@ -879,6 +887,13 @@ declare module '@tanstack/react-router' {
       path: '/s/$slug'
       fullPath: '/s/$slug'
       preLoaderRoute: typeof SSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$slug/menu/$itemId': {
+      id: '/s/$slug/menu/$itemId'
+      path: '/s/$slug/menu/$itemId'
+      fullPath: '/s/$slug/menu/$itemId'
+      preLoaderRoute: typeof SMenuItemRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$slug/produit/$productId': {
@@ -1215,6 +1230,7 @@ const rootRouteChildren: RootRouteChildren = {
   PortailSlugRoute: PortailSlugRoute,
   SSlugRoute: SSlugRoute,
   SProductDetailRoute: SProductDetailRoute,
+  SMenuItemRoute: SMenuItemRoute,
   TrackTokenRoute: TrackTokenRoute,
   ApiInternalNotificationEmailRoute: ApiInternalNotificationEmailRoute,
   ApiInternalPaymentSmokeRoute: ApiInternalPaymentSmokeRoute,
