@@ -377,6 +377,7 @@ async function listAccounts(request: Request, tenantId: string) {
   });
   const safeAccounts = await Promise.all((accounts ?? []).map(async (account: Json) => {
     let options = Array.isArray(account.metadata?.privacy_level_options) ? account.metadata.privacy_level_options as string[] : [];
+    let creatorInfo = account.metadata?.creator_info ?? null;
     if (account.provider === "tiktok" && account.status === "active") {
       try {
         const token = await usableAccessToken(account);
@@ -384,7 +385,8 @@ async function listAccounts(request: Request, tenantId: string) {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
         }));
         options = Array.isArray(creator.data?.privacy_level_options) ? creator.data.privacy_level_options : [];
-        const metadata = { ...(account.metadata ?? {}), privacy_level_options: options, creator_info: { creator_nickname: creator.data?.creator_nickname ?? null, creator_username: creator.data?.creator_username ?? null, comment_disabled: Boolean(creator.data?.comment_disabled), duet_disabled: Boolean(creator.data?.duet_disabled), stitch_disabled: Boolean(creator.data?.stitch_disabled), max_video_post_duration_sec: Number(creator.data?.max_video_post_duration_sec ?? 600) }, creator_info_checked_at: new Date().toISOString() };
+        creatorInfo = { creator_nickname: creator.data?.creator_nickname ?? null, creator_username: creator.data?.creator_username ?? null, comment_disabled: Boolean(creator.data?.comment_disabled), duet_disabled: Boolean(creator.data?.duet_disabled), stitch_disabled: Boolean(creator.data?.stitch_disabled), max_video_post_duration_sec: Number(creator.data?.max_video_post_duration_sec ?? 600) };
+        const metadata = { ...(account.metadata ?? {}), privacy_level_options: options, creator_info: creatorInfo, creator_info_checked_at: new Date().toISOString() };
         await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() }).eq("id", account.id).eq("tenant_id", tenantId);
       } catch (error) {
         console.warn("[social tiktok creator info]", error);
@@ -398,7 +400,7 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.tenant_id;
     delete safe.metadata;
     const publishSources = Array.isArray(account.metadata?.publish_sources) ? account.metadata.publish_sources : ["product", "menu_item", "room", "service"];
-    return { ...safe, privacy_level_options: options, creator_info: account.metadata?.creator_info ?? null, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
+    return { ...safe, privacy_level_options: options, creator_info: creatorInfo, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
   }));
   const { data: candidates, error: candidateError } = await db.from("tenant_social_oauth_candidates")
     .select("id,provider,account_type,account_name,username,metadata,expires_at")
