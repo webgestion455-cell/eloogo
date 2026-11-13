@@ -21,8 +21,9 @@ export const Route = createFileRoute("/api/public/media/$")({
           // Redirect to signed Storage so browsers can stream and seek via HTTP Range.
           const { data: signed, error } = await db.storage.from("media").createSignedUrl(path, 3600);
           if (error || !signed?.signedUrl) return new Response("Not found", { status: 404 });
-          return Response.redirect(signed.signedUrl, 302, {
-            headers: { "cache-control": "private, max-age=60", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "cross-origin" },
+          return new Response(null, {
+            status: 302,
+            headers: { location: signed.signedUrl, "cache-control": "private, max-age=60", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "cross-origin" },
           });
         }
         const imageTypes: Record<string, string> = {
