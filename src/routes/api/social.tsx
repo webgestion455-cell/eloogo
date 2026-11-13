@@ -607,29 +607,22 @@ async function publish(request: Request, body: Json) {
       }));
       const options = creator.data?.privacy_level_options ?? [];
       const privacyLevel = parsed.data.privacyLevel || "";
+      if (parsed.data.allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
+      if (parsed.data.allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
+      if (parsed.data.allowStitch && creator.data?.stitch_disabled) throw new Error("TikTok a désactivé Stitch pour ce compte.");
       if (!privacyLevel || !options.includes(privacyLevel)) return json({ error: "tiktok_privacy_level_not_allowed", allowedPrivacyLevels: options }, 422);
       if (videoMedia) {
-        const source = await fetch(imageUrl);
-        if (!source.ok) throw new Error("tiktok_source_video_unavailable_" + source.status);
-        const mime = (source.headers.get("content-type") || "").split(";")[0].trim();
-        const allowed = new Set(["video/mp4", "video/quicktime", "video/webm"]);
-        if (!allowed.has(mime)) throw new Error("tiktok_source_video_type_unsupported");
-        const bytes = await source.arrayBuffer();
-        if (!bytes.byteLength || bytes.byteLength > 64 * 1024 * 1024) throw new Error("tiktok_video_size_invalid_max_64mb");
-        const init = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
+        // ElooGo-hosted media must use PULL_FROM_URL under TikTok's integration guidelines.
+        // The eloogo.app domain/prefix must be verified in the TikTok developer portal.
+        const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+          method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
           body: JSON.stringify({
             post_info: { title: (caption || sourceTitle).slice(0, 90), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, disable_duet: parsed.data.allowDuet !== true, disable_stitch: parsed.data.allowStitch !== true, brand_organic_toggle: true },
-            source_info: { source: "FILE_UPLOAD", video_size: bytes.byteLength, chunk_size: bytes.byteLength, total_chunk_count: 1 },
+            source_info: { source: "PULL_FROM_URL", video_url: imageUrl },
           }),
         }));
-        const publishId = String(init.data?.publish_id || "");
-        const uploadUrl = String(init.data?.upload_url || "");
-        if (!publishId || !uploadUrl) throw new Error("tiktok_video_upload_initialization_failed");
-        const upload = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": mime, "Content-Range": "bytes 0-" + (bytes.byteLength - 1) + "/" + bytes.byteLength }, body: bytes });
-        if (!upload.ok) throw new Error("tiktok_video_upload_failed_" + upload.status);
-        externalId = publishId;
+        externalId = String(result.data?.publish_id || "");
+        if (!externalId) throw new Error("tiktok_video_publish_initialization_failed");
       } else {
         const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
