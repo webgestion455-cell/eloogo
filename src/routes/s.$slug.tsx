@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getPublicSite } from "@/lib/public-site.functions";
 import { getPublicProduct } from "@/lib/public-product.functions";
+import { getPublicSocialRecord } from "@/lib/public-social-record.functions";
 import type { CatalogProduct } from "@/modules/sites/product-catalog";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
 import type { SiteContent } from "@/modules/sites/templates";
@@ -12,20 +13,27 @@ import { buildSectorStructuredData, serializeStructuredData } from "@/modules/si
 import { createMediaPreviewUrls } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/s/$slug")({
-  validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional(), product: z.string().uuid().optional() }),
-  loaderDeps: ({ search }) => ({ product: search.product }),
+  validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional(), product: z.string().uuid().optional(), menuItem: z.string().uuid().optional(), recordKind: z.enum(["room", "service"]).optional(), recordId: z.string().uuid().optional() }),
+  loaderDeps: ({ search }) => ({ product: search.product, menuItem: search.menuItem, recordKind: search.recordKind, recordId: search.recordId }),
   loader: async ({ params, deps }) => {
     const site = await getPublicSite({ data: { slug: params.slug } });
     if (!site) throw notFound();
-    const product = deps.product ? await getPublicProduct({ data: { slug: params.slug, productId: deps.product } }) : null;
+    const [product, record] = await Promise.all([
+      deps.product ? getPublicProduct({ data: { slug: params.slug, productId: deps.product } }) : Promise.resolve(null),
+      deps.recordKind && deps.recordId ? getPublicSocialRecord({ data: { slug: params.slug, kind: deps.recordKind, recordId: deps.recordId } }) : Promise.resolve(null),
+    ]);
+    const menuItem = deps.menuItem ? (site.items ?? []).find((item) => String(item.id) === deps.menuItem) ?? null : null;
     if (deps.product && !product) throw notFound();
-    return { site, product };
+    if (deps.menuItem && (!menuItem || site.tenant.sector !== "restaurant")) throw notFound();
+    if ((deps.recordKind || deps.recordId) && !record) throw notFound();
+    return { site, product, menuItem, record };
   },
   head: ({ loaderData, params }) => {
     if (!loaderData) return { meta: [{ title: "Site introuvable" }, { name: "robots", content: "noindex" }] };
     const { content, tenant } = loaderData.site;
-    const title = loaderData.product ? loaderData.product.title + " — " + tenant.name : content.seo.title;
-    const description = loaderData.product ? String(loaderData.product.data.description || content.seo.description).slice(0, 300) : content.seo.description;
+    const selectedTitle = loaderData.product?.title || loaderData.menuItem?.name || loaderData.record?.record.title;
+    const title = selectedTitle ? String(selectedTitle) + " — " + tenant.name : content.seo.title;
+    const description = String(loaderData.product?.data.description || loaderData.menuItem?.description || loaderData.record?.record.data.description || content.seo.description).slice(0, 300);
     const img = content.seo.ogImage?.startsWith("https://") ? content.seo.ogImage : undefined;
     const jsonLd = buildSectorStructuredData(tenant);
     return {
@@ -38,7 +46,7 @@ export const Route = createFileRoute("/s/$slug")({
         { name: "twitter:card", content: "summary_large_image" },
         ...(img ? [{ property: "og:image", content: img }, { name: "twitter:image", content: img }] : []),
       ],
-      links: [{ rel: "canonical", href: `/s/${params.slug}` }],
+      links: [{ rel: "canonical", href: loaderData.product ? `/s/${params.slug}?product=${loaderData.product.id}` : loaderData.menuItem ? `/s/${params.slug}?menuItem=${loaderData.menuItem.id}` : loaderData.record ? `/s/${params.slug}?recordKind=${loaderData.record.kind}&recordId=${loaderData.record.record.id}` : `/s/${params.slug}` }],
       scripts: [{ type: "application/ld+json", children: serializeStructuredData(jsonLd) }],
     };
   },
@@ -80,7 +88,7 @@ function applyPreviewMedia(content: SiteContent, urls: Record<string, string>): 
 }
 
 function PublicSitePage() {
-  const { site, product } = Route.useLoaderData();
+  const { site, product, menuItem, record } = Route.useLoaderData();
   const { table, preview } = Route.useSearch();
   const pathname = useLocation({ select: (location) => location.pathname });
   const isProductDetail = pathname.startsWith(`/s/${site.tenant.slug}/produit/`);
@@ -112,6 +120,8 @@ function PublicSitePage() {
   // instead of the homepage so its resolved product, recommendations and actions are visible.
   if (isProductDetail) return <Outlet />;
   if (product) return <SiteRenderer site={site} content={site.content} table={table} productId={product.id} productRecord={product as CatalogProduct} />;
+  if (menuItem) { const section = site.content.sections.find((item) => item.type === "menu" && item.visible) ?? site.content.sections.find((item) => item.type === "menu"); return <SiteRenderer site={site} content={site.content} table={table} page={section?.id} />; }
+  if (record) { const section = site.content.sections.find((item) => item.type === (record.kind === "room" ? "rooms" : "services") && item.visible) ?? site.content.sections.find((item) => item.type === (record.kind === "room" ? "rooms" : "services")); return <SiteRenderer site={site} content={site.content} table={table} page={section?.id} />; }
   return (
     <>
       {draft && <div className="sticky top-0 z-50 bg-brass py-1 text-center text-xs font-semibold text-brass-foreground">Aperçu du brouillon — non publié</div>}
