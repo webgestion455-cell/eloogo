@@ -345,6 +345,7 @@ function MenuPage() {
                 tenantId={tenant.id}
                 value={edit.image_url}
                 onChange={(v) => setEdit({ ...edit, image_url: v })}
+                socialCompatible
               />
 
               <div className="space-y-1.5">
