@@ -654,7 +654,7 @@ async function publish(request: Request, body: Json) {
         const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
           body: JSON.stringify({
-            post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, auto_add_music: false, brand_content_toggle: parsed.data.brandContentToggle === true, brand_organic_toggle: parsed.data.brandOrganicToggle === true },
+            post_info: { title: (caption || sourceTitle).slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, auto_add_music: false, brand_content_toggle: parsed.data.brandContentToggle === true, brand_organic_toggle: parsed.data.brandOrganicToggle === true },
             source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: [imageUrl] },
             post_mode: "DIRECT_POST", media_type: "PHOTO",
           }),
