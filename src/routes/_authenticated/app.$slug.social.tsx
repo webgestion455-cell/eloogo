@@ -125,7 +125,7 @@ function SocialCommercePage() {
     setPrivacyLevel(""); setTiktokConsent(false); setAllowComment(false); setAllowDuet(false); setAllowStitch(false);
     setCommercialDisclosure(false); setBrandOrganicToggle(false); setBrandContentToggle(false);
     setVideoFile(null); setVideoInfo(null);
-  }, [selectedAccount]);
+  }, [selectedAccount, selectedProduct]);
   useEffect(() => {
     if (!videoFile) { setVideoPreviewUrl(""); return; }
     const objectUrl = URL.createObjectURL(videoFile);
