@@ -494,6 +494,7 @@ async function publish(request: Request, body: Json) {
   trackingUrl.searchParams.set("utm_source", String(account.provider));
   trackingUrl.searchParams.set("utm_medium", "social");
   trackingUrl.searchParams.set("utm_campaign", "eloogo_social_commerce");
+  if (sourceType !== "site" && imageUrl) trackingUrl.searchParams.set("socialImage", sourceFingerprint.slice(0, 12));
   destinationUrl = trackingUrl.toString();
   const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre chambre" : auth.tenant.sector === "clinic" ? "🩺 Prenez rendez-vous" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : auth.tenant.sector === "school" ? "🎓 Découvrez nos programmes et préinscrivez-vous" : "🛍️ Achetez maintenant";
   const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Séjour #Réservation" : auth.tenant.sector === "clinic" ? "#Santé #Clinique #RendezVous" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "school" ? "#Éducation #Formation #Préinscription" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
@@ -528,28 +529,14 @@ async function publish(request: Request, body: Json) {
       }
     }
     if (account.provider === "facebook") {
-      if (imageUrl && sourceType !== "site") {
-        if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
-          return json({ error: "social_image_must_be_jpeg", message: "Ouvrez le plat ou le produit en modification et enregistrez-le pour convertir automatiquement sa photo en JPEG." }, 422);
-        }
-        // Publish the exact source photo instead of relying on Facebook's link scraper,
-        // which may otherwise select the restaurant's generic site/hero image.
-        const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/photos", {
-          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ url: imageUrl, caption, published: "true", access_token: token }),
-        }));
-        externalId = String(result.post_id || result.id || "");
-        externalUrl = result.post_id
-          ? "https://www.facebook.com/" + String(result.post_id)
-          : result.id ? "https://www.facebook.com/photo/?fbid=" + String(result.id) : null;
-      } else {
-        const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", {
-          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ message: caption, link: destinationUrl, access_token: token }),
-        }));
-        externalId = String(result.id || "");
-        externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
-      }
+      // Keep a link post so the card itself remains clickable. The public page now
+      // emits item-specific Open Graph metadata and a versioned URL for fresh scraping.
+      const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ message: caption, link: destinationUrl, access_token: token }),
+      }));
+      externalId = String(result.id || "");
+      externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
     } else if (account.provider === "instagram") {
       if (!imageUrl) return json({ error: "public_image_required_for_instagram" }, 422);
       if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
