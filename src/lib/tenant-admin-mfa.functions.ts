@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 const inputSchema = z.object({ accessToken: z.string().min(20).max(4096), slug: z.string().min(3).max(40) });
@@ -28,19 +29,28 @@ async function context(data: z.infer<typeof inputSchema>) {
 
   // An administrator without an email must be blocked, never silently exempted.
   const email = user.email ?? "";
-  // Resolve the tenant through the authenticated user's membership first.
-  // This avoids a slug-only lookup returning an empty row during tenant routing,
-  // which previously caused the MFA gate to fail open and the UI to say "Espace introuvable".
-  const { data: memberships, error: memberListError } = await supabaseAdmin.from("tenant_members")
-    .select("tenant_id,role").eq("user_id", user.id);
+  // Resolve the tenant through the same authenticated membership RPC used by
+  // the "Mes espaces" screen. A slug-only REST lookup was intermittently returning
+  // an empty result in production even though the membership RPC returned the space.
+  const supabaseUrl = process.env["SUPABASE_URL"];
+  const publishableKey = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  if (!supabaseUrl || !publishableKey) return null;
+  const userClient = createClient(supabaseUrl, publishableKey, {
+    global: { headers: { Authorization: "Bearer " + data.accessToken } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: memberships, error: memberListError } = await userClient.rpc("my_tenants_for_selection");
   if (memberListError || !memberships?.length) return null;
-  const tenantIds = memberships.map((item) => item.tenant_id);
-  const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants")
-    .select("id,name,slug,sector,status").in("id", tenantIds).eq("slug", data.slug).maybeSingle();
-  if (tenantError || !tenant || tenant.sector === "live_chat") return null;
-  const member = memberships.find((item) => item.tenant_id === tenant.id);
-  if (!member) return null;
-
+  const selected = memberships.find((item) => item.slug === data.slug);
+  if (!selected) return null;
+  const tenant = {
+    id: selected.id,
+    name: selected.name,
+    slug: selected.slug,
+    sector: selected.sector,
+    status: "active",
+  };
+  const member = { role: selected.role };
   let isAdmin = member.role === "owner";
   if (!isAdmin) {
     const { data: permissions, error } = await supabaseAdmin.from("role_permissions").select("permission")
