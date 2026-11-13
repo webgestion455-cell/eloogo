@@ -70,7 +70,12 @@ function AuthPage() {
   useEffect(() => {
     const routeUser = (user: import("@supabase/supabase-js").User | null) => {
       if (!user) return;
-      if (!user.email && (user.app_metadata?.provider === "facebook" || user.app_metadata?.providers?.includes("facebook"))) {
+      const providers = [user.app_metadata?.provider, ...(Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [])]
+        .filter((provider): provider is string => typeof provider === "string");
+      const socialProviderWithoutEmail = providers.some((provider) =>
+        provider === "facebook" || provider === "custom:instagram-login" || provider === "custom:tiktok-login"
+      );
+      if (!user.email && socialProviderWithoutEmail) {
         setSocialEmailRequired(true);
         return;
       }
@@ -114,7 +119,7 @@ function AuthPage() {
 
   async function sendSocialEmailCode() {
     const { data } = await supabase.auth.getSession();
-    if (!data.session) { toast.error("Votre session a expiré. Recommencez la connexion Facebook."); return; }
+    if (!data.session) { toast.error("Votre session a expiré. Recommencez la connexion avec ce réseau."); return; }
     setBusy(true);
     try {
       const result = await startSocialEmailOtp({ data: { accessToken: data.session.access_token, email: socialEmail } });
@@ -123,7 +128,7 @@ function AuthPage() {
           email_in_use: "Cette adresse e-mail est déjà associée à un autre compte ElooGo.",
           rate_limited: "Veuillez patienter avant de demander un nouveau code.",
           not_configured: "Le service d'envoi d'e-mails est momentanément indisponible.",
-          unauthorized: "La session Facebook a expiré. Recommencez la connexion.",
+          unauthorized: "La session de connexion sociale a expiré. Recommencez.",
           provider_error: "Impossible d'envoyer le code pour le moment.",
         };
         toast.error(messages[result.reason] ?? "Impossible d'envoyer le code.");
@@ -239,7 +244,7 @@ function AuthPage() {
               {!socialOtpSent ? (
                 <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendSocialEmailCode(); }}>
                   <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
-                    Facebook n'a pas transmis votre adresse e-mail. Pour sécuriser votre compte ElooGo, indiquez une adresse à laquelle vous avez accès. Nous vous enverrons un code de vérification.
+                    Ce réseau n'a pas transmis votre adresse e-mail. Pour sécuriser votre compte ElooGo, indiquez une adresse à laquelle vous avez accès. Nous vous enverrons un code de vérification.
                   </div>
                   <div className="space-y-1.5"><Label htmlFor="social-email">Votre adresse e-mail</Label><Input id="social-email" type="email" autoComplete="email" placeholder="vous@exemple.com" value={socialEmail} onChange={(e) => setSocialEmail(e.target.value)} required /></div>
                   <Button type="submit" className="w-full" disabled={busy}>{busy ? "Envoi du code…" : "Recevoir mon code"}</Button>
