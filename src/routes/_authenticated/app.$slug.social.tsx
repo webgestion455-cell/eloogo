@@ -295,7 +295,7 @@ function SocialCommercePage() {
               <div className="min-w-0"><p className="font-semibold">{chosenProduct.title}</p>
               <p className="mt-1 text-sm text-muted-foreground">{chosenProduct.data.description ? String(chosenProduct.data.description) : "Produit ElooGo"}</p>
               {chosenProduct.amount != null && <p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenProduct.amount), tenant.currency)}</p>}
-              <a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "/produit/" + chosenProduct.id} target="_blank" rel="noreferrer">Acheter maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div>
+              <a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?product=" + chosenProduct.id} target="_blank" rel="noreferrer">Acheter maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div>
             </div>}
             {chosenAccount?.provider === "tiktok" && <div className="space-y-1.5">
               <Label>Confidentialité de la publication TikTok</Label>
