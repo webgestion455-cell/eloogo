@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Facebook, Instagram, Music2, Share2, ExternalLink, Send, Trash2, CheckCircle2, Loader2 } from "lucide-react";
+import { Facebook, Instagram, Music2, Share2, ExternalLink, Send, Trash2, CheckCircle2, Loader2, Users, History, Package, PenSquare } from "lucide-react";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,7 +13,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/i18n";
 import { prepareVideoForElooGo, type PreparedVideoInfo } from "@/lib/video.functions";
-import { createVideoConversionUpload, finalizeVideoConversion, cancelVideoConversion, createMediaPreviewUrls } from "@/lib/media.functions";
 
 const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional(), social_selection: z.string().optional(), tiktokSandbox: z.coerce.string().optional() });
 type SocialAccount = {
@@ -62,11 +60,8 @@ function SocialCommercePage() {
   const socialEligible = ["commerce", "fashion", "restaurant", "hotel", "construction", "school", "clinic"].includes(tenant.sector);
   const siteOnly = ["construction", "school"].includes(tenant.sector);
   const queryClient = useQueryClient();
-  const startVideoConversion = useServerFn(createVideoConversionUpload);
-  const finishVideoConversion = useServerFn(finalizeVideoConversion);
-  const stopVideoConversion = useServerFn(cancelVideoConversion);
-  const createMediaPreviews = useServerFn(createMediaPreviewUrls);
   const search = Route.useSearch();
+  const [activeView, setActiveView] = useState<"accounts" | "publish" | "history" | "catalog">("accounts");
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [selectedAccount, setSelectedAccount] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("__site__");
@@ -229,6 +224,7 @@ function SocialCommercePage() {
     finally { setBusyProvider(null); }
   }
   function continueTikTokPublication(post: SocialPublication) {
+    setActiveView("publish");
     const account = eligibleAccounts.find((item) => item.provider === "tiktok");
     if (!account) {
       toast.error("Aucun compte TikTok actif n’est connecté. Reconnectez votre compte TikTok.");
@@ -308,8 +304,14 @@ function SocialCommercePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Réseaux sociaux" desc="Connectez vos comptes et publiez vos contenus." />
-        {(accountsQuery.data?.candidates?.length ?? 0) > 0 && <div id="meta-account-selection" tabIndex={-1} className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
+      <PageHeader title="Réseaux sociaux" desc="Gérez vos comptes et vos publications au même endroit." />
+      <nav aria-label="Navigation des réseaux sociaux" className="flex flex-wrap gap-2 rounded-2xl border bg-muted/30 p-2">
+        <Button size="sm" variant={activeView === "accounts" ? "default" : "ghost"} aria-pressed={activeView === "accounts"} onClick={() => setActiveView("accounts")}><Users className="mr-2 h-4 w-4" />Comptes</Button>
+        <Button size="sm" variant={activeView === "publish" ? "default" : "ghost"} aria-pressed={activeView === "publish"} onClick={() => setActiveView("publish")}><PenSquare className="mr-2 h-4 w-4" />Publier</Button>
+        <Button size="sm" variant={activeView === "history" ? "default" : "ghost"} aria-pressed={activeView === "history"} onClick={() => setActiveView("history")}><History className="mr-2 h-4 w-4" />Historique</Button>
+        {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <Button size="sm" variant={activeView === "catalog" ? "default" : "ghost"} aria-pressed={activeView === "catalog"} onClick={() => setActiveView("catalog")}><Package className="mr-2 h-4 w-4" />Catalogue Meta</Button>}
+      </nav>
+        {(accountsQuery.data?.candidates?.length ?? 0) > 0 && <div id="meta-account-selection" tabIndex={-1} hidden={activeView !== "accounts"} className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Choisir les destinations Meta</h3><p className="mt-1 text-sm text-muted-foreground">Sélectionnez les comptes à associer à cet espace.</p></div><span className="rounded-full bg-background px-3 py-1 text-xs font-semibold">{accountsQuery.data?.candidates.length} détecté(s)</span></div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {(accountsQuery.data?.candidates ?? []).map((candidate) => <label key={candidate.id} className="flex cursor-pointer items-center gap-3 rounded-xl border bg-background p-3">
@@ -321,11 +323,11 @@ function SocialCommercePage() {
           <Button className="mt-3 w-full sm:w-auto" onClick={() => void confirmMetaSelection()} disabled={!selectedCandidates.length || busyProvider !== null}>{busyProvider === "meta-selection" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Connecter les destinations sélectionnées ({selectedCandidates.length})</Button>
         </div>}
       
-      {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <section className="border-b border-border/70 pb-6 sm:pb-8">
+      {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <section hidden={activeView !== "catalog"} className="border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Catalogue produits pour Meta</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Flux catalogue structuré et actualisé depuis ElooGo : identifiant, titre, description, prix, disponibilité, lien direct et image réelle. Les articles sans image publique sont exclus.</p></div><Button variant="outline" onClick={() => void generateCatalogFeed()} disabled={busyProvider !== null}>{busyProvider === "catalog-feed" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}Générer le flux catalogue</Button></div>
         {catalogFeedUrl && <div className="mt-4 space-y-2 rounded-xl border bg-muted/30 p-3"><Label>URL sécurisée du flux catalogue</Label><div className="flex flex-col gap-2 sm:flex-row"><input readOnly value={catalogFeedUrl} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-xs" /><Button variant="secondary" onClick={() => { void navigator.clipboard.writeText(catalogFeedUrl); toast.success("URL copiée."); }}>Copier</Button></div><p className="text-xs text-muted-foreground">Dans Meta Commerce Manager : Catalogue, Sources de données, Flux de données, Ajouter un flux. Collez cette URL et choisissez une actualisation quotidienne.</p></div>}
       </section>}
-      <section className="border-b border-border/70 pb-6 sm:pb-8">
+      <section hidden={activeView !== "accounts"} className="border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Comptes connectés</h2>
           <div className="flex flex-wrap gap-2">
@@ -346,7 +348,7 @@ function SocialCommercePage() {
         </div>
       </section>
 
-      <section id="social-publish-section" className="scroll-mt-20 border-b border-border/70 pb-6 sm:pb-8">
+      <section id="social-publish-section" hidden={activeView !== "publish"} className="scroll-mt-20 border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
         
         <div className="mt-4 grid gap-4">
@@ -379,51 +381,27 @@ function SocialCommercePage() {
                 const file = event.target.files?.[0] || null;
                 event.target.value = "";
                 if (!file) { setVideoFile(null); setVideoInfo(null); return; }
-                if (file.size < 1 || file.size > 180 * 1024 * 1024) { toast.error("Choisissez une vidéo de 180 Mo maximum avant conversion."); return; }
-                let conversionUid = "";
+                if (file.size < 1 || file.size > 256 * 1024 * 1024) { toast.error("Choisissez une vidéo de 256 Mo maximum."); return; }
+
                 try {
                   setVideoFile(null);
                   setVideoInfo(null);
-                  toast.info("Préparation de la vidéo : conversion en MP4 universel pour les téléphones et navigateurs…");
-                  const upload = await startVideoConversion({ data: { tenantId: tenant.id, fileSize: file.size, fileName: file.name } });
-                  conversionUid = upload.uid;
-                  const form = new FormData();
-                  form.append("file", file, file.name);
-                  const uploadResponse = await fetch(upload.uploadURL, { method: "POST", body: form });
-                  if (!uploadResponse.ok) {
-                    const detail = await uploadResponse.text().catch(() => "");
-                    throw new Error(detail.slice(0, 180) || "L’envoi au convertisseur vidéo a échoué.");
-                  }
-                  let convertedPath = "";
-                  for (let attempt = 0; attempt < 120; attempt += 1) {
-                    const result = await finishVideoConversion({ data: { tenantId: tenant.id, uid: conversionUid } });
-                    if (result.status === "complete") { convertedPath = result.path; break; }
-                    await new Promise((resolve) => setTimeout(resolve, 4000));
-                  }
-                  if (!convertedPath) throw new Error("La conversion prend trop de temps. Réessayez avec une vidéo plus courte.");
-                  const previewResult = await createMediaPreviews({ data: { tenantId: tenant.id, paths: [convertedPath] } });
-                  const previewUrl = previewResult.urls[convertedPath];
-                  if (!previewUrl) throw new Error("Impossible de récupérer la vidéo MP4 convertie.");
-                  const mp4Response = await fetch(previewUrl);
-                  if (!mp4Response.ok) throw new Error("Impossible de télécharger le MP4 converti.");
-                  const mp4Blob = await mp4Response.blob();
-                  const mp4File = new File([mp4Blob], file.name.replace(/\.[^.]+$/, "") + ".mp4", { type: "video/mp4", lastModified: Date.now() });
-                  const prepared = await prepareVideoForElooGo(mp4File);
+                  toast.info("Analyse et optimisation de la vidéo sur cet appareil…");
+                  const prepared = await prepareVideoForElooGo(file);
                   const maxDuration = chosenAccount.creator_info?.max_video_post_duration_sec ?? 600;
                   if (prepared.info.duration > maxDuration) throw new Error("Cette vidéo dépasse la durée maximale de " + maxDuration + " secondes autorisée par ce compte TikTok.");
                   setVideoFile(prepared.file);
-                  setVideoInfo({ ...prepared.info, converted: true });
-                  toast.success("Vidéo convertie en MP4 H.264/AAC et prête pour TikTok.");
+                  setVideoInfo(prepared.info);
+                  toast.success(prepared.info.converted ? "Vidéo optimisée et prête pour TikTok." : "Vidéo compatible prête pour TikTok.");
                 } catch (error) {
-                  if (conversionUid) await stopVideoConversion({ data: { tenantId: tenant.id, uid: conversionUid } }).catch(() => null);
                   setVideoFile(null);
                   setVideoInfo(null);
-                  toast.error(error instanceof Error ? error.message : "Impossible de convertir cette vidéo.");
+                  toast.error(error instanceof Error ? error.message : "Impossible de préparer cette vidéo.");
                 }
               }} />
               {videoPreviewUrl && <video src={videoPreviewUrl} controls playsInline preload="metadata" className="mt-2 max-h-72 w-full rounded-xl bg-black object-contain" aria-label="Aperçu de la vidéo à publier" />}
               {videoFile && videoInfo && <p className="text-xs text-muted-foreground">{videoFile.name} · {(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · {videoInfo.width} × {videoInfo.height} px · {Math.round(videoInfo.duration)} s{videoInfo.converted ? " · convertie automatiquement" : ""}</p>}
-              <p className="text-xs text-muted-foreground">Importez MP4, MOV, WebM, MKV, AVI ou 3GP (180 Mo maximum). ElooGo convertit la vidéo côté serveur en MP4 H.264/AAC avant l’envoi à TikTok ; le fichier final est limité à 64 Mo et la durée doit respecter la limite du compte. Sans vidéo, ElooGo utilise la photo du contenu sélectionné.</p>
+              <p className="text-xs text-muted-foreground">Importez MP4, MOV ou WebM (256 Mo maximum). ElooGo vérifie la durée et les dimensions, puis optimise localement les fichiers trop volumineux ou trop grands. Le fichier envoyé à TikTok ne dépasse pas 64 Mo. La vidéo reste sur votre appareil pendant la préparation ; aucun convertisseur vidéo externe n’est nécessaire.</p>
             </div>}
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Découvrir le site <ExternalLink className="ml-2 h-3.5 w-3.5" /></a></div>}
             {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{socialPreview(chosenMenuItem.image_url, chosenMenuItem.name, "h-16 w-16 rounded-lg object-cover shrink-0")}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p><a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?menuItem=" + chosenMenuItem.id + "#menu-item-" + chosenMenuItem.id} target="_blank" rel="noreferrer">Commander maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div></div>}
@@ -492,7 +470,7 @@ function SocialCommercePage() {
 
       
 
-      <section className="border-b border-border/70 pb-6 sm:pb-8">
+      <section hidden={activeView !== "history"} className="border-b border-border/70 pb-6 sm:pb-8">
         <h2 className="font-semibold">Historique des publications</h2>
         <div className="mt-3 space-y-2">
           {(accountsQuery.data?.publications ?? []).map((post) => <div key={post.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
