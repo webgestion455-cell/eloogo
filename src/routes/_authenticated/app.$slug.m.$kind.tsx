@@ -739,7 +739,7 @@ function FieldInput({
       : f.label;
 
   if (f.type === "image")
-    return <ImageField label={f.label} value={value} onChange={onChange} tenantId={tenantId} socialCompatible={["product", "room", "service"].includes(parentKind)} />;
+    return <ImageField label={["product", "room", "service"].includes(parentKind) ? f.label.replace(/^Photo|^Image/, "Photo ou vidéo") : f.label} value={value} onChange={onChange} tenantId={tenantId} socialCompatible={["product", "room", "service"].includes(parentKind)} allowVideo={["product", "room", "service"].includes(parentKind)} />;
   if (f.type === "ref")
     return (
       <div className="space-y-1">
