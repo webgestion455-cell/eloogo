@@ -126,7 +126,8 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo trop lourde (64 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
-      const preparedVideo = isVideo ? await prepareVideoForElooGo(file) : null;
+      const typedFile = isVideo && !file.type ? new File([file], file.name, { type: extension === "mov" ? "video/quicktime" : "video/" + extension, lastModified: file.lastModified }) : file;
+      const preparedVideo = isVideo ? await prepareVideoForElooGo(typedFile) : null;
       const optimized = preparedVideo?.file ?? (socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file));
       const fromName = optimized.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
       const fromType = optimized.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg").replace("quicktime", "mov") ?? "jpg";
@@ -157,7 +158,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           <div className="flex flex-1 gap-2">
             <input ref={ref} type="file" accept={allowVideo ? "image/*,video/mp4,video/quicktime,video/webm" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
             <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => ref.current?.click()}>
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{value ? "Remplacer l'image" : "Choisir une image"}
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{value ? (allowVideo ? "Remplacer le média" : "Remplacer l'image") : (allowVideo ? "Choisir une photo ou vidéo" : "Choisir une image")}
             </Button>
             {value && <Button type="button" variant="ghost" size="icon" aria-label="Retirer l'image" onClick={() => onChange("")}><X className="h-4 w-4" /></Button>}
           </div>
