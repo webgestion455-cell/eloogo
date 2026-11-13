@@ -59,13 +59,6 @@ async function transcodeOversizedVideo(file: File, metadata: Awaited<ReturnType<
     recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
   });
 
-  let animation = 0;
-  const draw = () => {
-    if (video.ended || video.paused) return;
-    context.drawImage(video, 0, 0, outputWidth, outputHeight);
-    animation = requestAnimationFrame(draw);
-  };
-
   try {
     recorder.start(1000);
     await video.play();
@@ -105,7 +98,8 @@ export async function prepareVideoForElooGo(file: File): Promise<{ file: File; i
     if (duration > MAX_DURATION_SECONDS) throw new Error("La durée maximale acceptée est de 10 minutes.");
     if (Math.max(width, height) > MAX_DIMENSION) {
       const converted = await transcodeOversizedVideo(file, metadata);
-      return { file: converted, info: { width: Math.min(width, MAX_DIMENSION), height: Math.min(height, MAX_DIMENSION), duration, converted: true } };
+      const scale = Math.min(1, MAX_DIMENSION / Math.max(width, height));
+      return { file: converted, info: { width: Math.floor(width * scale), height: Math.floor(height * scale), duration, converted: true } };
     }
     return { file, info: { width, height, duration, converted: false } };
   } finally {
