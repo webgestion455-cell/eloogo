@@ -369,7 +369,7 @@ function SocialCommercePage() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label>Légende de la publication (facultatif)</Label>
+              <Label>{chosenAccount?.provider === "tiktok" ? "Titre et légende de la publication" : "Légende de la publication (facultatif)"}</Label>
               <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} maxLength={2200} placeholder="Présentez votre produit, ses avantages et invitez les clients à visiter votre boutique…" />
               <p className="text-right text-xs text-muted-foreground">{caption.length}/2200</p>
             </div>
@@ -479,7 +479,9 @@ function SocialCommercePage() {
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowComment} disabled={Boolean(chosenAccount.creator_info?.comment_disabled)} onChange={(e) => setAllowComment(e.target.checked)} />Commentaires</label>
                 {(videoFile || selectedMediaIsVideo) && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowDuet} disabled={Boolean(chosenAccount.creator_info?.duet_disabled)} onChange={(e) => setAllowDuet(e.target.checked)} />Duos</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowStitch} disabled={Boolean(chosenAccount.creator_info?.stitch_disabled)} onChange={(e) => setAllowStitch(e.target.checked)} />Collages (Stitch)</label></>}
               </div>
-              <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={tiktokConsent} onChange={(e) => setTiktokConsent(e.target.checked)} /><span>En publiant, j’accepte la confirmation d’utilisation de la musique TikTok (By posting, you agree to TikTok’s Music Usage Confirmation){brandContentToggle ? " ainsi que la politique TikTok relative au contenu de marque (Branded Content Policy)" : ""}. Je confirme être autorisé à partager ce contenu et j’autorise son envoi au compte TikTok sélectionné.</span></label>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={tiktokConsent} onChange={(e) => setTiktokConsent(e.target.checked)} /><span>{brandContentToggle
+                ? "En publiant, j’accepte la politique TikTok sur le contenu de marque et la confirmation d’utilisation de la musique. (By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation.)"
+                : "En publiant, j’accepte la confirmation d’utilisation de la musique TikTok. (By posting, you agree to TikTok's Music Usage Confirmation.)"} Je confirme être autorisé à partager ce contenu et j’autorise son envoi au compte TikTok sélectionné.</span></label>
               <p className="text-xs text-muted-foreground">Après l’envoi, TikTok peut prendre quelques minutes pour traiter le contenu. Une application non auditée peut limiter la publication à « Moi uniquement ».</p>
             </div>}
             <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct && !chosenMenuItem && !chosenRoom && !chosenService) || (chosenAccount.provider === "tiktok" && (!chosenAccount.privacy_level_options?.length || !privacyLevel || !tiktokConsent || chosenAccount.creator_info?.creator_can_post === false || (commercialDisclosure && !brandOrganicToggle && !brandContentToggle) || (selectedMediaIsVideo && !videoFile)))}>
