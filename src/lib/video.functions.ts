@@ -4,6 +4,7 @@ const MAX_DIMENSION = 4096;
 const MIN_DIMENSION = 360;
 const MAX_DURATION_SECONDS = 600;
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
+const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
 
 function readVideoMetadata(file: File): Promise<{ video: HTMLVideoElement; url: string; width: number; height: number; duration: number }> {
   return new Promise((resolve, reject) => {
@@ -18,7 +19,7 @@ function readVideoMetadata(file: File): Promise<{ video: HTMLVideoElement; url: 
   });
 }
 
-async function transcodeOversizedVideo(file: File, metadata: Awaited<ReturnType<typeof readVideoMetadata>>): Promise<File> {
+async function transcodeVideo(file: File, metadata: Awaited<ReturnType<typeof readVideoMetadata>>): Promise<File> {
   const { video, url, width, height, duration } = metadata;
   const capture = (video as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream }).captureStream
     ?? (video as HTMLVideoElement & { mozCaptureStream?: () => MediaStream }).mozCaptureStream;
@@ -89,20 +90,20 @@ async function transcodeOversizedVideo(file: File, metadata: Awaited<ReturnType<
 
 export async function prepareVideoForElooGo(file: File): Promise<{ file: File; info: PreparedVideoInfo }> {
   if (file.size < 1) throw new Error("Le fichier vidéo est vide.");
-  if (file.size > MAX_FILE_BYTES) throw new Error("La vidéo dépasse la limite d’envoi de 64 Mo.");
+  if (file.size > MAX_SOURCE_BYTES) throw new Error("La vidéo source dépasse 256 Mo. Choisissez un fichier plus léger.");
   const metadata = await readVideoMetadata(file);
   try {
     const { width, height, duration } = metadata;
     if (!width || !height || !Number.isFinite(duration)) throw new Error("Impossible de lire les dimensions ou la durée de cette vidéo.");
     if (Math.min(width, height) < MIN_DIMENSION) throw new Error("La vidéo doit mesurer au moins 360 px sur chacun de ses côtés.");
     if (duration > MAX_DURATION_SECONDS) throw new Error("La durée maximale acceptée est de 10 minutes.");
-    if (Math.max(width, height) > MAX_DIMENSION) {
-      const converted = await transcodeOversizedVideo(file, metadata);
+    if (Math.max(width, height) > MAX_DIMENSION || file.size > MAX_FILE_BYTES) {
+      const converted = await transcodeVideo(file, metadata);
       const scale = Math.min(1, MAX_DIMENSION / Math.max(width, height));
       return { file: converted, info: { width: Math.floor(width * scale), height: Math.floor(height * scale), duration, converted: true } };
     }
     return { file, info: { width, height, duration, converted: false } };
   } finally {
-    if (Math.max(metadata.width, metadata.height) <= MAX_DIMENSION) URL.revokeObjectURL(metadata.url);
+    if (Math.max(metadata.width, metadata.height) <= MAX_DIMENSION && file.size <= MAX_FILE_BYTES) URL.revokeObjectURL(metadata.url);
   }
 }
