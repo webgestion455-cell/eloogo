@@ -14,7 +14,16 @@ function readVideoMetadata(file: File): Promise<{ video: HTMLVideoElement; url: 
     video.muted = true;
     video.playsInline = true;
     video.onloadedmetadata = () => resolve({ video, url, width: video.videoWidth, height: video.videoHeight, duration: video.duration });
-    video.onerror = () => { URL.revokeObjectURL(url); reject(new Error("La vidéo ne peut pas être lue. Essayez un fichier MP4, MOV ou WebM valide.")); };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      const code = video.error?.code;
+      const detail = code === 4
+        ? "Le codec vidéo n’est pas pris en charge par ce navigateur."
+        : code === 3
+          ? "Le flux vidéo est endommagé ou son codec ne peut pas être décodé."
+          : "Le navigateur n’arrive pas à décoder ce fichier.";
+      reject(new Error(detail + " Pour une compatibilité mobile et réseaux sociaux, exportez en MP4 H.264 (AVC) avec audio AAC, ou WebM VP8/VP9. L’extension seule ne garantit pas la compatibilité."));
+    };
     video.src = url;
   });
 }
