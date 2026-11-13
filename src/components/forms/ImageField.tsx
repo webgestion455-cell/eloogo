@@ -126,7 +126,8 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum avant optimisation)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
-      const typedFile = isVideo && !file.type ? new File([file], file.name, { type: extension === "mov" ? "video/quicktime" : "video/" + extension, lastModified: file.lastModified }) : file;
+      const normalizedVideoType = extension === "mov" ? "video/quicktime" : extension === "webm" ? "video/webm" : "video/mp4";
+      const typedFile = isVideo && !videoTypes.includes(file.type) ? new File([file], file.name, { type: normalizedVideoType, lastModified: file.lastModified }) : file;
       const preparedVideo = isVideo ? await prepareVideoForElooGo(typedFile) : null;
       const optimized = preparedVideo?.file ?? (socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file));
       const fromName = optimized.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
