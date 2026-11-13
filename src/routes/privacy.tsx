@@ -29,9 +29,16 @@ const SECTIONS: LegalSection[] = [
      "Données métier saisies par les entreprises : commandes, réservations, clients, fiches et documents.",
      "Visiteurs des sites : informations envoyées volontairement par formulaire (nom, téléphone, email, message, adresse de livraison, position si vous la partagez)."],
   ] },
-  { title: "Connexion avec Google et Facebook", body: [
-    "Si vous choisissez Google Login ou Facebook Login, ElooGo reçoit les informations de profil autorisées par le fournisseur et nécessaires à la création et à la sécurisation de votre compte, notamment votre nom et votre adresse email lorsqu’ils sont fournis, ainsi qu’une photo de profil si elle est disponible.",
-    "ElooGo n’accède pas à vos emails, contacts, messages privés ou fichiers personnels auprès de ces fournisseurs. Ces informations ne sont pas vendues ni utilisées à des fins publicitaires. Pour Google, leur utilisation respecte la Google API Services User Data Policy, y compris les exigences d’usage limité (Limited Use).",
+  { title: "Connexion avec Google, Facebook, Instagram et TikTok", body: [
+    "Si vous choisissez Google Login, Facebook Login ou une connexion sociale proposée par ElooGo, nous recevons uniquement les informations de profil autorisées par le fournisseur et nécessaires à l'identification et à la sécurisation de votre compte, notamment le nom, l'identifiant du compte, l'adresse email lorsqu'elle est fournie et l'avatar lorsqu'il est disponible.",
+    "ElooGo n'accède pas à vos emails, contacts, messages privés ou fichiers personnels auprès de ces fournisseurs. Si un fournisseur ne transmet pas votre adresse email, ElooGo peut vous demander une adresse que vous contrôlez et la vérifier par code avant de finaliser la création du compte.",
+    "Les connexions Google respectent la Google API Services User Data Policy, y compris les exigences d'usage limité (Limited Use). Les données de profil ne sont pas vendues ni utilisées à des fins publicitaires.",
+  ] },
+  { title: "Comptes sociaux et publications", body: [
+    "Lorsque vous connectez une page Facebook, un compte Instagram professionnel ou un compte TikTok à l'espace de votre entreprise, ElooGo traite les identifiants de compte, les informations de profil, les autorisations accordées et les jetons techniques nécessaires à la connexion et aux actions que vous demandez. Les jetons d'accès et de renouvellement sont chiffrés avant leur stockage et ne sont pas exposés dans l'interface du navigateur.",
+    "ElooGo utilise uniquement les autorisations que vous accordez au fournisseur. Selon le réseau et les permissions approuvées, elles servent à identifier le compte connecté, afficher les informations de profil utiles et préparer ou publier les contenus que vous sélectionnez.",
+    "Aucune publication n'est envoyée sans votre action et votre confirmation explicite. Vous choisissez le compte, le contenu, la légende et, lorsque le réseau le permet, les paramètres de visibilité et d'interaction. ElooGo conserve un historique technique des publications et de leur état pour vous informer du résultat.",
+    "Vous pouvez déconnecter un compte social depuis les paramètres de réseaux sociaux de votre espace ElooGo. La déconnexion empêche les nouvelles actions via ElooGo ; pour révoquer complètement l'accès, vous pouvez également retirer ElooGo des applications autorisées dans les paramètres du réseau concerné.",
   ] },
   { title: "Pourquoi nous les utilisons", body: [
     ["Fournir le service : créer votre espace, publier votre site, traiter commandes et réservations.",
@@ -46,7 +53,7 @@ const SECTIONS: LegalSection[] = [
     "L'accès interne est limité aux personnes habilitées et chaque action d'administration est journalisée.",
   ] },
   { title: "Partage avec des prestataires", body: [
-    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : hébergement et base de données, envoi d'emails (Resend), paiements (Stripe, PayPal, FedaPay), cartographie (OpenStreetMap), authentification Google. Ils n'utilisent les données que pour fournir leur service.",
+    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : hébergement et base de données, envoi d'emails (Resend), paiements (Stripe, PayPal, FedaPay), cartographie (OpenStreetMap), authentification et publication sociale (Google, Meta/Facebook/Instagram et TikTok). Ils n'utilisent les données que pour fournir leur service.",
     "Nous ne vendons aucune donnée personnelle.",
   ] },
   { title: "Durée de conservation", body: [
