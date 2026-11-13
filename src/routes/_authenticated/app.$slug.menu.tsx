@@ -108,9 +108,9 @@ function MenuPage() {
           const reasons = failed.map((item) => item.message || item.error || "échec").join(" ; ");
           toast.warning("Plat enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + " — " + reasons);
         } else if (manual.length) {
-          toast.success("Plat enregistré. Publication automatique réussie : " + (names(succeeded) || "aucune") + ". TikTok : ouvrez Réseaux sociaux pour confirmer la publication.");
+          toast.warning("Plat enregistré. Réseaux confirmés : " + (names(succeeded) || "aucun") + ". TikTok n’est pas publié : ouvrez Réseaux sociaux et confirmez l’envoi.");
         } else if (succeeded.length) {
-          toast.success("Plat publié automatiquement sur " + names(succeeded) + ".");
+          toast.success("Synchronisation confirmée par " + names(succeeded) + ".");
         }
       }).catch(() => toast.warning("Plat enregistré ; la synchronisation sociale sera à relancer."));
     }
