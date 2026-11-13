@@ -398,6 +398,7 @@ export interface FileRoutesByFullPath {
   '/s/$slug': typeof SSlugRoute
   '/s/$slug/produit/$productId': typeof SProductDetailRoute
   '/s/$slug/menu/$itemId': typeof SMenuItemRoute
+  '/s/$slug/menu/$itemId': typeof SMenuItemRoute
   '/track/$token': typeof TrackTokenRoute
   '/app/$slug': typeof AuthenticatedAppSlugRouteWithChildren
   '/api/internal/notification-email': typeof ApiInternalNotificationEmailRoute
@@ -573,6 +574,7 @@ export interface FileRouteTypes {
     | '/portail/$slug'
     | '/s/$slug'
     | '/s/$slug/produit/$productId'
+    | '/s/$slug/menu/$itemId'
     | '/s/$slug/menu/$itemId'
     | '/track/$token'
     | '/app/$slug'
@@ -887,6 +889,13 @@ declare module '@tanstack/react-router' {
       path: '/s/$slug'
       fullPath: '/s/$slug'
       preLoaderRoute: typeof SSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$slug/menu/$itemId': {
+      id: '/s/$slug/menu/$itemId'
+      path: '/s/$slug/menu/$itemId'
+      fullPath: '/s/$slug/menu/$itemId'
+      preLoaderRoute: typeof SMenuItemRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$slug/menu/$itemId': {
