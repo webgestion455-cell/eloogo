@@ -48,7 +48,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
       message: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack?.slice(0, 12000) : undefined,
       route: window.location.pathname,
-      build: "5b80ae38025f9a712921c247073ecd66051af218",
+      build: "79a4ff8636ebf70f88848d28cfe91c12a3931e19",
       at: new Date().toISOString(),
     };
     try {
