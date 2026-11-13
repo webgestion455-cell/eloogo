@@ -69,9 +69,12 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   const sign = useServerFn(createMediaUpload);
   const preview = useServerFn(createMediaPreviewUrls);
   const onChangeRef = useRef(onChange);
+  const previewRef = useRef(preview);
+  const signRef = useRef(sign);
   const conversionRef = useRef("");
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+  useEffect(() => { previewRef.current = preview; signRef.current = sign; }, [preview, sign]);
 
   // Existing PNG/WebP/AVIF menu and catalogue images are converted once when opened
   // for editing, so users do not have to re-upload them to publish on Instagram.
@@ -87,7 +90,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     const convertExisting = async () => {
       setBusy(true);
       try {
-        const { urls } = await preview({ data: { tenantId, paths: [path] } });
+        const { urls } = await previewRef.current({ data: { tenantId, paths: [path] } });
         const signedUrl = urls[path];
         if (!signedUrl) throw new Error("media_preview_unavailable");
         const response = await fetch(signedUrl);
@@ -95,7 +98,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
         const blob = await response.blob();
         const source = new File([blob], filename, { type: blob.type || "image/webp" });
         const jpeg = await optimizeImage(source, true);
-        const { path: jpegPath, token } = await sign({ data: { tenantId, ext: "jpg" } });
+        const { path: jpegPath, token } = await signRef.current({ data: { tenantId, ext: "jpg" } });
         const { error } = await db.storage.from("media").uploadToSignedUrl(jpegPath, token, jpeg, { contentType: "image/jpeg", cacheControl: "31536000" });
         if (error) throw error;
         if (!cancelled) {
@@ -110,8 +113,8 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       }
     };
     void convertExisting();
-    return () => { cancelled = true; };
-  }, [socialCompatible, value, tenantId, preview, sign]);
+    return () => { cancelled = true; if (conversionRef.current === value) conversionRef.current = ""; };
+  }, [socialCompatible, value, tenantId]);
   async function upload(file: File) {
     if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"].includes(file.type)) return toast.error("Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     if (file.size > 5 * 1024 * 1024) return toast.error("Image trop lourde (5 Mo maximum).");
