@@ -63,6 +63,7 @@ function SocialCommercePage() {
   const [selectedAccount, setSelectedAccount] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("__site__");
   const [caption, setCaption] = useState("");
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [privacyLevel, setPrivacyLevel] = useState("PUBLIC_TO_EVERYONE");
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
   const [catalogFeedUrl, setCatalogFeedUrl] = useState("");
@@ -197,7 +198,25 @@ function SocialCommercePage() {
       const isRoom = selectedProduct.startsWith("room:");
       const isService = selectedProduct.startsWith("service:");
       const sourceType = selectedProduct === "__site__" ? "site" : isMenuItem ? "menu_item" : isRoom ? "room" : isService ? "service" : "product";
+      if (chosenAccount?.provider === "tiktok" && videoFile) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (!accessToken) throw new Error("Session expirée. Reconnectez-vous.");
+        const form = new FormData();
+        form.set("action", "publish_video");
+        form.set("tenantId", tenant.id);
+        form.set("accountId", selectedAccount);
+        form.set("caption", caption.trim());
+        form.set("privacyLevel", privacyLevel);
+        form.set("video", videoFile, videoFile.name);
+        const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + accessToken }, body: form });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || result.error || "Publication vidéo impossible.");
+        toast.success("Vidéo envoyée à TikTok. Son traitement peut prendre quelques minutes.");
+        setVideoFile(null);
+      } else {
       await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType, ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : isRoom || isService ? { recordId: selectedProduct.slice(selectedProduct.indexOf(":") + 1) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel } : {}) });
+      }
       toast.success("Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
       setCaption("");
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
@@ -279,6 +298,17 @@ function SocialCommercePage() {
               <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} maxLength={2200} placeholder="Présentez votre produit, ses avantages et invitez les clients à visiter votre boutique…" />
               <p className="text-right text-xs text-muted-foreground">{caption.length}/2200</p>
             </div>
+            {chosenAccount?.provider === "tiktok" && <div className="space-y-2 rounded-xl border p-3">
+              <Label htmlFor="tiktok-video-file">Ajouter une vidéo (facultatif)</Label>
+              <input id="tiktok-video-file" type="file" accept="video/mp4,video/quicktime,video/webm" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={(event) => {
+                const file = event.target.files?.[0] || null;
+                if (file && file.size > 64 * 1024 * 1024) { toast.error("La vidéo ne doit pas dépasser 64 Mo."); event.target.value = ""; setVideoFile(null); return; }
+                if (file && !["video/mp4", "video/quicktime", "video/webm"].includes(file.type)) { toast.error("Formats acceptés : MP4, MOV et WebM."); event.target.value = ""; setVideoFile(null); return; }
+                setVideoFile(file);
+              }} />
+              {videoFile && <p className="text-xs text-muted-foreground">{videoFile.name} · {(videoFile.size / (1024 * 1024)).toFixed(1)} Mo</p>}
+              <p className="text-xs text-muted-foreground">Sans vidéo, ElooGo publie l’image du contenu sélectionné. Avec une vidéo, elle est envoyée directement à TikTok.</p>
+            </div>}
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Découvrir le site <ExternalLink className="ml-2 h-3.5 w-3.5" /></a></div>}
             {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{socialImage(chosenMenuItem.image_url) ? <img src={socialImage(chosenMenuItem.image_url)} alt={chosenMenuItem.name} className="h-16 w-16 rounded-lg object-cover" /> : <div className="h-16 w-16 rounded-lg bg-muted" />}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p><a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?menuItem=" + chosenMenuItem.id + "#menu-item-" + chosenMenuItem.id} target="_blank" rel="noreferrer">Commander maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div></div>}
             {chosenRoom && <div className="flex items-center gap-3 rounded-xl border p-3">{socialImage(chosenRoom.data?.image || chosenRoom.data?.image_url) ? <img src={socialImage(chosenRoom.data?.image || chosenRoom.data?.image_url)} alt={chosenRoom.title} className="h-16 w-16 rounded-lg object-cover" /> : <div className="h-16 w-16 rounded-lg bg-muted" />}<div className="min-w-0"><p className="font-semibold">{chosenRoom.title}</p><p className="text-sm text-muted-foreground">Chambre · réservation sur votre site</p>{chosenRoom.amount != null && <p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenRoom.amount), tenant.currency)} / nuit</p>}<a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?recordKind=room&recordId=" + chosenRoom.id + "#social-record-" + chosenRoom.id} target="_blank" rel="noreferrer">Réserver maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div></div>}
