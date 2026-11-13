@@ -360,13 +360,22 @@ async function listAccounts(request: Request, tenantId: string) {
       }));
       const status = String(statusResult.data?.status || "");
       if (status === "PUBLISH_COMPLETE" || status === "FAILED") {
+        const postIds = Array.isArray(statusResult.data?.publicaly_available_post_id)
+          ? statusResult.data.publicaly_available_post_id
+          : [];
+        const postId = postIds.length ? String(postIds[0]) : "";
+        const username = String(account.metadata?.creator_info?.creator_username || account.username || "").replace(/^@/, "").trim();
+        const tiktokUrl = postId && username
+          ? "https://www.tiktok.com/@" + encodeURIComponent(username) + "/video/" + encodeURIComponent(postId)
+          : username ? "https://www.tiktok.com/@" + encodeURIComponent(username) : null;
         const patch: Json = status === "PUBLISH_COMPLETE"
-          ? { status: "published", published_at: new Date().toISOString(), error_code: null }
+          ? { status: "published", published_at: new Date().toISOString(), error_code: null, ...(tiktokUrl ? { external_post_url: tiktokUrl } : {}) }
           : { status: "failed", error_code: String(statusResult.data?.fail_reason || "tiktok_publish_failed").slice(0, 120) };
         await db.from("tenant_social_publications").update(patch).eq("id", post.id).eq("tenant_id", tenantId);
         post.status = patch.status;
         post.error_code = patch.error_code;
         if (patch.published_at) post.published_at = patch.published_at;
+        if (patch.external_post_url) post.external_post_url = patch.external_post_url;
       }
     } catch (error) {
       console.warn("[social tiktok publish status]", error);
@@ -525,13 +534,23 @@ async function publish(request: Request, body: Json) {
   trackingUrl.searchParams.set("utm_campaign", "eloogo_social_commerce");
   if (sourceType !== "site" && imageUrl) trackingUrl.searchParams.set("socialImage", sourceFingerprint.slice(0, 12));
   destinationUrl = trackingUrl.toString();
+  // TikTok treats URL fragments as hashtag-like text in captions. Keep the
+  // canonical order URL clean; organic Direct Post captions cannot create a
+  // clickable commerce button, so direct buyers to the profile link instead.
+  if (account.provider === "tiktok") {
+    const cleanUrl = new URL(destinationUrl);
+    cleanUrl.hash = "";
+    destinationUrl = cleanUrl.toString();
+  }
   const actionText = auth.tenant.sector === "restaurant" ? "🍽️ Commandez maintenant" : auth.tenant.sector === "hotel" ? "🛏️ Réservez votre chambre" : auth.tenant.sector === "clinic" ? "🩺 Prenez rendez-vous" : auth.tenant.sector === "construction" ? "🏗️ Demandez un devis" : auth.tenant.sector === "school" ? "🎓 Découvrez nos programmes et préinscrivez-vous" : "🛍️ Achetez maintenant";
   const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Séjour #Réservation" : auth.tenant.sector === "clinic" ? "#Santé #Clinique #RendezVous" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "school" ? "#Éducation #Formation #Préinscription" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
-  const generatedCaption = [defaultCaption.slice(0, 1500), account.provider === "instagram" ? actionText + " — lien en bio : " + destinationUrl : actionText + " : " + destinationUrl, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
-  const suppliedCaption = parsed.data.caption?.trim();
   const destinationCallout = account.provider === "instagram"
     ? actionText + " — lien en bio : " + destinationUrl
-    : actionText + " : " + destinationUrl;
+    : account.provider === "tiktok"
+      ? actionText + " — lien de commande dans la bio"
+      : actionText + " : " + destinationUrl;
+  const generatedCaption = [defaultCaption.slice(0, 1500), destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
+  const suppliedCaption = parsed.data.caption?.trim();
   const caption = suppliedCaption
     ? [suppliedCaption, suppliedCaption.includes(destinationUrl) ? "" : destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200).trim()
     : generatedCaption;
@@ -644,14 +663,34 @@ async function publish(request: Request, body: Json) {
     } else {
       return json({ error: "unsupported_provider" }, 400);
     }
-    const { error: saveError } = await db.from("tenant_social_publications").insert({
-      id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: account.provider,
-      source_type: sourceType, source_id: sourceId, caption, destination_url: destinationUrl,
-      external_post_id: externalId, external_post_url: externalUrl, status, published_at: status === "published" ? new Date().toISOString() : null,
-      created_by: auth.user.id, idempotency_key: publicationId, metadata,
-    });
-    if (saveError) return json({ error: "publication_audit_failed" }, 500);
-    return json({ publication: { id: publicationId, provider: account.provider, status, externalPostUrl: externalUrl, destinationUrl } }, 201);
+    let savedPublicationId = publicationId;
+    let pendingTikTok: { id: string } | null = null;
+    if (account.provider === "tiktok") {
+      let pendingQuery = db.from("tenant_social_publications").select("id")
+        .eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id)
+        .eq("source_type", sourceType).eq("status", "draft").eq("error_code", "manual_consent_required");
+      const pendingResult = sourceId ? await pendingQuery.eq("source_id", sourceId).maybeSingle() : await pendingQuery.is("source_id", null).maybeSingle();
+      pendingTikTok = pendingResult.data as { id: string } | null;
+    }
+    const publicationValues = {
+      caption, destination_url: destinationUrl, external_post_id: externalId, external_post_url: externalUrl,
+      status, published_at: status === "published" ? new Date().toISOString() : null,
+      error_code: null, metadata, updated_at: new Date().toISOString(),
+    };
+    if (pendingTikTok) {
+      const { error: saveError } = await db.from("tenant_social_publications").update(publicationValues)
+        .eq("id", pendingTikTok.id).eq("tenant_id", auth.tenant.id);
+      if (saveError) return json({ error: "publication_audit_failed" }, 500);
+      savedPublicationId = pendingTikTok.id;
+    } else {
+      const { error: saveError } = await db.from("tenant_social_publications").insert({
+        id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: account.provider,
+        source_type: sourceType, source_id: sourceId, ...publicationValues,
+        created_by: auth.user.id, idempotency_key: publicationId,
+      });
+      if (saveError) return json({ error: "publication_audit_failed" }, 500);
+    }
+    return json({ publication: { id: savedPublicationId, provider: account.provider, status, externalPostUrl: externalUrl, destinationUrl } }, 201);
   } catch (error) {
     const message = error instanceof Error ? error.message : "provider_publish_failed";
     await db.from("tenant_social_publications").insert({
