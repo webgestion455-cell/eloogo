@@ -42,9 +42,9 @@ export const Route = createFileRoute("/s/$slug")({
       : selectedImage.startsWith("/api/public/media/")
         ? "https://eloogo.app" + selectedImage
         : fallbackImage;
-    const ogImageType = ogImage && /\\.jpe?g(?:[?#]|$)/i.test(ogImage) ? "image/jpeg"
-      : ogImage && /\\.png(?:[?#]|$)/i.test(ogImage) ? "image/png"
-      : ogImage && /\\.webp(?:[?#]|$)/i.test(ogImage) ? "image/webp"
+    const ogImageType = ogImage && /\.jpe?g(?:[?#]|$)/i.test(ogImage) ? "image/jpeg"
+      : ogImage && /\.png(?:[?#]|$)/i.test(ogImage) ? "image/png"
+      : ogImage && /\.webp(?:[?#]|$)/i.test(ogImage) ? "image/webp"
       : undefined;
     const canonicalUrl = new URL("/s/" + encodeURIComponent(params.slug), "https://eloogo.app");
     if (loaderData.product) canonicalUrl.searchParams.set("product", String(loaderData.product.id));
@@ -75,7 +75,7 @@ export const Route = createFileRoute("/s/$slug")({
       links: [{ rel: "canonical", href: canonicalUrl.toString() }],
       scripts: [{ type: "application/ld+json", children: serializeStructuredData(jsonLd) }],
     };
-  },,
+  },
   notFoundComponent: () => (
     <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
       <h1 className="text-2xl font-semibold">Ce site n'existe pas</h1>
