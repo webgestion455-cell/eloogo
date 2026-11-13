@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171827">
+<title>Icône ElooGo — 1024 × 1024</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0d0e19;color:#fff;font:16px/1.5 Inter,system-ui,sans-serif}.panel{width:min(100%,460px);padding:24px;border:1px solid #343449;border-radius:24px;background:#171827;text-align:center;box-shadow:0 24px 80px #0006}.preview{display:block;width:min(100%,320px);aspect-ratio:1;margin:8px auto 22px;border-radius:24px;overflow:hidden}.preview svg{display:block;width:100%;height:100%}h1{font-size:22px;margin:0 0 6px}p{margin:0 0 18px;color:#b9b9ca;font-size:14px}button{width:100%;min-height:50px;border:0;border-radius:14px;background:linear-gradient(110deg,#ed4b9b,#6b5cff);color:white;font-weight:700;font-size:15px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.meta{margin-top:12px;font-size:12px;color:#9696ad}
+</style>
+</head>
+<body>
+<main class="panel">
+<div class="preview">
+<svg id="eloogo-icon" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ed4b9b"/><stop offset="1" stop-color="#6b5cff"/></linearGradient>
+<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1024" height="1024" fill="#171827"/>
+<path d="M35 80c0-19 14-31 29-31 24 0 28 62 53 62 15 0 24-12 24-31s-9-31-24-31c-25 0-29 62-53 62-15 0-29-12-29-31Z" transform="matrix(7.5 0 0 7.5 -148 -88)" fill="none" stroke="url(#mark)" stroke-width="9" stroke-linecap="round" filter="url(#glow)"/>
+<circle cx="737" cy="279" r="60" fill="#ed4b9b"/>
+</svg>
+</div>
+<h1>Icône officielle ElooGo</h1>
+<p>Image carrée PNG · 1024 × 1024 pixels · prête pour TikTok Developers.</p>
+<button id="download" type="button">Télécharger l’icône PNG 1024 × 1024</button>
+<div class="meta">Fond sombre · symbole dégradé rose et violet · sans texte</div>
+</main>
+<script>
+const button=document.getElementById("download");
+button.addEventListener("click",()=>{
+  button.disabled=true;
+  const svg=document.getElementById("eloogo-icon");
+  const source=new XMLSerializer().serializeToString(svg);
+  const url=URL.createObjectURL(new Blob([source],{type:"image/svg+xml;charset=utf-8"}));
+  const image=new Image();
+  image.onload=()=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=1024;canvas.height=1024;
+    const context=canvas.getContext("2d");
+    context.drawImage(image,0,0,1024,1024);
+    canvas.toBlob(blob=>{
+      URL.revokeObjectURL(url);
+      if(!blob){button.disabled=false;return;}
+      const pngUrl=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=pngUrl;link.download="eloogo-tiktok-icon-1024.png";
+      document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(pngUrl),1500);
+      button.disabled=false;
+    },"image/png");
+  };
+  image.onerror=()=>{URL.revokeObjectURL(url);button.disabled=false;};
+  image.src=url;
+});
+</script>
+</body>
+</html>
