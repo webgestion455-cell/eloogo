@@ -910,14 +910,15 @@ async function handler(request: Request) {
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
     const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram", "tiktok"]).neq("account_type", "facebook_profile");
     if (error) return json({ error: "social_destinations_unavailable" }, 500);
-    const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled !== false && (!Array.isArray(account.metadata?.publish_sources) || account.metadata.publish_sources.includes(parsed.data.sourceType)));
-    if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
-    const results: Json[] = [];
+    const allDestinations = destinations ?? [];
+    const selected = allDestinations.filter((account: Json) => account.provider !== "tiktok" && account.metadata?.publish_enabled !== false && (!Array.isArray(account.metadata?.publish_sources) || account.metadata.publish_sources.includes(parsed.data.sourceType)));
+    const manualTikTok = allDestinations.filter((account: Json) => account.provider === "tiktok");
+    if (!selected.length && !manualTikTok.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
+    const results: Json[] = manualTikTok.map((account: Json) => ({
+      accountId: account.id, provider: "tiktok", ok: false, skipped: true, error: "manual_consent_required",
+      message: "TikTok requiert une validation manuelle. Ouvrez Réseaux sociaux pour choisir la confidentialité et confirmer l’envoi.",
+    }));
     for (const account of selected) {
-      if (account.provider === "tiktok") {
-        results.push({ accountId: account.id, provider: "tiktok", ok: false, error: "manual_consent_required", message: "TikTok requiert une validation manuelle. Ouvrez Réseaux sociaux pour choisir la confidentialité et confirmer l’envoi." });
-        continue;
-      }
       const payload = { tenantId: auth.tenant.id, accountId: account.id, sourceType: parsed.data.sourceType, ...(parsed.data.sourceType === "menu_item" ? { menuItemId: parsed.data.sourceId } : parsed.data.sourceType === "product" ? { productId: parsed.data.sourceId } : { recordId: parsed.data.sourceId }), autoSync: true };
       const response = await publish(new Request(request.url, { method: "POST", headers: { Authorization: request.headers.get("Authorization") || "", "Content-Type": "application/json" }, body: JSON.stringify(payload) }), payload);
       const result = await response.json().catch(() => ({})) as Json;
