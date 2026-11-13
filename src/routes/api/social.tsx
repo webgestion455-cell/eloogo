@@ -747,7 +747,15 @@ async function handler(request: Request) {
       const payload = { tenantId: auth.tenant.id, accountId: account.id, sourceType: parsed.data.sourceType, ...(parsed.data.sourceType === "menu_item" ? { menuItemId: parsed.data.sourceId } : parsed.data.sourceType === "product" ? { productId: parsed.data.sourceId } : { recordId: parsed.data.sourceId }), autoSync: true };
       const response = await publish(new Request(request.url, { method: "POST", headers: { Authorization: request.headers.get("Authorization") || "", "Content-Type": "application/json" }, body: JSON.stringify(payload) }), payload);
       const result = await response.json().catch(() => ({})) as Json;
-      results.push({ accountId: account.id, provider: account.provider, ok: response.ok, ...(result.publication ? { status: result.publication.status } : { error: result.error || "publication_failed" }) });
+      results.push({
+        accountId: account.id,
+        provider: account.provider,
+        ok: response.ok,
+        ...(result.publication ? { status: result.publication.status } : {
+          error: String(result.error || "publication_failed"),
+          ...(result.message ? { message: String(result.message) } : {}),
+        }),
+      });
     }
     return json({ synced: results.filter((item) => item.ok && item.status !== "already_synced").length, results });
   }
