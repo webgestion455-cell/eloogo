@@ -377,15 +377,14 @@ async function listAccounts(request: Request, tenantId: string) {
   });
   const safeAccounts = await Promise.all((accounts ?? []).map(async (account: Json) => {
     let options = Array.isArray(account.metadata?.privacy_level_options) ? account.metadata.privacy_level_options as string[] : [];
-    const checkedAt = account.metadata?.creator_info_checked_at ? new Date(String(account.metadata.creator_info_checked_at)).getTime() : 0;
-    if (account.provider === "tiktok" && account.status === "active" && (!options.length || checkedAt < Date.now() - 6 * 60 * 60_000)) {
+    if (account.provider === "tiktok" && account.status === "active") {
       try {
         const token = await usableAccessToken(account);
         const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
         }));
         options = Array.isArray(creator.data?.privacy_level_options) ? creator.data.privacy_level_options : [];
-        const metadata = { ...(account.metadata ?? {}), privacy_level_options: options, creator_info_checked_at: new Date().toISOString() };
+        const metadata = { ...(account.metadata ?? {}), privacy_level_options: options, creator_info: { creator_nickname: creator.data?.creator_nickname ?? null, creator_username: creator.data?.creator_username ?? null, comment_disabled: Boolean(creator.data?.comment_disabled), duet_disabled: Boolean(creator.data?.duet_disabled), stitch_disabled: Boolean(creator.data?.stitch_disabled), max_video_post_duration_sec: Number(creator.data?.max_video_post_duration_sec ?? 600) }, creator_info_checked_at: new Date().toISOString() };
         await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() }).eq("id", account.id).eq("tenant_id", tenantId);
       } catch (error) {
         console.warn("[social tiktok creator info]", error);
@@ -399,7 +398,7 @@ async function listAccounts(request: Request, tenantId: string) {
     delete safe.tenant_id;
     delete safe.metadata;
     const publishSources = Array.isArray(account.metadata?.publish_sources) ? account.metadata.publish_sources : ["product", "menu_item", "room", "service"];
-    return { ...safe, privacy_level_options: options, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
+    return { ...safe, privacy_level_options: options, creator_info: account.metadata?.creator_info ?? null, publish_enabled: publishEnabled, publish_sources: publishSources, picture_url: pictureUrl };
   }));
   const { data: candidates, error: candidateError } = await db.from("tenant_social_oauth_candidates")
     .select("id,provider,account_type,account_name,username,metadata,expires_at")
@@ -430,6 +429,7 @@ async function publish(request: Request, body: Json) {
     menuItemId: z.string().uuid().optional(),
     caption: z.string().trim().max(2200).optional(),
     privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
+    consent: z.boolean().optional(), allowComment: z.boolean().optional(), allowDuet: z.boolean().optional(), allowStitch: z.boolean().optional(),
     autoSync: z.boolean().optional(),
   }).safeParse(body);
   if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (["room", "service"].includes(parsed.data.sourceType) && !parsed.data.recordId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
@@ -439,6 +439,8 @@ async function publish(request: Request, body: Json) {
     .select("*").eq("id", parsed.data.accountId).eq("tenant_id", parsed.data.tenantId).eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "social_account_not_found" }, 404);
   if (account.account_type === "facebook_profile") return json({ error: "facebook_personal_profile_read_only" }, 403);
+   if (account.provider === "tiktok" && parsed.data.autoSync) return json({ error: "tiktok_requires_explicit_user_consent", message: "TikTok exige une validation manuelle avant chaque publication." }, 403);
+   if (account.provider === "tiktok" && parsed.data.consent !== true) return json({ error: "tiktok_explicit_consent_required", message: "Confirmez votre accord avant d’envoyer ce contenu à TikTok." }, 422);
   // Manual publication remains available for every connected destination. These flags
   // govern background auto-sync only, never an explicit user publish action.
   if (parsed.data.autoSync && account.metadata?.publish_enabled === false) return json({ error: "social_destination_not_enabled" }, 403);
@@ -602,7 +604,7 @@ async function publish(request: Request, body: Json) {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
       }));
       const options = creator.data?.privacy_level_options ?? [];
-      const privacyLevel = parsed.data.privacyLevel || (options.includes("PUBLIC_TO_EVERYONE") ? "PUBLIC_TO_EVERYONE" : options[0]);
+      const privacyLevel = parsed.data.privacyLevel || "";
       if (!privacyLevel || !options.includes(privacyLevel)) return json({ error: "tiktok_privacy_level_not_allowed", allowedPrivacyLevels: options }, 422);
       if (videoMedia) {
         const source = await fetch(imageUrl);
@@ -616,7 +618,7 @@ async function publish(request: Request, body: Json) {
           method: "POST",
           headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
           body: JSON.stringify({
-            post_info: { title: (caption || sourceTitle).slice(0, 90), privacy_level: privacyLevel, disable_comment: false, disable_duet: false, disable_stitch: false, brand_organic_toggle: true, brand_content_toggle: false },
+            post_info: { title: (caption || sourceTitle).slice(0, 90), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, disable_duet: parsed.data.allowDuet !== true, disable_stitch: parsed.data.allowStitch !== true, brand_organic_toggle: true },
             source_info: { source: "FILE_UPLOAD", video_size: bytes.byteLength, chunk_size: bytes.byteLength, total_chunk_count: 1 },
           }),
         }));
@@ -630,7 +632,7 @@ async function publish(request: Request, body: Json) {
         const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
           body: JSON.stringify({
-            post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: false, auto_add_music: false, brand_organic_toggle: true, brand_content_toggle: false },
+            post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, auto_add_music: false, brand_organic_toggle: true },
             source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: [imageUrl] },
             post_mode: "DIRECT_POST", media_type: "PHOTO",
           }),
@@ -666,6 +668,10 @@ async function publishVideo(request: Request, form: FormData) {
   const accountId = String(form.get("accountId") || "");
   const caption = String(form.get("caption") || "").trim().slice(0, 2200);
   const privacyLevel = String(form.get("privacyLevel") || "");
+  const consent = String(form.get("consent") || "") === "true";
+  const allowComment = String(form.get("allowComment") || "") === "true";
+  const allowDuet = String(form.get("allowDuet") || "") === "true";
+  const allowStitch = String(form.get("allowStitch") || "") === "true";
   const file = form.get("video");
   if (!z.string().uuid().safeParse(tenantId).success || !z.string().uuid().safeParse(accountId).success || !(file instanceof File)) {
     return json({ error: "invalid_video_request" }, 400);
@@ -679,6 +685,7 @@ async function publishVideo(request: Request, form: FormData) {
   const { data: account, error: accountError } = await db.from("tenant_social_accounts")
     .select("*").eq("id", accountId).eq("tenant_id", tenantId).eq("provider", "tiktok").eq("status", "active").maybeSingle();
   if (accountError || !account) return json({ error: "tiktok_account_not_found" }, 404);
+  if (!consent) return json({ error: "tiktok_explicit_consent_required", message: "Confirmez votre accord avant d’envoyer cette vidéo à TikTok." }, 422);
   const publicationId = crypto.randomUUID();
   const destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
   const metadata: Json = { media_type: "VIDEO", file_name: file.name.slice(0, 180), file_size: file.size, video_mime_type: file.type };
@@ -700,11 +707,10 @@ async function publishVideo(request: Request, form: FormData) {
         post_info: {
           title: caption || file.name.replace(/\\.[^.]+$/, "").slice(0, 90),
           privacy_level: privacyLevel,
-          disable_comment: false,
-          disable_duet: false,
-          disable_stitch: false,
+          disable_comment: !allowComment,
+          disable_duet: !allowDuet,
+          disable_stitch: !allowStitch,
           brand_organic_toggle: true,
-          brand_content_toggle: false,
         },
         source_info: { source: "FILE_UPLOAD", video_size: file.size, chunk_size: file.size, total_chunk_count: 1 },
       }),
@@ -910,6 +916,10 @@ async function handler(request: Request) {
     if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
     const results: Json[] = [];
     for (const account of selected) {
+      if (account.provider === "tiktok") {
+        results.push({ accountId: account.id, provider: "tiktok", ok: false, error: "manual_consent_required", message: "TikTok requiert une validation manuelle. Ouvrez Réseaux sociaux pour choisir la confidentialité et confirmer l’envoi." });
+        continue;
+      }
       const payload = { tenantId: auth.tenant.id, accountId: account.id, sourceType: parsed.data.sourceType, ...(parsed.data.sourceType === "menu_item" ? { menuItemId: parsed.data.sourceId } : parsed.data.sourceType === "product" ? { productId: parsed.data.sourceId } : { recordId: parsed.data.sourceId }), autoSync: true };
       const response = await publish(new Request(request.url, { method: "POST", headers: { Authorization: request.headers.get("Authorization") || "", "Content-Type": "application/json" }, body: JSON.stringify(payload) }), payload);
       const result = await response.json().catch(() => ({})) as Json;
