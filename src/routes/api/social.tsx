@@ -131,9 +131,10 @@ async function usableAccessToken(account: Json): Promise<string> {
   let token = await decryptToken(String(account.access_token_ciphertext));
   if (account.provider !== "tiktok" || !account.token_expires_at || new Date(account.token_expires_at).getTime() > Date.now() + 5 * 60_000) return token;
   if (!account.refresh_token_ciphertext) throw new Error("social_token_expired_reconnect_required");
-  const clientKey = process.env.TIKTOK_CLIENT_KEY;
-  const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
-  if (!clientKey || !clientSecret) throw new Error("tiktok_credentials_missing");
+  const sandbox = account.metadata?.auth_environment === "sandbox";
+  const clientKey = sandbox ? process.env.TIKTOK_SANDBOX_CLIENT_KEY : process.env.TIKTOK_CLIENT_KEY;
+  const clientSecret = sandbox ? process.env.TIKTOK_SANDBOX_CLIENT_SECRET : process.env.TIKTOK_CLIENT_SECRET;
+  if (!clientKey || !clientSecret) throw new Error(sandbox ? "tiktok_sandbox_credentials_missing" : "tiktok_credentials_missing");
   const refreshToken = await decryptToken(String(account.refresh_token_ciphertext));
   const refreshed = await readJson(await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST",
@@ -307,9 +308,10 @@ async function callback(request: Request) {
       return redirectTo(slug, { social_selection: "meta" });
     }
 
-    const clientKey = process.env.TIKTOK_CLIENT_KEY;
-    const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
-    if (!clientKey || !clientSecret) throw new Error("tiktok_credentials_missing");
+    const sandbox = state.endsWith(".sandbox");
+    const clientKey = sandbox ? process.env.TIKTOK_SANDBOX_CLIENT_KEY : process.env.TIKTOK_CLIENT_KEY;
+    const clientSecret = sandbox ? process.env.TIKTOK_SANDBOX_CLIENT_SECRET : process.env.TIKTOK_CLIENT_SECRET;
+    if (!clientKey || !clientSecret) throw new Error(sandbox ? "tiktok_sandbox_credentials_missing" : "tiktok_credentials_missing");
     const tokenResponse = await readJson(await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -327,7 +329,7 @@ async function callback(request: Request) {
       refreshToken: tokenData.refresh_token ? String(tokenData.refresh_token) : null,
       expiresAt: tokenData.expires_in ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString() : null,
       scopes: String(tokenData.scope || "").split(",").filter(Boolean), connectedBy: stateRow.user_id,
-      metadata: { avatar_url: profile.avatar_url ?? null, refresh_expires_in: tokenData.refresh_expires_in ?? null },
+      metadata: { avatar_url: profile.avatar_url ?? null, refresh_expires_in: tokenData.refresh_expires_in ?? null, auth_environment: sandbox ? "sandbox" : "production" },
     });
     return redirectTo(slug, { social_connected: "tiktok" });
   } catch (error) {
@@ -769,11 +771,12 @@ async function handler(request: Request) {
   let body: Json;
   try { body = await request.json() as Json; } catch { return json({ error: "invalid_json" }, 400); }
   if (body.action === "start") {
-    const parsed = z.object({ action: z.literal("start"), tenantId: z.string().uuid(), provider: z.enum(["facebook", "instagram", "tiktok"]) }).safeParse(body);
+    const parsed = z.object({ action: z.literal("start"), tenantId: z.string().uuid(), provider: z.enum(["facebook", "instagram", "tiktok"]), environment: z.enum(["production", "sandbox"]).optional() }).safeParse(body);
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
-    const state = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const sandbox = parsed.data.provider === "tiktok" && parsed.data.environment === "sandbox";
+    const state = hex(crypto.getRandomValues(new Uint8Array(32))) + (sandbox ? ".sandbox" : "");
     const { error } = await db.from("tenant_social_oauth_states").insert({
       state_hash: await sha(state), tenant_id: auth.tenant.id, user_id: auth.user.id,
       provider: parsed.data.provider, expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -797,8 +800,9 @@ async function handler(request: Request) {
       else oauthParams.set("scope", META_SCOPES.join(","));
       target.search = oauthParams.toString();
     } else {
-      const clientKey = process.env.TIKTOK_CLIENT_KEY;
-      if (!clientKey) return json({ error: "tiktok_credentials_missing" }, 503);
+      const sandbox = parsed.data.environment === "sandbox";
+      const clientKey = sandbox ? process.env.TIKTOK_SANDBOX_CLIENT_KEY : process.env.TIKTOK_CLIENT_KEY;
+      if (!clientKey) return json({ error: sandbox ? "tiktok_sandbox_credentials_missing" : "tiktok_credentials_missing" }, 503);
       target = new URL("https://www.tiktok.com/v2/auth/authorize/");
       target.search = new URLSearchParams({ client_key: clientKey, redirect_uri: CALLBACK_URL, state, response_type: "code", scope: TIKTOK_SCOPES.join(",") }).toString();
     }
