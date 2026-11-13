@@ -102,6 +102,10 @@ async function transcodeVideo(file: File, metadata: Awaited<ReturnType<typeof re
 export async function prepareVideoForElooGo(file: File): Promise<{ file: File; info: PreparedVideoInfo }> {
   if (file.size < 1) throw new Error("Le fichier vidéo est vide.");
   if (file.size > MAX_SOURCE_BYTES) throw new Error("La vidéo source dépasse 256 Mo. Choisissez un fichier plus léger.");
+  // Files that already fit the private Supabase bucket are uploaded byte-for-byte. Do not force the browser to decode them: many Android/iPhone cameras record HEVC/H.265, which browser video elements cannot decode even though Supabase can store the original container. Metadata is optional for this upload path.
+  if (file.size <= MAX_FILE_BYTES) {
+    return { file, info: { width: 0, height: 0, duration: 0, converted: false } };
+  }
   const metadata = await readVideoMetadata(file);
   try {
     const { width, height, duration } = metadata;
