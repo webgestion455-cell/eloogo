@@ -384,7 +384,7 @@ function SocialCommercePage() {
         <div className="mt-3 space-y-2">
           {(accountsQuery.data?.publications ?? []).map((post) => <div key={post.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
             <span className="font-medium">{platformName(post.provider)}</span>
-            <span className="text-muted-foreground">{post.status === "published" ? "Publié" : post.status === "publishing" ? "En cours" : post.status === "failed" ? "Échec" : "Brouillon"}</span>
+            <span className="text-muted-foreground">{post.error_code === "manual_consent_required" ? "À confirmer sur TikTok" : post.status === "published" ? "Publié" : post.status === "publishing" ? "En cours de traitement" : post.status === "failed" ? "Échec" : "Brouillon"}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{post.caption}</span>
             {post.external_post_url && <a href={post.external_post_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline"><ExternalLink className="h-3 w-3" />Voir</a>}
             {post.error_code && <span className="w-full text-xs text-destructive">{post.error_code}</span>}
