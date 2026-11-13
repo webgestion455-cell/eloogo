@@ -234,7 +234,8 @@ function SocialCommercePage() {
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Publication impossible.";
-      if (message.includes("unaudited_client_can_only_post_to_private_accounts")) toast.error("TikTok limite encore cette application aux publications privées. Un audit est nécessaire pour publier publiquement.");
+      if (message.includes("url_ownership_unverified")) toast.error("TikTok exige la vérification du domaine eloogo.app dans les paramètres de l’application développeur avant de récupérer les photos/vidéos hébergées par ElooGo.");
+      else if (message.includes("unaudited_client_can_only_post_to_private_accounts")) toast.error("TikTok limite encore cette application aux publications privées. Un audit est nécessaire pour publier publiquement.");
       else if (message.includes("tiktok_privacy_level_not_allowed")) toast.error("Ce niveau de confidentialité n’est pas disponible pour ce compte TikTok.");
       else if (message.includes("product_image_required")) toast.error("Ajoutez une image publique au produit avant de publier sur Instagram ou TikTok.");
       else toast.error(message);
@@ -319,7 +320,9 @@ function SocialCommercePage() {
                 if (!file) { setVideoFile(null); setVideoInfo(null); return; }
                 if (!["video/mp4", "video/quicktime", "video/webm"].includes(file.type) && !/\.(mp4|mov|webm)$/i.test(file.name)) { toast.error("Formats acceptés : MP4 (H.264 recommandé), MOV et WebM."); return; }
                 try {
-                  const prepared = await prepareVideoForElooGo(file);
+                  const extension = file.name.split(".").pop()?.toLowerCase() || "";
+                  const typedFile = file.type ? file : new File([file], file.name, { type: extension === "mov" ? "video/quicktime" : "video/" + extension, lastModified: file.lastModified });
+                  const prepared = await prepareVideoForElooGo(typedFile);
                   const maxDuration = chosenAccount.creator_info?.max_video_post_duration_sec ?? 600;
                   if (prepared.info.duration > maxDuration) throw new Error("Cette vidéo dépasse la durée maximale de " + maxDuration + " secondes autorisée par ce compte TikTok.");
                   setVideoFile(prepared.file);
@@ -328,7 +331,7 @@ function SocialCommercePage() {
                 } catch (error) { setVideoFile(null); setVideoInfo(null); toast.error(error instanceof Error ? error.message : "Impossible de préparer cette vidéo."); }
               }} />
               {videoFile && videoInfo && <p className="text-xs text-muted-foreground">{videoFile.name} · {(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · {videoInfo.width} × {videoInfo.height} px · {Math.round(videoInfo.duration)} s{videoInfo.converted ? " · convertie automatiquement" : ""}</p>}
-              <p className="text-xs text-muted-foreground">MP4, MOV ou WebM · 360 à 4096 px · 23 à 60 images/s · 10 min maximum · 64 Mo. Les vidéos dépassant 4096 px sont redimensionnées automatiquement si le navigateur prend en charge l’encodage vidéo. Sans vidéo, ElooGo utilise la photo du contenu sélectionné.</p>
+              <p className="text-xs text-muted-foreground">MP4, MOV ou WebM · 360 à 4096 px · 23 à 60 images/s (limite TikTok) · durée maximale selon le compte · 64 Mo après optimisation. ElooGo vérifie la résolution et la durée, puis redimensionne/compresse automatiquement les vidéos trop lourdes ou trop grandes si le navigateur prend en charge l’encodage vidéo. Sans vidéo, ElooGo utilise la photo du contenu sélectionné.</p>
             </div>}
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Découvrir le site <ExternalLink className="ml-2 h-3.5 w-3.5" /></a></div>}
             {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{socialPreview(chosenMenuItem.image_url, chosenMenuItem.name, "h-16 w-16 rounded-lg object-cover shrink-0")}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p><a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?menuItem=" + chosenMenuItem.id + "#menu-item-" + chosenMenuItem.id} target="_blank" rel="noreferrer">Commander maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div></div>}
