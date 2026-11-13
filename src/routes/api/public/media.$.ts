@@ -16,6 +16,15 @@ export const Route = createFileRoute("/api/public/media/$")({
         if (visibilityError || !published) return new Response("Not found", { status: 404 });
 
         const extension = path.split(".").pop()?.toLowerCase();
+        const videoTypes: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+        if (videoTypes[extension ?? ""]) {
+          // Redirect to signed Storage so browsers can stream and seek via HTTP Range.
+          const { data: signed, error } = await db.storage.from("media").createSignedUrl(path, 3600);
+          if (error || !signed?.signedUrl) return new Response("Not found", { status: 404 });
+          return Response.redirect(signed.signedUrl, 302, {
+            headers: { "cache-control": "private, max-age=60", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "cross-origin" },
+          });
+        }
         const imageTypes: Record<string, string> = {
           jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
           webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", avif: "image/avif",
