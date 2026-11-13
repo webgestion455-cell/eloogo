@@ -550,29 +550,42 @@ async function publish(request: Request, body: Json) {
         return json({ publication: { id: previous.id, provider: account.provider, status: "published", externalPostUrl: previous.external_post_url, destinationUrl, updated: true } }, 200);
       }
     }
+    const videoMedia = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(imageUrl);
+    if (videoMedia) metadata = { ...metadata, media_type: "VIDEO", source_video_url: imageUrl };
     if (account.provider === "facebook") {
-      // Keep a link post so the card itself remains clickable. The public page now
-      // emits item-specific Open Graph metadata and a versioned URL for fresh scraping.
-      const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", {
-        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ message: caption, link: destinationUrl, access_token: token }),
-      }));
-      externalId = String(result.id || "");
-      externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
+      if (videoMedia) {
+        const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/videos", {
+          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ file_url: imageUrl, title: sourceTitle.slice(0, 90), description: caption, access_token: token }),
+        }));
+        externalId = String(result.id || "");
+        externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
+      } else {
+        // Keep a link post so the card itself remains clickable.
+        const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", {
+          method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ message: caption, link: destinationUrl, access_token: token }),
+        }));
+        externalId = String(result.id || "");
+        externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
+      }
     } else if (account.provider === "instagram") {
-      if (!imageUrl) return json({ error: "public_image_required_for_instagram" }, 422);
-      if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
-        return json({ error: "social_image_must_be_jpeg", message: "Ouvrez le plat ou le produit en modification et enregistrez-le pour convertir automatiquement sa photo en JPEG." }, 422);
+      if (!imageUrl) return json({ error: "public_media_required_for_instagram" }, 422);
+      if (!videoMedia && imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
+        return json({ error: "social_image_must_be_jpeg", message: "Ouvrez le contenu en modification et enregistrez-le pour préparer automatiquement sa photo en JPEG." }, 422);
       }
       const instagramApiBase = account.metadata?.auth_method === "instagram_login" ? "https://graph.instagram.com" : "https://graph.facebook.com";
       const versionPath = "/" + META_VERSION;
+      const mediaParams = videoMedia
+        ? { media_type: "REELS", video_url: imageUrl, caption, share_to_feed: "true", access_token: token }
+        : { image_url: imageUrl, caption, access_token: token };
       const create = await readJson(await fetch(instagramApiBase + versionPath + "/" + account.external_account_id + "/media", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ image_url: imageUrl, caption, access_token: token }),
+        body: new URLSearchParams(mediaParams),
       }));
       const containerId = String(create.id || "").trim();
       if (!/^\d+$/.test(containerId)) throw new Error("Instagram n’a pas retourné un identifiant de média valide.");
-      metadata = { ...metadata, instagram_container_id: containerId };
+      metadata = { ...metadata, instagram_container_id: containerId, ...(videoMedia ? { media_type: "REELS" } : {}) };
       await waitForInstagramContainer(instagramApiBase, versionPath, containerId, token);
       const published = await readJson(await fetch(instagramApiBase + versionPath + "/" + account.external_account_id + "/media_publish", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -584,22 +597,46 @@ async function publish(request: Request, body: Json) {
         externalUrl = permalink.permalink ? String(permalink.permalink) : null;
       }
     } else if (account.provider === "tiktok") {
-      if (!imageUrl) return json({ error: "public_image_required_for_tiktok" }, 422);
+      if (!imageUrl) return json({ error: "public_media_required_for_tiktok" }, 422);
       const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
       }));
       const options = creator.data?.privacy_level_options ?? [];
-      const privacyLevel = parsed.data.privacyLevel;
+      const privacyLevel = parsed.data.privacyLevel || (options.includes("PUBLIC_TO_EVERYONE") ? "PUBLIC_TO_EVERYONE" : options[0]);
       if (!privacyLevel || !options.includes(privacyLevel)) return json({ error: "tiktok_privacy_level_not_allowed", allowedPrivacyLevels: options }, 422);
-      const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
-        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
-        body: JSON.stringify({
-          post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: false, auto_add_music: false, brand_organic_toggle: true, brand_content_toggle: false },
-          source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: [imageUrl] },
-          post_mode: "DIRECT_POST", media_type: "PHOTO",
-        }),
-      }));
-      externalId = String(result.data?.publish_id || "");
+      if (videoMedia) {
+        const source = await fetch(imageUrl);
+        if (!source.ok) throw new Error("tiktok_source_video_unavailable_" + source.status);
+        const mime = (source.headers.get("content-type") || "").split(";")[0].trim();
+        const allowed = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+        if (!allowed.has(mime)) throw new Error("tiktok_source_video_type_unsupported");
+        const bytes = await source.arrayBuffer();
+        if (!bytes.byteLength || bytes.byteLength > 64 * 1024 * 1024) throw new Error("tiktok_video_size_invalid_max_64mb");
+        const init = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
+          body: JSON.stringify({
+            post_info: { title: (caption || sourceTitle).slice(0, 90), privacy_level: privacyLevel, disable_comment: false, disable_duet: false, disable_stitch: false, brand_organic_toggle: true, brand_content_toggle: false },
+            source_info: { source: "FILE_UPLOAD", video_size: bytes.byteLength, chunk_size: bytes.byteLength, total_chunk_count: 1 },
+          }),
+        }));
+        const publishId = String(init.data?.publish_id || "");
+        const uploadUrl = String(init.data?.upload_url || "");
+        if (!publishId || !uploadUrl) throw new Error("tiktok_video_upload_initialization_failed");
+        const upload = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": mime, "Content-Range": "bytes 0-" + (bytes.byteLength - 1) + "/" + bytes.byteLength }, body: bytes });
+        if (!upload.ok) throw new Error("tiktok_video_upload_failed_" + upload.status);
+        externalId = publishId;
+      } else {
+        const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
+          method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
+          body: JSON.stringify({
+            post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: false, auto_add_music: false, brand_organic_toggle: true, brand_content_toggle: false },
+            source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: [imageUrl] },
+            post_mode: "DIRECT_POST", media_type: "PHOTO",
+          }),
+        }));
+        externalId = String(result.data?.publish_id || "");
+      }
       status = "publishing";
     } else {
       return json({ error: "unsupported_provider" }, 400);
@@ -867,7 +904,7 @@ async function handler(request: Request) {
     if (!parsed.success) return json({ error: "invalid_request" }, 400);
     const auth = await authorizeTenant(request, parsed.data.tenantId);
     if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
-    const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram"]).neq("account_type", "facebook_profile");
+    const { data: destinations, error } = await db.from("tenant_social_accounts").select("id,provider,metadata").eq("tenant_id", auth.tenant.id).eq("status", "active").in("provider", ["facebook", "instagram", "tiktok"]).neq("account_type", "facebook_profile");
     if (error) return json({ error: "social_destinations_unavailable" }, 500);
     const selected = (destinations ?? []).filter((account: Json) => account.metadata?.publish_enabled !== false && (!Array.isArray(account.metadata?.publish_sources) || account.metadata.publish_sources.includes(parsed.data.sourceType)));
     if (!selected.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
