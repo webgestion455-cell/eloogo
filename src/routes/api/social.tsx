@@ -64,6 +64,26 @@ async function readJson(response: Response): Promise<Json> {
   }
   return data;
 }
+
+async function waitForInstagramContainer(apiBase: string, versionPath: string, containerId: string, token: string): Promise<void> {
+  // Instagram creates media containers asynchronously. A returned container ID
+  // is not proof that Meta has finished fetching and processing the image.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+    const status = await readJson(await fetch(
+      apiBase + versionPath + "/" + encodeURIComponent(containerId) + "?fields=status_code,status&access_token=" + encodeURIComponent(token)
+    ));
+    const code = String(status.status_code || "").toUpperCase();
+    if (code === "FINISHED") return;
+    if (code === "ERROR" || code === "EXPIRED") {
+      throw new Error("Instagram media container " + code.toLowerCase() + (status.status ? ": " + String(status.status).slice(0, 180) : ""));
+    }
+    if (code !== "IN_PROGRESS") {
+      throw new Error("Instagram media container returned unexpected status: " + (code || "missing_status"));
+    }
+  }
+  throw new Error("Instagram traite encore la photo. La publication n’a pas été envoyée ; réessayez dans quelques instants.");
+}
 async function bearerUser(request: Request) {
   const token = (request.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
@@ -548,9 +568,13 @@ async function publish(request: Request, body: Json) {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ image_url: imageUrl, caption, access_token: token }),
       }));
+      const containerId = String(create.id || "").trim();
+      if (!/^\\d+$/.test(containerId)) throw new Error("Instagram n’a pas retourné un identifiant de média valide.");
+      metadata = { ...metadata, instagram_container_id: containerId };
+      await waitForInstagramContainer(instagramApiBase, versionPath, containerId, token);
       const published = await readJson(await fetch(instagramApiBase + versionPath + "/" + account.external_account_id + "/media_publish", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ creation_id: String(create.id), access_token: token }),
+        body: new URLSearchParams({ creation_id: containerId, access_token: token }),
       }));
       externalId = String(published.id || "");
       if (externalId) {
