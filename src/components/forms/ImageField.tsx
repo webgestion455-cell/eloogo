@@ -3,12 +3,11 @@ import { toast } from "sonner";
 import { ImagePlus, Link2, Loader2, X } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
-import { createMediaPreviewUrls, createMediaUpload } from "@/lib/media.functions";
+import { createMediaPreviewUrls, createMediaUpload, createVideoConversionUpload, finalizeVideoConversion, cancelVideoConversion } from "@/lib/media.functions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
-import { prepareVideoForElooGo } from "@/lib/video.functions";
 
 async function optimizeImage(file: File, forceJpeg = false): Promise<File> {
   if (!forceJpeg && (["image/svg+xml", "image/gif"].includes(file.type) || !file.type.startsWith("image/"))) return file;
@@ -68,14 +67,20 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const sign = useServerFn(createMediaUpload);
+  const startVideoConversion = useServerFn(createVideoConversionUpload);
+  const finishVideoConversion = useServerFn(finalizeVideoConversion);
+  const stopVideoConversion = useServerFn(cancelVideoConversion);
   const preview = useServerFn(createMediaPreviewUrls);
   const onChangeRef = useRef(onChange);
   const previewRef = useRef(preview);
   const signRef = useRef(sign);
+  const startVideoRef = useRef(startVideoConversion);
+  const finishVideoRef = useRef(finishVideoConversion);
+  const stopVideoRef = useRef(stopVideoConversion);
   const conversionRef = useRef("");
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
-  useEffect(() => { previewRef.current = preview; signRef.current = sign; }, [preview, sign]);
+  useEffect(() => { previewRef.current = preview; signRef.current = sign; startVideoRef.current = startVideoConversion; finishVideoRef.current = finishVideoConversion; stopVideoRef.current = stopVideoConversion; }, [preview, sign, startVideoConversion, finishVideoConversion, stopVideoConversion]);
 
   // Existing PNG/WebP/AVIF menu and catalogue images are converted once when opened
   // for editing, so users do not have to re-upload them to publish on Instagram.
@@ -122,22 +127,46 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
     const isVideo = allowVideo && (videoTypes.includes(file.type) || ["mp4", "mov", "webm"].includes(extension));
     if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
-    const maxBytes = isVideo ? 256 * 1024 * 1024 : 5 * 1024 * 1024;
-    if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum avant optimisation)." : "Image trop lourde (5 Mo maximum).");
+    const maxBytes = isVideo ? 180 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (180 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
-      const normalizedVideoType = extension === "mov" ? "video/quicktime" : extension === "webm" ? "video/webm" : "video/mp4";
-      const typedFile = isVideo && !videoTypes.includes(file.type) ? new File([file], file.name, { type: normalizedVideoType, lastModified: file.lastModified }) : file;
-      const preparedVideo = isVideo ? await prepareVideoForElooGo(typedFile) : null;
-      const optimized = preparedVideo?.file ?? (socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file));
+      if (isVideo) {
+        const { uid, uploadURL } = await startVideoRef.current({ data: { tenantId, fileSize: file.size, fileName: file.name } });
+        let uploadCompleted = false;
+        try {
+          const form = new FormData();
+          form.append("file", file, file.name);
+          const uploaded = await fetch(uploadURL, { method: "POST", body: form });
+          if (!uploaded.ok) {
+            const details = await uploaded.text().catch(() => "");
+            throw new Error(details.slice(0, 180) || "L'envoi de la vidéo vers le convertisseur a échoué.");
+          }
+          uploadCompleted = true;
+          let convertedPath = "";
+          for (let attempt = 0; attempt < 90; attempt += 1) {
+            const result = await finishVideoRef.current({ data: { tenantId, uid } });
+            if (result.status === "complete") { convertedPath = result.path; break; }
+            await new Promise((resolve) => setTimeout(resolve, 4000));
+          }
+          if (!convertedPath) throw new Error("La conversion prend trop de temps. Réessayez avec une vidéo plus courte.");
+          onChange(`/api/public/media/${convertedPath}`);
+          toast.success("Vidéo convertie en MP4 H.264 et enregistrée dans ElooGo. Le fichier temporaire Stream a été supprimé.");
+        } catch (conversionError) {
+          if (!uploadCompleted) await stopVideoRef.current({ data: { tenantId, uid } }).catch(() => null);
+          throw conversionError;
+        }
+        return;
+      }
+      const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
       const fromName = optimized.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
       const fromType = optimized.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg").replace("quicktime", "mov") ?? "jpg";
-      const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "mp4", "mov", "webm"].includes(fromName) ? fromName : fromType;
+      const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
       const { path, token } = await sign({ data: { tenantId, ext } });
       const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, optimized, { contentType: optimized.type, cacheControl: "31536000" });
       if (error) throw error;
       onChange(`/api/public/media/${path}`);
-      toast.success(isVideo ? (preparedVideo?.info.converted ? "Vidéo redimensionnée et optimisée automatiquement, puis envoyée." : "Vidéo vérifiée et envoyée.") : optimized !== file ? "Image optimisée et envoyée" : "Image envoyée");
+      toast.success(optimized !== file ? "Image optimisée et envoyée" : "Image envoyée");
     } catch (e) {
       console.error("upload", e);
       toast.error(e instanceof Error ? e.message : "Envoi impossible. Vérifiez le format et la taille du fichier.");
@@ -184,7 +213,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM, 360 à 4096 px, 10 min maximum, 256 Mo source avant optimisation et 64 Mo après conversion. Les vidéos trop grandes ou trop lourdes sont automatiquement redimensionnées/compactées si le navigateur le permet." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM, 180 Mo maximum avant conversion et 64 Mo après conversion. La vidéo est convertie côté serveur en MP4 H.264, puis stockée dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
