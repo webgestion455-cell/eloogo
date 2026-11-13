@@ -341,14 +341,25 @@ function SocialCommercePage() {
               {chosenProduct.amount != null && <p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenProduct.amount), tenant.currency)}</p>}
               <a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?product=" + chosenProduct.id} target="_blank" rel="noreferrer">Acheter maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div>
             </div>}
-            {chosenAccount?.provider === "tiktok" && <div className="space-y-1.5">
-              <Label>Confidentialité de la publication TikTok</Label>
-              <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={privacyLevel} onChange={(e) => setPrivacyLevel(e.target.value)} disabled={!chosenAccount.privacy_level_options?.length}>
-                {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
-              </select>
-              {!chosenAccount.privacy_level_options?.length && <p className="text-xs text-muted-foreground">Impossible de récupérer les options TikTok. Reconnectez le compte puis réessayez.</p>}
+            {chosenAccount?.provider === "tiktok" && <div className="space-y-3 rounded-xl border p-3">
+              <div><p className="text-sm font-semibold">Publication TikTok pour {chosenAccount.creator_info?.creator_nickname || chosenAccount.account_name}</p><p className="mt-1 text-xs text-muted-foreground">TikTok exige une validation explicite pour chaque contenu. Aucun réglage n’est activé par défaut.</p></div>
+              <div className="space-y-1.5">
+                <Label>Confidentialité de la publication</Label>
+                <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={privacyLevel} onChange={(e) => setPrivacyLevel(e.target.value)} disabled={!chosenAccount.privacy_level_options?.length}>
+                  <option value="">Choisir la visibilité…</option>
+                  {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
+                </select>
+                {!chosenAccount.privacy_level_options?.length && <p className="text-xs text-muted-foreground">Impossible de récupérer les options TikTok. Reconnectez le compte puis réessayez.</p>}
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Autoriser les interactions</p>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowComment} disabled={Boolean(chosenAccount.creator_info?.comment_disabled)} onChange={(e) => setAllowComment(e.target.checked)} />Commentaires</label>
+                {videoFile && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowDuet} disabled={Boolean(chosenAccount.creator_info?.duet_disabled)} onChange={(e) => setAllowDuet(e.target.checked)} />Duos</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowStitch} disabled={Boolean(chosenAccount.creator_info?.stitch_disabled)} onChange={(e) => setAllowStitch(e.target.checked)} />Collages (Stitch)</label>}
+              </div>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={tiktokConsent} onChange={(e) => setTiktokConsent(e.target.checked)} /><span>Je confirme que je suis autorisé à partager ce contenu et j’autorise ElooGo à l’envoyer au compte TikTok sélectionné, avec la légende et les paramètres ci-dessus.</span></label>
+              <p className="text-xs text-muted-foreground">Après l’envoi, TikTok peut prendre quelques minutes pour traiter le contenu. Une application non auditée peut limiter la publication à « Moi uniquement ».</p>
             </div>}
-            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct) || (chosenAccount.provider === "tiktok" && !chosenAccount.privacy_level_options?.length)}>
+            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct) || (chosenAccount.provider === "tiktok" && (!chosenAccount.privacy_level_options?.length || !privacyLevel || !tiktokConsent))}>
               {busyProvider === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Publier maintenant
             </Button>
         </div>
