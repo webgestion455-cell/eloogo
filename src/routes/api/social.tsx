@@ -699,6 +699,9 @@ async function publishVideo(request: Request, form: FormData) {
       body: "{}",
     }));
     const options = creator.data?.privacy_level_options ?? [];
+    if (allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
+    if (allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
+    if (allowStitch && creator.data?.stitch_disabled) throw new Error("TikTok a désactivé Stitch pour ce compte.");
     if (!privacyLevel || !options.includes(privacyLevel)) {
       return json({ error: "tiktok_privacy_level_not_allowed", allowedPrivacyLevels: options }, 422);
     }
