@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { getPublicSite } from "@/lib/public-site.functions";
 import { getPublicSocialRecord } from "@/lib/public-social-record.functions";
@@ -46,10 +45,6 @@ function SocialRecordLandingPage() {
   const section = (site.content.sections ?? []).find((entry) => entry.type === sectionType && entry.visible)
     ?? (site.content.sections ?? []).find((entry) => entry.type === sectionType);
   const destination = "/s/" + site.tenant.slug + (section?.id ? "/" + encodeURIComponent(section.id) : "") + "#social-record-" + encodeURIComponent(record.id);
-  useEffect(() => {
-    const timer = window.setTimeout(() => window.location.replace(destination), 180);
-    return () => window.clearTimeout(timer);
-  }, [destination]);
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-14">
       <article className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border bg-card shadow-xl md:grid-cols-2">
