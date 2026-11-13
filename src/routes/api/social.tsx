@@ -397,7 +397,7 @@ async function listAccounts(request: Request, tenantId: string) {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" }, body: "{}",
         }));
         options = Array.isArray(creator.data?.privacy_level_options) ? creator.data.privacy_level_options : [];
-        creatorInfo = { creator_nickname: creator.data?.creator_nickname ?? null, creator_username: creator.data?.creator_username ?? null, comment_disabled: Boolean(creator.data?.comment_disabled), duet_disabled: Boolean(creator.data?.duet_disabled), stitch_disabled: Boolean(creator.data?.stitch_disabled), max_video_post_duration_sec: Number(creator.data?.max_video_post_duration_sec ?? 600) };
+        creatorInfo = { creator_nickname: creator.data?.creator_nickname ?? null, creator_username: creator.data?.creator_username ?? null, creator_can_post: creator.data?.creator_can_post !== false, comment_disabled: Boolean(creator.data?.comment_disabled), duet_disabled: Boolean(creator.data?.duet_disabled), stitch_disabled: Boolean(creator.data?.stitch_disabled), max_video_post_duration_sec: Number(creator.data?.max_video_post_duration_sec ?? 600) };
         const metadata = { ...(account.metadata ?? {}), privacy_level_options: options, creator_info: creatorInfo, creator_info_checked_at: new Date().toISOString() };
         await db.from("tenant_social_accounts").update({ metadata, updated_at: new Date().toISOString() }).eq("id", account.id).eq("tenant_id", tenantId);
       } catch (error) {
@@ -444,6 +444,7 @@ async function publish(request: Request, body: Json) {
     caption: z.string().trim().max(2200).optional(),
     privacyLevel: z.enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]).optional(),
     consent: z.boolean().optional(), allowComment: z.boolean().optional(), allowDuet: z.boolean().optional(), allowStitch: z.boolean().optional(),
+    brandOrganicToggle: z.boolean().optional(), brandContentToggle: z.boolean().optional(),
     autoSync: z.boolean().optional(),
   }).safeParse(body);
   if (!parsed.success || (parsed.data.sourceType === "product" && !parsed.data.productId) || (["room", "service"].includes(parsed.data.sourceType) && !parsed.data.recordId) || (parsed.data.sourceType === "menu_item" && !parsed.data.menuItemId)) return json({ error: "invalid_request" }, 400);
@@ -547,7 +548,7 @@ async function publish(request: Request, body: Json) {
   const destinationCallout = account.provider === "instagram"
     ? actionText + " — lien en bio : " + destinationUrl
     : account.provider === "tiktok"
-      ? actionText + " — lien de commande dans la bio"
+      ? ""
       : actionText + " : " + destinationUrl;
   const generatedCaption = [defaultCaption.slice(0, 1500), destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
   const suppliedCaption = parsed.data.caption?.trim();
@@ -631,6 +632,8 @@ async function publish(request: Request, body: Json) {
       }));
       const options = creator.data?.privacy_level_options ?? [];
       const privacyLevel = parsed.data.privacyLevel || "";
+      if (creator.data?.creator_can_post === false) throw new Error("Ce compte TikTok ne peut pas publier pour le moment. Réessayez plus tard.");
+      if (parsed.data.brandContentToggle && privacyLevel === "SELF_ONLY") throw new Error("Le contenu de marque ne peut pas être publié avec la visibilité privée.");
       if (parsed.data.allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
       if (parsed.data.allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
       if (parsed.data.allowStitch && creator.data?.stitch_disabled) throw new Error("TikTok a désactivé Stitch pour ce compte.");
@@ -641,7 +644,7 @@ async function publish(request: Request, body: Json) {
         const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
           body: JSON.stringify({
-            post_info: { title: (caption || sourceTitle).slice(0, 90), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, disable_duet: parsed.data.allowDuet !== true, disable_stitch: parsed.data.allowStitch !== true, brand_organic_toggle: true },
+            post_info: { title: (caption || sourceTitle).slice(0, 90), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, disable_duet: parsed.data.allowDuet !== true, disable_stitch: parsed.data.allowStitch !== true, brand_content_toggle: parsed.data.brandContentToggle === true, brand_organic_toggle: parsed.data.brandOrganicToggle === true },
             source_info: { source: "PULL_FROM_URL", video_url: imageUrl },
           }),
         }));
@@ -651,7 +654,7 @@ async function publish(request: Request, body: Json) {
         const result = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
           body: JSON.stringify({
-            post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, auto_add_music: false, brand_organic_toggle: true },
+            post_info: { title: sourceTitle.slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacyLevel, disable_comment: parsed.data.allowComment !== true, auto_add_music: false, brand_content_toggle: parsed.data.brandContentToggle === true, brand_organic_toggle: parsed.data.brandOrganicToggle === true },
             source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: [imageUrl] },
             post_mode: "DIRECT_POST", media_type: "PHOTO",
           }),
@@ -714,6 +717,8 @@ async function publishVideo(request: Request, form: FormData) {
   const allowComment = String(form.get("allowComment") || "") === "true";
   const allowDuet = String(form.get("allowDuet") || "") === "true";
   const allowStitch = String(form.get("allowStitch") || "") === "true";
+  const brandOrganicToggle = String(form.get("brandOrganicToggle") || "") === "true";
+  const brandContentToggle = String(form.get("brandContentToggle") || "") === "true";
   const file = form.get("video");
   if (!z.string().uuid().safeParse(tenantId).success || !z.string().uuid().safeParse(accountId).success || !(file instanceof File)
     || !z.enum(["product", "menu_item", "room", "service", "site"]).safeParse(sourceType).success
@@ -744,6 +749,8 @@ async function publishVideo(request: Request, form: FormData) {
       body: "{}",
     }));
     const options = creator.data?.privacy_level_options ?? [];
+    if (creator.data?.creator_can_post === false) throw new Error("Ce compte TikTok ne peut pas publier pour le moment. Réessayez plus tard.");
+    if (brandContentToggle && privacyLevel === "SELF_ONLY") throw new Error("Le contenu de marque ne peut pas être publié avec la visibilité privée.");
     if (allowComment && creator.data?.comment_disabled) throw new Error("TikTok a désactivé les commentaires pour ce compte.");
     if (allowDuet && creator.data?.duet_disabled) throw new Error("TikTok a désactivé les Duos pour ce compte.");
     if (allowStitch && creator.data?.stitch_disabled) throw new Error("TikTok a désactivé Stitch pour ce compte.");
@@ -760,7 +767,8 @@ async function publishVideo(request: Request, form: FormData) {
           disable_comment: !allowComment,
           disable_duet: !allowDuet,
           disable_stitch: !allowStitch,
-          brand_organic_toggle: true,
+          brand_content_toggle: brandContentToggle,
+          brand_organic_toggle: brandOrganicToggle,
         },
         source_info: { source: "FILE_UPLOAD", video_size: file.size, chunk_size: file.size, total_chunk_count: 1 },
       }),
