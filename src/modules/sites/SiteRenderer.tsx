@@ -119,7 +119,7 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
 
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (typeof window === "undefined" || !window.location.hash.startsWith("#menu-item-")) return;
+    if (typeof window === "undefined" || !/^#(menu-item-|social-record-)/.test(window.location.hash)) return;
     const targetId = decodeURIComponent(window.location.hash.slice(1));
     let attempts = 0;
     let cancelled = false;
