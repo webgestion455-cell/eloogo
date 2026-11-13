@@ -276,7 +276,7 @@ function RecordsPage() {
         const outcomes = result?.results ?? [];
         const succeeded = outcomes.filter((item) => item.ok);
         const failed = outcomes.filter((item) => !item.ok);
-        const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider || "Réseau social").join(", ");
+        const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider === "tiktok" ? "TikTok" : item.provider || "Réseau social").join(", ");
         if (failed.length) {
           const reasons = failed.map((item) => item.message || item.error || "échec").join(" ; ");
           toast.warning("Contenu enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + " — " + reasons);
