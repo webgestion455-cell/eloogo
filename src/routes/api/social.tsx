@@ -566,7 +566,8 @@ async function publish(request: Request, body: Json) {
           body: new URLSearchParams({ file_url: imageUrl, title: sourceTitle.slice(0, 90), description: caption, access_token: token }),
         }));
         externalId = String(result.id || "");
-        externalUrl = externalId ? "https://www.facebook.com/" + externalId : null;
+        if (!externalId) throw new Error("Facebook n’a pas confirmé la création de la publication.");
+        externalUrl = "https://www.facebook.com/" + externalId;
       } else {
         // Keep a link post so the card itself remains clickable.
         const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/feed", {
@@ -598,11 +599,12 @@ async function publish(request: Request, body: Json) {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ creation_id: containerId, access_token: token }),
       }));
-      externalId = String(published.id || "");
-      if (externalId) {
-        const permalink = await fetch(instagramApiBase + versionPath + "/" + externalId + "?fields=permalink&access_token=" + encodeURIComponent(token)).then(readJson).catch(() => ({} as Json));
-        externalUrl = permalink.permalink ? String(permalink.permalink) : null;
+      externalId = String(published.id || "").trim();
+      if (!/^\d+$/.test(externalId)) {
+        throw new Error("Instagram n’a pas confirmé la publication : identifiant du média publié absent.");
       }
+      const permalink = await fetch(instagramApiBase + versionPath + "/" + externalId + "?fields=permalink&access_token=" + encodeURIComponent(token)).then(readJson).catch(() => ({} as Json));
+      externalUrl = permalink.permalink ? String(permalink.permalink) : null;
     } else if (account.provider === "tiktok") {
       if (!imageUrl) return json({ error: "public_media_required_for_tiktok" }, 422);
       const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
@@ -918,10 +920,29 @@ async function handler(request: Request) {
     const selected = allDestinations.filter((account: Json) => account.provider !== "tiktok" && account.metadata?.publish_enabled !== false && (!Array.isArray(account.metadata?.publish_sources) || account.metadata.publish_sources.includes(parsed.data.sourceType)));
     const manualTikTok = allDestinations.filter((account: Json) => account.provider === "tiktok");
     if (!selected.length && !manualTikTok.length) return json({ synced: 0, skipped: true, reason: "no_enabled_destinations" });
-    const results: Json[] = manualTikTok.map((account: Json) => ({
-      accountId: account.id, provider: "tiktok", ok: false, skipped: true, error: "manual_consent_required",
-      message: "TikTok requiert une validation manuelle. Ouvrez Réseaux sociaux pour choisir la confidentialité et confirmer l’envoi.",
-    }));
+    const results: Json[] = [];
+    for (const account of manualTikTok) {
+      const { data: pending } = await db.from("tenant_social_publications")
+        .select("id").eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id)
+        .eq("source_type", parsed.data.sourceType).eq("source_id", parsed.data.sourceId)
+        .eq("status", "draft").eq("error_code", "manual_consent_required").limit(1).maybeSingle();
+      if (!pending) {
+        const { error: auditError } = await db.from("tenant_social_publications").insert({
+          id: crypto.randomUUID(), tenant_id: auth.tenant.id, social_account_id: account.id,
+          provider: "tiktok", source_type: parsed.data.sourceType, source_id: parsed.data.sourceId,
+          caption: "Publication en attente de votre confirmation TikTok",
+          destination_url: APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug),
+          status: "draft", error_code: "manual_consent_required", created_by: auth.user.id,
+          idempotency_key: crypto.randomUUID(),
+          metadata: { manual_consent_required: true, source_type: parsed.data.sourceType },
+        });
+        if (auditError) console.error("[social pending TikTok audit]", auditError);
+      }
+      results.push({
+        accountId: account.id, provider: "tiktok", ok: false, skipped: true, error: "manual_consent_required",
+        message: "TikTok requiert une confirmation manuelle. La publication n’a pas été envoyée.",
+      });
+    }
     for (const account of selected) {
       const payload = { tenantId: auth.tenant.id, accountId: account.id, sourceType: parsed.data.sourceType, ...(parsed.data.sourceType === "menu_item" ? { menuItemId: parsed.data.sourceId } : parsed.data.sourceType === "product" ? { productId: parsed.data.sourceId } : { recordId: parsed.data.sourceId }), autoSync: true };
       const response = await publish(new Request(request.url, { method: "POST", headers: { Authorization: request.headers.get("Authorization") || "", "Content-Type": "application/json" }, body: JSON.stringify(payload) }), payload);
