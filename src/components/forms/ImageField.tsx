@@ -80,7 +80,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   // for editing, so users do not have to re-upload them to publish on Instagram.
   useEffect(() => {
     const prefix = "/api/public/media/";
-    if (!socialCompatible || !value.startsWith(prefix)) return;
+    if (!socialCompatible || !value.startsWith(prefix) || /\\.(mp4|mov|webm)(?:[?#]|$)/i.test(value)) return;
     const path = value.slice(prefix.length);
     const [folder, filename, ...extra] = path.split("/");
     if (folder !== tenantId || !filename || extra.length || /\.jpe?g$/i.test(filename)) return;
