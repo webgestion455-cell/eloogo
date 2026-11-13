@@ -14,7 +14,7 @@ export const createMediaUpload = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: bucket } = await supabaseAdmin.storage.getBucket("media");
     const mediaOptions = {
-      fileSizeLimit: 64 * 1024 * 1024,
+      fileSizeLimit: 50 * 1024 * 1024,
       allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif", "video/mp4", "video/quicktime", "video/webm"],
     };
     if (!bucket) {
