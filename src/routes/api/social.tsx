@@ -621,6 +621,102 @@ async function publish(request: Request, body: Json) {
     return json({ error: "publication_failed", message: message.slice(0, 240) }, 502);
   }
 }
+
+async function publishVideo(request: Request, form: FormData) {
+  const tenantId = String(form.get("tenantId") || "");
+  const accountId = String(form.get("accountId") || "");
+  const caption = String(form.get("caption") || "").trim().slice(0, 2200);
+  const privacyLevel = String(form.get("privacyLevel") || "");
+  const file = form.get("video");
+  if (!z.string().uuid().safeParse(tenantId).success || !z.string().uuid().safeParse(accountId).success || !(file instanceof File)) {
+    return json({ error: "invalid_video_request" }, 400);
+  }
+  const allowedTypes = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+  if (!allowedTypes.has(file.type) || file.size < 1 || file.size > 64 * 1024 * 1024) {
+    return json({ error: "invalid_video_file", message: "Choisissez une vidéo MP4, MOV ou WebM de 64 Mo maximum." }, 422);
+  }
+  const auth = await authorizeTenant(request, tenantId);
+  if (!auth) return json({ error: "unauthorized_or_forbidden" }, 403);
+  const { data: account, error: accountError } = await db.from("tenant_social_accounts")
+    .select("*").eq("id", accountId).eq("tenant_id", tenantId).eq("provider", "tiktok").eq("status", "active").maybeSingle();
+  if (accountError || !account) return json({ error: "tiktok_account_not_found" }, 404);
+  const publicationId = crypto.randomUUID();
+  const destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
+  const metadata: Json = { media_type: "VIDEO", file_name: file.name.slice(0, 180), file_size: file.size, video_mime_type: file.type };
+  try {
+    const token = await usableAccessToken(account as Json);
+    const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
+      body: "{}",
+    }));
+    const options = creator.data?.privacy_level_options ?? [];
+    if (!privacyLevel || !options.includes(privacyLevel)) {
+      return json({ error: "tiktok_privacy_level_not_allowed", allowedPrivacyLevels: options }, 422);
+    }
+    const init = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({
+        post_info: {
+          title: caption || file.name.replace(/\\.[^.]+$/, "").slice(0, 90),
+          privacy_level: privacyLevel,
+          disable_comment: false,
+          disable_duet: false,
+          disable_stitch: false,
+          brand_organic_toggle: true,
+          brand_content_toggle: false,
+        },
+        source_info: { source: "FILE_UPLOAD", video_size: file.size, chunk_size: file.size, total_chunk_count: 1 },
+      }),
+    }));
+    const publishId = String(init.data?.publish_id || "");
+    const uploadUrl = String(init.data?.upload_url || "");
+    if (!publishId || !uploadUrl) throw new Error("tiktok_video_upload_initialization_failed");
+    const bytes = await file.arrayBuffer();
+    const upload = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": file.type,
+        "Content-Range": "bytes 0-" + (file.size - 1) + "/" + file.size,
+      },
+      body: bytes,
+    });
+    if (!upload.ok) {
+      const details = await upload.text().catch(() => "");
+      throw new Error("tiktok_video_upload_failed_" + upload.status + (details ? "_" + details.slice(0, 100) : ""));
+    }
+    const { error: saveError } = await db.from("tenant_social_publications").insert({
+      id: publicationId,
+      tenant_id: auth.tenant.id,
+      social_account_id: account.id,
+      provider: "tiktok",
+      source_type: "site",
+      source_id: null,
+      caption,
+      destination_url: destinationUrl,
+      external_post_id: publishId,
+      external_post_url: null,
+      status: "publishing",
+      published_at: null,
+      created_by: auth.user.id,
+      idempotency_key: publicationId,
+      metadata,
+    });
+    if (saveError) throw new Error("publication_audit_failed");
+    return json({ publication: { id: publicationId, provider: "tiktok", status: "publishing", destinationUrl } }, 201);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "tiktok_video_publish_failed";
+    await db.from("tenant_social_publications").insert({
+      id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: "tiktok",
+      source_type: "site", source_id: null, caption, destination_url: destinationUrl,
+      status: "failed", error_code: message.slice(0, 120), created_by: auth.user.id,
+      idempotency_key: publicationId, metadata,
+    });
+    return json({ error: "video_publication_failed", message: message.slice(0, 240) }, 502);
+  }
+}
+
 function xmlEscape(value: unknown): string {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&apos;");
 }
@@ -665,6 +761,11 @@ async function handler(request: Request) {
     return listAccounts(request, tenantId);
   }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if ((request.headers.get("content-type") || "").toLowerCase().includes("multipart/form-data")) {
+    const form = await request.formData().catch(() => null);
+    if (!form) return json({ error: "invalid_multipart_form" }, 400);
+    if (form.get("action") === "publish_video") return publishVideo(request, form);
+  }
   let body: Json;
   try { body = await request.json() as Json; } catch { return json({ error: "invalid_json" }, 400); }
   if (body.action === "start") {
