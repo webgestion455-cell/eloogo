@@ -119,11 +119,11 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   async function upload(file: File) {
     const imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"];
     const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
-    if (!imageTypes.includes(file.type) && !(allowVideo && videoTypes.includes(file.type))) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
-    const isVideo = videoTypes.includes(file.type) || (allowVideo && ["mp4", "mov", "webm"].includes(extension));
-    const maxBytes = isVideo ? 64 * 1024 * 1024 : 5 * 1024 * 1024;
-    if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo trop lourde (64 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
+    const isVideo = allowVideo && (videoTypes.includes(file.type) || ["mp4", "mov", "webm"].includes(extension));
+    if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
+    const maxBytes = isVideo ? 256 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum avant optimisation)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
       const typedFile = isVideo && !file.type ? new File([file], file.name, { type: extension === "mov" ? "video/quicktime" : "video/" + extension, lastModified: file.lastModified }) : file;
