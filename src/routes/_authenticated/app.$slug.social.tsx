@@ -238,7 +238,6 @@ function SocialCommercePage() {
     setSelectedAccount(account.id);
     setSelectedProduct(productValue);
     setCaption("");
-    document.getElementById("social-publish-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     toast.info("Contenu sélectionné. Vérifiez la légende, choisissez la confidentialité et confirmez la publication TikTok.");
   }
 
@@ -377,7 +376,7 @@ function SocialCommercePage() {
             </div>
             {chosenAccount?.provider === "tiktok" && <div className="space-y-2 rounded-xl border p-3">
               <Label htmlFor="tiktok-video-file">Ajouter une vidéo (facultatif)</Label>
-              <input id="tiktok-video-file" type="file" accept="video/*,.mp4,.mov,.webm,.mkv,.avi,.3gp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={async (event) => {
+              <input id="tiktok-video-file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={async (event) => {
                 const file = event.target.files?.[0] || null;
                 event.target.value = "";
                 if (!file) { setVideoFile(null); setVideoInfo(null); return; }
@@ -388,6 +387,9 @@ function SocialCommercePage() {
                   setVideoInfo(null);
                   toast.info("Analyse et optimisation de la vidéo sur cet appareil…");
                   const prepared = await prepareVideoForElooGo(file);
+                  if (!["video/mp4", "video/quicktime", "video/webm"].includes(prepared.file.type)) {
+                    throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
+                  }
                   const maxDuration = chosenAccount.creator_info?.max_video_post_duration_sec ?? 600;
                   if (prepared.info.duration > maxDuration) throw new Error("Cette vidéo dépasse la durée maximale de " + maxDuration + " secondes autorisée par ce compte TikTok.");
                   setVideoFile(prepared.file);
