@@ -791,14 +791,16 @@ async function publishVideo(request: Request, form: FormData) {
     const publishId = String(init.data?.publish_id || "");
     const uploadUrl = String(init.data?.upload_url || "");
     if (!publishId || !uploadUrl) throw new Error("tiktok_video_upload_initialization_failed");
-    const bytes = await file.arrayBuffer();
+    // Stream the File directly to TikTok. Do not materialize a second ArrayBuffer:
+    // on mobile devices this doubled the peak memory footprint for large videos and
+    // could terminate the Worker/browser request before TikTok received the file.
     const upload = await fetch(uploadUrl, {
       method: "PUT",
       headers: {
         "Content-Type": file.type,
         "Content-Range": "bytes 0-" + (file.size - 1) + "/" + file.size,
       },
-      body: bytes,
+      body: file,
     });
     if (!upload.ok) {
       const details = await upload.text().catch(() => "");
