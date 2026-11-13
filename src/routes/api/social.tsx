@@ -684,7 +684,7 @@ async function publish(request: Request, body: Json) {
     if (account.provider === "tiktok") {
       let pendingQuery = db.from("tenant_social_publications").select("id")
         .eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id)
-        .eq("source_type", sourceType).eq("status", "draft").eq("error_code", "manual_consent_required");
+        .eq("source_type", sourceType).eq("status", "draft").eq("error_code", "manual_consent_required").limit(1);
       const pendingResult = sourceId ? await pendingQuery.eq("source_id", sourceId).maybeSingle() : await pendingQuery.is("source_id", null).maybeSingle();
       pendingTikTok = pendingResult.data as { id: string } | null;
     }
@@ -807,7 +807,7 @@ async function publishVideo(request: Request, form: FormData) {
     let savedPublicationId = publicationId;
     let pendingQuery = db.from("tenant_social_publications").select("id")
       .eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id)
-      .eq("source_type", sourceType).eq("status", "draft").eq("error_code", "manual_consent_required");
+      .eq("source_type", sourceType).eq("status", "draft").eq("error_code", "manual_consent_required").limit(1);
     const pendingResult = sourceId ? await pendingQuery.eq("source_id", sourceId).maybeSingle() : await pendingQuery.is("source_id", null).maybeSingle();
     const pending = pendingResult.data as { id: string } | null;
     const publicationValues = {
