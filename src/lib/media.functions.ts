@@ -20,7 +20,11 @@ export const createMediaUpload = createServerFn({ method: "POST" })
     if (!bucket) {
       const { error: createError } = await supabaseAdmin.storage.createBucket("media", { public: false, ...mediaOptions });
       if (createError) throw new Error("upload_unavailable");
-    } else {
+    } else if (
+      Number(bucket.file_size_limit ?? 0) < mediaOptions.fileSizeLimit ||
+      !Array.isArray(bucket.allowed_mime_types) ||
+      !["video/mp4", "video/quicktime", "video/webm"].every((type) => bucket.allowed_mime_types.includes(type))
+    ) {
       const { error: updateError } = await supabaseAdmin.storage.updateBucket("media", mediaOptions);
       if (updateError) throw new Error("upload_unavailable");
     }
