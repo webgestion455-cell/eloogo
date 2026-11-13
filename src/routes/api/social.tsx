@@ -59,7 +59,10 @@ async function decryptToken(value: string) {
 async function readJson(response: Response): Promise<Json> {
   const data = await response.json().catch(() => ({})) as Json;
   if (!response.ok || (data.error && data.error.code !== "ok")) {
-    const message = data.error?.message || data.error?.code || data.error_description || data.message || "provider_request_failed";
+    const code = data.error?.code ? String(data.error.code) : "";
+    const detail = data.error?.message || data.error_description || data.message || "provider_request_failed";
+    const logId = data.error?.log_id || data.error?.logid || "";
+    const message = [code, detail, logId ? "log_id=" + logId : ""].filter(Boolean).join(": ");
     throw new Error(String(message).slice(0, 300));
   }
   return data;
@@ -633,6 +636,7 @@ async function publish(request: Request, body: Json) {
           }),
         }));
         externalId = String(result.data?.publish_id || "");
+        if (!externalId) throw new Error("tiktok_photo_publish_initialization_failed");
       }
       status = "publishing";
     } else {
