@@ -297,7 +297,6 @@ function SocialCommercePage() {
               </select>
               {!chosenAccount.privacy_level_options?.length && <p className="text-xs text-muted-foreground">Impossible de récupérer les options TikTok. Reconnectez le compte puis réessayez.</p>}
             </div>}
-            {chosenAccount && }
             <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct) || (chosenAccount.provider === "tiktok" && !chosenAccount.privacy_level_options?.length)}>
               {busyProvider === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Publier maintenant
             </Button>
