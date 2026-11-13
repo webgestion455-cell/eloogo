@@ -576,7 +576,7 @@ async function publish(request: Request, body: Json) {
       }
       const instagramApiBase = account.metadata?.auth_method === "instagram_login" ? "https://graph.instagram.com" : "https://graph.facebook.com";
       const versionPath = "/" + META_VERSION;
-      const mediaParams = videoMedia
+      const mediaParams: Record<string, string> = videoMedia
         ? { media_type: "REELS", video_url: imageUrl, caption, share_to_feed: "true", access_token: token }
         : { image_url: imageUrl, caption, access_token: token };
       const create = await readJson(await fetch(instagramApiBase + versionPath + "/" + account.external_account_id + "/media", {
