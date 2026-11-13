@@ -257,8 +257,17 @@ function SocialCommercePage() {
       } else {
       await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType, ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : isRoom || isService ? { recordId: selectedProduct.slice(selectedProduct.indexOf(":") + 1) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel, consent: tiktokConsent, allowComment, allowDuet, allowStitch } : {}) });
       }
-      toast.success(chosenAccount?.provider === "tiktok" ? "Contenu transmis à TikTok. Le traitement peut prendre quelques minutes ; consultez l’historique pour suivre son état." : "Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
+      toast.success(chosenAccount?.provider === "tiktok" ? "Contenu transmis à TikTok. Le traitement peut prendre quelques minutes ; le statut sera actualisé dans l’historique." : "Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
       setCaption("");
+      setSelectedAccount("");
+      setSelectedProduct("__site__");
+      setPrivacyLevel("");
+      setTiktokConsent(false);
+      setAllowComment(false);
+      setAllowDuet(false);
+      setAllowStitch(false);
+      setVideoFile(null);
+      setVideoInfo(null);
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Publication impossible.";
@@ -406,7 +415,7 @@ function SocialCommercePage() {
             <span className="font-medium">{platformName(post.provider)}</span>
             <span className="text-muted-foreground">{post.error_code === "manual_consent_required" ? "À confirmer sur TikTok" : post.status === "published" ? "Publié" : post.status === "publishing" ? "En cours de traitement" : post.status === "failed" ? "Échec" : "Brouillon"}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{post.caption}</span>
-            {post.external_post_url && <a href={post.external_post_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline"><ExternalLink className="h-3 w-3" />Voir</a>}
+            {post.external_post_url && <a href={post.external_post_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted"><ExternalLink className="h-3 w-3" />{post.provider === "tiktok" ? "Voir sur TikTok" : "Voir la publication"}</a>}
             {post.error_code === "manual_consent_required" && post.provider === "tiktok" && <div className="w-full rounded-lg bg-muted/50 p-3">
               <p className="text-xs text-muted-foreground">Cette publication n’a pas encore été envoyée. Finalisez-la dans le formulaire TikTok : confidentialité, consentement et envoi.</p>
               <Button size="sm" className="mt-2" onClick={() => continueTikTokPublication(post)}>
