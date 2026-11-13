@@ -133,7 +133,6 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     try {
       if (isVideo) {
         const { uid, uploadURL } = await startVideoRef.current({ data: { tenantId, fileSize: file.size, fileName: file.name } });
-        let uploadCompleted = false;
         try {
           const form = new FormData();
           form.append("file", file, file.name);
@@ -142,7 +141,6 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
             const details = await uploaded.text().catch(() => "");
             throw new Error(details.slice(0, 180) || "L'envoi de la vidéo vers le convertisseur a échoué.");
           }
-          uploadCompleted = true;
           let convertedPath = "";
           for (let attempt = 0; attempt < 90; attempt += 1) {
             const result = await finishVideoRef.current({ data: { tenantId, uid } });
@@ -153,7 +151,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           onChange(`/api/public/media/${convertedPath}`);
           toast.success("Vidéo convertie en MP4 H.264 et enregistrée dans ElooGo. Le fichier temporaire Stream a été supprimé.");
         } catch (conversionError) {
-          if (!uploadCompleted) await stopVideoRef.current({ data: { tenantId, uid } }).catch(() => null);
+          await stopVideoRef.current({ data: { tenantId, uid } }).catch(() => null);
           throw conversionError;
         }
         return;
