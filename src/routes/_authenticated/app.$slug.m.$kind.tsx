@@ -37,7 +37,7 @@ async function syncSocialSource(tenantId: string, sourceId: string, sourceType: 
   if (!token) return;
   const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType, sourceId }) });
   if (!response.ok) throw new Error("La synchronisation sociale n’a pas pu démarrer.");
-  return await response.json() as { synced?: number; results?: { ok: boolean; error?: string }[] };
+  return await response.json() as { synced?: number; results?: { provider?: string; ok: boolean; status?: string; error?: string }[] };
 }
 
 export type Rec = {
@@ -273,8 +273,12 @@ function RecordsPage() {
     const socialSourceType = kind.id === "product" && ["commerce", "fashion", "restaurant"].includes(tenant.sector) ? "product" : kind.id === "room" && tenant.sector === "hotel" ? "room" : kind.id === "service" && tenant.sector === "clinic" ? "service" : null;
     if (socialSourceType && payload.is_public && !["archived", "inactive", "unavailable"].includes(String(payload.status || "").toLowerCase()) && (socialSourceType !== "room" || String(payload.status || "").toLowerCase() === "disponible") && savedRecord?.id) {
       void syncSocialSource(tenant.id, String(savedRecord.id), socialSourceType).then((result) => {
-        if (result?.synced) toast.success("Publication automatique envoyée sur " + result.synced + " destination(s).");
-        else if (result?.results?.some((item) => !item.ok)) toast.warning("Contenu enregistré ; certaines publications nécessitent une vérification.");
+        const outcomes = result?.results ?? [];
+        const succeeded = outcomes.filter((item) => item.ok);
+        const failed = outcomes.filter((item) => !item.ok);
+        const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider || "Réseau social").join(", ");
+        if (failed.length) toast.warning("Contenu enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + ".");
+        else if (succeeded.length) toast.success("Publication automatique envoyée sur " + names(succeeded) + ".");
       }).catch(() => toast.warning("Contenu enregistré ; la synchronisation sociale sera à relancer."));
     }
     setEdit(null);
@@ -733,7 +737,7 @@ function FieldInput({
       : f.label;
 
   if (f.type === "image")
-    return <ImageField label={f.label} value={value} onChange={onChange} tenantId={tenantId} />;
+    return <ImageField label={f.label} value={value} onChange={onChange} tenantId={tenantId} socialCompatible={["product", "room", "service"].includes(parentKind)} />;
   if (f.type === "ref")
     return (
       <div className="space-y-1">
