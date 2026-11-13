@@ -37,7 +37,7 @@ async function syncSocialSource(tenantId: string, sourceId: string, sourceType: 
   if (!token) return;
   const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType, sourceId }) });
   if (!response.ok) throw new Error("La synchronisation sociale n’a pas pu démarrer.");
-  return await response.json() as { synced?: number; results?: { provider?: string; ok: boolean; status?: string; error?: string }[] };
+  return await response.json() as { synced?: number; results?: { provider?: string; ok: boolean; status?: string; error?: string; message?: string }[] };
 }
 
 export type Rec = {
@@ -277,8 +277,10 @@ function RecordsPage() {
         const succeeded = outcomes.filter((item) => item.ok);
         const failed = outcomes.filter((item) => !item.ok);
         const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider || "Réseau social").join(", ");
-        if (failed.length) toast.warning("Contenu enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + ".");
-        else if (succeeded.length) toast.success("Publication automatique envoyée sur " + names(succeeded) + ".");
+        if (failed.length) {
+          const reasons = failed.map((item) => item.message || item.error || "échec").join(" ; ");
+          toast.warning("Contenu enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + " — " + reasons);
+        } else if (succeeded.length) toast.success("Publication automatique envoyée sur " + names(succeeded) + ".");
       }).catch(() => toast.warning("Contenu enregistré ; la synchronisation sociale sera à relancer."));
     }
     setEdit(null);
