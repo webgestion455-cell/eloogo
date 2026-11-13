@@ -556,11 +556,17 @@ async function publish(request: Request, body: Json) {
     : account.provider === "tiktok"
       ? ""
       : actionText + " : " + destinationUrl;
-  const generatedCaption = [defaultCaption.slice(0, 1500), destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
   const suppliedCaption = parsed.data.caption?.trim();
-  const caption = suppliedCaption
-    ? [suppliedCaption, suppliedCaption.includes(destinationUrl) ? "" : destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200).trim()
-    : generatedCaption;
+  const generatedCaption = account.provider === "tiktok"
+    ? defaultCaption.slice(0, 2200)
+    : [defaultCaption.slice(0, 1500), destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
+  // TikTok requires all preset caption text to remain visible and editable.
+  // Do not silently append URLs, promotional callouts, or hidden hashtags.
+  const caption = account.provider === "tiktok"
+    ? (suppliedCaption || "").slice(0, 2200)
+    : suppliedCaption
+      ? [suppliedCaption, suppliedCaption.includes(destinationUrl) ? "" : destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200).trim()
+      : generatedCaption;
   const publicationId = crypto.randomUUID();
   let externalId: string | null = null;
   let externalUrl: string | null = null;
