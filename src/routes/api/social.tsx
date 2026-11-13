@@ -538,7 +538,12 @@ async function publish(request: Request, body: Json) {
   const hashtagSet = auth.tenant.sector === "restaurant" ? "#Restaurant #MenuDuJour #CommandeEnLigne" : auth.tenant.sector === "hotel" ? "#Hôtel #Séjour #Réservation" : auth.tenant.sector === "clinic" ? "#Santé #Clinique #RendezVous" : auth.tenant.sector === "construction" ? "#Construction #BTP #Devis" : auth.tenant.sector === "school" ? "#Éducation #Formation #Préinscription" : auth.tenant.sector === "fashion" ? "#Mode #Style #NouvelleCollection" : "#Boutique #Shopping #Nouveauté";
   const generatedCaption = [defaultCaption.slice(0, 1500), account.provider === "instagram" ? actionText + " — lien en bio : " + destinationUrl : actionText + " : " + destinationUrl, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200);
   const suppliedCaption = parsed.data.caption?.trim();
-  const caption = (suppliedCaption || generatedCaption).trim();
+  const destinationCallout = account.provider === "instagram"
+    ? actionText + " — lien en bio : " + destinationUrl
+    : actionText + " : " + destinationUrl;
+  const caption = suppliedCaption
+    ? [suppliedCaption, suppliedCaption.includes(destinationUrl) ? "" : destinationCallout, hashtagSet, "#ElooGo"].filter(Boolean).join("\n\n").slice(0, 2200).trim()
+    : generatedCaption;
   const publicationId = crypto.randomUUID();
   let externalId: string | null = null;
   let externalUrl: string | null = null;
