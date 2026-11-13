@@ -108,9 +108,17 @@ function SocialCommercePage() {
   const selectedSourceType = selectedProduct.startsWith("menu:") ? "menu_item" : selectedProduct.startsWith("room:") ? "room" : selectedProduct.startsWith("service:") ? "service" : selectedProduct === "__site__" ? "site" : "product";
   const eligibleAccounts = activeAccounts.filter((account) => account.account_type !== "facebook_profile");
   const chosenAccount = eligibleAccounts.find((a) => a.id === selectedAccount);
+  const selectedMediaValue = chosenMenuItem?.image_url || chosenRoom?.data?.image || chosenRoom?.data?.image_url || chosenService?.data?.image || chosenService?.data?.image_url || chosenProduct?.data?.image || chosenProduct?.data?.image_url || "";
+  const selectedMediaIsVideo = typeof selectedMediaValue === "string" && /\.(mp4|mov|webm)(?:[?#]|$)/i.test(selectedMediaValue);
   useEffect(() => {
     setPrivacyLevel(""); setTiktokConsent(false); setAllowComment(false); setAllowDuet(false); setAllowStitch(false); setVideoFile(null); setVideoInfo(null);
   }, [selectedAccount]);
+  useEffect(() => {
+    if (chosenAccount?.provider !== "tiktok") return;
+    const title = chosenMenuItem?.name || chosenRoom?.title || chosenService?.title || chosenProduct?.title || tenant.name;
+    const description = chosenMenuItem?.description || chosenRoom?.data?.description || chosenService?.data?.description || chosenProduct?.data?.description || "";
+    setCaption([title, typeof description === "string" ? description : ""].filter(Boolean).join("\n\n").slice(0, 2200));
+  }, [selectedAccount, selectedProduct]);
 
   useEffect(() => {
     if (search.social_connected) toast.success("Compte " + platformName(search.social_connected) + " connecté.");
@@ -203,6 +211,7 @@ function SocialCommercePage() {
   }
   async function publish() {
     if (!selectedAccount || !selectedProduct) return;
+    if (chosenAccount?.provider === "tiktok" && selectedMediaIsVideo && !videoFile) return toast.error("Pour vérifier la durée et publier cette vidéo, sélectionnez aussi le fichier vidéo original.");
     if (chosenAccount?.provider === "tiktok" && (!tiktokConsent || !privacyLevel)) return toast.error("Choisissez la confidentialité et confirmez explicitement l’envoi à TikTok.");
     setBusyProvider("publish");
     try {
@@ -357,12 +366,12 @@ function SocialCommercePage() {
               <div className="space-y-2">
                 <p className="text-sm font-medium">Autoriser les interactions</p>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowComment} disabled={Boolean(chosenAccount.creator_info?.comment_disabled)} onChange={(e) => setAllowComment(e.target.checked)} />Commentaires</label>
-                {videoFile && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowDuet} disabled={Boolean(chosenAccount.creator_info?.duet_disabled)} onChange={(e) => setAllowDuet(e.target.checked)} />Duos</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowStitch} disabled={Boolean(chosenAccount.creator_info?.stitch_disabled)} onChange={(e) => setAllowStitch(e.target.checked)} />Collages (Stitch)</label>}
+                {(videoFile || selectedMediaIsVideo) && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowDuet} disabled={Boolean(chosenAccount.creator_info?.duet_disabled)} onChange={(e) => setAllowDuet(e.target.checked)} />Duos</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={allowStitch} disabled={Boolean(chosenAccount.creator_info?.stitch_disabled)} onChange={(e) => setAllowStitch(e.target.checked)} />Collages (Stitch)</label>}
               </div>
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={tiktokConsent} onChange={(e) => setTiktokConsent(e.target.checked)} /><span>Je confirme que je suis autorisé à partager ce contenu et j’autorise ElooGo à l’envoyer au compte TikTok sélectionné, avec la légende et les paramètres ci-dessus.</span></label>
               <p className="text-xs text-muted-foreground">Après l’envoi, TikTok peut prendre quelques minutes pour traiter le contenu. Une application non auditée peut limiter la publication à « Moi uniquement ».</p>
             </div>}
-            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct) || (chosenAccount.provider === "tiktok" && (!chosenAccount.privacy_level_options?.length || !privacyLevel || !tiktokConsent))}>
+            <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct) || (chosenAccount.provider === "tiktok" && (!chosenAccount.privacy_level_options?.length || !privacyLevel || !tiktokConsent || (selectedMediaIsVideo && !videoFile)))}>
               {busyProvider === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Publier maintenant
             </Button>
         </div>
