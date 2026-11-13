@@ -442,7 +442,7 @@ function SocialCommercePage() {
                 <Label>Confidentialité de la publication</Label>
                 <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={privacyLevel} onChange={(e) => setPrivacyLevel(e.target.value)} disabled={!chosenAccount.privacy_level_options?.length}>
                   <option value="">Choisir la visibilité…</option>
-                  {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option} disabled={brandContentToggle && option === "SELF_ONLY"}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
+                  {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option} disabled={brandContentToggle && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(option)}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
                 </select>
                 {!chosenAccount.privacy_level_options?.length && <p className="text-xs text-muted-foreground">Impossible de récupérer les options TikTok. Reconnectez le compte puis réessayez.</p>}
               </div>
@@ -464,12 +464,12 @@ function SocialCommercePage() {
                     <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={brandContentToggle} onChange={(event) => {
                       const enabled = event.target.checked;
                       setBrandContentToggle(enabled);
-                      if (enabled && privacyLevel === "SELF_ONLY") setPrivacyLevel("");
+                      if (enabled && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(privacyLevel)) setPrivacyLevel("");
                     }} />
                     <span>Contenu de marque — partenariat rémunéré avec une entreprise tierce</span>
                   </label>
                   {brandOrganicToggle && <p className="text-xs text-muted-foreground">Votre contenu sera identifié comme « Contenu promotionnel ».</p>}
-                  {brandContentToggle && <p className="text-xs text-muted-foreground">Votre contenu sera identifié comme « Partenariat rémunéré ». La visibilité « Moi uniquement » n’est pas autorisée.</p>}
+                  {brandContentToggle && <p className="text-xs text-muted-foreground">Votre contenu sera identifié comme « Partenariat rémunéré ». La visibilité doit être « Public » ou « Amis mutuels » pour un partenariat de marque.</p>}
                   {!brandOrganicToggle && !brandContentToggle && <p className="text-xs text-destructive">Sélectionnez au moins une option pour continuer.</p>}
                 </div>}
               </div>
