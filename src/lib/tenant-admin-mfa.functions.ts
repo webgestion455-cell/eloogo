@@ -28,12 +28,18 @@ async function context(data: z.infer<typeof inputSchema>) {
 
   // An administrator without an email must be blocked, never silently exempted.
   const email = user.email ?? "";
+  // Resolve the tenant through the authenticated user's membership first.
+  // This avoids a slug-only lookup returning an empty row during tenant routing,
+  // which previously caused the MFA gate to fail open and the UI to say "Espace introuvable".
+  const { data: memberships, error: memberListError } = await supabaseAdmin.from("tenant_members")
+    .select("tenant_id,role").eq("user_id", user.id);
+  if (memberListError || !memberships?.length) return null;
+  const tenantIds = memberships.map((item) => item.tenant_id);
   const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants")
-    .select("id,name,slug,sector,status").eq("slug", data.slug).maybeSingle();
+    .select("id,name,slug,sector,status").in("id", tenantIds).eq("slug", data.slug).maybeSingle();
   if (tenantError || !tenant || tenant.sector === "live_chat") return null;
-  const { data: member, error: memberError } = await supabaseAdmin.from("tenant_members")
-    .select("role").eq("user_id", user.id).eq("tenant_id", tenant.id).maybeSingle();
-  if (memberError || !member) return null;
+  const member = memberships.find((item) => item.tenant_id === tenant.id);
+  if (!member) return null;
 
   let isAdmin = member.role === "owner";
   if (!isAdmin) {
@@ -55,13 +61,13 @@ export const getTenantAdminMfaStatus = createServerFn({ method: "POST" })
   .inputValidator((value: unknown) => inputSchema.parse(value))
   .handler(async ({ data }) => {
     const ctx = await context(data);
-    if (!ctx) return { required: false, verified: false };
-    if (!ctx.isAdmin) return { required: false, verified: true };
+    if (!ctx) return { required: false, verified: false, available: false };
+    if (!ctx.isAdmin) return { required: false, verified: true, available: true };
     const { data: verified, error } = await ctx.supabaseAdmin.from("tenant_admin_mfa_sessions").select("expires_at")
       .eq("tenant_id", ctx.tenant.id).eq("user_id", ctx.user.id).eq("session_id", ctx.sessionId)
       .gt("expires_at", new Date().toISOString()).maybeSingle();
-    if (error) return { required: true, verified: false };
-    return { required: true, verified: Boolean(verified) };
+    if (error) return { required: true, verified: false, available: true };
+    return { required: true, verified: Boolean(verified), available: true };
   });
 
 export const startTenantAdminMfa = createServerFn({ method: "POST" })
