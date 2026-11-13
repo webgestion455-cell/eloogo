@@ -132,7 +132,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
         const mime = prepared.file.type;
         const videoExt = mime === "video/mp4" ? "mp4" : mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "";
         if (!videoExt) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
-        if (prepared.file.size > 64 * 1024 * 1024) throw new Error("La vidéo préparée dépasse 64 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
+        if (prepared.file.size > 48 * 1024 * 1024) throw new Error("La vidéo préparée dépasse 48 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
         const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, prepared.file, {
           contentType: mime, cacheControl: "31536000",
@@ -197,7 +197,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (256 Mo maximum avant préparation, 64 Mo après optimisation locale). Le fichier est ensuite stocké dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (256 Mo maximum avant préparation, 48 Mo après optimisation locale). Le fichier est ensuite stocké dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
