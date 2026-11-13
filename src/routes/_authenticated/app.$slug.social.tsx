@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/i18n";
 
-const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional(), social_selection: z.string().optional() });
+const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional(), social_selection: z.string().optional(), tiktokSandbox: z.string().optional() });
 type SocialAccount = {
   id: string; provider: "facebook" | "instagram" | "tiktok"; account_type: string;
   account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; publish_enabled: boolean; publish_sources?: string[]; picture_url?: string | null; category?: string | null;
@@ -144,10 +144,10 @@ function SocialCommercePage() {
     return "";
   }
 
-  async function connect(provider: "facebook" | "instagram" | "tiktok") {
+  async function connect(provider: "facebook" | "instagram" | "tiktok", environment: "production" | "sandbox" = "production") {
     setBusyProvider(provider);
     try {
-      const result = await apiRequest<{ authorizationUrl: string }>("POST", tenant.id, { action: "start", provider });
+      const result = await apiRequest<{ authorizationUrl: string }>("POST", tenant.id, { action: "start", provider, ...(provider === "tiktok" ? { environment } : {}) });
       window.location.assign(result.authorizationUrl);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Connexion impossible.");
@@ -212,7 +212,6 @@ function SocialCommercePage() {
         const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + accessToken }, body: form });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.message || result.error || "Publication vidéo impossible.");
-        toast.success("Vidéo envoyée à TikTok. Son traitement peut prendre quelques minutes.");
         setVideoFile(null);
       } else {
       await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType, ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : isRoom || isService ? { recordId: selectedProduct.slice(selectedProduct.indexOf(":") + 1) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel } : {}) });
@@ -258,6 +257,7 @@ function SocialCommercePage() {
             <Button size="sm" variant="outline" onClick={() => void connect("facebook")} disabled={busyProvider !== null}>{busyProvider === "facebook" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Facebook className="mr-2 h-4 w-4" />}Facebook</Button>
             <Button size="sm" variant="outline" onClick={() => void connect("instagram")} disabled={busyProvider !== null}>{busyProvider === "instagram" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Instagram className="mr-2 h-4 w-4" />}Instagram</Button>
             <Button size="sm" variant="outline" onClick={() => void connect("tiktok")} disabled={busyProvider !== null}>{busyProvider === "tiktok" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Music2 className="mr-2 h-4 w-4" />}TikTok</Button>
+            {search.tiktokSandbox === "1" && <Button size="sm" variant="outline" onClick={() => void connect("tiktok", "sandbox")} disabled={busyProvider !== null}>TikTok · Sandbox</Button>}
           </div>
         </div>
         {accountsQuery.isLoading && <p className="mt-4 text-sm text-muted-foreground">Chargement des comptes…</p>}
