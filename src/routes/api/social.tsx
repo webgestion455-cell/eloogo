@@ -706,6 +706,8 @@ async function publish(request: Request, body: Json) {
 async function publishVideo(request: Request, form: FormData) {
   const tenantId = String(form.get("tenantId") || "");
   const accountId = String(form.get("accountId") || "");
+  const sourceType = String(form.get("sourceType") || "site");
+  const sourceId = String(form.get("sourceId") || "");
   const caption = String(form.get("caption") || "").trim().slice(0, 2200);
   const privacyLevel = String(form.get("privacyLevel") || "");
   const consent = String(form.get("consent") || "") === "true";
@@ -713,7 +715,9 @@ async function publishVideo(request: Request, form: FormData) {
   const allowDuet = String(form.get("allowDuet") || "") === "true";
   const allowStitch = String(form.get("allowStitch") || "") === "true";
   const file = form.get("video");
-  if (!z.string().uuid().safeParse(tenantId).success || !z.string().uuid().safeParse(accountId).success || !(file instanceof File)) {
+  if (!z.string().uuid().safeParse(tenantId).success || !z.string().uuid().safeParse(accountId).success || !(file instanceof File)
+    || !z.enum(["product", "menu_item", "room", "service", "site"]).safeParse(sourceType).success
+    || (sourceType !== "site" && !z.string().uuid().safeParse(sourceId).success)) {
     return json({ error: "invalid_video_request" }, 400);
   }
   const allowedTypes = new Set(["video/mp4", "video/quicktime", "video/webm"]);
@@ -727,8 +731,11 @@ async function publishVideo(request: Request, form: FormData) {
   if (accountError || !account) return json({ error: "tiktok_account_not_found" }, 404);
   if (!consent) return json({ error: "tiktok_explicit_consent_required", message: "Confirmez votre accord avant d’envoyer cette vidéo à TikTok." }, 422);
   const publicationId = crypto.randomUUID();
-  const destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
-  const metadata: Json = { media_type: "VIDEO", file_name: file.name.slice(0, 180), file_size: file.size, video_mime_type: file.type };
+  let destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug);
+  if (sourceType === "product") destinationUrl += "?product=" + encodeURIComponent(sourceId);
+  if (["room", "service"].includes(sourceType)) destinationUrl += "?recordKind=" + encodeURIComponent(sourceType) + "&recordId=" + encodeURIComponent(sourceId);
+  if (sourceType === "menu_item") destinationUrl += "?menuItem=" + encodeURIComponent(sourceId);
+  const metadata: Json = { media_type: "VIDEO", file_name: file.name.slice(0, 180), file_size: file.size, video_mime_type: file.type, source_type: sourceType };
   try {
     const token = await usableAccessToken(account as Json);
     const creator = await readJson(await fetch("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", {
@@ -774,25 +781,30 @@ async function publishVideo(request: Request, form: FormData) {
       const details = await upload.text().catch(() => "");
       throw new Error("tiktok_video_upload_failed_" + upload.status + (details ? "_" + details.slice(0, 100) : ""));
     }
-    const { error: saveError } = await db.from("tenant_social_publications").insert({
-      id: publicationId,
-      tenant_id: auth.tenant.id,
-      social_account_id: account.id,
-      provider: "tiktok",
-      source_type: "site",
-      source_id: null,
-      caption,
-      destination_url: destinationUrl,
-      external_post_id: publishId,
-      external_post_url: null,
-      status: "publishing",
-      published_at: null,
-      created_by: auth.user.id,
-      idempotency_key: publicationId,
-      metadata,
-    });
-    if (saveError) throw new Error("publication_audit_failed");
-    return json({ publication: { id: publicationId, provider: "tiktok", status: "publishing", destinationUrl } }, 201);
+    let savedPublicationId = publicationId;
+    let pendingQuery = db.from("tenant_social_publications").select("id")
+      .eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id)
+      .eq("source_type", sourceType).eq("status", "draft").eq("error_code", "manual_consent_required");
+    const pendingResult = sourceId ? await pendingQuery.eq("source_id", sourceId).maybeSingle() : await pendingQuery.is("source_id", null).maybeSingle();
+    const pending = pendingResult.data as { id: string } | null;
+    const publicationValues = {
+      caption, destination_url: destinationUrl, external_post_id: publishId, external_post_url: null,
+      status: "publishing", published_at: null, error_code: null, metadata, updated_at: new Date().toISOString(),
+    };
+    if (pending) {
+      const { error: saveError } = await db.from("tenant_social_publications").update(publicationValues)
+        .eq("id", pending.id).eq("tenant_id", auth.tenant.id);
+      if (saveError) throw new Error("publication_audit_failed");
+      savedPublicationId = pending.id;
+    } else {
+      const { error: saveError } = await db.from("tenant_social_publications").insert({
+        id: publicationId, tenant_id: auth.tenant.id, social_account_id: account.id, provider: "tiktok",
+        source_type: sourceType, source_id: sourceId || null, ...publicationValues,
+        created_by: auth.user.id, idempotency_key: publicationId,
+      });
+      if (saveError) throw new Error("publication_audit_failed");
+    }
+    return json({ publication: { id: savedPublicationId, provider: "tiktok", status: "publishing", destinationUrl } }, 201);
   } catch (error) {
     const message = error instanceof Error ? error.message : "tiktok_video_publish_failed";
     await db.from("tenant_social_publications").insert({
