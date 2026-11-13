@@ -63,3 +63,99 @@ export const createMediaPreviewUrls = createServerFn({ method: "POST" })
     }));
     return { urls };
   });
+
+
+const STREAM_API = "https://api.cloudflare.com/client/v4";
+const MAX_STREAM_SOURCE_BYTES = 180 * 1024 * 1024;
+const MAX_FINAL_VIDEO_BYTES = 64 * 1024 * 1024;
+
+async function streamRequest(path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: unknown) {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.CLOUDFLARE_STREAM_API_TOKEN;
+  if (!accountId || !token) throw new Error("La conversion vidéo n'est pas configurée sur le serveur.");
+  const response = await fetch(`${STREAM_API}/accounts/${accountId}/stream${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const payload = await response.json().catch(() => null) as { success?: boolean; result?: any; errors?: Array<{ message?: string; code?: number }> } | null;
+  if (!response.ok || !payload?.success) {
+    const message = payload?.errors?.[0]?.message || `Cloudflare Stream a répondu HTTP ${response.status}.`;
+    if (/storage capacity exceeded|allocated 0 minutes/i.test(message)) {
+      throw new Error("Cloudflare Stream n'a aucune capacité de stockage disponible. Une capacité Stream doit être activée avant de convertir des vidéos.");
+    }
+    throw new Error(message);
+  }
+  return payload.result;
+}
+
+/** Creates a short-lived, tenant-bound Stream upload. Stream is only a temporary transcoder. */
+export const createVideoConversionUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    tenantId: z.string().uuid(),
+    fileSize: z.number().int().positive().max(MAX_STREAM_SOURCE_BYTES),
+    fileName: z.string().min(1).max(180),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: member } = await context.supabase.rpc("is_tenant_member", { _tenant: data.tenantId });
+    if (!member) throw new Error("forbidden");
+    const scheduledDeletion = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const result = await streamRequest("/direct_upload", "POST", {
+      maxDurationSeconds: 600,
+      maxSizeBytes: MAX_STREAM_SOURCE_BYTES,
+      creator: data.tenantId,
+      scheduledDeletion,
+      meta: { name: data.fileName.slice(0, 120), tenantId: data.tenantId, purpose: "eloogo-temporary-transcode" },
+    });
+    if (!result?.uid || !result?.uploadURL) throw new Error("Cloudflare n'a pas fourni de lien d'envoi vidéo.");
+    return { uid: String(result.uid), uploadURL: String(result.uploadURL) };
+  });
+
+/** Polls Stream, downloads its H.264 MP4 rendition, stores it in ElooGo, then deletes the temporary Stream asset. */
+export const finalizeVideoConversion = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), uid: z.string().regex(/^[a-f0-9]{32}$/i) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { data: member } = await context.supabase.rpc("is_tenant_member", { _tenant: data.tenantId });
+    if (!member) throw new Error("forbidden");
+    const video = await streamRequest(`/${data.uid}`);
+    if (video?.creator !== data.tenantId || video?.meta?.tenantId !== data.tenantId) throw new Error("Cette vidéo temporaire n'appartient pas à cet espace ElooGo.");
+    if (video?.status?.state === "error") {
+      await streamRequest(`/${data.uid}`, "DELETE").catch(() => null);
+      throw new Error("Cloudflare n'a pas pu encoder cette vidéo. Essayez un fichier MP4, MOV ou WebM.");
+    }
+    if (video?.status?.state !== "ready" || video?.readyToStream !== true) {
+      return { status: "processing" as const };
+    }
+
+    let download = await streamRequest(`/${data.uid}/downloads`);
+    if (!download?.default) {
+      download = await streamRequest(`/${data.uid}/downloads`, "POST");
+    }
+    if (download?.default?.status !== "ready" || !download?.default?.url) {
+      return { status: "processing" as const };
+    }
+
+    const response = await fetch(String(download.default.url));
+    if (!response.ok) throw new Error("Le MP4 optimisé n'est pas encore téléchargeable.");
+    const declaredSize = Number(response.headers.get("content-length") || 0);
+    if (declaredSize > MAX_FINAL_VIDEO_BYTES) {
+      await streamRequest(`/${data.uid}`, "DELETE").catch(() => null);
+      throw new Error("La vidéo optimisée dépasse la limite de 64 Mo. Raccourcissez la vidéo puis réessayez.");
+    }
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_FINAL_VIDEO_BYTES) {
+      await streamRequest(`/${data.uid}`, "DELETE").catch(() => null);
+      throw new Error("La vidéo optimisée dépasse la limite de stockage ElooGo (64 Mo).");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const path = `${data.tenantId}/${crypto.randomUUID()}.mp4`;
+    const { error } = await supabaseAdmin.storage.from("media").upload(path, new Blob([bytes], { type: "video/mp4" }), {
+      contentType: "video/mp4", cacheControl: "31536000", upsert: false,
+    });
+    if (error) throw new Error("Impossible d'enregistrer le MP4 optimisé dans le stockage ElooGo.");
+    await streamRequest(`/${data.uid}`, "DELETE").catch((error) => console.error("[ElooGo] temporary Stream cleanup failed", error));
+    return { status: "complete" as const, path };
+  });
