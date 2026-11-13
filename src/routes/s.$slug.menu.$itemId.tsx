@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { getPublicSite } from "@/lib/public-site.functions";
 import { formatMoney } from "@/lib/i18n";
@@ -48,10 +47,6 @@ function MenuItemSocialPage() {
   const menuSection = (site.content.sections ?? []).find((section) => section.type === "menu" && section.visible)
     ?? (site.content.sections ?? []).find((section) => section.type === "menu");
   const menuUrl = "/s/" + site.tenant.slug + (menuSection?.id ? "/" + encodeURIComponent(menuSection.id) : "") + "#menu-item-" + encodeURIComponent(item.id);
-  useEffect(() => {
-    const timer = window.setTimeout(() => window.location.replace(menuUrl), 180);
-    return () => window.clearTimeout(timer);
-  }, [menuUrl]);
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-14">
       <article className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border bg-card shadow-xl md:grid-cols-2">
@@ -62,7 +57,7 @@ function MenuItemSocialPage() {
           {item.description && <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-muted-foreground">{item.description}</p>}
           <p className="mt-6 text-2xl font-bold">{formatMoney(Number(item.price), site.tenant.currency)}</p>
           <a href={menuUrl} className="mt-8 inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-sm transition hover:opacity-90">Ouvrir ce plat dans Notre carte</a>
-          <p className="mt-3 text-xs text-muted-foreground">Ouverture de Notre carte à l’emplacement exact de ce plat…</p>
+          <p className="mt-3 text-xs text-muted-foreground">Vous pouvez retrouver ce plat directement dans la carte du restaurant.</p>
         </div>
       </article>
     </main>
