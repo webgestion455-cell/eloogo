@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getPublicSite } from "@/lib/public-site.functions";
+import { getPublicProduct } from "@/lib/public-product.functions";
+import type { CatalogProduct } from "@/modules/sites/product-catalog";
 import { SiteRenderer } from "@/modules/sites/SiteRenderer";
 import type { SiteContent } from "@/modules/sites/templates";
 import { db } from "@/lib/db";
@@ -10,23 +12,28 @@ import { buildSectorStructuredData, serializeStructuredData } from "@/modules/si
 import { createMediaPreviewUrls } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/s/$slug")({
-  validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional() }),
-  loader: async ({ params }) => {
+  validateSearch: z.object({ table: z.string().max(20).optional(), preview: z.string().optional(), product: z.string().uuid().optional() }),
+  loaderDeps: ({ search }) => ({ product: search.product }),
+  loader: async ({ params, deps }) => {
     const site = await getPublicSite({ data: { slug: params.slug } });
     if (!site) throw notFound();
-    return { site };
+    const product = deps.product ? await getPublicProduct({ data: { slug: params.slug, productId: deps.product } }) : null;
+    if (deps.product && !product) throw notFound();
+    return { site, product };
   },
   head: ({ loaderData, params }) => {
     if (!loaderData) return { meta: [{ title: "Site introuvable" }, { name: "robots", content: "noindex" }] };
     const { content, tenant } = loaderData.site;
+    const title = loaderData.product ? loaderData.product.title + " — " + tenant.name : content.seo.title;
+    const description = loaderData.product ? String(loaderData.product.data.description || content.seo.description).slice(0, 300) : content.seo.description;
     const img = content.seo.ogImage?.startsWith("https://") ? content.seo.ogImage : undefined;
     const jsonLd = buildSectorStructuredData(tenant);
     return {
       meta: [
-        { title: content.seo.title },
-        { name: "description", content: content.seo.description },
-        { property: "og:title", content: content.seo.title },
-        { property: "og:description", content: content.seo.description },
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
         { property: "og:type", content: "website" },
         { name: "twitter:card", content: "summary_large_image" },
         ...(img ? [{ property: "og:image", content: img }, { name: "twitter:image", content: img }] : []),
@@ -73,7 +80,7 @@ function applyPreviewMedia(content: SiteContent, urls: Record<string, string>): 
 }
 
 function PublicSitePage() {
-  const { site } = Route.useLoaderData();
+  const { site, product } = Route.useLoaderData();
   const { table, preview } = Route.useSearch();
   const pathname = useLocation({ select: (location) => location.pathname });
   const isProductDetail = pathname.startsWith(`/s/${site.tenant.slug}/produit/`);
@@ -104,7 +111,7 @@ function PublicSitePage() {
   // Product-detail routes share the public-site layout. Render the matched child route
   // instead of the homepage so its resolved product, recommendations and actions are visible.
   if (isProductDetail) return <Outlet />;
-
+  if (product) return <SiteRenderer site={site} content={site.content} table={table} productId={product.id} productRecord={product as CatalogProduct} />;
   return (
     <>
       {draft && <div className="sticky top-0 z-50 bg-brass py-1 text-center text-xs font-semibold text-brass-foreground">Aperçu du brouillon — non publié</div>}
