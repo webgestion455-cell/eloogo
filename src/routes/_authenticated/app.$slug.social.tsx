@@ -330,7 +330,8 @@ function SocialCommercePage() {
                 if (!["video/mp4", "video/quicktime", "video/webm"].includes(file.type) && !/\.(mp4|mov|webm)$/i.test(file.name)) { toast.error("Formats acceptés : MP4 (H.264 recommandé), MOV et WebM."); return; }
                 try {
                   const extension = file.name.split(".").pop()?.toLowerCase() || "";
-                  const typedFile = file.type ? file : new File([file], file.name, { type: extension === "mov" ? "video/quicktime" : "video/" + extension, lastModified: file.lastModified });
+                  const normalizedVideoType = extension === "mov" ? "video/quicktime" : extension === "webm" ? "video/webm" : "video/mp4";
+                  const typedFile = ["video/mp4", "video/quicktime", "video/webm"].includes(file.type) ? file : new File([file], file.name, { type: normalizedVideoType, lastModified: file.lastModified });
                   const prepared = await prepareVideoForElooGo(typedFile);
                   const maxDuration = chosenAccount.creator_info?.max_video_post_duration_sec ?? 600;
                   if (prepared.info.duration > maxDuration) throw new Error("Cette vidéo dépasse la durée maximale de " + maxDuration + " secondes autorisée par ce compte TikTok.");
