@@ -1,50 +1,123 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ImagePlus, Link2, Loader2, X } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
-import { createMediaUpload } from "@/lib/media.functions";
+import { createMediaPreviewUrls, createMediaUpload } from "@/lib/media.functions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
 
-async function optimizeImage(file: File): Promise<File> {
-  if (["image/svg+xml", "image/gif"].includes(file.type) || !file.type.startsWith("image/")) return file;
-  if (typeof createImageBitmap !== "function") return file;
+async function optimizeImage(file: File, forceJpeg = false): Promise<File> {
+  if (!forceJpeg && (["image/svg+xml", "image/gif"].includes(file.type) || !file.type.startsWith("image/"))) return file;
+  if (typeof createImageBitmap !== "function") {
+    if (forceJpeg) throw new Error("jpeg_conversion_unavailable");
+    return file;
+  }
+  let bitmap: ImageBitmap | null = null;
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
+    bitmap = await createImageBitmap(file);
+    const maxDimension = forceJpeg ? 1800 : 1920;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    let width = Math.max(1, Math.round(bitmap.width * scale));
+    let height = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
     const context = canvas.getContext("2d");
-    if (!context) { bitmap.close(); return file; }
-    context.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+    if (!context) {
+      if (forceJpeg) throw new Error("jpeg_conversion_unavailable");
+      return file;
+    }
+    const encode = async (quality: number) => {
+      canvas.width = width;
+      canvas.height = height;
+      if (forceJpeg) {
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, width, height);
+      }
+      context.drawImage(bitmap!, 0, 0, width, height);
+      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, forceJpeg ? "image/jpeg" : "image/webp", quality));
+    };
+    let blob = await encode(forceJpeg ? 0.88 : 0.82);
+    if (forceJpeg && blob && blob.size > 5 * 1024 * 1024) {
+      const reduce = Math.min(1, 1400 / Math.max(width, height));
+      width = Math.max(1, Math.round(width * reduce));
+      height = Math.max(1, Math.round(height * reduce));
+      blob = await encode(0.78);
+    }
+    if (forceJpeg) {
+      if (!blob || blob.type !== "image/jpeg" || blob.size > 5 * 1024 * 1024) throw new Error("jpeg_conversion_failed");
+      const base = file.name.replace(/\.[^.]+$/, "") || "image";
+      return new File([blob], `${base}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+    }
     if (!blob || blob.size >= file.size || blob.type !== "image/webp") return file;
     const base = file.name.replace(/\.[^.]+$/, "") || "image";
     return new File([blob], `${base}.webp`, { type: "image/webp", lastModified: Date.now() });
-  } catch {
+  } catch (error) {
+    if (forceJpeg) throw error;
     return file;
+  } finally {
+    bitmap?.close();
   }
 }
 
 /** Upload a file into the tenant's media folder, or paste a link — both supported. */
-export function ImageField({ label, hint, value, onChange, tenantId }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string }) {
+export function ImageField({ label, hint, value, onChange, tenantId, socialCompatible = false }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string; socialCompatible?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const sign = useServerFn(createMediaUpload);
+  const preview = useServerFn(createMediaPreviewUrls);
+  const onChangeRef = useRef(onChange);
+  const conversionRef = useRef("");
+
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+
+  // Existing PNG/WebP/AVIF menu and catalogue images are converted once when opened
+  // for editing, so users do not have to re-upload them to publish on Instagram.
+  useEffect(() => {
+    const prefix = "/api/public/media/";
+    if (!socialCompatible || !value.startsWith(prefix)) return;
+    const path = value.slice(prefix.length);
+    const [folder, filename, ...extra] = path.split("/");
+    if (folder !== tenantId || !filename || extra.length || /\.jpe?g$/i.test(filename)) return;
+    if (conversionRef.current === value) return;
+    conversionRef.current = value;
+    let cancelled = false;
+    const convertExisting = async () => {
+      setBusy(true);
+      try {
+        const { urls } = await preview({ data: { tenantId, paths: [path] } });
+        const signedUrl = urls[path];
+        if (!signedUrl) throw new Error("media_preview_unavailable");
+        const response = await fetch(signedUrl);
+        if (!response.ok) throw new Error("media_download_failed");
+        const blob = await response.blob();
+        const source = new File([blob], filename, { type: blob.type || "image/webp" });
+        const jpeg = await optimizeImage(source, true);
+        const { path: jpegPath, token } = await sign({ data: { tenantId, ext: "jpg" } });
+        const { error } = await db.storage.from("media").uploadToSignedUrl(jpegPath, token, jpeg, { contentType: "image/jpeg", cacheControl: "31536000" });
+        if (error) throw error;
+        if (!cancelled) {
+          onChangeRef.current(prefix + jpegPath);
+          toast.success("Photo préparée automatiquement en JPEG pour Facebook et Instagram.");
+        }
+      } catch (error) {
+        console.error("social image conversion", error);
+        if (!cancelled) toast.error("Impossible de convertir cette photo. Importez une image JPG/JPEG pour la publication sociale.");
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    };
+    void convertExisting();
+    return () => { cancelled = true; };
+  }, [socialCompatible, value, tenantId, preview, sign]);
   async function upload(file: File) {
     if (!["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"].includes(file.type)) return toast.error("Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     if (file.size > 5 * 1024 * 1024) return toast.error("Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
-      const optimized = await optimizeImage(file);
+      const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
       const fromName = optimized.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
       const fromType = optimized.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg") ?? "jpg";
       const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
@@ -79,7 +152,21 @@ export function ImageField({ label, hint, value, onChange, tenantId }: { label: 
             {value && <Button type="button" variant="ghost" size="icon" aria-label="Retirer l'image" onClick={() => onChange("")}><X className="h-4 w-4" /></Button>}
           </div>
         ) : (
-          <div className="relative flex-1"><Link2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="https://exemple.com/image.jpg" value={value} onChange={(e) => onChange(e.target.value)} /></div>
+          <div className="relative flex-1"><Link2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="https://exemple.com/image.jpg" value={value} onChange={(e) => {
+            const next = e.target.value;
+            if (socialCompatible && /^https?:\/\//i.test(next)) {
+              try {
+                if (!/\.jpe?g$/i.test(new URL(next).pathname)) {
+                  toast.error("Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
+                  return;
+                }
+              } catch {
+                toast.error("Lien d’image invalide.");
+                return;
+              }
+            }
+            onChange(next);
+          }} /></div>
         )}
       </div>
       <p className="text-xs text-muted-foreground">{hint ?? "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum."}</p>
