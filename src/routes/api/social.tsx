@@ -399,37 +399,6 @@ function mediaUrl(value: unknown, tenantId: string): string {
   if (raw.startsWith(tenantId + "/")) return APP_URL + "/api/public/media/" + raw;
   return "";
 }
-async function socialImage(request: Request) {
-  const url = new URL(request.url);
-  const tenantId = url.searchParams.get("tenantId") || "";
-  const path = url.searchParams.get("path") || "";
-  const pathPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[\w.-]{1,120}$/i;
-  if (!z.string().uuid().safeParse(tenantId).success || !pathPattern.test(path) || !path.startsWith(tenantId + "/")) {
-    return new Response("Not found", { status: 404 });
-  }
-  const { data: isPublic, error } = await db.rpc("is_published_media", { p_path: path });
-  if (error || !isPublic) return new Response("Not found", { status: 404 });
-  try {
-    const sourceUrl = APP_URL + "/api/public/media/" + path;
-    const transformed = await fetch(sourceUrl, {
-      cf: { image: { format: "jpeg", width: 2000, fit: "scale-down", quality: 88, anim: false } },
-    } as RequestInit);
-    if (!transformed.ok) return new Response("Image conversion unavailable", { status: 502 });
-    const contentType = (transformed.headers.get("content-type") || "").toLowerCase();
-    if (!contentType.startsWith("image/jpeg")) return new Response("JPEG conversion unavailable", { status: 502 });
-    return new Response(transformed.body, {
-      headers: {
-        "Content-Type": "image/jpeg",
-        "Cache-Control": "public, max-age=86400, s-maxage=31536000",
-        "X-Content-Type-Options": "nosniff",
-        "Cross-Origin-Resource-Policy": "cross-origin",
-      },
-    });
-  } catch (error) {
-    console.error("[social image conversion]", error);
-    return new Response("Image conversion unavailable", { status: 502 });
-  }
-}
 async function publish(request: Request, body: Json) {
   const parsed = z.object({
     tenantId: z.string().uuid(), accountId: z.string().uuid(),
@@ -517,14 +486,6 @@ async function publish(request: Request, body: Json) {
     defaultCaption = [sourceTitle, brand.tagline, hero.title, hero.subtitle].filter(Boolean).join("\n\n");
   }
 
-  // Convert tenant-hosted media to a public JPEG rendition before sending it to Meta.
-  // Instagram's publishing API requires a supported JPEG image; the stored original
-  // remains untouched and the public product/menu image URL is not changed.
-  const publicMediaPrefix = APP_URL + "/api/public/media/";
-  if (imageUrl.startsWith(publicMediaPrefix)) {
-    const mediaPath = imageUrl.slice(publicMediaPrefix.length);
-    imageUrl = APP_URL + "/api/social/image?tenantId=" + encodeURIComponent(auth.tenant.id) + "&path=" + encodeURIComponent(mediaPath);
-  }
   const sourceFingerprint = await sha(JSON.stringify({ sourceType, sourceId, sourceTitle, defaultCaption, imageUrl, destinationUrl }));
   const { data: recentPublications } = await db.from("tenant_social_publications").select("id,metadata,status,external_post_id,external_post_url").eq("tenant_id", auth.tenant.id).eq("social_account_id", account.id).eq("source_type", sourceType).eq("source_id", sourceId).order("created_at", { ascending: false }).limit(20);
   if (parsed.data.autoSync && (recentPublications ?? []).some((item: Json) => item.metadata?.source_fingerprint === sourceFingerprint && item.status !== "failed")) return json({ publication: { provider: account.provider, status: "already_synced", skipped: true } }, 200);
@@ -568,6 +529,9 @@ async function publish(request: Request, body: Json) {
     }
     if (account.provider === "facebook") {
       if (imageUrl && sourceType !== "site") {
+        if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
+          return json({ error: "social_image_must_be_jpeg", message: "Ouvrez le plat ou le produit en modification et enregistrez-le pour convertir automatiquement sa photo en JPEG." }, 422);
+        }
         // Publish the exact source photo instead of relying on Facebook's link scraper,
         // which may otherwise select the restaurant's generic site/hero image.
         const result = await readJson(await fetch("https://graph.facebook.com/" + META_VERSION + "/" + account.external_account_id + "/photos", {
@@ -588,6 +552,9 @@ async function publish(request: Request, body: Json) {
       }
     } else if (account.provider === "instagram") {
       if (!imageUrl) return json({ error: "public_image_required_for_instagram" }, 422);
+      if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
+        return json({ error: "social_image_must_be_jpeg", message: "Ouvrez le plat ou le produit en modification et enregistrez-le pour convertir automatiquement sa photo en JPEG." }, 422);
+      }
       const instagramApiBase = account.metadata?.auth_method === "instagram_login" ? "https://graph.instagram.com" : "https://graph.facebook.com";
       const versionPath = "/" + META_VERSION;
       const create = await readJson(await fetch(instagramApiBase + versionPath + "/" + account.external_account_id + "/media", {
@@ -679,7 +646,6 @@ export async function catalogFeed(request: Request) {
 }
 async function handler(request: Request) {
   const url = new URL(request.url);
-  if (request.method === "GET" && url.pathname.endsWith("/image")) return socialImage(request);
   if (request.method === "GET" && url.pathname.endsWith("/catalog")) return catalogFeed(request);
   if (request.method === "GET" && url.searchParams.has("state") && (url.searchParams.has("code") || url.searchParams.has("error"))) return callback(request);
   if (request.method === "GET") {
