@@ -102,7 +102,7 @@ function MenuPage() {
         const outcomes = result?.results ?? [];
         const succeeded = outcomes.filter((item) => item.ok);
         const failed = outcomes.filter((item) => !item.ok);
-        const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider || "Réseau social").join(", ");
+        const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider === "tiktok" ? "TikTok" : item.provider || "Réseau social").join(", ");
         if (failed.length) {
           const reasons = failed.map((item) => item.message || item.error || "échec").join(" ; ");
           toast.warning("Plat enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + " — " + reasons);
@@ -207,12 +207,9 @@ function MenuPage() {
                   >
                     <div className="flex items-center gap-3 w-full sm:w-auto min-w-0">
                       {i.image_url ? (
-                        <img
-                          src={i.image_url}
-                          alt={i.name}
-                          className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-xl object-cover border"
-                          loading="lazy"
-                        />
+                        /\.(mp4|mov|webm)(?:[?#]|$)/i.test(i.image_url)
+                          ? <video src={i.image_url} className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-xl object-cover border" muted playsInline preload="metadata" />
+                          : <img src={i.image_url} alt={i.name} className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-xl object-cover border" loading="lazy" />
                       ) : (
                         <div className="grid h-14 w-14 sm:h-16 sm:w-16 shrink-0 place-items-center rounded-xl bg-muted border text-muted-foreground">
                           <ImageIcon className="h-5 w-5 opacity-40" />
@@ -342,11 +339,12 @@ function MenuPage() {
               </div>
 
               <ImageField
-                label="Photo du plat"
+                label="Photo ou vidéo du plat"
                 tenantId={tenant.id}
                 value={edit.image_url}
                 onChange={(v) => setEdit({ ...edit, image_url: v })}
                 socialCompatible
+                allowVideo
               />
 
               <div className="space-y-1.5">
