@@ -156,7 +156,7 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
   const visible = sections.filter((s) => s.visible && !(s.type === "order" && sections.some((x) => x.type === "menu" && x.visible)) && shouldRenderContentSection(s.type, site.records ?? []));
   const base = `/s/${tenant.slug}`;
   const href = (id: string) => `${base}/${id}${table ? `?table=${encodeURIComponent(table)}` : ""}`;
-  const productHref = (id: string) => `${base}/produit/${encodeURIComponent(id)}${table ? `?table=${encodeURIComponent(table)}` : ""}`;
+  const productHref = (id: string) => `${base}?product=${encodeURIComponent(id)}${table ? `&table=${encodeURIComponent(table)}` : ""}`;
   const pages = visible.filter((s) => s.type !== "about");
   const current = page ? visible.find((s) => s.id === page) : undefined;
   const mainId = tenant.sector === "restaurant" ? visible.find((x) => x.type === "menu" || x.type === "order")?.id : visible.find((x) => ["services", "rooms", "products"].includes(x.type))?.id;
