@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/i18n";
 
-const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional(), social_selection: z.string().optional(), tiktokSandbox: z.string().optional() });
+const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional(), social_selection: z.string().optional(), tiktokSandbox: z.coerce.string().optional() });
 type SocialAccount = {
   id: string; provider: "facebook" | "instagram" | "tiktok"; account_type: string;
   account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; publish_enabled: boolean; publish_sources?: string[]; picture_url?: string | null; category?: string | null;
