@@ -272,14 +272,14 @@ function SocialCommercePage() {
         form.set("sourceId", sourceId);
         form.set("privacyLevel", privacyLevel);
         form.set("consent", String(tiktokConsent)); form.set("allowComment", String(allowComment)); form.set("allowDuet", String(allowDuet)); form.set("allowStitch", String(allowStitch));
-        form.set("brandOrganicToggle", String(brandOrganicToggle)); form.set("brandContentToggle", String(brandContentToggle));
+        form.set("commercialDisclosure", String(commercialDisclosure)); form.set("brandOrganicToggle", String(brandOrganicToggle)); form.set("brandContentToggle", String(brandContentToggle));
         form.set("video", videoFile, videoFile.name);
         const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + accessToken }, body: form });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.message || result.error || "Publication vidéo impossible.");
         setVideoFile(null);
       } else {
-      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType, ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : isRoom || isService ? { recordId: selectedProduct.slice(selectedProduct.indexOf(":") + 1) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel, consent: tiktokConsent, allowComment, allowDuet, allowStitch, brandOrganicToggle, brandContentToggle } : {}) });
+      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType, ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : isRoom || isService ? { recordId: selectedProduct.slice(selectedProduct.indexOf(":") + 1) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel, consent: tiktokConsent, allowComment, allowDuet, allowStitch, commercialDisclosure, brandOrganicToggle, brandContentToggle } : {}) });
       }
       toast.success(chosenAccount?.provider === "tiktok" ? "Contenu transmis à TikTok. Le traitement peut prendre quelques minutes ; le statut sera actualisé dans l’historique." : "Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
       setCaption("");
