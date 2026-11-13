@@ -247,6 +247,9 @@ function SocialCommercePage() {
         form.set("tenantId", tenant.id);
         form.set("accountId", selectedAccount);
         form.set("caption", caption.trim());
+        const sourceId = isMenuItem ? selectedProduct.slice(5) : isRoom || isService ? selectedProduct.slice(selectedProduct.indexOf(":") + 1) : selectedProduct === "__site__" ? "" : selectedProduct;
+        form.set("sourceType", sourceType);
+        form.set("sourceId", sourceId);
         form.set("privacyLevel", privacyLevel);
         form.set("consent", String(tiktokConsent)); form.set("allowComment", String(allowComment)); form.set("allowDuet", String(allowDuet)); form.set("allowStitch", String(allowStitch));
         form.set("video", videoFile, videoFile.name);
