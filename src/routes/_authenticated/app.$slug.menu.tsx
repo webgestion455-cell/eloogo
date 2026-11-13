@@ -34,7 +34,7 @@ async function syncSocialMenuItem(tenantId: string, sourceId: string) {
   if (!token) return;
   const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType: "menu_item", sourceId }) });
   if (!response.ok) throw new Error("La synchronisation sociale n’a pas pu démarrer.");
-  return await response.json() as { synced?: number; results?: { ok: boolean; error?: string }[] };
+  return await response.json() as { synced?: number; results?: { provider?: string; ok: boolean; status?: string; error?: string }[] };
 }
 
 type Item = {
@@ -99,8 +99,15 @@ function MenuPage() {
     toast.success("Plat enregistré");
     if (row.available && savedItem?.id) {
       void syncSocialMenuItem(tenant.id, String(savedItem.id)).then((result) => {
-        if (result?.synced) toast.success("Plat publié automatiquement sur " + result.synced + " destination(s).");
-        else if (result?.results?.some((item) => !item.ok)) toast.warning("Plat enregistré ; certaines publications nécessitent une vérification.");
+        const outcomes = result?.results ?? [];
+        const succeeded = outcomes.filter((item) => item.ok);
+        const failed = outcomes.filter((item) => !item.ok);
+        const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider || "Réseau social").join(", ");
+        if (failed.length) {
+          toast.warning("Plat enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + ". Consultez l’historique des réseaux sociaux.");
+        } else if (succeeded.length) {
+          toast.success("Plat publié automatiquement sur " + names(succeeded) + ".");
+        }
       }).catch(() => toast.warning("Plat enregistré ; la synchronisation sociale sera à relancer."));
     }
     setEdit(null);
