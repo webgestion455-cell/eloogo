@@ -427,7 +427,7 @@ async function publish(request: Request, body: Json) {
     const data = (record.data && typeof record.data === "object" ? record.data : {}) as Json;
     sourceId = String(record.id);
     sourceTitle = String(record.title || auth.tenant.name);
-    if (sourceType === "product") destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/produit/" + encodeURIComponent(record.id);
+    if (sourceType === "product") destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "?product=" + encodeURIComponent(record.id);
     if (sourceType === "room" || sourceType === "service") destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/partage/" + sourceType + "/" + encodeURIComponent(record.id);
     imageUrl = mediaUrl(data.image || data.image_url, auth.tenant.id);
     metadata = { source_title: sourceTitle, source_kind: sourceType };
