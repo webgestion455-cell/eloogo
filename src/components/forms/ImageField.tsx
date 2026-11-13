@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import { ImagePlus, Link2, Loader2, X } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
-import { createMediaPreviewUrls, createMediaUpload, createVideoConversionUpload, finalizeVideoConversion, cancelVideoConversion } from "@/lib/media.functions";
+import { createMediaPreviewUrls, createMediaUpload } from "@/lib/media.functions";
+import { prepareVideoForElooGo } from "@/lib/video.functions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -67,20 +68,14 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const sign = useServerFn(createMediaUpload);
-  const startVideoConversion = useServerFn(createVideoConversionUpload);
-  const finishVideoConversion = useServerFn(finalizeVideoConversion);
-  const stopVideoConversion = useServerFn(cancelVideoConversion);
   const preview = useServerFn(createMediaPreviewUrls);
   const onChangeRef = useRef(onChange);
   const previewRef = useRef(preview);
   const signRef = useRef(sign);
-  const startVideoRef = useRef(startVideoConversion);
-  const finishVideoRef = useRef(finishVideoConversion);
-  const stopVideoRef = useRef(stopVideoConversion);
   const conversionRef = useRef("");
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
-  useEffect(() => { previewRef.current = preview; signRef.current = sign; startVideoRef.current = startVideoConversion; finishVideoRef.current = finishVideoConversion; stopVideoRef.current = stopVideoConversion; }, [preview, sign, startVideoConversion, finishVideoConversion, stopVideoConversion]);
+  useEffect(() => { previewRef.current = preview; signRef.current = sign; }, [preview, sign]);
 
   // Existing PNG/WebP/AVIF menu and catalogue images are converted once when opened
   // for editing, so users do not have to re-upload them to publish on Instagram.
@@ -123,38 +118,28 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   }, [socialCompatible, value, tenantId]);
   async function upload(file: File) {
     const imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"];
-    const videoTypes = ["video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "video/x-msvideo", "video/avi", "video/3gpp", "video/mpeg", "video/mp2t"];
+    const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
-    const supportedVideoExtensions = ["mp4", "mov", "webm", "mkv", "avi", "3gp", "mpeg", "mpg", "ts"];
+    const supportedVideoExtensions = ["mp4", "mov", "webm"];
     const isVideo = allowVideo && (file.type.startsWith("video/") || videoTypes.includes(file.type) || supportedVideoExtensions.includes(extension));
     if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV, WebM, MKV, AVI et 3GP." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
-    const maxBytes = isVideo ? 180 * 1024 * 1024 : 5 * 1024 * 1024;
-    if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (180 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
+    const maxBytes = isVideo ? 256 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
     try {
       if (isVideo) {
-        const { uid, uploadURL } = await startVideoRef.current({ data: { tenantId, fileSize: file.size, fileName: file.name } });
-        try {
-          const form = new FormData();
-          form.append("file", file, file.name);
-          const uploaded = await fetch(uploadURL, { method: "POST", body: form });
-          if (!uploaded.ok) {
-            const details = await uploaded.text().catch(() => "");
-            throw new Error(details.slice(0, 180) || "L'envoi de la vidéo vers le convertisseur a échoué.");
-          }
-          let convertedPath = "";
-          for (let attempt = 0; attempt < 90; attempt += 1) {
-            const result = await finishVideoRef.current({ data: { tenantId, uid } });
-            if (result.status === "complete") { convertedPath = result.path; break; }
-            await new Promise((resolve) => setTimeout(resolve, 4000));
-          }
-          if (!convertedPath) throw new Error("La conversion prend trop de temps. Réessayez avec une vidéo plus courte.");
-          onChange(`/api/public/media/${convertedPath}`);
-          toast.success("Vidéo convertie en MP4 H.264 et enregistrée dans ElooGo. Le fichier temporaire Stream a été supprimé.");
-        } catch (conversionError) {
-          await stopVideoRef.current({ data: { tenantId, uid } }).catch(() => null);
-          throw conversionError;
-        }
+        const prepared = await prepareVideoForElooGo(file);
+        const mime = prepared.file.type;
+        const videoExt = mime === "video/mp4" ? "mp4" : mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "";
+        if (!videoExt) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
+        if (prepared.file.size > 64 * 1024 * 1024) throw new Error("La vidéo préparée dépasse 64 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
+        const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
+        const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, prepared.file, {
+          contentType: mime, cacheControl: "31536000",
+        });
+        if (error) throw error;
+        onChange(`/api/public/media/${path}`);
+        toast.success(prepared.info.converted ? "Vidéo optimisée sur cet appareil et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
         return;
       }
       const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
@@ -185,7 +170,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
-            <input ref={ref} type="file" accept={allowVideo ? "image/*,video/*,.mp4,.mov,.webm,.mkv,.avi,.3gp,.mpeg,.mpg,.ts" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+            <input ref={ref} type="file" accept={allowVideo ? "image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
             <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => ref.current?.click()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{value ? (allowVideo ? "Remplacer le média" : "Remplacer l'image") : (allowVideo ? "Choisir une photo ou vidéo" : "Choisir une image")}
             </Button>
@@ -212,7 +197,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV, WebM, MKV, AVI ou 3GP (180 Mo maximum avant conversion, 64 Mo après). La vidéo est normalisée côté serveur en MP4 H.264/AAC, puis stockée dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (256 Mo maximum avant préparation, 64 Mo après optimisation locale). Le fichier est ensuite stocké dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
