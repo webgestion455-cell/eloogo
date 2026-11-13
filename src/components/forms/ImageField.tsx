@@ -121,8 +121,8 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
     const supportedVideoExtensions = ["mp4", "mov", "webm"];
-    const isVideo = allowVideo && (file.type.startsWith("video/") || videoTypes.includes(file.type) || supportedVideoExtensions.includes(extension));
-    if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV, WebM, MKV, AVI et 3GP." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
+    const isVideo = allowVideo && (videoTypes.includes(file.type) || supportedVideoExtensions.includes(extension));
+    if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     const maxBytes = isVideo ? 256 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
@@ -185,7 +185,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
                 const jpegImage = /\.jpe?g$/i.test(pathname);
                 const videoFile = allowVideo && /\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)$/i.test(pathname);
                 if (!jpegImage && !videoFile) {
-                  toast.error(allowVideo ? "Utilisez un lien direct vers une photo JPG/JPEG ou une vidéo MP4, MOV, WebM, MKV, AVI ou 3GP." : "Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
+                  toast.error(allowVideo ? "Utilisez un lien direct vers une photo JPG/JPEG ou une vidéo MP4, MOV ou WebM." : "Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
                   return;
                 }
               } catch {
