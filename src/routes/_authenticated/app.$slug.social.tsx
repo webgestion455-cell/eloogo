@@ -240,7 +240,7 @@ function SocialCommercePage() {
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Catalogue produits pour Meta</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Flux catalogue structuré et actualisé depuis ElooGo : identifiant, titre, description, prix, disponibilité, lien direct et image réelle. Les articles sans image publique sont exclus.</p></div><Button variant="outline" onClick={() => void generateCatalogFeed()} disabled={busyProvider !== null}>{busyProvider === "catalog-feed" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}Générer le flux catalogue</Button></div>
         {catalogFeedUrl && <div className="mt-4 space-y-2 rounded-xl border bg-muted/30 p-3"><Label>URL sécurisée du flux catalogue</Label><div className="flex flex-col gap-2 sm:flex-row"><input readOnly value={catalogFeedUrl} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-xs" /><Button variant="secondary" onClick={() => { void navigator.clipboard.writeText(catalogFeedUrl); toast.success("URL copiée."); }}>Copier</Button></div><p className="text-xs text-muted-foreground">Dans Meta Commerce Manager : Catalogue, Sources de données, Flux de données, Ajouter un flux. Collez cette URL et choisissez une actualisation quotidienne.</p></div>}
       </section>}
-      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+      <section className="border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex items-center gap-2"><Share2 className="h-5 w-5 text-primary" /><h2 className="font-semibold">Comptes connectés</h2></div>
         <p className="mt-1 text-sm text-muted-foreground">Chaque entreprise connecte ses propres comptes. Les profils personnels Facebook sont détectés pour identification uniquement : Meta n’autorise pas leur publication via cette API. Les comptes Instagram personnels ne sont pas exposés par l’API officielle ; seuls les comptes professionnels admissibles peuvent être connectés pour publier.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -270,7 +270,7 @@ function SocialCommercePage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+      <section className="border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
         <p className="mt-1 text-sm text-muted-foreground">{tenant.sector === "school" ? "Partagez votre site, vos programmes et vos informations de préinscription, puis choisissez le réseau social." : tenant.sector === "clinic" ? "Partagez vos prestations et proposez la prise de rendez-vous sur votre site." : siteOnly ? "Partagez votre site public et vos réalisations, puis choisissez le réseau social." : "Partagez votre vitrine publique ou un produit de votre catalogue, puis choisissez le réseau social."}</p>
         <div className="mt-4 grid gap-4">
@@ -322,7 +322,7 @@ function SocialCommercePage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+      <section className="border-b border-border/70 pb-6 sm:pb-8">
         <div className="flex items-center gap-2"><AlertCircle className="h-5 w-5 text-muted-foreground" /><h2 className="font-semibold">À savoir avant publication</h2></div>
         <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
           <li>• Facebook publie sur une Page professionnelle, avec un lien d'achat cliquable vers le produit ElooGo.</li>
@@ -332,7 +332,7 @@ function SocialCommercePage() {
         </ul>
       </section>
 
-      <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-6">
+      <section className="border-b border-border/70 pb-6 sm:pb-8">
         <h2 className="font-semibold">Historique des publications</h2>
         <div className="mt-3 space-y-2">
           {(accountsQuery.data?.publications ?? []).map((post) => <div key={post.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
