@@ -303,12 +303,21 @@ function SocialCommercePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Réseaux sociaux" desc="Gérez vos comptes et vos publications au même endroit." />
-      <nav aria-label="Navigation des réseaux sociaux" className="flex flex-wrap gap-2 rounded-2xl border bg-muted/30 p-2">
-        <Button size="sm" variant={activeView === "accounts" ? "default" : "ghost"} aria-pressed={activeView === "accounts"} onClick={() => setActiveView("accounts")}><Users className="mr-2 h-4 w-4" />Comptes</Button>
-        <Button size="sm" variant={activeView === "publish" ? "default" : "ghost"} aria-pressed={activeView === "publish"} onClick={() => setActiveView("publish")}><PenSquare className="mr-2 h-4 w-4" />Publier</Button>
-        <Button size="sm" variant={activeView === "history" ? "default" : "ghost"} aria-pressed={activeView === "history"} onClick={() => setActiveView("history")}><History className="mr-2 h-4 w-4" />Historique</Button>
-        {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <Button size="sm" variant={activeView === "catalog" ? "default" : "ghost"} aria-pressed={activeView === "catalog"} onClick={() => setActiveView("catalog")}><Package className="mr-2 h-4 w-4" />Catalogue Meta</Button>}
+      <PageHeader title="Réseaux sociaux" desc="Connectez vos comptes, préparez vos contenus et suivez vos publications depuis un espace clair." />
+      <nav aria-label="Navigation des réseaux sociaux" className="grid grid-cols-2 gap-2 rounded-2xl border bg-muted/25 p-2 sm:grid-cols-4">
+        {([
+          { id: "accounts", label: "Comptes", icon: Users, description: "Connexions" },
+          { id: "publish", label: "Publier", icon: PenSquare, description: "Nouveau contenu" },
+          { id: "history", label: "Historique", icon: History, description: "Suivi des posts" },
+          ...( ["commerce", "fashion", "restaurant"].includes(tenant.sector) ? [{ id: "catalog", label: "Catalogue Meta", icon: Package, description: "Produits" }] : [] ),
+        ] as const).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeView === tab.id;
+          return <button key={tab.id} type="button" aria-pressed={active} onClick={() => setActiveView(tab.id)} className={`flex min-h-14 min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${active ? "border-primary/40 bg-background text-primary shadow-sm" : "border-transparent bg-transparent text-muted-foreground hover:border-border hover:bg-background/80 hover:text-foreground"}`}>
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${active ? "bg-primary/10" : "bg-muted"}`}><Icon className="h-4 w-4" /></span>
+            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{tab.label}</span><span className="block truncate text-[11px] opacity-75">{tab.description}</span></span>
+          </button>;
+        })}
       </nav>
         {(accountsQuery.data?.candidates?.length ?? 0) > 0 && <div id="meta-account-selection" tabIndex={-1} hidden={activeView !== "accounts"} className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Choisir les destinations Meta</h3><p className="mt-1 text-sm text-muted-foreground">Sélectionnez les comptes à associer à cet espace.</p></div><span className="rounded-full bg-background px-3 py-1 text-xs font-semibold">{accountsQuery.data?.candidates.length} détecté(s)</span></div>
@@ -322,11 +331,11 @@ function SocialCommercePage() {
           <Button className="mt-3 w-full sm:w-auto" onClick={() => void confirmMetaSelection()} disabled={!selectedCandidates.length || busyProvider !== null}>{busyProvider === "meta-selection" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Connecter les destinations sélectionnées ({selectedCandidates.length})</Button>
         </div>}
       
-      {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <section hidden={activeView !== "catalog"} className="border-b border-border/70 pb-6 sm:pb-8">
+      {["commerce", "fashion", "restaurant"].includes(tenant.sector) && <section hidden={activeView !== "catalog"} className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Catalogue produits pour Meta</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Flux catalogue structuré et actualisé depuis ElooGo : identifiant, titre, description, prix, disponibilité, lien direct et image réelle. Les articles sans image publique sont exclus.</p></div><Button variant="outline" onClick={() => void generateCatalogFeed()} disabled={busyProvider !== null}>{busyProvider === "catalog-feed" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}Générer le flux catalogue</Button></div>
         {catalogFeedUrl && <div className="mt-4 space-y-2 rounded-xl border bg-muted/30 p-3"><Label>URL sécurisée du flux catalogue</Label><div className="flex flex-col gap-2 sm:flex-row"><input readOnly value={catalogFeedUrl} className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-xs" /><Button variant="secondary" onClick={() => { void navigator.clipboard.writeText(catalogFeedUrl); toast.success("URL copiée."); }}>Copier</Button></div><p className="text-xs text-muted-foreground">Dans Meta Commerce Manager : Catalogue, Sources de données, Flux de données, Ajouter un flux. Collez cette URL et choisissez une actualisation quotidienne.</p></div>}
       </section>}
-      <section hidden={activeView !== "accounts"} className="border-b border-border/70 pb-6 sm:pb-8">
+      <section hidden={activeView !== "accounts"} className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Comptes connectés</h2>
           <div className="flex flex-wrap gap-2">
@@ -347,7 +356,7 @@ function SocialCommercePage() {
         </div>
       </section>
 
-      <section id="social-publish-section" hidden={activeView !== "publish"} className="scroll-mt-20 border-b border-border/70 pb-6 sm:pb-8">
+      <section id="social-publish-section" hidden={activeView !== "publish"} className="scroll-mt-20 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
         
         <div className="mt-4 grid gap-4">
@@ -472,7 +481,7 @@ function SocialCommercePage() {
 
       
 
-      <section hidden={activeView !== "history"} className="border-b border-border/70 pb-6 sm:pb-8">
+      <section hidden={activeView !== "history"} className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
         <h2 className="font-semibold">Historique des publications</h2>
         <div className="mt-3 space-y-2">
           {(accountsQuery.data?.publications ?? []).map((post) => <div key={post.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
