@@ -34,7 +34,7 @@ async function syncSocialMenuItem(tenantId: string, sourceId: string) {
   if (!token) return;
   const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync", tenantId, sourceType: "menu_item", sourceId }) });
   if (!response.ok) throw new Error("La synchronisation sociale n’a pas pu démarrer.");
-  return await response.json() as { synced?: number; results?: { provider?: string; ok: boolean; status?: string; error?: string }[] };
+  return await response.json() as { synced?: number; results?: { provider?: string; ok: boolean; status?: string; error?: string; message?: string }[] };
 }
 
 type Item = {
@@ -104,7 +104,8 @@ function MenuPage() {
         const failed = outcomes.filter((item) => !item.ok);
         const names = (items: typeof outcomes) => items.map((item) => item.provider === "facebook" ? "Facebook" : item.provider === "instagram" ? "Instagram" : item.provider || "Réseau social").join(", ");
         if (failed.length) {
-          toast.warning("Plat enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + ". Consultez l’historique des réseaux sociaux.");
+          const reasons = failed.map((item) => item.message || item.error || "échec").join(" ; ");
+          toast.warning("Plat enregistré. Publication réussie : " + (names(succeeded) || "aucune") + " ; échec : " + names(failed) + " — " + reasons);
         } else if (succeeded.length) {
           toast.success("Plat publié automatiquement sur " + names(succeeded) + ".");
         }
