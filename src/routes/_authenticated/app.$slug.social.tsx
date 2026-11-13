@@ -12,11 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/i18n";
+import { prepareVideoForElooGo, type PreparedVideoInfo } from "@/lib/video.functions";
 
 const searchSchema = z.object({ social_connected: z.string().optional(), social_error: z.string().optional(), social_selection: z.string().optional(), tiktokSandbox: z.coerce.string().optional() });
 type SocialAccount = {
   id: string; provider: "facebook" | "instagram" | "tiktok"; account_type: string;
-  account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; publish_enabled: boolean; publish_sources?: string[]; picture_url?: string | null; category?: string | null;
+  account_name: string; username: string | null; status: string; token_expires_at: string | null; privacy_level_options?: string[]; publish_enabled: boolean; publish_sources?: string[]; picture_url?: string | null; category?: string | null; creator_info?: { creator_nickname?: string | null; creator_username?: string | null; comment_disabled?: boolean; duet_disabled?: boolean; stitch_disabled?: boolean; max_video_post_duration_sec?: number } | null;
 };
 type Product = { id: string; title: string; amount: number | null; status: string | null; data: Record<string, unknown> };
 type MenuItem = { id: string; name: string; description: string | null; price: number; image_url: string | null; available: boolean };
@@ -64,7 +65,12 @@ function SocialCommercePage() {
   const [selectedProduct, setSelectedProduct] = useState("__site__");
   const [caption, setCaption] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [privacyLevel, setPrivacyLevel] = useState("PUBLIC_TO_EVERYONE");
+  const [videoInfo, setVideoInfo] = useState<PreparedVideoInfo | null>(null);
+  const [privacyLevel, setPrivacyLevel] = useState("");
+  const [tiktokConsent, setTiktokConsent] = useState(false);
+  const [allowComment, setAllowComment] = useState(false);
+  const [allowDuet, setAllowDuet] = useState(false);
+  const [allowStitch, setAllowStitch] = useState(false);
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
   const [catalogFeedUrl, setCatalogFeedUrl] = useState("");
   const metaSelectionFocused = useRef(false);
@@ -103,11 +109,8 @@ function SocialCommercePage() {
   const eligibleAccounts = activeAccounts.filter((account) => account.account_type !== "facebook_profile");
   const chosenAccount = eligibleAccounts.find((a) => a.id === selectedAccount);
   useEffect(() => {
-    if (chosenAccount?.provider === "tiktok") {
-      const options = chosenAccount.privacy_level_options ?? [];
-      setPrivacyLevel(options.includes("PUBLIC_TO_EVERYONE") ? "PUBLIC_TO_EVERYONE" : options[0] ?? "SELF_ONLY");
-    } else setPrivacyLevel("PUBLIC_TO_EVERYONE");
-  }, [selectedAccount, chosenAccount?.provider, chosenAccount?.privacy_level_options?.join("|")]);
+    setPrivacyLevel(""); setTiktokConsent(false); setAllowComment(false); setAllowDuet(false); setAllowStitch(false); setVideoFile(null); setVideoInfo(null);
+  }, [selectedAccount]);
 
   useEffect(() => {
     if (search.social_connected) toast.success("Compte " + platformName(search.social_connected) + " connecté.");
@@ -200,6 +203,7 @@ function SocialCommercePage() {
   }
   async function publish() {
     if (!selectedAccount || !selectedProduct) return;
+    if (chosenAccount?.provider === "tiktok" && (!tiktokConsent || !privacyLevel)) return toast.error("Choisissez la confidentialité et confirmez explicitement l’envoi à TikTok.");
     setBusyProvider("publish");
     try {
       const isMenuItem = selectedProduct.startsWith("menu:");
@@ -216,15 +220,16 @@ function SocialCommercePage() {
         form.set("accountId", selectedAccount);
         form.set("caption", caption.trim());
         form.set("privacyLevel", privacyLevel);
+        form.set("consent", String(tiktokConsent)); form.set("allowComment", String(allowComment)); form.set("allowDuet", String(allowDuet)); form.set("allowStitch", String(allowStitch));
         form.set("video", videoFile, videoFile.name);
         const response = await fetch("/api/social", { method: "POST", headers: { Authorization: "Bearer " + accessToken }, body: form });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.message || result.error || "Publication vidéo impossible.");
         setVideoFile(null);
       } else {
-      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType, ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : isRoom || isService ? { recordId: selectedProduct.slice(selectedProduct.indexOf(":") + 1) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel } : {}) });
+      await apiRequest("POST", tenant.id, { action: "publish", accountId: selectedAccount, sourceType, ...(isMenuItem ? { menuItemId: selectedProduct.slice(5) } : isRoom || isService ? { recordId: selectedProduct.slice(selectedProduct.indexOf(":") + 1) } : selectedProduct !== "__site__" ? { productId: selectedProduct } : {}), caption: caption.trim() || undefined, ...(chosenAccount?.provider === "tiktok" ? { privacyLevel, consent: tiktokConsent, allowComment, allowDuet, allowStitch } : {}) });
       }
-      toast.success("Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
+      toast.success(chosenAccount?.provider === "tiktok" ? "Contenu transmis à TikTok. Le traitement peut prendre quelques minutes ; consultez l’historique pour suivre son état." : "Publication envoyée à " + platformName(chosenAccount?.provider || "") + ".");
       setCaption("");
       await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
     } catch (error) {
@@ -273,7 +278,7 @@ function SocialCommercePage() {
         <div className="mt-4 space-y-2">
           {accounts.map((account) => {
             const Icon = platformIcon(account.provider);
-            return <div key={account.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-background p-3 sm:flex-row sm:items-center sm:p-4"><div className="flex min-w-0 items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">{account.picture_url ? <img src={account.picture_url} alt="" className="h-full w-full object-cover" /> : <Icon className="h-5 w-5" />}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{account.account_name}</p><p className="truncate text-xs text-muted-foreground">{platformName(account.provider)}{account.username ? " · @" + account.username : ""}{account.category ? " · " + account.category : ""}</p></div></div><div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 sm:ml-auto sm:border-0 sm:pt-0">{account.account_type === "facebook_profile" ? <span className="inline-flex items-center rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground">Profil personnel · identification uniquement</span> : <label className="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={account.publish_enabled} disabled={busyProvider !== null || account.status !== "active"} onChange={(e) => void configureAccount(account, e.target.checked)} /><span className="font-medium">Synchronisation automatique</span></label>}<div className="flex items-center gap-2"><span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" />Connecté</span><Button size="sm" variant="ghost" disabled={busyProvider !== null} onClick={() => void disconnect(account)} aria-label="Déconnecter"><Trash2 className="h-4 w-4" /></Button></div></div></div>;
+            return <div key={account.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-background p-3 sm:flex-row sm:items-center sm:p-4"><div className="flex min-w-0 items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">{account.picture_url ? <img src={account.picture_url} alt="" className="h-full w-full object-cover" /> : <Icon className="h-5 w-5" />}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{account.account_name}</p><p className="truncate text-xs text-muted-foreground">{platformName(account.provider)}{account.username ? " · @" + account.username : ""}{account.category ? " · " + account.category : ""}</p></div></div><div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 sm:ml-auto sm:border-0 sm:pt-0">{account.account_type === "facebook_profile" ? <span className="inline-flex items-center rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground">Profil personnel · identification uniquement</span> : account.provider === "tiktok" ? <span className="inline-flex items-center rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground">Publication avec confirmation requise</span> : <label className="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={account.publish_enabled} disabled={busyProvider !== null || account.status !== "active"} onChange={(e) => void configureAccount(account, e.target.checked)} /><span className="font-medium">Synchronisation automatique</span></label>}<div className="flex items-center gap-2"><span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" />Connecté</span><Button size="sm" variant="ghost" disabled={busyProvider !== null} onClick={() => void disconnect(account)} aria-label="Déconnecter"><Trash2 className="h-4 w-4" /></Button></div></div></div>;
           })}
           {!accountsQuery.isLoading && accounts.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Aucun compte connecté pour le moment.</p>}
         </div>
