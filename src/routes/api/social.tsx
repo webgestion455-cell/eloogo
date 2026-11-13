@@ -8,6 +8,7 @@ const CALLBACK_URL = APP_URL + "/api/social";
 const META_VERSION = process.env.META_GRAPH_API_VERSION || "v26.0";
 const META_SCOPES = ["public_profile", "pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
 const META_SOCIAL_LOGIN_CONFIG_ID = (process.env.META_SOCIAL_LOGIN_CONFIG_ID || "").trim();
+const META_INSTAGRAM_UNIFIED_CONFIG_ID = (process.env.META_INSTAGRAM_UNIFIED_CONFIG_ID || "").trim();
 const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 
 // Social Commerce is available only to sectors with a relevant public-facing offer.
@@ -155,63 +156,47 @@ async function callback(request: Request) {
     if (stateRow.provider === "instagram") {
       const appId = process.env.META_SOCIAL_APP_ID;
       const appSecret = process.env.META_SOCIAL_APP_SECRET;
-      if (!appId || !appSecret || !META_SOCIAL_LOGIN_CONFIG_ID) throw new Error("meta_login_configuration_missing");
+      if (!appId || !appSecret || !META_INSTAGRAM_UNIFIED_CONFIG_ID) throw new Error("meta_instagram_unified_configuration_missing");
 
-      // Instagram now uses the same Meta Login for Business configuration as
-      // Facebook. The configuration grants the Page and Instagram permissions.
+      // Unified Login returns a Business Integration System User token.
+      // Unlike legacy Facebook Login, it does not use fb_exchange_token and
+      // Instagram assets are discovered through assigned_instagram_accounts.
       const exchangeUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/oauth/access_token");
       exchangeUrl.search = new URLSearchParams({
         client_id: appId, client_secret: appSecret, redirect_uri: CALLBACK_URL, code,
       }).toString();
-      const shortToken = await readJson(await fetch(exchangeUrl));
-      const longUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/oauth/access_token");
-      longUrl.search = new URLSearchParams({
-        grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret,
-        fb_exchange_token: String(shortToken.access_token || ""),
-      }).toString();
-      const longToken = await readJson(await fetch(longUrl));
-      const userAccessToken = String(longToken.access_token || "");
-      if (!userAccessToken) throw new Error("meta_login_token_invalid");
+      const tokenData = await readJson(await fetch(exchangeUrl));
+      const systemUserToken = String(tokenData.access_token || "");
+      if (!systemUserToken) throw new Error("meta_unified_login_token_invalid");
 
-      const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/accounts");
+      const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/assigned_instagram_accounts");
       accountsUrl.search = new URLSearchParams({
-        fields: "id,name,access_token,tasks,category,picture{url},instagram_business_account{id,username,profile_picture_url}",
-        limit: "100", access_token: userAccessToken,
+        fields: "id,username,profile_picture_url",
+        limit: "100",
+        access_token: systemUserToken,
       }).toString();
       const accounts = await readJson(await fetch(accountsUrl));
-      const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const tokenExpiresAt = Number(tokenData.expires_in) > 0
+        ? new Date(Date.now() + Number(tokenData.expires_in) * 1000).toISOString()
+        : null;
+      const candidateExpiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
       let detected = 0;
 
-      for (const page of (accounts.data ?? []) as Json[]) {
-        if (!page.id || !page.access_token) continue;
-        const pageId = String(page.id);
-        const pageName = String(page.name || "Page Facebook");
-        const pageToken = String(page.access_token);
-        let ig = page.instagram_business_account as Json | undefined;
-        if (!ig?.id) {
-          try {
-            const instagramUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/" + encodeURIComponent(pageId));
-            instagramUrl.search = new URLSearchParams({
-              fields: "instagram_business_account{id,username,profile_picture_url}",
-              access_token: pageToken,
-            }).toString();
-            const pageDetails = await readJson(await fetch(instagramUrl));
-            ig = pageDetails.instagram_business_account as Json | undefined;
-          } catch (instagramLookupError) {
-            console.warn("[social instagram linked account lookup]", pageId, instagramLookupError);
-          }
-        }
-        if (!ig?.id) continue;
+      for (const ig of (accounts.data ?? []) as Json[]) {
+        if (!ig.id) continue;
         const username = String(ig.username || "");
         const { error: instagramCandidateError } = await db.from("tenant_social_oauth_candidates").upsert({
           tenant_id: stateRow.tenant_id, state_hash: stateHash, provider: "instagram", account_type: "instagram_business",
-          external_account_id: String(ig.id), account_name: username ? "@" + username : pageName,
-          username: username || null, access_token_ciphertext: await encryptToken(pageToken),
-          scopes: META_SCOPES, created_by: stateRow.user_id, expires_at: expiresAt,
+          external_account_id: String(ig.id), account_name: username ? "@" + username : "Compte Instagram professionnel",
+          username: username || null, access_token_ciphertext: await encryptToken(systemUserToken),
+          scopes: ["instagram_basic", "instagram_content_publish", "instagram_manage_comments", "instagram_manage_messages"],
+          created_by: stateRow.user_id, expires_at: candidateExpiresAt,
           metadata: {
-            facebook_page_id: pageId, facebook_page_name: pageName,
-            picture_url: ig.profile_picture_url ?? null, auth_method: "meta_login",
+            picture_url: ig.profile_picture_url ?? null,
+            auth_method: "meta_unified_login",
+            token_expires_at: tokenExpiresAt,
             publishing_supported: true,
+            requires_facebook_page: false,
           },
         }, { onConflict: "state_hash,provider,external_account_id" });
         if (instagramCandidateError) throw new Error("meta_instagram_candidate_save_failed");
@@ -658,11 +643,12 @@ async function handler(request: Request) {
     let target: URL;
     if (parsed.data.provider === "instagram") {
       const appId = process.env.META_SOCIAL_APP_ID;
-      if (!appId || !META_SOCIAL_LOGIN_CONFIG_ID) return json({ error: "meta_login_configuration_missing" }, 503);
+      if (!appId || !META_INSTAGRAM_UNIFIED_CONFIG_ID) return json({ error: "meta_instagram_unified_configuration_missing" }, 503);
       target = new URL("https://www.facebook.com/" + META_VERSION + "/dialog/oauth");
       target.search = new URLSearchParams({
         client_id: appId, redirect_uri: CALLBACK_URL, state, response_type: "code",
-        config_id: META_SOCIAL_LOGIN_CONFIG_ID,
+        config_id: META_INSTAGRAM_UNIFIED_CONFIG_ID,
+        override_default_response_type: "true",
       }).toString();    } else if (parsed.data.provider === "facebook") {
       const appId = process.env.META_SOCIAL_APP_ID;
       if (!appId) return json({ error: "meta_credentials_missing" }, 503);
