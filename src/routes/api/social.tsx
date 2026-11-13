@@ -468,8 +468,8 @@ async function publish(request: Request, body: Json) {
     const sections = Array.isArray(siteContent.sections) ? siteContent.sections as Json[] : [];
     const menuSection = sections.find((section) => section.type === "menu" && section.visible !== false) ?? sections.find((section) => section.type === "menu");
     const menuPagePath = menuSection?.id ? "/" + encodeURIComponent(String(menuSection.id)) : "";
-    // A unique per-dish URL gives Facebook/Meta crawlers the exact dish OG image.
-    // The landing page then forwards real visitors to Notre carte and this dish.
+    // The destination URL identifies the exact dish; Facebook receives the dish photo directly.
+    // The landing page then forwards visitors to Notre carte and this dish.
     destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "?menuItem=" + encodeURIComponent(item.id) + "#menu-item-" + encodeURIComponent(item.id);
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
@@ -529,7 +529,7 @@ async function publish(request: Request, body: Json) {
     }
     if (account.provider === "facebook") {
       if (imageUrl && sourceType !== "site") {
-        if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
+        if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
           return json({ error: "social_image_must_be_jpeg", message: "Ouvrez le plat ou le produit en modification et enregistrez-le pour convertir automatiquement sa photo en JPEG." }, 422);
         }
         // Publish the exact source photo instead of relying on Facebook's link scraper,
@@ -552,7 +552,7 @@ async function publish(request: Request, body: Json) {
       }
     } else if (account.provider === "instagram") {
       if (!imageUrl) return json({ error: "public_image_required_for_instagram" }, 422);
-      if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
+      if (imageUrl.startsWith(APP_URL + "/api/public/media/") && !/\.jpe?g(?:[?#]|$)/i.test(imageUrl)) {
         return json({ error: "social_image_must_be_jpeg", message: "Ouvrez le plat ou le produit en modification et enregistrez-le pour convertir automatiquement sa photo en JPEG." }, 422);
       }
       const instagramApiBase = account.metadata?.auth_method === "instagram_login" ? "https://graph.instagram.com" : "https://graph.facebook.com";
