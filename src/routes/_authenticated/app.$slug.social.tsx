@@ -313,14 +313,22 @@ function SocialCommercePage() {
             </div>
             {chosenAccount?.provider === "tiktok" && <div className="space-y-2 rounded-xl border p-3">
               <Label htmlFor="tiktok-video-file">Ajouter une vidéo (facultatif)</Label>
-              <input id="tiktok-video-file" type="file" accept="video/mp4,video/quicktime,video/webm" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={(event) => {
+              <input id="tiktok-video-file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={async (event) => {
                 const file = event.target.files?.[0] || null;
-                if (file && file.size > 64 * 1024 * 1024) { toast.error("La vidéo ne doit pas dépasser 64 Mo."); event.target.value = ""; setVideoFile(null); return; }
-                if (file && !["video/mp4", "video/quicktime", "video/webm"].includes(file.type)) { toast.error("Formats acceptés : MP4, MOV et WebM."); event.target.value = ""; setVideoFile(null); return; }
-                setVideoFile(file);
+                event.target.value = "";
+                if (!file) { setVideoFile(null); setVideoInfo(null); return; }
+                if (!["video/mp4", "video/quicktime", "video/webm"].includes(file.type) && !/\.(mp4|mov|webm)$/i.test(file.name)) { toast.error("Formats acceptés : MP4 (H.264 recommandé), MOV et WebM."); return; }
+                try {
+                  const prepared = await prepareVideoForElooGo(file);
+                  const maxDuration = chosenAccount.creator_info?.max_video_post_duration_sec ?? 600;
+                  if (prepared.info.duration > maxDuration) throw new Error("Cette vidéo dépasse la durée maximale de " + maxDuration + " secondes autorisée par ce compte TikTok.");
+                  setVideoFile(prepared.file);
+                  setVideoInfo(prepared.info);
+                  toast.success(prepared.info.converted ? "Vidéo redimensionnée automatiquement au format compatible." : "Vidéo vérifiée : format, résolution, durée et taille.");
+                } catch (error) { setVideoFile(null); setVideoInfo(null); toast.error(error instanceof Error ? error.message : "Impossible de préparer cette vidéo."); }
               }} />
-              {videoFile && <p className="text-xs text-muted-foreground">{videoFile.name} · {(videoFile.size / (1024 * 1024)).toFixed(1)} Mo</p>}
-              <p className="text-xs text-muted-foreground">Sans vidéo, ElooGo publie l’image du contenu sélectionné. Avec une vidéo, elle est envoyée directement à TikTok.</p>
+              {videoFile && videoInfo && <p className="text-xs text-muted-foreground">{videoFile.name} · {(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · {videoInfo.width} × {videoInfo.height} px · {Math.round(videoInfo.duration)} s{videoInfo.converted ? " · convertie automatiquement" : ""}</p>}
+              <p className="text-xs text-muted-foreground">MP4, MOV ou WebM · 360 à 4096 px · 23 à 60 images/s · 10 min maximum · 64 Mo. Les vidéos dépassant 4096 px sont redimensionnées automatiquement si le navigateur prend en charge l’encodage vidéo. Sans vidéo, ElooGo utilise la photo du contenu sélectionné.</p>
             </div>}
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Découvrir le site <ExternalLink className="ml-2 h-3.5 w-3.5" /></a></div>}
             {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{socialPreview(chosenMenuItem.image_url, chosenMenuItem.name, "h-16 w-16 rounded-lg object-cover shrink-0")}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p><a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?menuItem=" + chosenMenuItem.id + "#menu-item-" + chosenMenuItem.id} target="_blank" rel="noreferrer">Commander maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div></div>}
