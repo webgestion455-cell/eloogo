@@ -163,8 +163,11 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
             const next = e.target.value;
             if (socialCompatible && /^https?:\/\//i.test(next)) {
               try {
-                if (!/\.jpe?g$/i.test(new URL(next).pathname)) {
-                  toast.error("Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
+                const pathname = new URL(next).pathname;
+                const jpegImage = /\.jpe?g$/i.test(pathname);
+                const videoFile = allowVideo && /\.(mp4|mov|webm)$/i.test(pathname);
+                if (!jpegImage && !videoFile) {
+                  toast.error(allowVideo ? "Utilisez un lien direct vers une photo JPG/JPEG ou une vidéo MP4, MOV ou WebM." : "Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
                   return;
                 }
               } catch {
