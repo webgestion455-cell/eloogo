@@ -3,7 +3,7 @@ export type PreparedVideoInfo = { width: number; height: number; duration: numbe
 const MAX_DIMENSION = 4096;
 const MIN_DIMENSION = 360;
 const MAX_DURATION_SECONDS = 600;
-const MAX_FILE_BYTES = 64 * 1024 * 1024;
+const MAX_FILE_BYTES = 48 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
 
 function readVideoMetadata(file: File): Promise<{ video: HTMLVideoElement; url: string; width: number; height: number; duration: number }> {
@@ -60,7 +60,7 @@ async function transcodeVideo(file: File, metadata: Awaited<ReturnType<typeof re
     throw new Error("Ce navigateur ne propose pas d’encodeur vidéo compatible pour la conversion automatique.");
   }
 
-  const targetBitrate = Math.max(350_000, Math.min(3_500_000, Math.floor((58 * 1024 * 1024 * 8) / Math.max(duration, 1) * 0.9)));
+  const targetBitrate = Math.max(350_000, Math.min(3_500_000, Math.floor((44 * 1024 * 1024 * 8) / Math.max(duration, 1) * 0.9)));
   const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: targetBitrate });
   const chunks: BlobPart[] = [];
   const finished = new Promise<Blob>((resolve, reject) => {
@@ -87,7 +87,7 @@ async function transcodeVideo(file: File, metadata: Awaited<ReturnType<typeof re
     await playbackFinished;
     if (recorder.state !== "inactive") recorder.stop();
     const blob = await finished;
-    if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("La vidéo convertie dépasse encore 64 Mo. Réduisez sa durée ou sa qualité avant de réessayer.");
+    if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("La vidéo préparée dépasse encore 48 Mo. Réduisez sa durée ou sa qualité avant de réessayer.");
     return new File([blob], file.name.replace(/\.[^.]+$/, "") + "-eloogo.webm", { type: "video/webm", lastModified: Date.now() });
   } finally {
     cancelAnimationFrame(animation);
