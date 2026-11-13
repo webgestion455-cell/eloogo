@@ -60,6 +60,11 @@ async function transcodeVideo(file: File, metadata: Awaited<ReturnType<typeof re
     recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
   });
 
+  let animation = 0;
+  const playbackFinished = new Promise<void>((resolve, reject) => {
+    video.onended = () => resolve();
+    video.onerror = () => reject(new Error("Lecture vidéo interrompue pendant la conversion."));
+  });
   try {
     recorder.start(1000);
     await video.play();
@@ -70,10 +75,7 @@ async function transcodeVideo(file: File, metadata: Awaited<ReturnType<typeof re
       }
     };
     drawFrame();
-    await new Promise<void>((resolve, reject) => {
-      video.onended = () => resolve();
-      video.onerror = () => reject(new Error("Lecture vidéo interrompue pendant la conversion."));
-    });
+    await playbackFinished;
     if (recorder.state !== "inactive") recorder.stop();
     const blob = await finished;
     if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("La vidéo convertie dépasse encore 64 Mo. Réduisez sa durée ou sa qualité avant de réessayer.");
