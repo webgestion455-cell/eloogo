@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Facebook, Instagram, Music2, Share2, ExternalLink, Link2, Send, Trash2, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { Facebook, Instagram, Music2, Share2, ExternalLink, Send, Trash2, CheckCircle2, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -52,18 +52,11 @@ function platformIcon(provider: string) {
   if (provider === "instagram") return Instagram;
   return Music2;
 }
-function accountHint(account: SocialAccount) {
-  if (account.provider === "facebook") return "Publication avec lien d'achat cliquable";
-  if (account.provider === "instagram") return "Publication photo. Les liens en légende ne sont pas cliquables";
-  return "Lien non cliquable dans la légende ; ajoutez le site ElooGo dans la bio TikTok";
-}
 
 function SocialCommercePage() {
   const { tenant, can } = useTenant();
   const socialEligible = ["commerce", "fashion", "restaurant", "hotel", "construction", "school", "clinic"].includes(tenant.sector);
   const siteOnly = ["construction", "school"].includes(tenant.sector);
-  const sourceOptions = siteOnly ? [] : tenant.sector === "restaurant" ? ["menu_item"] : tenant.sector === "hotel" ? ["room"] : tenant.sector === "clinic" ? ["service"] : ["product"];
-  const sourceLabels: Record<string, string> = { product: "Produits", menu_item: "Plats & menus", room: "Chambres", service: "Prestations" };
   const queryClient = useQueryClient();
   const search = Route.useSearch();
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
