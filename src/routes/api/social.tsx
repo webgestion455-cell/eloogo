@@ -455,7 +455,7 @@ async function publish(request: Request, body: Json) {
     const menuPagePath = menuSection?.id ? "/" + encodeURIComponent(String(menuSection.id)) : "";
     // A unique per-dish URL gives Facebook/Meta crawlers the exact dish OG image.
     // The landing page then forwards real visitors to Notre carte and this dish.
-    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "/menu/" + encodeURIComponent(item.id);
+    destinationUrl = APP_URL + "/s/" + encodeURIComponent(auth.tenant.slug) + "?menuItem=" + encodeURIComponent(item.id) + "#menu-item-" + encodeURIComponent(item.id);
   } else {
     const { data: site, error: siteError } = await db.from("sites").select("published")
       .eq("tenant_id", parsed.data.tenantId).not("published", "is", null).maybeSingle();
