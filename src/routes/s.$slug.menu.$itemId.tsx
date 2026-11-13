@@ -50,7 +50,7 @@ function MenuItemSocialPage() {
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-14">
       <article className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border bg-card shadow-xl md:grid-cols-2">
-        {image ? <img src={image} alt={item.name} className="h-72 w-full object-cover sm:h-96 md:h-full md:min-h-[520px]" /> : <div className="flex min-h-72 items-center justify-center bg-muted text-muted-foreground">Image non disponible</div>}
+        {image ? (/\\.(mp4|mov|webm)(?:[?#]|$)/i.test(image) ? <video src={image} aria-label={item.name} controls playsInline preload="metadata" className="h-72 w-full object-cover sm:h-96 md:h-full md:min-h-[520px]" /> : <img src={image} alt={item.name} className="h-72 w-full object-cover sm:h-96 md:h-full md:min-h-[520px]" />) : <div className="flex min-h-72 items-center justify-center bg-muted text-muted-foreground">Média non disponible</div>}
         <div className="flex flex-col justify-center p-6 sm:p-10">
           <p className="text-sm font-semibold uppercase tracking-wide text-primary">{site.tenant.name}</p>
           <h1 className="mt-3 text-3xl font-bold sm:text-4xl">{item.name}</h1>
