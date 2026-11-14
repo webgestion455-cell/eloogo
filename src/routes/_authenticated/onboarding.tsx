@@ -122,7 +122,7 @@ function Wizard() {
         ))}
       </ol>
 
-      <div className="mt-5 rounded-2xl border bg-card p-3 shadow-soft sm:mt-8 sm:p-6">
+      <div className="mt-5 sm:mt-8">
         {step === 0 && (
           <>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -168,11 +168,11 @@ function Wizard() {
         )}
         {step === 1 && (
           <>
-            <h1 className="text-2xl font-semibold text-foreground">Choisissez votre abonnement</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Choisissez votre abonnement</h1>
             <p className="mt-1 text-sm text-muted-foreground">Essentiel est gratuit à vie. Pro et Business incluent 14 jours d’essai gratuit ; aucun paiement automatique n’est déclenché à la création. Après l’essai, les fonctions payantes se désactivent jusqu’à la souscription, tandis que votre espace et vos données sont conservés.</p>
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
               {PLANS.map((p) => (
-                <button key={p.code} onClick={() => set("plan", p.code)} className={`rounded-xl border p-4 text-left ${f.plan === p.code ? "border-primary ring-2 ring-primary/30" : "hover:border-primary"}`}>
+                <button key={p.code} onClick={() => set("plan", p.code)} className={`rounded-2xl border border-border/80 bg-card p-4 text-left shadow-sm transition-all hover:border-primary/40 hover:shadow-md ${f.plan === p.code ? "border-primary ring-2 ring-primary/25" : ""}`}>
                   <p className="font-semibold text-foreground">{p.name}</p>
                   <p className="font-display text-xl text-primary">{(() => { const pr = prices?.find((x) => x.plan_code === p.code && x.region === region); return !pr || Number(pr.monthly) === 0 ? "Gratuit" : `${formatPrice(Number(pr.monthly), pr.currency)}/mois`; })()}</p>
                   <div className={`mt-2 rounded-lg px-2.5 py-2 text-xs font-semibold ${p.code === "essentiel" ? "bg-emerald-500/10 text-emerald-700" : "bg-primary/10 text-primary"}`}>
@@ -188,11 +188,11 @@ function Wizard() {
         )}
         {step === 2 && (
           <>
-            <h1 className="text-2xl font-semibold text-foreground">Votre entreprise</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Votre entreprise</h1>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               
               {f.sector === "school" && (
-                <div className="sm:col-span-2 rounded-xl border-2 border-primary/20 bg-primary/5 p-4 space-y-4">
+                <div className="sm:col-span-2 rounded-xl border-l-4 border-l-primary bg-muted/40 p-4 space-y-4">
                   <div className="flex items-center gap-2">
                     <GraduationCap className="h-5 w-5 text-primary" />
                     <h3 className="font-semibold text-foreground text-sm">Configuration de l'établissement scolaire</h3>
