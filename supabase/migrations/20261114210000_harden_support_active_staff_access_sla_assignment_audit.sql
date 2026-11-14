@@ -218,3 +218,28 @@ revoke all on function public.list_platform_support_agents() from public, anon;
 grant execute on function public.list_platform_support_agents() to authenticated;
 comment on function public.claim_platform_support() is
   'Support access requires an active platform_staff membership with support/product permissions; admin access is preserved.';
+
+
+-- Backfill SLA deadlines for conversations that predate the SLA columns.
+update public.eloogo_support_conversations c
+set first_response_at = coalesce(c.first_response_at, (
+      select min(m.created_at) from public.eloogo_support_messages m
+      where m.conversation_id = c.id and m.sender_type = 'eloogo'
+    )),
+    first_response_due_at = case
+      when coalesce(c.first_response_at, (
+        select min(m.created_at) from public.eloogo_support_messages m
+        where m.conversation_id = c.id and m.sender_type = 'eloogo'
+      )) is null
+      then coalesce(c.created_at, now()) + make_interval(mins => case lower(coalesce(c.priority,'normal'))
+        when 'urgent' then 60 when 'high' then 120 when 'low' then 480 else 240 end)
+      else c.first_response_due_at end,
+    resolution_due_at = case when c.status = 'resolved' then c.resolution_due_at
+      else coalesce(c.resolution_due_at, coalesce(c.created_at,now()) + make_interval(mins => case lower(coalesce(c.priority,'normal'))
+        when 'urgent' then 240 when 'high' then 480 when 'low' then 4320 else 1440 end))
+    end
+where c.first_response_due_at is null or c.resolution_due_at is null
+   or (c.first_response_at is null and exists (
+     select 1 from public.eloogo_support_messages m
+     where m.conversation_id = c.id and m.sender_type = 'eloogo'
+   ));
