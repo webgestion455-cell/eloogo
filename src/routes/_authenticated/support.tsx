@@ -52,17 +52,21 @@ function SupportWorkspace() {
     },
   });
   const stats = useQuery({
-    queryKey: ["eloogo-support-center-stats"],
+    queryKey: ["eloogo-support-center-stats-v2"],
     enabled: access.data?.allowed === true,
     refetchInterval: 30000,
     queryFn: async () => {
       const client = supabase as any;
       const count = async (table: string, filters: (q: any) => any = q => q) => {
-        let q = client.from(table).select("id", { count: "exact", head: true });
-        q = filters(q);
-        const { count: n, error } = await q;
-        if (error) throw error;
-        return n ?? 0;
+        try {
+          let q = client.from(table).select("id", { count: "exact", head: true });
+          q = filters(q);
+          const { count: n, error } = await q;
+          if (error) return null;
+          return n ?? 0;
+        } catch {
+          return null;
+        }
       };
       const [business, visitors, contacts, emails] = await Promise.all([
         count("eloogo_support_conversations", q => q.neq("status", "resolved")),
@@ -70,7 +74,7 @@ function SupportWorkspace() {
         count("contact_messages", q => q.eq("handled", false)),
         count("platform_customer_email_conversations", q => q.eq("status", "open")),
       ]);
-      return { business, visitors, contacts, emails };
+      return { business, visitors, contacts, emails, partial: [business, visitors, contacts, emails].some(value => value === null) };
     },
   });
 
@@ -135,8 +139,8 @@ function SupportWorkspace() {
       <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 px-3 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-8">
         {section === "overview" && <>
           <section className="border-b pb-5"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Support ElooGo</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Bonjour, équipe ElooGo.</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Toutes les demandes, conversations et correspondances sont réunies dans un espace commun. Suivez les priorités, les délais et la qualité de service.</p><div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => selectSection("inbox")}>Ouvrir les demandes <ArrowUpRight className="ml-2 h-4 w-4"/></Button><Button variant="outline" onClick={() => selectSection("resources")}>Consulter les ressources</Button></div></section>
-          {stats.isError && <p role="alert" className="border-l-2 border-destructive px-3 py-2 text-sm text-destructive">Les indicateurs du support ne sont pas disponibles. Les files restent accessibles.</p>}
-          <section><h3 className="text-sm font-semibold">Activité en cours</h3><div className="mt-3 grid grid-cols-2 gap-x-5 sm:grid-cols-4">{[{label:"Demandes entreprises",value:stats.data?.business,icon:Building2},{label:"Visiteurs à accompagner",value:stats.data?.visitors,icon:Headset},{label:"Formulaires à traiter",value:stats.data?.contacts,icon:Mail},{label:"Conversations e-mail",value:stats.data?.emails,icon:Inbox}].map(item=><div key={item.label} className="min-w-0 border-t py-4"><div className="flex items-center gap-2 text-muted-foreground"><item.icon className="h-4 w-4 shrink-0"/><p className="text-xs sm:text-sm">{item.label}</p></div><p className="mt-2 text-2xl font-semibold tabular-nums">{stats.isLoading?"—":item.value??0}</p></div>)}</div></section>
+          {stats.data?.partial && <p role="status" className="border-l-2 border-amber-500 px-3 py-2 text-sm text-muted-foreground">Certaines données de synthèse sont momentanément indisponibles.</p>}
+          <section><h3 className="text-sm font-semibold">Activité en cours</h3><div className="mt-3 grid grid-cols-2 gap-x-5 sm:grid-cols-4">{[{label:"Demandes entreprises",value:stats.data?.business,icon:Building2},{label:"Visiteurs à accompagner",value:stats.data?.visitors,icon:Headset},{label:"Formulaires à traiter",value:stats.data?.contacts,icon:Mail},{label:"Conversations e-mail",value:stats.data?.emails,icon:Inbox}].map(item=><div key={item.label} className="min-w-0 border-t py-4"><div className="flex items-center gap-2 text-muted-foreground"><item.icon className="h-4 w-4 shrink-0"/><p className="text-xs sm:text-sm">{item.label}</p></div><p className="mt-2 text-2xl font-semibold tabular-nums">{stats.isLoading?"—":item.value===null?"—":item.value??0}</p></div>)}</div></section>
           <section className="border-t pt-4"><h3 className="text-sm font-semibold">Accès rapides</h3><div className="mt-2 divide-y">{[{id:"inbox" as Section,title:"Demandes et conversations",description:"Entreprises, visiteurs et formulaires de contact",icon:Inbox},{id:"emails" as Section,title:"Correspondance externe",description:"Répondre aux e-mails et suivre les échanges",icon:Mail},{id:"resources" as Section,title:"Ressources de l’équipe",description:"Procédures, réponses prêtes à insérer et calendrier SLA",icon:BookOpen},{id:"operations" as Section,title:"Qualité et délais",description:"Suivi SLA, escalades et satisfaction client",icon:Activity}].map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className="flex w-full items-center gap-3 py-4 text-left hover:bg-muted/30"><item.icon className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-0.5 block text-xs text-muted-foreground">{item.description}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground"/></button>)}</div></section>
         </>}
         {section === "inbox" && <section className="flex h-[calc(100dvh-190px)] min-h-[520px] flex-col gap-3"><div className="shrink-0"><h2 className="text-xl font-semibold">Boîte de réception</h2><p className="text-sm text-muted-foreground">Entreprises, visiteurs et demandes de contact.</p></div><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialConversationId={initialConversationId} /></div></section>}
