@@ -28,22 +28,25 @@ Deno.serve(async (req: Request) => {
   if (userError || !userData.user) return json(401, { error: "not_authenticated" }, origin);
   const { data: isAdmin, error: roleError } = await caller.rpc("claim_platform_admin");
   if (roleError || isAdmin !== true) return json(403, { error: "forbidden" }, origin);
-  let payload: { email?: string; displayName?: string; department?: string };
+
+  let payload: { email?: string; displayName?: string; departments?: unknown; department?: string };
   try { payload = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
   const email = String(payload.email ?? "").trim().toLowerCase();
   const displayName = String(payload.displayName ?? "").trim().slice(0, 120);
-  const department = String(payload.department ?? "");
   const allowed = new Set(["support", "recruitment", "finance", "operations"]);
-  const permissions = department === "support" ? ["support.manage"] : department === "recruitment" ? ["opportunities.manage"] : department === "finance" ? ["finance.view"] : department === "operations" ? ["operations.view"] : [];
+  const rawDepartments = Array.isArray(payload.departments) ? payload.departments : [payload.department ?? "support"];
+  const departments = [...new Set(rawDepartments.map((value) => String(value ?? "").trim()))];
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(400, { error: "invalid_email" }, origin);
   if (displayName.length < 2) return json(400, { error: "invalid_name" }, origin);
-  if (!allowed.has(department)) return json(400, { error: "invalid_department" }, origin);
+  if (!departments.length || departments.some((department) => !allowed.has(department))) return json(400, { error: "invalid_department" }, origin);
 
   let targetUserId: string | null = null;
   let existingUser = false;
+  const primaryDepartment = departments[0];
+  const metadata = { full_name: displayName, platform_staff_department: primaryDepartment, platform_staff_departments: departments };
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo: "https://eloogo.app/auth",
-    data: { full_name: displayName, platform_staff_department: department },
+    data: metadata,
   });
   if (!inviteError && invited.user) {
     targetUserId = invited.user.id;
@@ -65,23 +68,22 @@ Deno.serve(async (req: Request) => {
     }
     if (!targetUserId) return json(409, { error: "user_exists_contact_support" }, origin);
     existingUser = true;
-    const { error: metadataError } = await admin.auth.admin.updateUserById(targetUserId, {
-      user_metadata: { full_name: displayName, platform_staff_department: department },
-    });
+    const { error: metadataError } = await admin.auth.admin.updateUserById(targetUserId, { user_metadata: metadata });
     if (metadataError) {
       console.error("invite-platform-staff: metadata update failed", metadataError.message);
       return json(500, { error: "staff_setup_failed" }, origin);
     }
   }
-  const { error: staffError } = await caller.rpc("admin_update_platform_staff", {
-    p_user: targetUserId, p_department: department, p_permissions: permissions, p_active: true,
+
+  const { error: staffError } = await caller.rpc("admin_update_platform_staff_multi", {
+    p_user: targetUserId, p_departments: departments, p_active: true,
   });
   if (staffError) {
     if (!existingUser && targetUserId) await admin.auth.admin.deleteUser(targetUserId);
     console.error("invite-platform-staff: staff setup failed", staffError.message);
     return json(500, { error: "staff_setup_failed" }, origin);
   }
-  return json(200, { ok: true, existingUser, message: existingUser
+  return json(200, { ok: true, existingUser, departments, message: existingUser
     ? "Compte existant ajouté à l’équipe. Le collaborateur peut se connecter avec son compte ElooGo."
     : "Invitation envoyée par e-mail." }, origin);
 });
