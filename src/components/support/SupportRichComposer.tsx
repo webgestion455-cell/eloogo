@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { db } from "@/lib/db";
 import { Bold, Italic, Link2, List, ListOrdered, Underline, Minus, SquarePlus, X, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +29,17 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
   const [buttonText, setButtonText] = useState("En savoir plus");
   const [buttonUrl, setButtonUrl] = useState("");
   const [buttonColor, setButtonColor] = useState("#6D4AFF");
+  const [selectedReply, setSelectedReply] = useState("");
+  const cannedReplies = useQuery({
+    queryKey: ["support-canned-replies"],
+    queryFn: async () => {
+      const { data, error } = await (db as any).from("eloogo_support_canned_replies")
+        .select("id,title,body_html").eq("active", true).order("sort_order").order("title");
+      if (error) throw error;
+      return (data ?? []) as { id: string; title: string; body_html: string }[];
+    },
+    staleTime: 60_000,
+  });
 
   function saveSelection() {
     const editor = editorRef.current;
@@ -71,6 +84,12 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
     document.addEventListener("selectionchange", onSelectionChange);
     return () => document.removeEventListener("selectionchange", onSelectionChange);
   }, []);
+
+  function sanitizeTemplate(html: string) {
+    return html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
+      .replace(/ on\w+="[^"]*"/gi, "")
+      .replace(/javascript:/gi, "");
+  }
 
   function insertHtml(html: string) {
     const editor = editorRef.current;
@@ -147,6 +166,7 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-xl border bg-background focus-within:ring-2 focus-within:ring-ring/30">
       <div className="flex flex-wrap items-center gap-1 border-b bg-muted/30 p-1.5" role="toolbar" aria-label="Mise en forme du message">
+        {cannedReplies.data?.length ? <select aria-label="Insérer une réponse prédéfinie" value={selectedReply} disabled={disabled} onChange={event => { const reply=cannedReplies.data?.find(item=>item.id===event.target.value); if(reply) insertHtml(sanitizeTemplate(reply.body_html)); setSelectedReply(""); }} className="h-8 max-w-[190px] min-w-0 rounded-md border bg-background px-2 text-xs text-foreground"><option value="">Réponses prédéfinies</option>{cannedReplies.data.map(reply=><option key={reply.id} value={reply.id}>{reply.title}</option>)}</select> : null}
         {toolbarButton("bold", "Gras", <Bold className="h-4 w-4" />)}
         {toolbarButton("italic", "Italique", <Italic className="h-4 w-4" />)}
         {toolbarButton("underline", "Souligné", <Underline className="h-4 w-4" />)}
@@ -165,7 +185,7 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
         onBlur={saveSelection}
         style={{ fontFamily: 'Georgia, "Times New Roman", serif', overflowWrap: "anywhere" }}
         className="min-h-24 max-h-56 w-full overflow-y-auto px-3 py-3 text-sm leading-relaxed outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)] sm:min-h-28 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc [&_img]:max-w-full" />
-      <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">Mise en forme simple · liens sécurisés · séparateurs · boutons personnalisables</div>
+      <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">Réponses prédéfinies · mise en forme · liens sécurisés · séparateurs · boutons personnalisables</div>
 
       {dialog && <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="composer-dialog-title" className="my-auto max-h-[min(92dvh,820px)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border bg-background p-4 shadow-2xl sm:p-6">
