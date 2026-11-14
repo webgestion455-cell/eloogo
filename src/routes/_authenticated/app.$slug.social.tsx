@@ -396,14 +396,14 @@ function SocialCommercePage() {
                   setVideoInfo(null);
                   toast.info("Analyse et optimisation de la vidéo sur cet appareil…");
                   const prepared = await prepareVideoForElooGo(file);
-                  if (!["video/mp4", "video/quicktime", "video/webm"].includes(prepared.file.type)) {
+                  if (prepared.file.type !== "video/mp4") {
                     throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
                   }
                   const maxDuration = chosenAccount.creator_info?.max_video_post_duration_sec ?? 600;
                   if (prepared.info.duration > maxDuration) throw new Error("Cette vidéo dépasse la durée maximale de " + maxDuration + " secondes autorisée par ce compte TikTok.");
                   setVideoFile(prepared.file);
                   setVideoInfo(prepared.info);
-                  toast.success(prepared.info.converted ? "Vidéo optimisée et prête pour TikTok." : "Vidéo compatible prête pour TikTok.");
+                  toast.success("Vidéo convertie en MP4 H.264/AAC à 30 images/s et prête pour TikTok.");
                 } catch (error) {
                   setVideoFile(null);
                   setVideoInfo(null);
@@ -412,7 +412,7 @@ function SocialCommercePage() {
               }} />
               {videoPreviewUrl && <video src={videoPreviewUrl} controls playsInline preload="metadata" className="mt-2 max-h-72 w-full rounded-xl bg-black object-contain" aria-label="Aperçu de la vidéo à publier" />}
               {videoFile && videoInfo && <p className="text-xs text-muted-foreground">{videoFile.name} · {(videoFile.size / (1024 * 1024)).toFixed(1)} Mo · {videoInfo.width} × {videoInfo.height} px · {Math.round(videoInfo.duration)} s{videoInfo.converted ? " · convertie automatiquement" : ""}</p>}
-              <p className="text-xs text-muted-foreground">Importez MP4, MOV ou WebM (256 Mo maximum). ElooGo vérifie la durée et les dimensions, puis optimise localement les fichiers trop volumineux ou trop grands. Le fichier préparé ne dépasse pas 48 Mo. La vidéo reste sur votre appareil pendant la préparation ; aucun convertisseur vidéo externe n’est nécessaire.</p>
+              <p className="text-xs text-muted-foreground">Importez MP4, MOV ou WebM (256 Mo maximum). ElooGo convertit chaque vidéo en MP4 H.264/AAC à fréquence constante de 30 images/s, puis vérifie sa durée et sa taille (48 Mo maximum). La préparation est effectuée sur votre appareil.</p>
             </div>}
             {selectedProduct === "__site__" && <div className="rounded-xl border p-3"><p className="font-semibold">{tenant.name}</p><p className="mt-1 text-sm text-muted-foreground">Votre vitrine publique ElooGo</p><a className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={"/s/" + tenant.slug} target="_blank" rel="noreferrer">Découvrir le site <ExternalLink className="ml-2 h-3.5 w-3.5" /></a></div>}
             {chosenMenuItem && <div className="flex items-center gap-3 rounded-xl border p-3">{socialPreview(chosenMenuItem.image_url, chosenMenuItem.name, "h-16 w-16 rounded-lg object-cover shrink-0")}<div className="min-w-0"><p className="font-semibold">{chosenMenuItem.name}</p><p className="mt-1 text-sm text-muted-foreground">{chosenMenuItem.description || "Plat de votre carte"}</p><p className="mt-1 text-sm font-medium">{formatMoney(Number(chosenMenuItem.price), tenant.currency)}</p><a className="mt-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" href={"/s/" + tenant.slug + "?menuItem=" + chosenMenuItem.id + "#menu-item-" + chosenMenuItem.id} target="_blank" rel="noreferrer">Commander maintenant <ExternalLink className="ml-1.5 h-3 w-3" /></a></div></div>}
