@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mail, Send, RefreshCw, CheckCircle2 } from "lucide-react";
+import { Mail, Send, RefreshCw, CheckCircle2, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
