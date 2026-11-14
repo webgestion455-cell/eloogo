@@ -211,6 +211,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
             created_by: null,
             mailbox_address: mailboxTarget.address,
             department: mailboxTarget.department,
+            conversation_type: "mailbox",
             status: "open",
             last_message_at: now,
             last_message_preview: textBody.slice(0, 240) || "Pièce jointe reçue",
