@@ -103,7 +103,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   const [imageError, setImageError] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const agentSignoff = agent?.email_signoff?.trim() || "Cordialement,";
-  const agentTitle = agent?.professional_title?.trim() || "Équipe ElooGo";
+  const agentTitle = agent?.professional_title?.trim() || "Spécialiste Senior du Service Client";
 
   useEffect(() => {
     let active = true;
