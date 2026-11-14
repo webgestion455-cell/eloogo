@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { signInboundEmailAttachments, storeOutboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
+import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
 import { formatMessageDateInTimeZone } from "@/lib/message-date";
 import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
@@ -97,7 +97,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
    if(data.status!=="open")return Response.json({error:"Cette conversation est clôturée."},{status:409});
    conversation=data;recipient=data.customer_email;subject=data.subject;
   }
-  const {data:message,error:insertError}=await db.from("platform_customer_email_messages").insert({conversation_id:conversation.id,sender_id:user.id,sender_type:"eloogo",sender_name:identity.name,sender_avatar_url:identity.avatar,sender_signature:identity.title,sender_title:identity.title,sender_signoff:identity.signoff,body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:text||"Image jointe",attachments:await storeOutboundEmailAttachments(imageFiles.map((file:any)=>({...file,id:crypto.randomUUID()})), "platform", "eloogo", conversation.id),delivery_status:"pending"}).select("*").single();
+  const {data:message,error:insertError}=await db.from("platform_customer_email_messages").insert({conversation_id:conversation.id,sender_id:user.id,sender_type:"eloogo",sender_name:identity.name,sender_avatar_url:identity.avatar,sender_signature:identity.title,sender_title:identity.title,sender_signoff:identity.signoff,body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:text||"Image jointe",attachments:imageFiles.map((file:any)=>({id:crypto.randomUUID(),filename:file.filename,content_type:file.contentType,size:base64ByteLength(file.content),is_image:true,sent_as_email:true,signed_url:null})),delivery_status:"pending"}).select("*").single();
   if(insertError||!message)return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
   const {data:history}=await db.from("platform_customer_email_messages").select("*").eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
   const thread=history||[message];
