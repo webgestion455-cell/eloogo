@@ -58,6 +58,7 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
   const agents = useQuery({
     queryKey: ["platform-support-agents"],
     staleTime: 60_000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await db.rpc("list_platform_support_agents");
       if (error) throw error;
@@ -90,6 +91,7 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
   const notes = useQuery({
     queryKey: ["admin-eloogo-support-notes", selectedId],
     enabled: Boolean(selectedId),
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_notes").select("id,author_id,body,created_at").eq("conversation_id", selectedId).order("created_at", { ascending: true }).limit(200);
       if (error) throw error;
