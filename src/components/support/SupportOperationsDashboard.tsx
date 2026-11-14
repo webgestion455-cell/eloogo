@@ -6,7 +6,7 @@ const dbAny = db as any;
 type SupportCase = {
   id: string; subject: string; status: string; priority: string; assigned_to: string | null;
   created_at: string; last_message_at: string; first_response_at: string | null;
-  first_response_due_at: string | null; resolution_due_at: string | null;
+  first_response_due_at: string | null; resolution_due_at: string | null; resolved_at: string | null;
   tenant?: { name?: string } | null;
 };
 type AssignmentEvent = {
@@ -40,7 +40,7 @@ export function SupportOperationsDashboard() {
     meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_support_conversations")
-        .select("id,subject,status,priority,assigned_to,created_at,last_message_at,first_response_at,first_response_due_at,resolution_due_at,tenant:tenants(name)")
+        .select("id,subject,status,priority,assigned_to,created_at,last_message_at,first_response_at,first_response_due_at,resolution_due_at,resolved_at,tenant:tenants(name)")
         .order("last_message_at", { ascending: false }).limit(200);
       if (error) throw error;
       return (data ?? []) as SupportCase[];
@@ -87,7 +87,7 @@ export function SupportOperationsDashboard() {
       {rows.length ? <div className="divide-y">{rows.slice(0, 100).map(item => <article key={item.id} className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
         <div className="min-w-0"><p className="truncate text-sm font-semibold">{item.subject}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.tenant?.name ?? "Entreprise"} · {agentName(item.assigned_to)} · {item.priority}</p></div>
         <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Première réponse · échéance {dateLabel(item.first_response_due_at)}</p><SlaPill due={item.first_response_due_at} completed={item.first_response_at}/></div>
-        <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Résolution · échéance {dateLabel(item.resolution_due_at)}</p><SlaPill due={item.resolution_due_at} completed={item.status === "resolved" ? item.last_message_at : null}/></div>
+        <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Résolution · échéance {dateLabel(item.resolution_due_at)}</p><SlaPill due={item.resolution_due_at} completed={item.resolved_at}/></div>
       </article>)}</div> : <p className="p-8 text-center text-sm text-muted-foreground">Aucune demande de support à afficher.</p>}
     </section>
     <section className="overflow-hidden rounded-2xl border bg-background">
