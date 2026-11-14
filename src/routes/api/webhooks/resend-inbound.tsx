@@ -107,8 +107,34 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         if (!secret || !apiKey) return Response.json({ error: "Webhook not configured" }, { status: 503 });
         if (!(await verifySignature(rawBody, request, secret))) return Response.json({ error: "Invalid signature" }, { status: 401 });
 
-        let event: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; cc?: string[]; subject?: string } };
+        let event: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; cc?: string[]; subject?: string; reason?: string; bounce?: { message?: string } } };
         try { event = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid payload" }, { status: 400 }); }
+        const emailId = event.data?.email_id;
+        const deliveryStatuses: Record<string, string> = {
+          "email.sent": "sent",
+          "email.delivered": "delivered",
+          "email.delivery_delayed": "delayed",
+          "email.bounced": "bounced",
+          "email.failed": "failed",
+          "email.complained": "complained",
+          "email.suppressed": "suppressed",
+        };
+        if (event.type && deliveryStatuses[event.type]) {
+          if (!emailId) return Response.json({ error: "Missing email id" }, { status: 400 });
+          const status = deliveryStatuses[event.type];
+          const detail = String(event.data?.reason || event.data?.bounce?.message || "").slice(0, 500) || null;
+          const updates = await Promise.all([
+            db.from("platform_customer_email_messages").update({ delivery_status: status, delivery_error: detail }).eq("resend_email_id", emailId),
+            db.from("tenant_customer_email_messages").update({ delivery_status: status, delivery_error: detail }).eq("resend_email_id", emailId),
+            db.from("contact_message_replies").update({ delivery_status: status, delivery_error: detail }).eq("resend_email_id", emailId),
+          ]);
+          const failed = updates.find((result) => result.error);
+          if (failed?.error) {
+            console.error("[resend-inbound] delivery status persistence failed", { emailId, eventType: event.type, error: failed.error.message });
+            return Response.json({ error: "Unable to persist email delivery status" }, { status: 500 });
+          }
+          return Response.json({ ok: true, deliveryStatusUpdated: status });
+        }
         if (event.type !== "email.received") return Response.json({ ok: true, ignored: true });
 
         const emailId = event.data?.email_id;
@@ -117,7 +143,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           headers: { Authorization: "Bearer " + apiKey },
         });
         if (!receivedResponse.ok) return Response.json({ error: "Unable to retrieve received email" }, { status: 502 });
-        const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string; attachments?: Array<{id:string;filename?:string;content_type?:string;size?:number}> };
+        const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string; attachments?: Array<{id:string;filename?:string;content_type?:string;size?:number}>; cc?: string[] };
         const recipients = (Array.isArray(received.to) ? received.to : received.to ? [received.to] : event.data?.to || []).map((v) => String(v).toLowerCase());
         const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
@@ -137,7 +163,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
             return Response.json({ ok: true, ignored: true, reason: "platform-conversation-not-found" });
           }
           const primaryEmail = String(conversation.customer_email || "").trim().toLowerCase();
-          const ccRecipients = (Array.isArray(event.data?.cc) ? event.data.cc : []).map((value) => String(value).trim().toLowerCase());
+          const ccRecipients = [...(Array.isArray(received.cc) ? received.cc : []), ...(Array.isArray(event.data?.cc) ? event.data.cc : [])].map((value) => String(value).trim().toLowerCase());
           const senderDomain = sender.split("@")[1] || "";
           const primaryDomain = primaryEmail.split("@")[1] || "";
           // Some organizations reply from an employee mailbox while keeping the original
@@ -170,7 +196,16 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           const { data: conversation, error: conversationError } = await db.from("tenant_customer_email_conversations")
             .select("id,tenant_id,customer_name,customer_email,subject").eq("id", conversationId).maybeSingle();
           if (conversationError) return Response.json({ error: "Customer conversation lookup failed" }, { status: 500 });
-          if (!conversation || String(conversation.customer_email || "").trim().toLowerCase() !== sender) return Response.json({ ok: true, ignored: true });
+          if (!conversation) return Response.json({ ok: true, ignored: true, reason: "customer-conversation-not-found" });
+          const primaryEmail = String(conversation.customer_email || "").trim().toLowerCase();
+          const ccRecipients = [...(Array.isArray(received.cc) ? received.cc : []), ...(Array.isArray(event.data?.cc) ? event.data.cc : [])].map((value) => String(value).trim().toLowerCase());
+          const senderDomain = sender.split("@")[1] || "";
+          const primaryDomain = primaryEmail.split("@")[1] || "";
+          const authorizedDelegate = Boolean(primaryEmail && ccRecipients.includes(primaryEmail) && senderDomain && senderDomain === primaryDomain);
+          if (primaryEmail !== sender && !authorizedDelegate) {
+            console.warn("[resend-inbound] customer reply sender not authorized", { emailId, conversationId, sender, primaryEmail, ccRecipients });
+            return Response.json({ ok: true, ignored: true, reason: "customer-sender-not-authorized" });
+          }
           const { data: duplicate } = await db.from("tenant_customer_email_messages").select("id").eq("resend_email_id", emailId).maybeSingle();
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
@@ -263,7 +298,16 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
 
         const { data: contact, error: contactError } = await db.from("contact_messages").select("id,email,name").eq("id", contactId).maybeSingle();
         if (contactError) return Response.json({ error: "Database lookup failed" }, { status: 500 });
-        if (!contact || String(contact.email).trim().toLowerCase() !== sender) return Response.json({ ok: true, ignored: true });
+        if (!contact) return Response.json({ ok: true, ignored: true, reason: "contact-message-not-found" });
+        const contactEmail = String(contact.email || "").trim().toLowerCase();
+        const ccRecipients = [...(Array.isArray(received.cc) ? received.cc : []), ...(Array.isArray(event.data?.cc) ? event.data.cc : [])].map((value) => String(value).trim().toLowerCase());
+        const senderDomain = sender.split("@")[1] || "";
+        const contactDomain = contactEmail.split("@")[1] || "";
+        const authorizedDelegate = Boolean(contactEmail && ccRecipients.includes(contactEmail) && senderDomain && senderDomain === contactDomain);
+        if (contactEmail !== sender && !authorizedDelegate) {
+          console.warn("[resend-inbound] contact reply sender not authorized", { emailId, contactId, sender, contactEmail, ccRecipients });
+          return Response.json({ ok: true, ignored: true, reason: "contact-sender-not-authorized" });
+        }
 
         const rawText = String(received.text || "");
         const rawHtml = stripQuotedHtml(String(received.html || ""));
