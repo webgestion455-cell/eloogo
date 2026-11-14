@@ -56,7 +56,7 @@ async function notifyPlatformEmailRecipients(conversationId: string, senderName:
   const body = (senderName + " · " + subject).replace(/[\r\n]+/g, " ").slice(0, 240);
   const rows = [...recipients.entries()].map(([userId, role]) => ({
     user_id: userId,
-    event_key: "platform.email.inbound",
+    event_key: "platform.email.reply",
     title: "Nouvel e-mail reçu",
     body,
     action_url: role === "admin"
@@ -65,7 +65,7 @@ async function notifyPlatformEmailRecipients(conversationId: string, senderName:
   }));
   const { data: existing, error: lookupError } = await db.from("platform_notifications")
     .select("user_id,action_url")
-    .eq("event_key", "platform.email.inbound")
+    .eq("event_key", "platform.email.reply")
     .in("user_id", rows.map((row) => row.user_id))
     .in("action_url", rows.map((row) => row.action_url));
   if (lookupError) {
