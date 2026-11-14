@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
 type Department = "support" | "recruitment" | "finance" | "operations" | "product";
-type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };\ntype PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };
+type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };
+type PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };
 const DEPARTMENTS = {
   support: { label: "Support entreprises", permission: "support.manage", access: "Boîte de réception du support ElooGo", icon: Headset },
   recruitment: { label: "Recrutement & partenariats", permission: "opportunities.manage", access: "Candidatures et partenariats", icon: BriefcaseBusiness },
@@ -59,7 +60,7 @@ export function PlatformStaffManager() {
       }
       setEmail(""); setName(""); setProfessionalTitle(""); setDepartments(["support"]);
       toast.success("Invitation ElooGo envoyée. Les accès seront activés après vérification de l’adresse e-mail.");
-      await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["platform-staff"] }), qc.invalidateQueries({ queryKey: ["platform-staff-invitations"] })]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : friendlyError(error));
     } finally { setSending(false); }
