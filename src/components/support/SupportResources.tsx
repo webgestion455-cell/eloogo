@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Clock3, FilePlus2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -31,9 +31,10 @@ export function SupportResources({isAdmin}:{isAdmin:boolean}) {
   }});
   const policy=useQuery({queryKey:["support-sla-policy"],queryFn:async()=>{
     const {data,error}=await anyDb.from("eloogo_support_sla_policy").select("id,timezone,workdays,workday_start,workday_end,holidays").eq("id",true).single();
-    if(error) throw error; const p=data as Policy; setHolidaysText((p.holidays??[]).join("\n")); return p;
+    if(error) throw error; return data as Policy;
   }});
   const categories=useMemo(()=>[...new Set((articles.data??[]).map(a=>a.category))],[articles.data]);
+  useEffect(()=>{if(policy.data)setHolidaysText((policy.data.holidays??[]).join("\n"));},[policy.data?.holidays]);
   async function actor(){const {data,error}=await supabase.auth.getUser();if(error||!data.user)throw new Error("Session expirée.");return data.user.id;}
   async function saveReply(event:React.FormEvent){
     event.preventDefault(); if(!isAdmin||!replyDraft||saving)return;
