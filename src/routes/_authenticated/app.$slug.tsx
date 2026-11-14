@@ -30,10 +30,16 @@ function TenantRoute() {
 function TenantLayout() {
   const { slug } = Route.useParams();
   const [open, setOpen] = useState(false);
+  const [conversationOpen, setConversationOpen] = useState(false);
   const [unreadCounts, setUnreadCounts] = useState<{ messages: number; chats: number }>({ messages: 0, chats: 0 });
   const qc = useQueryClient();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
+  useEffect(() => {
+    const handleConversationState = (event: Event) => setConversationOpen(Boolean((event as CustomEvent<{ open?: boolean }>).detail?.open));
+    window.addEventListener("eloogo:conversation-state", handleConversationState);
+    return () => window.removeEventListener("eloogo:conversation-state", handleConversationState);
+  }, []);
   const isPaymentRoute = pathname.endsWith("/payment");
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["tenant", slug],
@@ -183,16 +189,16 @@ function TenantLayout() {
   return (
     <TenantProvider value={data}>
       <div className="min-h-screen min-w-0 md:flex">
-        {!isPaymentRoute && <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>}
-        {!isPaymentRoute && open && (
+        {!isPaymentRoute && !conversationOpen && <aside className="hidden w-64 shrink-0 bg-sidebar md:sticky md:top-0 md:block md:h-screen">{nav}</aside>}
+        {!isPaymentRoute && open && !conversationOpen && (
           <div className="fixed inset-0 z-50 md:hidden">
             <button className="absolute inset-0 bg-foreground/40" onClick={() => setOpen(false)} aria-label="Fermer" />
             <aside className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-sidebar">{nav}</aside>
           </div>
         )}
         <div className="min-w-0 flex-1">
-          {!isPaymentRoute && <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} locale={data.tenant.locale} variant="desktop" /></div>}
-          {!isPaymentRoute && <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
+          {!isPaymentRoute && !conversationOpen && <div className="fixed right-6 top-5 z-40 hidden md:block"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} locale={data.tenant.locale} variant="desktop" /></div>}
+          {!isPaymentRoute && !conversationOpen && <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
             <button onClick={() => setOpen(true)} aria-label="Ouvrir le menu" className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-0.5"><Menu className="h-4 w-4" /><span className="text-[9px] font-semibold tracking-[0.12em]">MENU</span></button>
             <span className="truncate font-semibold">{data.tenant.name}</span>
             <div className="ml-auto"><NotificationCenter tenantId={data.tenant.id} slug={data.tenant.slug} locale={data.tenant.locale} variant="mobile" /></div>
@@ -217,7 +223,7 @@ function TenantLayout() {
           </main>
 
         </div>
-        {!isPaymentRoute && !open && <nav style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-20 grid min-h-16 border-t border-border/80 bg-background/95 pt-1 pb-[max(.35rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden" aria-label="Navigation principale">
+        {!isPaymentRoute && !open && !conversationOpen && <nav style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-20 grid min-h-16 border-t border-border/80 bg-background/95 pt-1 pb-[max(.35rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden" aria-label="Navigation principale">
           {bottom.map((n) => (
             <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
               className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]" activeProps={{ className: "text-foreground font-semibold" }}>
