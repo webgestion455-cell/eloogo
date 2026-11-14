@@ -23,7 +23,7 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
 }
 
 export function Forbidden() {
-  return <div className="rounded-xl border bg-card p-8 text-center text-muted-foreground">Vous n'avez pas accès à cette section.</div>;
+  return <div className="border-y border-border/70 py-8 text-center text-sm text-muted-foreground">Vous n'avez pas accès à cette section.</div>;
 }
 
 const TONES: Record<string, string> = {
