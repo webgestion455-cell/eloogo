@@ -183,7 +183,8 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           ...(Array.isArray(received.to) ? received.to : received.to ? [received.to] : []),
           ...(Array.isArray(event.data?.to) ? event.data.to : []),
           ...(Array.isArray(event.data?.received_for) ? event.data.received_for : []),
-        ];\n        const recipients = [...new Set(recipientCandidates.map((v) => String(v).trim().toLowerCase()).filter(Boolean))];
+        ];
+        const recipients = [...new Set(recipientCandidates.map((v) => String(v).trim().toLowerCase()).filter(Boolean))];
         const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const customerTarget = recipients.map((v) => v.match(/^customer\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
