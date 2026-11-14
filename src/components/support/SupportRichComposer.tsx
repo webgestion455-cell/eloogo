@@ -122,7 +122,7 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
 
   function addDivider() {
     saveSelection();
-    insertHtml('<div style="margin:20px 0;border:0;border-top:1px solid #d1d5db;height:1px" role="separator"></div><p><br></p>');
+    insertHtml('<hr style="border:0;border-top:1px solid #d1d5db;height:1px;margin:20px 0" role="separator"><p><br></p>');
   }
 
   function addButton() {
