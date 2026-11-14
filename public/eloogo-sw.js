@@ -19,7 +19,7 @@ function safeNotificationUrl(value) {
     if (!pathAllowed) return "/app";
     const entries = [...url.searchParams];
     if (entries.length === 0) return url.pathname;
-    if (entries.length > 2) return "/app";
+    if (entries.length > 3) return "/app";
     const uuid = (v) => UUID.test(v);
     const appPath = /^\/app\/[a-z0-9-]+(?:\/[a-z0-9_-]+)*$/.test(url.pathname);
     const isConversationRoute = /\/messages$|\/chat-clients$|\/customer-email$/.test(url.pathname);
@@ -40,8 +40,25 @@ function safeNotificationUrl(value) {
       }
       return "/app";
     }
-    if (url.pathname === "/support" && entries.length === 1 &&
-        url.searchParams.getAll("conversation").length === 1 && uuid(url.searchParams.get("conversation"))) return url.pathname + url.search;
+    if (url.pathname === "/support") {
+      const sections = url.searchParams.getAll("section");
+      const conversations = url.searchParams.getAll("conversation");
+      const contacts = url.searchParams.getAll("contact");
+      const tabs = url.searchParams.getAll("tab");
+      const publicConversations = url.searchParams.getAll("publicConversation");
+      const emailConversations = url.searchParams.getAll("emailConversation");
+      if (entries.length === 1 && conversations.length === 1 && uuid(conversations[0])) return url.pathname + url.search;
+      if (entries.length === 2 && sections.length === 1 && sections[0] === "inbox" &&
+          conversations.length === 1 && tabs.length === 0 && uuid(conversations[0])) return url.pathname + url.search;
+      if (entries.length === 3 && sections.length === 1 && sections[0] === "inbox" &&
+          tabs.length === 1 && tabs[0] === "public" && publicConversations.length === 1 &&
+          uuid(publicConversations[0])) return url.pathname + url.search;
+      if (entries.length === 3 && sections.length === 1 && sections[0] === "inbox" &&
+          tabs.length === 1 && tabs[0] === "contact" && contacts.length === 1 &&
+          uuid(contacts[0])) return url.pathname + url.search;
+      if (entries.length === 2 && sections.length === 1 && sections[0] === "emails" &&
+          emailConversations.length === 1 && uuid(emailConversations[0])) return url.pathname + url.search;
+    }
     if (url.pathname === "/assistance" && entries.length === 1 &&
         url.searchParams.getAll("supportChat").length === 1 && url.searchParams.get("supportChat") === "1") return url.pathname + url.search;
     if (appPath && entries.length === 1) {
