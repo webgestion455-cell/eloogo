@@ -23,9 +23,80 @@ export function PlatformNotificationBell() {
   const [items, setItems] = useState<Item[]>([]);
   const [open, setOpen] = useState(false);
   const [userId, setUserId] = useState("");
+  const [pushActive, setPushActive] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
+  async function refreshNotifications(uid: string) {
+    const { data, error } = await db.from("platform_notifications")
+      .select("id,user_id,event_key,title,body,action_url,created_at,read_at")
+      .eq("user_id", uid).order("created_at", { ascending: false }).limit(100);
+    if (!error) setItems(((data || []) as Item[]).filter(isSupportNotification).slice(0, 30));
+  }
+  async function savePushPreference(uid: string, enabled: boolean) {
+    const { data: existing, error: readError } = await db.from("platform_notification_preferences")
+      .select("user_id").eq("user_id", uid).maybeSingle();
+    if (readError) throw readError;
+    if (existing) {
+      const { error } = await db.from("platform_notification_preferences")
+        .update({ push_enabled: enabled, updated_at: new Date().toISOString() }).eq("user_id", uid);
+      if (error) throw error;
+    } else {
+      const { error } = await db.from("platform_notification_preferences").insert({
+        user_id: uid, email_enabled: true, push_enabled: enabled, in_app_enabled: true,
+      });
+      if (error) throw error;
+    }
+  }
+  async function togglePush() {
+    if (!userId || pushBusy) return;
+    setPushBusy(true); setPushMessage("");
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("Les notifications sur cet appareil ne sont pas prises en charge.");
+      }
+      const registration = await navigator.serviceWorker.register("/eloogo-sw.js");
+      let subscription = await registration.pushManager.getSubscription();
+      if (pushActive) {
+        if (subscription) {
+          const { error } = await db.from("platform_push_subscriptions").delete()
+            .eq("user_id", userId).eq("endpoint", subscription.endpoint);
+          if (error) throw error;
+        }
+        await savePushPreference(userId, false);
+        setPushActive(false);
+        setPushMessage("Les alertes de cet appareil sont désactivées.");
+        return;
+      }
+      const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Autorisez les notifications dans les réglages du navigateur.");
+      if (!subscription) {
+        const supabaseUrl = import.meta.env["VITE_SUPABASE_URL"] || "";
+        const publicKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "";
+        if (!supabaseUrl || !publicKey) throw new Error("Configuration des notifications indisponible.");
+        const response = await fetch(`${supabaseUrl}/functions/v1/eloogo-notification-dispatch?publicKey=1`, { headers: { apikey: publicKey } });
+        if (!response.ok) throw new Error("Impossible de préparer les notifications. Réessayez.");
+        const result = await response.json() as { publicKey?: string };
+        if (!result.publicKey) throw new Error("La clé de notification est indisponible.");
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(result.publicKey) });
+      }
+      const json = subscription.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) throw new Error("L'inscription de notification de cet appareil est invalide.");
+      const { error } = await db.from("platform_push_subscriptions").upsert({
+        user_id: userId, endpoint: json.endpoint,
+        subscription: { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } },
+      }, { onConflict: "user_id,endpoint" });
+      if (error) throw error;
+      await savePushPreference(userId, true);
+      setPushActive(true);
+      setPushMessage("Les alertes sur cet appareil sont activées.");
+    } catch (error) {
+      setPushMessage(error instanceof Error ? error.message : "Impossible de modifier les notifications.");
+    } finally { setPushBusy(false); }
+  }
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | undefined;
+    let refreshTimer: number | undefined;
     void (async () => {
       const { data: auth } = await supabase.auth.getUser();
       if (!active || !auth.user) return;
@@ -55,7 +126,6 @@ export function PlatformNotificationBell() {
           else setItems(previous => previous.filter(item => item.id !== row.id));
         }).subscribe();
     })();
-    let refreshTimer: number | undefined;
     return () => { active = false; if (refreshTimer !== undefined) window.clearInterval(refreshTimer); if (channel) void supabase.removeChannel(channel); };
   }, []);
   const unread = items.filter(item => !item.read_at).length;
