@@ -10,3 +10,11 @@ begin
  return new;
 end;$$;
 revoke all on function public.unassign_support_cases_for_inactive_staff() from public,anon,authenticated;
+
+delete from public.user_roles r
+where r.role='support'::public.app_role
+  and not exists (
+    select 1 from public.platform_staff s
+    where s.user_id=r.user_id and s.active=true
+      and ('support.manage'=any(s.permissions) or 'support'=any(s.departments) or 'product'=any(s.departments))
+  );
