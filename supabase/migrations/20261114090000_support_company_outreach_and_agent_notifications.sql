@@ -68,6 +68,61 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.notify_platform_staff_inbox_reply(p_event_key text,p_title text,p_body text,p_action_url text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
+AS $function$
+DECLARE v_conversation_id text; v_department text:='support'; v_recipient record; v_recipient_action_url text;
+BEGIN
+ v_conversation_id:=substring(coalesce(p_action_url,'') from '[?&]emailConversation=([0-9a-f-]{36})');
+ IF v_conversation_id IS NULL THEN v_conversation_id:=substring(coalesce(p_action_url,'') from '[?&]conversation=([0-9a-f-]{36})'); END IF;
+ IF v_conversation_id IS NOT NULL AND p_event_key='platform.email.reply' THEN
+  SELECT department INTO v_department FROM public.platform_customer_email_conversations WHERE id=v_conversation_id::uuid;
+ END IF;
+ FOR v_recipient IN
+  SELECT candidates.user_id,bool_or(candidates.is_admin) AS is_admin FROM (
+   SELECT ur.user_id,true AS is_admin FROM public.user_roles ur
+    WHERE ur.role::text='admin' AND (coalesce(v_department,'support')<>'security' OR ur.role::text='admin')
+   UNION ALL
+   SELECT ps.user_id,false AS is_admin FROM public.platform_staff ps
+    WHERE ps.active=true AND coalesce(v_department,'support')<>'security'
+     AND ('support.manage'=ANY(coalesce(ps.permissions,'{}'::text[])) OR ps.department IN ('support','product')
+       OR 'support'=ANY(coalesce(ps.departments,'{}'::text[])) OR 'product'=ANY(coalesce(ps.departments,'{}'::text[])))
+  ) candidates LEFT JOIN public.platform_notification_preferences pref ON pref.user_id=candidates.user_id
+  WHERE coalesce(pref.in_app_enabled,true) GROUP BY candidates.user_id
+ LOOP
+  v_recipient_action_url:=p_action_url;
+  IF p_event_key='platform.email.reply' AND v_conversation_id IS NOT NULL THEN
+   IF v_recipient.is_admin THEN v_recipient_action_url:='/admin?section=outreach&conversation='||v_conversation_id;
+   ELSE v_recipient_action_url:='/support?section=emails&emailConversation='||v_conversation_id; END IF;
+  END IF;
+  INSERT INTO public.platform_notifications(user_id,event_key,title,body,action_url)
+  VALUES(v_recipient.user_id,left(p_event_key,120),left(p_title,140),left(p_body,400),v_recipient_action_url);
+ END LOOP;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.notify_platform_contact_reply()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
+AS $function$
+DECLARE v_name text; v_topic text; v_recipient record;
+BEGIN
+ IF NEW.delivery_status<>'received' THEN RETURN NEW; END IF;
+ IF NEW.author_id IS NULL AND NEW.resend_email_id IS NOT NULL THEN RETURN NEW; END IF;
+ SELECT name,topic INTO v_name,v_topic FROM public.contact_messages WHERE id=NEW.contact_message_id;
+ FOR v_recipient IN
+  SELECT ur.user_id FROM public.user_roles ur
+  LEFT JOIN public.platform_notification_preferences pref ON pref.user_id=ur.user_id
+  WHERE ur.role::text='admin' AND coalesce(pref.in_app_enabled,true)
+ LOOP
+  INSERT INTO public.platform_notifications(user_id,event_key,title,body,action_url)
+  VALUES(v_recipient.user_id,'platform.contact.reply','Nouvelle réponse au formulaire de contact',
+   left(coalesce(v_name,'Contact')||' · '||coalesce(v_topic,'Demande de contact'),400),
+   '/admin?section=contact-forms&contact='||NEW.contact_message_id::text);
+ END LOOP;
+ RETURN NEW;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.notify_eloogo_support_message_recipients()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
 AS $function$
