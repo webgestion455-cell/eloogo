@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Bold, Italic, Link2, List, ListOrdered, Underline, Minus, SquarePlus, X, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,7 +104,7 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
     catch { return false; }
   }
 
-  function addLink(event: React.FormEvent) {
+  function addLink(event: FormEvent) {
     event.preventDefault();
     const url = linkUrl.trim();
     if (!validUrl(url)) return;
