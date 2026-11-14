@@ -36,6 +36,41 @@ async function verifySignature(rawBody: string, request: Request, secret: string
   });
 }
 
+
+async function notifyPlatformEmailRecipients(conversationId: string, senderName: string, subject: string, department: string, mailboxView: boolean) {
+  const [{ data: admins }, { data: staff }] = await Promise.all([
+    db.from("user_roles").select("user_id").eq("role", "admin"),
+    department === "security"
+      ? Promise.resolve({ data: [] as any[] })
+      : db.from("platform_staff").select("user_id,department,departments,permissions").eq("active", true),
+  ]);
+  const recipients = new Map<string, "admin" | "support">();
+  for (const row of admins || []) if (row.user_id) recipients.set(row.user_id, "admin");
+  for (const row of staff || []) {
+    const canSupport = row.department === "support" || row.department === "product" || row.departments?.includes("support") || row.departments?.includes("product") || row.permissions?.includes("support.manage");
+    if (canSupport && row.user_id && !recipients.has(row.user_id)) recipients.set(row.user_id, "support");
+  }
+  if (!recipients.size) return false;
+  const section = mailboxView ? "mailboxes" : "outreach";
+  const supportSection = mailboxView ? "mailboxes" : "emails";
+  const body = (senderName + " · " + subject).replace(/[\\r\\n]+/g, " ").slice(0, 240);
+  const rows = [...recipients.entries()].map(([userId, role]) => ({
+    user_id: userId,
+    event_key: "platform.email.inbound",
+    title: "Nouvel e-mail reçu",
+    body,
+    action_url: role === "admin"
+      ? "/admin?section=" + section + "&conversation=" + conversationId
+      : "/support?section=" + supportSection + "&emailConversation=" + conversationId,
+  }));
+  const { error } = await db.from("platform_notifications").insert(rows);
+  if (error) {
+    console.error("[resend-inbound] platform email notification insert failed", { error: error.message, mailboxView, department });
+    return false;
+  }
+  return true;
+}
+
 function escapeHtml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
@@ -189,7 +224,8 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", resend_email_id: emailId });
           if (insertError) return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
           await db.from("platform_customer_email_conversations").update({ last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open" }).eq("id", conversation.id);
-          return Response.json({ ok: true, notificationQueued: true });
+          const notificationQueued = await notifyPlatformEmailRecipients(conversation.id, conversation.customer_name || sender, conversation.subject || "Réponse reçue", "support", false);
+          return Response.json({ ok: true, notificationQueued });
         }
 
         if (mailboxTarget) {
@@ -251,7 +287,8 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
             console.error("[resend-inbound] mailbox message persistence failed", { emailId, error: insertError.message });
             return Response.json({ error: "Unable to save inbound mailbox email" }, { status: 500 });
           }
-          return Response.json({ ok: true, mailbox: mailboxTarget.address, conversationId: conversation.id, notificationQueued: true });
+          const notificationQueued = await notifyPlatformEmailRecipients(conversation.id, senderName, subject, mailboxTarget.department, true);
+          return Response.json({ ok: true, mailbox: mailboxTarget.address, conversationId: conversation.id, notificationQueued });
         }
 
         if (customerTarget) {
