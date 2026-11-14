@@ -47,7 +47,13 @@ export const Route=createFileRoute("/api/internal/support-satisfaction-email")({
   if(!apiKey||!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)){await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});}
   const link="https://eloogo.app/support-satisfaction/"+token;
   const html='<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:28px 14px;background:#fff;color:#202124;font-family:Arial,sans-serif"><main style="max-width:560px;margin:auto"><p style="font-size:12px;letter-spacing:3px;font-weight:700;color:#6d4aff">ELOOGO</p><h1 style="font-size:22px;line-height:1.35">Bonjour '+esc(recipientName)+',</h1><p style="font-size:15px;line-height:1.7">Votre demande « '+esc(subject.slice(0,180))+' » a été clôturée. Pour nous aider à améliorer notre accompagnement, pourriez-vous partager votre avis ?</p><p style="margin:28px 0"><a href="'+esc(link)+'" style="display:inline-block;padding:13px 22px;border-radius:7px;background:#6d4aff;color:#fff;text-decoration:none;font-weight:700">Évaluer mon expérience</a></p><p style="font-size:12px;line-height:1.6;color:#667085">Ce lien est personnel et valable 30 jours. Une seule réponse peut être envoyée.</p><p style="margin-top:28px;font-size:13px;line-height:1.6">Merci,<br/>L’équipe ElooGo</p></main></body></html>';
-  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from:"ElooGo Support <"+from+">",to:[recipient],subject:"ElooGo | Votre avis sur notre assistance",html,text:"Bonjour "+recipientName+", votre demande a été clôturée. Partagez votre avis : "+link+" (lien valable 30 jours).",headers:{"X-ElooGo-Survey-ID":survey.id}})});
+  let response:Response;
+  try {
+   response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from:"ElooGo Support <"+from+">",to:[recipient],subject:"ElooGo | Votre avis sur notre assistance",html,text:"Bonjour "+recipientName+", votre demande a été clôturée. Partagez votre avis : "+link+" (lien valable 30 jours).",headers:{"X-ElooGo-Survey-ID":survey.id}})});
+  } catch {
+   await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);
+   return Response.json({error:"Le service d’e-mail est momentanément indisponible."},{status:502});
+  }
   if(!response.ok){await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);return Response.json({error:"Resend a refusé l’envoi de l’invitation."},{status:502});}
   const result=await response.json().catch(()=>({}));
   return Response.json({ok:true,sent:true,emailId:result.id||null});
