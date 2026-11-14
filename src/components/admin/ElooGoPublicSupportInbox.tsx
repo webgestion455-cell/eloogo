@@ -108,9 +108,10 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
   }
   async function setStatus(status: PublicThread["status"]) {
     if (!selected) return;
-    const { error } = await dbAny.from("eloogo_public_support_conversations")
-      .update({ status, updated_at: new Date().toISOString() }).eq("id", selected.id);
-    if (error) return toast.error("Impossible de modifier le statut.");
+    const { data, error } = await dbAny.from("eloogo_public_support_conversations")
+      .update({ status, updated_at: new Date().toISOString() }).eq("id", selected.id).select("id,status").maybeSingle();
+    if (error) return toast.error("Impossible de modifier le statut : " + error.message);
+    if (!data) return toast.error("La demande n’a pas été modifiée. Vérifiez vos droits puis actualisez la page.");
     toast.success(status === "resolved" ? "Demande clôturée." : "Demande rouverte.");
     await qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] });
     if (status === "resolved") {
