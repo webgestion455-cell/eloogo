@@ -115,7 +115,7 @@ export function PlatformNotificationBell() {
           if (active) setPushActive(Boolean(saved?.length));
         }
       } catch { /* In-app notifications remain available if push setup is unsupported. */ }
-      refreshTimer = window.setInterval(() => { if (active) void refreshNotifications(auth.user!.id); }, 30000);
+      refreshTimer = window.setInterval(() => { if (active) void refreshNotifications(auth.user!.id); }, 5000);
       channel = supabase.channel(`platform-notifications-${auth.user.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, payload => {
           const row = payload.new as Item;
