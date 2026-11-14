@@ -62,7 +62,7 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: allowed, error: permissionError } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (permissionError || !allowed) throw new Error("forbidden");
-    const { data: invitation, error: inviteError } = await db.from("invitations").select("email, role, tenant_id, accepted_at, expires_at").eq("token_hash", await sha(data.token)).eq("tenant_id", data.tenantId).maybeSingle();
+    const { data: invitation, error: inviteError } = await db.rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
     if (inviteError || !invitation || invitation.accepted_at || !invitation.expires_at || new Date(invitation.expires_at).getTime() <= Date.now() || invitation.email.toLowerCase() !== data.email.toLowerCase()) throw new Error("invitation_invalid");
     const brand = await getCompanyBrand(data.tenantId);
     const inviteUrl = `${trustedAppOrigin()}/invite#${encodeURIComponent(data.token)}`;

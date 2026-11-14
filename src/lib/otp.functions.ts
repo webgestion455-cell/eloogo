@@ -72,10 +72,7 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
     if (!key) return { ok: false as const, reason: "not_configured" as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: invite, error: inviteError } = await supabaseAdmin
-      .from("invitations")
-      .select("email, expires_at, accepted_at, tenant_id")
-      .eq("token_hash", await sha(data.token))
-      .maybeSingle();
+      .rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
     if (inviteError || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) {
       return { ok: false as const, reason: "invalid_invitation" as const };
     }
@@ -159,8 +156,7 @@ export const resendInvitationSignupCode = createServerFn({ method: "POST" })
     const key = process.env["RESEND_API_KEY"];
     if (!key) return { ok: false as const, reason: "not_configured" as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: invite } = await supabaseAdmin.from("invitations")
-      .select("email, expires_at, accepted_at").eq("token_hash", await sha(data.token)).maybeSingle();
+    const { data: invite } = await supabaseAdmin.rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
     if (!invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) {
       return { ok: false as const, reason: "invalid_invitation" as const };
     }
@@ -269,7 +265,7 @@ export const startInvitationPasswordReset = createServerFn({ method: "POST" })
     const key = process.env["RESEND_API_KEY"];
     if (!key) return { ok: false as const, reason: "not_configured" as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: invite, error: inviteError } = await supabaseAdmin.from("invitations").select("email, expires_at, accepted_at").eq("token_hash", await sha(data.token)).maybeSingle();
+    const { data: invite, error: inviteError } = await supabaseAdmin.rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
     if (inviteError || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) return { ok: false as const, reason: "invalid_invitation" as const };
     const email = invite.email.toLowerCase().trim();
     const { data: prev } = await supabaseAdmin.from("email_otps").select("sent_count, updated_at").eq("email", email).maybeSingle();
@@ -297,7 +293,7 @@ export const completeInvitationPasswordReset = createServerFn({ method: "POST" }
   .inputValidator((d: unknown) => z.object({ token: z.string().min(16).max(200), code: z.string().regex(/^\d{4}$/), password: z.string().min(8).max(200) }).parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: invite, error: inviteError } = await supabaseAdmin.from("invitations").select("email, expires_at, accepted_at").eq("token_hash", await sha(data.token)).maybeSingle();
+    const { data: invite, error: inviteError } = await supabaseAdmin.rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
     if (inviteError || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) return { ok: false as const, reason: "invalid_invitation" as const };
     const email = invite.email.toLowerCase().trim();
     const { data: row, error: rowError } = await supabaseAdmin.from("email_otps").select("code_hash, attempts, expires_at").eq("email", email).maybeSingle();
