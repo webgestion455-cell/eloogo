@@ -25,11 +25,8 @@ async function authorize(request:Request){
  ]);
  const admin=(roles||[]).some((row:any)=>row.role==="admin");
  const support=await authorizePlatformSupport(db,user.id,token);
- const departments=Array.isArray(staff?.departments)?staff.departments:[];
- const permissions=Array.isArray(staff?.permissions)?staff.permissions:[];
- const security=admin||staff?.department==="security"||departments.includes("security")||permissions.includes("security.manage")||permissions.includes("security.view");
- if(!admin&&!support&&!security)return null;
- return {...user,_emailAccess:{admin,support,security}};
+ if(!admin&&!support)return null;
+ return {...user,_emailAccess:{admin,support,security:admin}};
 }
 function canAccessDepartment(user:any,department:string){
  const access=user?._emailAccess;
