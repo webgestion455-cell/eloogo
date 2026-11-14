@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { authorizeTenantPermission } from "@/lib/server/authorization";
 
 const originSchema = z.string().url().refine((v) => { try { const u = new URL(v); return u.origin === v && (u.protocol === "https:" || u.hostname === "localhost" || u.hostname === "127.0.0.1"); } catch { return false; } });
 const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -12,15 +13,7 @@ async function authorize(request: Request, tenantId: string) {
   if (error || !result.user) return null;
   const { data: tenant, error: te } = await db.from("tenants").select("id,status,created_by,sector").eq("id", tenantId).maybeSingle();
   if (te || !tenant || tenant.status !== "active") return null;
-  let permitted = tenant.created_by === result.user.id;
-  if (!permitted) {
-    const { data: member } = await db.from("tenant_members").select("user_id,role").eq("tenant_id", tenantId).eq("user_id", result.user.id).maybeSingle();
-    if (member && (member.role === "owner" || member.role === "admin")) permitted = true;
-    else if (member) {
-      const { data: permissions } = await db.from("role_permissions").select("permission").eq("sector", tenant.sector).eq("role", member.role).eq("permission", "settings.manage").limit(1);
-      permitted = Boolean(permissions?.length);
-    }
-  }
+  const permitted = await authorizeTenantPermission(db, bearer, result.user.id, tenantId, "settings.manage");
   if (!permitted) return null;
   return { user: result.user, tenant };
 }
