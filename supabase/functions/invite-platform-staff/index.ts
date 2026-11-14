@@ -29,11 +29,12 @@ Deno.serve(async (req: Request) => {
   const { data: isAdmin, error: roleError } = await caller.rpc("claim_platform_admin");
   if (roleError || isAdmin !== true) return json(403, { error: "forbidden" }, origin);
 
-  let payload: { email?: string; displayName?: string; departments?: unknown; department?: string };
+  let payload: { email?: string; displayName?: string; departments?: unknown; department?: string; professionalTitle?: string };
   try { payload = await req.json(); } catch { return json(400, { error: "invalid_json" }, origin); }
   const email = String(payload.email ?? "").trim().toLowerCase();
   const displayName = String(payload.displayName ?? "").trim().slice(0, 120);
-  const allowed = new Set(["support", "recruitment", "finance", "operations"]);
+  const professionalTitle = String(payload.professionalTitle ?? "").trim().slice(0, 120);
+  const allowed = new Set(["support", "recruitment", "finance", "operations", "product"]);
   const rawDepartments = Array.isArray(payload.departments) ? payload.departments : [payload.department ?? "support"];
   const departments = [...new Set(rawDepartments.map((value) => String(value ?? "").trim()))];
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(400, { error: "invalid_email" }, origin);
@@ -83,7 +84,14 @@ Deno.serve(async (req: Request) => {
     console.error("invite-platform-staff: staff setup failed", staffError.message);
     return json(500, { error: "staff_setup_failed" }, origin);
   }
-  return json(200, { ok: true, existingUser, departments, message: existingUser
+  const { error: titleError } = await admin.from("platform_staff")
+    .update({ email_title: professionalTitle || null, updated_at: new Date().toISOString() })
+    .eq("user_id", targetUserId);
+  if (titleError) {
+    console.error("invite-platform-staff: professional title save failed", titleError.message);
+    return json(500, { error: "staff_setup_failed" }, origin);
+  }
+  return json(200, { ok: true, existingUser, departments, professionalTitle, message: existingUser
     ? "Compte existant ajouté à l’équipe. Le collaborateur peut se connecter avec son compte ElooGo."
     : "Invitation envoyée par e-mail." }, origin);
 });
