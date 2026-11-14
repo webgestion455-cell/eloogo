@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
 type Department = "support" | "recruitment" | "finance" | "operations" | "product";
-type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };
+type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };\ntype PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };
 const DEPARTMENTS = {
   support: { label: "Support entreprises", permission: "support.manage", access: "Boîte de réception du support ElooGo", icon: Headset },
   recruitment: { label: "Recrutement & partenariats", permission: "opportunities.manage", access: "Candidatures et partenariats", icon: BriefcaseBusiness },
@@ -33,6 +33,14 @@ export function PlatformStaffManager() {
       const { data, error } = await db.rpc("admin_list_platform_staff_directory");
       if (error) throw error;
       return (data ?? []) as Staff[];
+    },
+  });
+  const invitations = useQuery({
+    queryKey: ["platform-staff-invitations"],
+    queryFn: async () => {
+      const { data, error } = await db.rpc("admin_list_platform_staff_invitations");
+      if (error) throw error;
+      return (data ?? []) as PendingInvitation[];
     },
   });
   async function invite() {
@@ -124,6 +132,21 @@ export function PlatformStaffManager() {
         <div className="border-l-2 border-primary pl-3 py-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Accès attribué</p><p className="mt-1 flex items-center gap-2 text-sm font-medium"><ShieldCheck className="h-4 w-4"/>{departments.map(d=>DEPARTMENTS[d].access).join(" · ") || "Aucun accès sélectionné"}</p><p className="mt-1 text-xs text-muted-foreground">Aucun accès au Super Admin n’est accordé. Les spécialistes Technique & produit peuvent recevoir et traiter les dossiers techniques, sans accès aux réglages financiers.</p></div>
       </div>
       <div className="mt-4 flex justify-end"><Button onClick={()=>void invite()} disabled={sending || !email.trim() || !name.trim() || departments.length===0}>{sending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <MailPlus className="mr-2 h-4 w-4"/>}Envoyer l’invitation</Button></div>
+    </section>
+
+    <section className="overflow-hidden rounded-2xl border bg-card">
+      <div className="border-b p-4 sm:p-5">
+        <h2 className="font-semibold">Invitations en attente</h2>
+        <p className="mt-1 text-xs text-muted-foreground">Les accès seront activés uniquement après acceptation et vérification de l’adresse e-mail.</p>
+      </div>
+      {invitations.isLoading ? <div className="grid min-h-20 place-items-center"><LoaderCircle className="h-5 w-5 animate-spin"/></div> :
+        invitations.isError ? <p className="p-4 text-sm text-destructive">Impossible de charger les invitations.</p> :
+        invitations.data?.length ? <div className="divide-y">{invitations.data.map(inv => <article key={inv.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0"><p className="break-all font-semibold">{inv.display_name}</p><p className="break-all text-sm text-muted-foreground">{inv.email}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{inv.email_title ? inv.email_title + " · " : ""}{inv.departments.map(d=>DEPARTMENTS[d]?.label ?? d).join(" · ")}</p></div>
+          <div className="shrink-0 text-left text-xs text-muted-foreground sm:text-right"><p className="font-medium text-foreground">En attente d’acceptation</p><p>Expire le {dateLabel(inv.expires_at)}</p></div>
+        </article>)}</div> :
+        <p className="p-5 text-sm text-muted-foreground">Aucune invitation en attente.</p>}
     </section>
 
     <section className="overflow-hidden border-y">
