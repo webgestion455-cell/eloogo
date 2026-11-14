@@ -75,6 +75,24 @@ describe.each(["public/eloogo-sw.js", "public/sw.js"])("mobile push notification
     expect(worker.opened).toEqual(["https://eloogo.app/admin?section=billing"]);
   });
 
+  it("opens exact support inbox tabs from push notifications", async () => {
+    const business = createWorker("public/eloogo-sw.js");
+    await click(business, "/support?section=inbox&conversation=" + conversationId);
+    expect(business.opened[0]).toBe("https://eloogo.app/support?section=inbox&conversation=" + conversationId);
+
+    const visitor = createWorker("public/eloogo-sw.js");
+    await click(visitor, "/support?section=inbox&tab=public&publicConversation=" + conversationId);
+    expect(visitor.opened[0]).toBe("https://eloogo.app/support?section=inbox&tab=public&publicConversation=" + conversationId);
+
+    const contact = createWorker("public/eloogo-sw.js");
+    await click(contact, "/support?section=inbox&tab=contact&contact=" + conversationId);
+    expect(contact.opened[0]).toBe("https://eloogo.app/support?section=inbox&tab=contact&contact=" + conversationId);
+
+    const email = createWorker("public/eloogo-sw.js");
+    await click(email, "/support?section=emails&emailConversation=" + conversationId);
+    expect(email.opened[0]).toBe("https://eloogo.app/support?section=emails&emailConversation=" + conversationId);
+  });
+
   it("keeps tenant conversation deep links and the public support shortcut", async () => {
     const tenant = createWorker(path);
     await click(tenant, `/app/acme/messages?conversation=${conversationId}`);
