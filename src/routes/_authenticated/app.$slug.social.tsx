@@ -385,7 +385,7 @@ function SocialCommercePage() {
             </div>
             {chosenAccount?.provider === "tiktok" && <div className="space-y-2 rounded-xl border p-3">
               <Label htmlFor="tiktok-video-file">Ajouter une vidéo (facultatif)</Label>
-              <input id="tiktok-video-file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={async (event) => {
+              <input id="tiktok-video-file" type="file" accept="video/*,.mp4,.mov,.webm,.m4v,.3gp,.mkv" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-primary-foreground" onChange={async (event) => {
                 const file = event.target.files?.[0] || null;
                 event.target.value = "";
                 if (!file) { setVideoFile(null); setVideoInfo(null); return; }
