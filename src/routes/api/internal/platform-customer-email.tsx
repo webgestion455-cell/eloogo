@@ -16,7 +16,7 @@ function esc(v:string){return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").repla
 function sanitize(input:string){return input.replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi,"").replace(/<!--([\s\S]*?)-->/g,"").replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,"").replace(/\s+(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi,"").replace(/<(?!\/?(?:p|br|strong|b|em|i|u|ul|ol|li|blockquote|h[1-6]|a|img|span|div)\b)[^>]*>/gi,"").slice(0,18000);}
 function plain(html:string){return html.replace(/<br\s*\/?\s*>/gi,"\n").replace(/<\/(p|div|li|blockquote|h[1-6])\s*>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").trim().slice(0,18000);}
 async function authorize(request:Request){
- const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+ const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
  if(!token||token.length>4096)return null;
  const {data,error}=await db.auth.getUser(token);const user=data.user;if(error||!user)return null;
  const [{data:roles},{data:staff}]=await Promise.all([
