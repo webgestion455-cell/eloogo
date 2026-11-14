@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MailPlus, Users, ShieldCheck, RefreshCw, UserX, LoaderCircle, Headset, BriefcaseBusiness, Wallet, Activity } from "lucide-react";
+import { MailPlus, Users, ShieldCheck, RefreshCw, UserX, LoaderCircle, Headset, BriefcaseBusiness, Wallet, Activity, Wrench, Save } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
-type Staff = { user_id: string; email: string; display_name: string; department: "support" | "recruitment" | "finance" | "operations"; departments: ("support" | "recruitment" | "finance" | "operations")[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null };
+type Department = "support" | "recruitment" | "finance" | "operations" | "product";
+type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };
 const DEPARTMENTS = {
   support: { label: "Support entreprises", permission: "support.manage", access: "Boîte de réception du support ElooGo", icon: Headset },
   recruitment: { label: "Recrutement & partenariats", permission: "opportunities.manage", access: "Candidatures et partenariats", icon: BriefcaseBusiness },
   finance: { label: "Finance (lecture seule)", permission: "finance.view", access: "Indicateurs agrégés des factures et versements", icon: Wallet },
   operations: { label: "Opérations plateforme", permission: "operations.view", access: "Vue agrégée des entreprises, sites et dossiers", icon: Activity },
+  product: { label: "Technique & produit", permission: "support.manage", access: "Tickets techniques, diagnostic et escalade produit", icon: Wrench },
 } as const;
 const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "Jamais";
 
@@ -20,13 +22,15 @@ export function PlatformStaffManager() {
   const qc = useQueryClient();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [professionalTitle, setProfessionalTitle] = useState("");
+  const [titleDrafts, setTitleDrafts] = useState<Record<string, string>>({});
   const [departments, setDepartments] = useState<Staff["departments"]>(["support"]);
   const [sending, setSending] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const staff = useQuery({
     queryKey: ["platform-staff"],
     queryFn: async () => {
-      const { data, error } = await db.rpc("admin_list_platform_staff");
+      const { data, error } = await db.rpc("admin_list_platform_staff_directory");
       if (error) throw error;
       return (data ?? []) as Staff[];
     },
@@ -35,7 +39,7 @@ export function PlatformStaffManager() {
     if (!email.trim() || !name.trim()) return toast.error("Renseignez le nom complet et l’adresse e-mail.");
     setSending(true);
     try {
-      const { data, error } = await db.functions.invoke("invite-platform-staff", { body: { email: email.trim(), displayName: name.trim(), departments } });
+      const { data, error } = await db.functions.invoke("invite-platform-staff", { body: { email: email.trim(), displayName: name.trim(), departments, professionalTitle: professionalTitle.trim() } });
       if (error) throw error;
       if (data?.error) {
         const labels: Record<string, string> = {
@@ -45,12 +49,24 @@ export function PlatformStaffManager() {
         };
         throw new Error(labels[data.error] ?? "L’invitation n’a pas pu être envoyée.");
       }
-      setEmail(""); setName(""); setDepartments(["support"]);
+      setEmail(""); setName(""); setProfessionalTitle(""); setDepartments(["support"]);
       toast.success("Invitation ElooGo envoyée. Les accès seront activés après vérification de l’adresse e-mail.");
       await qc.invalidateQueries({ queryKey: ["platform-staff"] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : friendlyError(error));
     } finally { setSending(false); }
+  }
+  async function saveProfessionalTitle(item: Staff) {
+    const title = (titleDrafts[item.user_id] ?? item.professional_title ?? "").trim();
+    try {
+      const { error } = await db.rpc("admin_update_platform_staff_title", { p_user: item.user_id, p_title: title });
+      if (error) throw error;
+      toast.success("Titre professionnel enregistré.");
+      await qc.invalidateQueries({ queryKey: ["platform-staff"] });
+      await qc.invalidateQueries({ queryKey: ["platform-support-agents"] });
+    } catch (error) {
+      toast.error(friendlyError(error));
+    }
   }
   async function cleanupTestAgents() {
     if (!window.confirm("Confirmer le nettoyage des invitations de test créées par votre compte Super Admin et des comptes associés ? Les comptes liés à un espace d’entreprise seront protégés.")) return;
@@ -103,8 +119,9 @@ export function PlatformStaffManager() {
       <div className="mt-5 grid gap-3 md:grid-cols-2">
         <label className="space-y-1.5 text-sm font-medium">Nom complet<Input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Ex. Aïcha Mensah" maxLength={120}/></label>
         <label className="space-y-1.5 text-sm font-medium">Adresse e-mail professionnelle<Input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="prenom@entreprise.com" maxLength={254}/></label>
+        <label className="space-y-1.5 text-sm font-medium">Titre professionnel dans l’équipe<Input value={professionalTitle} onChange={e=>setProfessionalTitle(e.target.value)} placeholder="Ex. Spécialiste technique" maxLength={120}/></label>
         <fieldset className="space-y-2 text-sm font-medium"><legend>Départements (cumulables)</legend>{Object.entries(DEPARTMENTS).map(([key, item])=><label key={key} className="flex items-center gap-2 font-normal"><input type="checkbox" checked={departments.includes(key as Staff["department"])} onChange={e=>setDepartments(old=>e.target.checked?[...old,key as Staff["department"]]:old.filter(d=>d!==key))}/>{item.label}</label>)}{departments.length===0&&<p className="text-xs text-destructive">Sélectionnez au moins un département.</p>}</fieldset>
-        <div className="rounded-xl border bg-muted/30 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Accès attribué</p><p className="mt-1 flex items-center gap-2 text-sm font-medium"><ShieldCheck className="h-4 w-4"/>{departments.map(d=>DEPARTMENTS[d].access).join(" · ") || "Aucun accès sélectionné"}</p><p className="mt-1 text-xs text-muted-foreground">Aucun accès au Super Admin ni aux données nominatives globales n’est accordé. Les rôles Finance et Opérations sont limités aux indicateurs agrégés.</p></div>
+        <div className="rounded-xl border bg-muted/30 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Accès attribué</p><p className="mt-1 flex items-center gap-2 text-sm font-medium"><ShieldCheck className="h-4 w-4"/>{departments.map(d=>DEPARTMENTS[d].access).join(" · ") || "Aucun accès sélectionné"}</p><p className="mt-1 text-xs text-muted-foreground">Aucun accès au Super Admin n’est accordé. Les spécialistes Technique & produit peuvent recevoir et traiter les dossiers techniques, sans accès aux réglages financiers.</p></div>
       </div>
       <div className="mt-4 flex justify-end"><Button onClick={()=>void invite()} disabled={sending || !email.trim() || !name.trim() || departments.length===0}>{sending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <MailPlus className="mr-2 h-4 w-4"/>}Envoyer l’invitation</Button></div>
     </section>
@@ -115,7 +132,7 @@ export function PlatformStaffManager() {
       {staff.isLoading ? <div className="grid min-h-36 place-items-center"><LoaderCircle className="h-6 w-6 animate-spin"/></div> : <div className="divide-y">
         {(staff.data ?? []).map(item => { const DeptIcon=DEPARTMENTS[item.department]?.icon ?? ShieldCheck; return <article key={item.user_id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(190px,auto)] sm:items-center">
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><DeptIcon className="h-4 w-4 shrink-0 text-primary"/><p className="break-all font-semibold">{item.display_name}</p><span className={"rounded-full px-2 py-0.5 text-[11px] font-semibold "+(item.active?"bg-emerald-500/10 text-emerald-700":"bg-muted text-muted-foreground")}>{item.active ? (item.last_sign_in_at ? "Accès actif" : "Invitation en attente") : "Accès désactivé"}</span></div><p className="mt-1 break-all text-sm text-muted-foreground">{item.email}</p><p className="mt-1 text-xs text-muted-foreground">{(item.departments ?? [item.department]).map(d=>DEPARTMENTS[d]?.label ?? d).join(" · ")} · Invité le {dateLabel(item.invited_at)} · Dernière connexion : {dateLabel(item.last_sign_in_at)}</p></div>
-          <div className="flex flex-wrap items-center gap-2"><details className="relative"><summary className="cursor-pointer rounded-md border px-3 py-2 text-sm">Départements ({(item.departments ?? [item.department]).length})</summary><div className="absolute right-0 z-20 mt-1 min-w-56 space-y-2 rounded-lg border bg-background p-3 shadow-lg">{Object.entries(DEPARTMENTS).map(([key, dept])=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={(item.departments ?? [item.department]).includes(key as Staff["department"])} onChange={e=>{const next=(item.departments ?? [item.department]).filter(d=>d!==key);if(e.target.checked)next.push(key as Staff["department"]);if(next.length)void update(item,{departments:next});else toast.error("Un collaborateur doit conserver au moins un département.");}}/>{dept.label}</label>)}</div></details><label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={item.active} onCheckedChange={active=>void update(item,{active})}/>Actif</label><Button size="icon" variant="outline" aria-label={"Retirer "+item.display_name+" de l’équipe"} onClick={()=>void remove(item)}><UserX className="h-4 w-4"/></Button></div>
+          <div className="flex flex-wrap items-center gap-2"><Input aria-label={"Titre professionnel de "+item.display_name} className="h-9 w-44" value={titleDrafts[item.user_id] ?? item.professional_title ?? ""} onChange={e=>setTitleDrafts(old=>({...old,[item.user_id]:e.target.value}))} placeholder="Titre professionnel" maxLength={120}/><Button size="icon" variant="outline" aria-label={"Enregistrer le titre de "+item.display_name} onClick={()=>void saveProfessionalTitle(item)}><Save className="h-4 w-4"/></Button><details className="relative"><summary className="cursor-pointer rounded-md border px-3 py-2 text-sm">Départements ({(item.departments ?? [item.department]).length})</summary><div className="absolute right-0 z-20 mt-1 min-w-56 space-y-2 rounded-lg border bg-background p-3 shadow-lg">{Object.entries(DEPARTMENTS).map(([key, dept])=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={(item.departments ?? [item.department]).includes(key as Staff["department"])} onChange={e=>{const next=(item.departments ?? [item.department]).filter(d=>d!==key);if(e.target.checked)next.push(key as Staff["department"]);if(next.length)void update(item,{departments:next});else toast.error("Un collaborateur doit conserver au moins un département.");}}/>{dept.label}</label>)}</div></details><label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={item.active} onCheckedChange={active=>void update(item,{active})}/>Actif</label><Button size="icon" variant="outline" aria-label={"Retirer "+item.display_name+" de l’équipe"} onClick={()=>void remove(item)}><UserX className="h-4 w-4"/></Button></div>
         </article>; })}
         {!staff.data?.length && !staff.isError && <div className="p-10 text-center"><Users className="mx-auto h-8 w-8 text-muted-foreground/50"/><p className="mt-3 font-medium">Aucun collaborateur recruté pour le moment</p><p className="mt-1 text-sm text-muted-foreground">Les invitations envoyées apparaîtront ici.</p></div>}
       </div>}
