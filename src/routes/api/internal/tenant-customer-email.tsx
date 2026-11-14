@@ -44,6 +44,15 @@ async function authorize(token: string, tenantId: string) {
   const { data: permissions } = await db.from("role_permissions").select("permission").eq("sector",tenant.sector).eq("role",member.role).eq("permission","messages.manage").limit(1);
   return permissions?.length ? { user: auth.user, tenant } : { user: null, tenant: null };
 }
+async function isTenantOwner(user: any, tenant: any) {
+  if (tenant.created_by === user.id) return true;
+  const { data: membership } = await db.from("tenant_members")
+    .select("role")
+    .eq("tenant_id", tenant.id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  return membership?.role === "owner";
+}
 async function identity(user: any, tenantId: string) {
   const { data: profile } = await db.from("profiles").select("*").eq("id",user.id).maybeSingle();
   const meta = { ...(user.app_metadata || {}), ...(user.user_metadata || {}) };
@@ -109,12 +118,17 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       if(parsedProfile.success){
         const {user,tenant}=await authorize(token,parsedProfile.data.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
         const p=parsedProfile.data;
+        const owner = await isTenantOwner(user, tenant);
         const {error}=await db.from("tenant_customer_email_profiles").upsert({tenant_id:tenant.id,user_id:user.id,display_name:p.displayName.trim().slice(0,120),avatar_url:p.avatarUrl||null,signature:p.signature.trim().slice(0,300),signoff:p.signoff.trim().slice(0,80),updated_at:new Date().toISOString()},{onConflict:"tenant_id,user_id"});
         if(error) return Response.json({error:"Impossible d’enregistrer le profil e-mail."},{status:500});
-        const settings={...((tenant.settings&&typeof tenant.settings==="object")?tenant.settings:{})} as Record<string,unknown>;
-        if(p.companyLogoUrl) settings.email_logo_url=p.companyLogoUrl; else delete settings.email_logo_url;
-        const {error:logoError}=await db.from("tenants").update({settings}).eq("id",tenant.id);
-        if(logoError) return Response.json({error:"Profil enregistré, mais le logo n’a pas pu être enregistré."},{status:500});
+        // The company-wide email logo belongs exclusively to the workspace owner.
+        // Team members can only save their own sender identity and sign-off.
+        if(owner) {
+          const settings={...((tenant.settings&&typeof tenant.settings==="object")?tenant.settings:{})} as Record<string,unknown>;
+          if(p.companyLogoUrl) settings.email_logo_url=p.companyLogoUrl; else delete settings.email_logo_url;
+          const {error:logoError}=await db.from("tenants").update({settings}).eq("id",tenant.id);
+          if(logoError) return Response.json({error:"Profil enregistré, mais le logo de l’entreprise n’a pas pu être enregistré."},{status:500});
+        }
         return Response.json({ok:true});
       }
       const parsedStart=startSchema.safeParse(raw); const parsedReply=replySchema.safeParse(raw);
