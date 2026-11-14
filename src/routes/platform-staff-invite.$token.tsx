@@ -112,4 +112,3 @@ function PlatformStaffInvitePage() {
     </section>
   </main>;
 }
-}
