@@ -53,7 +53,7 @@ async function notifyPlatformEmailRecipients(conversationId: string, senderName:
   if (!recipients.size) return false;
   const section = mailboxView ? "mailboxes" : "outreach";
   const supportSection = mailboxView ? "mailboxes" : "emails";
-  const body = (senderName + " · " + subject).replace(/[\\r\\n]+/g, " ").slice(0, 240);
+  const body = (senderName + " · " + subject).replace(/[\r\n]+/g, " ").slice(0, 240);
   const rows = [...recipients.entries()].map(([userId, role]) => ({
     user_id: userId,
     event_key: "platform.email.inbound",
@@ -192,7 +192,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
 
         if (platformTarget) {
           const conversationId = platformTarget[1];
-          const { data: conversation, error: lookupError } = await db.from("platform_customer_email_conversations").select("id,customer_name,customer_email").eq("id", conversationId).maybeSingle();
+          const { data: conversation, error: lookupError } = await db.from("platform_customer_email_conversations").select("id,customer_name,customer_email,subject,department").eq("id", conversationId).maybeSingle();
           if (lookupError) return Response.json({ error: "Platform conversation lookup failed" }, { status: 500 });
           if (!conversation) {
             console.warn("[resend-inbound] platform conversation not found", { emailId, conversationId });
@@ -224,7 +224,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", resend_email_id: emailId });
           if (insertError) return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
           await db.from("platform_customer_email_conversations").update({ last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open" }).eq("id", conversation.id);
-          const notificationQueued = await notifyPlatformEmailRecipients(conversation.id, conversation.customer_name || sender, conversation.subject || "Réponse reçue", "support", false);
+          const notificationQueued = await notifyPlatformEmailRecipients(conversation.id, conversation.customer_name || sender, conversation.subject || "Réponse reçue", conversation.department || "support", false);
           return Response.json({ ok: true, notificationQueued });
         }
 
