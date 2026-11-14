@@ -45,22 +45,22 @@ describe("SupportMessageCard", () => {
         body="Votre demande a bien été prise en compte."
         createdAt="2026-10-20T10:30:00.000Z"
         businessName="École Horizon"
-        agent={{ user_id: "agent-1", display_name: "Elisabeth Martin", role: "support", avatar_url: "https://eloogo.app/avatar.jpg" }}
+        agent={{ user_id: "agent-1", display_name: "Elisabeth Martin", role: "support", avatar_url: "https://eloogo.app/avatar.jpg", professional_title: "Conseillère Senior du Support Client", email_signoff: "Bien à vous," }}
       />,
     );
 
     expect(screen.getByRole("heading", { name: /Elisabeth.*ELOOGO/ })).toBeInTheDocument();
     expect(screen.getByText("(ELOOGO)")).toBeInTheDocument();
     expect(screen.queryByText("Communication officielle")).not.toBeInTheDocument();
-    expect(screen.getByText(/Spécialiste Senior du Service Client/)).toBeInTheDocument();
+    expect(screen.getByText(/Conseillère Senior du Support Client/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Photo de profil de Elisabeth Martin" })).toHaveAttribute("src", "https://eloogo.app/avatar.jpg");
     expect(screen.getByText(/Oct 20, 2026/)).toBeInTheDocument();
-    expect(screen.getByText("Cordialement,")).toBeInTheDocument();
+    expect(screen.getByText("Bien à vous,")).toBeInTheDocument();
     const companySignature = screen.getByText("ELOOGO", { exact: true });
     expect(companySignature).toBeInTheDocument();
     expect(companySignature).toHaveClass("font-normal");
-    expect(screen.getByRole("heading", { name: /Elisabeth.*ELOOGO/ })).toHaveClass("text-base");
-    expect(document.querySelector("time")).toHaveClass("text-sm");
+    expect(screen.getByRole("heading", { name: /Elisabeth.*ELOOGO/ })).toHaveClass("text-[15px]");
+    expect(document.querySelector("time")).toHaveClass("text-[13px]");
     expect(screen.getByText("Votre demande a bien été prise en compte.").parentElement).toHaveStyle({ fontFamily: 'Georgia, "Times New Roman", serif' });
     expect(screen.queryByText(/Tous droits réservés/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "ElooGo — Site officiel" })).not.toBeInTheDocument();
