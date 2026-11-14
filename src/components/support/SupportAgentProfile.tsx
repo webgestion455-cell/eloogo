@@ -31,7 +31,7 @@ export function SupportAgentProfile() {
       }
       const metadata = data.user.user_metadata || {};
       setUserId(data.user.id);
-      setName(String(metadata.full_name || metadata.name || ""));
+      setName(String(metadata.display_name || metadata.full_name || metadata.name || ""));
       setAvatarUrl(String(metadata.avatar_url || metadata.picture || "") || null);
       setProfessionalTitle(String(metadata.professional_title || ""));
       setSignoff(String(metadata.email_signoff ?? "Cordialement,"));
