@@ -73,7 +73,7 @@ function SupportWorkspace() {
   const stats = useQuery({
     queryKey: ["eloogo-support-center-stats-v2"],
     enabled: access.data?.allowed === true,
-    refetchInterval: 30000,
+    refetchInterval: 5000,
     queryFn: async () => {
       const client = supabase as any;
       const count = async (table: string, filters: (q: any) => any = q => q) => {
