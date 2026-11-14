@@ -3,6 +3,7 @@ import { formatMessageDateInTimeZone } from "@/lib/message-date";
 import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { authorizePlatformSupport } from "@/lib/server/authorization";
 
 const schema = z.object({ conversationId: z.string().uuid(), bodyHtml: z.string().min(1).max(18000) });
 function sanitizeHtml(input: string) {
@@ -23,12 +24,9 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     const { data: authData, error: authError } = await db.auth.getUser(token);
     const user = authData.user;
     if (authError || !user) return Response.json({ error: "Session invalide." }, { status: 401 });
-    const [roles, staffResult] = await Promise.all([
-      db.from("user_roles").select("role").eq("user_id", user.id).in("role", ["admin","support"]).limit(1),
-      db.from("platform_staff").select("department,departments,permissions,active,display_name,email_title,email_signoff").eq("user_id", user.id).eq("active", true).maybeSingle()
-    ]);
-    const staff = staffResult.data as {department?:string;departments?:string[];permissions?:string[];active?:boolean;display_name?:string;email_title?:string;email_signoff?:string}|null;
-    if (!(roles.data?.length || (staff?.active && (staff.department==="support" || staff.departments?.includes("support") || staff.permissions?.includes("support.manage")))))
+    const { data: staffResult } = await db.from("platform_staff").select("department,departments,permissions,active,display_name,email_title,email_signoff").eq("user_id", user.id).eq("active", true).maybeSingle();
+    const staff = staffResult as {department?:string;departments?:string[];permissions?:string[];active?:boolean;display_name?:string;email_title?:string;email_signoff?:string}|null;
+    if (!(await authorizePlatformSupport(db, user.id, token)))
       return Response.json({ error: "Accès réservé au support ElooGo." }, { status: 403 });
     const parsed = schema.safeParse(await request.json().catch(()=>null));
     if (!parsed.success) return Response.json({ error: "Contenu du message invalide." }, { status: 400 });

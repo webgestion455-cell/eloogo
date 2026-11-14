@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { authorizeTenantPermission } from "@/lib/server/authorization";
 
 type Json = Record<string, any>;
 const APP_URL = (process.env.PUBLIC_APP_URL || "https://eloogo.app").replace(/\/$/, "");
@@ -98,15 +99,8 @@ async function authorizeTenant(request: Request, tenantId: string) {
   if (!user) return null;
   const { data: tenant, error } = await db.from("tenants").select("id,slug,name,sector,status,created_by,currency,locale").eq("id", tenantId).maybeSingle();
   if (error || !tenant || tenant.status !== "active" || !socialCommerceAllowed(tenant.sector)) return null;
-  let allowed = tenant.created_by === user.id;
-  if (!allowed) {
-    const { data: member } = await db.from("tenant_members").select("role").eq("tenant_id", tenantId).eq("user_id", user.id).maybeSingle();
-    if (member?.role === "owner" || member?.role === "admin") allowed = true;
-    else if (member?.role) {
-      const { data: perms } = await db.from("role_permissions").select("permission").eq("sector", tenant.sector).eq("role", member.role).eq("permission", "settings.manage").limit(1);
-      allowed = Boolean(perms?.length);
-    }
-  }
+  const bearerToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const allowed = await authorizeTenantPermission(db, bearerToken, user.id, tenantId, "settings.manage");
   return allowed ? { user, tenant } : null;
 }
 async function saveAccount(input: {

@@ -1,0 +1,25 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+type JwtClaims = { sub?: string; session_id?: string; aal?: string };
+function verifiedClaims(token: string): JwtClaims | null {
+  try { const payload=token.split(".")[1]; if(!payload)return null; const normalized=payload.replace(/-/g,"+").replace(/_/g,"/"); return JSON.parse(atob(normalized+"=".repeat((4-normalized.length%4)%4))) as JwtClaims; } catch { return null; }
+}
+/** Call only after Supabase Auth has verified this bearer token with getUser(). */
+export async function authorizeTenantPermission(db: SupabaseClient | any, token: string, userId: string, tenantId: string, permission: string): Promise<boolean> {
+  const claims=verifiedClaims(token); if(!claims||claims.sub!==userId)return false;
+  const sessionId=typeof claims.session_id==="string"?claims.session_id:null;
+  const {data,error}=await db.rpc("authorize_tenant_permission_for_user",{p_user_id:userId,p_tenant_id:tenantId,p_permission:permission,p_session_id:sessionId});
+  return !error&&data===true;
+}
+/** Platform admins must present AAL2; support-only staff retain their support access. */
+export async function authorizePlatformSupport(db: SupabaseClient | any,userId:string,token:string):Promise<boolean>{
+  const claims=verifiedClaims(token); if(!claims||claims.sub!==userId)return false;
+  const [{data:roles,error:rolesError},{data:staff,error:staffError}]=await Promise.all([
+    db.from("user_roles").select("role").eq("user_id",userId).in("role",["admin","support"]).limit(2),
+    db.from("platform_staff").select("department,departments,permissions,active").eq("user_id",userId).eq("active",true).maybeSingle(),
+  ]);
+  if(rolesError||staffError)return false;
+  const hasAdmin=(roles??[]).some((r:{role:string})=>r.role==="admin"); if(hasAdmin&&claims.aal!=="aal2")return false;
+  const hasSupport=(roles??[]).some((r:{role:string})=>r.role==="support");
+  const staffSupport=Boolean(staff&&(staff.department==="support"||staff.departments?.includes("support")||staff.permissions?.includes("support.manage")));
+  return hasAdmin||hasSupport||staffSupport;
+}

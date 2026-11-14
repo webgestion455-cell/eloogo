@@ -77,6 +77,11 @@ async function handler(request: Request) {
     let token = parsed.data.token;
     let visitor = token ? await visitorFor(auth.tenantId, token) : null;
     if (!visitor) {
+      const clientIp = request.headers.get("CF-Connecting-IP") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+      const ipDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientIp));
+      const ipHash = Array.from(new Uint8Array(ipDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const { data: sessionAllowed, error: sessionLimitError } = await db.rpc("consume_tenant_chat_session_rate_limit", { p_tenant_id: auth.tenantId, p_ip_hash: ipHash, p_limit: 20 });
+      if (sessionLimitError || sessionAllowed !== true) return json({ error: "session_rate_limited" }, 429, headers);
       token = hex(crypto.getRandomValues(new Uint8Array(32)));
       const { data, error } = await db.from("tenant_chat_visitors").insert({ tenant_id: auth.tenantId, token_hash: await hash(token), display_name: parsed.data.name ?? null, contact_email: parsed.data.email ?? null }).select("id,tenant_id,display_name,contact_email,expires_at,revoked_at").single();
       if (error || !data) return json({ error: "session_unavailable" }, 500, headers);

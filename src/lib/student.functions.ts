@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { authorizeTenantPermission } from "@/lib/server/authorization";
 
 /**
  * Sends a student's portal credentials to the legal guardian.
@@ -22,27 +23,15 @@ export const sendStudentPortalAccess = createServerFn({ method: "POST" })
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
     if (authError || !auth.user) return { ok: false as const, reason: "unauthorized" as const };
 
-    const [{ data: tenant, error: tenantError }, { data: member, error: memberError }, { data: student, error: studentError }] = await Promise.all([
+    const [{ data: tenant, error: tenantError }, { data: student, error: studentError }] = await Promise.all([
       supabaseAdmin.from("tenants").select("id,slug,name,sector,status").eq("id", data.tenantId).maybeSingle(),
-      supabaseAdmin.from("tenant_members").select("role").eq("tenant_id", data.tenantId).eq("user_id", auth.user.id).maybeSingle(),
       supabaseAdmin.from("records").select("id,title,status,data").eq("id", data.studentId).eq("tenant_id", data.tenantId).eq("kind", "student").maybeSingle(),
     ]);
-    if (tenantError || memberError || studentError || !tenant || !member || !student ||
+    if (tenantError || studentError || !tenant || !student ||
         tenant.sector !== "school" || tenant.status !== "active" || tenant.slug !== data.slug ||
-        student.status !== "inscrit") {
-      return { ok: false as const, reason: "forbidden" as const };
-    }
-
-    let permitted = member.role === "owner";
-    if (!permitted) {
-      const { data: permissions, error } = await supabaseAdmin.from("role_permissions")
-        .select("permission")
-        .eq("sector", "school")
-        .eq("role", member.role)
-        .in("permission", ["rec.student", "team.manage"]);
-      if (error) return { ok: false as const, reason: "forbidden" as const };
-      permitted = (permissions ?? []).length > 0;
-    }
+        student.status !== "inscrit") return { ok: false as const, reason: "forbidden" as const };
+    const permitted = await authorizeTenantPermission(supabaseAdmin, data.accessToken, auth.user.id, data.tenantId, "rec.student")
+      || await authorizeTenantPermission(supabaseAdmin, data.accessToken, auth.user.id, data.tenantId, "team.manage");
     if (!permitted) return { ok: false as const, reason: "forbidden" as const };
 
     const parentEmail = String((student.data as Record<string, unknown>)?.["parent_email"] ?? "").trim().toLowerCase();
@@ -117,21 +106,12 @@ export const notifySchoolAttendanceParents = createServerFn({ method: "POST" })
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
     if (authError || !auth.user) return { sent: 0, skipped: data.entries.length, reason: "unauthorized" as const };
 
-    const [{ data: tenant, error: tenantError }, { data: member, error: memberError }, { data: classRecord, error: classError }] = await Promise.all([
+    const [{ data: tenant, error: tenantError }, { data: classRecord, error: classError }] = await Promise.all([
       supabaseAdmin.from("tenants").select("id,name,sector,status,currency").eq("id", data.tenantId).maybeSingle(),
-      supabaseAdmin.from("tenant_members").select("role").eq("tenant_id", data.tenantId).eq("user_id", auth.user.id).maybeSingle(),
       supabaseAdmin.from("records").select("id,title").eq("id", data.classId).eq("tenant_id", data.tenantId).eq("kind", "class").maybeSingle(),
     ]);
-    if (tenantError || memberError || classError || !tenant || !member || !classRecord || tenant.sector !== "school" || tenant.status !== "active") {
-      return { sent: 0, skipped: data.entries.length, reason: "forbidden" as const };
-    }
-    let permitted = member.role === "owner";
-    if (!permitted) {
-      const { data: permission, error } = await supabaseAdmin.from("role_permissions").select("permission")
-        .eq("sector", "school").eq("role", member.role).eq("permission", "rec.attendance").maybeSingle();
-      if (error) return { sent: 0, skipped: data.entries.length, reason: "forbidden" as const };
-      permitted = Boolean(permission);
-    }
+    if (tenantError || classError || !tenant || !classRecord || tenant.sector !== "school" || tenant.status !== "active") return { sent: 0, skipped: data.entries.length, reason: "forbidden" as const };
+    const permitted = await authorizeTenantPermission(supabaseAdmin, data.accessToken, auth.user.id, data.tenantId, "rec.attendance");
     if (!permitted) return { sent: 0, skipped: data.entries.length, reason: "forbidden" as const };
 
     const targets = data.entries.filter((entry) => entry.status === "absent" || entry.status === "retard");

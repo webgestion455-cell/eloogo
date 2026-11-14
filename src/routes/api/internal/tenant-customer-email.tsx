@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { authorizeTenantPermission } from "@/lib/server/authorization";
 import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
 import { formatMessageDateInTimeZone } from "@/lib/message-date";
@@ -28,14 +29,10 @@ function validEmail(v: string) { return v.length <= 320 && /^[^\s@]+@[^\s@]+\.[^
 async function authorize(token: string, tenantId: string) {
   const { data: auth, error } = await db.auth.getUser(token);
   if (error || !auth.user) return { user: null, tenant: null };
-  const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by,sector,settings").eq("id",tenantId).maybeSingle();
-  if (!tenant) return { user: null, tenant: null };
-  if (tenant.created_by === auth.user.id) return { user: auth.user, tenant };
-  const { data: member } = await db.from("tenant_members").select("user_id,role").eq("tenant_id",tenantId).eq("user_id",auth.user.id).limit(1).maybeSingle();
-  if (!member) return { user: null, tenant: null };
-  if (member.role === "owner" || member.role === "admin") return { user: auth.user, tenant };
-  const { data: permissions } = await db.from("role_permissions").select("permission").eq("sector",tenant.sector).eq("role",member.role).eq("permission","messages.manage").limit(1);
-  return permissions?.length ? { user: auth.user, tenant } : { user: null, tenant: null };
+  const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by,sector,settings,status").eq("id",tenantId).maybeSingle();
+  if (!tenant || tenant.status !== "active") return { user: null, tenant: null };
+  const allowed = await authorizeTenantPermission(db, token, auth.user.id, tenantId, "messages.manage");
+  return allowed ? { user: auth.user, tenant } : { user: null, tenant: null };
 }
 async function isTenantOwner(user: any, tenant: any) {
   if (tenant.created_by === user.id) return true;

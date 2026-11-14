@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { authorizeTenantPermission } from "@/lib/server/authorization";
 
 const accessSchema = z.string().min(20).max(4096);
 const slugSchema = z.string().min(3).max(40).regex(/^[a-z0-9](-?[a-z0-9])*$/);
@@ -8,16 +9,9 @@ async function authorizeSchoolAdmin(accessToken: string, tenantId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(accessToken);
   if (authError || !auth.user) return null;
-  const [{ data: tenant, error: tenantError }, { data: member, error: memberError }] = await Promise.all([
-    supabaseAdmin.from("tenants").select("id,name,slug,sector,status,currency").eq("id", tenantId).maybeSingle(),
-    supabaseAdmin.from("tenant_members").select("role").eq("tenant_id", tenantId).eq("user_id", auth.user.id).maybeSingle(),
-  ]);
-  if (tenantError || memberError || !tenant || !member || tenant.sector !== "school" || tenant.status !== "active") return null;
-  if (member.role !== "owner") {
-    const { data: permission, error } = await supabaseAdmin.from("role_permissions").select("permission")
-      .eq("sector", "school").eq("role", member.role).eq("permission", "school.manage").maybeSingle();
-    if (error || !permission) return null;
-  }
+  const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants").select("id,name,slug,sector,status,currency").eq("id", tenantId).maybeSingle();
+  if (tenantError || !tenant || tenant.sector !== "school" || tenant.status !== "active") return null;
+  if (!(await authorizeTenantPermission(supabaseAdmin, accessToken, auth.user.id, tenantId, "school.manage"))) return null;
   return { supabaseAdmin, user: auth.user, tenant };
 }
 

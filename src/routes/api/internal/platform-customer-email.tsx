@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { authorizePlatformSupport } from "@/lib/server/authorization";
 import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
 import { formatMessageDateInTimeZone } from "@/lib/message-date";
@@ -16,12 +17,7 @@ async function authorize(request:Request){
  const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
  if(!token||token.length>4096)return null;
  const {data,error}=await db.auth.getUser(token);const user=data.user;if(error||!user)return null;
- const [roleResult,staffResult]=await Promise.all([
-  db.from("user_roles").select("role").eq("user_id",user.id).in("role",["admin","support"]).limit(1),
-  db.from("platform_staff").select("department,departments,permissions,active").eq("user_id",user.id).eq("active",true).maybeSingle()
- ]);
- const staff=staffResult.data as any;
- const allowed=Boolean(roleResult.data?.length||(staff&&(staff.department==="support"||staff.departments?.includes("support")||staff.permissions?.includes("support.manage"))));
+ const allowed=await authorizePlatformSupport(db,user.id,token);
  return allowed?user:null;
 }
 function base64ByteLength(value:string){const padding=value.endsWith("==")?2:value.endsWith("=")?1:0;return Math.max(0,Math.floor(value.length*3/4)-padding);}

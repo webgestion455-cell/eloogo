@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { authorizePlatformSupport } from "@/lib/server/authorization";
 import { formatMessageDateUtc } from "@/lib/message-date";
 
 const schema = z.object({
@@ -41,13 +42,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
         const { data: authData, error: authError } = await db.auth.getUser(token);
         const user = authData.user;
         if (authError || !user) return Response.json({ error: "Session invalide." }, { status: 401 });
-        const [roleResult, staffResult] = await Promise.all([
-          db.from("user_roles").select("role").eq("user_id", user.id).in("role", ["admin", "support"]).limit(1),
-          db.from("platform_staff").select("department,departments,permissions,active,display_name,email_title,email_signoff").eq("user_id", user.id).eq("active", true).maybeSingle(),
-        ]);
-        const staff = staffResult.data as { department?: string; departments?: string[]; permissions?: string[]; active?: boolean } | null;
-        const allowed = Boolean(roleResult.data?.length) || Boolean(staff?.active && (staff.department === "support" || staff.departments?.includes("support") || staff.permissions?.includes("support.manage")));
-        if (!allowed) return Response.json({ error: "Accès réservé au support ElooGo." }, { status: 403 });
+        if (!(await authorizePlatformSupport(db, user.id, token))) return Response.json({ error: "Accès réservé au support ElooGo." }, { status: 403 });
         const parsed = schema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return Response.json({ error: "Vérifiez le contenu du message." }, { status: 400 });
         const { data: contact, error: contactError } = await db.from("contact_messages").select("id,name,email,company,message,topic,created_at").eq("id", parsed.data.contactMessageId).maybeSingle();
