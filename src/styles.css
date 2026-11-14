@@ -584,3 +584,14 @@ img, video, svg, canvas { max-width: 100%; }
   :where(input, select, textarea) { border-radius: .7rem; }
   ::selection { background: color-mix(in oklab, var(--pink) 22%, transparent); }
 }
+
+
+/* Semantic page rule: top-level dashboard sections are page content, never decorative cards.
+   Nested cards (plans, selectable options, KPIs and individual records) remain intentional. */
+.app-main > section[class*="rounded"][class*="border"][class*="bg-card"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 1.25rem 0 !important;
+}
