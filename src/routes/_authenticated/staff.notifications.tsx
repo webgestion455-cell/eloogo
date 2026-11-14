@@ -24,10 +24,17 @@ function PlatformNotificationsPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState("");
-  const notificationScope = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("scope") || "all" : "all";
+  const [notificationScope, setNotificationScope] = useState<"all" | "support" | "admin">("all");
+  const [scopeReady, setScopeReady] = useState(false);
   const supportScope = notificationScope === "support";
   const adminScope = notificationScope === "admin";
   useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("scope");
+    setNotificationScope(requested === "support" || requested === "admin" ? requested : "all");
+    setScopeReady(true);
+  }, []);
+  useEffect(() => {
+    if (!scopeReady) return;
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | undefined;
     void (async () => {
@@ -50,7 +57,7 @@ function PlatformNotificationsPage() {
         }).subscribe();
     })();
     return () => { active = false; if (channel) void supabase.removeChannel(channel); };
-  }, []);
+  }, [scopeReady, supportScope, adminScope]);
   const unread = items.filter(item => !item.read_at).length;
   async function markRead(item: Item) {
     if (!item.read_at) {
