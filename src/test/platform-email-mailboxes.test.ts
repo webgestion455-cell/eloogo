@@ -18,6 +18,7 @@ describe("ElooGo shared email mailboxes", () => {
 
   it("routes recipients case-insensitively to the right department", () => {
     expect(resolvePlatformEmailMailbox(["Security@ElooGo.app"])?.department).toBe("security");
+    expect(resolvePlatformEmailMailbox(['ElooGo Support <support@eloogo.app>'])?.label).toBe("Support");
     expect(resolvePlatformEmailMailbox(["CONTACT@ELOOGO.APP"])?.department).toBe("support");
     expect(resolvePlatformEmailMailbox(["billing@eloogo.app"])?.label).toBe("Facturation");
   });
