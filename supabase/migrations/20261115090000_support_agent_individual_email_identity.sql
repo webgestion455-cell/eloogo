@@ -24,6 +24,7 @@ begin
   select
     u.id,
     coalesce(
+      nullif(btrim(u.raw_user_meta_data ->> 'display_name'), ''),
       nullif(btrim(u.raw_user_meta_data ->> 'full_name'), ''),
       nullif(btrim(u.raw_user_meta_data ->> 'name'), ''),
       nullif(btrim(s.display_name), ''),
