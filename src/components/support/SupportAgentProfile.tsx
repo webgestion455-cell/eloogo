@@ -91,6 +91,7 @@ export function SupportAgentProfile() {
       const { error } = await supabase.auth.updateUser({
         data: {
           full_name: name.trim(),
+          display_name: name.trim(),
           professional_title: professionalTitle.trim(),
           email_signoff: signoff.trim(),
         },
