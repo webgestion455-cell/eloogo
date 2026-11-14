@@ -62,10 +62,10 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: allowed, error: permissionError } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (permissionError || !allowed) throw new Error("forbidden");
-    const { data: invitation, error: inviteError } = await db.from("invitations").select("email, role, tenant_id, accepted_at, expires_at").eq("token", data.token).eq("tenant_id", data.tenantId).maybeSingle();
+    const { data: invitation, error: inviteError } = await db.from("invitations").select("email, role, tenant_id, accepted_at, expires_at").eq("token_hash", await sha(data.token)).eq("tenant_id", data.tenantId).maybeSingle();
     if (inviteError || !invitation || invitation.accepted_at || !invitation.expires_at || new Date(invitation.expires_at).getTime() <= Date.now() || invitation.email.toLowerCase() !== data.email.toLowerCase()) throw new Error("invitation_invalid");
     const brand = await getCompanyBrand(data.tenantId);
-    const inviteUrl = `${trustedAppOrigin()}/invite/${encodeURIComponent(data.token)}`;
+    const inviteUrl = `${trustedAppOrigin()}/invite#${encodeURIComponent(data.token)}`;
     const displayRole = invitation.role;
     const html = buildLuxuryTemplate({ companyName: brand.name, logoUrl: brand.logo, badgeText: "Invitation d'équipe", title: `Rejoignez l'équipe de ${brand.name}`,
       subtitle: "Vous êtes invité à rejoindre l'espace de votre entreprise pour collaborer avec votre équipe.",

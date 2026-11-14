@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, Trash2, Mail, UserPlus, Shield } from "lucide-react";
+import { Trash2, Mail, UserPlus, Shield } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/modules/tenant-context";
@@ -11,6 +11,9 @@ import { PageHeader, Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { sendTeamInvite } from "@/lib/email.functions";
+
+async function hashInvitationToken(token: string) { const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)); return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join(""); }
+function createInvitationToken() { return Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join(""); }
 
 export const Route = createFileRoute("/_authenticated/app/$slug/team")({
   head: () => ({
@@ -37,7 +40,7 @@ function Team() {
     queryFn: async () => {
       const [m, i, rp, me] = await Promise.all([
         db.from("tenant_members").select("*").eq("tenant_id", tenant.id).order("created_at"),
-        db.from("invitations").select("*").eq("tenant_id", tenant.id).is("accepted_at", null),
+        db.from("invitations").select("id,email,role,expires_at,accepted_at").eq("tenant_id", tenant.id).is("accepted_at", null),
         db.from("role_permissions").select("role, permission").eq("sector", tenant.sector),
         supabase.auth.getUser(),
       ]);
@@ -53,22 +56,18 @@ function Team() {
   if (!can("team.manage")) return <Forbidden />;
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["team", tenant.id] });
-  const link = (token: string) => `${window.location.origin}/invite/${token}`;
+  const link = (token: string) => `${window.location.origin}/invite#${encodeURIComponent(token)}`;
 
   async function invite() {
     if (!/^\S+@\S+\.\S+$/.test(email)) return toast.error("Adresse email invalide.");
     setSending(true);
     const { data: u } = await supabase.auth.getUser();
 
+    const token = createInvitationToken();
     const { data: row, error } = await db
       .from("invitations")
-      .insert({
-        tenant_id: tenant.id,
-        email: email.toLowerCase(),
-        role,
-        created_by: u.user!.id,
-      })
-      .select()
+      .insert({ tenant_id: tenant.id, email: email.toLowerCase(), role, created_by: u.user!.id, token_hash: await hashInvitationToken(token) })
+      .select("id")
       .single();
 
     if (error) {
@@ -77,7 +76,7 @@ function Team() {
     }
 
     const currentRole = roles.find((r) => r.id === role);
-    const inviteLink = link(row.token);
+    const inviteLink = link(token);
 
     // Tentative d'envoi automatique d'email via Resend
     try {
@@ -86,7 +85,7 @@ function Team() {
           email: email.toLowerCase(),
           role,
           roleLabel: currentRole?.label || role,
-          token: row.token,
+          token,
           origin: window.location.origin,
           tenantId: tenant.id,
         },
@@ -113,15 +112,11 @@ function Team() {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Reconnectez-vous pour renouveler cette invitation.");
 
+      const token = createInvitationToken();
       const { data: row, error } = await db
         .from("invitations")
-        .insert({
-          tenant_id: tenant.id,
-          email: inv.email.toLowerCase(),
-          role: inv.role,
-          created_by: u.user.id,
-        })
-        .select()
+        .insert({ tenant_id: tenant.id, email: inv.email.toLowerCase(), role: inv.role, created_by: u.user.id, token_hash: await hashInvitationToken(token) })
+        .select("id")
         .single();
 
       if (error || !row) throw error ?? new Error("Impossible de créer une nouvelle invitation.");
@@ -142,7 +137,7 @@ function Team() {
         await db.from("invitations").delete().eq("id", inv.id);
         toast.success("Nouvelle invitation envoyée. L'ancien lien a été désactivé.");
       } else {
-        await navigator.clipboard?.writeText(link(row.token)).catch(() => {});
+        await navigator.clipboard?.writeText(link(token)).catch(() => {});
         toast.info("Nouvelle invitation créée, mais l'email n'a pas pu être envoyé. Le nouveau lien a été copié.");
       }
       refresh();
@@ -289,18 +284,6 @@ function Team() {
                       onClick={() => resendInvitation(inv)}
                     >
                       Renouveler
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 text-xs gap-1"
-                      onClick={async () => {
-                        await navigator.clipboard?.writeText(link(inv.token)).catch(() => {});
-                        toast.success("Lien d'invitation copié !");
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Copier
                     </Button>
                     <Button
                       size="icon"
