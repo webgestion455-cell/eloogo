@@ -8,6 +8,33 @@ SELECT auth.uid() IS NOT NULL AND (
 );
 $function$;
 
+CREATE OR REPLACE FUNCTION public.audit_eloogo_support_assignment()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public','auth'
+AS $function$
+BEGIN
+ IF NEW.assigned_to IS NOT NULL AND (TG_OP='INSERT' OR OLD.assigned_to IS DISTINCT FROM NEW.assigned_to)
+ AND NOT (public.has_role(NEW.assigned_to,'admin'::public.app_role) OR EXISTS (
+  SELECT 1 FROM public.platform_staff ps WHERE ps.user_id=NEW.assigned_to AND ps.active=true
+  AND ('support.manage'=ANY(ps.permissions) OR ps.department IN ('support','product')
+    OR 'support'=ANY(ps.departments) OR 'product'=ANY(ps.departments))
+ )) THEN RAISE EXCEPTION 'assignee_must_be_active_support_staff' USING ERRCODE='23514'; END IF;
+ IF TG_OP='INSERT' THEN
+  IF NEW.assigned_to IS NOT NULL THEN
+   INSERT INTO public.eloogo_support_assignment_events(conversation_id,tenant_id,actor_id,new_assignee,new_status,event_type)
+   VALUES(NEW.id,NEW.tenant_id,auth.uid(),NEW.assigned_to,NEW.status,'assigned');
+  END IF;
+ ELSIF OLD.assigned_to IS DISTINCT FROM NEW.assigned_to THEN
+  INSERT INTO public.eloogo_support_assignment_events(conversation_id,tenant_id,actor_id,previous_assignee,new_assignee,previous_status,new_status,event_type)
+  VALUES(NEW.id,NEW.tenant_id,auth.uid(),OLD.assigned_to,NEW.assigned_to,OLD.status,NEW.status,
+   CASE WHEN NEW.assigned_to IS NULL THEN 'unassigned' ELSE 'assigned' END);
+ ELSIF OLD.status IS DISTINCT FROM NEW.status THEN
+  INSERT INTO public.eloogo_support_assignment_events(conversation_id,tenant_id,actor_id,previous_assignee,new_assignee,previous_status,new_status,event_type)
+  VALUES(NEW.id,NEW.tenant_id,auth.uid(),OLD.assigned_to,NEW.assigned_to,OLD.status,NEW.status,'status_changed');
+ END IF;
+ RETURN NEW;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.list_support_contact_tenants()
 RETURNS TABLE(id uuid,name text,slug text,sector text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','public'
@@ -19,6 +46,27 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION public.list_support_contact_tenants() FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.list_support_contact_tenants() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.list_platform_support_agents()
+RETURNS TABLE(user_id uuid,display_name text,email text,role text,professional_title text,avatar_url text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','public','auth'
+AS $function$
+BEGIN
+ IF NOT public.claim_platform_support() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+ RETURN QUERY
+ SELECT u.id,
+  coalesce(nullif(btrim(u.raw_user_meta_data->>'full_name'),''),nullif(btrim(u.raw_user_meta_data->>'name'),''),nullif(split_part(coalesce(u.email,''),'@',1),''),'Agent ElooGo')::text,
+  coalesce(u.email,'')::text,
+  coalesce(nullif(btrim(s.department),''),CASE WHEN public.has_role(u.id,'admin'::public.app_role) THEN 'admin' ELSE 'support' END)::text,
+  coalesce(nullif(btrim(s.email_title),''),(SELECT nullif(btrim(email_default_title),'') FROM public.platform_settings WHERE id=1),'Équipe ElooGo')::text,
+  coalesce(nullif(btrim(u.raw_user_meta_data->>'avatar_url'),''),nullif(btrim(u.raw_user_meta_data->>'picture'),''))::text
+ FROM auth.users u LEFT JOIN public.platform_staff s ON s.user_id=u.id AND s.active=true
+ WHERE public.has_role(u.id,'admin'::public.app_role) OR (s.user_id IS NOT NULL AND
+  ('support.manage'=ANY(s.permissions) OR s.department IN ('support','product') OR 'support'=ANY(s.departments) OR 'product'=ANY(s.departments)))
+ ORDER BY CASE WHEN s.department='product' THEN 0 WHEN public.has_role(u.id,'admin'::public.app_role) THEN 2 ELSE 1 END,
+  coalesce(nullif(btrim(u.raw_user_meta_data->>'full_name'),''),u.email,u.id::text);
+END;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.notify_eloogo_support_message_recipients()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
