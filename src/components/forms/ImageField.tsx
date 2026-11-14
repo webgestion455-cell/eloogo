@@ -197,7 +197,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (256 Mo maximum avant préparation, 48 Mo après optimisation locale). Le fichier est ensuite stocké dans ElooGo." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (256 Mo maximum avant préparation, 48 Mo après conversion H.264/AAC). Les vidéos importées sont converties en MP4 lisible sur mobile." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
