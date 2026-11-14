@@ -68,6 +68,18 @@ BEGIN
 END;
 $function$;
 
+DROP POLICY IF EXISTS platform_notification_preferences_self ON public.platform_notification_preferences;
+CREATE POLICY platform_notification_preferences_self ON public.platform_notification_preferences
+FOR ALL TO authenticated
+USING (user_id=(SELECT auth.uid()) AND public.claim_platform_support())
+WITH CHECK (user_id=(SELECT auth.uid()) AND public.claim_platform_support());
+
+DROP POLICY IF EXISTS platform_push_subscriptions_self ON public.platform_push_subscriptions;
+CREATE POLICY platform_push_subscriptions_self ON public.platform_push_subscriptions
+FOR ALL TO authenticated
+USING (user_id=(SELECT auth.uid()) AND public.claim_platform_support())
+WITH CHECK (user_id=(SELECT auth.uid()) AND public.claim_platform_support());
+
 CREATE OR REPLACE FUNCTION public.notify_platform_staff_inbox_reply(p_event_key text,p_title text,p_body text,p_action_url text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
 AS $function$
