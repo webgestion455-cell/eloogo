@@ -114,7 +114,7 @@ export function PlatformStaffManager() {
   }
 
   return <div className="space-y-5">
-    <section className="rounded-2xl border bg-background p-4 shadow-soft sm:p-6">
+    <section className="border-y py-5 sm:py-6">
       <div className="flex items-start gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><MailPlus className="h-5 w-5" /></div><div><h2 className="text-lg font-semibold">Recruter un collaborateur</h2><p className="mt-1 text-sm text-muted-foreground">Une invitation sécurisée est envoyée par e-mail. Chaque département donne accès uniquement à ses outils métier autorisés.</p></div></div>
       <div className="mt-5 grid gap-3 md:grid-cols-2">
         <label className="space-y-1.5 text-sm font-medium">Nom complet<Input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Ex. Aïcha Mensah" maxLength={120}/></label>
@@ -126,7 +126,7 @@ export function PlatformStaffManager() {
       <div className="mt-4 flex justify-end"><Button onClick={()=>void invite()} disabled={sending || !email.trim() || !name.trim() || departments.length===0}>{sending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <MailPlus className="mr-2 h-4 w-4"/>}Envoyer l’invitation</Button></div>
     </section>
 
-    <section className="overflow-hidden rounded-2xl border bg-background shadow-soft">
+    <section className="overflow-hidden border-y">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5"><div className="flex min-w-0 items-center gap-2"><Users className="h-5 w-5 shrink-0 text-primary"/><div className="min-w-0"><h2 className="font-semibold">Équipe ElooGo</h2><p className="text-xs text-muted-foreground">Accès nominatifs, révisables et révocables à tout moment.</p></div></div><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={()=>void cleanupTestAgents()} disabled={cleaning}>{cleaning ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <UserX className="mr-2 h-4 w-4"/>}Nettoyer les agents de test</Button><Button variant="outline" size="sm" onClick={()=>void staff.refetch()} disabled={staff.isFetching}><RefreshCw className={"mr-2 h-4 w-4 "+(staff.isFetching?"animate-spin":"")}/>Actualiser</Button></div></div>
       {staff.isError && <div role="alert" className="p-4 text-sm text-destructive">Impossible de charger l’équipe. Vérifiez vos droits puis réessayez.</div>}
       {staff.isLoading ? <div className="grid min-h-36 place-items-center"><LoaderCircle className="h-6 w-6 animate-spin"/></div> : <div className="divide-y">
