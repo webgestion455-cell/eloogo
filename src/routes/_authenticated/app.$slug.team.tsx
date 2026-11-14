@@ -127,7 +127,7 @@ function Team() {
           email: inv.email.toLowerCase(),
           role: inv.role,
           roleLabel: currentRole?.label || inv.role,
-          token: row.token,
+          token,
           origin: window.location.origin,
           tenantId: tenant.id,
         },
