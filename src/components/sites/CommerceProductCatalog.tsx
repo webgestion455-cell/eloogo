@@ -34,14 +34,26 @@ export function CommerceProductCatalog({ products, money, add, productHref, deta
               const image = rawImage.startsWith("/api/public/media/") ? rawImage : safeExternalUrl(rawImage);
               return (
                 <article key={product.id} className="group grid min-w-0 grid-cols-[100px_minmax(0,1fr)] overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:border-site/40 hover:shadow-md sm:grid-cols-[150px_minmax(0,1fr)] lg:grid-cols-[210px_minmax(0,1fr)]">
-                  <a href={productHref(product.id)} aria-label={`Voir le produit ${product.title}`} className="relative block min-h-[132px] overflow-hidden bg-muted sm:min-h-[160px] lg:min-h-[190px]">
-                    {image
-                      ? /\.(mp4|mov|webm)(?:[?#]|$)/i.test(image)
-                        ? <video src={image} aria-label={product.title} controls playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />
-                        : <img src={image} alt={product.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-                      : <span className="absolute inset-0 grid place-items-center text-muted-foreground"><Package className="h-8 w-8 sm:h-10 sm:w-10" /></span>}
-                    {compareAt > price && <span className="absolute left-1.5 top-1.5 rounded-full bg-destructive px-2 py-1 text-[10px] font-bold text-destructive-foreground sm:left-3 sm:top-3 sm:text-xs">Promotion</span>}
-                  </a>
+                  {image && /\.(mp4|mov|webm)(?:[?#]|$)/i.test(image) ? (
+                    <div className="relative flex min-h-[132px] items-center overflow-hidden bg-black sm:min-h-[160px] lg:min-h-[190px]">
+                      <video
+                        src={image}
+                        aria-label={`Vidéo de ${product.title}`}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        controlsList="nodownload"
+                        className="h-full max-h-[240px] min-h-[132px] w-full object-contain sm:min-h-[160px] lg:min-h-[190px]"
+                      />
+                    </div>
+                  ) : (
+                    <a href={productHref(product.id)} aria-label={`Voir le produit ${product.title}`} className="relative block min-h-[132px] overflow-hidden bg-muted sm:min-h-[160px] lg:min-h-[190px]">
+                      {image
+                        ? <img src={image} alt={product.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                        : <span className="absolute inset-0 grid place-items-center text-muted-foreground"><Package className="h-8 w-8 sm:h-10 sm:w-10" /></span>}
+                      {compareAt > price && <span className="absolute left-1.5 top-1.5 rounded-full bg-destructive px-2 py-1 text-[10px] font-bold text-destructive-foreground sm:left-3 sm:top-3 sm:text-xs">Promotion</span>}
+                    </a>
+                  )}
                   <div className="flex min-w-0 flex-col justify-between gap-3 p-3 sm:p-4 lg:flex-row lg:items-center lg:gap-6 lg:p-5">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
