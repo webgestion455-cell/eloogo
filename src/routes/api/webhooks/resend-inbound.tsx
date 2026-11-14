@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { storeInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
+import { resolvePlatformEmailMailbox } from "@/lib/platform-email-mailboxes";
 
 const encoder = new TextEncoder();
 
@@ -148,7 +149,8 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const customerTarget = recipients.map((v) => v.match(/^customer\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const platformTarget = recipients.map((v) => v.match(/^platform\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
-        if (!target && !businessTarget && !customerTarget && !platformTarget) return Response.json({ ok: true, ignored: true });
+        const mailboxTarget = resolvePlatformEmailMailbox(recipients);
+        if (!target && !businessTarget && !customerTarget && !platformTarget && !mailboxTarget) return Response.json({ ok: true, ignored: true });
         const contactId = target?.[1] || "";
         const sender = String(received.from || event.data?.from || "").replace(/^.*<([^>]+)>.*$/, "$1").trim().toLowerCase();
         if (!sender || sender.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sender)) return Response.json({ ok: true, ignored: true });
@@ -188,6 +190,67 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           if (insertError) return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
           await db.from("platform_customer_email_conversations").update({ last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open" }).eq("id", conversation.id);
           return Response.json({ ok: true, notificationQueued: true });
+        }
+
+        if (mailboxTarget) {
+          const { data: duplicate } = await db.from("platform_customer_email_messages").select("id").eq("resend_email_id", emailId).maybeSingle();
+          if (duplicate) return Response.json({ ok: true, duplicate: true });
+          const rawText = String(received.text || "");
+          const rawHtml = stripQuotedHtml(String(received.html || ""));
+          let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          textBody = textBody.slice(0, 18000);
+          const senderNameMatch = String(received.from || "").match(/^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/);
+          const senderName = (senderNameMatch?.[1]?.trim().replace(/^["']|["']$/g, "") || sender.split("@")[0] || "Client").slice(0, 120);
+          const now = new Date().toISOString();
+          let attachments: any[] = [];
+          const subject = String(received.subject || "Message reçu").replace(/[\r\n]/g, " ").trim().slice(0, 180) || "Message reçu";
+          const { data: conversation, error: conversationError } = await db.from("platform_customer_email_conversations").insert({
+            customer_name: senderName,
+            customer_email: sender,
+            subject,
+            created_by: null,
+            mailbox_address: mailboxTarget.address,
+            department: mailboxTarget.department,
+            status: "open",
+            last_message_at: now,
+            last_message_preview: textBody.slice(0, 240) || "Pièce jointe reçue",
+            updated_at: now,
+          }).select("id,customer_name,customer_email,subject").single();
+          if (conversationError || !conversation) {
+            console.error("[resend-inbound] mailbox conversation creation failed", { emailId, mailbox: mailboxTarget.address, error: conversationError?.message });
+            return Response.json({ error: "Unable to create mailbox conversation" }, { status: 500 });
+          }
+          try {
+            attachments = await storeInboundEmailAttachments(emailId, "platform", "eloogo", conversation.id);
+          } catch (error) {
+            await db.from("platform_customer_email_conversations").delete().eq("id", conversation.id);
+            console.error("[resend-inbound] mailbox attachment persistence failed", error);
+            return Response.json({ error: "Unable to store email attachments; retry delivery" }, { status: 502 });
+          }
+          if (!textBody.trim() && !attachments.length) {
+            await db.from("platform_customer_email_conversations").delete().eq("id", conversation.id);
+            return Response.json({ ok: true, ignored: true, reason: "empty-message" });
+          }
+          if (!textBody.trim()) textBody = "Le client a envoyé " + attachments.length + " pièce(s) jointe(s).";
+          const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
+          const { error: insertError } = await db.from("platform_customer_email_messages").insert({
+            conversation_id: conversation.id,
+            sender_id: null,
+            sender_type: "customer",
+            sender_name: senderName,
+            sender_avatar_url: null,
+            body_html: htmlBody,
+            body_text: textBody,
+            attachments,
+            delivery_status: "received",
+            resend_email_id: emailId,
+          });
+          if (insertError) {
+            await db.from("platform_customer_email_conversations").delete().eq("id", conversation.id);
+            console.error("[resend-inbound] mailbox message persistence failed", { emailId, error: insertError.message });
+            return Response.json({ error: "Unable to save inbound mailbox email" }, { status: 500 });
+          }
+          return Response.json({ ok: true, mailbox: mailboxTarget.address, conversationId: conversation.id, notificationQueued: true });
         }
 
         if (customerTarget) {
