@@ -26,7 +26,7 @@ export function ElooGoContactInbox({ initialConversationId }: { initialConversat
   useEffect(() => () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } })), []);
   const messages = useQuery({
     queryKey: ["platform-contact-messages"],
-    refetchInterval: 10000,
+    refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await db.from("contact_messages").select("*").order("created_at", { ascending: false }).limit(300);
       if (error) throw error;
