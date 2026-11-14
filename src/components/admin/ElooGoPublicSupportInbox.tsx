@@ -115,13 +115,10 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
     await qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] });
     if (status === "resolved") {
       try {
-        const { data: token, error } = await db.rpc("create_eloogo_support_satisfaction_invite", { p_conversation_id: null, p_public_conversation_id: selected.id });
-        if (error) throw error;
-        if (!token) { toast.message("Une invitation de satisfaction existe déjà pour ce visiteur."); return; }
         const { data: session } = await supabase.auth.getSession();
         const response = await fetch("/api/internal/support-satisfaction-email", {
           method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (session.session?.access_token || "") },
-          body: JSON.stringify({ publicConversationId: selected.id, token }),
+          body: JSON.stringify({ publicConversationId: selected.id }),
         });
         const result = await response.json().catch(() => ({})) as { error?: string; sent?: boolean };
         if (!response.ok || !result.sent) throw new Error(result.error || "Invitation non envoyée.");
