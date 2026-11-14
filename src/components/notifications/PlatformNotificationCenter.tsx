@@ -29,6 +29,7 @@ function timeLabel(value: string) {
 
 type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "business-discussions" | "site-visitors" | "contact-forms" | "outreach" | "logs" | "payments" | "maintenance" | "email-brand";
 type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection, conversationId?: string) => void };
+const isSupportNotification = (item: Pick<PlatformNotification, "event_key">) => /^(support\.|platform\.support\.|public\.support\.|platform\.public\.)/i.test(item.event_key || "");
 
 function sectionForNotification(eventKey: string): PlatformAdminSection {
   const key = eventKey.toLowerCase();
@@ -65,7 +66,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
       setUserId(auth.user.id);
       const [{ data, error }, { data: prefs }] = await Promise.all([
         db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at")
-          .eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(30),
+          .eq("user_id", auth.user.id).not("event_key", "like", "support.%").not("event_key", "like", "platform.support.%").not("event_key", "like", "public.support.%").not("event_key", "like", "platform.public.%").order("created_at", { ascending: false }).limit(30),
         db.from("platform_notification_preferences").select("email_enabled,push_enabled")
           .eq("user_id", auth.user.id).maybeSingle(),
       ]);
@@ -95,11 +96,12 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
       channel = supabase.channel(`eloogo-platform-notifications-${auth.user.id}`)
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, (payload) => {
           const item = payload.new as PlatformNotification;
-          setItems((previous) => [item, ...previous.filter((x) => x.id !== item.id)].slice(0, 30));
+          if (!isSupportNotification(item)) setItems((previous) => [item, ...previous.filter((x) => x.id !== item.id)].slice(0, 30));
         })
         .on("postgres_changes", { event: "UPDATE", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, (payload) => {
           const item = payload.new as PlatformNotification;
-          setItems((previous) => previous.map((x) => x.id === item.id ? item : x));
+          if (isSupportNotification(item)) setItems((previous) => previous.filter((x) => x.id !== item.id));
+          else setItems((previous) => previous.map((x) => x.id === item.id ? item : x));
         })
         .subscribe();
     })();
@@ -143,7 +145,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
     if (!unreadItems.length || !userId) return;
     const readAt = new Date().toISOString();
     const { error } = await db.from("platform_notifications").update({ read_at: readAt })
-      .eq("user_id", userId).is("read_at", null);
+      .eq("user_id", userId).is("read_at", null).not("event_key", "like", "support.%").not("event_key", "like", "platform.support.%").not("event_key", "like", "public.support.%").not("event_key", "like", "platform.public.%");
     if (error) {
       setMessage("Impossible de marquer toutes les alertes comme lues. Réessayez.");
       return;
