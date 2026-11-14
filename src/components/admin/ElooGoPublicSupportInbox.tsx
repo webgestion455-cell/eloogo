@@ -44,6 +44,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
   const agents = useQuery({
     queryKey: ["platform-support-agents-public-visitor"],
     staleTime: 60_000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await db.rpc("list_platform_support_agents");
       if (error) throw error;
