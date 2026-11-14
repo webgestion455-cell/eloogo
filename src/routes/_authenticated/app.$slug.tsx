@@ -198,7 +198,7 @@ function TenantLayout() {
           </header>}
           <main className={isPaymentRoute ? "min-h-[100svh] w-full min-w-0 overflow-x-clip p-0" : "app-main mx-auto w-full min-w-0 max-w-6xl overflow-x-clip p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-4 md:p-8"}>
             {deletionPending ? (
-              <div className="mx-auto max-w-xl rounded-3xl border border-destructive/25 bg-card p-8 text-center shadow-soft sm:p-10">
+              <div className="mx-auto max-w-2xl border-y border-destructive/25 py-10 text-center sm:py-14">
                 <Ban className="mx-auto h-11 w-11 text-destructive" />
                 <p className="mt-4 text-xs font-semibold uppercase tracking-[0.18em] text-destructive">Suppression programmée</p>
                 <h1 className="mt-2 text-2xl font-semibold">Cet espace est temporairement hors ligne</h1>
@@ -209,7 +209,7 @@ function TenantLayout() {
                 </div>
               </div>
             ) : suspended ? (
-              <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
+              <div className="mx-auto max-w-2xl border-y border-border/70 py-10 text-center sm:py-14"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
             ) : lockedFeature ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink/10 text-pink"><Lock className="h-6 w-6" /></span><h1 className="mt-4 text-2xl font-semibold">{FEATURE_LABELS[lockedFeature]}</h1><p className="mt-2 text-muted-foreground">Cette fonctionnalité est incluse dans le plan {minPlanFor(lockedFeature)}. Passez au plan supérieur pour la débloquer immédiatement.</p><Button asChild className="mt-6 rounded-full"><Link to="/app/$slug/billing" params={{ slug }}>Voir les plans</Link></Button></div>
             ) : routeDenied ? <Forbidden /> : <Outlet />}
