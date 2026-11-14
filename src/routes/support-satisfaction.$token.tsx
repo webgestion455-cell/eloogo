@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { CheckCircle2, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { db } from "@/lib/db";
 
 export const Route = createFileRoute("/support-satisfaction/$token")({
   head: () => ({ meta: [{ title: "Votre avis compte — ElooGo" }, { name: "description", content: "Partagez votre expérience avec l’équipe support ElooGo." }, { name: "robots", content: "noindex,nofollow" }] }),
@@ -17,7 +16,7 @@ function SupportSatisfactionPage() {
   const [result,setResult]=useState<"success"|"invalid"|null>(null);
   async function submit(event:React.FormEvent){
     event.preventDefault();if(rating<1||sending)return;setSending(true);
-    try{const {data,error}=await db.rpc("submit_eloogo_support_satisfaction",{p_token:token,p_rating:rating,p_comment:comment.trim()||null});if(error)throw error;setResult(data===true?"success":"invalid");}
+    try{const response=await fetch("/api/public/support-satisfaction",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,rating,comment:comment.trim()||null})});if(!response.ok){setResult("invalid");return;}setResult("success");}
     catch{setResult("invalid");}finally{setSending(false);}
   }
   return <main className="flex min-h-[100dvh] flex-col bg-background">
