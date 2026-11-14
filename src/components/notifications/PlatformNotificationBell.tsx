@@ -7,8 +7,12 @@ import { Button } from "@/components/ui/button";
 
 type Item = { id: string; user_id: string; event_key: string; title: string; body: string; action_url: string; created_at: string; read_at: string | null };
 
-const SUPPORT_EVENT_FILTER = "event_key.like.support.%,event_key.like.platform.support.%,event_key.like.public.support.%,event_key.like.platform.public.%";
-const isSupportNotification = (item: Pick<Item, "event_key">) => /^(support\.|platform\.support\.|public\.support\.|platform\.public\.)/i.test(item.event_key || "");
+const isSupportNotification = (item: Pick<Item, "event_key" | "action_url">) => {
+  const path = (item.action_url || "").split("?")[0];
+  if (path === "/support" || path.startsWith("/support/")) return true;
+  if (path === "/admin" || path.startsWith("/admin/")) return false;
+  return /^(support\.|platform\.support\.|public\.support\.|platform\.public\.)/i.test(item.event_key || "");
+};
 
 export function PlatformNotificationBell() {
   const [items, setItems] = useState<Item[]>([]);
@@ -21,8 +25,8 @@ export function PlatformNotificationBell() {
       const { data: auth } = await supabase.auth.getUser();
       if (!active || !auth.user) return;
       setUserId(auth.user.id);
-      const { data } = await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id).or(SUPPORT_EVENT_FILTER).order("created_at", { ascending: false }).limit(30);
-      if (active) setItems(((data || []) as Item[]).filter(isSupportNotification));
+      const { data } = await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(100);
+      if (active) setItems(((data || []) as Item[]).filter(isSupportNotification).slice(0,30));
       channel = supabase.channel(`platform-notifications-${auth.user.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, payload => {
           const row = payload.new as Item;
@@ -44,15 +48,23 @@ export function PlatformNotificationBell() {
       setItems(previous => previous.map(row => row.id === item.id ? { ...row, read_at: readAt } : row));
     }
     if (isSupportNotification(item)) {
-      const conversationId = item.action_url?.match(/[?&](?:conversation|contact)=([0-9a-f-]{36})/i)?.[1];
-      window.location.assign(conversationId ? `/support?section=inbox&conversation=${conversationId}` : "/support?section=inbox");
+      const raw = item.action_url || "";
+      if (raw.startsWith("/support") && !raw.startsWith("//")) {
+        const destination = new URL(raw, window.location.origin);
+        if (destination.pathname === "/support" && destination.searchParams.has("conversation") && !destination.searchParams.has("section")) destination.searchParams.set("section", "inbox");
+        window.location.assign(destination.pathname + destination.search);
+      } else {
+        window.location.assign("/support?section=inbox");
+      }
       return;
     }
     if (item.action_url?.startsWith("/") && !item.action_url.startsWith("//")) window.location.assign(item.action_url);
   }
   async function markAll() {
+    const ids = items.filter(isSupportNotification).map(item => item.id);
+    if (!ids.length) return;
     const readAt = new Date().toISOString();
-    const { error } = await db.from("platform_notifications").update({ read_at: readAt }).eq("user_id", userId).is("read_at", null).or(SUPPORT_EVENT_FILTER);
+    const { error } = await db.from("platform_notifications").update({ read_at: readAt }).eq("user_id", userId).in("id", ids).is("read_at", null);
     if (!error) setItems(previous => previous.map(item => item.read_at ? item : { ...item, read_at: readAt }));
   }
   return <div className="relative">
