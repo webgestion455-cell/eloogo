@@ -20,6 +20,12 @@ type FfmpegApi = {
 
 let ffmpegPromise: Promise<FfmpegApi> | null = null;
 
+async function toLocalBlobUrl(url: string, contentType: string): Promise<string> {
+  const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "force-cache" });
+  if (!response.ok) throw new Error("Téléchargement du moteur vidéo impossible (" + response.status + ").");
+  return URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: contentType }));
+}
+
 async function getFfmpeg(): Promise<FfmpegApi> {
   if (!ffmpegPromise) {
     ffmpegPromise = (async () => {
@@ -31,11 +37,22 @@ async function getFfmpeg(): Promise<FfmpegApi> {
       if (!module.FFmpeg) throw new Error("Le moteur de préparation vidéo n’a pas pu être chargé.");
       const ffmpeg = new module.FFmpeg();
       const coreBase = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
-      await ffmpeg.load({
-        coreURL: coreBase + "/ffmpeg-core.js",
-        wasmURL: coreBase + "/ffmpeg-core.wasm",
-        classWorkerURL: new URL("/ffmpeg/worker.js", window.location.origin).href,
-      });
+      let coreURL = "";
+      let wasmURL = "";
+      try {
+        [coreURL, wasmURL] = await Promise.all([
+          toLocalBlobUrl(coreBase + "/ffmpeg-core.js", "text/javascript"),
+          toLocalBlobUrl(coreBase + "/ffmpeg-core.wasm", "application/wasm"),
+        ]);
+        await ffmpeg.load({
+          coreURL,
+          wasmURL,
+          classWorkerURL: new URL("/ffmpeg/worker.js", window.location.origin).href,
+        });
+      } finally {
+        if (coreURL) URL.revokeObjectURL(coreURL);
+        if (wasmURL) URL.revokeObjectURL(wasmURL);
+      }
       return ffmpeg;
     })().catch((error) => {
       ffmpegPromise = null;
