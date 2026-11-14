@@ -59,10 +59,11 @@ const SECTIONS = [
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
   { id: "flags", label: "Fonctionnalités (Feature flags)", icon: Flag, group: "Produit" },
   { id: "business-discussions", label: "Discussions avec les entreprises", icon: Building2, group: "Communication" },
-  { id: "business-outreach", label: "Prise de contact entreprises", icon: Send, group: "Communication" },
+  { id: "business-outreach", label: "Nouvelle conversation avec une entreprise", icon: Send, group: "Communication" },
   { id: "site-visitors", label: "Assistance aux visiteurs", icon: Inbox, group: "Communication" },
   { id: "contact-forms", label: "Demandes du formulaire", icon: Mail, group: "Communication" },
   { id: "outreach", label: "Correspondance externe", icon: Send, group: "Communication" },
+  { id: "mailboxes", label: "Boîtes e-mail ElooGo", icon: Mail, group: "Communication" },
   { id: "email-brand", label: "Identité des communications", icon: Mail, group: "Communication" },
   { id: "security", label: "Sécurité & authentification", icon: ShieldCheck, group: "Sécurité & audit" },
   { id: "logs", label: "Journal d'activité", icon: ScrollText, group: "Sécurité & audit" },
@@ -104,11 +105,11 @@ function Admin() {
     if (typeof window === "undefined") return "overview";
     const params = new URLSearchParams(window.location.search);
     const querySection = params.get("section") || "";
-    if (SECTIONS.some((section) => section.id === querySection && section.group !== "Communication")) return querySection as SectionId;
+    if (SECTIONS.some((section) => section.id === querySection)) return querySection as SectionId;
     const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
-    if (SECTIONS.some((section) => section.id === hashSection && section.group !== "Communication")) return hashSection as SectionId;
+    if (SECTIONS.some((section) => section.id === hashSection)) return hashSection as SectionId;
     const savedSection = window.localStorage.getItem("eloogo-superadmin-section") || "";
-    return SECTIONS.some((section) => section.id === savedSection && section.group !== "Communication") ? savedSection as SectionId : "overview";
+    return SECTIONS.some((section) => section.id === savedSection) ? savedSection as SectionId : "overview";
   });
   const setTab = (next: SectionId) => {
     setTabState(next);
@@ -123,7 +124,7 @@ function Admin() {
     const restoreSectionFromHistory = () => {
       const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
       const savedSection = window.localStorage.getItem("eloogo-superadmin-section") || "";
-      const restored = SECTIONS.some((section) => section.id === hashSection && section.group !== "Communication") ? hashSection : SECTIONS.some((section) => section.id === savedSection && section.group !== "Communication") ? savedSection : "overview";
+      const restored = SECTIONS.some((section) => section.id === hashSection) ? hashSection : SECTIONS.some((section) => section.id === savedSection) ? savedSection : "overview";
       setTabState(restored as SectionId);
       setDrawer(false);
     };
@@ -169,7 +170,7 @@ function Admin() {
   const current = SECTIONS.find((s) => s.id === tab)!;
   // Do not call hooks after the loading/authorization early returns above: once the admin check resolves,
   // changing the hook count crashes the root route and displays “Cette page n’a pas pu se charger”.
-  const filteredSections = SECTIONS.filter((s) => s.group !== "Communication" && `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase()));
+  const filteredSections = SECTIONS.filter((s) => `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase()));
   const badge = (id: SectionId) => id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
 
   const nav = (
@@ -237,7 +238,8 @@ function Admin() {
           {tab === "site-visitors" && <MessagesView initialTab="public" conversationOpen={conversationOpen} />}
           {tab === "contact-forms" && <MessagesView initialTab="contact" conversationOpen={conversationOpen} />}
           {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
-          {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} />}
+          {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} view="external" />}
+          {tab === "mailboxes" && <PlatformCustomerEmailInbox view="mailboxes" />}
           
           {tab === "security" && <SuperAdminPasskeySettings />}
           {tab === "logs" && <LogsView />}
