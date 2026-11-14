@@ -14,7 +14,7 @@ import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/lib/db";
-import { Activity, ArrowUpRight, BookOpen, Building2, Headset, Inbox, LayoutDashboard, LogOut, Mail, MoreHorizontal, Settings2, ShieldAlert, Users, X } from "lucide-react";
+import { Activity, ArrowUpRight, BookOpen, Building2, Headset, Inbox, LayoutDashboard, LogOut, Mail, Menu, MoreHorizontal, Settings2, ShieldAlert, Users, X } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/support")({
   head: () => ({ meta: [{ title: "Centre de support ElooGo" }, { name: "description", content: "Centre de support et de relation client ElooGo." }, { name: "robots", content: "noindex" }] }),
@@ -24,8 +24,18 @@ export const Route = createFileRoute("/_authenticated/support")({
 type Section = "overview" | "inbox" | "emails" | "resources" | "team" | "identity" | "operations";
 
 function SupportWorkspace() {
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>(() => {
+    if (typeof window === "undefined") return "overview";
+    const params = new URLSearchParams(window.location.search);
+    return params.get("conversation") || params.get("section") === "inbox" ? "inbox" : "overview";
+  });
+  const [initialConversationId] = useState<string | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    const value = new URLSearchParams(window.location.search).get("conversation") || "";
+    return /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+  });
   const [moreOpen, setMoreOpen] = useState(false);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const access = useQuery({
@@ -100,19 +110,36 @@ function SupportWorkspace() {
     </aside>
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background px-3 py-3 sm:px-6">
-        <div className="min-w-0 lg:hidden"><Logo/><p className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-primary">Centre de support</p></div>
-        <div className="hidden min-w-0 lg:block"><p className="text-xs text-muted-foreground">ElooGo / Centre de support</p><h1 className="truncate text-lg font-semibold">{current.label}</h1></div>
+        <div className="flex min-w-0 items-center gap-3">
+          <button type="button" onClick={() => setWorkspaceMenuOpen(true)} aria-label="Ouvrir le menu principal" aria-expanded={workspaceMenuOpen} className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[#a855f7] transition hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+            <Menu className="h-6 w-6 sm:h-7 sm:w-7" strokeWidth={2.5}/><span className="text-[9px] font-bold tracking-[0.12em]">MENU</span>
+          </button>
+          <div className="min-w-0 lg:hidden"><Logo/><p className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-primary">Centre de support</p></div>
+          <div className="hidden min-w-0 lg:block"><p className="text-xs text-muted-foreground">ElooGo / Centre de support</p><h1 className="truncate text-lg font-semibold">{current.label}</h1></div>
+        </div>
         <div className="flex items-center gap-2"><PlatformNotificationBell/><Button asChild variant="outline" size="sm" className="hidden sm:inline-flex"><Link to="/admin">Superadmin <ArrowUpRight className="ml-1 h-3.5 w-3.5"/></Link></Button><Button variant="ghost" size="icon" onClick={() => void signOut()} aria-label="Déconnexion" className="lg:hidden"><LogOut className="h-4 w-4"/></Button></div>
       </header>
+      {workspaceMenuOpen && <div className="fixed inset-0 z-[80]">
+        <button type="button" className="absolute inset-0 bg-black/40" aria-label="Fermer le menu" onClick={() => setWorkspaceMenuOpen(false)}/>
+        <aside className="absolute left-0 top-0 flex h-[100dvh] w-[min(88vw,340px)] flex-col overflow-y-auto bg-background shadow-2xl">
+          <div className="flex items-center justify-between border-b px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))]"><div><Logo/><p className="mt-3 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">Navigation ElooGo</p></div><Button type="button" size="icon" variant="ghost" aria-label="Fermer le menu" onClick={() => setWorkspaceMenuOpen(false)}><X className="h-5 w-5"/></Button></div>
+          <nav className="flex-1 space-y-1 p-3" aria-label="Espaces ElooGo">
+            {access.data.admin && <Link to="/admin" onClick={() => setWorkspaceMenuOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold hover:bg-muted"><ShieldAlert className="h-5 w-5 text-primary"/>Backoffice Superadmin</Link>}
+            <Link to="/support" onClick={() => setWorkspaceMenuOpen(false)} className="flex items-center gap-3 rounded-xl bg-primary/10 px-3 py-3 text-sm font-semibold text-primary"><Headset className="h-5 w-5"/>Centre de support</Link>
+            <Link to="/staff" onClick={() => setWorkspaceMenuOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold hover:bg-muted"><Users className="h-5 w-5"/>Espace équipe</Link>
+            <Link to="/app" onClick={() => setWorkspaceMenuOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold hover:bg-muted"><Building2 className="h-5 w-5"/>Mes espaces ElooGo</Link>
+          </nav>
+          <div className="border-t p-4 text-xs text-muted-foreground">Un seul compte, plusieurs espaces de travail. Aucun besoin de vous déconnecter pour changer d’espace.</div>
+        </aside>
+      </div>
       <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 px-3 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-8">
         {section === "overview" && <>
           <section className="border-b pb-5"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Support ElooGo</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Bonjour, équipe ElooGo.</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Toutes les demandes, conversations et correspondances sont réunies dans un espace commun. Suivez les priorités, les délais et la qualité de service.</p><div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => selectSection("inbox")}>Ouvrir les demandes <ArrowUpRight className="ml-2 h-4 w-4"/></Button><Button variant="outline" onClick={() => selectSection("resources")}>Consulter les ressources</Button></div></section>
           {stats.isError && <p role="alert" className="border-l-2 border-destructive px-3 py-2 text-sm text-destructive">Les indicateurs du support ne sont pas disponibles. Les files restent accessibles.</p>}
           <section><h3 className="text-sm font-semibold">Activité en cours</h3><div className="mt-3 grid grid-cols-2 gap-x-5 sm:grid-cols-4">{[{label:"Demandes entreprises",value:stats.data?.business,icon:Building2},{label:"Visiteurs à accompagner",value:stats.data?.visitors,icon:Headset},{label:"Formulaires à traiter",value:stats.data?.contacts,icon:Mail},{label:"Conversations e-mail",value:stats.data?.emails,icon:Inbox}].map(item=><div key={item.label} className="min-w-0 border-t py-4"><div className="flex items-center gap-2 text-muted-foreground"><item.icon className="h-4 w-4 shrink-0"/><p className="text-xs sm:text-sm">{item.label}</p></div><p className="mt-2 text-2xl font-semibold tabular-nums">{stats.isLoading?"—":item.value??0}</p></div>)}</div></section>
           <section className="border-t pt-4"><h3 className="text-sm font-semibold">Accès rapides</h3><div className="mt-2 divide-y">{[{id:"inbox" as Section,title:"Demandes et conversations",description:"Entreprises, visiteurs et formulaires de contact",icon:Inbox},{id:"emails" as Section,title:"Correspondance externe",description:"Répondre aux e-mails et suivre les échanges",icon:Mail},{id:"resources" as Section,title:"Ressources de l’équipe",description:"Procédures, réponses prêtes à insérer et calendrier SLA",icon:BookOpen},{id:"operations" as Section,title:"Qualité et délais",description:"Suivi SLA, escalades et satisfaction client",icon:Activity}].map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className="flex w-full items-center gap-3 py-4 text-left hover:bg-muted/30"><item.icon className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-0.5 block text-xs text-muted-foreground">{item.description}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground"/></button>)}</div></section>
-          <p className="border-t pt-4 text-xs text-muted-foreground">Le Centre de support fonctionne sans portefeuille de crédits ElooGo Live.</p>
         </>}
-        {section === "inbox" && <section className="flex h-[calc(100dvh-190px)] min-h-[520px] flex-col gap-3"><div className="shrink-0"><h2 className="text-xl font-semibold">Boîte de réception</h2><p className="text-sm text-muted-foreground">Entreprises, visiteurs et demandes de contact.</p></div><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen /></div></section>}
+        {section === "inbox" && <section className="flex h-[calc(100dvh-190px)] min-h-[520px] flex-col gap-3"><div className="shrink-0"><h2 className="text-xl font-semibold">Boîte de réception</h2><p className="text-sm text-muted-foreground">Entreprises, visiteurs et demandes de contact.</p></div><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialConversationId={initialConversationId} /></div></section>}
         {section === "emails" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">E-mails externes</h2><p className="text-sm text-muted-foreground">Historique des correspondances et réponses envoyées depuis ElooGo.</p></div><PlatformCustomerEmailInbox/></section>}
         {section === "resources" && <section className="min-w-0"><div className="mb-3 border-b pb-3"><h2 className="text-xl font-semibold">Ressources du support</h2><p className="text-sm text-muted-foreground">Documentation interne, réponses prédéfinies et calendrier de service.</p></div><SupportResources isAdmin={access.data.admin}/></section>}
         {section === "team" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Équipe et départements</h2><p className="text-sm text-muted-foreground">Invitations, affectations et accès des collaborateurs.</p></div>{access.data.admin ? <PlatformStaffManager/> : <div className="py-5"><p className="font-semibold">Gestion des membres réservée à l’administrateur</p><p className="mt-1 text-sm text-muted-foreground">Un administrateur ElooGo gère les invitations et les permissions de l’équipe.</p></div>}</section>}
