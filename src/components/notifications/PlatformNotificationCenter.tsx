@@ -29,7 +29,12 @@ function timeLabel(value: string) {
 
 type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "business-discussions" | "site-visitors" | "contact-forms" | "outreach" | "logs" | "payments" | "maintenance" | "email-brand";
 type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection, conversationId?: string) => void };
-const isSupportNotification = (item: Pick<PlatformNotification, "event_key">) => /^(support\.|platform\.support\.|public\.support\.|platform\.public\.)/i.test(item.event_key || "");
+const isSupportNotification = (item: Pick<PlatformNotification, "event_key" | "action_url">) => {
+  const path = (item.action_url || "").split("?")[0];
+  if (path === "/support" || path.startsWith("/support/")) return true;
+  if (path === "/admin" || path.startsWith("/admin/")) return false;
+  return /^(support\.|platform\.support\.|public\.support\.|platform\.public\.)/i.test(item.event_key || "");
+};
 
 function sectionForNotification(eventKey: string): PlatformAdminSection {
   const key = eventKey.toLowerCase();
@@ -66,11 +71,11 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
       setUserId(auth.user.id);
       const [{ data, error }, { data: prefs }] = await Promise.all([
         db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at")
-          .eq("user_id", auth.user.id).not("event_key", "like", "support.%").not("event_key", "like", "platform.support.%").not("event_key", "like", "public.support.%").not("event_key", "like", "platform.public.%").order("created_at", { ascending: false }).limit(30),
+          .eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(100),
         db.from("platform_notification_preferences").select("email_enabled,push_enabled")
           .eq("user_id", auth.user.id).maybeSingle(),
       ]);
-      if (!error) setItems((data || []) as PlatformNotification[]);
+      if (!error) setItems(((data || []) as PlatformNotification[]).filter((item) => !isSupportNotification(item)).slice(0,30));
       setEmailEnabled(prefs?.email_enabled ?? true);
       const registration = "serviceWorker" in navigator && "PushManager" in window ? await navigator.serviceWorker.getRegistration("/") : undefined;
       const subscription = await registration?.pushManager.getSubscription().catch(() => null);
@@ -143,9 +148,11 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
   async function markAllRead() {
     const unreadItems = items.filter((item) => !item.read_at);
     if (!unreadItems.length || !userId) return;
+    const ids = unreadItems.filter((item) => !isSupportNotification(item)).map((item) => item.id);
+    if (!ids.length) return;
     const readAt = new Date().toISOString();
     const { error } = await db.from("platform_notifications").update({ read_at: readAt })
-      .eq("user_id", userId).is("read_at", null).not("event_key", "like", "support.%").not("event_key", "like", "platform.support.%").not("event_key", "like", "public.support.%").not("event_key", "like", "platform.public.%");
+      .eq("user_id", userId).in("id", ids).is("read_at", null);
     if (error) {
       setMessage("Impossible de marquer toutes les alertes comme lues. Réessayez.");
       return;
