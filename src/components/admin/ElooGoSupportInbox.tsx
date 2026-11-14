@@ -217,9 +217,9 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
 
   return (
     <Tabs key={initialTab} defaultValue={initialTab} className={fullScreen ? "flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden" : "w-full space-y-4"}>
-      <div className={fullScreen ? "flex shrink-0 flex-col gap-2 border-b px-3 pb-2 sm:flex-row sm:items-center sm:justify-between sm:px-4" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
-        <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Conversations entreprises, visiteurs et demandes de contact.</p></div>
-        {initialTab === "business" && <Button size="sm" onClick={() => setShowNewConversation((v) => !v)}><Plus className="mr-2 h-4 w-4"/>Contacter une entreprise</Button>}
+      <div className={fullScreen ? "flex shrink-0 flex-col gap-2 border-b px-3 pb-2 sm:flex-row sm:items-center sm:justify-end sm:px-4" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
+        {!fullScreen && <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Conversations entreprises, visiteurs et demandes de contact.</p></div>}
+        {!fullScreen && initialTab === "business" && <Button size="sm" onClick={() => setShowNewConversation((v) => !v)}><Plus className="mr-2 h-4 w-4"/>Contacter une entreprise</Button>}
         {!hideTabs && <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl p-1 sm:w-auto">
           <TabsTrigger value="business" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Entreprises</TabsTrigger>
           <TabsTrigger value="public" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Visiteurs du site</TabsTrigger>
@@ -240,10 +240,10 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
       <TabsContent value="contact" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}><ElooGoContactInbox initialConversationId={initialConversationId} /></TabsContent>
       <TabsContent value="business" className={fullScreen ? "mt-0 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none" : "mt-0 focus-visible:outline-none"}>
     <section className={fullScreen ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-background" : "overflow-hidden rounded-2xl border bg-background"}>
-      <div className="flex items-center gap-3 border-b p-4">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
-        <div><h2 className="font-semibold">Support ElooGo · Entreprises</h2><p className="text-xs text-muted-foreground">Même interface de support ElooGo, dédiée aux entreprises.</p></div>
-      </div>
+      {!fullScreen && <div className="flex min-w-0 items-center gap-3 border-b p-4">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><MessageCircle className="h-5 w-5" /></span>
+        <div className="min-w-0"><h2 className="font-semibold">Support ElooGo · Entreprises</h2><p className="text-xs text-muted-foreground">Même interface de support ElooGo, dédiée aux entreprises.</p></div>
+      </div>}
       <div className={`grid min-h-0 flex-1 ${selected ? "md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.4fr)]" : "grid-cols-1"}`}>
         <div className={selected && mobileShowConversation ? "hidden md:block md:overflow-y-auto md:border-r" : (fullScreen ? "min-h-0 overflow-y-auto border-b md:border-b-0 md:border-r" : "max-h-[calc(100dvh-17rem)] overflow-y-auto border-b md:max-h-[calc(100dvh-13rem)] md:border-b-0 md:border-r")}>
           <div className="sticky top-0 z-10 border-b bg-background p-3">
