@@ -22,7 +22,7 @@ async function uploadWithProgress(path: string, token: string, file: File, onPro
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const startedAt = Date.now();
-    xhr.open("POST", endpoint);
+    xhr.open("PUT", endpoint);
     xhr.setRequestHeader("apikey", apiKey);
     xhr.setRequestHeader("Authorization", "Bearer " + accessToken);
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
