@@ -62,7 +62,6 @@ export function SupportResources({isAdmin}:{isAdmin:boolean}) {
     setSaving(true);try{const user=await actor();const {error}=await anyDb.from("eloogo_support_sla_policy").update({...policy.data,holidays:dates,updated_by:user,updated_at:new Date().toISOString()}).eq("id",true);if(error)throw error;toast.success("Calendrier SLA enregistré.");await qc.invalidateQueries({queryKey:["support-sla-policy"]});await qc.invalidateQueries({queryKey:["support-operations-cases"]});}
     catch(e){toast.error(e instanceof Error?e.message:"Calendrier invalide ou non enregistré.");}finally{setSaving(false);}
   }
-  const updatePolicy=(patch:Partial<Policy>)=>policy.data&&policy.refetch().then(()=>{ /* query cache remains source of truth */ });
   return <div className="min-w-0">
     <nav className="flex max-w-full gap-1 overflow-x-auto border-b" aria-label="Ressources du support">
       {([{id:"knowledge",label:"Base de connaissances",icon:BookOpen},{id:"replies",label:"Réponses prédéfinies",icon:FilePlus2},{id:"calendar",label:"Calendrier SLA",icon:Clock3}] as const).map(item=><button key={item.id} type="button" onClick={()=>setTab(item.id)} className={"inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm "+(tab===item.id?"border-primary font-semibold text-primary":"border-transparent text-muted-foreground hover:text-foreground")}><item.icon className="h-4 w-4"/>{item.label}</button>)}
