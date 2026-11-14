@@ -71,6 +71,11 @@ EXCEPTION WHEN OTHERS THEN RAISE WARNING 'ElooGo support notification dispatch f
 END;
 $function$;
 
+DROP TRIGGER IF EXISTS eloogo_support_assignment_audit ON public.eloogo_support_conversations;
+CREATE TRIGGER eloogo_support_assignment_audit
+AFTER INSERT OR UPDATE OF assigned_to, status ON public.eloogo_support_conversations
+FOR EACH ROW EXECUTE FUNCTION public.audit_eloogo_support_assignment();
+
 CREATE OR REPLACE FUNCTION public.notify_eloogo_support_assignment()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
 AS $function$
