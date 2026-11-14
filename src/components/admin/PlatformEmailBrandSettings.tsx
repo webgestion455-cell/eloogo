@@ -83,7 +83,7 @@ export function PlatformEmailBrandSettings() {
   }
 
   return (
-    <section className="w-full min-w-0 space-y-5 rounded-2xl border bg-background p-3 shadow-soft sm:p-5 lg:p-6">
+    <section className="w-full min-w-0 space-y-5 border-y py-4 sm:py-5 lg:py-6">
       <header className="flex min-w-0 items-start gap-3">
         <div className="shrink-0 rounded-xl bg-primary/10 p-3 text-primary"><ImageIcon className="h-5 w-5" /></div>
         <div className="min-w-0 flex-1">
