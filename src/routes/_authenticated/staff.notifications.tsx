@@ -24,7 +24,9 @@ function PlatformNotificationsPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState("");
-  const supportScope = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("scope") === "support";
+  const notificationScope = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("scope") || "all" : "all";
+  const supportScope = notificationScope === "support";
+  const adminScope = notificationScope === "admin";
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | undefined;
@@ -33,7 +35,7 @@ function PlatformNotificationsPage() {
       if (!active || !auth.user) { setLoading(false); return; }
       setUserId(auth.user.id);
       const { data, error } = await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(200);
-      if (active && !error) setItems(((data || []) as Item[]).filter(item => !supportScope || isSupportNotification(item)));
+      if (active && !error) setItems(((data || []) as Item[]).filter(item => supportScope ? isSupportNotification(item) : adminScope ? !isSupportNotification(item) : true));
       setLoading(false);
       channel = supabase.channel(`platform-notifications-page-${auth.user.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, payload => {
@@ -42,7 +44,7 @@ function PlatformNotificationsPage() {
             setItems(previous => previous.filter(item => item.id !== old.id));
           } else {
             const row = payload.new as Item;
-            if (!supportScope || isSupportNotification(row)) setItems(previous => [row, ...previous.filter(item => item.id !== row.id)].sort((a,b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0,200));
+            if (supportScope ? isSupportNotification(row) : adminScope ? !isSupportNotification(row) : true) setItems(previous => [row, ...previous.filter(item => item.id !== row.id)].sort((a,b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0,200));
             else setItems(previous => previous.filter(item => item.id !== row.id));
           }
         }).subscribe();
@@ -71,11 +73,12 @@ function PlatformNotificationsPage() {
   async function markAll() {
     const readAt = new Date().toISOString();
     const baseUpdate = db.from("platform_notifications").update({ read_at: readAt }).eq("user_id", userId).is("read_at", null);
-    const { error } = await (supportScope ? baseUpdate.like("action_url", "/support%") : baseUpdate);
+    const scopedUpdate = supportScope ? baseUpdate.like("action_url", "/support%") : adminScope ? baseUpdate.not("action_url", "like", "/support%") : baseUpdate;
+    const { error } = await scopedUpdate;
     if (!error) setItems(previous => previous.map(item => item.read_at ? item : { ...item, read_at: readAt }));
   }
   return <main className="mx-auto w-full max-w-4xl space-y-6 p-4 pb-24 md:p-8">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Retour" onClick={() => void navigate({ to: supportScope ? "/support" : "/staff" })}><ArrowLeft className="h-4 w-4"/></Button><div><h1 className="text-2xl font-bold tracking-tight">{supportScope ? "Notifications du support" : "Toutes les notifications"}</h1><p className="text-sm text-muted-foreground">{unread} non lue(s) · notifications qui vous sont destinées</p></div></div>{unread > 0 && <Button onClick={() => void markAll()}><CheckCheck className="mr-2 h-4 w-4"/>Tout marquer comme lu</Button>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Retour" onClick={() => void navigate({ to: supportScope ? "/support" : adminScope ? "/admin" : "/staff" })}><ArrowLeft className="h-4 w-4"/></Button><div><h1 className="text-2xl font-bold tracking-tight">{supportScope ? "Notifications du support" : adminScope ? "Notifications Superadmin" : "Toutes les notifications"}</h1><p className="text-sm text-muted-foreground">{unread} non lue(s) · notifications qui vous sont destinées</p></div></div>{unread > 0 && <Button onClick={() => void markAll()}><CheckCheck className="mr-2 h-4 w-4"/>Tout marquer comme lu</Button>}</div>
     <section className="border-y">
       {loading && <div className="grid place-items-center p-10"><LoaderCircle className="h-5 w-5 animate-spin"/></div>}
       {!loading && items.length === 0 && <div className="p-12 text-center"><Bell className="mx-auto h-9 w-9 text-muted-foreground/50"/><h2 className="mt-3 font-semibold">Aucune notification</h2><p className="mt-1 text-sm text-muted-foreground">Les alertes qui vous sont destinées apparaîtront ici.</p></div>}
