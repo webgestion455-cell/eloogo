@@ -37,6 +37,10 @@ export function ElooGoContactInbox({ initialConversationId }: { initialConversat
     if (initialConversationId && messages.data?.some((message) => message.id === initialConversationId)) setSelectedId(initialConversationId);
   }, [initialConversationId, messages.data]);
   const selected = (messages.data ?? []).find((m) => m.id === selectedId) ?? null;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selected) } }));
+    return () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } }));
+  }, [selected?.id]);
   const agents = useQuery({
     queryKey: ["platform-support-agents-contact-replies"],
     staleTime: 60_000,
