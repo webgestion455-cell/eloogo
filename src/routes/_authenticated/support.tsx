@@ -149,7 +149,7 @@ function SupportWorkspace() {
           </nav>
           <div className="border-t p-4 text-xs text-muted-foreground">Un seul compte, plusieurs espaces de travail. Aucun besoin de vous déconnecter pour changer d’espace.</div>
         </aside>
-      </div>
+      </div>}
       <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 px-3 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-8">
         {section === "overview" && <>
           <section className="border-b pb-5"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Support ElooGo</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Bonjour, équipe ElooGo.</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Toutes les demandes, conversations et correspondances sont réunies dans un espace commun. Suivez les priorités, les délais et la qualité de service.</p><div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => selectSection("inbox")}>Ouvrir les demandes <ArrowUpRight className="ml-2 h-4 w-4"/></Button><Button variant="outline" onClick={() => selectSection("resources")}>Consulter les ressources</Button></div></section>
