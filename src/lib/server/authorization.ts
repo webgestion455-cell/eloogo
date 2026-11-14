@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-type JwtClaims = { sub?: string; session_id?: string; aal?: string };
+type JwtClaims = { sub?: string; session_id?: string; aal?: string; amr?: { method?: string }[]; amr_methods?: string[] };
 function verifiedClaims(token: string): JwtClaims | null {
   try { const payload=token.split(".")[1]; if(!payload)return null; const normalized=payload.replace(/-/g,"+").replace(/_/g,"/"); return JSON.parse(atob(normalized+"=".repeat((4-normalized.length%4)%4))) as JwtClaims; } catch { return null; }
 }
@@ -19,7 +19,7 @@ export async function authorizePlatformSupport(db: SupabaseClient | any,userId:s
   ]);
   if(rolesError||staffError)return false;
   const hasAdmin=(roles??[]).some((r:{role:string})=>r.role==="admin");
-  if(hasAdmin)return claims.aal==="aal2";
+  if(hasAdmin)return claims.aal==="aal2" || claims.amr?.some((method)=>method.method==="totp")===true || claims.amr_methods?.includes("totp")===true;
   // Never trust a lingering user_roles.support row after staff deactivation.
   // Non-admin platform access must be backed by a currently active staff record.
   const staffSupport=Boolean(staff?.active && (
