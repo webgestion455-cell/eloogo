@@ -67,7 +67,7 @@ function Dashboard() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border bg-card p-5 shadow-soft lg:col-span-2">
+        <section className="border-t border-border/70 py-5 lg:col-span-2">
           <div className="flex items-center justify-between"><h2 className="text-lg font-semibold text-foreground">Activité récente</h2>{can("orders.view") && <Link to="/app/$slug/orders" params={{ slug: tenant.slug }} className="text-sm text-primary">Tout voir</Link>}</div>
           <ul className="mt-4 divide-y">
             {data?.recent.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">Aucune commande pour l'instant. Partagez votre site pour recevoir vos premières commandes.</li>}
@@ -80,14 +80,14 @@ function Dashboard() {
           </ul>
         </section>
         <div className="space-y-6">
-          <section className="rounded-xl border bg-card p-5 shadow-soft">
+          <section className="border-t border-border/70 py-5">
             <h2 className="text-lg font-semibold text-foreground">Tâches</h2>
             <ul className="mt-3 space-y-2 text-sm">
               {tasks.length === 0 && <li className="text-muted-foreground">Rien à signaler</li>}
               {tasks.map((x) => <li key={x.text}><Link to={`/app/$slug/${x.to}` as "/app/$slug"} params={{ slug: tenant.slug }} className="text-primary">{x.text}</Link></li>)}
             </ul>
           </section>
-          <section className="space-y-3 rounded-xl border bg-card p-5 text-sm shadow-soft">
+          <section className="space-y-3 border-t border-border/70 py-5 text-sm">
             <h2 className="text-lg font-semibold text-foreground">État</h2>
             <p className="flex justify-between"><span className="text-muted-foreground">Abonnement</span><span className="font-medium">{tenant.plan_code} · {data?.sub?.status === "trialing" ? "essai" : data?.sub?.status ?? "—"}</span></p>
             <p className="flex justify-between"><span className="text-muted-foreground">Site</span><span className="font-medium">{data?.site?.published_at ? "En ligne" : "Non publié"}</span></p>
