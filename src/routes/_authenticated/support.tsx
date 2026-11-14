@@ -8,22 +8,24 @@ import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
 import { PlatformEmailBrandSettings } from "@/components/admin/PlatformEmailBrandSettings";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { SupportOperationsDashboard } from "@/components/support/SupportOperationsDashboard";
+import { SupportResources } from "@/components/support/SupportResources";
 import { PlatformNotificationBell } from "@/components/notifications/PlatformNotificationBell";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { db } from "@/lib/db";
-import { Activity, ArrowUpRight, Building2, Headset, Inbox, LayoutDashboard, LogOut, Mail, Settings2, ShieldAlert, Users } from "lucide-react";
+import { Activity, ArrowUpRight, BookOpen, Building2, Headset, Inbox, LayoutDashboard, LogOut, Mail, MoreHorizontal, Settings2, ShieldAlert, Users, X } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/support")({
   head: () => ({ meta: [{ title: "Centre de support ElooGo" }, { name: "description", content: "Centre de support et de relation client ElooGo." }, { name: "robots", content: "noindex" }] }),
   component: () => <MfaGate><SupportWorkspace /></MfaGate>,
 });
 
-type Section = "overview" | "inbox" | "emails" | "team" | "identity" | "operations";
+type Section = "overview" | "inbox" | "emails" | "resources" | "team" | "identity" | "operations";
 
 function SupportWorkspace() {
   const [section, setSection] = useState<Section>("overview");
+  const [moreOpen, setMoreOpen] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const access = useQuery({
@@ -67,7 +69,6 @@ function SupportWorkspace() {
     await qc.clear();
     await navigate({ to: "/auth", replace: true });
   }
-
   if (access.isLoading) return <div className="grid min-h-[70vh] place-items-center text-muted-foreground"><Activity className="h-7 w-7 animate-pulse" /></div>;
   if (access.isError || !access.data?.allowed) return (
     <main className="grid min-h-[70vh] place-items-center p-6 text-center">
@@ -75,51 +76,56 @@ function SupportWorkspace() {
     </main>
   );
 
-  const nav: { id: Section; label: string; detail: string; icon: typeof Inbox }[] = [
-    { id: "overview", label: "Vue d’ensemble", detail: "Activité et demandes à traiter", icon: LayoutDashboard },
-    { id: "inbox", label: "Boîte de réception", detail: "Entreprises, visiteurs et formulaires", icon: Inbox },
-    { id: "emails", label: "E-mails externes", detail: "Correspondances avec les contacts", icon: Mail },
-    { id: "team", label: "Équipe & départements", detail: "Agents, invitations et accès", icon: Users },
-    { id: "identity", label: "Identité du support", detail: "Identité e-mail et profil agent", icon: Settings2 },
-    { id: "operations", label: "Pilotage & SLA", detail: "Délais, affectations et historique", icon: Activity },
+  const nav: { id: Section; label: string; short: string; detail: string; icon: typeof Inbox }[] = [
+    { id: "overview", label: "Vue d’ensemble", short: "Accueil", detail: "Activité et demandes à traiter", icon: LayoutDashboard },
+    { id: "inbox", label: "Boîte de réception", short: "Tickets", detail: "Entreprises, visiteurs et formulaires", icon: Inbox },
+    { id: "emails", label: "E-mails externes", short: "E-mails", detail: "Correspondances avec les contacts", icon: Mail },
+    { id: "resources", label: "Ressources", short: "Base", detail: "Connaissances, réponses et calendrier", icon: BookOpen },
+    { id: "team", label: "Équipe & départements", short: "Équipe", detail: "Agents, invitations et accès", icon: Users },
+    { id: "identity", label: "Identité du support", short: "Identité", detail: "Identité e-mail et profil agent", icon: Settings2 },
+    { id: "operations", label: "Pilotage & SLA", short: "Pilotage", detail: "Délais, escalades et satisfaction", icon: Activity },
   ];
   const current = nav.find(item => item.id === section)!;
+  const selectSection = (id: Section) => { setSection(id); setMoreOpen(false); };
 
-  return <div className="min-h-[100dvh] bg-muted/30 lg:flex">
-    <aside className="hidden w-72 shrink-0 border-r bg-background lg:flex lg:flex-col">
-      <div className="border-b px-6 py-5"><Logo/><p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Centre de support</p><p className="mt-1 text-xs text-muted-foreground">Espace de travail de l’équipe ElooGo</p></div>
+  return <div className="min-h-[100dvh] bg-background lg:flex">
+    <aside className="hidden w-[260px] shrink-0 border-r bg-background lg:flex lg:flex-col">
+      <div className="border-b px-5 py-5"><Logo/><p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Centre de support</p><p className="mt-1 text-xs text-muted-foreground">Espace de travail ElooGo</p></div>
       <nav className="flex-1 space-y-1 p-3" aria-label="Navigation du centre de support">
-        {nav.map(item => <button key={item.id} onClick={() => setSection(item.id)} className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition " + (section === item.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
-          <item.icon className="h-5 w-5 shrink-0"/><span className="min-w-0"><span className="block text-sm font-semibold">{item.label}</span><span className="mt-0.5 block text-[11px] opacity-75">{item.detail}</span></span>
+        {nav.map(item => <button key={item.id} onClick={() => selectSection(item.id)} aria-current={section===item.id?"page":undefined} className={"flex w-full items-center gap-3 border-l-2 px-3 py-3 text-left transition "+(section===item.id?"border-primary bg-primary/[0.06] text-primary":"border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground")}>
+          <item.icon className="h-[18px] w-[18px] shrink-0"/><span className="min-w-0"><span className="block text-sm font-semibold">{item.label}</span><span className="mt-0.5 block text-[11px] opacity-75">{item.detail}</span></span>
         </button>)}
       </nav>
-      <div className="space-y-1 border-t p-3"><Link to="/staff" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><Users className="h-4 w-4"/>Mon espace équipe</Link><Link to="/app" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><Building2 className="h-4 w-4"/>Mes espaces</Link><button onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4"/>Déconnexion</button></div>
+      <div className="space-y-1 border-t p-3"><Link to="/staff" className="flex items-center gap-3 px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground"><Users className="h-4 w-4"/>Mon espace équipe</Link><Link to="/app" className="flex items-center gap-3 px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground"><Building2 className="h-4 w-4"/>Mes espaces</Link><button onClick={() => void signOut()} className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground"><LogOut className="h-4 w-4"/>Déconnexion</button></div>
     </aside>
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background px-3 py-3 sm:px-6">
         <div className="min-w-0 lg:hidden"><Logo/><p className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-primary">Centre de support</p></div>
         <div className="hidden min-w-0 lg:block"><p className="text-xs text-muted-foreground">ElooGo / Centre de support</p><h1 className="truncate text-lg font-semibold">{current.label}</h1></div>
         <div className="flex items-center gap-2"><PlatformNotificationBell/><Button asChild variant="outline" size="sm" className="hidden sm:inline-flex"><Link to="/admin">Superadmin <ArrowUpRight className="ml-1 h-3.5 w-3.5"/></Link></Button><Button variant="ghost" size="icon" onClick={() => void signOut()} aria-label="Déconnexion" className="lg:hidden"><LogOut className="h-4 w-4"/></Button></div>
       </header>
-      <nav className="grid grid-cols-3 gap-1 border-b bg-background p-2 sm:grid-cols-6 lg:hidden" aria-label="Navigation mobile du support">
-        {nav.map(item => <button key={item.id} onClick={() => setSection(item.id)} className={"flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[10px] " + (section === item.id ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground")}><item.icon className="h-4 w-4"/><span className="w-full truncate text-center">{item.id === "overview" ? "Accueil" : item.id === "inbox" ? "Tickets" : item.id === "emails" ? "E-mails" : item.id === "team" ? "Équipe" : item.id === "identity" ? "Identité" : "Pilotage"}</span></button>)}
-      </nav>
-      <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 p-3 pb-24 sm:p-5 lg:p-7">
+      <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 px-3 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-8">
         {section === "overview" && <>
-          <section className="relative overflow-hidden rounded-3xl border bg-background p-5 shadow-sm sm:p-8"><div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl"/><div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center"><div className="max-w-2xl"><span className="inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1 text-xs font-semibold text-primary"><Headset className="h-3.5 w-3.5"/> SUPPORT ELOOGO</span><h2 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">Bonjour, équipe ElooGo.</h2><p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base">Toutes les demandes, conversations et correspondances sont réunies dans un espace de travail dédié. Coordonnez les réponses et gardez chaque dossier sous contrôle.</p></div><Button onClick={() => setSection("inbox")} className="shrink-0">Ouvrir la boîte de réception <ArrowUpRight className="ml-2 h-4 w-4"/></Button></div></section>
-          {stats.isError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Les indicateurs du support ne sont pas disponibles. Les files restent accessibles.</p>}
-          <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {[{label:"Demandes entreprises",value:stats.data?.business,icon:Building2},{label:"Visiteurs à accompagner",value:stats.data?.visitors,icon:Headset},{label:"Formulaires à traiter",value:stats.data?.contacts,icon:Mail},{label:"Conversations e-mail",value:stats.data?.emails,icon:Inbox}].map(item=><article key={item.label} className="rounded-2xl border bg-background p-4 sm:p-5"><item.icon className="h-5 w-5 text-primary"/><p className="mt-4 text-xs text-muted-foreground sm:text-sm">{item.label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{stats.isLoading?"—":item.value??0}</p></article>)}
-          </section>
-          <section className="grid gap-3 md:grid-cols-2"><button onClick={() => setSection("inbox")} className="flex items-center gap-4 rounded-2xl border bg-background p-5 text-left transition hover:border-primary/40 hover:shadow-sm"><span className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10 text-primary"><Inbox className="h-5 w-5"/></span><span className="min-w-0 flex-1"><strong className="block">Toutes les demandes</strong><span className="mt-1 block text-sm text-muted-foreground">Conversations entreprises, visiteurs et formulaires de contact.</span></span><ArrowUpRight className="h-4 w-4"/></button><button onClick={() => setSection("emails")} className="flex items-center gap-4 rounded-2xl border bg-background p-5 text-left transition hover:border-primary/40 hover:shadow-sm"><span className="grid h-11 w-11 place-items-center rounded-xl bg-sky-500/10 text-sky-600"><Mail className="h-5 w-5"/></span><span className="min-w-0 flex-1"><strong className="block">Correspondance externe</strong><span className="mt-1 block text-sm text-muted-foreground">Répondez aux e-mails et suivez les échanges.</span></span><ArrowUpRight className="h-4 w-4"/></button></section>
-          <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 text-sm text-muted-foreground">Le Centre de support ElooGo fonctionne sans portefeuille de crédits : les conversations et réponses du support ne sont pas facturées en crédits ElooGo Live.</div>
+          <section className="border-b pb-5"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Support ElooGo</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Bonjour, équipe ElooGo.</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Toutes les demandes, conversations et correspondances sont réunies dans un espace commun. Suivez les priorités, les délais et la qualité de service.</p><div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => selectSection("inbox")}>Ouvrir les demandes <ArrowUpRight className="ml-2 h-4 w-4"/></Button><Button variant="outline" onClick={() => selectSection("resources")}>Consulter les ressources</Button></div></section>
+          {stats.isError && <p role="alert" className="border-l-2 border-destructive px-3 py-2 text-sm text-destructive">Les indicateurs du support ne sont pas disponibles. Les files restent accessibles.</p>}
+          <section><h3 className="text-sm font-semibold">Activité en cours</h3><div className="mt-3 grid grid-cols-2 gap-x-5 sm:grid-cols-4">{[{label:"Demandes entreprises",value:stats.data?.business,icon:Building2},{label:"Visiteurs à accompagner",value:stats.data?.visitors,icon:Headset},{label:"Formulaires à traiter",value:stats.data?.contacts,icon:Mail},{label:"Conversations e-mail",value:stats.data?.emails,icon:Inbox}].map(item=><div key={item.label} className="min-w-0 border-t py-4"><div className="flex items-center gap-2 text-muted-foreground"><item.icon className="h-4 w-4 shrink-0"/><p className="text-xs sm:text-sm">{item.label}</p></div><p className="mt-2 text-2xl font-semibold tabular-nums">{stats.isLoading?"—":item.value??0}</p></div>)}</div></section>
+          <section className="border-t pt-4"><h3 className="text-sm font-semibold">Accès rapides</h3><div className="mt-2 divide-y">{[{id:"inbox" as Section,title:"Demandes et conversations",description:"Entreprises, visiteurs et formulaires de contact",icon:Inbox},{id:"emails" as Section,title:"Correspondance externe",description:"Répondre aux e-mails et suivre les échanges",icon:Mail},{id:"resources" as Section,title:"Ressources de l’équipe",description:"Procédures, réponses prêtes à insérer et calendrier SLA",icon:BookOpen},{id:"operations" as Section,title:"Qualité et délais",description:"Suivi SLA, escalades et satisfaction client",icon:Activity}].map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className="flex w-full items-center gap-3 py-4 text-left hover:bg-muted/30"><item.icon className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-0.5 block text-xs text-muted-foreground">{item.description}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground"/></button>)}</div></section>
+          <p className="border-t pt-4 text-xs text-muted-foreground">Le Centre de support fonctionne sans portefeuille de crédits ElooGo Live.</p>
         </>}
-        {section === "inbox" && <section className="flex h-[calc(100dvh-170px)] min-h-[560px] flex-col gap-3"><div className="shrink-0"><h2 className="text-xl font-semibold">Boîte de réception</h2><p className="text-sm text-muted-foreground">Une seule entrée pour les entreprises, les visiteurs et les demandes de contact.</p></div><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen /></div></section>}
-        {section === "emails" && <section className="space-y-3"><div><h2 className="text-xl font-semibold">E-mails externes</h2><p className="text-sm text-muted-foreground">Historique des correspondances et réponses envoyées depuis ElooGo.</p></div><PlatformCustomerEmailInbox/></section>}
-        {section === "team" && <section className="space-y-4"><div><h2 className="text-xl font-semibold">Équipe et départements</h2><p className="text-sm text-muted-foreground">Invitations, affectations de départements et gestion des accès des collaborateurs.</p></div>{access.data.admin ? <PlatformStaffManager/> : <div className="rounded-2xl border bg-background p-5"><p className="font-semibold">Gestion des membres réservée à l’administrateur</p><p className="mt-1 text-sm text-muted-foreground">Vous pouvez traiter les conversations qui vous sont autorisées. Un administrateur ElooGo gère les invitations et les permissions de l’équipe.</p></div>}</section>}
-        {section === "identity" && <section className="space-y-4"><div><h2 className="text-xl font-semibold">Identité et signatures</h2><p className="text-sm text-muted-foreground">Identité commune des e-mails ElooGo et profil professionnel de l’agent connecté.</p></div>{access.data.admin && <PlatformEmailBrandSettings/>}<SupportAgentProfile/></section>}
-        {section === "operations" && <section className="space-y-4"><div><h2 className="text-xl font-semibold">Pilotage du support</h2><p className="text-sm text-muted-foreground">Surveillez les délais de réponse, les objectifs de résolution et la traçabilité des changements.</p></div><SupportOperationsDashboard/></section>}
+        {section === "inbox" && <section className="flex h-[calc(100dvh-190px)] min-h-[520px] flex-col gap-3"><div className="shrink-0"><h2 className="text-xl font-semibold">Boîte de réception</h2><p className="text-sm text-muted-foreground">Entreprises, visiteurs et demandes de contact.</p></div><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen /></div></section>}
+        {section === "emails" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">E-mails externes</h2><p className="text-sm text-muted-foreground">Historique des correspondances et réponses envoyées depuis ElooGo.</p></div><PlatformCustomerEmailInbox/></section>}
+        {section === "resources" && <section className="min-w-0"><div className="mb-3 border-b pb-3"><h2 className="text-xl font-semibold">Ressources du support</h2><p className="text-sm text-muted-foreground">Documentation interne, réponses prédéfinies et calendrier de service.</p></div><SupportResources isAdmin={access.data.admin}/></section>}
+        {section === "team" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Équipe et départements</h2><p className="text-sm text-muted-foreground">Invitations, affectations et accès des collaborateurs.</p></div>{access.data.admin ? <PlatformStaffManager/> : <div className="py-5"><p className="font-semibold">Gestion des membres réservée à l’administrateur</p><p className="mt-1 text-sm text-muted-foreground">Un administrateur ElooGo gère les invitations et les permissions de l’équipe.</p></div>}</section>}
+        {section === "identity" && <section className="min-w-0 space-y-5"><div className="border-b pb-3"><h2 className="text-xl font-semibold">Identité et signatures</h2><p className="text-sm text-muted-foreground">Identité commune des e-mails ElooGo et profil professionnel de l’agent.</p></div>{access.data.admin && <PlatformEmailBrandSettings/>}<SupportAgentProfile/></section>}
+        {section === "operations" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Pilotage et qualité</h2><p className="text-sm text-muted-foreground">Engagements SLA, alertes automatiques, affectations et retours clients.</p></div><SupportOperationsDashboard/></section>}
       </main>
     </div>
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navigation inférieure du centre de support">
+      <div className="grid grid-cols-5">
+        {(["overview","inbox","emails","resources"] as Section[]).map(id=>{const item=nav.find(n=>n.id===id)!;return <button key={id} type="button" onClick={()=>selectSection(id)} aria-current={section===id?"page":undefined} className={"flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[10px] "+(section===id?"font-semibold text-primary":"text-muted-foreground")}><item.icon className="h-[18px] w-[18px]"/><span className="max-w-full truncate">{item.short}</span></button>;})}
+        <button type="button" onClick={()=>setMoreOpen(v=>!v)} aria-expanded={moreOpen} className={"flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[10px] "+(moreOpen||["team","identity","operations"].includes(section)?"font-semibold text-primary":"text-muted-foreground")}>{moreOpen?<X className="h-[18px] w-[18px]"/>:<MoreHorizontal className="h-[18px] w-[18px]"/>}<span>Plus</span></button>
+      </div>
+      {moreOpen&&<div className="absolute inset-x-0 bottom-full border-t bg-background px-4 pb-3 pt-2 shadow-lg"><div className="mx-auto grid max-w-xl grid-cols-3 gap-2">{nav.filter(n=>["team","identity","operations"].includes(n.id)).map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className={"flex flex-col items-center gap-1 px-2 py-3 text-xs "+(section===item.id?"font-semibold text-primary":"text-muted-foreground")}><item.icon className="h-5 w-5"/>{item.short}</button>)}</div></div>}
+    </nav>
   </div>;
 }
