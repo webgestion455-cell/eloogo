@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 
 export function PageHeader({ title, desc, actions }: { title: string; desc?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-border/70 pb-5">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold text-foreground md:text-3xl">{title}</h1>
-        {desc && <p className="mt-1 text-sm text-muted-foreground">{desc}</p>}
+        <h1 className="text-[1.65rem] font-semibold leading-tight tracking-tight text-foreground md:text-[1.9rem]">{title}</h1>
+        {desc && <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">{desc}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -14,7 +14,7 @@ export function PageHeader({ title, desc, actions }: { title: string; desc?: str
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="rounded-xl border bg-card p-4 shadow-soft">
+    <div className="rounded-xl border border-border/70 bg-card p-4 shadow-none">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="mt-2 font-display text-2xl font-semibold text-foreground">{value}</p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
