@@ -13,6 +13,7 @@ export type SupportAgentIdentity = {
   role?: string;
   avatar_url?: string | null;
   professional_title?: string | null;
+  email_signoff?: string | null;
 };
 
 type SupportMessageCardProps = {
@@ -66,7 +67,7 @@ function cleanMessage(value: string) {
   return decodeMessageEntities(value).replace(/\\n/g, "\n").replace(/(?:\n\s*){2,}(?:Utilisez|Utilisez une ligne vide|Séparez les paragraphes)[^\n]*/gi, "").replace(/(?:Utilisez une ligne vide pour séparer les paragraphes|Séparez les paragraphes avec une ligne vide\.?)/gi, "").trim();
 }
 function ProfileAvatar({ name, src, business = false, brand = false }: { name: string; src?: string | null; business?: boolean; brand?: boolean }) {
-  const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl sm:h-11 sm:w-11";
+  const base = "grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-[5px]";
   const safeSrc = !business && src && /^https:\/\//i.test(src) ? src : null;
   if (safeSrc) return <img src={safeSrc} alt={"Photo de profil de " + name} loading="lazy" referrerPolicy="no-referrer" className={base + " object-cover"} />;
   if (brand) return <span aria-label="Profil de l’agent ElooGo" className={base}><LogoMark className="h-full w-full" /></span>;
@@ -101,20 +102,8 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   const [signedImageUrl, setSignedImageUrl] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [platformIdentity, setPlatformIdentity] = useState<{ signoff: string; title: string } | null>(null);
-
-  useEffect(() => {
-    if (!isSupport) return;
-    let active = true;
-    void supabase.from("platform_settings").select("email_default_signoff,email_default_title").eq("id", 1).maybeSingle()
-      .then(({ data }) => {
-        if (active && data) setPlatformIdentity({
-          signoff: (data.email_default_signoff || "Cordialement,").trim(),
-          title: (data.email_default_title || "Équipe ElooGo").trim(),
-        });
-      });
-    return () => { active = false; };
-  }, [isSupport]);
+  const agentSignoff = agent?.email_signoff?.trim() || "Cordialement,";
+  const agentTitle = agent?.professional_title?.trim() || "Équipe ElooGo";
 
   useEffect(() => {
     let active = true;
@@ -139,17 +128,17 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   }, [expanded]);
 
   return (
-    <article data-sender-id={senderId} style={{ fontFamily: 'Verdana, Arial, sans-serif' }} className="w-full min-w-0 border-b border-solid border-slate-300 bg-background px-3 py-4 last:border-b-0 sm:px-4 sm:py-5">
-      <div className="flex min-w-0 items-start gap-3">
+    <article data-sender-id={senderId} style={{ fontFamily: 'Verdana, Arial, sans-serif' }} className="mx-auto w-full min-w-0 max-w-[640px] border-b border-solid border-slate-300 bg-background px-3 py-[18px] last:border-b-0 sm:px-4">
+      <div className="flex min-w-0 items-start gap-3.5">
         <ProfileAvatar name={author} src={isSupport ? agent?.avatar_url : null} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="break-words text-base font-semibold leading-6 text-[#1b1d1e]">{author}{isSupport && <span className="ml-1 font-normal uppercase text-[#2b2e2f]">(ELOOGO)</span>}</h3>
+            <h3 className="break-words text-[15px] font-semibold leading-[22px] text-[#202124]">{author}{isSupport && <span className="ml-1 font-normal uppercase text-[#2b2e2f]">(ELOOGO)</span>}</h3>
             {isBusiness && <span className="text-[11px] text-[#2b2e2f]">{viewer === "business" ? "Vous" : "Entreprise"}</span>}
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
-          <time dateTime={createdAt} className="mt-1 block text-sm leading-5 text-slate-500">{formatMessageDate(createdAt)}</time>
-          <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-3 w-full min-w-0 max-w-full overflow-hidden font-serif text-[14px] leading-[1.65] text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-1 [&_ul]:ml-5 [&_ul]:list-disc">
+          <time dateTime={createdAt} className="block pt-[3px] pb-[10px] text-[13px] leading-5 text-[#667085]">{formatMessageDate(createdAt)}</time>
+          <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="w-full min-w-0 max-w-full overflow-hidden font-serif text-[14px] leading-6 text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mb-[14px] [&_p:last-child]:mb-0 [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
             {attachmentPath && (
               <div className="mt-3 w-full max-w-full">
@@ -167,9 +156,9 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             )}
           </div>
           {isSupport && (
-            <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-[55px] flex flex-col text-[14px] leading-[1.7] text-[#2b2e2f]">
-              <p className="m-0 mb-[8px]">{platformIdentity?.signoff || "Cordialement,"}</p>
-              <p className="m-0 mb-[8px] font-medium">{author}<span className="font-normal"> | {platformIdentity?.title || agent?.professional_title?.trim() || "Spécialiste Senior du Service Client"}</span></p>
+            <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-[35px] flex flex-col text-[14px] leading-[22px] text-[#2b2e2f]">
+              <p className="m-0 mb-[8px]">{agentSignoff}</p>
+              <p className="m-0 mb-[8px] font-medium">{author}{agentTitle ? <span className="font-normal"> | {agentTitle}</span> : null}</p>
               <p className="m-0 font-normal">ELOOGO</p>
             </div>
           )}
