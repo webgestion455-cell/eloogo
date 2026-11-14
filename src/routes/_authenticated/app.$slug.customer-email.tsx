@@ -88,7 +88,7 @@ function TenantCustomerEmail() {
 
   const conversations = useQuery({
     queryKey: ["tenant-customer-email-conversations", tenant.id],
-    refetchInterval: 3000,
+    refetchInterval: 5000,
     queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id))).conversations as Conversation[],
   });
   const selected = (conversations.data ?? []).find((item) => item.id === selectedId) ?? null;
@@ -100,7 +100,7 @@ function TenantCustomerEmail() {
   const messages = useQuery({
     queryKey: ["tenant-customer-email-messages", tenant.id, selectedId],
     enabled: Boolean(selectedId),
-    refetchInterval: 1500,
+    refetchInterval: 5000,
     queryFn: async () => (await request("/api/internal/tenant-customer-email?tenantId=" + encodeURIComponent(tenant.id) + "&conversationId=" + encodeURIComponent(selectedId!))) as MessageResponse,
   });
   useEffect(() => {
