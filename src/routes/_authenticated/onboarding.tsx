@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, Loader2, GraduationCap } from "lucide-react";
+import { Check, Loader2, GraduationCap, Search, UtensilsCrossed, School, Stethoscope, Hotel, HardHat, ShoppingBag, Shirt, MessageCircle, Briefcase, Sparkles, ArrowRight, type LucideIcon } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,7 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
 const PLANS = PLAN_MATRIX;
 const CURRENCIES = ["XOF", "XAF", "EUR", "USD", "GBP", "CAD", "CHF", "MAD", "NGN", "GHS", "KES", "ZAR", "GNF", "CDF", "DZD", "TND", "EGP", "RWF", "MGA", "MUR", "MXN", "BRL", "HTG", "AED", "SAR", "TRY", "INR", "CNY", "JPY", "AUD"];
 const STEPS = ["Secteur", "Abonnement", "Entreprise", "Style", "Récapitulatif"];
+const SECTOR_ICONS: Record<string, LucideIcon> = { restaurant: UtensilsCrossed, school: School, clinic: Stethoscope, hotel: Hotel, construction: HardHat, commerce: ShoppingBag, fashion: Shirt, live_chat: MessageCircle };
 
 function slugify(s: string) {
   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -33,6 +34,7 @@ function slugify(s: string) {
 function Wizard() {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
+  const [sectorQuery, setSectorQuery] = useState("");
   const [f, setF] = useState({
     sector: "restaurant",
     plan: "essentiel",
@@ -70,7 +72,7 @@ function Wizard() {
   }, [f.slug]);
 
   const canNext = [
-    true,
+    Boolean(SECTORS.find((s) => s.id === f.sector && s.available)),
     true,
     f.name.trim().length >= 2 && f.slug.length >= 3 && slugOk === true && f.phone.replace(/\D/g, "").length >= 6,
     true,
@@ -112,7 +114,7 @@ function Wizard() {
   }
 
   return (
-    <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 py-4 sm:px-5 sm:py-8">
+    <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-3 pb-28 pt-4 sm:px-5 sm:py-8">
       <Logo />
       <ol className="mt-8 flex gap-2 overflow-x-auto text-xs">
         {STEPS.map((s, i) => (
@@ -123,15 +125,45 @@ function Wizard() {
       <div className="mt-5 rounded-2xl border bg-card p-3 shadow-soft sm:mt-8 sm:p-6">
         {step === 0 && (
           <>
-            <h1 className="text-2xl font-semibold text-foreground">Quel est votre domaine d'activité ?</h1>
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {[...SECTORS, ...SOON_SECTORS].map((s) => (
-                <button key={s.id} disabled={!s.available} onClick={() => { const t = templatesFor(s.id)[0]!; setF((p) => ({ ...p, sector: s.id, template: t.id, primary: t.theme.primary })); }} className={`rounded-xl border p-4 text-left transition ${f.sector === s.id ? "border-primary ring-2 ring-primary/30" : ""} ${!s.available ? "cursor-not-allowed opacity-50" : "hover:border-primary"}`}>
-                  <p className="font-semibold text-foreground">{s.name} {!s.available && <span className="text-xs font-normal text-muted-foreground">· bientôt</span>}</p>
-                  <p className="text-sm text-muted-foreground">{s.desc}</p>
-                </button>
-              ))}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"><Sparkles className="h-3.5 w-3.5" /> Personnalisez votre espace</div>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Quel est votre secteur d’activité ?</h1>
+                <p className="mt-1 text-sm text-muted-foreground">Choisissez l’activité qui correspond le mieux à votre entreprise.</p>
+              </div>
+              <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">{SECTORS.filter((s) => s.available).length} secteurs disponibles</span>
             </div>
+            <div className="relative mt-5">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={sectorQuery} onChange={(e) => setSectorQuery(e.target.value)} placeholder="Rechercher un secteur d’activité…" className="h-11 rounded-xl pl-9" aria-label="Rechercher un secteur d’activité" />
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3">
+              {[...SECTORS, ...SOON_SECTORS].filter((s) => `${s.name} ${s.desc}`.toLocaleLowerCase("fr").includes(sectorQuery.trim().toLocaleLowerCase("fr"))).map((s) => {
+                const Icon = SECTOR_ICONS[s.id] ?? Briefcase;
+                const selected = f.sector === s.id;
+                return (
+                  <button key={s.id} type="button" disabled={!s.available} aria-pressed={selected}
+                    onClick={() => { const t = templatesFor(s.id)[0]; if (!t) return; setF((p) => ({ ...p, sector: s.id, template: t.id, primary: t.theme.primary })); }}
+                    className={`group relative flex min-h-[132px] flex-col rounded-xl border p-3 text-left transition-all duration-200 sm:min-h-[146px] sm:p-4 ${selected ? "border-primary bg-primary/[0.06] shadow-sm ring-2 ring-primary/25" : "border-border bg-card hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-sm"} ${!s.available ? "cursor-not-allowed opacity-55" : "cursor-pointer"}`}>
+                    <span className={`mb-3 grid h-9 w-9 place-items-center rounded-xl ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-foreground group-hover:bg-primary/10 group-hover:text-primary"}`}><Icon className="h-[18px] w-[18px]" /></span>
+                    <span className="flex w-full items-center justify-between gap-1">
+                      <span className="text-sm font-semibold leading-tight text-foreground sm:text-[15px]">{s.name}</span>
+                      {selected && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                    </span>
+                    <span className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground sm:text-xs">{s.desc}</span>
+                    {!s.available && <span className="mt-2 self-start rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Bientôt disponible</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {[...SECTORS, ...SOON_SECTORS].filter((s) => `${s.name} ${s.desc}`.toLocaleLowerCase("fr").includes(sectorQuery.trim().toLocaleLowerCase("fr"))).length === 0 && (
+              <div className="mt-4 rounded-xl border border-dashed p-6 text-center">
+                <Search className="mx-auto h-5 w-5 text-muted-foreground" />
+                <p className="mt-2 text-sm font-medium text-foreground">Aucun secteur trouvé</p>
+                <p className="mt-1 text-xs text-muted-foreground">Essayez un autre mot-clé.</p>
+              </div>
+            )}
+            <p className="mt-4 text-center text-xs text-muted-foreground">Vous pourrez configurer les détails de votre entreprise à l’étape suivante.</p>
           </>
         )}
         {step === 1 && (
@@ -276,11 +308,24 @@ function Wizard() {
             </dl>
           </>
         )}
-        <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-          <Button className="w-full sm:w-auto" variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>Retour</Button>
-          {step < 4 ? <Button className="w-full sm:w-auto" disabled={!canNext} onClick={() => setStep(step + 1)}>Continuer</Button> : <Button className="w-full sm:w-auto" onClick={create}>Créer mon espace</Button>}
-        </div>
+        {step !== 0 && (
+          <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+            <Button className="w-full sm:w-auto" variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>Retour</Button>
+            {step < 4 ? <Button className="w-full sm:w-auto" disabled={!canNext} onClick={() => setStep(step + 1)}>Continuer</Button> : <Button className="w-full sm:w-auto" onClick={create}>Créer mon espace</Button>}
+          </div>
+        )}
       </div>
+      {step === 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 shadow-[0_-8px_28px_-18px_rgba(15,23,42,0.35)] backdrop-blur-xl">
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Votre sélection</p>
+              <p className="truncate text-sm font-semibold text-foreground">{SECTORS.find((s) => s.id === f.sector)?.name ?? "Choisissez un secteur"}</p>
+            </div>
+            <Button className="h-11 shrink-0 rounded-xl px-6" disabled={!canNext} onClick={() => setStep(1)}>Continuer <ArrowRight className="ml-1 h-4 w-4" /></Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
