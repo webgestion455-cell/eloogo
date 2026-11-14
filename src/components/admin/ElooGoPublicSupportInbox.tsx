@@ -53,7 +53,7 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
   const messages = useQuery({
     queryKey: ["admin-eloogo-public-support-messages", selectedId],
     enabled: Boolean(selectedId),
-    refetchInterval: 3000,
+    refetchInterval: 5000,
     queryFn: async () => {
       const { data, error } = await dbAny.from("eloogo_public_support_messages")
         .select("id,conversation_id,sender_type,sender_id,body,created_at")
