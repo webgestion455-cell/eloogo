@@ -104,8 +104,7 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
     catch { return false; }
   }
 
-  function addLink(event: FormEvent) {
-    event.preventDefault();
+  function addLink() {
     const url = linkUrl.trim();
     if (!validUrl(url)) return;
     restoreSelection();
@@ -126,8 +125,7 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
     insertHtml('<div style="margin:20px 0;border:0;border-top:1px solid #d1d5db;height:1px" role="separator"></div><p><br></p>');
   }
 
-  function addButton(event: React.FormEvent) {
-    event.preventDefault();
+  function addButton() {
     const label = buttonText.trim();
     const href = buttonUrl.trim();
     if (!label || !validUrl(href)) return;
@@ -170,22 +168,22 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
       <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">Mise en forme simple · liens sécurisés · séparateurs · boutons personnalisables</div>
 
       {dialog && <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/45 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="composer-dialog-title" className="w-full max-w-md rounded-2xl border bg-background p-4 shadow-2xl sm:p-5">
+        <section role="dialog" aria-modal="true" aria-labelledby="composer-dialog-title" className="my-auto max-h-[min(92dvh,820px)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border bg-background p-4 shadow-2xl sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3"><div><h3 id="composer-dialog-title" className="font-semibold">{dialog === "link" ? "Ajouter un lien" : "Créer un bouton"}</h3><p className="mt-1 text-xs text-muted-foreground">{dialog === "link" ? "Le lien s’ouvrira de façon sécurisée." : "Personnalisez le texte, le lien et la couleur du bouton."}</p></div><Button type="button" size="icon" variant="ghost" onClick={() => setDialog(null)} aria-label="Fermer"><X className="h-4 w-4"/></Button></div>
-          {dialog === "link" ? <form onSubmit={addLink} className="space-y-3">
+          {dialog === "link" ? <div className="space-y-3">
             <label className="grid gap-1.5 text-sm font-medium">Texte du lien<Input value={linkText} onChange={(event) => setLinkText(event.target.value)} placeholder="Texte à afficher" maxLength={160}/></label>
             <label className="grid gap-1.5 text-sm font-medium">Adresse du lien<Input type="url" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} placeholder="https://exemple.com" required/></label>
             {linkUrl && !validUrl(linkUrl) && <p className="text-xs text-destructive">Saisissez une adresse commençant par https://</p>}
-            <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit" disabled={!validUrl(linkUrl)}>Insérer le lien</Button></div>
-          </form> : <form onSubmit={addButton} className="space-y-4">
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDialog(null)}>Annuler</Button><Button type="button" disabled={!validUrl(linkUrl)} onClick={addLink}>Insérer le lien</Button></div>
+          </div> : <div className="space-y-4">
             <label className="grid gap-1.5 text-sm font-medium">Texte du bouton<Input value={buttonText} onChange={(event) => setButtonText(event.target.value)} placeholder="Ex. Découvrir notre offre" maxLength={80} required/></label>
             <label className="grid gap-1.5 text-sm font-medium">Adresse du lien<Input type="url" value={buttonUrl} onChange={(event) => setButtonUrl(event.target.value)} placeholder="https://exemple.com" required/></label>
             {buttonUrl && !validUrl(buttonUrl) && <p className="text-xs text-destructive">Saisissez une adresse commençant par https://</p>}
             <div><p className="mb-2 text-sm font-medium">Choisir une couleur</p><div className="grid grid-cols-4 gap-2">{BUTTON_COLORS.map((color) => <button key={color.value} type="button" onClick={() => setButtonColor(color.value)} className={"flex min-w-0 items-center gap-2 rounded-lg border p-2 text-xs transition " + (buttonColor === color.value ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted")} aria-pressed={buttonColor === color.value}><span className="h-5 w-5 shrink-0 rounded-full border" style={{ backgroundColor: color.value }}/><span className="truncate">{color.name}</span></button>)}</div></div>
             <label className="flex items-center gap-3 rounded-lg border p-3 text-sm font-medium">Autre couleur <input type="color" value={buttonColor} onChange={(event) => setButtonColor(event.target.value)} className="ml-auto h-9 w-12 cursor-pointer rounded border-0 bg-transparent p-0" aria-label="Choisir une couleur personnalisée"/></label>
             <div className="rounded-xl border bg-muted/20 p-3"><p className="mb-2 text-xs text-muted-foreground">Aperçu</p><span className="inline-flex rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ backgroundColor: buttonColor }}>{buttonText || "Votre bouton"}</span></div>
-            <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit" disabled={!buttonText.trim() || !validUrl(buttonUrl)}><Check className="mr-2 h-4 w-4"/>Insérer le bouton</Button></div>
-          </form>}
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDialog(null)}>Annuler</Button><Button type="button" disabled={!buttonText.trim() || !validUrl(buttonUrl)} onClick={addButton}><Check className="mr-2 h-4 w-4"/>Insérer le bouton</Button></div>
+          </div>}
         </section>
       </div>}
     </div>
