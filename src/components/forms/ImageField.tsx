@@ -18,7 +18,7 @@ async function uploadWithProgress(path: string, token: string, file: File, onPro
   const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
   if (!accessToken || !apiKey) throw new Error("Session expirée. Reconnectez-vous puis réessayez.");
   const encodedPath = path.split("/").map(encodeURIComponent).join("/");
-  const endpoint = db.storage.url + "/object/upload/sign/" + encodedPath + "?token=" + encodeURIComponent(token);
+  const endpoint = db.storage.url + "/object/upload/sign/media/" + encodedPath + "?token=" + encodeURIComponent(token);
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const startedAt = Date.now();
