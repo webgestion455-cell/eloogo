@@ -99,7 +99,7 @@ export function PlatformEmailBrandSettings() {
         <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="min-w-0 space-y-2 lg:col-span-2">
             <p className="text-sm font-medium">Logo officiel</p>
-            <div className="grid min-w-0 grid-cols-1 items-center gap-3 rounded-xl border p-3 sm:grid-cols-[4rem_minmax(0,1fr)] sm:p-4">
+            <div className="grid min-w-0 grid-cols-1 items-center gap-3 border-y py-3 sm:grid-cols-[4rem_minmax(0,1fr)]">
               <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-xl bg-muted">
                 {logo ? <img src={logo} alt="Logo ElooGo pour les e-mails" className="h-full w-full object-contain p-1" /> : <ImageIcon className="h-7 w-7 text-muted-foreground" />}
               </div>
