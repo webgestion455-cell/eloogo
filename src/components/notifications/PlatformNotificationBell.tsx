@@ -6,6 +6,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 
 type Item = { id: string; user_id: string; event_key: string; title: string; body: string; action_url: string; created_at: string; read_at: string | null };
+function base64UrlToBytes(value: string) {
+  const padded = value + "=".repeat((4 - value.length % 4) % 4);
+  const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
 
 const isSupportNotification = (item: Pick<Item, "event_key" | "action_url">) => {
   const path = (item.action_url || "").split("?")[0];
@@ -25,8 +30,21 @@ export function PlatformNotificationBell() {
       const { data: auth } = await supabase.auth.getUser();
       if (!active || !auth.user) return;
       setUserId(auth.user.id);
-      const { data } = await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(100);
-      if (active) setItems(((data || []) as Item[]).filter(isSupportNotification).slice(0,30));
+      await refreshNotifications(auth.user.id);
+      if (!active) return;
+      try {
+        const [{ data: prefs }, registration] = await Promise.all([
+          db.from("platform_notification_preferences").select("push_enabled").eq("user_id", auth.user.id).maybeSingle(),
+          "serviceWorker" in navigator && "PushManager" in window ? navigator.serviceWorker.getRegistration("/") : Promise.resolve(undefined),
+        ]);
+        const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+        if (subscription && (prefs?.push_enabled ?? true)) {
+          const { data: saved } = await db.from("platform_push_subscriptions").select("id")
+            .eq("user_id", auth.user.id).eq("endpoint", subscription.endpoint).limit(1);
+          if (active) setPushActive(Boolean(saved?.length));
+        }
+      } catch { /* In-app notifications remain available if push setup is unsupported. */ }
+      refreshTimer = window.setInterval(() => { if (active) void refreshNotifications(auth.user!.id); }, 30000);
       channel = supabase.channel(`platform-notifications-${auth.user.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, payload => {
           const row = payload.new as Item;
@@ -37,7 +55,8 @@ export function PlatformNotificationBell() {
           else setItems(previous => previous.filter(item => item.id !== row.id));
         }).subscribe();
     })();
-    return () => { active = false; if (channel) void supabase.removeChannel(channel); };
+    let refreshTimer: number | undefined;
+    return () => { active = false; if (refreshTimer !== undefined) window.clearInterval(refreshTimer); if (channel) void supabase.removeChannel(channel); };
   }, []);
   const unread = items.filter(item => !item.read_at).length;
   async function markRead(item: Item) {
@@ -70,7 +89,13 @@ export function PlatformNotificationBell() {
     {open && <div className="fixed inset-x-3 top-[4.5rem] z-[100] mx-auto flex max-h-[calc(100dvh-5.5rem)] w-auto max-w-[360px] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:inset-x-auto sm:right-4 sm:mx-0 sm:w-[min(92vw,360px)]">
       <div className="flex items-center justify-between gap-2 border-b p-3"><div><h2 className="font-semibold">Notifications du support</h2><p className="text-xs text-muted-foreground">{unread} non lue(s)</p></div><div className="flex items-center gap-1">{unread > 0 && <Button size="icon" variant="ghost" aria-label="Tout marquer comme lu" onClick={() => void markAll()}><CheckCheck className="h-4 w-4"/></Button>}<Button size="icon" variant="ghost" aria-label="Fermer les notifications" onClick={() => setOpen(false)}><X className="h-4 w-4"/></Button></div></div>
       <div className="overflow-y-auto">{items.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">Aucune notification pour le moment.</p> : items.map(item => <button key={item.id} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b p-3 text-left hover:bg-muted/50 ${item.read_at ? "" : "bg-primary/[0.045]"}`}><span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.read_at ? "bg-muted" : "bg-primary"}`}/><span><span className="block text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.body}</span></span></button>)}</div>
-      <div className="border-t p-2 text-center"><Button asChild variant="link" size="sm" onClick={() => setOpen(false)}><Link to="/staff/notifications?scope=support">Voir toutes les notifications</Link></Button></div>
+      <div className="space-y-2 border-t p-3">
+        <Button type="button" variant={pushActive ? "outline" : "default"} size="sm" className="w-full" onClick={() => void togglePush()} disabled={pushBusy}>
+          {pushBusy ? "Activation…" : pushActive ? "Désactiver les alertes sur cet appareil" : "Activer les alertes sur cet appareil"}
+        </Button>
+        {pushMessage && <p role="status" className="text-center text-xs text-muted-foreground">{pushMessage}</p>}
+        <div className="text-center"><Button asChild variant="link" size="sm" onClick={() => setOpen(false)}><Link to="/staff/notifications?scope=support">Voir toutes les notifications</Link></Button></div>
+      </div>
     </div>}
   </div>;
 }
