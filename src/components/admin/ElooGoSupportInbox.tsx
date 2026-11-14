@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessageCircle, MessageSquareText, Send, Search, CheckCircle2, RotateCcw, ArrowLeft, Plus } from "lucide-react";
+import { Loader2, MessageCircle, MessageSquareText, Send, Search, CheckCircle2, RotateCcw, ArrowLeft, Plus, StickyNote } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,6 +33,8 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
   const [newSubject, setNewSubject] = useState("");
   const [newBody, setNewBody] = useState("");
   const [creatingConversation, setCreatingConversation] = useState(false);
+  const [internalNote, setInternalNote] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
   useEffect(() => { if (startNewConversation) setShowNewConversation(true); }, [startNewConversation]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const threads = useQuery({
@@ -85,7 +87,33 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
       return (data ?? []) as Message[];
     },
   });
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.data?.length, selectedId]);
+  const notes = useQuery({
+    queryKey: ["admin-eloogo-support-notes", selectedId],
+    enabled: Boolean(selectedId),
+    queryFn: async () => {
+      const { data, error } = await dbAny.from("eloogo_support_notes").select("id,author_id,body,created_at").eq("conversation_id", selectedId).order("created_at", { ascending: true }).limit(200);
+      if (error) throw error;
+      return (data ?? []) as { id: string; author_id: string; body: string; created_at: string }[];
+    },
+  });
+  async function addInternalNote(event: React.FormEvent) {
+    event.preventDefault();
+    const value = internalNote.trim();
+    if (!selected || !value || savingNote) return;
+    setSavingNote(true);
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw new Error("Session expirée. Reconnectez-vous.");
+      const { error } = await dbAny.from("eloogo_support_notes").insert({ conversation_id: selected.id, tenant_id: selected.tenant_id, author_id: userData.user.id, body: value });
+      if (error) throw error;
+      setInternalNote("");
+      await qc.invalidateQueries({ queryKey: ["admin-eloogo-support-notes", selected.id] });
+      toast.success("Note interne ajoutée.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d’ajouter la note interne.");
+    } finally { setSavingNote(false); }
+  }
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.data?.length, notes.data?.length, selectedId]);
   useEffect(() => {
     if (!selectedId) return;
     const channel = supabase.channel("eloogo-support-admin-" + selectedId)
@@ -273,10 +301,12 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background p-1 pb-4 sm:p-2">
               {messages.isLoading && <div className="flex justify-center p-4"><Loader2 className="h-4 w-4 animate-spin" /></div>}
+              {(notes.data ?? []).map((note) => <article key={note.id} className="mx-auto max-w-3xl rounded-xl border border-amber-500/30 bg-amber-500/[0.07] p-3"><div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300"><StickyNote className="h-3.5 w-3.5"/>Note interne · Équipe ElooGo <span className="ml-auto font-normal">{formatMessageDate(note.created_at)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm">{note.body}</p></article>)}
               {(messages.data ?? []).map((message) => <SupportMessageCard key={message.id} senderType={message.sender_type} senderId={message.sender_id} body={message.body} createdAt={message.created_at} businessName={selected.tenant?.name ?? "Entreprise"} agent={(agents.data ?? []).find((item) => item.user_id === message.sender_id)} compact attachmentPath={message.attachment_path} attachmentName={message.attachment_name} attachmentMimeType={message.attachment_mime_type} />)}
               <div ref={bottomRef} />
             </div>
             <div className="max-h-[48dvh] shrink-0 overflow-y-auto overscroll-contain border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:max-h-[46dvh] sm:p-4">
+              <form onSubmit={addInternalNote} className="mb-3 flex flex-wrap gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.04] p-2"><Input value={internalNote} onChange={(event) => setInternalNote(event.target.value)} placeholder="Ajouter une note interne (visible uniquement par l’équipe)" maxLength={2000} disabled={savingNote} className="min-w-0 flex-1"/><Button type="submit" size="sm" variant="outline" disabled={savingNote || !internalNote.trim()}>{savingNote ? <Loader2 className="h-4 w-4 animate-spin"/> : <StickyNote className="mr-1.5 h-4 w-4"/>}Note interne</Button></form>
               {selected.status !== "resolved" ? <form onSubmit={reply} className="space-y-2">
                 <SupportRichComposer onChange={setBody} resetKey={composerResetKey} disabled={sending} />
                 <div className="flex flex-wrap items-end justify-between gap-3">
