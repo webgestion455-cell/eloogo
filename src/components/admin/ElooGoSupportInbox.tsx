@@ -236,8 +236,9 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
 
   async function updateThread(patch: Record<string, unknown>, success: string) {
     if (!selected) return;
-    const { error } = await dbAny.from("eloogo_support_conversations").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", selected.id);
-    if (error) { toast.error("Impossible de mettre à jour cette demande."); return false; }
+    const { data, error } = await dbAny.from("eloogo_support_conversations").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", selected.id).select("id,status").maybeSingle();
+    if (error) { toast.error("Impossible de mettre à jour cette demande : " + error.message); return false; }
+    if (!data) { toast.error("La demande n’a pas été modifiée. Vérifiez vos droits puis actualisez la page."); return false; }
     toast.success(success);
     await qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] });
     return true;
@@ -255,7 +256,7 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
       toast.success("Invitation de satisfaction envoyée au client.");
       await qc.invalidateQueries({ queryKey: ["support-satisfaction-surveys"] });
     } catch (error) {
-      toast.error("Demande clôturée, mais l’invitation de satisfaction n’a pas été envoyée : " + (error instanceof Error ? error.message : "erreur d’envoi"));
+      toast.message("La demande est bien clôturée. L’invitation de satisfaction n’a pas été envoyée : " + (error instanceof Error ? error.message : "erreur d’envoi"));
     }
   }
 
