@@ -122,11 +122,20 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
     // Platform notification URLs are constrained to validated internal inbox routes in the database.
     // Use the event type to open the relevant Super Admin section instead of always landing on overview.
     const conversationId = item.action_url.match(/[?&](?:conversation|contact)=([0-9a-f-]{36})/i)?.[1];
-    if (item.event_key === "platform.opportunity.new") {
+    if (item.event_key === "platform.opportunity.new" || item.action_url === "/admin-opportunites") {
       void navigate({ to: "/admin-opportunites" });
       return;
     }
-    onNavigateToSection(sectionForNotification(item.event_key), conversationId);
+    // Prefer the explicit, validated Super Admin destination stored with the alert.
+    // Event-key inference remains a safe fallback for older notifications.
+    let destination = sectionForNotification(item.event_key);
+    try {
+      const url = new URL(item.action_url, window.location.origin);
+      const candidate = url.searchParams.get("section") || "";
+      const allowed: PlatformAdminSection[] = ["overview", "monitoring", "tenants", "users", "staff", "payouts", "billing", "plans", "templates", "appearance", "flags", "business-discussions", "site-visitors", "contact-forms", "outreach", "logs", "payments", "maintenance", "email-brand"];
+      if (url.origin === window.location.origin && url.pathname === "/admin" && allowed.includes(candidate as PlatformAdminSection)) destination = candidate as PlatformAdminSection;
+    } catch { /* Keep event-key fallback. */ }
+    onNavigateToSection(destination, conversationId);
   }
 
   async function markAllRead() {
