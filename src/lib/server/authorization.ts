@@ -18,8 +18,14 @@ export async function authorizePlatformSupport(db: SupabaseClient | any,userId:s
     db.from("platform_staff").select("department,departments,permissions,active").eq("user_id",userId).eq("active",true).maybeSingle(),
   ]);
   if(rolesError||staffError)return false;
-  const hasAdmin=(roles??[]).some((r:{role:string})=>r.role==="admin"); if(hasAdmin&&claims.aal!=="aal2")return false;
-  const hasSupport=(roles??[]).some((r:{role:string})=>r.role==="support");
-  const staffSupport=Boolean(staff&&(staff.department==="support"||staff.departments?.includes("support")||staff.permissions?.includes("support.manage")));
-  return hasAdmin||hasSupport||staffSupport;
+  const hasAdmin=(roles??[]).some((r:{role:string})=>r.role==="admin");
+  if(hasAdmin)return claims.aal==="aal2";
+  // Never trust a lingering user_roles.support row after staff deactivation.
+  // Non-admin platform access must be backed by a currently active staff record.
+  const staffSupport=Boolean(staff?.active && (
+    staff.department==="support" || staff.department==="product" ||
+    staff.departments?.includes("support") || staff.departments?.includes("product") ||
+    staff.permissions?.includes("support.manage")
+  ));
+  return staffSupport;
 }
