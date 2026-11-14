@@ -44,6 +44,7 @@ export function ElooGoContactInbox({ initialConversationId }: { initialConversat
   const agents = useQuery({
     queryKey: ["platform-support-agents-contact-replies"],
     staleTime: 60_000,
+    meta: { liveUpdates: true },
     queryFn: async () => {
       const { data, error } = await db.rpc("list_platform_support_agents");
       if (error) throw error;
