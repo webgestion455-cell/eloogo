@@ -7,6 +7,7 @@ import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerE
 import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
 import { PlatformEmailBrandSettings } from "@/components/admin/PlatformEmailBrandSettings";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
+import { SupportOperationsDashboard } from "@/components/support/SupportOperationsDashboard";
 import { PlatformNotificationBell } from "@/components/notifications/PlatformNotificationBell";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/support")({
   component: () => <MfaGate><SupportWorkspace /></MfaGate>,
 });
 
-type Section = "overview" | "inbox" | "emails" | "team" | "identity";
+type Section = "overview" | "inbox" | "emails" | "team" | "identity" | "operations";
 
 function SupportWorkspace() {
   const [section, setSection] = useState<Section>("overview");
@@ -80,6 +81,7 @@ function SupportWorkspace() {
     { id: "emails", label: "E-mails externes", detail: "Correspondances avec les contacts", icon: Mail },
     { id: "team", label: "Équipe & départements", detail: "Agents, invitations et accès", icon: Users },
     { id: "identity", label: "Identité du support", detail: "Identité e-mail et profil agent", icon: Settings2 },
+    { id: "operations", label: "Pilotage & SLA", detail: "Délais, affectations et historique", icon: Activity },
   ];
   const current = nav.find(item => item.id === section)!;
 
@@ -99,8 +101,8 @@ function SupportWorkspace() {
         <div className="hidden min-w-0 lg:block"><p className="text-xs text-muted-foreground">ElooGo / Centre de support</p><h1 className="truncate text-lg font-semibold">{current.label}</h1></div>
         <div className="flex items-center gap-2"><PlatformNotificationBell/><Button asChild variant="outline" size="sm" className="hidden sm:inline-flex"><Link to="/admin">Superadmin <ArrowUpRight className="ml-1 h-3.5 w-3.5"/></Link></Button><Button variant="ghost" size="icon" onClick={() => void signOut()} aria-label="Déconnexion" className="lg:hidden"><LogOut className="h-4 w-4"/></Button></div>
       </header>
-      <nav className="grid grid-cols-5 gap-1 border-b bg-background p-2 lg:hidden" aria-label="Navigation mobile du support">
-        {nav.map(item => <button key={item.id} onClick={() => setSection(item.id)} className={"flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[10px] " + (section === item.id ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground")}><item.icon className="h-4 w-4"/><span className="w-full truncate text-center">{item.id === "overview" ? "Accueil" : item.id === "inbox" ? "Tickets" : item.id === "emails" ? "E-mails" : item.id === "team" ? "Équipe" : "Identité"}</span></button>)}
+      <nav className="grid grid-cols-6 gap-1 border-b bg-background p-2 lg:hidden" aria-label="Navigation mobile du support">
+        {nav.map(item => <button key={item.id} onClick={() => setSection(item.id)} className={"flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[10px] " + (section === item.id ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground")}><item.icon className="h-4 w-4"/><span className="w-full truncate text-center">{item.id === "overview" ? "Accueil" : item.id === "inbox" ? "Tickets" : item.id === "emails" ? "E-mails" : item.id === "team" ? "Équipe" : item.id === "identity" ? "Identité" : "Pilotage"}</span></button>)}
       </nav>
       <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 p-3 pb-24 sm:p-5 lg:p-7">
         {section === "overview" && <>
@@ -116,6 +118,7 @@ function SupportWorkspace() {
         {section === "emails" && <section className="space-y-3"><div><h2 className="text-xl font-semibold">E-mails externes</h2><p className="text-sm text-muted-foreground">Historique des correspondances et réponses envoyées depuis ElooGo.</p></div><PlatformCustomerEmailInbox/></section>}
         {section === "team" && <section className="space-y-4"><div><h2 className="text-xl font-semibold">Équipe et départements</h2><p className="text-sm text-muted-foreground">Invitations, affectations de départements et gestion des accès des collaborateurs.</p></div>{access.data.admin ? <PlatformStaffManager/> : <div className="rounded-2xl border bg-background p-5"><p className="font-semibold">Gestion des membres réservée à l’administrateur</p><p className="mt-1 text-sm text-muted-foreground">Vous pouvez traiter les conversations qui vous sont autorisées. Un administrateur ElooGo gère les invitations et les permissions de l’équipe.</p></div>}</section>}
         {section === "identity" && <section className="space-y-4"><div><h2 className="text-xl font-semibold">Identité et signatures</h2><p className="text-sm text-muted-foreground">Identité commune des e-mails ElooGo et profil professionnel de l’agent connecté.</p></div>{access.data.admin && <PlatformEmailBrandSettings/>}<SupportAgentProfile/></section>}
+        {section === "operations" && <section className="space-y-4"><div><h2 className="text-xl font-semibold">Pilotage du support</h2><p className="text-sm text-muted-foreground">Surveillez les délais de réponse, les objectifs de résolution et la traçabilité des changements.</p></div><SupportOperationsDashboard/></section>}
       </main>
     </div>
   </div>;
