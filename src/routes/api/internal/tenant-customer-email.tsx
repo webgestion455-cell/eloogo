@@ -69,7 +69,7 @@ function emailThread(tenantName: string, logoUrl: string | null, messages: any[]
     const fallback = isBusiness ? "https://eloogo.app/avatars/business.svg" : "https://eloogo.app/avatars/eloogo-support.svg";
     const avatar = typeof m.sender_avatar_url === "string" && /^https:\/\//i.test(m.sender_avatar_url) ? m.sender_avatar_url : fallback;
     const raw = String(m.body_html || "");
-    const body = raw.startsWith("[[ELOOGO_HTML_V1]]:") ? raw.slice("[[ELOOGO_HTML_V1]]:".length) : esc(m.body_text || "").replace(/\r?\n/g,"<br>");
+    const body = raw.startsWith("[[ELOOGO_HTML_V1]]:") ? sanitizeCustomerEmailHtml(raw.slice("[[ELOOGO_HTML_V1]]:".length)) : esc(m.body_text || "").replace(/\r?\n/g,"<br>");
     const date = formatMessageDateInTimeZone(m.created_at, recipientTimeZone);
     const label = isBusiness ? esc(tenantName) : "CLIENT";
     const signature = String(m.sender_signature || "").trim();
