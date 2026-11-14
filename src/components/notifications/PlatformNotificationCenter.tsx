@@ -265,7 +265,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
             <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{sanitizeTechnicalReferences(item.title, "fr")}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{sanitizeTechnicalReferences(item.body, "fr")}</span><span className="mt-2 block text-[10px] text-muted-foreground">{timeLabel(item.created_at)}</span></span>
           </button>)}
         </div>
-        <div className="border-t p-3 text-center"><span className="text-[10px] text-muted-foreground">Alertes système ElooGo · accès Super Admin</span></div>
+        <div className="flex items-center justify-between gap-2 border-t p-3"><span className="text-[10px] text-muted-foreground">Alertes système ElooGo · accès Super Admin</span><Button type="button" variant="link" size="sm" onClick={() => void navigate({ to: "/staff/notifications?scope=admin" as never })}>Voir toutes</Button></div>
       </div>}
     </div>
   );
