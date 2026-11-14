@@ -172,11 +172,13 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       if (isVideo) {
         // Camera-recorded MP4 is already the browser-friendly delivery format.
         // Do not force a large WASM download/encode on Android for ordinary site uploads.
-        // Keep FFmpeg for social publishing and source formats that need normalization.
+        // MP4 screen recordings from Android are uploaded as-is, including social drafts.
+        // Avoid requiring a large WASM engine just to import a camera/screen recording.
+        // Non-MP4 formats still use FFmpeg for H.264/AAC normalization.
         const sourceIsMp4 = file.type === "video/mp4" || extension === "mp4";
         let uploadFile = file;
         let converted = false;
-        if (!sourceIsMp4 || socialCompatible) {
+        if (!sourceIsMp4) {
           setUploadProgress({ percent: 3, stage: "Initialisation de la préparation vidéo" });
           const prepared = await prepareVideoForElooGo(file, (progress) => {
             setUploadProgress({ percent: Math.min(79, Math.round(6 + progress * 73)), stage: "Conversion et optimisation vidéo" });
