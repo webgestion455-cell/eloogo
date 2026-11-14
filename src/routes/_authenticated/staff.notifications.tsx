@@ -4,10 +4,11 @@ import { Bell, CheckCheck, LoaderCircle, ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { MfaGate } from "@/components/security/MfaGate";
 
 export const Route = createFileRoute("/_authenticated/staff/notifications")({
   head: () => ({ meta: [{ title: "Notifications équipe — ElooGo" }, { name: "description", content: "Toutes les notifications destinées aux collaborateurs ElooGo." }] }),
-  component: PlatformNotificationsPage,
+  component: () => <MfaGate><PlatformNotificationsPage /></MfaGate>,
 });
 
 type Item = { id: string; user_id: string; title: string; body: string; action_url: string; created_at: string; read_at: string | null };
@@ -57,7 +58,7 @@ function PlatformNotificationsPage() {
   }
   return <main className="mx-auto w-full max-w-4xl space-y-6 p-4 pb-24 md:p-8">
     <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Button variant="outline" size="icon" aria-label="Retour à l'espace équipe" onClick={() => void navigate({ to: "/staff" })}><ArrowLeft className="h-4 w-4"/></Button><div><h1 className="text-2xl font-bold tracking-tight">Toutes les notifications</h1><p className="text-sm text-muted-foreground">{unread} non lue(s) · notifications qui vous sont destinées</p></div></div>{unread > 0 && <Button onClick={() => void markAll()}><CheckCheck className="mr-2 h-4 w-4"/>Tout marquer comme lu</Button>}</div>
-    <section className="overflow-hidden rounded-2xl border bg-card">
+    <section className="border-y">
       {loading && <div className="grid place-items-center p-10"><LoaderCircle className="h-5 w-5 animate-spin"/></div>}
       {!loading && items.length === 0 && <div className="p-12 text-center"><Bell className="mx-auto h-9 w-9 text-muted-foreground/50"/><h2 className="mt-3 font-semibold">Aucune notification</h2><p className="mt-1 text-sm text-muted-foreground">Les alertes qui vous sont destinées apparaîtront ici.</p></div>}
       {items.map(item => <button key={item.id} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-4 border-b p-4 text-left transition hover:bg-muted/50 last:border-0 ${item.read_at ? "" : "bg-primary/[0.045]"}`}><span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${item.read_at ? "bg-muted" : "bg-primary"}`}/><span className="min-w-0 flex-1"><span className="block font-semibold">{item.title}</span><span className="mt-1 block text-sm text-muted-foreground">{item.body}</span><span className="mt-2 block text-xs text-muted-foreground">{new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}{item.read_at ? " · Lue" : " · Non lue"}</span></span></button>)}
