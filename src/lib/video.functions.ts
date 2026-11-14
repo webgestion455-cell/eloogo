@@ -14,6 +14,8 @@ type FfmpegApi = {
   exec: (args: string[]) => Promise<number>;
   readFile: (path: string) => Promise<Uint8Array | string>;
   deleteFile: (path: string) => Promise<unknown>;
+  on: (event: "progress", callback: (event: { progress: number; time: number }) => void) => void;
+  off: (event: "progress", callback: (event: { progress: number; time: number }) => void) => void;
 };
 
 let ffmpegPromise: Promise<FfmpegApi> | null = null;
@@ -86,16 +88,21 @@ async function readProbe(ffmpeg: FfmpegApi, inputPath: string, probePath: string
  * between Android browsers), and produces a constant-frame-rate H.264/AAC MP4
  * that can be previewed and accepted by Instagram and TikTok.
  */
-export async function prepareVideoForElooGo(file: File): Promise<{ file: File; info: PreparedVideoInfo }> {
+export async function prepareVideoForElooGo(file: File, onProgress?: (progress: number) => void): Promise<{ file: File; info: PreparedVideoInfo }> {
   if (file.size < 1) throw new Error("Le fichier vidéo est vide.");
   if (file.size > MAX_SOURCE_BYTES) throw new Error("La vidéo source dépasse 256 Mo. Choisissez un fichier plus léger.");
 
+  onProgress?.(0.02);
   const ffmpeg = await getFfmpeg();
+  const progressHandler = ({ progress }: { progress: number }) => { if (Number.isFinite(progress)) onProgress?.(Math.max(0, Math.min(1, progress))); };
+  ffmpeg.on("progress", progressHandler);
   const inputPath = "eloogo-input-" + crypto.randomUUID() + "." + safeInputExtension(file);
   const probePath = inputPath + ".json";
   const outputPath = "eloogo-output-" + crypto.randomUUID() + ".mp4";
   try {
+    onProgress?.(0.04);
     await ffmpeg.writeFile(inputPath, new Uint8Array(await file.arrayBuffer()));
+    onProgress?.(0.08);
     const info = await readProbe(ffmpeg, inputPath, probePath);
 
     const audioBitrate = 96_000;
@@ -130,6 +137,7 @@ export async function prepareVideoForElooGo(file: File): Promise<{ file: File; i
     };
 
     let output = await encode(targetBitrate);
+    onProgress?.(0.96);
     if (typeof output === "string") throw new Error("Le fichier vidéo converti est invalide.");
     if (output.byteLength > MAX_FILE_BYTES) {
       output = await encode(Math.max(220_000, Math.floor(targetBitrate * 0.72)));
@@ -142,6 +150,7 @@ export async function prepareVideoForElooGo(file: File): Promise<{ file: File; i
       type: "video/mp4",
       lastModified: Date.now(),
     });
+    onProgress?.(1);
     return {
       file: prepared,
       info: {
@@ -157,6 +166,7 @@ export async function prepareVideoForElooGo(file: File): Promise<{ file: File; i
     }
     throw error;
   } finally {
+    ffmpeg.off("progress", progressHandler);
     for (const path of [inputPath, probePath, outputPath]) {
       try { await ffmpeg.deleteFile(path); } catch { /* already released */ }
     }
