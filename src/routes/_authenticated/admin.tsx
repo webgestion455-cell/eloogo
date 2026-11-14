@@ -169,8 +169,8 @@ function Admin() {
   const current = SECTIONS.find((s) => s.id === tab)!;
   // Do not call hooks after the loading/authorization early returns above: once the admin check resolves,
   // changing the hook count crashes the root route and displays “Cette page n’a pas pu se charger”.
-  const filteredSections = SECTIONS.filter((s) => `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase()));
-  const badge = (id: SectionId) => id === "business-discussions" ? ov.data?.open_messages : id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
+  const filteredSections = SECTIONS.filter((s) => s.group !== "Communication" && `${s.label} ${s.group}`.toLocaleLowerCase().includes(navQuery.trim().toLocaleLowerCase()));
+  const badge = (id: SectionId) => id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
 
   const nav = (
     <nav className="flex h-full flex-col p-4">
@@ -193,6 +193,7 @@ function Admin() {
         {filteredSections.length === 0 && <p className="px-3 py-5 text-xs text-sidebar-foreground/50">Aucun module trouvé.</p>}
       </div>
       <div className="space-y-1 border-t border-sidebar-border pt-3">
+        <Link to="/support" className="mb-2 flex items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-2.5 text-sm font-semibold text-sidebar-accent-foreground hover:opacity-90"><Inbox className="h-4 w-4" />Centre de support ElooGo</Link>
         <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Sécurité</p>
         <Link to="/sentinel" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Radar className="h-4 w-4" />Security Sentinel</Link>
         <a href="/app?view=spaces" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Building2 className="h-4 w-4" />Mes espaces</a>
@@ -245,7 +246,7 @@ function Admin() {
         </main>
         <nav className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${conversationOpen ? "hidden" : ""}`} aria-label="Navigation Super Admin">
           {SECTIONS.slice(0, 4).map((s) => <button key={s.id} onClick={() => setTab(s.id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === s.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}><s.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{s.label.split(" ")[0]}</span></button>)}
-          <button onClick={() => setDrawer(true)} className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" />Plus</button>
+          <Link to="/support" className="flex flex-col items-center gap-1 py-2.5 text-[10px] text-primary"><Inbox className="h-5 w-5" />Support</Link>
         </nav>
       </div>
     </div>
