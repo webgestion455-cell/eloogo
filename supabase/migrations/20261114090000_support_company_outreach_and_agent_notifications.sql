@@ -1,0 +1,100 @@
+CREATE OR REPLACE FUNCTION public.claim_platform_support()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','public'
+AS $function$
+SELECT auth.uid() IS NOT NULL AND (
+ public.has_role(auth.uid(),'admin'::public.app_role)
+ OR EXISTS (SELECT 1 FROM public.platform_staff ps WHERE ps.user_id=auth.uid() AND ps.active=true
+ AND ('support.manage'=ANY(ps.permissions) OR ps.department IN ('support','product') OR 'support'=ANY(ps.departments) OR 'product'=ANY(ps.departments)))
+);
+$function$;
+
+CREATE OR REPLACE FUNCTION public.list_support_contact_tenants()
+RETURNS TABLE(id uuid,name text,slug text,sector text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','public'
+AS $function$
+BEGIN
+ IF NOT public.claim_platform_support() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+ RETURN QUERY SELECT t.id,t.name,t.slug,t.sector FROM public.tenants t ORDER BY lower(t.name),t.id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.list_support_contact_tenants() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.list_support_contact_tenants() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.notify_eloogo_support_message_recipients()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
+AS $function$
+DECLARE v_slug text; v_tenant_name text; v_assigned_to uuid; v_preview text; v_subject text; v_recipient record; v_action_url text;
+BEGIN
+ SELECT t.slug,t.name INTO v_slug,v_tenant_name FROM public.tenants t WHERE t.id=NEW.tenant_id;
+ IF v_slug IS NULL THEN RETURN NEW; END IF;
+ v_preview:=public.support_message_preview(NEW.body);
+ IF NEW.sender_type='business' THEN
+  SELECT c.assigned_to,c.subject INTO v_assigned_to,v_subject FROM public.eloogo_support_conversations c WHERE c.id=NEW.conversation_id AND c.tenant_id=NEW.tenant_id;
+  FOR v_recipient IN
+   SELECT DISTINCT recipients.user_id FROM (
+    SELECT ur.user_id FROM public.user_roles ur WHERE ur.role='admin'::public.app_role
+    UNION
+    SELECT ps.user_id FROM public.platform_staff ps WHERE ps.active=true AND
+     ('support.manage'=ANY(ps.permissions) OR ps.department IN ('support','product') OR 'support'=ANY(ps.departments) OR 'product'=ANY(ps.departments))
+    UNION SELECT v_assigned_to WHERE v_assigned_to IS NOT NULL
+   ) recipients
+   LEFT JOIN public.platform_notification_preferences pnp ON pnp.user_id=recipients.user_id
+   WHERE recipients.user_id IS NOT NULL AND recipients.user_id<>NEW.sender_id AND coalesce(pnp.in_app_enabled,true)=true
+  LOOP
+   v_action_url:=CASE WHEN EXISTS(SELECT 1 FROM public.user_roles ur WHERE ur.user_id=v_recipient.user_id AND ur.role='admin'::public.app_role)
+    THEN '/admin?section=business-discussions&conversation='||NEW.conversation_id::text
+    ELSE '/support?conversation='||NEW.conversation_id::text END;
+   BEGIN
+    INSERT INTO public.platform_notifications(user_id,event_key,title,body,action_url)
+    VALUES(v_recipient.user_id,'support.business_message',
+     CASE WHEN v_recipient.user_id=v_assigned_to THEN 'Nouveau message sur votre conversation' ELSE 'Nouveau message d’une entreprise' END,
+     left(coalesce(v_tenant_name,'Entreprise')||' : '||coalesce(v_preview,''),400),v_action_url);
+   EXCEPTION WHEN OTHERS THEN RAISE WARNING 'ElooGo support notification failed for recipient %, conversation %: %',v_recipient.user_id,NEW.conversation_id,SQLERRM;
+   END;
+  END LOOP;
+ ELSIF NEW.sender_type='eloogo' THEN
+  FOR v_recipient IN
+   SELECT tm.user_id FROM public.tenant_members tm
+   LEFT JOIN public.notification_preferences np ON np.user_id=tm.user_id AND np.tenant_id=tm.tenant_id
+   WHERE tm.tenant_id=NEW.tenant_id AND tm.role='owner' AND tm.user_id<>NEW.sender_id AND coalesce(np.in_app_enabled,true)=true
+  LOOP
+   BEGIN
+    INSERT INTO public.notifications(tenant_id,user_id,event_key,title,body,action_url,entity_type,entity_id)
+    VALUES(NEW.tenant_id,v_recipient.user_id,'support.owner_reply','Nouvelle réponse du support ElooGo',left(coalesce(v_preview,''),400),
+     '/app/'||v_slug||'?supportConversation='||NEW.conversation_id::text,'support',NEW.conversation_id);
+   EXCEPTION WHEN OTHERS THEN RAISE WARNING 'ElooGo owner notification failed for recipient %, conversation %: %',v_recipient.user_id,NEW.conversation_id,SQLERRM;
+   END;
+  END LOOP;
+ END IF;
+ RETURN NEW;
+EXCEPTION WHEN OTHERS THEN RAISE WARNING 'ElooGo support notification dispatch failed for conversation %: %',NEW.conversation_id,SQLERRM; RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.notify_eloogo_support_assignment()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public'
+AS $function$
+DECLARE v_tenant_name text; v_subject text; v_actor uuid; v_action_url text;
+BEGIN
+ IF NEW.assigned_to IS NULL THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' AND OLD.assigned_to IS NOT DISTINCT FROM NEW.assigned_to THEN RETURN NEW; END IF;
+ v_actor:=auth.uid();
+ IF v_actor IS NOT NULL AND NEW.assigned_to=v_actor THEN RETURN NEW; END IF;
+ SELECT t.name INTO v_tenant_name FROM public.tenants t WHERE t.id=NEW.tenant_id;
+ v_subject:=NEW.subject;
+ v_action_url:=CASE WHEN EXISTS(SELECT 1 FROM public.user_roles ur WHERE ur.user_id=NEW.assigned_to AND ur.role='admin'::public.app_role)
+  THEN '/admin?section=business-discussions&conversation='||NEW.id::text
+  ELSE '/support?conversation='||NEW.id::text END;
+ IF coalesce((SELECT pnp.in_app_enabled FROM public.platform_notification_preferences pnp WHERE pnp.user_id=NEW.assigned_to),true) THEN
+  INSERT INTO public.platform_notifications(user_id,event_key,title,body,action_url)
+  VALUES(NEW.assigned_to,'support.assignment','Une conversation vous a été attribuée',
+   left(coalesce(v_tenant_name,'Entreprise')||' · '||coalesce(v_subject,'Nouvelle demande'),400),v_action_url);
+ END IF;
+ RETURN NEW;
+EXCEPTION WHEN OTHERS THEN RAISE WARNING 'ElooGo support assignment notification failed for conversation %: %',NEW.id,SQLERRM; RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS eloogo_support_assignment_notify ON public.eloogo_support_conversations;
+CREATE TRIGGER eloogo_support_assignment_notify AFTER INSERT OR UPDATE OF assigned_to ON public.eloogo_support_conversations
+FOR EACH ROW EXECUTE FUNCTION public.notify_eloogo_support_assignment();
