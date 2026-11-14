@@ -108,7 +108,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         if (!secret || !apiKey) return Response.json({ error: "Webhook not configured" }, { status: 503 });
         if (!(await verifySignature(rawBody, request, secret))) return Response.json({ error: "Invalid signature" }, { status: 401 });
 
-        let event: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; cc?: string[]; subject?: string; reason?: string; bounce?: { message?: string } } };
+        let event: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; received_for?: string[]; cc?: string[]; subject?: string; reason?: string; bounce?: { message?: string } } };
         try { event = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid payload" }, { status: 400 }); }
         const emailId = event.data?.email_id;
         const deliveryStatuses: Record<string, string> = {
@@ -144,7 +144,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         });
         if (!receivedResponse.ok) return Response.json({ error: "Unable to retrieve received email" }, { status: 502 });
         const received = await receivedResponse.json() as { from?: string; to?: string[] | string; subject?: string; html?: string | null; text?: string | null; id?: string; attachments?: Array<{id:string;filename?:string;content_type?:string;size?:number}>; cc?: string[] };
-        const recipients = (Array.isArray(received.to) ? received.to : received.to ? [received.to] : event.data?.to || []).map((v) => String(v).toLowerCase());
+        const recipientCandidates = [\n          ...(Array.isArray(received.to) ? received.to : received.to ? [received.to] : []),\n          ...(Array.isArray(event.data?.to) ? event.data.to : []),\n          ...(Array.isArray(event.data?.received_for) ? event.data.received_for : []),\n        ];\n        const recipients = [...new Set(recipientCandidates.map((v) => String(v).trim().toLowerCase()).filter(Boolean))];
         const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
         const customerTarget = recipients.map((v) => v.match(/^customer\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
