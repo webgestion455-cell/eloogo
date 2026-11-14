@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ShieldCheck, LoaderCircle, Mail, LockKeyhole } from "lucide-react";
@@ -32,7 +32,7 @@ function PlatformStaffInvitePage() {
     const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
     const tokenHash=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
     const {error}=await supabase.rpc("accept_platform_staff_invitation",{p_token_hash:tokenHash});
-    if(error){toast.error(error.message.includes("email_mismatch")?"Cette invitation ne correspond pas à votre adresse e-mail.":"L’invitation est invalide, expirée ou déjà utilisée.");return;}
+    if(error){toast.error(error.message.includes("email_mismatch")?"Cette invitation ne correspond pas à votre adresse e-mail.":error.message.includes("email_not_verified")?"Vérifiez d’abord votre adresse e-mail avec le code reçu.":"L’invitation est invalide, expirée ou déjà utilisée.");setOtp(null);return;}
     toast.success("Adresse vérifiée et accès équipe activé.");
     window.location.href="/app";
   }
@@ -62,6 +62,55 @@ function PlatformStaffInvitePage() {
   }
   if(loading)return <div className="flex min-h-screen items-center justify-center"><LoaderCircle className="h-8 w-8 animate-spin"/></div>;
   if(!invite?.valid)return <div className="flex min-h-screen items-center justify-center p-5"><div className="max-w-md text-center"><ShieldCheck className="mx-auto h-12 w-12 text-muted-foreground"/><h1 className="mt-4 text-2xl font-bold">Invitation invalide ou expirée</h1><p className="mt-2 text-sm text-muted-foreground">Demandez à l’administrateur ElooGo de vous envoyer une nouvelle invitation.</p><Link to="/auth"><Button className="mt-5">Retour à la connexion</Button></Link></div></div>;
-  return <main className="flex min-h-screen items-center justify-center bg-muted/20 p-4"><section className="w-full max-w-md rounded-3xl border bg-card p-7 shadow-soft"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink/10 text-pink"><ShieldCheck className="h-7 w-7"/></div><h1 className="mt-4 text-center text-2xl font-bold">Rejoindre l’équipe ElooGo</h1><p className="mt-2 text-center text-sm text-muted-foreground">Invitation destinée à <b className="break-all">{invite.email}</b></p><div className="mt-5 rounded-xl bg-muted/50 p-3 text-sm"><p className="font-semibold">Départements attribués</p><p className="mt-1 text-muted-foreground">{(invite.departments??[]).map(d=>({support:"Support entreprises",recruitment:"Recrutement & partenariats",finance:"Finance",operations:"Opérations plateforme",product:"Technique & produit"} as Record<string,string>)[d]??d).join(" · ")}</p>{invite.professionalTitle&&<p className="mt-2 text-xs text-muted-foreground">Fonction : <strong className="text-foreground">{invite.professionalTitle}</strong></p>}</div>
-  {otp?<OtpPanel email={invite.email} state={otp.state} msg={otp.msg} onComplete={checkCode} onResend={async()=>{const r=await resendPlatformStaffInvitationSignupCode({data:{token}});if(r.ok)toast.success("Un nouveau code vient d’être envoyé.");else toast.error(r.reason==="rate_limited"?"Patientez avant de demander un nouveau code.":"Impossible de renvoyer le code. Recommencez la vérification.")}} onBack={()=>setOtp(null)}/>:<form onSubmit={submit} className="mt-6 space-y-4">{mode==="signup"&&<div className="space-y-1.5"><Label htmlFor="staff-name">Nom complet</Label><Input id="staff-name" value={name} onChange={e=>setName(e.target.value)} required autoComplete="name"/></div>}<div className="space-y-1.5"><Label htmlFor="staff-email">Adresse e-mail</Label><div className="relative"><Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input id="staff-email" className="pl-9" value={invite.email} disabled /></div></div><div className="space-y-1.5"><Label htmlFor="staff-password">{mode==="signup"?"Créer un mot de passe":"Mot de passe du compte ElooGo"}</Label><div className="relative"><LockKeyhole className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input id="staff-password" className="pl-9" type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} autoComplete={mode==="signup"?"new-password":"current-password"}/></div></div><Button className="w-full" disabled={busy}>{busy?<LoaderCircle className="mr-2 h-4 w-4 animate-spin"/>:null}{mode==="signup"?"Vérifier mon adresse e-mail":"Se connecter et accepter"}</Button><button type="button" className="w-full text-sm text-muted-foreground underline" onClick={()=>setMode(mode==="signup"?"login":"signup")}>{mode==="signup"?"J’ai déjà un compte ElooGo":"Je dois créer mon compte"}</button>{mode==="login"&&<button type="button" className="w-full text-sm text-muted-foreground underline underline-offset-4" disabled={busy} onClick={()=>{window.location.href="/auth?mode=forgot";}}>Mot de passe oublié ?</button>}</form>}<p className="mt-5 text-center text-xs text-muted-foreground">Lien personnel et temporaire · Ne le partagez pas.</p></section></main>;
+  const departmentLabels: Record<string,string> = { support: "Support entreprises", recruitment: "Recrutement & partenariats", finance: "Finance", operations: "Opérations plateforme", product: "Technique & produit" };
+  return <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 px-4 py-10 sm:py-14">
+    <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-pink-200/40 blur-3xl"/>
+    <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-violet-200/40 blur-3xl"/>
+    <section className="relative w-full max-w-lg overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_28px_90px_-38px_rgba(15,23,42,.28)]">
+      <header className="bg-slate-950 px-6 py-6 text-white sm:px-8">
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-[25px] font-extrabold tracking-[-1.2px]">Eloo<span className="text-pink-400">Go</span></div>
+          <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[1.5px] text-slate-200">Équipe plateforme</span>
+        </div>
+        <p className="mt-5 text-xs font-semibold uppercase tracking-[2px] text-pink-300">Invitation officielle</p>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-[28px]">Bienvenue dans l’équipe ElooGo</h1>
+        <p className="mt-2 max-w-sm text-sm leading-6 text-slate-300">Votre espace professionnel est prêt. Quelques étapes simples pour rejoindre l’équipe en toute sécurité.</p>
+      </header>
+      <div className="px-5 py-6 sm:px-8 sm:py-8">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-pink-100 text-pink-700">1</span>
+          <span>Invitation personnalisée</span><span className="h-px flex-1 bg-slate-200"/>
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-slate-100 text-slate-500">2</span>
+          <span>Vérification & accès</span>
+        </div>
+        <div className="mt-6 flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-pink-100 text-pink-700"><ShieldCheck className="h-5 w-5"/></div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-900">Invitation destinée à</p>
+            <p className="mt-1 break-all text-sm text-slate-600">{invite.email}</p>
+            {invite.displayName&&<p className="mt-1 text-xs text-slate-500">{invite.displayName}</p>}
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-pink-100 bg-pink-50/60 p-4">
+          <p className="text-[11px] font-bold uppercase tracking-[1.4px] text-pink-700">Votre affectation</p>
+          {invite.professionalTitle&&<p className="mt-2 text-sm font-semibold text-slate-900">{invite.professionalTitle}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">{(invite.departments??[]).map(d=><span key={d} className="rounded-full border border-pink-100 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">{departmentLabels[d]??d}</span>)}</div>
+          <p className="mt-3 text-xs leading-5 text-slate-500">Votre tableau de bord affichera uniquement les outils et dossiers autorisés pour ces départements.</p>
+        </div>
+        {otp ? <OtpPanel email={invite.email} state={otp.state} msg={otp.msg} onComplete={checkCode}
+          onResend={async()=>{const r=await resendPlatformStaffInvitationSignupCode({data:{token}});if(r.ok)toast.success("Un nouveau code vient d’être envoyé.");else toast.error(r.reason==="rate_limited"?"Patientez avant de demander un nouveau code.":"Impossible de renvoyer le code. Recommencez la vérification.");}}
+          onBack={()=>setOtp(null)} />
+        : <form onSubmit={submit} className="mt-6 space-y-4">
+          {mode==="signup"&&<div className="space-y-1.5"><Label htmlFor="staff-name">Nom complet</Label><Input id="staff-name" value={name} onChange={e=>setName(e.target.value)} required autoComplete="name" placeholder="Votre nom et prénom" className="h-11 rounded-xl"/></div>}
+          <div className="space-y-1.5"><Label htmlFor="staff-email">Adresse e-mail</Label><div className="relative"><Mail className="absolute left-3 top-3.5 h-4 w-4 text-slate-400"/><Input id="staff-email" className="h-11 rounded-xl pl-9" value={invite.email} disabled/></div></div>
+          <div className="space-y-1.5"><Label htmlFor="staff-password">{mode==="signup"?"Choisir un mot de passe":"Mot de passe de votre compte ElooGo"}</Label><div className="relative"><LockKeyhole className="absolute left-3 top-3.5 h-4 w-4 text-slate-400"/><Input id="staff-password" className="h-11 rounded-xl pl-9" type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} autoComplete={mode==="signup"?"new-password":"current-password"} placeholder="8 caractères minimum"/></div></div>
+          <Button className="h-12 w-full rounded-xl bg-pink-600 text-sm font-semibold hover:bg-pink-700" disabled={busy}>{busy?<LoaderCircle className="mr-2 h-4 w-4 animate-spin"/>:null}{mode==="signup"?"Continuer et vérifier mon adresse":"Se connecter et accepter l’invitation"}</Button>
+          <button type="button" className="w-full py-1 text-sm font-medium text-slate-500 underline-offset-4 hover:text-pink-700 hover:underline" onClick={()=>setMode(mode==="signup"?"login":"signup")}>{mode==="signup"?"J’ai déjà un compte ElooGo":"Je dois créer mon compte"}</button>
+          {mode==="login"&&<button type="button" className="w-full text-sm text-slate-500 underline underline-offset-4" disabled={busy} onClick={()=>{window.location.href="/auth?mode=forgot";}}>Mot de passe oublié ?</button>}
+        </form>}
+        <div className="mt-6 flex items-start gap-2 border-t border-slate-100 pt-5 text-xs leading-5 text-slate-500"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"/><p>Votre accès ne sera activé qu’après vérification de l’adresse e-mail et acceptation de cette invitation. Le lien est personnel et temporaire.</p></div>
+      </div>
+    </section>
+  </main>;
+}
 }
