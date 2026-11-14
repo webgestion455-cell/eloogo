@@ -28,9 +28,9 @@ function PlatformNotificationsPage() {
       const { data: auth } = await supabase.auth.getUser();
       if (!active || !auth.user) { setLoading(false); return; }
       setUserId(auth.user.id);
-      const { data, error } = await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(200);
-      const scopedQuery = supportScope ? await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id).or(SUPPORT_EVENT_FILTER).order("created_at", { ascending: false }).limit(200) : null;
-      if (active && !error) setItems(((supportScope ? scopedQuery?.data : data) || []) as Item[]);
+      const baseQuery = db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id);
+      const { data, error } = await (supportScope ? baseQuery.or(SUPPORT_EVENT_FILTER) : baseQuery).order("created_at", { ascending: false }).limit(200);
+      if (active && !error) setItems((data || []) as Item[]);
       setLoading(false);
       channel = supabase.channel(`platform-notifications-page-${auth.user.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, payload => {
@@ -63,7 +63,8 @@ function PlatformNotificationsPage() {
   }
   async function markAll() {
     const readAt = new Date().toISOString();
-    const { error } = await db.from("platform_notifications").update({ read_at: readAt }).eq("user_id", userId).is("read_at", null);
+    const baseUpdate = db.from("platform_notifications").update({ read_at: readAt }).eq("user_id", userId).is("read_at", null);
+    const { error } = await (supportScope ? baseUpdate.or(SUPPORT_EVENT_FILTER) : baseUpdate);
     if (!error) setItems(previous => previous.map(item => item.read_at ? item : { ...item, read_at: readAt }));
   }
   return <main className="mx-auto w-full max-w-4xl space-y-6 p-4 pb-24 md:p-8">
