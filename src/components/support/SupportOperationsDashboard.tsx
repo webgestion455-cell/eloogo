@@ -1,99 +1,45 @@
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertTriangle, CheckCircle2, Clock3, History, Timer, Users } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Clock3, History, Timer, TrendingUp } from "lucide-react";
 import { db } from "@/lib/db";
-
-const dbAny = db as any;
-type SupportCase = {
-  id: string; subject: string; status: string; priority: string; assigned_to: string | null;
-  created_at: string; last_message_at: string; first_response_at: string | null;
-  first_response_due_at: string | null; resolution_due_at: string | null; resolved_at: string | null;
-  tenant?: { name?: string } | null;
-};
-type AssignmentEvent = {
-  id: string; conversation_id: string; actor_id: string | null;
-  previous_assignee: string | null; new_assignee: string | null;
-  previous_status: string | null; new_status: string | null;
-  event_type: string; created_at: string;
-};
-type Agent = { user_id: string; display_name: string; professional_title: string; role: string };
-
-function dateLabel(value: string | null) {
-  if (!value) return "Non défini";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Non défini" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(date);
-}
-function slaState(due: string | null, completed: string | null) {
-  if (completed) return due && new Date(completed).getTime() > new Date(due).getTime() ? { label: "Réalisé en retard", tone: "text-destructive bg-destructive/10", icon: AlertTriangle } : { label: "Respecté", tone: "text-emerald-700 bg-emerald-500/10", icon: CheckCircle2 };
-  if (!due) return { label: "À calculer", tone: "text-muted-foreground bg-muted", icon: Clock3 };
-  if (new Date(due).getTime() < Date.now()) return { label: "En dépassement", tone: "text-destructive bg-destructive/10", icon: AlertTriangle };
-  return { label: "Dans les délais", tone: "text-sky-700 bg-sky-500/10", icon: Timer };
-}
-function SlaPill({ due, completed }: { due: string | null; completed: string | null }) {
-  const state = slaState(due, completed);
-  const Icon = state.icon;
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${state.tone}`}><Icon className="h-3 w-3"/>{state.label}</span>;
-}
-
-export function SupportOperationsDashboard() {
-  const cases = useQuery({
-    queryKey: ["support-operations-cases"],
-    meta: { liveUpdates: true },
-    queryFn: async () => {
-      const { data, error } = await dbAny.from("eloogo_support_conversations")
-        .select("id,subject,status,priority,assigned_to,created_at,last_message_at,first_response_at,first_response_due_at,resolution_due_at,resolved_at,tenant:tenants(name)")
-        .order("last_message_at", { ascending: false }).limit(200);
-      if (error) throw error;
-      return (data ?? []) as SupportCase[];
-    },
-  });
-  const events = useQuery({
-    queryKey: ["support-operations-assignment-events"],
-    queryFn: async () => {
-      const { data, error } = await dbAny.from("eloogo_support_assignment_events")
-        .select("id,conversation_id,actor_id,previous_assignee,new_assignee,previous_status,new_status,event_type,created_at")
-        .order("created_at", { ascending: false }).limit(40);
-      if (error) throw error;
-      return (data ?? []) as AssignmentEvent[];
-    },
-  });
-  const agents = useQuery({
-    queryKey: ["platform-support-agents"],
-    staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await db.rpc("list_platform_support_agents");
-      if (error) throw error;
-      return (data ?? []) as Agent[];
-    },
-  });
-  const rows = cases.data ?? [];
-  const open = rows.filter(item => item.status !== "resolved");
-  const responseOverdue = open.filter(item => !item.first_response_at && item.first_response_due_at && new Date(item.first_response_due_at).getTime() < Date.now()).length;
-  const resolutionOverdue = open.filter(item => item.resolution_due_at && new Date(item.resolution_due_at).getTime() < Date.now()).length;
-  const agentName = (id: string | null) => id ? agents.data?.find(agent => agent.user_id === id)?.display_name ?? "Collaborateur" : "File de l’équipe";
-  const caseName = (id: string) => rows.find(item => item.id === id)?.subject ?? "Demande de support";
-
-  if (cases.isLoading) return <div className="grid min-h-48 place-items-center text-sm text-muted-foreground"><Activity className="mr-2 h-5 w-5 animate-pulse"/>Chargement du pilotage…</div>;
-  if (cases.isError) return <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Impossible de charger les indicateurs SLA. Vérifiez les autorisations puis réessayez.</div>;
-
-  return <div className="space-y-5">
-    <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <article className="rounded-2xl border bg-background p-4"><Activity className="h-5 w-5 text-primary"/><p className="mt-3 text-xs text-muted-foreground">Demandes ouvertes</p><p className="mt-1 text-2xl font-semibold tabular-nums">{open.length}</p></article>
-      <article className="rounded-2xl border bg-background p-4"><AlertTriangle className="h-5 w-5 text-destructive"/><p className="mt-3 text-xs text-muted-foreground">Première réponse en retard</p><p className="mt-1 text-2xl font-semibold tabular-nums">{responseOverdue}</p></article>
-      <article className="rounded-2xl border bg-background p-4"><Clock3 className="h-5 w-5 text-amber-600"/><p className="mt-3 text-xs text-muted-foreground">Résolution en retard</p><p className="mt-1 text-2xl font-semibold tabular-nums">{resolutionOverdue}</p></article>
-      <article className="rounded-2xl border bg-background p-4"><CheckCircle2 className="h-5 w-5 text-emerald-600"/><p className="mt-3 text-xs text-muted-foreground">Demandes résolues (chargées)</p><p className="mt-1 text-2xl font-semibold tabular-nums">{rows.filter(item => item.status === "resolved").length}</p></article>
-    </section>
-    <section className="overflow-hidden rounded-2xl border bg-background">
-      <div className="flex items-center gap-2 border-b p-4"><Timer className="h-5 w-5 text-primary"/><div><h3 className="font-semibold">Suivi des engagements SLA</h3><p className="text-xs text-muted-foreground">Délais calculés côté serveur selon la priorité, en UTC.</p></div></div>
-      {rows.length ? <div className="divide-y">{rows.slice(0, 100).map(item => <article key={item.id} className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
-        <div className="min-w-0"><p className="truncate text-sm font-semibold">{item.subject}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.tenant?.name ?? "Entreprise"} · {agentName(item.assigned_to)} · {item.priority}</p></div>
-        <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Première réponse · échéance {dateLabel(item.first_response_due_at)}</p><SlaPill due={item.first_response_due_at} completed={item.first_response_at}/></div>
-        <div className="space-y-1"><p className="text-[11px] text-muted-foreground">Résolution · échéance {dateLabel(item.resolution_due_at)}</p><SlaPill due={item.resolution_due_at} completed={item.resolved_at}/></div>
-      </article>)}</div> : <p className="p-8 text-center text-sm text-muted-foreground">Aucune demande de support à afficher.</p>}
-    </section>
-    <section className="overflow-hidden rounded-2xl border bg-background">
-      <div className="flex items-center gap-2 border-b p-4"><History className="h-5 w-5 text-primary"/><div><h3 className="font-semibold">Historique des affectations et statuts</h3><p className="text-xs text-muted-foreground">Journal ajouté automatiquement à chaque changement.</p></div></div>
-      {events.isError ? <p role="alert" className="p-4 text-sm text-destructive">L’historique n’est pas disponible pour le moment.</p> : events.isLoading ? <p className="p-4 text-sm text-muted-foreground">Chargement de l’historique…</p> : events.data?.length ? <div className="divide-y">{events.data.map(event => <article key={event.id} className="flex flex-col gap-1 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="truncate text-sm font-medium">{caseName(event.conversation_id)}</p><p className="text-xs text-muted-foreground">{event.event_type === "assigned" ? `Affectation : ${agentName(event.previous_assignee)} → ${agentName(event.new_assignee)}` : event.event_type === "unassigned" ? "Demande remise dans la file de l’équipe" : `Statut : ${event.previous_status ?? "—"} → ${event.new_status ?? "—"}`}</p></div><p className="shrink-0 text-xs text-muted-foreground">{dateLabel(event.created_at)}</p></article>)}</div> : <p className="p-8 text-center text-sm text-muted-foreground">Aucun changement enregistré pour le moment.</p>}
-    </section>
-    <p className="text-xs text-muted-foreground">Les échéances affichées sont des objectifs de suivi. Les règles actuelles sont : urgent 1 h / 4 h, élevé 2 h / 8 h, normal 4 h / 24 h, faible 8 h / 72 h. Les alertes automatiques et les horaires ouvrés nécessitent une politique de notification dédiée.</p>
-  </div>;
+const dbAny=db as any;
+type SupportCase={id:string;subject:string;status:string;priority:string;assigned_to:string|null;first_response_at:string|null;first_response_due_at:string|null;resolution_due_at:string|null;resolved_at:string|null;tenant?:{name?:string}|null};
+type AssignmentEvent={id:string;conversation_id:string;previous_assignee:string|null;new_assignee:string|null;previous_status:string|null;new_status:string|null;event_type:string;created_at:string};
+type Agent={user_id:string;display_name:string;professional_title:string;role:string};
+type Survey={id:string;recipient_name:string;subject:string;rating:number|null;comment:string|null;requested_at:string;submitted_at:string|null};
+type Escalation={id:string;conversation_id:string;metric:string;level:number;due_at:string;escalated_at:string};
+function dateLabel(value:string|null){if(!value)return "Non défini";const d=new Date(value);return Number.isNaN(d.getTime())?"Non défini":new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeStyle:"short"}).format(d);}
+function slaState(due:string|null,completed:string|null){if(completed)return due&&new Date(completed).getTime()>new Date(due).getTime()?{label:"Réalisé en retard",tone:"text-destructive",icon:AlertTriangle}:{label:"Respecté",tone:"text-emerald-700",icon:CheckCircle2};if(!due)return{label:"À calculer",tone:"text-muted-foreground",icon:Clock3};if(new Date(due).getTime()<Date.now())return{label:"En dépassement",tone:"text-destructive",icon:AlertTriangle};return{label:"Dans les délais",tone:"text-sky-700",icon:Timer};}
+function SlaStatus({due,completed}:{due:string|null;completed:string|null}){const s=slaState(due,completed);const Icon=s.icon;return <span className={"inline-flex items-center gap-1 text-xs font-medium "+s.tone}><Icon className="h-3.5 w-3.5"/>{s.label}</span>;}
+export function SupportOperationsDashboard(){
+ const cases=useQuery({queryKey:["support-operations-cases"],meta:{liveUpdates:true},refetchInterval:60000,queryFn:async()=>{const{data,error}=await dbAny.from("eloogo_support_conversations").select("id,subject,status,priority,assigned_to,first_response_at,first_response_due_at,resolution_due_at,resolved_at,tenant:tenants(name)").order("last_message_at",{ascending:false}).limit(500);if(error)throw error;return(data??[])as SupportCase[];}});
+ const events=useQuery({queryKey:["support-operations-assignment-events"],queryFn:async()=>{const{data,error}=await dbAny.from("eloogo_support_assignment_events").select("id,conversation_id,previous_assignee,new_assignee,previous_status,new_status,event_type,created_at").order("created_at",{ascending:false}).limit(50);if(error)throw error;return(data??[])as AssignmentEvent[];}});
+ const agents=useQuery({queryKey:["platform-support-agents"],staleTime:60000,queryFn:async()=>{const{data,error}=await db.rpc("list_platform_support_agents");if(error)throw error;return(data??[])as Agent[];}});
+ const escalations=useQuery({queryKey:["support-sla-escalations"],refetchInterval:60000,queryFn:async()=>{const{data,error}=await dbAny.from("eloogo_support_sla_escalations").select("id,conversation_id,metric,level,due_at,escalated_at").order("escalated_at",{ascending:false}).limit(100);if(error)throw error;return(data??[])as Escalation[];}});
+ const surveys=useQuery({queryKey:["support-satisfaction-surveys"],queryFn:async()=>{const{data,error}=await dbAny.from("eloogo_support_satisfaction_surveys").select("id,recipient_name,subject,rating,comment,requested_at,submitted_at").order("requested_at",{ascending:false}).limit(100);if(error)throw error;return(data??[])as Survey[];}});
+ const rows=cases.data??[],open=rows.filter(x=>x.status!=="resolved");
+ const responseOverdue=open.filter(x=>!x.first_response_at&&x.first_response_due_at&&new Date(x.first_response_due_at).getTime()<Date.now()).length;
+ const resolutionOverdue=open.filter(x=>x.resolution_due_at&&new Date(x.resolution_due_at).getTime()<Date.now()).length;
+ const agentName=(id:string|null)=>id?agents.data?.find(a=>a.user_id===id)?.display_name??"Collaborateur":"File de l’équipe";
+ const caseName=(id:string)=>rows.find(x=>x.id===id)?.subject??"Demande de support";
+ const ratings=(surveys.data??[]).filter(x=>x.rating!==null);
+ const average=ratings.length?ratings.reduce((sum,x)=>sum+(x.rating??0),0)/ratings.length:0;
+ if(cases.isLoading)return <div className="grid min-h-40 place-items-center text-sm text-muted-foreground"><Activity className="mr-2 h-5 w-5 animate-pulse"/>Chargement du pilotage…</div>;
+ if(cases.isError)return <div role="alert" className="border-l-2 border-destructive px-3 py-3 text-sm text-destructive">Impossible de charger les indicateurs SLA. Vérifiez les autorisations puis réessayez.</div>;
+ return <div className="min-w-0 space-y-7">
+  <section><h3 className="text-sm font-semibold">Indicateurs de service</h3><div className="mt-3 grid grid-cols-2 gap-x-4 sm:grid-cols-4">{[{label:"Demandes ouvertes",value:open.length,icon:Activity},{label:"Premières réponses en retard",value:responseOverdue,icon:AlertTriangle},{label:"Résolutions en retard",value:resolutionOverdue,icon:Clock3},{label:"Escalades déclenchées",value:escalations.data?.length??"—",icon:TrendingUp}].map(item=><div key={item.label} className="border-t py-3"><item.icon className="h-4 w-4 text-primary"/><p className="mt-2 text-xs text-muted-foreground">{item.label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{item.value}</p></div>)}</div></section>
+  <section><div className="border-b pb-2"><h3 className="font-semibold">Suivi des engagements SLA</h3><p className="text-xs text-muted-foreground">Les échéances utilisent le calendrier ouvré configuré dans Ressources → Calendrier SLA.</p></div>
+   {rows.length?<div className="divide-y">{rows.slice(0,150).map(item=><article key={item.id} className="grid min-w-0 gap-3 py-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center"><div className="min-w-0"><p className="break-words text-sm font-semibold">{item.subject}</p><p className="mt-1 text-xs text-muted-foreground">{item.tenant?.name??"Entreprise"} · {agentName(item.assigned_to)} · {item.priority}</p></div><div><p className="text-[11px] text-muted-foreground">Première réponse · {dateLabel(item.first_response_due_at)}</p><SlaStatus due={item.first_response_due_at} completed={item.first_response_at}/></div><div><p className="text-[11px] text-muted-foreground">Résolution · {dateLabel(item.resolution_due_at)}</p><SlaStatus due={item.resolution_due_at} completed={item.resolved_at}/></div></article>)}</div>:<p className="py-8 text-sm text-muted-foreground">Aucune demande de support à afficher.</p>}
+  </section>
+  <section><div className="border-b pb-2"><h3 className="font-semibold">Escalades automatiques</h3><p className="text-xs text-muted-foreground">Contrôle toutes les cinq minutes. Niveau 1 à l’échéance, niveau 2 après deux heures de dépassement pour la première réponse et quatre heures pour la résolution.</p></div>
+   {escalations.isError?<p className="py-3 text-sm text-destructive">Les escalades ne sont pas accessibles.</p>:escalations.isLoading?<p className="py-3 text-sm text-muted-foreground">Chargement…</p>:escalations.data?.length?<div className="divide-y">{escalations.data.map(item=><article key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div className="min-w-0"><p className="text-sm font-medium">{caseName(item.conversation_id)}</p><p className="text-xs text-muted-foreground">{item.metric==="first_response"?"Première réponse":"Résolution"} · niveau {item.level} · échéance {dateLabel(item.due_at)}</p></div><p className="shrink-0 text-xs text-muted-foreground">Alerte {dateLabel(item.escalated_at)}</p></article>)}</div>:<p className="py-8 text-sm text-muted-foreground">Aucune escalade déclenchée.</p>}
+  </section>
+  <section><div className="border-b pb-2"><h3 className="font-semibold">Satisfaction des clients</h3><p className="text-xs text-muted-foreground">Évaluations reçues après résolution d’une conversation.</p></div>
+   <div className="flex flex-wrap gap-6 border-b py-3"><div><p className="text-xs text-muted-foreground">Note moyenne</p><p className="text-2xl font-semibold tabular-nums">{ratings.length?average.toFixed(1)+"/5":"—"}</p></div><div><p className="text-xs text-muted-foreground">Réponses reçues</p><p className="text-2xl font-semibold tabular-nums">{ratings.length}</p></div><div><p className="text-xs text-muted-foreground">Invitations envoyées</p><p className="text-2xl font-semibold tabular-nums">{surveys.data?.length??"—"}</p></div></div>
+   {surveys.isError?<p className="py-3 text-sm text-destructive">Les résultats de satisfaction ne sont pas accessibles.</p>:surveys.data?.length?<div className="divide-y">{surveys.data.map(item=><article key={item.id} className="py-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-semibold">{item.recipient_name} · {item.subject}</p><p className="mt-1 text-xs text-muted-foreground">{item.submitted_at?"Répondu le "+dateLabel(item.submitted_at):"Invitation envoyée le "+dateLabel(item.requested_at)}</p></div><span className="shrink-0 text-sm font-semibold tabular-nums">{item.rating!==null?item.rating+" / 5":"En attente"}</span></div>{item.comment&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{item.comment}</p>}</article>)}</div>:<p className="py-8 text-sm text-muted-foreground">Aucune invitation de satisfaction envoyée pour le moment.</p>}
+  </section>
+  <section><div className="border-b pb-2"><div className="flex items-center gap-2"><History className="h-4 w-4 text-primary"/><h3 className="font-semibold">Historique des affectations et statuts</h3></div><p className="text-xs text-muted-foreground">Journal automatique des changements de statut et d’agent.</p></div>
+   {events.isError?<p role="alert" className="py-3 text-sm text-destructive">L’historique n’est pas disponible.</p>:events.isLoading?<p className="py-3 text-sm text-muted-foreground">Chargement…</p>:events.data?.length?<div className="divide-y">{events.data.map(event=><article key={event.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="break-words text-sm font-medium">{caseName(event.conversation_id)}</p><p className="text-xs text-muted-foreground">{event.event_type==="assigned"?"Affectation : "+agentName(event.previous_assignee)+" → "+agentName(event.new_assignee):event.event_type==="unassigned"?"Demande remise dans la file de l’équipe":"Statut : "+(event.previous_status??"—")+" → "+(event.new_status??"—")}</p></div><p className="shrink-0 text-xs text-muted-foreground">{dateLabel(event.created_at)}</p></article>)}</div>:<p className="py-8 text-sm text-muted-foreground">Aucun changement enregistré.</p>}
+  </section>
+  <p className="border-t pt-3 text-xs text-muted-foreground">Règles de référence : urgent 1 h / 4 h, élevé 2 h / 8 h, normal 4 h / 24 h, faible 8 h / 72 h de temps ouvré. Les notifications d’escalade sont idempotentes et consignées.</p>
+ </div>;
 }
