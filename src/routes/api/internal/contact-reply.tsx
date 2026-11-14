@@ -89,7 +89,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
             title: reply.author_id ? priorAgentIdentities.get(reply.author_id)?.title || senderTitle : senderTitle,
             signoff: reply.author_id ? priorAgentIdentities.get(reply.author_id)?.signoff || senderSignoff : senderSignoff,
           })),
-          { name: contact.name || "Vous", avatar: null, date: contact.created_at || new Date().toISOString(), html: "<p>" + escapeEmail(contact.message || "").replace(/\r?\n/g, "<br>") + "</p>", type: "customer" as const },
+          { name: contact.name || "Vous", avatar: null, date: contact.created_at || new Date().toISOString(), html: "<p>" + escapeEmail(contact.message || "").replace(/\r?\n/g, "<br>") + "</p>", type: "customer" as const, title: "", signoff: "" },
         ];
         const threadHtml = threadItems.map((item, index) => {
           const date = formatMessageDateUtc(item.date);
