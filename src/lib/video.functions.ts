@@ -1,124 +1,164 @@
 export type PreparedVideoInfo = { width: number; height: number; duration: number; converted: boolean };
 
-const MAX_DIMENSION = 4096;
+const MAX_DIMENSION = 1920;
 const MIN_DIMENSION = 360;
 const MAX_DURATION_SECONDS = 600;
 const MAX_FILE_BYTES = 48 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
 
-function readVideoMetadata(file: File): Promise<{ video: HTMLVideoElement; url: string; width: number; height: number; duration: number }> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    video.muted = true;
-    video.playsInline = true;
-    video.onloadedmetadata = () => resolve({ video, url, width: video.videoWidth, height: video.videoHeight, duration: video.duration });
-    video.onerror = () => {
-      URL.revokeObjectURL(url);
-      const code = video.error?.code;
-      const detail = code === 4
-        ? "Le codec vidéo n’est pas pris en charge par ce navigateur."
-        : code === 3
-          ? "Le flux vidéo est endommagé ou son codec ne peut pas être décodé."
-          : "Le navigateur n’arrive pas à décoder ce fichier.";
-      reject(new Error(detail + " Pour une compatibilité mobile et réseaux sociaux, exportez en MP4 H.264 (AVC) avec audio AAC, ou WebM VP8/VP9. L’extension seule ne garantit pas la compatibilité."));
-    };
-    video.src = url;
-  });
-}
+type FfmpegApi = {
+  loaded: boolean;
+  load: (options: { coreURL: string; wasmURL: string; classWorkerURL: string }) => Promise<unknown>;
+  writeFile: (path: string, data: Uint8Array) => Promise<unknown>;
+  ffprobe: (args: string[]) => Promise<number>;
+  exec: (args: string[]) => Promise<number>;
+  readFile: (path: string) => Promise<Uint8Array | string>;
+  deleteFile: (path: string) => Promise<unknown>;
+};
 
-async function transcodeVideo(file: File, metadata: Awaited<ReturnType<typeof readVideoMetadata>>): Promise<File> {
-  const { video, url, width, height, duration } = metadata;
-  const capture = (video as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream }).captureStream
-    ?? (video as HTMLVideoElement & { mozCaptureStream?: () => MediaStream }).mozCaptureStream;
-  if (!capture || typeof MediaRecorder === "undefined" || typeof HTMLCanvasElement.prototype.captureStream !== "function") {
-    URL.revokeObjectURL(url);
-    throw new Error("Cette vidéo dépasse la résolution autorisée. La conversion automatique n’est pas prise en charge par ce navigateur ; utilisez une vidéo de 4096 px maximum.");
-  }
+let ffmpegPromise: Promise<FfmpegApi> | null = null;
 
-  const scale = Math.min(1, MAX_DIMENSION / Math.max(width, height));
-  const outputWidth = Math.max(2, Math.floor(width * scale / 2) * 2);
-  const outputHeight = Math.max(2, Math.floor(height * scale / 2) * 2);
-  const canvas = document.createElement("canvas");
-  canvas.width = outputWidth;
-  canvas.height = outputHeight;
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) { URL.revokeObjectURL(url); throw new Error("Conversion vidéo indisponible sur cet appareil."); }
-
-  const videoStream = capture.call(video);
-  const canvasStream = canvas.captureStream(30);
-  const tracks = [...canvasStream.getVideoTracks(), ...videoStream.getAudioTracks()];
-  const stream = new MediaStream(tracks);
-  const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")
-    ? "video/webm;codecs=vp8,opus"
-    : MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : "";
-  if (!mimeType) {
-    stream.getTracks().forEach((track) => track.stop());
-    videoStream.getTracks().forEach((track) => track.stop());
-    URL.revokeObjectURL(url);
-    throw new Error("Ce navigateur ne propose pas d’encodeur vidéo compatible pour la conversion automatique.");
-  }
-
-  const targetBitrate = Math.max(350_000, Math.min(3_500_000, Math.floor((44 * 1024 * 1024 * 8) / Math.max(duration, 1) * 0.9)));
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: targetBitrate });
-  const chunks: BlobPart[] = [];
-  const finished = new Promise<Blob>((resolve, reject) => {
-    recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-    recorder.onerror = () => reject(new Error("La conversion vidéo a échoué. Réessayez avec un fichier plus court."));
-    recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
-  });
-
-  let animation = 0;
-  const playbackFinished = new Promise<void>((resolve, reject) => {
-    video.onended = () => resolve();
-    video.onerror = () => reject(new Error("Lecture vidéo interrompue pendant la conversion."));
-  });
-  try {
-    recorder.start(1000);
-    await video.play();
-    const drawFrame = () => {
-      if (!video.ended && !video.paused) {
-        context.drawImage(video, 0, 0, outputWidth, outputHeight);
-        animation = requestAnimationFrame(drawFrame);
+async function getFfmpeg(): Promise<FfmpegApi> {
+  if (!ffmpegPromise) {
+    ffmpegPromise = (async () => {
+      if (typeof window === "undefined" || typeof Worker === "undefined" || typeof WebAssembly === "undefined") {
+        throw new Error("La préparation vidéo nécessite un navigateur récent compatible WebAssembly.");
       }
-    };
-    drawFrame();
-    await playbackFinished;
-    if (recorder.state !== "inactive") recorder.stop();
-    const blob = await finished;
-    if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("La vidéo préparée dépasse encore 48 Mo. Réduisez sa durée ou sa qualité avant de réessayer.");
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + "-eloogo.webm", { type: "video/webm", lastModified: Date.now() });
-  } finally {
-    cancelAnimationFrame(animation);
-    if (recorder.state !== "inactive") recorder.stop();
-    stream.getTracks().forEach((track) => track.stop());
-    videoStream.getTracks().forEach((track) => track.stop());
-    video.pause();
-    URL.revokeObjectURL(url);
+      const moduleUrl = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js";
+      const module = await import(/* @vite-ignore */ moduleUrl) as { FFmpeg?: new () => FfmpegApi };
+      if (!module.FFmpeg) throw new Error("Le moteur de préparation vidéo n’a pas pu être chargé.");
+      const ffmpeg = new module.FFmpeg();
+      const coreBase = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
+      await ffmpeg.load({
+        coreURL: coreBase + "/ffmpeg-core.js",
+        wasmURL: coreBase + "/ffmpeg-core.wasm",
+        classWorkerURL: new URL("/ffmpeg/worker.js", window.location.origin).href,
+      });
+      return ffmpeg;
+    })().catch((error) => {
+      ffmpegPromise = null;
+      if (error instanceof Error && /fetch|network|load|worker|wasm/i.test(error.message)) {
+        throw new Error("Impossible de charger le moteur vidéo. Vérifiez votre connexion Internet puis réessayez.");
+      }
+      throw error;
+    });
   }
+  return ffmpegPromise;
 }
 
+function safeInputExtension(file: File): string {
+  const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "";
+  return ["mp4", "mov", "webm", "m4v", "3gp", "mkv"].includes(ext) ? ext : "video";
+}
+
+async function readProbe(ffmpeg: FfmpegApi, inputPath: string, probePath: string): Promise<{ width: number; height: number; duration: number }> {
+  const result = await ffmpeg.ffprobe([
+    "-v", "error",
+    "-show_entries", "format=duration:stream=codec_type,width,height",
+    "-of", "json", inputPath,
+    "-o", probePath,
+  ]);
+  if (result !== 0) throw new Error("Le fichier vidéo est endommagé ou son format n’est pas reconnu.");
+  const raw = await ffmpeg.readFile(probePath);
+  const parsed = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)) as {
+    format?: { duration?: string };
+    streams?: Array<{ codec_type?: string; width?: number; height?: number }>;
+  };
+  const video = parsed.streams?.find((stream) => stream.codec_type === "video");
+  const width = Number(video?.width || 0);
+  const height = Number(video?.height || 0);
+  const duration = Number(parsed.format?.duration || 0);
+  if (!width || !height || !Number.isFinite(duration) || duration <= 0) {
+    throw new Error("Impossible de lire les dimensions ou la durée de cette vidéo.");
+  }
+  if (Math.min(width, height) < MIN_DIMENSION) {
+    throw new Error("La vidéo doit mesurer au moins 360 px sur chacun de ses côtés.");
+  }
+  if (duration > MAX_DURATION_SECONDS) {
+    throw new Error("La durée maximale acceptée est de 10 minutes.");
+  }
+  return { width, height, duration };
+}
+
+/**
+ * Always transcode with FFmpeg WASM. This deliberately avoids browser-native
+ * decoding/encoding paths (HEVC support and MediaRecorder codecs vary widely
+ * between Android browsers), and produces a constant-frame-rate H.264/AAC MP4
+ * that can be previewed and accepted by Instagram and TikTok.
+ */
 export async function prepareVideoForElooGo(file: File): Promise<{ file: File; info: PreparedVideoInfo }> {
   if (file.size < 1) throw new Error("Le fichier vidéo est vide.");
   if (file.size > MAX_SOURCE_BYTES) throw new Error("La vidéo source dépasse 256 Mo. Choisissez un fichier plus léger.");
-  // Files that already fit the private Supabase bucket are uploaded byte-for-byte. Do not force the browser to decode them: many Android/iPhone cameras record HEVC/H.265, which browser video elements cannot decode even though Supabase can store the original container. Metadata is optional for this upload path.
-  if (file.size <= MAX_FILE_BYTES) {
-    return { file, info: { width: 0, height: 0, duration: 0, converted: false } };
-  }
-  const metadata = await readVideoMetadata(file);
+
+  const ffmpeg = await getFfmpeg();
+  const inputPath = "eloogo-input-" + crypto.randomUUID() + "." + safeInputExtension(file);
+  const probePath = inputPath + ".json";
+  const outputPath = "eloogo-output-" + crypto.randomUUID() + ".mp4";
   try {
-    const { width, height, duration } = metadata;
-    if (!width || !height || !Number.isFinite(duration)) throw new Error("Impossible de lire les dimensions ou la durée de cette vidéo.");
-    if (Math.min(width, height) < MIN_DIMENSION) throw new Error("La vidéo doit mesurer au moins 360 px sur chacun de ses côtés.");
-    if (duration > MAX_DURATION_SECONDS) throw new Error("La durée maximale acceptée est de 10 minutes.");
-    if (Math.max(width, height) > MAX_DIMENSION || file.size > MAX_FILE_BYTES) {
-      const converted = await transcodeVideo(file, metadata);
-      const scale = Math.min(1, MAX_DIMENSION / Math.max(width, height));
-      return { file: converted, info: { width: Math.floor(width * scale), height: Math.floor(height * scale), duration, converted: true } };
+    await ffmpeg.writeFile(inputPath, new Uint8Array(await file.arrayBuffer()));
+    const info = await readProbe(ffmpeg, inputPath, probePath);
+
+    const audioBitrate = 96_000;
+    const availableBitsPerSecond = Math.floor((44 * 1024 * 1024 * 8) / Math.max(info.duration, 1)) - audioBitrate;
+    const targetBitrate = Math.max(300_000, Math.min(5_000_000, availableBitsPerSecond));
+    const encode = async (videoBitrate: number) => {
+      try { await ffmpeg.deleteFile(outputPath); } catch { /* first attempt */ }
+      const exitCode = await ffmpeg.exec([
+        "-i", inputPath,
+        "-map", "0:v:0",
+        "-map", "0:a:0?",
+        "-vf", "scale=w='min(1920,iw)':h=-2,fps=30",
+        "-r", "30",
+        "-fps_mode", "cfr",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-profile:v", "baseline",
+        "-level", "4.0",
+        "-pix_fmt", "yuv420p",
+        "-b:v", String(videoBitrate),
+        "-maxrate", String(videoBitrate),
+        "-bufsize", String(videoBitrate * 2),
+        "-c:a", "aac",
+        "-b:a", String(audioBitrate),
+        "-ar", "44100",
+        "-movflags", "+faststart",
+        "-map_metadata", "-1",
+        outputPath,
+      ]);
+      if (exitCode !== 0) throw new Error("La conversion H.264/AAC a échoué. Essayez une vidéo plus courte.");
+      return await ffmpeg.readFile(outputPath);
+    };
+
+    let output = await encode(targetBitrate);
+    if (typeof output === "string") throw new Error("Le fichier vidéo converti est invalide.");
+    if (output.byteLength > MAX_FILE_BYTES) {
+      output = await encode(Math.max(220_000, Math.floor(targetBitrate * 0.72)));
     }
-    return { file, info: { width, height, duration, converted: false } };
+    if (typeof output === "string" || output.byteLength < 1024 || output.byteLength > MAX_FILE_BYTES) {
+      throw new Error("La vidéo préparée dépasse 48 Mo. Réduisez sa durée puis réessayez.");
+    }
+
+    const prepared = new File([output], file.name.replace(/\.[^.]+$/, "") + "-eloogo.mp4", {
+      type: "video/mp4",
+      lastModified: Date.now(),
+    });
+    return {
+      file: prepared,
+      info: {
+        width: Math.min(info.width, MAX_DIMENSION),
+        height: Math.round(info.height * Math.min(1, MAX_DIMENSION / Math.max(info.width, info.height))),
+        duration: info.duration,
+        converted: true,
+      },
+    };
+  } catch (error) {
+    if (error instanceof Error && /out of memory|memory access|allocation/i.test(error.message)) {
+      throw new Error("Cette vidéo est trop volumineuse pour être préparée sur ce téléphone. Essayez un fichier plus court ou moins lourd.");
+    }
+    throw error;
   } finally {
-    if (Math.max(metadata.width, metadata.height) <= MAX_DIMENSION && file.size <= MAX_FILE_BYTES) URL.revokeObjectURL(metadata.url);
+    for (const path of [inputPath, probePath, outputPath]) {
+      try { await ffmpeg.deleteFile(path); } catch { /* already released */ }
+    }
   }
 }
