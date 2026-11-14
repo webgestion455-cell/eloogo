@@ -12,7 +12,7 @@ type Article = { id:string; title:string; slug:string; category:string; summary:
 type Policy = { id:boolean; timezone:string; workdays:number[]; workday_start:string; workday_end:string; holidays:string[] };
 const anyDb = db as any;
 const DAYS = [{n:1,label:"Lun"},{n:2,label:"Mar"},{n:3,label:"Mer"},{n:4,label:"Jeu"},{n:5,label:"Ven"},{n:6,label:"Sam"},{n:7,label:"Dim"}];
-function cannedReplyText(html:string){return html.replace(/<br\s*\\/?\s*>/gi,"\n").replace(/<\\/p\s*>/gi,"\n\n").replace(/<[^>]*>/g,"").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").trim();}
+function cannedReplyText(html:string){return html.replace(/<br\s*\/?\s*>/gi,"\n").replace(/<\/p\s*>/gi,"\n\n").replace(/<[^>]*>/g,"").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").trim();}
 
 export function SupportResources({isAdmin}:{isAdmin:boolean}) {
   const qc=useQueryClient();
