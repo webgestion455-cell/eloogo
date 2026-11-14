@@ -145,7 +145,7 @@ export async function prepareVideoForElooGo(file: File): Promise<{ file: File; i
     return {
       file: prepared,
       info: {
-        width: Math.min(info.width, MAX_DIMENSION),
+        width: Math.round(info.width * Math.min(1, MAX_DIMENSION / Math.max(info.width, info.height))),
         height: Math.round(info.height * Math.min(1, MAX_DIMENSION / Math.max(info.width, info.height))),
         duration: info.duration,
         converted: true,
