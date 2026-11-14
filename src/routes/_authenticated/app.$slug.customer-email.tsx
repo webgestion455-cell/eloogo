@@ -40,7 +40,7 @@ const imageFileUrl = async (file: File, tenantId: string) => {
 
 function TenantCustomerEmail() {
   const { conversation: initialConversationId } = Route.useSearch();
-  const { tenant, can } = useTenant();
+  const { tenant, role, can } = useTenant();
   const qc = useQueryClient();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(() =>
@@ -74,6 +74,7 @@ function TenantCustomerEmail() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const conversationMode = Boolean(selectedId || compose);
+  const isWorkspaceOwner = role === "owner";
 
   async function request(path: string, init?: RequestInit) {
     const { data } = await supabase.auth.getSession();
@@ -141,7 +142,7 @@ function TenantCustomerEmail() {
   async function saveEmailProfile(event: React.FormEvent) {
     event.preventDefault(); setSavingProfile(true);
     try {
-      await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "save-profile", tenantId: tenant.id, displayName: profileName, avatarUrl: profileAvatar || null, signature: profileSignature, signoff: profileSignoff, companyLogoUrl: companyLogo || null }) });
+      await request("/api/internal/tenant-customer-email", { method: "POST", body: JSON.stringify({ action: "save-profile", tenantId: tenant.id, displayName: profileName, avatarUrl: profileAvatar || null, signature: profileSignature, signoff: profileSignoff, ...(isWorkspaceOwner ? { companyLogoUrl: companyLogo || null } : {}) }) });
       await qc.invalidateQueries({ queryKey: ["tenant-customer-email-profile", tenant.id] });
       toast.success("Profil et signature e-mail enregistrés.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Impossible d’enregistrer le profil."); }
@@ -149,6 +150,7 @@ function TenantCustomerEmail() {
   }
   async function chooseImage(file: File | undefined, kind: "avatar" | "logo") {
     if (!file) return;
+    if (kind === "logo" && !isWorkspaceOwner) { toast.error("Seul le propriétaire de l’entreprise peut modifier le logo des e-mails."); return; }
     const setBusy = kind === "avatar" ? setUploadingAvatar : setUploadingLogo;
     setBusy(true);
     try { const url = await imageFileUrl(file, tenant.id); if (kind === "avatar") setProfileAvatar(url); else setCompanyLogo(url); toast.success(kind === "avatar" ? "Photo ajoutée. Enregistrez le profil pour l’utiliser." : "Logo ajouté. Enregistrez le profil pour l’utiliser."); }
@@ -194,7 +196,7 @@ function TenantCustomerEmail() {
         <label className="grid content-start gap-1.5 text-sm font-medium">Nom affiché à côté de la photo<Input value={profileName} onChange={(e)=>setProfileName(e.target.value)} maxLength={120} placeholder="Bella Koné"/></label>
         <label className="grid gap-1.5 text-sm font-medium md:col-span-2">Fonction ou signature courte<Input value={profileSignature} onChange={(e)=>setProfileSignature(e.target.value)} maxLength={300} placeholder="Spécialiste senior du service client"/><span className="text-xs font-normal text-muted-foreground">Affichée après le nom : « Bella Koné | Spécialiste senior du service client ».</span></label>
         <label className="grid gap-1.5 text-sm font-medium md:col-span-2">Formule de politesse de fin d’e-mail<Input value={profileSignoff} onChange={(e)=>setProfileSignoff(e.target.value)} maxLength={80} placeholder="Cordialement,"/><span className="text-xs font-normal text-muted-foreground">Personnalisez cette formule : « Cordialement », « Warm regards », « Bien à vous »… Laissez le champ vide pour ne mettre aucune formule.</span></label>
-        <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">Logo de l’entreprise dans l’en-tête</label><div className="flex flex-wrap items-center gap-3">{companyLogo && <img src={companyLogo} alt="Aperçu du logo" className="max-h-12 max-w-40 rounded-lg border object-contain p-1"/>}<label className="inline-flex cursor-pointer items-center rounded-lg border px-3 py-2 text-sm hover:bg-muted">{uploadingLogo ? "Envoi…" : "Choisir le logo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" disabled={uploadingLogo} onChange={(e)=>{void chooseImage(e.target.files?.[0],"logo");e.currentTarget.value="";}}/></label><Button type="button" variant="ghost" size="sm" onClick={()=>setCompanyLogo("")}>Retirer le logo personnalisé</Button></div><p className="text-xs text-muted-foreground">Le logo sera centré et adapté à la largeur de l’e-mail.</p></div>
+        <div className="space-y-2 md:col-span-2"><label className="text-sm font-medium">Logo de l’entreprise dans l’en-tête</label><div className="flex flex-wrap items-center gap-3">{companyLogo && <img src={companyLogo} alt="Aperçu du logo" className="max-h-12 max-w-40 rounded-lg border object-contain p-1"/>}{isWorkspaceOwner ? <><label className="inline-flex cursor-pointer items-center rounded-lg border px-3 py-2 text-sm hover:bg-muted">{uploadingLogo ? "Envoi…" : "Choisir le logo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" disabled={uploadingLogo} onChange={(e)=>{void chooseImage(e.target.files?.[0],"logo");e.currentTarget.value="";}}/></label><Button type="button" variant="ghost" size="sm" onClick={()=>setCompanyLogo("")}>Retirer le logo personnalisé</Button></> : <span className="text-xs text-muted-foreground">Logo défini par le propriétaire de l’entreprise · Modification réservée au propriétaire</span>}</div><p className="text-xs text-muted-foreground">{isWorkspaceOwner ? "Le logo sera centré et adapté à la largeur de l’e-mail." : "Vous pouvez personnaliser votre nom, votre photo, votre fonction et votre formule de politesse. Le logo commun reste géré par le propriétaire."}</p></div>
       </div>
       <div className="flex justify-end border-t pt-3"><Button type="submit" disabled={savingProfile || uploadingAvatar || uploadingLogo}>{savingProfile ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}{savingProfile ? "Enregistrement…" : "Enregistrer mon identité e-mail"}</Button></div>
     </form>}
