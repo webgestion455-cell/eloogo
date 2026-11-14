@@ -97,8 +97,10 @@ function TenantLayout() {
     return () => { active = false; window.clearInterval(timer); if (channel) void supabase.removeChannel(channel); };
   }, [data?.tenant.id]);
   useEffect(() => {
-    if (data && pathname === `/app/${slug}` && !data.can("dashboard.view") && data.can("delivery.drive")) {
-      navigate({ to: "/app/$slug/driver", params: { slug }, replace: true });
+    if (!data || pathname !== `/app/${slug}` || data.can("dashboard.view")) return;
+    const firstAllowed = navFor(data.tenant.sector, data.tenant.enabled_modules).find((item) => data.can(item.perm));
+    if (firstAllowed) {
+      navigate({ to: `/app/$slug/${firstAllowed.to}` as never, params: { slug }, replace: true });
     }
   }, [data, pathname, slug, navigate]);
   if (isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
@@ -118,10 +120,6 @@ function TenantLayout() {
     </div>
   );
 
-  if (pathname === `/app/${slug}` && !data.can("dashboard.view") && data.can("delivery.drive")) {
-    return <div className="flex min-h-[60vh] items-center justify-center text-sm text-muted-foreground">Ouverture de votre espace livreur…</div>;
-  }
-
   const feats = featsQ.data;
   const locked = (key: string) => { const f = PAGE_FEATURE[key]; return Boolean(f && (!featsQ.isSuccess || !feats || feats[f] !== true)); };
   const seg = pathname.split("/")[3] ?? "";
@@ -132,17 +130,12 @@ function TenantLayout() {
   const allItems = navFor(data.tenant.sector, data.tenant.enabled_modules);
   const items = allItems.filter((n) => data.can(n.perm));
   const bottom = bottomNavFor(items, data.tenant.sector, 4);
-  const routePerms: Record<string, string> = {
-    "": "dashboard.view", orders: "orders.view", cash: "cash.manage", attendance: "rec.attendance", school: "school.manage",
-    kitchen: "kitchen.view", menu: "menu.manage", ingredients: "inventory.manage", reservations: "reservations.manage",
-    delivery: "delivery.manage", driver: "delivery.drive", deliberation: "rec.deliberation", site: "site.edit",
-    reviews: "site.edit", marketing: "marketing.manage", social: "settings.manage", team: "team.manage", finance: "billing.manage", domains: "settings.manage",
-    domains_: "settings.manage", billing: "billing.manage", audit: "audit.view", settings: "settings.manage",
-    customers: "customers.view", messages: "messages.view", "chat-clients": "messages.manage", "customer-email": "messages.manage",
-  };
+  // Resolve every tenant route against the same sector/module/permission registry used by navigation.
+  // Unknown or disabled routes are denied by default (never implicitly public to a tenant member).
   const routeKind = pathname.split("/")[4];
-  const requiredPermission = seg === "m" && routeKind ? `rec.${routeKind}` : routePerms[seg];
-  const routeDenied = Boolean(requiredPermission && !data.can(requiredPermission));
+  const routeItem = allItems.find((item) => item.to === seg || (seg === "m" && routeKind && item.to === `m/${routeKind}`));
+  const requiredPermission = routeItem?.perm;
+  const routeDenied = !requiredPermission || !data.can(requiredPermission);
 
   async function cancelWorkspaceDeletion() {
     const { error } = await db.rpc("cancel_tenant_deletion", { p_tenant: data.tenant.id });
