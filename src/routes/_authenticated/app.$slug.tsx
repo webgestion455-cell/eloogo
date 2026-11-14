@@ -164,7 +164,7 @@ function TenantLayout() {
           <Link to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} onClick={() => setOpen(false)}
             activeOptions={{ exact: n.to === "" }}
             className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground font-semibold" }}>
+            activeProps={{ className: "bg-sidebar-accent text-sidebar-primary font-semibold ring-1 ring-inset ring-sidebar-primary/15" }}>
             <n.icon className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{n.label}</span>{((n.key === "messages" ? unreadCounts.messages : n.key === "chat-clients" ? unreadCounts.chats : 0) > 0) && <span className="grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{Math.min(99, n.key === "messages" ? unreadCounts.messages : unreadCounts.chats)}</span>}{locked(n.key) && <Lock className="h-3 w-3 shrink-0 opacity-60" aria-label="Plan supérieur requis" />}
           </Link></div>
         ))}
@@ -219,7 +219,7 @@ function TenantLayout() {
         {!isPaymentRoute && !open && !conversationOpen && <nav style={{ gridTemplateColumns: `repeat(${bottom.length + 1}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-20 grid min-h-16 border-t border-border/80 bg-background/95 pt-1 pb-[max(.35rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl md:hidden" aria-label="Navigation principale">
           {bottom.map((n) => (
             <Link key={n.key} to={`/app/$slug/${n.to}` as "/app/$slug"} params={{ slug }} activeOptions={{ exact: n.to === "" }}
-              className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]" activeProps={{ className: "text-foreground font-semibold" }}>
+              className="min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] text-muted-foreground transition-colors sm:text-[11px]" activeProps={{ className: "text-primary font-semibold" }}>
               <span className="relative"><n.icon className="h-5 w-5" />{((n.key === "messages" ? unreadCounts.messages : n.key === "chat-clients" ? unreadCounts.chats : 0) > 0) && <span className="absolute -right-2 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[9px] font-bold text-destructive-foreground">{Math.min(99, n.key === "messages" ? unreadCounts.messages : unreadCounts.chats)}</span>}</span><span className="max-w-full truncate px-1">{n.label}</span>
             </Link>
           ))}
