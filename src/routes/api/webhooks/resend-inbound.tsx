@@ -63,7 +63,19 @@ async function notifyPlatformEmailRecipients(conversationId: string, senderName:
       ? "/admin?section=" + section + "&conversation=" + conversationId
       : "/support?section=" + supportSection + "&emailConversation=" + conversationId,
   }));
-  const { error } = await db.from("platform_notifications").insert(rows);
+  const { data: existing, error: lookupError } = await db.from("platform_notifications")
+    .select("user_id,action_url")
+    .eq("event_key", "platform.email.inbound")
+    .in("user_id", rows.map((row) => row.user_id))
+    .in("action_url", rows.map((row) => row.action_url));
+  if (lookupError) {
+    console.error("[resend-inbound] platform email notification lookup failed", { error: lookupError.message, mailboxView, department });
+    return false;
+  }
+  const existingKeys = new Set((existing || []).map((row) => row.user_id + "|" + row.action_url));
+  const pendingRows = rows.filter((row) => !existingKeys.has(row.user_id + "|" + row.action_url));
+  if (!pendingRows.length) return true;
+  const { error } = await db.from("platform_notifications").insert(pendingRows);
   if (error) {
     console.error("[resend-inbound] platform email notification insert failed", { error: error.message, mailboxView, department });
     return false;
@@ -216,7 +228,10 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
             return Response.json({ ok: true, ignored: true, reason: "platform-sender-not-authorized" });
           }
           const { data: duplicate } = await db.from("platform_customer_email_messages").select("id").eq("resend_email_id", emailId).maybeSingle();
-          if (duplicate) return Response.json({ ok: true, duplicate: true });
+          if (duplicate) {
+            const notificationQueued = await notifyPlatformEmailRecipients(conversation.id, conversation.customer_name || sender, conversation.subject || "Réponse reçue", conversation.department || "support", false);
+            return Response.json({ ok: true, duplicate: true, notificationQueued });
+          }
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
@@ -234,8 +249,16 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         }
 
         if (mailboxTarget) {
-          const { data: duplicate } = await db.from("platform_customer_email_messages").select("id").eq("resend_email_id", emailId).maybeSingle();
-          if (duplicate) return Response.json({ ok: true, duplicate: true });
+          const { data: duplicate } = await db.from("platform_customer_email_messages").select("id,conversation_id").eq("resend_email_id", emailId).maybeSingle();
+          if (duplicate) {
+            const { data: existingConversation } = duplicate.conversation_id
+              ? await db.from("platform_customer_email_conversations").select("id,customer_name,subject,department").eq("id", duplicate.conversation_id).maybeSingle()
+              : { data: null };
+            const notificationQueued = existingConversation
+              ? await notifyPlatformEmailRecipients(existingConversation.id, existingConversation.customer_name || sender, existingConversation.subject || "Message reçu", existingConversation.department || mailboxTarget.department, true)
+              : false;
+            return Response.json({ ok: true, duplicate: true, notificationQueued });
+          }
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
