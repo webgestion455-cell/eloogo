@@ -148,11 +148,9 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
   async function markAllRead() {
     const unreadItems = items.filter((item) => !item.read_at);
     if (!unreadItems.length || !userId) return;
-    const ids = unreadItems.filter((item) => !isSupportNotification(item)).map((item) => item.id);
-    if (!ids.length) return;
     const readAt = new Date().toISOString();
     const { error } = await db.from("platform_notifications").update({ read_at: readAt })
-      .eq("user_id", userId).in("id", ids).is("read_at", null);
+      .eq("user_id", userId).not("action_url", "like", "/support%").is("read_at", null);
     if (error) {
       setMessage("Impossible de marquer toutes les alertes comme lues. Réessayez.");
       return;
