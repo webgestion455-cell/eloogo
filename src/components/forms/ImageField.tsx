@@ -10,6 +10,46 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
 
+type UploadProgress = { percent: number; stage: string; speed?: number };
+
+async function uploadWithProgress(path: string, token: string, file: File, onProgress: (progress: number, speed: number) => void): Promise<void> {
+  const { data } = await db.auth.getSession();
+  const accessToken = data.session?.access_token;
+  const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+  if (!accessToken || !apiKey) throw new Error("Session expirée. Reconnectez-vous puis réessayez.");
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  const endpoint = db.storage.url + "/object/upload/sign/" + encodedPath + "?token=" + encodeURIComponent(token);
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const startedAt = Date.now();
+    xhr.open("POST", endpoint);
+    xhr.setRequestHeader("apikey", apiKey);
+    xhr.setRequestHeader("Authorization", "Bearer " + accessToken);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("Cache-Control", "max-age=31536000");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable) return;
+      const elapsed = Math.max((Date.now() - startedAt) / 1000, 0.25);
+      onProgress(Math.min(1, event.loaded / event.total), event.loaded / elapsed);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else {
+        let message = "Échec de l’envoi du fichier vers le stockage.";
+        try {
+          const body = JSON.parse(xhr.responseText) as { message?: string; error?: string };
+          message = body.message || body.error || message;
+        } catch { /* keep fallback */ }
+        reject(new Error(message));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Connexion interrompue pendant l’envoi. Vérifiez Internet puis réessayez."));
+    xhr.onabort = () => reject(new Error("Envoi annulé."));
+    xhr.send(file);
+  });
+}
+
 async function optimizeImage(file: File, forceJpeg = false): Promise<File> {
   if (!forceJpeg && (["image/svg+xml", "image/gif"].includes(file.type) || !file.type.startsWith("image/"))) return file;
   if (typeof createImageBitmap !== "function") {
@@ -66,6 +106,7 @@ async function optimizeImage(file: File, forceJpeg = false): Promise<File> {
 export function ImageField({ label, hint, value, onChange, tenantId, socialCompatible = false, allowVideo = false }: { label: string; hint?: string; value: string; onChange: (v: string) => void; tenantId: string; socialCompatible?: boolean; allowVideo?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const sign = useServerFn(createMediaUpload);
   const preview = useServerFn(createMediaPreviewUrls);
@@ -126,18 +167,21 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     const maxBytes = isVideo ? 256 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
+    setUploadProgress({ percent: 1, stage: isVideo ? "Initialisation de la vidéo" : "Préparation du fichier" });
     try {
       if (isVideo) {
-        const prepared = await prepareVideoForElooGo(file);
+        const prepared = await prepareVideoForElooGo(file, (progress) => {
+          setUploadProgress({ percent: Math.min(79, Math.round(6 + progress * 73)), stage: "Conversion et optimisation vidéo" });
+        });
         const mime = prepared.file.type;
         const videoExt = mime === "video/mp4" ? "mp4" : mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : "";
         if (!videoExt) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
         if (prepared.file.size > 48 * 1024 * 1024) throw new Error("La vidéo préparée dépasse 48 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
-        const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, prepared.file, {
-          contentType: mime, cacheControl: "31536000",
+        setUploadProgress({ percent: 80, stage: "Envoi sécurisé vers ElooGo" });
+        await uploadWithProgress(path, token, prepared.file, (progress, speed) => {
+          setUploadProgress({ percent: Math.min(99, 80 + Math.round(progress * 19)), stage: "Envoi sécurisé vers ElooGo", speed });
         });
-        if (error) throw error;
         onChange(`/api/public/media/${path}`);
         toast.success(prepared.info.converted ? "Vidéo optimisée sur cet appareil et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
         return;
@@ -147,14 +191,16 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       const fromType = optimized.type.split("/")[1]?.replace("svg+xml", "svg").replace("jpeg", "jpg").replace("quicktime", "mov") ?? "jpg";
       const ext = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(fromName) ? fromName : fromType;
       const { path, token } = await sign({ data: { tenantId, ext } });
-      const { error } = await db.storage.from("media").uploadToSignedUrl(path, token, optimized, { contentType: optimized.type, cacheControl: "31536000" });
-      if (error) throw error;
+      setUploadProgress({ percent: 5, stage: "Envoi sécurisé vers ElooGo" });
+      await uploadWithProgress(path, token, optimized, (progress, speed) => {
+        setUploadProgress({ percent: Math.min(99, 5 + Math.round(progress * 94)), stage: "Envoi sécurisé vers ElooGo", speed });
+      });
       onChange(`/api/public/media/${path}`);
       toast.success(optimized !== file ? "Image optimisée et envoyée" : "Image envoyée");
     } catch (e) {
       console.error("upload", e);
       toast.error(e instanceof Error ? e.message : "Envoi impossible. Vérifiez le format et la taille du fichier.");
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setUploadProgress(null); }
   }
   return (
     <div className="space-y-1.5">
@@ -197,6 +243,21 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
+      {busy && uploadProgress && (
+        <div className="space-y-1.5 rounded-xl border bg-muted/40 p-3" role="status" aria-live="polite">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="font-medium">{uploadProgress.stage}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{uploadProgress.percent}%</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress.percent}>
+            <div className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out" style={{ width: uploadProgress.percent + "%" }} />
+          </div>
+          <div className="flex justify-between text-[11px] text-muted-foreground">
+            <span>{uploadProgress.speed ? (uploadProgress.speed / (1024 * 1024)).toFixed(2) + " Mo/s" : "Veuillez patienter…"}</span>
+            <span>Ne fermez pas cette fenêtre</span>
+          </div>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (256 Mo maximum avant préparation, 48 Mo après conversion H.264/AAC). Les vidéos importées sont converties en MP4 lisible sur mobile." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
