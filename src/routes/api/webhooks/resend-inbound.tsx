@@ -107,7 +107,7 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         if (!secret || !apiKey) return Response.json({ error: "Webhook not configured" }, { status: 503 });
         if (!(await verifySignature(rawBody, request, secret))) return Response.json({ error: "Invalid signature" }, { status: 401 });
 
-        let event: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; subject?: string } };
+        let event: { type?: string; data?: { email_id?: string; from?: string; to?: string[]; cc?: string[]; subject?: string } };
         try { event = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid payload" }, { status: 400 }); }
         if (event.type !== "email.received") return Response.json({ ok: true, ignored: true });
 
@@ -132,7 +132,22 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
           const conversationId = platformTarget[1];
           const { data: conversation, error: lookupError } = await db.from("platform_customer_email_conversations").select("id,customer_name,customer_email").eq("id", conversationId).maybeSingle();
           if (lookupError) return Response.json({ error: "Platform conversation lookup failed" }, { status: 500 });
-          if (!conversation || String(conversation.customer_email || "").trim().toLowerCase() !== sender) return Response.json({ ok: true, ignored: true });
+          if (!conversation) {
+            console.warn("[resend-inbound] platform conversation not found", { emailId, conversationId });
+            return Response.json({ ok: true, ignored: true, reason: "platform-conversation-not-found" });
+          }
+          const primaryEmail = String(conversation.customer_email || "").trim().toLowerCase();
+          const ccRecipients = (Array.isArray(event.data?.cc) ? event.data.cc : []).map((value) => String(value).trim().toLowerCase());
+          const senderDomain = sender.split("@")[1] || "";
+          const primaryDomain = primaryEmail.split("@")[1] || "";
+          // Some organizations reply from an employee mailbox while keeping the original
+          // contact address copied. Accept that delegate only when the original address
+          // is explicitly present in CC and both addresses belong to the same domain.
+          const authorizedDelegate = Boolean(primaryEmail && ccRecipients.includes(primaryEmail) && senderDomain && senderDomain === primaryDomain);
+          if (primaryEmail !== sender && !authorizedDelegate) {
+            console.warn("[resend-inbound] platform reply sender not authorized", { emailId, conversationId, sender, primaryEmail, ccRecipients });
+            return Response.json({ ok: true, ignored: true, reason: "platform-sender-not-authorized" });
+          }
           const { data: duplicate } = await db.from("platform_customer_email_messages").select("id").eq("resend_email_id", emailId).maybeSingle();
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
