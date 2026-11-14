@@ -237,7 +237,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
         <BellRing className="h-5 w-5" strokeWidth={1.9} />
         {unread > 0 && <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{unread > 99 ? "99+" : unread}</span>}
       </Button>
-      {open && <div className="fixed right-2 top-16 z-[100] flex max-h-[calc(100dvh-5.5rem)] w-[min(96vw,410px)] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:right-4">
+      {open && <div className="fixed inset-x-3 top-[4.5rem] z-[100] mx-auto flex max-h-[calc(100dvh-5.5rem)] w-auto max-w-[410px] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-2xl sm:inset-x-auto sm:right-4 sm:mx-0 sm:w-[min(96vw,410px)]">
         <div className="flex items-center justify-between gap-3 border-b p-4">
           <div><h2 className="font-semibold">Alertes de la plateforme</h2><p className="mt-0.5 text-xs text-muted-foreground">{unread ? `${unread} non lue(s)` : "Vous êtes à jour"}</p></div>
           <div className="flex items-center gap-1">
