@@ -107,6 +107,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+  const [videoPreviewSrc, setVideoPreviewSrc] = useState("");
   const [mode, setMode] = useState<"upload" | "url">("upload");
   const sign = useServerFn(createMediaUpload);
   const preview = useServerFn(createMediaPreviewUrls);
@@ -117,6 +118,23 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
 
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
   useEffect(() => { previewRef.current = preview; signRef.current = sign; }, [preview, sign]);
+
+  // Draft media is private: use a short-lived signed URL for editor previews.
+  useEffect(() => {
+    let active = true;
+    setVideoPreviewSrc("");
+    if (!/\\.(mp4|mov|webm)(?:[?#]|$)/i.test(value)) return () => { active = false; };
+    const prefix = "/api/public/media/";
+    if (!value.startsWith(prefix)) {
+      setVideoPreviewSrc(value.startsWith(tenantId + "/") ? prefix + value : value);
+      return () => { active = false; };
+    }
+    const path = value.slice(prefix.length);
+    void previewRef.current({ data: { tenantId, paths: [path] } })
+      .then((result) => { if (active) setVideoPreviewSrc(result.urls[path] ?? ""); })
+      .catch(() => { if (active) setVideoPreviewSrc(""); });
+    return () => { active = false; };
+  }, [value, tenantId]);
 
   // Existing PNG/WebP/AVIF menu and catalogue images are converted once when opened
   // for editing, so users do not have to re-upload them to publish on Instagram.
@@ -225,7 +243,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       </div>
       <div className="flex items-center gap-3">
         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">
-          {value ? (/\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) ? <video src={value.startsWith(tenantId + "/") ? "/api/public/media/" + value : value} className="h-full w-full object-cover" muted playsInline controls preload="metadata" /> : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
+          {value ? (/\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) ? (videoPreviewSrc ? <video src={videoPreviewSrc} className="h-full w-full object-cover" muted playsInline controls preload="metadata" /> : <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />) : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
