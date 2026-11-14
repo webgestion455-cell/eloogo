@@ -109,6 +109,10 @@ function TenantCustomerEmail() {
     scrollToLatest();
   }, [selectedId, messages.data?.messages?.length, messages.data?.emailHtml]);
   useEffect(() => {
+    window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: conversationMode } }));
+    return () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } }));
+  }, [conversationMode]);
+  useEffect(() => {
     if (!conversationMode) return;
     const previous = { htmlOverflow: document.documentElement.style.overflow, bodyOverflow: document.body.style.overflow };
     document.documentElement.style.overflow = "hidden";
@@ -118,6 +122,21 @@ function TenantCustomerEmail() {
   if (!can("messages.manage")) return <Forbidden />;
 
   const filtered = (conversations.data ?? []).filter((item) => !search || [item.customer_name, item.customer_email, item.subject, item.last_message_preview].some((value) => (value || "").toLowerCase().includes(search.toLowerCase())));
+
+  async function updateConversationStatus(status: "open" | "closed") {
+    if (!selected) return;
+    const { error } = await supabase.from("tenant_customer_email_conversations").update({ status, updated_at: new Date().toISOString() }).eq("tenant_id", tenant.id).eq("id", selected.id);
+    if (error) { toast.error("Impossible de modifier le statut de la conversation."); return; }
+    await qc.invalidateQueries({ queryKey: ["tenant-customer-email-conversations", tenant.id] });
+    toast.success(status === "closed" ? "Conversation clôturée." : "Conversation rouverte.");
+  }
+  function startNewWithSameContact() {
+    if (!selected) return;
+    setCustomerName(selected.customer_name || "");
+    setCustomerEmail(selected.customer_email);
+    setSubject("Re: " + selected.subject);
+    setSelectedId(null); setCompose(true); setBody(""); setImageFiles([]);
+  }
 
   async function saveEmailProfile(event: React.FormEvent) {
     event.preventDefault(); setSavingProfile(true);
@@ -207,7 +226,7 @@ function TenantCustomerEmail() {
             <div className="mt-auto flex justify-end border-t pt-3"><Button type="submit" disabled={sending || (!body.replace(/<[^>]*>/g, "").trim()&&!imageFiles.length)}>{sending?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}{sending?"Envoi…":"Envoyer l’e-mail"}</Button></div>
           </form>
         </> : selected ? <>
-          <header className="flex shrink-0 items-center gap-3 border-b p-4"><Button variant="ghost" size="icon" onClick={()=>{setSelectedId(null);setBody("");}} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0"><h2 className="truncate font-semibold">{selected.customer_name || selected.customer_email}</h2><p className="break-all text-xs text-muted-foreground">{selected.customer_email} · {selected.subject}</p></div></header>
+          <header className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3 sm:gap-3 sm:p-4"><Button variant="ghost" size="icon" onClick={()=>{setSelectedId(null);setBody("");}} aria-label="Retour"><ArrowLeft className="h-4 w-4"/></Button><span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted"><img src={fallbackCustomer} alt="" className="h-full w-full object-cover"/></span><div className="min-w-0 flex-1"><h2 className="truncate font-semibold">{selected.customer_name || selected.customer_email}</h2><p className="truncate text-xs text-muted-foreground">{selected.customer_email} · {selected.subject}</p></div><div className="flex w-full flex-wrap gap-2 sm:w-auto sm:ml-auto"><Button type="button" size="sm" variant="outline" onClick={startNewWithSameContact}><Plus className="mr-1.5 h-3.5 w-3.5"/>Nouvelle conversation</Button><Button type="button" size="sm" variant="outline" onClick={()=>void updateConversationStatus(selected.status === "open" ? "closed" : "open")}>{selected.status === "open" ? "Clôturer" : "Rouvrir"}</Button></div></header>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {messages.isLoading && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin"/></div>}
             {messages.isError && <p className="p-4 text-sm text-destructive">Impossible de charger les messages. Réessayez.</p>}
