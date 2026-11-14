@@ -9,7 +9,7 @@ import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 import { getPlatformEmailMailbox } from "@/lib/platform-email-mailboxes";
 
 const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(["image/jpeg","image/png","image/webp"]),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
-const startSchema=z.object({action:z.literal("start"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),mailboxAddress:z.enum(["support@eloogo.app","security@eloogo.app","contact@eloogo.app","billing@eloogo.app","partnerships@eloogo.app","sales@eloogo.app","privacy@eloogo.app","abuse@eloogo.app","info@eloogo.app"]).default("support@eloogo.app"),bodyHtml:z.string().max(17980).default(""),attachments:z.array(outgoingImageSchema).max(3).default([])});
+const startSchema=z.object({action:z.literal("start"),conversationType:z.enum(["external","mailbox"]).default("external"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),mailboxAddress:z.enum(["support@eloogo.app","security@eloogo.app","contact@eloogo.app","billing@eloogo.app","partnerships@eloogo.app","sales@eloogo.app","privacy@eloogo.app","abuse@eloogo.app","info@eloogo.app"]).default("support@eloogo.app"),bodyHtml:z.string().max(17980).default(""),attachments:z.array(outgoingImageSchema).max(3).default([])});
 const replySchema=z.object({action:z.literal("reply"),conversationId:z.string().uuid(),bodyHtml:z.string().max(18000).default(""),attachments:z.array(outgoingImageSchema).max(3).default([])});
 const statusSchema=z.object({action:z.literal("status"),conversationId:z.string().uuid(),status:z.enum(["open","closed"])});
 function esc(v:string){return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
@@ -70,7 +70,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const id=new URL(request.url).searchParams.get("conversationId");
   if(id){const {data:conversation,error}=await db.from("platform_customer_email_conversations").select("*").eq("id",id).maybeSingle();if(error||!conversation||!canAccessDepartment(user,conversation.department||"support"))return Response.json({error:"Conversation introuvable."},{status:404});const {data:messages,error:me}=await db.from("platform_customer_email_messages").select("*").eq("conversation_id",id).order("created_at",{ascending:true}).limit(200);if(me)return Response.json({error:"Impossible de charger les messages."},{status:500});const enriched=await Promise.all((messages||[]).map(async (message:any)=>({...message,attachments:await signInboundEmailAttachments(message.attachments)})));
   return Response.json({conversation,messages:enriched,emailHtml:renderThread(await createCustomerAttachmentLinks(messages||[],"platform"),false,await platformEmailLogo())});}
-  let listQuery=db.from("platform_customer_email_conversations").select("id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at,mailbox_address,department").order("last_message_at",{ascending:false}).limit(500);
+  const view=new URL(request.url).searchParams.get("view")==="mailboxes"?"mailbox":"external";\n  let listQuery=db.from("platform_customer_email_conversations").select("id,customer_name,customer_email,subject,status,last_message_at,last_message_preview,created_at,mailbox_address,department,conversation_type").eq("conversation_type",view).order("last_message_at",{ascending:false}).limit(500);
   if(!user._emailAccess.admin&&!user._emailAccess.support&&user._emailAccess.security)listQuery=listQuery.eq("department","security");
   else if(!user._emailAccess.admin&&!user._emailAccess.security)listQuery=listQuery.neq("department","security");
   const {data,error}=await listQuery;
@@ -112,7 +112,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
    recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\r\n]/g," ").slice(0,180);
    const mailbox=getPlatformEmailMailbox(start.data.mailboxAddress);
    if(!canAccessDepartment(user,mailbox.department))return Response.json({error:"Vous n’avez pas accès à cette boîte de réception."},{status:403});
-   const {data,error}=await db.from("platform_customer_email_conversations").insert({customer_name:start.data.customerName,customer_email:recipient,subject,created_by:user.id,mailbox_address:mailbox.address,department:mailbox.department}).select("*").single();
+   const {data,error}=await db.from("platform_customer_email_conversations").insert({customer_name:start.data.customerName,customer_email:recipient,subject,created_by:user.id,mailbox_address:mailbox.address,department:mailbox.department,conversation_type:start.data.conversationType}).select("*").single();
    if(error||!data)return Response.json({error:"Impossible de créer la conversation."},{status:500});
    conversation=data;
   }else{
