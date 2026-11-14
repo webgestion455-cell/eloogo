@@ -23,7 +23,9 @@ export function getPlatformEmailMailbox(address: string | null | undefined) {
 
 export function resolvePlatformEmailMailbox(recipients: string[]) {
   for (const recipient of recipients) {
-    const mailbox = PLATFORM_EMAIL_MAILBOXES.find((item) => item.address === String(recipient).trim().toLowerCase());
+    const raw = String(recipient).trim().toLowerCase();
+    const normalized = raw.match(/<([^>]+)>/)?.[1]?.trim() || raw;
+    const mailbox = PLATFORM_EMAIL_MAILBOXES.find((item) => item.address === normalized);
     if (mailbox) return mailbox;
   }
   return null;
