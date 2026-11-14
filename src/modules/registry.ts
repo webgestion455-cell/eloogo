@@ -85,7 +85,7 @@ export const NAV: NavItem[] = [
   { to: "social", key: "social", label: "Réseaux sociaux", icon: Share2, perm: "settings.manage", module: "core" },
   { to: "messages", key: "messages", label: "Messagerie", icon: MessageSquareText, perm: "messages.view", module: "core" },
   { to: "customer-email", key: "customer-email", label: "E-mails clients", icon: MessageSquareText, perm: "messages.manage", module: "core" },
-  { to: "communication-settings", key: "communication-settings", label: "Identité des communications", icon: Settings2, perm: "messages.manage", module: "core" },
+  { to: "communication-settings", key: "communication-settings", label: "Identité des communications", icon: Settings, perm: "messages.manage", module: "core" },
   { to: "live-messages", key: "live-messages", label: "Messages & crédits", icon: Wallet, perm: "billing.manage", module: "core" },
   { to: "chat-clients", key: "customer-chat", label: "Chat clients", icon: MessageCircle, perm: "messages.manage", module: "core" },
   { to: "team", key: "team", label: "Équipe", icon: UserCog, perm: "team.manage", module: "core" },
