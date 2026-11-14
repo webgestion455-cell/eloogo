@@ -27,12 +27,26 @@ function SupportWorkspace() {
   const [section, setSection] = useState<Section>(() => {
     if (typeof window === "undefined") return "overview";
     const params = new URLSearchParams(window.location.search);
-    return params.get("conversation") || params.get("section") === "inbox" ? "inbox" : "overview";
+    if (params.get("emailConversation") || params.get("section") === "emails") return "emails";
+    return params.get("conversation") || params.get("publicConversation") || params.get("contact") || params.get("section") === "inbox" ? "inbox" : "overview";
   });
   const [initialConversationId] = useState<string | undefined>(() => {
     if (typeof window === "undefined") return undefined;
-    const value = new URLSearchParams(window.location.search).get("conversation") || "";
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get("conversation") || params.get("publicConversation") || params.get("contact") || "";
     return /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+  });
+  const [initialEmailConversationId] = useState<string | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    const value = new URLSearchParams(window.location.search).get("emailConversation") || "";
+    return /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+  });
+  const [initialInboxTab] = useState<"business" | "public" | "contact">(() => {
+    if (typeof window === "undefined") return "business";
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "public" || params.has("publicConversation")) return "public";
+    if (params.get("tab") === "contact" || params.has("contact")) return "contact";
+    return "business";
   });
   const [moreOpen, setMoreOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
@@ -143,8 +157,8 @@ function SupportWorkspace() {
           <section><h3 className="text-sm font-semibold">Activité en cours</h3><div className="mt-3 grid grid-cols-2 gap-x-5 sm:grid-cols-4">{[{label:"Demandes entreprises",value:stats.data?.business,icon:Building2},{label:"Visiteurs à accompagner",value:stats.data?.visitors,icon:Headset},{label:"Formulaires à traiter",value:stats.data?.contacts,icon:Mail},{label:"Conversations e-mail",value:stats.data?.emails,icon:Inbox}].map(item=><div key={item.label} className="min-w-0 border-t py-4"><div className="flex items-center gap-2 text-muted-foreground"><item.icon className="h-4 w-4 shrink-0"/><p className="text-xs sm:text-sm">{item.label}</p></div><p className="mt-2 text-2xl font-semibold tabular-nums">{stats.isLoading?"—":item.value===null?"—":item.value??0}</p></div>)}</div></section>
           <section className="border-t pt-4"><h3 className="text-sm font-semibold">Accès rapides</h3><div className="mt-2 divide-y">{[{id:"inbox" as Section,title:"Demandes et conversations",description:"Entreprises, visiteurs et formulaires de contact",icon:Inbox},{id:"emails" as Section,title:"Correspondance externe",description:"Répondre aux e-mails et suivre les échanges",icon:Mail},{id:"resources" as Section,title:"Ressources de l’équipe",description:"Procédures, réponses prêtes à insérer et calendrier SLA",icon:BookOpen},{id:"operations" as Section,title:"Qualité et délais",description:"Suivi SLA, escalades et satisfaction client",icon:Activity}].map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className="flex w-full items-center gap-3 py-4 text-left hover:bg-muted/30"><item.icon className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0 flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-0.5 block text-xs text-muted-foreground">{item.description}</span></span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground"/></button>)}</div></section>
         </>}
-        {section === "inbox" && <section className="flex h-[calc(100dvh-190px)] min-h-[520px] flex-col gap-3"><div className="shrink-0"><h2 className="text-xl font-semibold">Boîte de réception</h2><p className="text-sm text-muted-foreground">Entreprises, visiteurs et demandes de contact.</p></div><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialConversationId={initialConversationId} /></div></section>}
-        {section === "emails" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">E-mails externes</h2><p className="text-sm text-muted-foreground">Historique des correspondances et réponses envoyées depuis ElooGo.</p></div><PlatformCustomerEmailInbox/></section>}
+        {section === "inbox" && <section className="flex h-[calc(100dvh-190px)] min-h-[520px] flex-col gap-3"><div className="shrink-0"><h2 className="text-xl font-semibold">Boîte de réception</h2><p className="text-sm text-muted-foreground">Entreprises, visiteurs et demandes de contact.</p></div><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialConversationId={initialConversationId} initialTab={initialInboxTab} /></div></section>}
+        {section === "emails" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">E-mails externes</h2><p className="text-sm text-muted-foreground">Historique des correspondances et réponses envoyées depuis ElooGo.</p></div><PlatformCustomerEmailInbox initialConversationId={initialEmailConversationId}/></section>}
         {section === "resources" && <section className="min-w-0"><div className="mb-3 border-b pb-3"><h2 className="text-xl font-semibold">Ressources du support</h2><p className="text-sm text-muted-foreground">Documentation interne, réponses prédéfinies et calendrier de service.</p></div><SupportResources isAdmin={access.data.admin}/></section>}
         {section === "team" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Équipe et départements</h2><p className="text-sm text-muted-foreground">Invitations, affectations et accès des collaborateurs.</p></div>{access.data.admin ? <PlatformStaffManager/> : <div className="py-5"><p className="font-semibold">Gestion des membres réservée à l’administrateur</p><p className="mt-1 text-sm text-muted-foreground">Un administrateur ElooGo gère les invitations et les permissions de l’équipe.</p></div>}</section>}
         {section === "identity" && <section className="min-w-0 space-y-5"><div className="border-b pb-3"><h2 className="text-xl font-semibold">Identité et signatures</h2><p className="text-sm text-muted-foreground">Identité commune des e-mails ElooGo et profil professionnel de l’agent.</p></div>{access.data.admin && <PlatformEmailBrandSettings/>}<SupportAgentProfile/></section>}
