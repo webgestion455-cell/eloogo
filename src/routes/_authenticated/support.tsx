@@ -101,7 +101,7 @@ function SupportWorkspace() {
         <div className="hidden min-w-0 lg:block"><p className="text-xs text-muted-foreground">ElooGo / Centre de support</p><h1 className="truncate text-lg font-semibold">{current.label}</h1></div>
         <div className="flex items-center gap-2"><PlatformNotificationBell/><Button asChild variant="outline" size="sm" className="hidden sm:inline-flex"><Link to="/admin">Superadmin <ArrowUpRight className="ml-1 h-3.5 w-3.5"/></Link></Button><Button variant="ghost" size="icon" onClick={() => void signOut()} aria-label="Déconnexion" className="lg:hidden"><LogOut className="h-4 w-4"/></Button></div>
       </header>
-      <nav className="grid grid-cols-6 gap-1 border-b bg-background p-2 lg:hidden" aria-label="Navigation mobile du support">
+      <nav className="grid grid-cols-3 gap-1 border-b bg-background p-2 sm:grid-cols-6 lg:hidden" aria-label="Navigation mobile du support">
         {nav.map(item => <button key={item.id} onClick={() => setSection(item.id)} className={"flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[10px] " + (section === item.id ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground")}><item.icon className="h-4 w-4"/><span className="w-full truncate text-center">{item.id === "overview" ? "Accueil" : item.id === "inbox" ? "Tickets" : item.id === "emails" ? "E-mails" : item.id === "team" ? "Équipe" : item.id === "identity" ? "Identité" : "Pilotage"}</span></button>)}
       </nav>
       <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 p-3 pb-24 sm:p-5 lg:p-7">
