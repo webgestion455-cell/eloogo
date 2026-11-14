@@ -46,6 +46,19 @@ export async function storeInboundEmailAttachments(emailId: string, scope: "plat
   return stored;
 }
 
+export async function storeOutboundEmailAttachments(files: Array<{id:string;filename:string;contentType:string;content:string}>, scope: "platform" | "tenant", ownerId: string, conversationId: string) {
+  const stored = await Promise.all(files.map(async (file) => {
+    const binary = atob(file.content);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const safeName = file.filename.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 120) || "image";
+    const path = scope + "/" + ownerId + "/" + conversationId + "/out-" + file.id + "-" + safeName;
+    const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: file.contentType, upsert: true });
+    if (error) throw new Error("Impossible d’enregistrer la pièce jointe : " + error.message);
+    return { id: file.id, filename: file.filename.slice(0,180), content_type: file.contentType, size: bytes.length, is_image: true, sent_as_email: true, storage_path: path };
+  }));
+  return stored;
+}
+
 export async function signInboundEmailAttachments(value: unknown) {
   if (!Array.isArray(value)) return [];
   return Promise.all(value.filter((item: any) => item && typeof item === "object").map(async (item: any) => {
