@@ -113,6 +113,24 @@ export function ElooGoPublicSupportInbox({ fullScreen = false, initialConversati
     if (error) return toast.error("Impossible de modifier le statut.");
     toast.success(status === "resolved" ? "Demande clôturée." : "Demande rouverte.");
     await qc.invalidateQueries({ queryKey: ["admin-eloogo-public-support-threads"] });
+    if (status === "resolved") {
+      try {
+        const { data: token, error } = await db.rpc("create_eloogo_support_satisfaction_invite", { p_conversation_id: null, p_public_conversation_id: selected.id });
+        if (error) throw error;
+        if (!token) { toast.message("Une invitation de satisfaction existe déjà pour ce visiteur."); return; }
+        const { data: session } = await supabase.auth.getSession();
+        const response = await fetch("/api/internal/support-satisfaction-email", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (session.session?.access_token || "") },
+          body: JSON.stringify({ publicConversationId: selected.id, token }),
+        });
+        const result = await response.json().catch(() => ({})) as { error?: string; sent?: boolean };
+        if (!response.ok || !result.sent) throw new Error(result.error || "Invitation non envoyée.");
+        toast.success("Invitation de satisfaction envoyée au visiteur.");
+        await qc.invalidateQueries({ queryKey: ["support-satisfaction-surveys"] });
+      } catch (error) {
+        toast.error("Demande clôturée, mais l’invitation de satisfaction n’a pas été envoyée : " + (error instanceof Error ? error.message : "erreur d’envoi"));
+      }
+    }
   }
   const filtered = (threads.data ?? []).filter((thread) => !search || (thread.visitor_name + " " + (thread.visitor_email ?? "") + " " + thread.subject).toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   return <section className={fullScreen ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-background" : "overflow-hidden rounded-2xl border bg-background"}>
