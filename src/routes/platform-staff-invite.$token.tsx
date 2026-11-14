@@ -16,7 +16,6 @@ export const Route = createFileRoute("/platform-staff-invite/$token")({
 
 function PlatformStaffInvitePage() {
   const { token } = Route.useParams();
-  const navigate = useNavigate();
   const [loading,setLoading] = useState(true);
   const [invite,setInvite] = useState<{valid:boolean;email?:string;displayName?:string;departments?:string[];professionalTitle?:string|null}|null>(null);
   const [mode,setMode] = useState<"signup"|"login">("signup");
