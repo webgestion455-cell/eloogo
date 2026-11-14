@@ -237,11 +237,30 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
   async function updateThread(patch: Record<string, unknown>, success: string) {
     if (!selected) return;
     const { error } = await dbAny.from("eloogo_support_conversations").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", selected.id);
-    if (error) return toast.error("Impossible de mettre à jour cette demande.");
+    if (error) { toast.error("Impossible de mettre à jour cette demande."); return false; }
     toast.success(success);
     await qc.invalidateQueries({ queryKey: ["admin-eloogo-support-threads"] });
+    return true;
   }
-  async function resolveThread() { await updateThread({ status: "resolved" }, "Demande résolue."); }
+  async function resolveThread() {
+    if (!selected || !(await updateThread({ status: "resolved" }, "Demande résolue."))) return;
+    try {
+      const { data: token, error } = await db.rpc("create_eloogo_support_satisfaction_invite", { p_conversation_id: selected.id, p_public_conversation_id: null });
+      if (error) throw error;
+      if (!token) { toast.message("Une invitation de satisfaction existe déjà pour cette demande."); return; }
+      const { data: session } = await supabase.auth.getSession();
+      const response = await fetch("/api/internal/support-satisfaction-email", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (session.session?.access_token || "") },
+        body: JSON.stringify({ conversationId: selected.id, token }),
+      });
+      const result = await response.json().catch(() => ({})) as { error?: string; sent?: boolean };
+      if (!response.ok || !result.sent) throw new Error(result.error || "Invitation non envoyée.");
+      toast.success("Invitation de satisfaction envoyée au client.");
+      await qc.invalidateQueries({ queryKey: ["support-satisfaction-surveys"] });
+    } catch (error) {
+      toast.error("Demande clôturée, mais l’invitation de satisfaction n’a pas été envoyée : " + (error instanceof Error ? error.message : "erreur d’envoi"));
+    }
+  }
 
   return (
     <Tabs key={initialTab} defaultValue={initialTab} className={fullScreen ? "flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden" : "w-full space-y-4"}>
