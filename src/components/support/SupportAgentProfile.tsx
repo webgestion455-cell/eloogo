@@ -80,7 +80,7 @@ export function SupportAgentProfile() {
   }
 
   return (
-    <section className="rounded-2xl border bg-background p-4 sm:p-5">
+    <section className="border-y py-4 sm:py-5">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserRound className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
