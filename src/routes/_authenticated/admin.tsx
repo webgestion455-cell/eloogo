@@ -231,10 +231,10 @@ function Admin() {
           {tab === "templates" && <TemplateEditor />}
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
-          {tab === "business-discussions" && <MessagesView initialTab="business" initialConversationId={targetConversationId} />}
-          {tab === "business-outreach" && <MessagesView initialTab="business" startNewConversation /> }
-          {tab === "site-visitors" && <MessagesView initialTab="public" />}
-          {tab === "contact-forms" && <MessagesView initialTab="contact" />}
+          {tab === "business-discussions" && <MessagesView initialTab="business" initialConversationId={targetConversationId} conversationOpen={conversationOpen} />}
+          {tab === "business-outreach" && <MessagesView initialTab="business" startNewConversation conversationOpen={conversationOpen} /> }
+          {tab === "site-visitors" && <MessagesView initialTab="public" conversationOpen={conversationOpen} />}
+          {tab === "contact-forms" && <MessagesView initialTab="contact" conversationOpen={conversationOpen} />}
           {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
           {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} />}
           
@@ -614,10 +614,10 @@ function FlagsView() {
   );
 }
 
-function MessagesView({ initialTab, initialConversationId, startNewConversation = false }: { initialTab: "business" | "public" | "contact"; initialConversationId?: string; startNewConversation?: boolean }) {
+function MessagesView({ initialTab, initialConversationId, startNewConversation = false, conversationOpen = false }: { initialTab: "business" | "public" | "contact"; initialConversationId?: string; startNewConversation?: boolean; conversationOpen?: boolean }) {
   const titles = { business: startNewConversation ? "Prise de contact avec une entreprise" : "Discussions avec les entreprises", public: "Assistance aux visiteurs du site", contact: "Demandes du formulaire de contact" };
   const descriptions = { business: startNewConversation ? "Initiez un échange officiel avec une entreprise. Les réponses seront ensuite suivies dans les discussions entreprises." : "Échanges privés entrants et sortants avec les entreprises.", public: "Questions reçues depuis le widget public du site ElooGo.", contact: "Demandes reçues via le formulaire officiel de contact." };
-  return <section className="flex min-h-[min(78dvh,860px)] min-w-0 flex-col gap-3"><header className="min-w-0"><h1 className="text-xl font-semibold sm:text-2xl">{titles[initialTab]}</h1><p className="mt-1 text-sm text-muted-foreground">{descriptions[initialTab]}</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen hideTabs initialTab={initialTab} initialConversationId={initialConversationId} startNewConversation={startNewConversation} /></div></section>;
+  return <section className={`flex min-h-[min(78dvh,860px)] min-w-0 flex-col ${conversationOpen ? "gap-0" : "gap-3"}`}>{!conversationOpen && <header className="min-w-0"><h1 className="text-xl font-semibold sm:text-2xl">{titles[initialTab]}</h1><p className="mt-1 text-sm text-muted-foreground">{descriptions[initialTab]}</p></header>}<div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen hideTabs initialTab={initialTab} initialConversationId={initialConversationId} startNewConversation={startNewConversation} /></div></section>;
 }
 
 function LogsView() {
