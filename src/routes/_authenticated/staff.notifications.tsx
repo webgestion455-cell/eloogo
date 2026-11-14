@@ -69,10 +69,9 @@ function PlatformNotificationsPage() {
     if (item.action_url?.startsWith("/") && !item.action_url.startsWith("//")) void navigate({ to: item.action_url as never });
   }
   async function markAll() {
-    const ids = items.filter(item => !supportScope || isSupportNotification(item)).filter(item => !item.read_at).map(item => item.id);
-    if (!ids.length) return;
     const readAt = new Date().toISOString();
-    const { error } = await db.from("platform_notifications").update({ read_at: readAt }).eq("user_id", userId).in("id", ids).is("read_at", null);
+    const baseUpdate = db.from("platform_notifications").update({ read_at: readAt }).eq("user_id", userId).is("read_at", null);
+    const { error } = await (supportScope ? baseUpdate.like("action_url", "/support%") : baseUpdate);
     if (!error) setItems(previous => previous.map(item => item.read_at ? item : { ...item, read_at: readAt }));
   }
   return <main className="mx-auto w-full max-w-4xl space-y-6 p-4 pb-24 md:p-8">
