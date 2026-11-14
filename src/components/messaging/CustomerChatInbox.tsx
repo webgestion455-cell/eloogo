@@ -146,7 +146,7 @@ export function CustomerChatInbox() {
     return () => { void supabase.removeChannel(channel); };
   }, [tenant.id, selectedId, qc, can]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messagesQ.data?.length, selectedId]);
+  useEffect(() => {\n    window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: Boolean(selectedId) } }));\n    return () => window.dispatchEvent(new CustomEvent("eloogo:conversation-state", { detail: { open: false } }));\n  }, [selectedId]);\n\n  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messagesQ.data?.length, selectedId]);
 
   useEffect(() => {
     if (!selected || !userId || !messagesQ.data?.length) return;
