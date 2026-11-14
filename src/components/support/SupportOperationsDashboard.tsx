@@ -7,7 +7,7 @@ type AssignmentEvent={id:string;conversation_id:string;previous_assignee:string|
 type Agent={user_id:string;display_name:string;professional_title:string;role:string};
 type Survey={id:string;recipient_name:string;subject:string;rating:number|null;comment:string|null;requested_at:string;submitted_at:string|null};
 type Escalation={id:string;conversation_id:string;metric:string;level:number;due_at:string;escalated_at:string};
-function dateLabel(value:string|null){if(!value)return "Non défini";const d=new Date(value);return Number.isNaN(d.getTime())?"Non défini":new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeStyle:"short"}).format(d);}
+function dateLabel(value:string|null){if(!value)return "Non défini";const d=new Date(value);return Number.isNaN(d.getTime())?"Non défini":new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Porto-Novo"}).format(d);}
 function slaState(due:string|null,completed:string|null){if(completed)return due&&new Date(completed).getTime()>new Date(due).getTime()?{label:"Réalisé en retard",tone:"text-destructive",icon:AlertTriangle}:{label:"Respecté",tone:"text-emerald-700",icon:CheckCircle2};if(!due)return{label:"À calculer",tone:"text-muted-foreground",icon:Clock3};if(new Date(due).getTime()<Date.now())return{label:"En dépassement",tone:"text-destructive",icon:AlertTriangle};return{label:"Dans les délais",tone:"text-sky-700",icon:Timer};}
 function SlaStatus({due,completed}:{due:string|null;completed:string|null}){const s=slaState(due,completed);const Icon=s.icon;return <span className={"inline-flex items-center gap-1 text-xs font-medium "+s.tone}><Icon className="h-3.5 w-3.5"/>{s.label}</span>;}
 export function SupportOperationsDashboard(){
