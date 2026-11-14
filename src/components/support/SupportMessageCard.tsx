@@ -138,7 +138,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
             {isVisitor && <span className="text-[11px] text-slate-500">Visiteur</span>}
           </div>
           <time dateTime={createdAt} className="block pt-[3px] pb-[10px] text-[13px] leading-5 text-[#667085]">{formatMessageDate(createdAt)}</time>
-          <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="w-full min-w-0 max-w-full overflow-hidden font-serif text-[14px] leading-6 text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mb-[14px] [&_p:last-child]:mb-0 [&_ul]:ml-5 [&_ul]:list-disc">
+          <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="w-full min-w-0 max-w-full overflow-hidden font-serif text-[14px] leading-6 text-[#2b2e2f] [overflow-wrap:anywhere] [&_a]:text-blue-700 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mb-[14px] [&_ul]:ml-5 [&_ul]:list-disc">
             {showHtml ? <SafeSupportHtml body={displayBody} /> : displayBody ? <p className="whitespace-pre-wrap break-words"><LinkifiedMessage text={displayBody} /></p> : null}
             {attachmentPath && (
               <div className="mt-3 w-full max-w-full">
@@ -158,7 +158,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
           {isSupport && (
             <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="mt-[35px] flex flex-col text-[14px] leading-[22px] text-[#2b2e2f]">
               <p className="m-0 mb-[8px]">{agentSignoff}</p>
-              <p className="m-0 mb-[8px] font-medium">{author}{agentTitle ? <span className="font-normal"> | {agentTitle}</span> : null}</p>
+              <p className="m-0 mb-[8px] font-normal">{author}{agentTitle ? <span className="font-normal"> | {agentTitle}</span> : null}</p>
               <p className="m-0 font-normal">ELOOGO</p>
             </div>
           )}
