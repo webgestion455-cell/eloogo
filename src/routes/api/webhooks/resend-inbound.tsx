@@ -137,7 +137,6 @@ export const Route = createFileRoute("/api/webhooks/resend-inbound")({
         }
         if (event.type !== "email.received") return Response.json({ ok: true, ignored: true });
 
-        const emailId = event.data?.email_id;
         if (!emailId) return Response.json({ error: "Missing email id" }, { status: 400 });
         const receivedResponse = await fetch("https://api.resend.com/emails/receiving/" + encodeURIComponent(emailId), {
           headers: { Authorization: "Bearer " + apiKey },
