@@ -128,7 +128,7 @@ export function SupportMessageCard({ senderType, senderId, body, createdAt, busi
   }, [expanded]);
 
   return (
-    <article data-sender-id={senderId} style={{ fontFamily: 'Verdana, Arial, sans-serif' }} className="mx-auto w-full min-w-0 max-w-[640px] border-b border-solid border-slate-300 bg-background px-3 py-[18px] last:border-b-0 sm:px-4">
+    <article data-sender-id={senderId} style={{ fontFamily: 'Verdana, Arial, sans-serif' }} className="mx-auto w-full min-w-0 max-w-[640px] border-b border-solid border-slate-300 bg-background px-3 pt-[18px] pb-[14px] last:border-b-0 sm:px-4">
       <div className="flex min-w-0 items-start gap-3.5">
         <ProfileAvatar name={author} src={isSupport ? agent?.avatar_url : null} business={isBusiness} brand={isSupport} />
         <div className="min-w-0 flex-1">
