@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MfaGate } from "@/components/security/MfaGate";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
@@ -24,30 +24,29 @@ export const Route = createFileRoute("/_authenticated/support")({
 type Section = "overview" | "inbox" | "emails" | "resources" | "team" | "identity" | "operations";
 
 function SupportWorkspace() {
-  const [section, setSection] = useState<Section>(() => {
-    if (typeof window === "undefined") return "overview";
+  const [section, setSection] = useState<Section>("overview");
+  const [initialConversationId, setInitialConversationId] = useState<string | undefined>();
+  const [initialEmailConversationId, setInitialEmailConversationId] = useState<string | undefined>();
+  const [initialInboxTab, setInitialInboxTab] = useState<"business" | "public" | "contact">("business");
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("emailConversation") || params.get("section") === "emails") return "emails";
-    return params.get("conversation") || params.get("publicConversation") || params.get("contact") || params.get("section") === "inbox" ? "inbox" : "overview";
-  });
-  const [initialConversationId] = useState<string | undefined>(() => {
-    if (typeof window === "undefined") return undefined;
-    const params = new URLSearchParams(window.location.search);
-    const value = params.get("conversation") || params.get("publicConversation") || params.get("contact") || "";
-    return /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
-  });
-  const [initialEmailConversationId] = useState<string | undefined>(() => {
-    if (typeof window === "undefined") return undefined;
-    const value = new URLSearchParams(window.location.search).get("emailConversation") || "";
-    return /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
-  });
-  const [initialInboxTab] = useState<"business" | "public" | "contact">(() => {
-    if (typeof window === "undefined") return "business";
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("tab") === "public" || params.has("publicConversation")) return "public";
-    if (params.get("tab") === "contact" || params.has("contact")) return "contact";
-    return "business";
-  });
+    const validId = (value: string | null) => value && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
+    const businessId = validId(params.get("conversation"));
+    const publicId = validId(params.get("publicConversation"));
+    const contactId = validId(params.get("contact"));
+    const emailId = validId(params.get("emailConversation"));
+    if (emailId || params.get("section") === "emails") {
+      setSection("emails");
+      setInitialEmailConversationId(emailId);
+      return;
+    }
+    if (businessId || publicId || contactId || params.get("section") === "inbox") {
+      setSection("inbox");
+      setInitialConversationId(businessId || publicId || contactId);
+      if (params.get("tab") === "public" || publicId) setInitialInboxTab("public");
+      else if (params.get("tab") === "contact" || contactId) setInitialInboxTab("contact");
+    }
+  }, []);
   const [moreOpen, setMoreOpen] = useState(false);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const navigate = useNavigate();
