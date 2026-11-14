@@ -86,9 +86,11 @@ export function SupportRichComposer({ onChange, resetKey, disabled = false }: Pr
   }, []);
 
   function sanitizeTemplate(html: string) {
-    return html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
-      .replace(/ on\w+="[^"]*"/gi, "")
-      .replace(/javascript:/gi, "");
+    return html
+      .replace(/<(script|style|iframe|object|embed|form|svg|math)[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+      .replace(/<(script|style|iframe|object|embed|form|svg|math)\b[^>]*\/?\s*>/gi, "")
+      .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/\s+(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi, "");
   }
 
   function insertHtml(html: string) {
