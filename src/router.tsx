@@ -6,10 +6,10 @@ export const getRouter = () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
-        // Poll only operational queries explicitly marked liveUpdates: true.
-        // This avoids refreshing static data and never polls while the tab is hidden.
+        // Refresh only queries explicitly marked liveUpdates: true. Polling updates query data
+        // without reloading the document or resetting local form/composer state.
         refetchInterval: (query) => query.meta?.liveUpdates === true ? 5_000 : false,
-        refetchIntervalInBackground: false,
+        refetchIntervalInBackground: true,
         refetchOnWindowFocus: true,
         refetchOnReconnect: true,
         retry: 1,
