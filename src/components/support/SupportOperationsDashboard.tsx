@@ -23,7 +23,7 @@ function dateLabel(value: string | null) {
   return Number.isNaN(date.getTime()) ? "Non défini" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 function slaState(due: string | null, completed: string | null) {
-  if (completed) return { label: "Respecté", tone: "text-emerald-700 bg-emerald-500/10", icon: CheckCircle2 };
+  if (completed) return due && new Date(completed).getTime() > new Date(due).getTime() ? { label: "Réalisé en retard", tone: "text-destructive bg-destructive/10", icon: AlertTriangle } : { label: "Respecté", tone: "text-emerald-700 bg-emerald-500/10", icon: CheckCircle2 };
   if (!due) return { label: "À calculer", tone: "text-muted-foreground bg-muted", icon: Clock3 };
   if (new Date(due).getTime() < Date.now()) return { label: "En dépassement", tone: "text-destructive bg-destructive/10", icon: AlertTriangle };
   return { label: "Dans les délais", tone: "text-sky-700 bg-sky-500/10", icon: Timer };
