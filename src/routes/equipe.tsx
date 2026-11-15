@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BriefcaseBusiness, CheckCircle2, Code2, Handshake, Headset, Lightbulb, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, CheckCircle2, Code2, Handshake, Headset, ShieldCheck, Users } from "lucide-react";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
 import { Button } from "@/components/ui/button";
 
