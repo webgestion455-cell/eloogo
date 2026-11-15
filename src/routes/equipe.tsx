@@ -33,11 +33,11 @@ const METHOD = [
 function Page() {
   return (
     <MarketingLayout>
-      <PageHero eyebrow="L’ÉQUIPE · ORGANISATION ET RESPONSABILITÉS" title="Une équipe proche du produit et des entreprises." text="ElooGo est aujourd’hui piloté par une direction fondatrice basée au Bénin. Nous présentons notre organisation telle qu’elle est, sans inventer de collaborateurs, de bureaux ou de représentations locales." />
+      <PageHero eyebrow="L’ÉQUIPE · ORGANISATION ET RESPONSABILITÉS" title="Une équipe proche du produit et des entreprises." text="ElooGo est aujourd’hui piloté par une direction fondatrice. Nous présentons notre organisation telle qu’elle est, sans inventer de collaborateurs, de bureaux ou de représentations locales." />
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-10 md:grid-cols-[.85fr_1.15fr] md:py-16">
         <Reveal className="relative overflow-hidden rounded-[2rem] border bg-gradient-to-br from-primary/15 via-muted to-violet-500/10 p-8 md:p-10">
           <div className="mx-auto flex aspect-square max-w-[250px] items-center justify-center rounded-full border border-primary/20 bg-background/70 shadow-inner"><div className="flex h-36 w-36 items-center justify-center rounded-full bg-primary/10"><BriefcaseBusiness className="h-16 w-16 text-primary" /></div></div>
-          <div className="mt-7 text-center"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Organisation actuelle</p><h2 className="mt-2 text-2xl font-semibold">Direction fondatrice</h2><p className="mt-2 text-sm text-muted-foreground">Pilotage depuis le Bénin</p></div>
+          <div className="mt-7 text-center"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Organisation actuelle</p><h2 className="mt-2 text-2xl font-semibold">Direction fondatrice</h2><p className="mt-2 text-sm text-muted-foreground">Pilotage de l’entreprise</p></div>
         </Reveal>
         <Reveal delay={90}>
           <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Une responsabilité directe</p>
@@ -71,8 +71,7 @@ function Page() {
         <Reveal><h2 className="text-3xl font-semibold md:text-4xl">Questions fréquentes</h2></Reveal>
         <div className="mt-7 divide-y rounded-2xl border px-6">{[
           ["Combien de personnes composent l’équipe ElooGo ?", "La communication publique présente l’organisation actuelle autour d’une direction fondatrice. Nous n’affichons pas de chiffre d’effectif qui ne pourrait pas être vérifié."],
-          ["Où se trouve l’équipe ?", "Le pilotage de l’entreprise et de l’accompagnement est assuré depuis le Bénin. Nous ne déclarons pas de bureaux permanents dans d’autres pays."],
-          ["ElooGo travaille-t-il avec des partenaires ?", "Des prestataires et partenaires indépendants peuvent être mobilisés selon les projets, après vérification de leur disponibilité et définition de leur mission."],
+                    ["ElooGo travaille-t-il avec des partenaires ?", "Des prestataires et partenaires indépendants peuvent être mobilisés selon les projets, après vérification de leur disponibilité et définition de leur mission."],
           ["Comment contacter l’équipe ?", "Vous pouvez utiliser la page Contact pour présenter votre besoin. Pour une proposition de collaboration, la page Partenaires est également disponible."],
         ].map(([q, a]) => <details key={q} className="group py-5"><summary className="cursor-pointer list-none pr-6 font-semibold">{q}<span className="float-right text-primary transition group-open:rotate-45">＋</span></summary><p className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">{a}</p></details>)}</div>
       </section>
