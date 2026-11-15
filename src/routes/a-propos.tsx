@@ -48,7 +48,7 @@ function Page() {
           <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Notre raison d’être</p>
           <h2 className="mt-3 text-3xl font-semibold leading-tight md:text-4xl">Rendre les outils numériques plus accessibles, plus lisibles et mieux reliés.</h2>
           <p className="mt-5 leading-7 text-muted-foreground">Une entreprise ne devrait pas avoir à assembler seule une multitude de services pour exister en ligne, organiser son activité et répondre à ses clients. ElooGo vise à réunir ces besoins dans un environnement unique, avec des espaces et des fonctionnalités adaptés au métier de chaque organisation.</p>
-          <p className="mt-4 leading-7 text-muted-foreground">Le produit est développé et piloté depuis le Bénin. Il s’adresse aux entreprises qui souhaitent structurer progressivement leur présence numérique et leurs opérations, quelle que soit leur taille, dans la limite des fonctionnalités effectivement proposées.</p>
+          <p className="mt-4 leading-7 text-muted-foreground">ElooGo s’adresse aux entreprises qui souhaitent structurer progressivement leur présence numérique et leurs opérations, quelle que soit leur taille, dans la limite des fonctionnalités effectivement proposées.</p>
           <Button asChild className="mt-7 rounded-full"><Link to="/fonctionnalites">Explorer les fonctionnalités <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
         </Reveal>
         <Reveal delay={100} className="relative">
@@ -103,7 +103,7 @@ function Page() {
         <div className="mt-7 divide-y rounded-2xl border px-6">{[
           ["À quelles entreprises s’adresse ElooGo ?", "ElooGo s’adresse aux organisations qui souhaitent structurer leur présence en ligne, leurs opérations et leurs échanges clients. Les fonctionnalités proposées varient selon le secteur pris en charge."],
           ["ElooGo est-il un logiciel unique pour tous les métiers ?", "La plateforme repose sur un environnement commun, avec des parcours et des outils qui peuvent différer selon l’activité. La page Secteurs présente les domaines actuellement couverts."],
-          ["Où ElooGo est-il développé et piloté ?", "Le produit est développé et piloté depuis le Bénin. Les demandes provenant d’autres pays sont étudiées selon les modalités d’accompagnement réellement disponibles."],
+          
           ["Comment découvrir la plateforme ?", "Vous pouvez consulter les fonctionnalités et les tarifs, créer un espace ou contacter l’équipe pour demander une présentation adaptée à votre activité."],
         ].map(([q, a]) => <details key={q} className="group py-5"><summary className="cursor-pointer list-none pr-6 font-semibold marker:hidden">{q}<span className="float-right text-primary transition group-open:rotate-45">＋</span></summary><p className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">{a}</p></details>)}</div>
       </section>
