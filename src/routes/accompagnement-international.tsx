@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, Clock3, Globe2, Languages, MapPin, MessageCircle, Monitor, ShieldCheck, Video } from "lucide-react";
+import { ArrowRight, CheckCircle2, Globe2, Languages, MapPin, MessageCircle, Monitor, ShieldCheck, Video } from "lucide-react";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
 import { Button } from "@/components/ui/button";
 
