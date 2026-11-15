@@ -8,6 +8,12 @@ import { ThemeToggle } from "@/lib/theme";
 import bgImg from "@/assets/bg-eloogo.jpg";
 import { PublicSupportChatWidget } from "@/components/support/PublicSupportChatWidget";
 
+const COMPANY_LINKS = [
+  { to: "/a-propos", label: "À propos d’ElooGo" },
+  { to: "/equipe", label: "Notre équipe" },
+  { to: "/accompagnement-international", label: "Accompagnement international" },
+] as const;
+
 const LINKS = [
   { to: "/fonctionnalites", label: "Fonctionnalités" },
   { to: "/secteurs", label: "Secteurs" },
@@ -35,6 +41,7 @@ export function Reveal({ children, className = "", delay = 0 }: { children: Reac
 
 export function MarketingLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [companyOpen, setCompanyOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
@@ -50,6 +57,10 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
             {LINKS.map((l) => (
               <Link key={l.to} to={l.to} className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground" activeProps={{ className: "text-foreground bg-muted" }}>{l.label}</Link>
             ))}
+            <div className="relative">
+              <button type="button" aria-expanded={companyOpen} aria-haspopup="true" onClick={() => setCompanyOpen(!companyOpen)} className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground">Entreprise <span aria-hidden="true" className="ml-1">⌄</span></button>
+              {companyOpen && <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border bg-background p-2 shadow-xl">{COMPANY_LINKS.map((l) => <Link key={l.to} to={l.to} onClick={() => setCompanyOpen(false)} className="block rounded-xl px-3 py-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">{l.label}</Link>)}</div>}
+            </div>
           </nav>
           <div className="hidden items-center gap-2 md:flex">
             <ThemeToggle />
@@ -63,7 +74,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         </div>
         {open && (
           <div className="animate-rise border-t bg-background px-5 pb-6 md:hidden">
-            {LINKS.map((l) => (
+            {[...LINKS, ...COMPANY_LINKS].map((l) => (
               <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="block border-b py-4 text-lg">{l.label}</Link>
             ))}
             <div className="mt-5 grid gap-2">
