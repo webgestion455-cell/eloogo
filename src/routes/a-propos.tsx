@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Building2, CheckCircle2, Compass, Layers3, MessageCircle, MonitorSmartphone, ShieldCheck, Sparkles, Workflow } from "lucide-react";
+import { ArrowRight, Building2, CheckCircle2, Layers3, MessageCircle, MonitorSmartphone, ShieldCheck, Sparkles, Workflow } from "lucide-react";
 import { MarketingLayout, PageHero, Reveal } from "@/components/marketing/Chrome";
 import { Button } from "@/components/ui/button";
 import productImage from "@/assets/hero-vitrelo.jpg";
