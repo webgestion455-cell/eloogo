@@ -8,7 +8,8 @@ import { formatMessageDateInTimeZone } from "@/lib/message-date";
 import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 import { sanitizeCustomerEmailHtml } from "@/lib/server/sanitize-customer-email-html";
 
-const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(["image/jpeg","image/png","image/webp"]),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
+const outgoingAttachmentTypes=["image/jpeg","image/png","image/webp","application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv"] as const;
+const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(outgoingAttachmentTypes),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
 const startSchema = z.object({
   action: z.literal("start"), tenantId: z.string().uuid(),
   customerName: z.string().trim().max(120).optional().default(""),
@@ -135,7 +136,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const agent=await identity(user,tenant.id);
       const imageFiles=input.attachments||[];
       let totalImageBytes=0;
-      for(const file of imageFiles){const size=base64ByteLength(file.content);totalImageBytes+=size;if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Les images doivent peser 5 Mo maximum chacune et 8 Mo au total."},{status:400});}
+      for(const file of imageFiles){const size=base64ByteLength(file.content);totalImageBytes+=size;if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Chaque pièce jointe doit peser 5 Mo maximum et le total 8 Mo."},{status:400});}
       const html=sanitizeCustomerEmailHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
       const apiKey=process.env.RESEND_API_KEY; const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
@@ -154,7 +155,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
         conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,sender_signoff:agent.signoff,
-        body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody||"Image jointe",attachments:imageFiles.map((file:any)=>({id:crypto.randomUUID(),filename:file.filename,content_type:file.contentType,size:base64ByteLength(file.content),is_image:true,sent_as_email:true,signed_url:null})),delivery_status:"pending"
+        body_html:"[[ELOOGO_HTML_V1]]:"+html,body_text:textBody||"Pièce jointe envoyée",attachments:imageFiles.map((file:any)=>({id:crypto.randomUUID(),filename:file.filename,content_type:file.contentType,size:base64ByteLength(file.content),is_image:file.contentType.startsWith("image/"),sent_as_email:true,signed_url:null})),delivery_status:"pending"
       }).select("*").single();
       if(insertError||!message) return Response.json({error:"Impossible d’enregistrer le message."},{status:500});
       const {data:history}=await db.from("tenant_customer_email_messages").select("*").eq("tenant_id",tenant.id).eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(200);
