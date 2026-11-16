@@ -14,11 +14,25 @@ const MESSAGE_MEDIA = {
   "audio/wav": "wav",
   "audio/ogg": "ogg",
   "audio/webm": "webm",
+  "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-excel": "xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "text/plain": "txt",
+  "text/csv": "csv",
 } as const;
 
 const mediaMimeSchema = z.enum([
   "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
   "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/ogg", "audio/webm",
+  "application/pdf", "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain", "text/csv",
 ]);
 
 async function requireConversationAccess(
@@ -83,7 +97,7 @@ export const getMessageMediaUrl = createServerFn({ method: "POST" })
     if (!data.path.startsWith(expectedPrefix)
       || !/^[a-zA-Z0-9_./-]{1,240}$/.test(data.path)
       || data.path.split("/").length !== 2
-      || !/\.(jpg|png|webp|gif|avif|mp3|m4a|aac|wav|ogg|webm)$/i.test(data.path)) {
+      || !/\.(jpg|png|webp|gif|avif|mp3|m4a|aac|wav|ogg|webm|pdf|doc|docx|xls|xlsx|ppt|pptx|txt|csv)$/i.test(data.path)) {
       throw new Error("invalid_media_path");
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
