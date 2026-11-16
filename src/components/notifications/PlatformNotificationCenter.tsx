@@ -68,6 +68,8 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) return;
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session || sessionData.session.user.id !== auth.user.id) return;
       setUserId(auth.user.id);
       const [{ data, error }, { data: prefs }] = await Promise.all([
         db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at")
