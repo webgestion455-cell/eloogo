@@ -93,7 +93,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const url=new URL(request.url); const tenantId=url.searchParams.get("tenantId")||""; const conversationId=url.searchParams.get("conversationId");
       if(!z.string().uuid().safeParse(tenantId).success) return Response.json({error:"Espace invalide."},{status:400});
       const {user,tenant}=await authorize(token,tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé."},{status:403});
-      const {data:emailProfile}=await db.from("tenant_customer_email_profiles").select("display_name,avatar_url,signature").eq("tenant_id",tenant.id).eq("user_id",user.id).maybeSingle();
+      const {data:emailProfile}=await db.from("tenant_customer_email_profiles").select("display_name,avatar_url,signature,signoff").eq("tenant_id",tenant.id).eq("user_id",user.id).maybeSingle();
       const settings=(tenant.settings&&typeof tenant.settings==="object")?tenant.settings as Record<string,unknown>:{};
       const logoUrl=[settings.email_logo_url,settings.logo_url,settings.logoUrl,settings.brand_logo_url,settings.branding&&typeof settings.branding==="object"?(settings.branding as Record<string,unknown>).logo_url:null].find((v)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|null|undefined;
       if(conversationId){
