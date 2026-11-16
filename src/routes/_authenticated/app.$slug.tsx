@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Menu, X, ExternalLink, LogOut, ArrowLeftRight, MoreHorizontal, ShieldCheck } from "lucide-react";
 import { db } from "@/lib/db";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Forbidden } from "@/components/PageHeader";
@@ -33,6 +34,7 @@ function TenantLayout() {
   const [conversationOpen, setConversationOpen] = useState(false);
   const [unreadCounts, setUnreadCounts] = useState<{ messages: number; chats: number }>({ messages: 0, chats: 0 });
   const qc = useQueryClient();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   useEffect(() => {
@@ -42,8 +44,11 @@ function TenantLayout() {
   }, []);
   const isPaymentRoute = pathname.endsWith("/payment");
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["tenant", slug],
+    queryKey: ["tenant", slug, user?.id],
+    enabled: !authLoading && Boolean(user?.id),
     queryFn: async () => {
+      const { data: auth } = await supabase.auth.getSession();
+      if (!auth.session || auth.session.user.id !== user?.id) throw new Error("Session non prête. Réessayez.");
       const { data: tenant, error } = await db.from("tenants").select("*").eq("slug", slug).maybeSingle();
       if (error) throw error;
       if (!tenant) return null;
@@ -103,7 +108,7 @@ function TenantLayout() {
       navigate({ to: `/app/$slug/${firstAllowed.to}` as never, params: { slug }, replace: true });
     }
   }, [data, pathname, slug, navigate]);
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
+  if (authLoading || isLoading) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Chargement de votre espace…</div>;
   if (isError && !data) return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
       <h1 className="text-2xl font-semibold text-foreground">Connexion momentanément indisponible</h1>
