@@ -217,7 +217,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     const text = body.trim();
     if ((!text && !attachmentFile) || sending) return;
     if (text.length > 2000) return toast.error("Le message ne peut pas dépasser 2 000 caractères.");
-    if (attachmentFile && attachmentFile.size > 5 * 1024 * 1024) return toast.error("L’image ne peut pas dépasser 5 Mo.");
+    if (attachmentFile && attachmentFile.size > 5 * 1024 * 1024) return toast.error("La pièce jointe ne peut pas dépasser 5 Mo.");
     if (attachmentFile && !["image/jpeg", "image/png", "image/webp", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain", "text/csv"].includes(attachmentFile.type)) {
       return toast.error("Format non pris en charge. Choisissez une image ou un document PDF, Word, Excel, PowerPoint, TXT ou CSV.");
     }
