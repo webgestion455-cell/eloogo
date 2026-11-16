@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { FileAudio, FileImage, Loader2 } from "lucide-react";
+import { FileAudio, FileImage, FileText, Loader2 } from "lucide-react";
 import { getMessageMediaUrl } from "@/lib/message-media.functions";
 
 type Attachment = { path: string; mimeType: string; fileName: string };
@@ -69,7 +69,7 @@ function MessageAttachmentPreview({ attachment, tenantId, conversationId }: {
     retry: 1,
   });
   if (query.isLoading) return <div className="flex items-center gap-2 rounded-lg border p-3 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Chargement de la pièce jointe…</div>;
-  if (!query.data?.url) return <div className="flex items-center gap-2 rounded-lg border p-3 text-xs"><FileImage className="h-4 w-4" />{attachment.fileName} <span className="text-muted-foreground">(indisponible)</span></div>;
+  if (!query.data?.url) return <div className="flex items-center gap-2 rounded-lg border p-3 text-xs"><FileText className="h-4 w-4" />{attachment.fileName} <span className="text-muted-foreground">(indisponible)</span></div>;
   if (attachment.mimeType.startsWith("image/")) {
     // Keep private signed storage URLs as image sources, never as visible/clickable message links.
     // This avoids presenting an opaque storage URL as message content and reduces accidental sharing.
@@ -100,7 +100,7 @@ export function MessageBody({ body, className = "", tenantId, conversationId }: 
     <div style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className={`min-w-0 space-y-2 font-serif [overflow-wrap:anywhere] ${className}`}>
       {parsed && tenantId && conversationId
         ? <MessageAttachmentPreview attachment={parsed.attachment} tenantId={tenantId} conversationId={conversationId} />
-        : parsed ? <div className="flex items-center gap-2 rounded-lg border p-2 text-xs"><FileImage className="h-4 w-4" />Attachment: {parsed.attachment.fileName}</div>
+        : parsed ? <div className="flex items-center gap-2 rounded-lg border p-2 text-xs"><FileText className="h-4 w-4" />Attachment: {parsed.attachment.fileName}</div>
         : null}
       {paragraphs.map((paragraph, index) => (
         <p key={`paragraph-${index}`} className="whitespace-pre-wrap break-words leading-relaxed">
