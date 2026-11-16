@@ -29,13 +29,24 @@ async function loadPublicChat(slug: string) {
 }
 
 
-const PUBLIC_CHAT_IMAGE_TYPES = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
+const PUBLIC_CHAT_ATTACHMENT_TYPES = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+  "application/pdf": "pdf", "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-excel": "xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "text/plain": "txt", "text/csv": "csv",
 } as const;
 
-const publicChatImageSchema = z.enum(["image/jpeg", "image/png", "image/webp"]);
+const publicChatAttachmentSchema = z.enum([
+  "image/jpeg", "image/png", "image/webp", "application/pdf", "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain", "text/csv",
+]);
 
 async function getOrCreatePublicConversation(admin: any, tenantId: string, visitor: any, displayName?: string) {
   let { data: conversation, error } = await admin.from("tenant_conversations")
@@ -189,7 +200,7 @@ export const getPublicChatMessages = createServerFn({ method: "POST" })
       if (!attachment || !attachment.path.startsWith(`${chat.tenant.id}/msg-${conversation.id}-`)
         || !/^[a-zA-Z0-9_./-]{1,240}$/.test(attachment.path)
         || attachment.path.split("/").length !== 2
-        || !["image/jpeg", "image/png", "image/webp"].includes(attachment.mimeType)) {
+        || !(attachment.mimeType in PUBLIC_CHAT_ATTACHMENT_TYPES)) {
         return { ...message, senderName, displayBody: message.body, attachmentUrl: null, attachmentName: null, attachmentMimeType: null };
       }
       const { data: signed } = await chat.supabaseAdmin.storage.from("media").createSignedUrl(attachment.path, 1800);
@@ -272,7 +283,7 @@ export const createPublicChatMediaUpload = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({
     slug: slugSchema,
     token: tokenSchema,
-    mimeType: publicChatImageSchema,
+    mimeType: publicChatAttachmentSchema,
     fileName: z.string().trim().min(1).max(180),
     size: z.number().int().positive().max(5 * 1024 * 1024),
     name: z.string().trim().min(2).max(100).optional(),
@@ -289,7 +300,7 @@ export const createPublicChatMediaUpload = createServerFn({ method: "POST" })
     if (limitError || allowed !== true) throw new Error("chat_rate_limited");
 
     const conversation = await getOrCreatePublicConversation(chat.supabaseAdmin, chat.tenant.id, visitor, data.name ?? visitor.display_name ?? undefined);
-    const ext = PUBLIC_CHAT_IMAGE_TYPES[data.mimeType];
+    const ext = PUBLIC_CHAT_ATTACHMENT_TYPES[data.mimeType];
     const path = `${chat.tenant.id}/msg-${conversation.id}-${crypto.randomUUID()}.${ext}`;
     const { data: signed, error } = await chat.supabaseAdmin.storage.from("media").createSignedUploadUrl(path, { upsert: false });
     if (error || !signed?.token) throw new Error("chat_attachment_upload_unavailable");
@@ -319,7 +330,7 @@ export const sendPublicChatAttachment = createServerFn({ method: "POST" })
     const expectedPrefix = `${chat.tenant.id}/msg-${data.conversationId}-`;
     if (!data.path.startsWith(expectedPrefix) || data.path.split("/").length !== 2
       || !/^[a-zA-Z0-9_./-]{1,240}$/.test(data.path)
-      || !data.path.endsWith(`.${PUBLIC_CHAT_IMAGE_TYPES[data.mimeType]}`)) {
+      || !data.path.endsWith(`.${PUBLIC_CHAT_ATTACHMENT_TYPES[data.mimeType]}`)) {
       throw new Error("invalid_media_path");
     }
     const { data: conversation, error: conversationError } = await chat.supabaseAdmin.from("tenant_conversations")
