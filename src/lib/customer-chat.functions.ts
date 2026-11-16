@@ -200,7 +200,8 @@ export const getPublicChatMessages = createServerFn({ method: "POST" })
       if (!attachment || !attachment.path.startsWith(`${chat.tenant.id}/msg-${conversation.id}-`)
         || !/^[a-zA-Z0-9_./-]{1,240}$/.test(attachment.path)
         || attachment.path.split("/").length !== 2
-        || !(attachment.mimeType in PUBLIC_CHAT_ATTACHMENT_TYPES)) {
+        || !(attachment.mimeType in PUBLIC_CHAT_ATTACHMENT_TYPES)
+        || !attachment.path.endsWith(`.${PUBLIC_CHAT_ATTACHMENT_TYPES[attachment.mimeType as keyof typeof PUBLIC_CHAT_ATTACHMENT_TYPES]}`)) {
         return { ...message, senderName, displayBody: message.body, attachmentUrl: null, attachmentName: null, attachmentMimeType: null };
       }
       const { data: signed } = await chat.supabaseAdmin.storage.from("media").createSignedUrl(attachment.path, 1800);
@@ -313,7 +314,7 @@ export const sendPublicChatAttachment = createServerFn({ method: "POST" })
     token: tokenSchema,
     conversationId: z.string().uuid(),
     path: z.string().min(1).max(240),
-    mimeType: publicChatImageSchema,
+    mimeType: publicChatAttachmentSchema,
     fileName: z.string().trim().min(1).max(180),
     size: z.number().int().positive().max(5 * 1024 * 1024),
     body: z.string().trim().max(2000).optional(),
