@@ -64,8 +64,8 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     const senderName = String(metadata.display_name || metadata.full_name || metadata.name || staff?.display_name || authorProfile?.full_name || user.email?.split("@")[0] || "Équipe support ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 100);
     const avatarCandidate = [metadata.avatar_url, metadata.picture, metadata.photo_url, metadata.profile_image_url, authorProfile?.avatar_url].find((value) => typeof value === "string" && /^https:\/\//i.test(value));
     const senderAvatar = typeof avatarCandidate === "string" ? avatarCandidate.slice(0, 2000) : null;
-    const senderTitle = String(metadata.professional_title || staff?.email_title || platformSettings?.email_default_title || "Équipe ElooGo").replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 160);
-    const senderSignoff = String(metadata.email_signoff || staff?.email_signoff || platformSettings?.email_default_signoff || "Cordialement,").replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 160);
+    const senderTitle = String(metadata.professional_title || staff?.email_title || platformSettings?.email_default_title || "Équipe ElooGo").replace(/[<>\r\n"]/g, " ").trim().slice(0, 160);
+    const senderSignoff = String(metadata.email_signoff || staff?.email_signoff || platformSettings?.email_default_signoff || "Cordialement,").replace(/[<>\r\n"]/g, " ").trim().slice(0, 160);
     const brandLogo = typeof platformSettings?.email_brand_logo_url === "string" && /^https:\/\//i.test(platformSettings.email_brand_logo_url) ? platformSettings.email_brand_logo_url : "https://eloogo.app/icon-512.png";
     const safeSubject = "ElooGo | " + String(conversation.subject || "Suivi de votre demande").replace(/[\r\n]/g, " ").slice(0, 160);
     const escapeEmail = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -108,7 +108,7 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
           historicalProfile.display_name,
           historicalUser?.email?.split("@")[0],
         ].find((value) => typeof value === "string" && value.trim() && value.trim().toLowerCase() !== "équipe support eloogo");
-        if (historicalName) profileNames.set(senderId, String(historicalName).replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 100));
+        if (historicalName) profileNames.set(senderId, String(historicalName).replace(/[<>\r\n"]/g, " ").trim().slice(0, 100));
         const historicalAvatar = [
           historicalMetadata.avatar_url, historicalMetadata.picture, historicalMetadata.photo_url, historicalMetadata.profile_image_url,
           historicalProfile.avatar_url, historicalProfile.photo_url, historicalProfile.avatar, historicalProfile.profile_image_url, historicalProfile.picture,
@@ -116,8 +116,8 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
         if (typeof historicalAvatar === "string") profileAvatars.set(senderId, historicalAvatar.slice(0, 2000));
         const historicalTitle = historicalMetadata.professional_title;
         const historicalSignoff = historicalMetadata.email_signoff;
-        if (typeof historicalTitle === "string" && historicalTitle.trim()) profileTitles.set(senderId, historicalTitle.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 160));
-        if (typeof historicalSignoff === "string" && historicalSignoff.trim()) profileSignoffs.set(senderId, historicalSignoff.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 160));
+        if (typeof historicalTitle === "string" && historicalTitle.trim()) profileTitles.set(senderId, historicalTitle.replace(/[<>\r\n"]/g, " ").trim().slice(0, 160));
+        if (typeof historicalSignoff === "string" && historicalSignoff.trim()) profileSignoffs.set(senderId, historicalSignoff.replace(/[<>\r\n"]/g, " ").trim().slice(0, 160));
       }
     }
     const recipientTimeZone = await resolveRecipientTimeZone(recipientUserId);
