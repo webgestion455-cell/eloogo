@@ -27,6 +27,8 @@ export function PlatformNotificationBell() {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState("");
   async function refreshNotifications(uid: string) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session || sessionData.session.user.id !== uid) return;
     const { data, error } = await db.from("platform_notifications")
       .select("id,user_id,event_key,title,body,action_url,created_at,read_at")
       .eq("user_id", uid).order("created_at", { ascending: false }).limit(100);
