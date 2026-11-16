@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageCircle, Send, X, Loader2, Headset, ImagePlus, FileImage, BellRing, BellOff } from "lucide-react";
+import { MessageCircle, Send, X, Loader2, Headset, Paperclip, FileImage, FileText, BellRing, BellOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MessageBody } from "@/components/messaging/MessageBody";
@@ -218,8 +218,8 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
     if ((!text && !attachmentFile) || sending) return;
     if (text.length > 2000) return toast.error("Le message ne peut pas dépasser 2 000 caractères.");
     if (attachmentFile && attachmentFile.size > 5 * 1024 * 1024) return toast.error("L’image ne peut pas dépasser 5 Mo.");
-    if (attachmentFile && !["image/jpeg", "image/png", "image/webp"].includes(attachmentFile.type)) {
-      return toast.error("Format non pris en charge. Choisissez une image JPG, PNG ou WebP.");
+    if (attachmentFile && !["image/jpeg", "image/png", "image/webp", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain", "text/csv"].includes(attachmentFile.type)) {
+      return toast.error("Format non pris en charge. Choisissez une image ou un document PDF, Word, Excel, PowerPoint, TXT ou CSV.");
     }
     if (config.data?.requireName && name.trim().length < 2) {
       toast.error("Indiquez votre nom pour commencer la discussion.");
@@ -233,7 +233,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
       if (attachmentFile) {
         const upload = await createAttachmentUpload({ data: {
           slug, token: activeToken,
-          mimeType: attachmentFile.type as "image/jpeg" | "image/png" | "image/webp",
+          mimeType: attachmentFile.type as "image/jpeg" | "image/png" | "image/webp" | "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.ms-excel" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.ms-powerpoint" | "application/vnd.openxmlformats-officedocument.presentationml.presentation" | "text/plain" | "text/csv",
           fileName: attachmentFile.name, size: attachmentFile.size,
           name: name.trim() || undefined,
         } });
@@ -243,7 +243,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
         if (uploadError) throw new Error("chat_attachment_upload_failed");
         await sendAttachment({ data: {
           slug, token: activeToken, conversationId: upload.conversationId,
-          path: upload.path, mimeType: attachmentFile.type as "image/jpeg" | "image/png" | "image/webp",
+          path: upload.path, mimeType: attachmentFile.type as "image/jpeg" | "image/png" | "image/webp" | "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.ms-excel" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.ms-powerpoint" | "application/vnd.openxmlformats-officedocument.presentationml.presentation" | "text/plain" | "text/csv",
           fileName: attachmentFile.name, size: attachmentFile.size, body: text || undefined,
           name: name.trim() || undefined, email: email.trim() || undefined,
         } });
@@ -261,8 +261,8 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
       const message = error instanceof Error ? error.message : "";
       if (message.includes("chat_rate_limited")) toast.error("Vous envoyez des messages trop rapidement. Patientez une minute.");
       else if (message.includes("chat_name_required")) toast.error("Indiquez votre nom pour commencer la discussion.");
-      else if (message.includes("chat_attachment_upload_failed")) toast.error("L’image n’a pas pu être envoyée. Réessayez.");
-      else if (message.includes("chat_attachment_upload_unavailable") || message.includes("chat_attachment_missing")) toast.error("Le stockage de l’image est momentanément indisponible.");
+      else if (message.includes("chat_attachment_upload_failed")) toast.error("La pièce jointe n’a pas pu être envoyée. Réessayez.");
+      else if (message.includes("chat_attachment_upload_unavailable") || message.includes("chat_attachment_missing")) toast.error("Le stockage de la pièce jointe est momentanément indisponible.");
       else toast.error("Le message n'a pas pu être envoyé. Vérifiez votre connexion et réessayez.");
     } finally {
       setSending(false);
@@ -312,6 +312,9 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
                           <img src={message.attachmentUrl} alt={message.attachmentName || "Image jointe"} loading="lazy" decoding="async" className="max-h-48 max-w-full rounded-lg object-contain" />
                         </a>
                       : <div className="mb-2 flex items-center gap-2 rounded-lg border border-current/20 p-2 text-xs"><FileImage className="h-4 w-4" />Image indisponible</div>)}
+                    {message.attachmentMimeType && !message.attachmentMimeType.startsWith("image/") && (message.attachmentUrl
+                      ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" download={message.attachmentName || undefined} className="mb-2 flex max-w-full items-center gap-2 rounded-xl border bg-background px-3 py-2 text-sm font-medium text-primary underline-offset-2 hover:underline"><FileText className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 break-all">{message.attachmentName || "Télécharger le document"}</span><span className="shrink-0 text-xs text-muted-foreground">Ouvrir</span></a>
+                      : <div className="mb-2 flex items-center gap-2 rounded-lg border border-current/20 p-2 text-xs"><FileText className="h-4 w-4" />Pièce jointe indisponible</div>)}
                     <MessageBody body={message.displayBody ?? message.body} className={message.deleted_at ? "italic opacity-70" : ""} />
                   </div>
                 </div>
@@ -321,19 +324,19 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
           <div ref={messagesEndRef} aria-hidden="true" />
         </div>
         <form onSubmit={(event) => void submit(event)} className="relative z-10 shrink-0 border-t bg-background p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] sm:p-3 sm:pb-3">
-          <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp"
+          <input ref={fileInputRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv"
             disabled={sending || starting} onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} />
           {attachmentFile && <div className="mb-2 flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
-            <FileImage className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span>
+            {attachmentFile.type.startsWith("image/") ? <FileImage className="h-4 w-4 shrink-0" /> : <FileText className="h-4 w-4 shrink-0" />}<span className="min-w-0 flex-1 truncate">{attachmentFile.name}</span>
             <span className="shrink-0 text-muted-foreground">{(attachmentFile.size / 1024 / 1024).toFixed(1)} Mo</span>
-            <button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer l’image jointe"><X className="h-4 w-4" /></button>
+            <button type="button" onClick={() => { setAttachmentFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Retirer la pièce jointe"><X className="h-4 w-4" /></button>
           </div>}
-          <div className="flex items-end gap-2">
-            <Button type="button" variant="outline" size="icon" disabled={sending || starting} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image"><ImagePlus className="h-4 w-4" /></Button>
-            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="min-h-11 max-h-28 min-w-0 flex-1 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            <Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || starting} aria-label="Envoyer le message" style={{ backgroundColor: accent }} className="text-white hover:opacity-90">{sending || starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button>
+          <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-end gap-2">
+            <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" disabled={sending || starting} onClick={() => fileInputRef.current?.click()} aria-label="Joindre une image ou un document"><Paperclip className="h-4 w-4" /></Button>
+            <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={2000} placeholder="Écrire votre message…" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }} className="min-h-11 max-h-28 w-full min-w-0 resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            <Button type="submit" size="icon" disabled={(!body.trim() && !attachmentFile) || sending || starting} aria-label="Envoyer le message" style={{ backgroundColor: accent }} className="h-11 w-11 shrink-0 text-white hover:opacity-90">{sending || starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</Button>
           </div>
-          <p className="mt-1 text-right text-[10px] text-muted-foreground">Images JPG, PNG ou WebP · 5 Mo max · Messages protégés par ElooGo</p>
+          <p className="mt-1 text-right text-[10px] text-muted-foreground">Images et documents PDF, Word, Excel, PowerPoint, TXT ou CSV · 5 Mo max · Messages protégés par ElooGo</p>
         </form>
       </section>}
       {mode !== "page" && !open && <Button onClick={() => void openChat()} className="pointer-events-auto relative h-14 w-14 rounded-full p-0 text-white shadow-xl transition hover:scale-105" aria-label="Ouvrir le chat" aria-expanded={open} style={{ backgroundColor: accent }}><MessageCircle className="h-6 w-6" /></Button>}
