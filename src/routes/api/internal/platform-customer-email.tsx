@@ -36,13 +36,13 @@ function base64ByteLength(value:string){const padding=value.endsWith("==")?2:val
 async function platformEmailLogo(){const {data}=await db.from("platform_settings").select("email_brand_logo_url").eq("id",1).maybeSingle();return typeof data?.email_brand_logo_url==="string"&&/^https:\/\//i.test(data.email_brand_logo_url)?data.email_brand_logo_url:"https://eloogo.app/icon-512.png";}
 async function agentIdentity(user:any){
  const [{data:profile},{data:staff},{data:settings}]=await Promise.all([
-  db.from("profiles").select("full_name,avatar_url").eq("id",user.id).maybeSingle(),
+  db.from("profiles").select("full_name").eq("id",user.id).maybeSingle(),
   db.from("platform_staff").select("display_name,email_title,email_signoff").eq("user_id",user.id).eq("active",true).maybeSingle(),
   db.from("platform_settings").select("email_brand_logo_url,email_default_signoff,email_default_title").eq("id",1).maybeSingle()
  ]);
  const meta={...(user.app_metadata||{}),...(user.user_metadata||{})};
  const clean=(v:any,max:number)=>String(v||"").replace(/[<>\r\n]/g," ").trim().slice(0,max);
- const avatar=[meta.avatar_url,meta.picture,profile?.avatar_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v))||null;
+ const avatar=[meta.avatar_url,meta.picture].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v))||null;
  const logo=typeof settings?.email_brand_logo_url==="string"&&/^https:\/\//i.test(settings.email_brand_logo_url)?settings.email_brand_logo_url:"https://eloogo.app/icon-512.png";
  return {name:clean(meta.display_name||meta.full_name||meta.name||staff?.display_name||profile?.full_name||user.email?.split("@")[0]||"Équipe ElooGo",120),avatar,title:clean(meta.professional_title||staff?.email_title||settings?.email_default_title||"Équipe ElooGo",160),signoff:clean(meta.email_signoff||staff?.email_signoff||settings?.email_default_signoff||"Cordialement,",160),logo};
 }
