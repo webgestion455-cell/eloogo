@@ -55,17 +55,23 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         let companyName = "ElooGo";
         let logoUrl: string | null = null;
         let primaryColor: string | null = null;
+        // Account and subscription lifecycle messages are ElooGo platform communications,
+        // even though their in-app records live in the tenant notifications table.
+        // Never let a workspace name (e.g. a customer brand) become their sender identity.
+        const platformIdentity = platform || n.event_key === "account.welcome" || String(n.event_key || "").startsWith("subscription.");
         if (!platform) {
           const { data: tenant } = await db.from("tenants").select("id,name,locale").eq("id", String(n.tenant_id)).maybeSingle();
           if (!tenant) return new Response("tenant_not_found", { status: 404 });
-          companyName = tenant.name || "ElooGo";
           if (!userId && typeof tenant.locale === "string" && tenant.locale.trim()) locale = tenant.locale.trim();
-          const { data: site } = await db.from("sites").select("published").eq("tenant_id", tenant.id).maybeSingle();
-          const published = (site?.published || {}) as Record<string, unknown>;
-          const hero = (published.hero || {}) as Record<string, unknown>;
-          const theme = (published.theme || {}) as Record<string, unknown>;
-          logoUrl = typeof hero.image === "string" ? hero.image : null;
-          primaryColor = typeof theme.primary === "string" ? theme.primary : null;
+          if (!platformIdentity) {
+            companyName = tenant.name || "ElooGo";
+            const { data: site } = await db.from("sites").select("published").eq("tenant_id", tenant.id).maybeSingle();
+            const published = (site?.published || {}) as Record<string, unknown>;
+            const hero = (published.hero || {}) as Record<string, unknown>;
+            const theme = (published.theme || {}) as Record<string, unknown>;
+            logoUrl = typeof hero.image === "string" ? hero.image : null;
+            primaryColor = typeof theme.primary === "string" ? theme.primary : null;
+          }
         }
         const email = buildNotificationEmail({
           companyName, recipientName: typeof n.recipient_name === "string" ? n.recipient_name : null,
