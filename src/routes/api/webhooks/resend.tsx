@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { handleResendInboundRequest } from "@/lib/server/resend-inbound-handler";
 
 function decodeBase64(value: string) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -109,7 +110,7 @@ export const Route = createFileRoute("/api/webhooks/resend")({
         const recipient = Array.isArray(detail.received_for) && detail.received_for.length
           ? detail.received_for.join(",")
           : (Array.isArray(detail.to) ? detail.to.join(",") : "");
-        const forwarded = await fetch(new URL("/api/webhooks/resend-inbound", request.url), {
+        const forwarded = await handleResendInboundRequest(new Request("https://eloogo.internal/api/webhooks/resend-inbound", {
           method: "POST",
           headers: {
             "content-type": "message/rfc822",
@@ -118,7 +119,7 @@ export const Route = createFileRoute("/api/webhooks/resend")({
             "x-eloogo-envelope-from": String(detail.from || ""),
           },
           body: mime,
-        });
+        }));
         const responseText = await forwarded.text();
         if (!forwarded.ok) {
           console.error("[resend-webhook] inbound processor rejected message", forwarded.status, responseText.slice(0, 500));
