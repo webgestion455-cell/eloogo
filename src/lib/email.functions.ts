@@ -34,7 +34,7 @@ async function getCompanyBrand(tenantId: string) {
   const tenant = tRes.data;
   const published = sRes.data?.published as Record<string, any> | undefined;
   let replyToEmail = tenant?.email || "";
-  if (!replyToEmail && tenant?.created_by) {
+  if (!validEmailAddress(replyToEmail) && tenant?.created_by) {
     const { data: owner } = await db.auth.admin.getUserById(tenant.created_by);
     replyToEmail = owner.user?.email || "";
   }
