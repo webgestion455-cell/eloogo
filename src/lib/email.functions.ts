@@ -4,7 +4,7 @@ import { z } from "zod";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
 
-type EmailPayload = { to: string; subject: string; html: string; senderName?: string; senderEmail?: string };
+type EmailPayload = { to: string; subject: string; html: string; senderName?: string; senderEmail?: string; replyTo?: string };
 function escapeHtml(value: unknown): string {
   const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return String(value ?? "").replace(/[&<>"']/g, ch => entities[ch] ?? ch);
@@ -13,12 +13,13 @@ function safeHttpsUrl(value?: string | null): string | null {
   if (!value) return null;
   try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : null; } catch { return null; }
 }
-async function sendEmail({ to, subject, html, senderName, senderEmail }: EmailPayload) {
+async function sendEmail({ to, subject, html, senderName, senderEmail, replyTo }: EmailPayload) {
   const fromAddress = senderEmail || process.env["EMAIL_FROM"] || "no-reply@eloogo.app";
   const fromName = (senderName ? senderName.trim() : "ElooGo").replace(/[\\r\\n<>"]/g, "").slice(0, 120);
   const result = await sendResendEmail({
     to, subject, htmlContent: html,
     sender: { name: fromName, email: fromAddress },
+    ...(replyTo && /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(replyTo.trim()) ? { replyTo: { email: replyTo.trim() } } : {}),
   });
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, id: result.id };
@@ -69,7 +70,7 @@ export const sendTeamInvite = createServerFn({ method: "POST" })
       subtitle: "Vous êtes invité à rejoindre l'espace de votre entreprise pour collaborer avec votre équipe.",
       bodyHtml: `<div style="${detailBox}"><table role="presentation" width="100%">${detailRow("Rôle attribué", displayRole)}${detailRow("Compte destinataire", data.email)}</table></div><p style="margin:0 0 16px">Votre accès aux outils et aux modules de <strong>${escapeHtml(brand.name)}</strong> sera défini par les permissions de votre rôle.</p><p style="margin:0;color:#777777;font-size:12px">Si le bouton ne s'ouvre pas, utilisez ce lien :<br><a href="${escapeHtml(inviteUrl)}" style="color:#ec4899;word-break:break-all">${escapeHtml(inviteUrl)}</a></p>`,
       ctaText: "Accepter l'invitation", ctaUrl: inviteUrl, footerNotes: `Invitation émise par un administrateur de ${brand.name}. Si elle ne vous est pas destinée, vous pouvez l'ignorer.` });
-    return sendEmail({ to: data.email, subject: `${brand.name} — Invitation à rejoindre l'équipe (${displayRole})`, html, senderName: brand.name, senderEmail: brand.senderEmail });
+    return sendEmail({ to: data.email, subject: `${brand.name} — Invitation à rejoindre l'équipe (${displayRole})`, html, senderName: brand.name, senderEmail: brand.senderEmail, replyTo: brand.email });
   });
 export const sendOrderConfirmation = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ token: z.string().min(1), origin: z.string().url() }).parse(d))
