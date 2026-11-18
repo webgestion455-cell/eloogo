@@ -8,6 +8,7 @@ import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-lin
 import { formatMessageDateInTimeZone } from "@/lib/message-date";
 import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 import { sanitizeCustomerEmailHtml } from "@/lib/server/sanitize-customer-email-html";
+import { detectTenantEmailAbuse } from "@/lib/server/tenant-email-abuse";
 
 const outgoingAttachmentTypes=["image/jpeg","image/png","image/webp","application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv"] as const;
 const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(outgoingAttachmentTypes),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
@@ -147,6 +148,9 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       if(!input) return Response.json({error:"Vérifiez les informations du message."},{status:400});
       const {user,tenant}=await authorize(token,input.tenantId); if(!user||!tenant) return Response.json({error:"Accès refusé à cet espace."},{status:403});
       const agent=await identity(user,tenant.id);
+      const {data:emailControl,error:controlError}=await db.from("tenant_email_security_controls").select("status,reason").eq("tenant_id",tenant.id).maybeSingle();
+      if(controlError) return Response.json({error:"Le contrôle de sécurité des e-mails est temporairement indisponible."},{status:503});
+      if(emailControl && emailControl.status!=="active") return Response.json({error:"Les envois d’e-mails de cet espace sont temporairement suspendus pendant un examen de sécurité. Consultez les notifications de votre espace ou contactez ElooGo."},{status:423});
       const imageFiles=input.attachments||[];
       let totalImageBytes=0;
       for(const file of imageFiles){const size=base64ByteLength(file.content);totalImageBytes+=size;if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Chaque pièce jointe doit peser 5 Mo maximum et le total 8 Mo."},{status:400});}
@@ -165,6 +169,36 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         if(error||!data) return Response.json({error:"Conversation introuvable."},{status:404});
         if(data.status!=="open") return Response.json({error:"Cette conversation est clôturée."},{status:409});
         conversation=data; recipient=data.customer_email; safeSubject=data.subject;
+      }
+      const abuse=detectTenantEmailAbuse({tenantName:tenant.name,subject:safeSubject,bodyText:textBody});
+      if(abuse){
+        const {data:securityCase,error:caseError}=await db.from("tenant_email_security_cases").insert({
+          tenant_id:tenant.id,created_by:user.id,owner_email:tenant.email||null,severity:abuse.severity,status:"open",
+          detection_rule:abuse.rule,reasons:abuse.reasons,sender_identity:tenant.name+" <"+from+">",
+          recipient,subject:safeSubject,body_excerpt:textBody.slice(0,4000),
+          evidence:{brand:abuse.brand,actor_user_id:user.id,endpoint:"tenant-customer-email",detected_at:new Date().toISOString()}
+        }).select("id").single();
+        if(caseError) return Response.json({error:"L’envoi a été bloqué par le contrôle anti-usurpation, mais le dossier de sécurité n’a pas pu être enregistré. Aucun e-mail n’a été envoyé."},{status:503});
+        const {error:restrictionError}=await db.from("tenant_email_security_controls").upsert({
+          tenant_id:tenant.id,status:"suspended",reason:"Tentative présumée d’usurpation d’une marque protégée",updated_at:new Date().toISOString()
+        },{onConflict:"tenant_id"});
+        if(restrictionError) return Response.json({error:"L’envoi a été bloqué. La restriction automatique nécessite une vérification par ElooGo."},{status:503});
+        if(securityCase?.id){
+          await db.from("notifications").insert({
+            tenant_id:tenant.id,user_id:tenant.created_by||user.id,recipient_email:tenant.email||null,recipient_name:tenant.name,
+            event_key:"tenant_email_security_review",title:"Envois e-mail temporairement suspendus",
+            body:"Un message a été bloqué par les contrôles anti-usurpation. Un dossier de sécurité est ouvert. Vous pouvez fournir des explications à l’équipe ElooGo depuis votre espace.",
+            action_url:"/app/dashboard",entity_type:"tenant_email_security_case",entity_id:securityCase.id
+          });
+          const {data:admins}=await db.from("user_roles").select("user_id").eq("role","admin");
+          if(admins?.length) await db.from("platform_notifications").insert(admins.map((row:any)=>({
+            user_id:row.user_id,event_key:"tenant_email_security_case_opened",
+            title:"Nouveau dossier de sécurité e-mail",
+            body:"Un envoi a été bloqué pour suspicion d’usurpation de marque. Examiner le dossier de sécurité.",
+            action_url:"/admin"
+          })));
+        }
+        return Response.json({error:"E-mail bloqué : le contenu semble utiliser l’identité ou le support d’une marque tierce. Un dossier a été transmis à l’équipe de sécurité ElooGo. L’espace est temporairement restreint pendant l’examen."},{status:403,headers:{"X-ElooGo-Security-Case":"created"}});
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
         conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,sender_signoff:agent.signoff,
