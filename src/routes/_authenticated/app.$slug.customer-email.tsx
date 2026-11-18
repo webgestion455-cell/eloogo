@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { SupportRichComposer } from "@/components/support/SupportRichComposer";
 import { EmailAttachmentList, type EmailAttachment } from "@/components/messaging/EmailAttachmentList";
 import { formatMessageDate } from "@/lib/message-date";
+import { TenantBrandAuthorizationPanel } from "@/components/messaging/TenantBrandAuthorizationPanel";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/customer-email")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -189,6 +190,7 @@ function TenantCustomerEmail() {
 
   return <div className={conversationMode ? "fixed inset-0 z-[100] flex min-h-0 flex-col overflow-hidden bg-background p-0" : "animate-rise max-w-full min-w-0"}>
     {!conversationMode && <PageHeader title="E-mails clients" desc="Écrivez à vos clients depuis ElooGo. Vos e-mails utilisent un format professionnel avec le nom, la photo de profil et la signature de l’agent connecté." actions={<Button onClick={() => { setSelectedId(null); setCompose(true); setBody(""); setSubject(""); setImageFiles([]); }}><Plus className="mr-2 h-4 w-4"/>Nouveau message</Button>} /> }
+    {!conversationMode && <TenantBrandAuthorizationPanel tenantId={tenant.id}/>}
     <section className={conversationMode ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background" : "flex min-h-[min(72dvh,760px)] min-w-0 flex-col overflow-hidden rounded-2xl border bg-background shadow-sm md:flex-row"}>
       <aside className={(conversationMode ? "hidden" : selected && !compose ? "hidden md:flex" : "flex") + " w-full min-w-0 flex-col border-b md:w-[310px] md:shrink-0 md:border-b-0 md:border-r"}>
         <div className="flex items-center gap-2 border-b p-3"><Search className="h-4 w-4 text-muted-foreground"/><Input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Rechercher une conversation…" aria-label="Rechercher une conversation"/></div>
