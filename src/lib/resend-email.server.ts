@@ -78,3 +78,9 @@ export async function sendResendEmail(input: ResendEmailInput): Promise<ResendEm
     return { ok: false, error: "Resend email request failed" };
   }
 }
+
+/** Stable per-tenant sender identity on the verified shared ElooGo mail subdomain. */
+export function getTenantSenderAddress(slug: string): string {
+  const localPart = String(slug || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "").slice(0, 64);
+  return localPart ? `${localPart}@mail.eloogo.app` : "no-reply@eloogo.app";
+}
