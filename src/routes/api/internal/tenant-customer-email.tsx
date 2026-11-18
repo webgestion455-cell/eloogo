@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizeTenantPermission } from "@/lib/server/authorization";
@@ -156,13 +156,13 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       for(const file of imageFiles){const size=base64ByteLength(file.content);totalImageBytes+=size;if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Chaque pièce jointe doit peser 5 Mo maximum et le total 8 Mo."},{status:400});}
       const html=sanitizeCustomerEmailHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
-      const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
+      const from=getTenantSenderAddress(tenant.slug);
       if(!process.env.RESEND_API_KEY||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
       if(parsedStart.success){
         recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
         safeSubject=parsedStart.data.subject.replace(/[\r\n]/g," ").trim().slice(0,180);
-        const {data,error}=await db.from("tenant_customer_email_conversations").insert({tenant_id:tenant.id,customer_name:parsedStart.data.customerName.trim(),customer_email:recipient,subject:safeSubject,created_by:user.id}).select("*").single();
+        const {data,error}=await db.from("tenant_customer_email_conversations").insert({tenant_id:tenant.id,customer_name:(parsedStart.data.customerName.trim() || recipient.split("@")[0]).slice(0,120),customer_email:recipient,subject:safeSubject,created_by:user.id}).select("*").single();
         if(error||!data) return Response.json({error:"Impossible de créer la conversation."},{status:500}); conversation=data;
       } else {
         const {data,error}=await db.from("tenant_customer_email_conversations").select("*").eq("tenant_id",tenant.id).eq("id",parsedReply.data.conversationId).maybeSingle();
