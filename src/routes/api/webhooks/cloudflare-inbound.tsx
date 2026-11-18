@@ -73,7 +73,18 @@ async function storeParsedInboundEmailAttachments(files: any[], emailId: string,
     const stableId = crypto.randomUUID();
     const path = scope + "/" + ownerId + "/" + conversationId + "/" + stableId + "-" + filename;
     const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: mime, upsert: false });
-    if (error) throw new Error("Attachment storage failed: " + error.message);
+    if (error) {
+      // An inline signature image or one rejected by storage must never cause the
+      // customer's entire email reply to be rejected. Keep the text and other files.
+      console.warn("[cloudflare-inbound] attachment skipped; preserving email body", {
+        emailId,
+        scope,
+        mime,
+        size: bytes.length,
+        errorCode: (error as any).statusCode || (error as any).status || "storage_error",
+      });
+      continue;
+    }
     total += bytes.length;
     stored.push({ id: stableId, filename: String(file.filename || filename).slice(0, 180), content_type: mime, size: bytes.length, storage_path: path, is_image: mime.startsWith("image/") });
   }
@@ -221,7 +232,7 @@ export const Route = createFileRoute("/api/webhooks/cloudflare-inbound")({
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
           let attachments:any[]=[];
           try { attachments=await storeParsedInboundEmailAttachments(received.attachments, emailId,"platform","eloogo",conversation.id); }
-          catch(error) { console.error("[cloudflare-inbound] platform attachment persistence failed",error); return Response.json({error:"Unable to store email attachments; retry delivery"},{status:502}); }
+          catch(error) { console.error("[cloudflare-inbound] platform attachment processing failed; preserving email body", error); }
           if (!textBody.trim() && !attachments.length) return Response.json({ ok: true, ignored: true });
           if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
@@ -325,7 +336,7 @@ export const Route = createFileRoute("/api/webhooks/cloudflare-inbound")({
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
           let attachments:any[]=[];
           try { attachments=await storeParsedInboundEmailAttachments(received.attachments, emailId,"tenant",conversation.tenant_id,conversation.id); }
-          catch(error) { console.error("[cloudflare-inbound] tenant attachment persistence failed",error); return Response.json({error:"Unable to store email attachments; retry delivery"},{status:502}); }
+          catch(error) { console.error("[cloudflare-inbound] tenant attachment processing failed; preserving email body", error); }
           if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "") && !attachments.length) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
           if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
