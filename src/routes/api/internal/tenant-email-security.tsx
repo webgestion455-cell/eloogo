@@ -59,7 +59,7 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
           tenant_id:caseRow.tenant_id,user_id:tenant.created_by,recipient_email:caseRow.owner_email,recipient_name:tenant.name,
           event_key:"tenant_email_security_"+status,title:status==="reinstated"?"Envois e-mail rétablis":status==="awaiting_information"?"Informations requises concernant vos e-mails":"Mise à jour de votre examen de sécurité",
           body:note|| (status==="awaiting_information"?"L’équipe ElooGo demande des informations complémentaires avant de statuer sur votre capacité d’envoi.":status==="reinstated"?"Après examen, ElooGo a rétabli vos envois e-mail.":"La restriction de vos envois e-mail est maintenue."),
-          action_url:"/app",entity_type:"tenant_email_security_case",entity_id:caseId
+          action_url:"/app/live-chat",entity_type:"tenant_email_security_case",entity_id:caseId
         });
       }
       await db.from("platform_audit_logs").insert({
