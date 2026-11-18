@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
+import { resolveCustomerDisplayName } from "@/lib/customer-email-identity";
 
 describe("sendResendEmail", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -67,8 +68,6 @@ describe("getTenantSenderAddress", () => {
     expect(getTenantSenderAddress("")).toBe("no-reply@eloogo.app");
   });
 });
-
-import { resolveCustomerDisplayName } from "@/lib/customer-email-identity";
 
 describe("resolveCustomerDisplayName", () => {
   it("uses the supplied display name when present", () => {
