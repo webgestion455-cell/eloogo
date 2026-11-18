@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { MfaGate } from "@/components/security/MfaGate";
+import { dedupeRecentNotifications } from "@/lib/notification-dedupe";
 
 export const Route = createFileRoute("/_authenticated/staff/notifications")({
   head: () => ({ meta: [{ title: "Notifications équipe — ElooGo" }, { name: "description", content: "Toutes les notifications destinées aux collaborateurs ElooGo." }] }),
@@ -42,7 +43,7 @@ function PlatformNotificationsPage() {
       if (!active || !auth.user) { setLoading(false); return; }
       setUserId(auth.user.id);
       const { data, error } = await db.from("platform_notifications").select("id,user_id,event_key,title,body,action_url,created_at,read_at").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(200);
-      if (active && !error) setItems(((data || []) as Item[]).filter(item => supportScope ? isSupportNotification(item) : adminScope ? !isSupportNotification(item) : true));
+      if (active && !error) setItems(dedupeRecentNotifications(((data || []) as Item[]).filter(item => supportScope ? isSupportNotification(item) : adminScope ? !isSupportNotification(item) : true)));
       setLoading(false);
       channel = supabase.channel(`platform-notifications-page-${auth.user.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, payload => {
@@ -51,7 +52,7 @@ function PlatformNotificationsPage() {
             setItems(previous => previous.filter(item => item.id !== old.id));
           } else {
             const row = payload.new as Item;
-            if (supportScope ? isSupportNotification(row) : adminScope ? !isSupportNotification(row) : true) setItems(previous => [row, ...previous.filter(item => item.id !== row.id)].sort((a,b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0,200));
+            if (supportScope ? isSupportNotification(row) : adminScope ? !isSupportNotification(row) : true) setItems(previous => dedupeRecentNotifications([row, ...previous.filter(item => item.id !== row.id)]).slice(0,200));
             else setItems(previous => previous.filter(item => item.id !== row.id));
           }
         }).subscribe();
