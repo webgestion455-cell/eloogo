@@ -22,6 +22,15 @@ describe("tenant email anti-phishing controls", () => {
     expect(result?.reasons.join(" ")).toContain("mots de passe");
   });
 
+  it("flags a direct request for a password or OTP even without a link", () => {
+    const result = detectTenantEmailAbuse({
+      tenantName: "Atelier Démo",
+      subject: "Vérification",
+      bodyText: "Merci de nous communiquer votre mot de passe et votre code OTP.",
+    });
+    expect(result?.rule).toBe("multi_signal_phishing");
+  });
+
   it("detects shortened links combined with urgency and sensitive data", () => {
     const result = detectTenantEmailAbuse({
       tenantName: "Atelier Démo",
