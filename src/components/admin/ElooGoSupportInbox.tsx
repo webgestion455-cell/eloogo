@@ -14,6 +14,7 @@ import { ElooGoPublicSupportInbox } from "@/components/admin/ElooGoPublicSupport
 import { ElooGoContactInbox } from "@/components/admin/ElooGoContactInbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatMessageDate } from "@/lib/message-date";
+import { TenantEmailSecuritySupportQueue } from "@/components/admin/TenantEmailSecuritySupportQueue";
 
 const dbAny = db as any;
 type Thread = { id: string; tenant_id: string; subject: string; status: "open" | "in_progress" | "waiting" | "resolved"; category: string; priority: string; assigned_to: string | null; last_message_at: string; last_message_preview: string | null; tenant?: { name: string; slug: string; sector: string } | null };
@@ -267,10 +268,11 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
       <div className={fullScreen ? "flex shrink-0 flex-col gap-2 border-b px-3 pb-2 sm:flex-row sm:items-center sm:justify-end sm:px-4" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
         {!fullScreen && <div><h2 className="text-lg font-semibold">Centre de support ElooGo</h2><p className="text-sm text-muted-foreground">Conversations entreprises, visiteurs et demandes de contact.</p></div>}
         {initialTab === "business" && <Button size="sm" className={fullScreen ? "w-full sm:w-auto" : ""} onClick={() => setShowNewConversation((v) => !v)}><Plus className="mr-2 h-4 w-4"/>Contacter une entreprise</Button>}
-        {!hideTabs && <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl p-1 sm:w-auto">
+        {!hideTabs && <TabsList className="grid h-auto w-full grid-cols-4 rounded-xl p-1 sm:w-auto">
           <TabsTrigger value="business" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Entreprises</TabsTrigger>
           <TabsTrigger value="public" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Visiteurs du site</TabsTrigger>
           <TabsTrigger value="contact" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Formulaire contact</TabsTrigger>
+          <TabsTrigger value="security" className="min-h-10 rounded-lg px-3 text-xs sm:text-sm">Phishing & sécurité</TabsTrigger>
         </TabsList>}
       </div>
       {showNewConversation && <form onSubmit={startConversation} className="fixed inset-0 z-[100] flex h-[100dvh] min-h-0 flex-col overflow-y-auto overscroll-contain bg-background p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
@@ -340,6 +342,7 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
       </div>
     </section>
       </TabsContent>
+      {!hideTabs && <TabsContent value="security" className="mt-0 focus-visible:outline-none"><TenantEmailSecuritySupportQueue /></TabsContent>}
     </Tabs>
   );
 }
