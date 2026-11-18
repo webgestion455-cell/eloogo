@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useTenant } from "@/modules/tenant-context";
 import { sanitizeTechnicalReferences } from "@/lib/i18n";
+import { dedupeRecentNotifications } from "@/lib/notification-dedupe";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/notifications")({
   head: () => ({ meta: [{ title: "Toutes les notifications — ElooGo" }, { name: "description", content: "Historique de vos notifications ElooGo." }] }),
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/app/$slug/notifications")(
 
 type Item = {
   id: string; tenant_id: string; user_id: string; title: string; body: string;
-  action_url: string; created_at: string; read_at: string | null; event_key?: string;
+  action_url: string; created_at: string; read_at: string | null; event_key?: string; entity_id?: string | null;
 };
 
 function TenantNotificationsPage() {
@@ -33,10 +34,10 @@ function TenantNotificationsPage() {
       if (!active || !auth.user) { setLoading(false); return; }
       setUserId(auth.user.id);
       const { data, error } = await db.from("notifications")
-        .select("id,tenant_id,user_id,title,body,action_url,created_at,read_at,event_key")
+        .select("id,tenant_id,user_id,title,body,action_url,created_at,read_at,event_key,entity_id")
         .eq("tenant_id", tenant.id).eq("user_id", auth.user.id)
         .order("created_at", { ascending: false }).limit(200);
-      if (active && !error) setItems((data || []) as Item[]);
+      if (active && !error) setItems(dedupeRecentNotifications((data || []) as Item[]));
       setLoading(false);
       channel = supabase.channel(`eloogo-notifications-page-${auth.user.id}-${tenant.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${auth.user.id}` }, (payload) => {
@@ -46,7 +47,7 @@ function TenantNotificationsPage() {
             const old = payload.old as { id?: string };
             setItems(previous => previous.filter(item => item.id !== old.id));
           } else {
-            setItems(previous => [row, ...previous.filter(item => item.id !== row.id)].sort((a,b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0,200));
+            setItems(previous => dedupeRecentNotifications([row, ...previous.filter(item => item.id !== row.id)]).slice(0,200));
           }
         }).subscribe();
     })();
