@@ -31,6 +31,7 @@ import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { statusText, sanitizeTechnicalReferences } from "@/lib/i18n";
 import { Opportunities } from "./admin-opportunites";
 import { LiveMessageAdmin } from "@/components/admin/LiveMessageAdmin";
+import { TenantEmailSecurityAdmin } from "@/components/admin/TenantEmailSecurityAdmin";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -65,6 +66,7 @@ const SECTIONS = [
   { id: "outreach", label: "Correspondance externe", icon: Send, group: "Communication" },
   { id: "mailboxes", label: "Boîtes e-mail ElooGo", icon: Mail, group: "Communication" },
   { id: "email-brand", label: "Identité des communications", icon: Mail, group: "Communication" },
+  { id: "email-security", label: "Confiance & anti-phishing", icon: ShieldAlert, group: "Sécurité & audit" },
   { id: "security", label: "Sécurité & authentification", icon: ShieldCheck, group: "Sécurité & audit" },
   { id: "logs", label: "Journal d'activité", icon: ScrollText, group: "Sécurité & audit" },
   { id: "maintenance", label: "Maintenance", icon: Wrench, group: "Configuration" },
@@ -241,6 +243,7 @@ function Admin() {
           {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} view="external" />}
           {tab === "mailboxes" && <PlatformCustomerEmailInbox view="mailboxes" />}
           
+          {tab === "email-security" && <TenantEmailSecurityAdmin />}
           {tab === "security" && <SuperAdminPasskeySettings />}
           {tab === "logs" && <LogsView />}
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
