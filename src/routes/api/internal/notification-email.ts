@@ -80,7 +80,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
           actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor, locale,
         });
         const fromAddress = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();
-        if (!process.env["BREVO_API_KEY"] || !/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(fromAddress)) {
+        if (!process.env["BREVO_API_KEY"] || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
           return new Response("email_not_configured", { status: 503 });
         }
         const fromName = companyName.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
