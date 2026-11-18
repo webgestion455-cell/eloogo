@@ -128,7 +128,7 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
     reasons.push("Pièce jointe exécutable ou active potentiellement dangereuse : " + dangerousFiles.slice(0, 3).join(", "));
   }
 
-  const genericCredentialPhish = credentialRequest && (urls.length > 0 || urgencyThreat.test(content));
+  const genericCredentialPhish = credentialRequest;
   const highRiskLinkPhish = suspiciousLink && (credentialTerms.test(content) || urgencyThreat.test(content) || Boolean(brand && impersonationContext.test(content)));
   const protectedBrandPhish = Boolean(brand && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content));
   const dangerousFilePhish = dangerousFiles.length > 0;
