@@ -3,39 +3,12 @@ import PostalMime from "postal-mime";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { resolvePlatformEmailMailbox } from "@/lib/platform-email-mailboxes";
 
-const encoder = new TextEncoder();
-
-function decodeBase64(value: string) {
-  const binary = atob(value);
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-}
-
 function constantTimeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-
-async function verifySignature(rawBody: string, request: Request, secret: string) {
-  const id = request.headers.get("svix-id") || "";
-  const timestamp = request.headers.get("svix-timestamp") || "";
-  const signatures = request.headers.get("svix-signature") || "";
-  if (!id || !timestamp || !signatures) return false;
-  const ts = Number(timestamp);
-  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return false;
-  const keyText = secret.startsWith("whsec_") ? secret.slice(6) : secret;
-  let keyBytes: Uint8Array;
-  try { keyBytes = decodeBase64(keyText); } catch { return false; }
-  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(id + "." + timestamp + "." + rawBody));
-  const expected = btoa(String.fromCharCode(...new Uint8Array(signature)));
-  return signatures.split(" ").some((part) => {
-    const [version, value] = part.split(",");
-    return version === "v1" && constantTimeEqual(value || "", expected);
-  });
-}
-
 
 async function notifyPlatformEmailRecipients(conversationId: string, senderName: string, subject: string, department: string, mailboxView: boolean) {
   const [{ data: admins }, { data: staff }] = await Promise.all([
@@ -181,7 +154,11 @@ export const Route = createFileRoute("/api/webhooks/cloudflare-inbound")({
         try { parsed = await new PostalMime().parse(rawBody); }
         catch (error) { console.error("[cloudflare-inbound] MIME parse failed", error); return Response.json({ error: "Invalid MIME message" }, { status: 400 }); }
         const envelopeTo = (request.headers.get("x-eloogo-envelope-to") || "").trim().toLowerCase();
-        const emailId = String(parsed.messageId || "").replace(/[<>\\s]/g, "").slice(0, 998) || crypto.randomUUID();
+        const envelopeFrom = (request.headers.get("x-eloogo-envelope-from") || "").trim().toLowerCase();
+        const originalMessageId = String(parsed.messageId || "").trim();
+        const emailId = originalMessageId
+          ? originalMessageId.replace(/[<>\s]/g, "").slice(0, 998)
+          : "sha256-" + Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", rawBody)), (byte) => byte.toString(16).padStart(2, "0")).join("");
         const formatAddress = (value: any): string => {
           if (!value) return "";
           if (Array.isArray(value)) return value.map(formatAddress).filter(Boolean).join(", ");
@@ -189,7 +166,7 @@ export const Route = createFileRoute("/api/webhooks/cloudflare-inbound")({
           return value.address ? (value.name ? value.name + " <" + value.address + ">" : value.address) : "";
         };
         const received = {
-          from: formatAddress(parsed.from),
+          from: formatAddress(parsed.from) || envelopeFrom,
           to: [...(Array.isArray(parsed.to) ? parsed.to : parsed.to ? [parsed.to] : []).map((x: any) => x.address || formatAddress(x)), ...(envelopeTo ? [envelopeTo] : [])],
           cc: (Array.isArray(parsed.cc) ? parsed.cc : parsed.cc ? [parsed.cc] : []).map((x: any) => x.address || formatAddress(x)),
           subject: parsed.subject || "Message reçu",
