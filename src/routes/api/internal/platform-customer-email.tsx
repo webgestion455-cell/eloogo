@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { sendBrevoEmail } from "@/lib/brevo-email.server";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
@@ -129,10 +130,19 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const recipientTimeZone = await resolveRecipientTimeZone(null, recipient);
   const emailThread=await createCustomerAttachmentLinks(thread,"platform");
   const mailbox=getPlatformEmailMailbox(conversation.mailbox_address||from);
-  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"eloogo-platform-email-"+message.id},body:JSON.stringify({from:"ElooGo "+mailbox.label+" <"+mailbox.address+">",to:[recipient],reply_to:"platform+"+conversation.id+"@eloogo.app",subject,html:renderThread(emailThread,true,identity.logo,recipientTimeZone),text:thread.map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),attachments:imageFiles.map((file:any)=>({filename:file.filename,content:file.content,content_type:file.contentType})),headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id}}),signal:AbortSignal.timeout(15000)});
-  const result=await response.json().catch(()=>({})) as any;
-  if(!response.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.message||"Échec Resend").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué : "+String(result.message||"erreur du fournisseur").slice(0,240)},{status:502});}
-  await db.from("platform_customer_email_messages").update({delivery_status:"sent",resend_email_id:result.id||null}).eq("id",message.id);
+  const result=await sendBrevoEmail({
+    to:recipient,
+    sender:{name:"ElooGo "+mailbox.label,email:mailbox.address},
+    subject,
+    htmlContent:renderThread(emailThread,true,identity.logo,recipientTimeZone),
+    textContent:thread.map((m:any)=>m.sender_name+"\\n"+m.body_text).join("\\n\\n------------------------------\\n\\n"),
+    replyTo:{email:"platform+"+conversation.id+"@eloogo.app"},
+    attachment:imageFiles.map((file:any)=>({name:file.filename,content:file.content})),
+    headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id},
+    idempotencyKey:"eloogo-platform-email-"+message.id,
+  });
+  if(!result.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Brevo").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué : "+String(result.message||"erreur du fournisseur").slice(0,240)},{status:502});}
+  await db.from("platform_customer_email_messages").update({delivery_status:"sent",provider_message_id:result.id||null}).eq("id",message.id);
   await db.from("platform_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:text.replace(/\s+/g," ").slice(0,240),updated_at:new Date().toISOString(),status:"open"}).eq("id",conversation.id);
   await db.from("platform_audit_logs").insert({actor_id:user.id,action:start.success?"platform.email_conversation_started":"platform.email_conversation_replied",details:{conversation_id:conversation.id,recipient}});
   return Response.json({ok:true,conversationId:conversation.id,emailId:result.id||null});
