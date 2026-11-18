@@ -55,7 +55,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
         if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ error: "Le message est vide. Rédigez votre réponse avant de l’envoyer." }, { status: 400 });
         const brevoKey = process.env.BREVO_API_KEY;
         const fromAddress = (process.env.EMAIL_FROM || "support@eloogo.app").trim();
-        if (!key || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) return Response.json({ error: "L’envoi d’e-mails n’est pas configuré sur le serveur." }, { status: 503 });
+        if (!brevoKey || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) return Response.json({ error: "L’envoi d’e-mails n’est pas configuré sur le serveur." }, { status: 503 });
         const [{ data: authorProfile }, { data: platformSettings }, { data: platformStaff }] = await Promise.all([
           db.from("profiles").select("full_name,avatar_url").eq("id", user.id).maybeSingle(),
           db.from("platform_settings").select("email_brand_logo_url,email_default_title,email_default_signoff").eq("id", 1).maybeSingle(),
