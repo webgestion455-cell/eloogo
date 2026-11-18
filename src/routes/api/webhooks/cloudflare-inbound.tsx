@@ -60,7 +60,7 @@ async function storeParsedInboundEmailAttachments(files: any[], emailId: string,
   const BUCKET = "email-attachments";
   const MAX_FILE_BYTES = 15 * 1024 * 1024;
   const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
-  const SAFE_MIME = /^(image\\/(png|jpeg|gif|webp|avif)|application\\/(pdf|msword|octet-stream|vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation)|vnd\\.ms-excel|vnd\\.ms-powerpoint|vnd\\.oasis\\.opendocument\\.(text|spreadsheet|presentation)|zip|rtf|json|xml|x-7z-compressed|x-rar-compressed|gzip|x-tar)|text\\/(plain|csv)|audio\\/(mpeg|mp4|wav|ogg)|video\\/(mp4|webm))$/i;
+  const SAFE_MIME = /^(image\/(png|jpeg|gif|webp|avif)|application\/(pdf|msword|octet-stream|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.oasis\.opendocument\.(text|spreadsheet|presentation)|zip|rtf|json|xml|x-7z-compressed|x-rar-compressed|gzip|x-tar)|text\/(plain|csv)|audio\/(mpeg|mp4|wav|ogg)|video\/(mp4|webm))$/i;
   const safeName = (value: string) => value.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120) || "piece-jointe";
   const stored: any[] = [];
   let total = 0;
