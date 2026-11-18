@@ -315,7 +315,7 @@ export function PublicCustomerChatWidget({ slug, mode = "widget" }: { slug: stri
                     {message.attachmentMimeType && !message.attachmentMimeType.startsWith("image/") && (message.attachmentUrl
                       ? <a href={message.attachmentUrl} target="_blank" rel="noopener noreferrer" download={message.attachmentName || undefined} className="mb-2 flex max-w-full items-center gap-2 rounded-xl border bg-background px-3 py-2 text-sm font-medium text-primary underline-offset-2 hover:underline"><FileText className="h-5 w-5 shrink-0" /><span className="min-w-0 flex-1 break-all">{message.attachmentName || "Télécharger le document"}</span><span className="shrink-0 text-xs text-muted-foreground">Ouvrir</span></a>
                       : <div className="mb-2 flex items-center gap-2 rounded-lg border border-current/20 p-2 text-xs"><FileText className="h-4 w-4" />Pièce jointe indisponible</div>)}
-                    <MessageBody body={message.displayBody ?? message.body} className={message.deleted_at ? "italic opacity-70" : ""} />
+                    {message.deleted_at ? <p className="text-sm italic text-muted-foreground">Message masqué par la protection de sécurité ElooGo.</p> : <MessageBody body={message.displayBody ?? message.body} />}
                   </div>
                 </div>
               </div>
