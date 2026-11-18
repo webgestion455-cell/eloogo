@@ -15,7 +15,7 @@ async function authorize(request:Request){
   const {data,error}=await db.auth.getUser(token);
   if(error||!data.user)return null;
   const [{data:roles,error:rolesError},{data:staff,error:staffError}]=await Promise.all([
-    db.from("user_roles").select("role").eq("user_id",data.user.id).in("role",["admin","support"]).limit(2),
+    db.from("user_roles").select("role").eq("user_id",data.user.id),
     db.from("platform_staff").select("user_id,department,departments,permissions,active").eq("user_id",data.user.id).eq("active",true).maybeSingle(),
   ]);
   if(rolesError||staffError)return null;
