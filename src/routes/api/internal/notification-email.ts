@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification-email-template";
-import { sendBrevoEmail } from "@/lib/brevo-email.server";
+import { sendCloudflareEmail } from "@/lib/cloudflare-email.server";
 
 const payloadSchema = z.object({ notificationId: z.string().uuid(), platform: z.boolean().optional().default(false) });
 
@@ -80,11 +80,11 @@ export const Route = createFileRoute("/api/internal/notification-email")({
           actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor, locale,
         });
         const fromAddress = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();
-        if (!process.env["BREVO_API_KEY"] || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
+        if (!process.env["CF_EMAIL_API_TOKEN"] || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
           return new Response("email_not_configured", { status: 503 });
         }
         const fromName = companyName.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
-        const delivery = await sendBrevoEmail({
+        const delivery = await sendCloudflareEmail({
           to, sender: { name: fromName, email: fromAddress }, subject: email.subject,
           htmlContent: email.html, textContent: email.text,
           idempotencyKey: `eloogo-notification-${n.id}`,
