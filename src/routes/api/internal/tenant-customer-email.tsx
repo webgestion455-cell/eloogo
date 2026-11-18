@@ -188,12 +188,17 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
             body:"Un message a été bloqué par les contrôles anti-usurpation. Un dossier de sécurité est ouvert. Vous pouvez fournir des explications à l’équipe ElooGo depuis votre espace.",
             action_url:"/app/dashboard",entity_type:"tenant_email_security_case",entity_id:securityCase.id
           });
-          const {data:admins}=await db.from("user_roles").select("user_id").eq("role","admin");
-          if(admins?.length) await db.from("platform_notifications").insert(admins.map((row:any)=>({
-            user_id:row.user_id,event_key:"tenant_email_security_case_opened",
+          const [{data:admins},{data:staff}]=await Promise.all([
+            db.from("user_roles").select("user_id").eq("role","admin"),
+            db.from("platform_staff").select("user_id,department,departments,permissions").eq("active",true)
+          ]);
+          const securityRecipients=new Set<string>((admins||[]).map((row:any)=>row.user_id).filter(Boolean));
+          for(const row of staff||[])if(row.department==="support"||row.department==="product"||(row.departments||[]).includes("support")||(row.departments||[]).includes("product")||(row.permissions||[]).includes("support.manage"))if(row.user_id)securityRecipients.add(row.user_id);
+          if(securityRecipients.size) await db.from("platform_notifications").insert([...securityRecipients].map(user_id=>({
+            user_id,event_key:"tenant_email_security_case_opened",
             title:"Nouveau dossier de sécurité e-mail",
-            body:"Un envoi a été bloqué pour suspicion d’usurpation de marque. Examiner le dossier de sécurité.",
-            action_url:"/admin"
+            body:"Un message a été bloqué pour suspicion de phishing. Examiner le dossier dans le centre de sécurité ElooGo.",
+            action_url:"/support"
           })));
         }
         return Response.json({error:"E-mail bloqué pour vérification : le message présente plusieurs signaux d’usurpation. Le dossier est transmis à ElooGo ; les autres messages légitimes de l’espace ne sont pas automatiquement suspendus."},{status:403,headers:{"X-ElooGo-Security-Case":"created"}});
