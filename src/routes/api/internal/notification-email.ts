@@ -55,6 +55,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
 
         let companyName = "ElooGo";
         let tenantSenderSlug: string | null = null;
+        let tenantReplyTo: string | null = null;
         let logoUrl: string | null = null;
         let primaryColor: string | null = null;
         // Account and subscription lifecycle messages are ElooGo platform communications,
@@ -62,12 +63,13 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         // Never let a workspace name (e.g. a customer brand) become their sender identity.
         const platformIdentity = platform || n.event_key === "account.welcome" || String(n.event_key || "").startsWith("subscription.");
         if (!platform) {
-          const { data: tenant } = await db.from("tenants").select("id,name,slug,locale").eq("id", String(n.tenant_id)).maybeSingle();
+          const { data: tenant } = await db.from("tenants").select("id,name,slug,email,locale").eq("id", String(n.tenant_id)).maybeSingle();
           if (!tenant) return new Response("tenant_not_found", { status: 404 });
           if (!userId && typeof tenant.locale === "string" && tenant.locale.trim()) locale = tenant.locale.trim();
           if (!platformIdentity) {
             companyName = tenant.name || "ElooGo";
             tenantSenderSlug = tenant.slug || null;
+            tenantReplyTo = tenant.email || null;
             const { data: site } = await db.from("sites").select("published").eq("tenant_id", tenant.id).maybeSingle();
             const published = (site?.published || {}) as Record<string, unknown>;
             const hero = (published.hero || {}) as Record<string, unknown>;
@@ -87,7 +89,9 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         }
         const fromName = companyName.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
         const delivery = await sendResendEmail({
-          to, sender: { name: fromName, email: fromAddress }, subject: email.subject,
+          to, sender: { name: fromName, email: fromAddress },
+          ...(!platformIdentity && tenantReplyTo && /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(tenantReplyTo.trim()) ? { replyTo: { email: tenantReplyTo.trim() } } : {}),
+          subject: email.subject,
           htmlContent: email.html, textContent: email.text,
           idempotencyKey: `eloogo-notification-${n.id}`,
         });
