@@ -71,7 +71,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
             companyName = tenant.name || "ElooGo";
             tenantSenderSlug = tenant.slug || null;
             tenantReplyTo = tenant.email || null;
-            if (!tenantReplyTo && tenant.created_by) {
+            if ((!tenantReplyTo || !validEmailAddress(tenantReplyTo)) && tenant.created_by) {
               const { data: owner } = await db.auth.admin.getUserById(tenant.created_by);
               tenantReplyTo = owner.user?.email || null;
             }
