@@ -31,6 +31,17 @@ describe("tenant email anti-phishing controls", () => {
     expect(result).toBeNull();
   });
 
+  it("does not let one approved brand hide an unapproved brand in the same message", () => {
+    const result = detectTenantEmailAbuse({
+      tenantName: "Agence Communication",
+      subject: "BNP Paribas et PayPal - communication",
+      bodyText: "Nous sommes le service client officiel de PayPal. Consultez votre compte via https://bit.ly/verification.",
+      authorizedBrands: ["BNP Paribas"],
+    });
+    expect(result).not.toBeNull();
+    expect(result?.brand).toBe("PayPal");
+  });
+
   it("blocks credential harvesting combined with an external login link", () => {
     const result = detectTenantEmailAbuse({
       tenantName: "Atelier Démo",
