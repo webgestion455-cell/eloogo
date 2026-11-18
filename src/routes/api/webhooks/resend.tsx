@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
 function decodeBase64(value: string) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -46,7 +47,46 @@ export const Route = createFileRoute("/api/webhooks/resend")({
         }
         let event: any;
         try { event = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
-        if (event.type !== "email.received") return Response.json({ ok: true, ignored: true });
+        const deliveryStatuses: Record<string, string> = {
+          "email.sent": "sent",
+          "email.delivered": "delivered",
+          "email.delivery_delayed": "delayed",
+          "email.bounced": "bounced",
+          "email.failed": "failed",
+          "email.complained": "complained",
+          "email.suppressed": "suppressed",
+        };
+        if (event.type !== "email.received") {
+          const status = deliveryStatuses[String(event.type || "")];
+          if (!status) return Response.json({ ok: true, ignored: true });
+          const emailId = String(event.data?.email_id || "");
+          if (!emailId || emailId.length > 200) return Response.json({ error: "Missing email ID" }, { status: 400 });
+          const detail = event.data?.bounce?.message || event.data?.failed?.reason || event.data?.failed?.message || event.data?.suppressed?.reason || event.data?.suppressed?.message || event.data?.complaint?.message || "";
+          const deliveryError = status === "bounced" || status === "failed" || status === "complained" || status === "suppressed" || status === "delayed"
+            ? String(detail || (status === "delayed" ? "Le serveur destinataire retarde temporairement la livraison." : status === "delivered" ? "" : "État de livraison signalé par Resend.")).slice(0, 500)
+            : null;
+          const allowedPrevious: Record<string, string[]> = {
+            sent: ["pending", "sent"],
+            delayed: ["pending", "sent", "delayed"],
+            delivered: ["pending", "sent", "delayed", "delivered"],
+            bounced: ["pending", "sent", "delayed", "delivered", "bounced"],
+            failed: ["pending", "sent", "delayed", "failed"],
+            complained: ["pending", "sent", "delayed", "delivered", "complained"],
+            suppressed: ["pending", "sent", "delayed", "delivered", "bounced", "failed", "complained", "suppressed"],
+          };
+          const patch = { delivery_status: status, delivery_error: deliveryError };
+          const updates = await Promise.all([
+            db.from("tenant_customer_email_messages").update(patch).eq("provider_message_id", emailId).eq("sender_type", "business").in("delivery_status", allowedPrevious[status]),
+            db.from("platform_customer_email_messages").update(patch).eq("provider_message_id", emailId).eq("sender_type", "eloogo").in("delivery_status", allowedPrevious[status]),
+            db.from("contact_message_replies").update(patch).eq("provider_message_id", emailId).not("author_id", "is", null),
+          ]);
+          const failed = updates.find((result) => result.error);
+          if (failed?.error) {
+            console.error("[resend-webhook] delivery status persistence failed", { eventType: event.type, emailId, error: failed.error.message });
+            return Response.json({ error: "Unable to persist delivery status" }, { status: 500 });
+          }
+          return Response.json({ ok: true, deliveryStatus: status });
+        }
         const emailId = String(event.data?.email_id || event.data?.id || "");
         if (!emailId || emailId.length > 200) return Response.json({ error: "Missing received email ID" }, { status: 400 });
         const apiKey = process.env.RESEND_API_KEY || "";
