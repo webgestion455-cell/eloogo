@@ -20,7 +20,7 @@ describe("sendCloudflareEmail", () => {
       expect.objectContaining({ method: "POST", headers: expect.objectContaining({ Authorization: "Bearer cloudflare-test-token" }) }),
     );
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(body).toMatchObject({ from: "no-reply@eloogo.app", to: ["client@example.com"], subject: "Confirmation", html: "<p>Bonjour</p>" });
+    expect(body).toMatchObject({ from: { address: "no-reply@eloogo.app", name: "ElooGo" }, to: ["client@example.com"], subject: "Confirmation", html: "<p>Bonjour</p>" });
   });
   it("fails closed when Cloudflare credentials are missing", async () => {
     vi.stubEnv("CF_EMAIL_API_TOKEN", "");
