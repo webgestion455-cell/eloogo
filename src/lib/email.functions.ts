@@ -9,6 +9,7 @@ function escapeHtml(value: unknown): string {
   const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return String(value ?? "").replace(/[&<>"']/g, ch => entities[ch] ?? ch);
 }
+function validEmailAddress(value: string) { return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim()); }
 function safeHttpsUrl(value?: string | null): string | null {
   if (!value) return null;
   try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : null; } catch { return null; }
@@ -91,7 +92,7 @@ export const sendOrderConfirmation = createServerFn({ method: "POST" })
       subtitle: paymentPending ? "Votre commande est enregistrée. Finalisez le paiement pour permettre sa prise en charge." : o.payment_status === "paid" ? "Le règlement de votre commande est confirmé. Conservez cet e-mail comme justificatif." : "Votre commande a bien été reçue. Consultez son suivi pour connaître les prochaines étapes.",
       bodyHtml: `<div style="${detailBox}"><table role="presentation" width="100%">${itemsRowsHtml}${detailRow(o.payment_status === "paid" ? "Total réglé" : "Total à régler", `${Number(o.total).toLocaleString("fr-FR")} ${brand.currency}`)}${detailRow("Moyen de paiement", paymentLabel)}</table></div>${o.delivery_address ? `<div style="${detailBox}"><span style="color:#777777">Adresse de livraison</span><br><strong>${escapeHtml(o.delivery_address)}</strong></div>` : ""}<p style="margin:0;color:#777777;font-size:13px">Retrouvez les prochaines étapes de préparation et de livraison sur votre page de suivi dédiée.</p>`,
       ctaText: paymentPending ? "Reprendre mon paiement" : "Suivre ma commande en direct", ctaUrl: trackUrl, footerNotes: `Pour toute question concernant votre commande, contactez directement ${brand.name}${brand.phone ? ` au ${brand.phone}` : ""}.` });
-    return sendEmail({ to: customerEmail, subject: o.payment_status === "paid" ? `${brand.name} — Paiement confirmé / reçu de la commande #${o.number}` : `${brand.name} — Confirmation de votre commande #${o.number}`, html, senderName: brand.name, senderEmail: brand.senderEmail });
+    return sendEmail({ to: customerEmail, subject: o.payment_status === "paid" ? `${brand.name} — Paiement confirmé / reçu de la commande #${o.number}` : `${brand.name} — Confirmation de votre commande #${o.number}`, html, senderName: brand.name, senderEmail: brand.senderEmail, replyTo: brand.email });
   });
 export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ parentEmail: z.string().email(), studentName: z.string(), termLabel: z.string(), amount: z.number(), receiptNo: z.string(), tenantId: z.string().uuid() }).parse(d))
@@ -99,7 +100,7 @@ export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
     const brand = await getCompanyBrand(data.tenantId);
     const html = buildLuxuryTemplate({ companyName: brand.name, logoUrl: brand.logo, badgeText: "Reçu de scolarité", title: "Votre paiement de scolarité est enregistré", subtitle: `Le versement pour l'élève ${data.studentName} a été enregistré avec succès.`,
       bodyHtml: `<div style="${detailBox}"><table role="presentation" width="100%">${detailRow("N° de reçu", data.receiptNo)}${detailRow("Élève / Étudiant", data.studentName)}${detailRow("Objet du règlement", data.termLabel)}${detailRow("Montant encaissé", `${data.amount.toLocaleString("fr-FR")} ${brand.currency}`)}</table></div><p style="margin:0">Ce reçu récapitule le règlement enregistré auprès de <strong>${escapeHtml(brand.name)}</strong>. Pour toute question, contactez le service de comptabilité de l'établissement.</p>`, footerNotes: `Service comptabilité et scolarité de ${brand.name}. Conservez cet email comme justificatif.` });
-    return sendEmail({ to: data.parentEmail, subject: `${brand.name} — Reçu officiel de paiement : ${data.studentName} (${data.receiptNo})`, html, senderName: brand.name, senderEmail: brand.senderEmail });
+    return sendEmail({ to: data.parentEmail, subject: `${brand.name} — Reçu officiel de paiement : ${data.studentName} (${data.receiptNo})`, html, senderName: brand.name, senderEmail: brand.senderEmail, replyTo: brand.email });
   });
 export const sendPayoutNotification = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ email: z.string().email(), amount: z.number(), currency: z.string(), method: z.string(), destination: z.string(), status: z.enum(["approved", "rejected", "paid"]), tenantId: z.string().uuid() }).parse(d))
@@ -116,5 +117,5 @@ export const sendContactNotification = createServerFn({ method: "POST" })
     const brand = await getCompanyBrand(data.tenantId);
     const html = buildLuxuryTemplate({ companyName: brand.name, logoUrl: brand.logo, badgeText: "Nouveau message client", title: `Message de ${data.senderName}`, subtitle: "Un nouveau message a été reçu depuis le formulaire de contact de votre site.",
       bodyHtml: `<div style="${detailBox}">${data.senderPhone ? `<strong>Téléphone :</strong> ${escapeHtml(data.senderPhone)}<br>` : ""}${data.senderEmail ? `<strong>Email :</strong> ${escapeHtml(data.senderEmail)}<br>` : ""}</div><div style="${detailBox};white-space:normal">${escapeHtml(data.message).replace(/\n/g, "<br>")}</div>`, footerNotes: `Message adressé à ${brand.name}. Répondez directement au client à l'aide des coordonnées indiquées.` });
-    return sendEmail({ to: data.tenantEmail, subject: `${brand.name} — Nouveau message de ${data.senderName}`, html, senderName: brand.name, senderEmail: brand.senderEmail });
+    return sendEmail({ to: data.tenantEmail, subject: `${brand.name} — Nouveau message de ${data.senderName}`, html, senderName: brand.name, senderEmail: brand.senderEmail, replyTo: brand.email });
   });
