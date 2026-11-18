@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification-email-template";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
 
 const payloadSchema = z.object({ notificationId: z.string().uuid(), platform: z.boolean().optional().default(false) });
 
@@ -54,6 +54,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         }
 
         let companyName = "ElooGo";
+        let tenantSenderSlug: string | null = null;
         let logoUrl: string | null = null;
         let primaryColor: string | null = null;
         // Account and subscription lifecycle messages are ElooGo platform communications,
@@ -61,11 +62,12 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         // Never let a workspace name (e.g. a customer brand) become their sender identity.
         const platformIdentity = platform || n.event_key === "account.welcome" || String(n.event_key || "").startsWith("subscription.");
         if (!platform) {
-          const { data: tenant } = await db.from("tenants").select("id,name,locale").eq("id", String(n.tenant_id)).maybeSingle();
+          const { data: tenant } = await db.from("tenants").select("id,name,slug,locale").eq("id", String(n.tenant_id)).maybeSingle();
           if (!tenant) return new Response("tenant_not_found", { status: 404 });
           if (!userId && typeof tenant.locale === "string" && tenant.locale.trim()) locale = tenant.locale.trim();
           if (!platformIdentity) {
             companyName = tenant.name || "ElooGo";
+            tenantSenderSlug = tenant.slug || null;
             const { data: site } = await db.from("sites").select("published").eq("tenant_id", tenant.id).maybeSingle();
             const published = (site?.published || {}) as Record<string, unknown>;
             const hero = (published.hero || {}) as Record<string, unknown>;
@@ -79,7 +81,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
           title: String(n.title || "Notification ElooGo"), body: String(n.body || ""),
           actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor, locale,
         });
-        const fromAddress = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();
+        const fromAddress = (!platformIdentity && tenantSenderSlug ? getTenantSenderAddress(tenantSenderSlug) : (process.env["EMAIL_FROM"] || "no-reply@eloogo.app")).trim();
         if (!process.env["RESEND_API_KEY"] || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
           return new Response("email_not_configured", { status: 503 });
         }
