@@ -67,10 +67,12 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
   const tenantIdentity = normalizeText(input.tenantName.slice(0, 160));
   const reasons: string[] = [];
   const urls = extractUrls(content, input.bodyHtml || "");
-  const brand = protectedBrands.find((item) => item.pattern.test(content));
-  const tenantClaimsBrand = Boolean(brand && brand.pattern.test(tenantIdentity));
-  const bodyClaimsBrand = Boolean(brand && brand.pattern.test(normalizeText(input.bodyText)) && impersonationContext.test(content));
-  const brandAuthorized = Boolean(brand && (input.authorizedBrands || []).some((value) => normalizeText(value).trim() === normalizeText(brand.name).trim()));
+  const mentionedBrands = protectedBrands.filter((item) => item.pattern.test(content));
+  const authorizedBrandSet = new Set((input.authorizedBrands || []).map((value) => normalizeText(value).trim()));
+  const unauthorizedBrands = mentionedBrands.filter((item) => !authorizedBrandSet.has(normalizeText(item.name).trim()));
+  const brand = mentionedBrands[0];
+  const tenantClaimsBrand = unauthorizedBrands.some((item) => item.pattern.test(tenantIdentity));
+  const bodyClaimsBrand = unauthorizedBrands.some((item) => item.pattern.test(normalizeText(input.bodyText)) && impersonationContext.test(content));
   const suspiciousBrandUrl = urls.some((rawUrl) => {
     try {
       const parsed = new URL(rawUrl.startsWith("www.") ? "https://" + rawUrl : rawUrl);
@@ -78,7 +80,7 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
       return Boolean(parsed.username || parsed.password || host.startsWith("xn--") || isIpHost(host) || shortenerHosts.has(host));
     } catch { return true; }
   });
-  const brandImpersonationSignal = Boolean(brand && !brandAuthorized && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content) &&
+  const brandImpersonationSignal = Boolean(unauthorizedBrands.length && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content) &&
     (credentialRequest.test(content) || suspiciousBrandUrl || (urgencyThreat.test(content) && urls.length > 0)));
 
   if (brandImpersonationSignal) {
@@ -95,9 +97,9 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
         suspiciousLink = true;
         reasons.push("Lien externe masqué, raccourci ou utilisant un domaine techniquement suspect.");
       }
-      if (brand) {
-        const official = brand.domains.some((domain) => host === domain || host.endsWith("." + domain));
-        const brandToken = brand.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+      for (const candidateBrand of unauthorizedBrands) {
+        const official = candidateBrand.domains.some((domain) => host === domain || host.endsWith("." + domain));
+        const brandToken = candidateBrand.name.toLowerCase().replace(/[^a-z0-9]/g, "");
         const hostToken = host.replace(/[^a-z0-9]/g, "");
         if (!official && brandToken.length >= 4 && hostToken.includes(brandToken)) {
           suspiciousLink = true;
@@ -140,7 +142,7 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
   }
 
   const genericCredentialPhish = credentialRequest.test(content);
-  const highRiskLinkPhish = suspiciousLink && (credentialTerms.test(content) || urgencyThreat.test(content) || Boolean(brand && !brandAuthorized && impersonationContext.test(content) && suspiciousBrandUrl));
+  const highRiskLinkPhish = suspiciousLink && (credentialTerms.test(content) || urgencyThreat.test(content) || Boolean(unauthorizedBrands.length && impersonationContext.test(content) && suspiciousBrandUrl));
   const protectedBrandPhish = brandImpersonationSignal;
   const dangerousFilePhish = dangerousFiles.length > 0;
   if (!protectedBrandPhish && !genericCredentialPhish && !highRiskLinkPhish && !dangerousFilePhish) return null;
@@ -149,6 +151,6 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
     severity: "high" as const,
     rule: protectedBrandPhish ? "protected_brand_impersonation" : "multi_signal_phishing",
     reasons: [...new Set(reasons)],
-    brand: brand?.name || null,
+    brand: unauthorizedBrands[0]?.name || brand?.name || null,
   };
 }
