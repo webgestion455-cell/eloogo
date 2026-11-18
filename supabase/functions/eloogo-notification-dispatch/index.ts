@@ -64,7 +64,7 @@ async function sendEmail(notification: NotificationRow, _email: string, token: s
       }
       if (response.status < 500 && response.status !== 429) return { sent: false, skipped: false, attempts };
     } catch {
-      // Retry transient network errors; the internal email endpoint uses a Resend idempotency key.
+      // Retry transient network errors; the internal email endpoint uses a Brevo idempotency key.
     }
     if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (2 ** attempt)));
   }
