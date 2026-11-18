@@ -121,7 +121,7 @@ Deno.serve(async (req: Request) => {
       sender,
       to: [{ email }],
       subject: "ElooGo — Votre invitation à rejoindre l’équipe",
-      textContent: \`Bonjour \${displayName}, vous êtes invité(e) à rejoindre l’équipe ElooGo. Acceptez votre invitation : \${inviteUrl}. Ce lien est valable 7 jours.\`,
+      textContent: `Bonjour ${displayName}, vous êtes invité(e) à rejoindre l’équipe ElooGo. Acceptez votre invitation : ${inviteUrl}. Ce lien est valable 7 jours.`,
       htmlContent: html,
     }),
   });
