@@ -44,8 +44,8 @@ export const Route=createFileRoute("/api/internal/support-satisfaction-email")({
    recipient_email:recipient,recipient_name:recipientName.slice(0,100),subject:subject.slice(0,180),
   }).select("id").single();
   if(insertError||!survey)return Response.json({error:"Impossible de créer l’invitation de satisfaction."},{status:500});
-  const apiKey=process.env.RESEND_API_KEY,from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
-  if(!apiKey||!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)){await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});}
+  const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
+  if(!process.env.CF_EMAIL_API_TOKEN||!process.env.CLOUDFLARE_ACCOUNT_ID||!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)){await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);return Response.json({error:"L’envoi Cloudflare n’est pas configuré."},{status:503});}
   const link="https://eloogo.app/support-satisfaction/"+token;
   const {data:brandSettings}=await db.from("platform_settings").select("email_brand_logo_url,email_default_title,email_default_signoff").eq("id",1).maybeSingle();
   const logo=typeof brandSettings?.email_brand_logo_url==="string"&&/^https:\/\//i.test(brandSettings.email_brand_logo_url)?brandSettings.email_brand_logo_url:"https://eloogo.app/icon-512.png";
