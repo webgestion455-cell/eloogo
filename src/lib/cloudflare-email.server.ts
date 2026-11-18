@@ -30,7 +30,7 @@ export async function sendCloudflareEmail(input: CloudflareEmailInput): Promise<
   const headers = { ...(input.headers || {}) };
   if (input.idempotencyKey) headers["X-ElooGo-Idempotency-Key"] = input.idempotencyKey.slice(0, 200);
   const payload = {
-    from: senderEmail,
+    from: { address: senderEmail, name: cleanHeader(input.sender.name || "ElooGo", 120) },
     to: [recipient],
     subject: cleanHeader(input.subject, 250),
     html: input.htmlContent,
