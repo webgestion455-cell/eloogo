@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification-email-template";
+import { sendBrevoEmail } from "@/lib/brevo-email.server";
 
 const payloadSchema = z.object({ notificationId: z.string().uuid(), platform: z.boolean().optional().default(false) });
 
@@ -78,18 +79,17 @@ export const Route = createFileRoute("/api/internal/notification-email")({
           title: String(n.title || "Notification ElooGo"), body: String(n.body || ""),
           actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor, locale,
         });
-        const key = process.env["RESEND_API_KEY"];
         const fromAddress = (process.env["EMAIL_FROM"] || "no-reply@eloogo.app").trim();
-        if (!key || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
+        if (!process.env["BREVO_API_KEY"] || !/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(fromAddress)) {
           return new Response("email_not_configured", { status: 503 });
         }
-        const fromName = companyName.replace(/[<>\r\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
-        const sent = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `eloogo-notification-${n.id}` },
-          body: JSON.stringify({ from: `${fromName} <${fromAddress}>`, to: [to], subject: email.subject, html: email.html, text: email.text }),
+        const fromName = companyName.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
+        const delivery = await sendBrevoEmail({
+          to, sender: { name: fromName, email: fromAddress }, subject: email.subject,
+          htmlContent: email.html, textContent: email.text,
+          idempotencyKey: `eloogo-notification-${n.id}`,
         });
-        if (!sent.ok) return new Response("email_delivery_failed", { status: 502 });
+        if (!delivery.ok) return new Response("email_delivery_failed", { status: 502 });
         const now = new Date().toISOString();
         if (platform) {
           await db.from("platform_notifications").update({ email_sent_at: now, dispatch_error: null }).eq("id", String(n.id)).is("email_sent_at", null);
