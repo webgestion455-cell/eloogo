@@ -4,6 +4,7 @@ export type TenantEmailAbuseInput = {
   bodyText: string;
   bodyHtml?: string;
   attachmentNames?: string[];
+  authorizedBrands?: string[];
 };
 
 const protectedBrands = [
@@ -69,9 +70,19 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
   const brand = protectedBrands.find((item) => item.pattern.test(content));
   const tenantClaimsBrand = Boolean(brand && brand.pattern.test(tenantIdentity));
   const bodyClaimsBrand = Boolean(brand && brand.pattern.test(normalizeText(input.bodyText)) && impersonationContext.test(content));
+  const brandAuthorized = Boolean(brand && (input.authorizedBrands || []).some((value) => normalizeText(value).trim() === normalizeText(brand.name).trim()));
+  const suspiciousBrandUrl = urls.some((rawUrl) => {
+    try {
+      const parsed = new URL(rawUrl.startsWith("www.") ? "https://" + rawUrl : rawUrl);
+      const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+      return Boolean(parsed.username || parsed.password || host.startsWith("xn--") || isIpHost(host) || shortenerHosts.has(host));
+    } catch { return true; }
+  });
+  const brandImpersonationSignal = Boolean(brand && !brandAuthorized && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content) &&
+    (credentialRequest.test(content) || suspiciousBrandUrl || (urgencyThreat.test(content) && urls.length > 0)));
 
-  if (brand && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content)) {
-    reasons.push("Identité ou langage de support associé à une marque tierce protégée.");
+  if (brandImpersonationSignal) {
+    reasons.push("Usurpation possible d’une marque protégée associée à une demande sensible, un lien à risque ou une pression urgente.");
   }
 
   let suspiciousLink = false;
@@ -129,8 +140,8 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
   }
 
   const genericCredentialPhish = credentialRequest;
-  const highRiskLinkPhish = suspiciousLink && (credentialTerms.test(content) || urgencyThreat.test(content) || Boolean(brand && impersonationContext.test(content)));
-  const protectedBrandPhish = Boolean(brand && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content));
+  const highRiskLinkPhish = suspiciousLink && (credentialTerms.test(content) || urgencyThreat.test(content) || Boolean(brand && !brandAuthorized && impersonationContext.test(content) && suspiciousBrandUrl));
+  const protectedBrandPhish = brandImpersonationSignal;
   const dangerousFilePhish = dangerousFiles.length > 0;
   if (!protectedBrandPhish && !genericCredentialPhish && !highRiskLinkPhish && !dangerousFilePhish) return null;
 
