@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { authorizePlatformSupport } from "@/lib/server/authorization";
 
 const decisionSchema=z.object({
   caseId:z.string().uuid(),
@@ -9,16 +10,21 @@ const decisionSchema=z.object({
 });
 
 async function authorize(request:Request){
-  const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
+  const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
   if(!token||token.length>4096)return null;
   const {data,error}=await db.auth.getUser(token);
   if(error||!data.user)return null;
   const [{data:roles},{data:staff}]=await Promise.all([
     db.from("user_roles").select("role").eq("user_id",data.user.id),
-    db.from("platform_staff").select("user_id,departments,active").eq("user_id",data.user.id).eq("active",true).maybeSingle(),
+    db.from("platform_staff").select("user_id,department,departments,permissions,active").eq("user_id",data.user.id).eq("active",true).maybeSingle(),
   ]);
-  const isAdmin=(roles||[]).some((row:any)=>row.role==="admin");
-  const isSupport=!!staff&&(staff.departments||[]).includes("support");
+  const hasAdminRole=(roles||[]).some((row:any)=>row.role==="admin");
+  // Reuse the platform authorization guard: Super Admin requires AAL2 and support
+  // access must come from an active staff record with the proper department/permission.
+  const platformAllowed=await authorizePlatformSupport(db,data.user.id,token);
+  if(!platformAllowed)return null;
+  const isAdmin=hasAdminRole;
+  const isSupport=!!staff&&(staff.department==="support"||staff.department==="product"||(staff.departments||[]).includes("support")||(staff.departments||[]).includes("product")||(staff.permissions||[]).includes("support.manage"));
   return isAdmin||isSupport?{user:data.user,isAdmin,isSupport}:null;
 }
 
