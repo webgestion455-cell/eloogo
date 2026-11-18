@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
 
 type EmailPayload = { to: string; subject: string; html: string; senderName?: string; senderEmail?: string };
 function escapeHtml(value: unknown): string {
@@ -31,7 +31,7 @@ async function getCompanyBrand(tenantId: string) {
   ]);
   const tenant = tRes.data;
   const published = sRes.data?.published as Record<string, any> | undefined;
-  return { name: tenant?.name || "Votre Établissement", senderEmail: tenant?.slug ? `${String(tenant.slug).toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 64)}@mail.eloogo.app` : "no-reply@eloogo.app", logo: published?.hero?.image || published?.gallery?.[0] || null,
+  return { name: tenant?.name || "Votre Établissement", senderEmail: tenant?.slug ? getTenantSenderAddress(tenant.slug) : "no-reply@eloogo.app", logo: published?.hero?.image || published?.gallery?.[0] || null,
     primaryColor: published?.theme?.primary || "#111827", phone: tenant?.phone || "", email: tenant?.email || "",
     address: [tenant?.address, tenant?.city].filter(Boolean).join(", "), currency: tenant?.currency || "XOF" };
 }
