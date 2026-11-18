@@ -62,7 +62,7 @@ function emailImageUrl(value: string) {
     const marker = "/storage/v1/object/public/eloogo-agent-avatars/";
     if (url.hostname !== "oibvuplacrxpycqcfwmy.supabase.co" || !url.pathname.includes(marker)) return value;
     const storagePath = decodeURIComponent(url.pathname.slice(url.pathname.indexOf(marker) + marker.length));
-    if (!/^[0-9a-f-]{36}\\/(?:tenant-email\\/)?[A-Za-z0-9._-]{1,180}$/i.test(storagePath)) return value;
+    if (!/^[0-9a-f-]{36}\/(?:tenant-email\/)?[A-Za-z0-9._-]{1,180}$/i.test(storagePath)) return value;
     return "https://eloogo.app/api/email-image?path=" + encodeURIComponent(storagePath);
   } catch {
     return value;
