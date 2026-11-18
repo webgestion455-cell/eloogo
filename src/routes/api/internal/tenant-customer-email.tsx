@@ -170,7 +170,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         if(data.status!=="open") return Response.json({error:"Cette conversation est clôturée."},{status:409});
         conversation=data; recipient=data.customer_email; safeSubject=data.subject;
       }
-      const abuse=detectTenantEmailAbuse({tenantName:tenant.name,subject:safeSubject,bodyText:textBody});
+      const abuse=detectTenantEmailAbuse({tenantName:tenant.name,subject:safeSubject,bodyText:textBody,bodyHtml:html,attachmentNames:imageFiles.map((file:any)=>file.filename)});
       if(abuse){
         const {data:securityCase,error:caseError}=await db.from("tenant_email_security_cases").insert({
           tenant_id:tenant.id,created_by:user.id,owner_email:tenant.email||null,severity:abuse.severity,status:"open",
