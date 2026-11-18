@@ -28,13 +28,18 @@ async function sendEmail({ to, subject, html, senderName, senderEmail, replyTo }
 async function getCompanyBrand(tenantId: string) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const [tRes, sRes] = await Promise.all([
-    db.from("tenants").select("id, name, slug, phone, email, address, city, currency, settings").eq("id", tenantId).maybeSingle(),
+    db.from("tenants").select("id, name, slug, phone, email, address, city, currency, settings, created_by").eq("id", tenantId).maybeSingle(),
     db.from("sites").select("published").eq("tenant_id", tenantId).maybeSingle(),
   ]);
   const tenant = tRes.data;
   const published = sRes.data?.published as Record<string, any> | undefined;
+  let replyToEmail = tenant?.email || "";
+  if (!replyToEmail && tenant?.created_by) {
+    const { data: owner } = await db.auth.admin.getUserById(tenant.created_by);
+    replyToEmail = owner.user?.email || "";
+  }
   return { name: tenant?.name || "Votre Établissement", senderEmail: tenant?.slug ? getTenantSenderAddress(tenant.slug) : "no-reply@eloogo.app", logo: published?.hero?.image || published?.gallery?.[0] || null,
-    primaryColor: published?.theme?.primary || "#111827", phone: tenant?.phone || "", email: tenant?.email || "",
+    primaryColor: published?.theme?.primary || "#111827", phone: tenant?.phone || "", email: replyToEmail,
     address: [tenant?.address, tenant?.city].filter(Boolean).join(", "), currency: tenant?.currency || "XOF" };
 }
 /** OTP-aligned transactional presentation; tenant identity remains the primary brand. */
