@@ -201,9 +201,9 @@ export function CustomerChatInbox() {
       }
       const { data: inserted, error } = await db.from("tenant_messages").insert({
         conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: messageBody,
-      }).select("id,deleted_at").single();
+      }).select("id,deleted_at").maybeSingle();
       if (error) throw error;
-      if (inserted?.deleted_at) {
+      if (!inserted || inserted.deleted_at) {
         if (uploadedPath) await supabase.storage.from("media").remove([uploadedPath]).catch(() => ({ error: null }));
         setBody(text);
         setAttachmentFile(null);
