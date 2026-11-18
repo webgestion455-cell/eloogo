@@ -151,6 +151,6 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
     severity: "high" as const,
     rule: protectedBrandPhish ? "protected_brand_impersonation" : "multi_signal_phishing",
     reasons: [...new Set(reasons)],
-    brand: unauthorizedBrands[0]?.name || brand?.name || null,
+    brand: unauthorizedBrands[0]?.name || null,
   };
 }
