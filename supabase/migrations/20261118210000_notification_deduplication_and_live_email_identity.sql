@@ -65,3 +65,7 @@ set customer_name = split_part(lower(trim(customer_email)), '@', 1), updated_at 
 where nullif(trim(customer_name), '') is null
   and nullif(trim(customer_email), '') is not null
   and position('@' in customer_email) > 1;
+
+-- Trigger-only functions must not be callable through the exposed Data API.
+revoke all on function public.dedupe_tenant_notification_before_insert() from public, anon, authenticated;
+revoke all on function public.dedupe_platform_notification_before_insert() from public, anon, authenticated;
