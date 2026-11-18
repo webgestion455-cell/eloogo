@@ -90,8 +90,8 @@ export const Route = createFileRoute("/api/webhooks/resend")({
         const emailId = String(event.data?.email_id || event.data?.id || "");
         if (!emailId || emailId.length > 200) return Response.json({ error: "Missing received email ID" }, { status: 400 });
         const apiKey = process.env.RESEND_API_KEY || "";
-        const inboundSecret = process.env.CLOUDFLARE_INBOUND_SECRET || "";
-        if (!apiKey || !inboundSecret) return Response.json({ error: "Inbound email integration is not configured" }, { status: 503 });
+        const inboundSecret = process.env.RESEND_WEBHOOK_SECRET || "";
+        if (!apiKey || !inboundSecret) return Response.json({ error: "Resend inbound email integration is not configured" }, { status: 503 });
         const detailResponse = await fetch("https://api.resend.com/emails/receiving/" + encodeURIComponent(emailId), {
           headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
         });
@@ -109,7 +109,7 @@ export const Route = createFileRoute("/api/webhooks/resend")({
         const recipient = Array.isArray(detail.received_for) && detail.received_for.length
           ? detail.received_for.join(",")
           : (Array.isArray(detail.to) ? detail.to.join(",") : "");
-        const forwarded = await fetch(new URL("/api/webhooks/cloudflare-inbound", request.url), {
+        const forwarded = await fetch(new URL("/api/webhooks/resend-inbound", request.url), {
           method: "POST",
           headers: {
             "content-type": "message/rfc822",
@@ -121,8 +121,8 @@ export const Route = createFileRoute("/api/webhooks/resend")({
         });
         const responseText = await forwarded.text();
         if (!forwarded.ok) {
-          console.error("[resend-webhook] legacy inbound processor rejected message", forwarded.status, responseText.slice(0, 500));
-          return Response.json({ error: "ElooGo could not process received email" }, { status: 502 });
+          console.error("[resend-webhook] inbound processor rejected message", forwarded.status, responseText.slice(0, 500));
+          return Response.json({ error: "Resend inbound processor could not process received email" }, { status: 502 });
         }
         return Response.json({ ok: true, processed: true });
       },
