@@ -170,7 +170,9 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         if(data.status!=="open") return Response.json({error:"Cette conversation est clôturée."},{status:409});
         conversation=data; recipient=data.customer_email; safeSubject=data.subject;
       }
-      const abuse=detectTenantEmailAbuse({tenantName:tenant.name,subject:safeSubject,bodyText:textBody,bodyHtml:html,attachmentNames:imageFiles.map((file:any)=>file.filename)});
+      const {data:approvedBrandRows,error:brandAuthorizationError}=await db.from("platform_brand_authorization_requests").select("brand_name").eq("tenant_id",tenant.id).eq("status","approved");
+      if(brandAuthorizationError) return Response.json({error:"La vérification des autorisations de marque est temporairement indisponible. Aucun e-mail n’a été envoyé."},{status:503});
+      const abuse=detectTenantEmailAbuse({tenantName:tenant.name,subject:safeSubject,bodyText:textBody,bodyHtml:html,attachmentNames:imageFiles.map((file:any)=>file.filename),authorizedBrands:(approvedBrandRows||[]).map((row:any)=>row.brand_name)});
       if(abuse){
         const {data:securityCase,error:caseError}=await db.from("tenant_email_security_cases").insert({
           tenant_id:tenant.id,created_by:user.id,owner_email:tenant.email||null,severity:abuse.severity,status:"open",
@@ -179,10 +181,6 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
           evidence:{brand:abuse.brand,actor_user_id:user.id,endpoint:"tenant-customer-email",detected_at:new Date().toISOString()}
         }).select("id").single();
         if(caseError) return Response.json({error:"L’envoi a été bloqué par le contrôle anti-usurpation, mais le dossier de sécurité n’a pas pu être enregistré. Aucun e-mail n’a été envoyé."},{status:503});
-        const {error:restrictionError}=await db.from("tenant_email_security_controls").upsert({
-          tenant_id:tenant.id,status:"suspended",reason:"Tentative présumée d’usurpation d’une marque protégée",updated_at:new Date().toISOString()
-        },{onConflict:"tenant_id"});
-        if(restrictionError) return Response.json({error:"L’envoi a été bloqué. La restriction automatique nécessite une vérification par ElooGo."},{status:503});
         if(securityCase?.id){
           await db.from("notifications").insert({
             tenant_id:tenant.id,user_id:tenant.created_by||user.id,recipient_email:tenant.email||null,recipient_name:tenant.name,
@@ -198,7 +196,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
             action_url:"/admin"
           })));
         }
-        return Response.json({error:"E-mail bloqué : le contenu semble utiliser l’identité ou le support d’une marque tierce. Un dossier a été transmis à l’équipe de sécurité ElooGo. L’espace est temporairement restreint pendant l’examen."},{status:403,headers:{"X-ElooGo-Security-Case":"created"}});
+        return Response.json({error:"E-mail bloqué pour vérification : le message présente plusieurs signaux d’usurpation. Le dossier est transmis à ElooGo ; les autres messages légitimes de l’espace ne sont pas automatiquement suspendus."},{status:403,headers:{"X-ElooGo-Security-Case":"created"}});
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
         conversation_id:conversation.id,tenant_id:tenant.id,sender_id:user.id,sender_type:"business",sender_name:agent.name,sender_avatar_url:agent.avatar,sender_signature:agent.signature,sender_signoff:agent.signoff,
