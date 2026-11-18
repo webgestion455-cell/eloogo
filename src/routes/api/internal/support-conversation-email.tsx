@@ -4,6 +4,7 @@ import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
+import { sendCloudflareEmail } from "@/lib/cloudflare-email.server";
 
 const schema = z.object({ conversationId: z.string().uuid(), bodyHtml: z.string().min(1).max(18000) });
 function sanitizeHtml(input: string) {
@@ -167,9 +168,8 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     }).join("\\n\\n------------------------------\\n\\n");
     const threadHtmlTable = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">' + threadRows + '</table>';
     const emailHtml = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>' + escapeEmail(safeSubject) + '</title><style type="text/css">.eloogo-message-body p{display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0 0 14px!important;padding:0!important;line-height:24px!important}.eloogo-message-body div{position:static!important;max-height:none!important;overflow:visible!important}.eloogo-message-body img{max-width:100%!important;height:auto!important}</style></head><body style="margin:0;padding:0;background:#ffffff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td align="center" style="padding:0 0 22px;"><img src="' + escapeEmail(brandLogo) + '" width="48" height="48" alt="ElooGo" style="display:block;width:48px;height:48px;object-fit:contain;border:0;"></td></tr><tr><td style="padding:0 0 18px;">' + threadHtmlTable + '</td></tr></table></td></tr></table></body></html>';
-    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"}, body:JSON.stringify({from:"ElooGo <"+from+">",to:[recipient],reply_to:"business-support+"+conversation.id+"@eloogo.app",subject:safeSubject,html:emailHtml,text:textThread + "\\n\\n" + senderSignoff + "\\n\\n" + senderName + " | " + senderTitle + "\\n\\nElooGo",headers:{"X-ElooGo-Conversation-ID":conversation.id}}) });
-    const result = await response.json().catch(()=>({}));
-    if (!response.ok) return Response.json({error:"Resend a refusé l’envoi de l’e-mail."},{status:502});
+    const result = await sendCloudflareEmail({ to: recipient, sender: { name: "ElooGo", email: from }, subject: safeSubject, htmlContent: emailHtml, textContent: textThread + "\\n\\n" + senderSignoff + "\\n\\n" + senderName + " | " + senderTitle + "\\n\\nElooGo", replyTo: { email: "business-support+" + conversation.id + "@eloogo.app" }, headers: { "X-ElooGo-Conversation-ID": conversation.id }, idempotencyKey: "eloogo-support-conversation-" + conversation.id + "-" + Date.now() });
+    if (!result.ok) return Response.json({error:"Cloudflare n’a pas pu envoyer l’e-mail."},{status:502});
     return Response.json({ok:true,sent:true,to:recipient,emailId:result.id||null});
   }}}
 });
