@@ -54,9 +54,8 @@ export const Route = createFileRoute("/api/internal/support-conversation-email")
     const html = sanitizeHtml(parsed.data.bodyHtml);
     const textBody = plainText(html).slice(0,18000);
     if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")) return Response.json({error:"Le message est vide."},{status:400});
-    const apiKey = process.env.RESEND_API_KEY;
     const from = (process.env.EMAIL_FROM || "support@eloogo.app").trim();
-    if (!apiKey || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré sur le serveur."},{status:503});
+    if (!process.env.CF_EMAIL_API_TOKEN || !process.env.CLOUDFLARE_ACCOUNT_ID || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)) return Response.json({error:"L’envoi Cloudflare n’est pas configuré sur le serveur."},{status:503});
     const [{ data: authorProfile }, { data: platformSettings }] = await Promise.all([
       db.from("profiles").select("full_name,avatar_url").eq("id", user.id).maybeSingle(),
       db.from("platform_settings").select("email_brand_logo_url,email_default_title,email_default_signoff").eq("id", 1).maybeSingle(),
