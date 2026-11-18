@@ -65,7 +65,7 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
     const decision=actor.isAdmin&&["reinstated","restricted","closed"].includes(status)?status:null;
     const {error:updateError}=await db.from("tenant_email_security_cases").update({status,decision,decision_note:note||null,reviewed_by:actor.user.id,reviewed_at:now,updated_at:now}).eq("id",caseId);
     if(updateError)return responseError("Impossible d’enregistrer l’action.",500);
-    if(actor.isAdmin&&["reinstated","restricted","awaiting_information"].includes(status)){
+    if(actor.isAdmin&&["reinstated","restricted"].includes(status)){
      const controlStatus=status==="reinstated"?"active":status==="restricted"?"suspended":"restricted";
      const {error:controlError}=await db.from("tenant_email_security_controls").upsert({tenant_id:row.tenant_id,status:controlStatus,reason:note||("Examen de sécurité : "+status),updated_at:now,updated_by:actor.user.id,review_due_at:status==="awaiting_information"?new Date(Date.now()+7*86400000).toISOString():null},{onConflict:"tenant_id"});
      if(controlError)return responseError("Action enregistrée, mais la politique d’envoi n’a pas pu être mise à jour.",500);
