@@ -97,11 +97,13 @@ function AuthPage() {
         if (password.length < 8) throw new Error("Le mot de passe doit contenir au moins 8 caractères.");
         const r = await startSignup({ data: { email, password, name } });
         if (r.ok) { setOtp({ code: "", state: "idle" }); return; }
-        if (r.reason === "rate_limited") throw new Error("Trop de demandes. Patientez un instant avant de redemander un code.");
-        // Code emails not configured yet: fall back to the standard confirmation link.
-        const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + "/app", data: { full_name: name } } });
-        if (error) throw error;
-        setSent("Si cette adresse est valide, un email de confirmation vient d'être envoyé. Cliquez sur le lien pour activer votre compte.");
+        const signupErrors: Record<string, string> = {
+          rate_limited: "Trop de demandes. Patientez un instant avant de redemander un code.",
+          not_configured: "La vérification sécurisée est temporairement indisponible. Réessayez dans quelques instants.",
+          provider_error: "Le code de vérification n’a pas pu être envoyé. Votre compte n’est pas activé ; réessayez dans quelques instants.",
+        };
+        // Never fall back to a different confirmation mechanism: signup must remain OTP-gated.
+        throw new Error(signupErrors[r.reason] || "La création sécurisée du compte a échoué. Réessayez.");
       } else if (mode === "forgot") {
         const result = await startPasswordReset({ data: { email } });
         if (!result.ok) throw new Error(result.reason === "rate_limited" ? "Trop de demandes. Patientez 30 secondes avant de réessayer." : "Le service de vérification est temporairement indisponible.");
