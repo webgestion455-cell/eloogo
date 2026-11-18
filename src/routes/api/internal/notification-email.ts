@@ -91,7 +91,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         const fromName = companyName.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
         const delivery = await sendResendEmail({
           to, sender: { name: fromName, email: fromAddress },
-          ...(!platformIdentity && tenantReplyTo && /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(tenantReplyTo.trim()) ? { replyTo: { email: tenantReplyTo.trim() } } : {}),
+          ...(!platformIdentity && tenantReplyTo && validEmailAddress(tenantReplyTo) ? { replyTo: { email: tenantReplyTo.trim() } } : {}),
           subject: email.subject,
           htmlContent: email.html, textContent: email.text,
           idempotencyKey: `eloogo-notification-${n.id}`,
