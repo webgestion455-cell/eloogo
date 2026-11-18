@@ -5,6 +5,7 @@ import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification
 import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
 
 const payloadSchema = z.object({ notificationId: z.string().uuid(), platform: z.boolean().optional().default(false) });
+const validEmailAddress = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim());
 
 export const Route = createFileRoute("/api/internal/notification-email")({
   server: {
