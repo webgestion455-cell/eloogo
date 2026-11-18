@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
+import { sendBrevoEmail } from "@/lib/brevo-email.server";
 
 type EmailPayload = { to: string; subject: string; html: string; senderName?: string };
 function escapeHtml(value: unknown): string {
@@ -13,17 +14,14 @@ function safeHttpsUrl(value?: string | null): string | null {
   try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : null; } catch { return null; }
 }
 async function sendEmail({ to, subject, html, senderName }: EmailPayload) {
-  const key = process.env["RESEND_API_KEY"];
-  if (!key) { console.warn("RESEND_API_KEY non configurée — email simulé:", { to, subject }); return { ok: false, reason: "no_api_key" }; }
-  const fromName = (senderName ? senderName.trim() : "ElooGo").replace(/[\r\n<>"]/g, "").slice(0, 120);
   const fromAddress = process.env["EMAIL_FROM"] || "no-reply@eloogo.app";
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: `${fromName} <${fromAddress}>`, to: [to], subject: subject.replace(/[\r\n]/g, " ").slice(0, 250), html }),
+  const fromName = (senderName ? senderName.trim() : "ElooGo").replace(/[\\r\\n<>"]/g, "").slice(0, 120);
+  const result = await sendBrevoEmail({
+    to, subject, htmlContent: html,
+    sender: { name: fromName, email: fromAddress },
   });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) { console.error("Resend error:", json); return { ok: false, error: json }; }
-  return { ok: true, id: (json as { id?: string }).id };
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, id: result.id };
 }
 async function getCompanyBrand(tenantId: string) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
