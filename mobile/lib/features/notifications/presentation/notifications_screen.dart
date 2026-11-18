@@ -35,7 +35,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       if (timestamp == null) return true;
       final previous = seen[key];
       seen[key] = timestamp;
-      return previous == null || timestamp.difference(previous).abs() > const Duration(seconds: 2);
+      return previous == null || timestamp.isBefore(previous.subtract(const Duration(seconds: 2))) || timestamp.isAfter(previous.add(const Duration(seconds: 2)));
     }).toList();
   }
 
