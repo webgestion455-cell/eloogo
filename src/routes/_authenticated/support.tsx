@@ -6,6 +6,7 @@ import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
 import { PlatformStaffManager } from "@/components/admin/PlatformStaffManager";
 import { PlatformEmailBrandSettings } from "@/components/admin/PlatformEmailBrandSettings";
+import { TenantEmailSecuritySupportQueue } from "@/components/admin/TenantEmailSecuritySupportQueue";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { SupportOperationsDashboard } from "@/components/support/SupportOperationsDashboard";
 import { SupportResources } from "@/components/support/SupportResources";
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/support")({
   component: () => <MfaGate><SupportWorkspace /></MfaGate>,
 });
 
-type Section = "overview" | "inbox" | "emails" | "mailboxes" | "resources" | "team" | "identity" | "operations";
+type Section = "overview" | "inbox" | "emails" | "mailboxes" | "resources" | "team" | "identity" | "operations" | "security";
 
 function SupportWorkspace() {
   const [section, setSection] = useState<Section>("overview");
@@ -118,6 +119,7 @@ function SupportWorkspace() {
     { id: "team", label: "Équipe & départements", short: "Équipe", detail: "Agents, invitations et accès", icon: Users },
     { id: "identity", label: "Identité du support", short: "Identité", detail: "Identité e-mail et profil agent", icon: Settings2 },
     { id: "operations", label: "Pilotage & SLA", short: "Pilotage", detail: "Délais, escalades et satisfaction", icon: Activity },
+    { id: "security", label: "Dossiers anti-phishing", short: "Sécurité", detail: "Examen des signalements et restrictions e-mail", icon: ShieldAlert },
   ];
   const current = nav.find(item => item.id === section)!;
   const selectSection = (id: Section) => { setSection(id); setMoreOpen(false); };
@@ -170,14 +172,15 @@ function SupportWorkspace() {
         {section === "team" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Équipe et départements</h2><p className="text-sm text-muted-foreground">Invitations, affectations et accès des collaborateurs.</p></div>{access.data.admin ? <PlatformStaffManager/> : <div className="py-5"><p className="font-semibold">Gestion des membres réservée à l’administrateur</p><p className="mt-1 text-sm text-muted-foreground">Un administrateur ElooGo gère les invitations et les permissions de l’équipe.</p></div>}</section>}
         {section === "identity" && <section className="min-w-0 space-y-5"><div className="border-b pb-3"><h2 className="text-xl font-semibold">Identité et signatures</h2><p className="text-sm text-muted-foreground">Identité commune des e-mails ElooGo et profil professionnel de l’agent.</p></div>{access.data.admin && <PlatformEmailBrandSettings/>}<SupportAgentProfile/></section>}
         {section === "operations" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Pilotage et qualité</h2><p className="text-sm text-muted-foreground">Engagements SLA, alertes automatiques, affectations et retours clients.</p></div><SupportOperationsDashboard/></section>}
+        {section === "security" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Dossiers anti-phishing et sécurité e-mail</h2><p className="text-sm text-muted-foreground">Examen des alertes, demandes d’informations et suivi des restrictions. Les décisions finales restent réservées au Super Admin.</p></div><TenantEmailSecuritySupportQueue/></section>}
       </main>
     </div>
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navigation inférieure du centre de support">
       <div className="grid grid-cols-5">
         {(["overview","inbox","emails","mailboxes","resources"] as Section[]).map(id=>{const item=nav.find(n=>n.id===id)!;return <button key={id} type="button" onClick={()=>selectSection(id)} aria-current={section===id?"page":undefined} className={"flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[10px] "+(section===id?"font-semibold text-primary":"text-muted-foreground")}><item.icon className="h-[18px] w-[18px]"/><span className="max-w-full truncate">{item.short}</span></button>;})}
-        <button type="button" onClick={()=>setMoreOpen(v=>!v)} aria-expanded={moreOpen} className={"flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[10px] "+(moreOpen||["team","identity","operations"].includes(section)?"font-semibold text-primary":"text-muted-foreground")}>{moreOpen?<X className="h-[18px] w-[18px]"/>:<MoreHorizontal className="h-[18px] w-[18px]"/>}<span>Plus</span></button>
+        <button type="button" onClick={()=>setMoreOpen(v=>!v)} aria-expanded={moreOpen} className={"flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[10px] "+(moreOpen||["team","identity","operations","security"].includes(section)?"font-semibold text-primary":"text-muted-foreground")}>{moreOpen?<X className="h-[18px] w-[18px]"/>:<MoreHorizontal className="h-[18px] w-[18px]"/>}<span>Plus</span></button>
       </div>
-      {moreOpen&&<div className="absolute inset-x-0 bottom-full border-t bg-background px-4 pb-3 pt-2 shadow-lg"><div className="mx-auto grid max-w-xl grid-cols-3 gap-2">{nav.filter(n=>["team","identity","operations"].includes(n.id)).map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className={"flex flex-col items-center gap-1 px-2 py-3 text-xs "+(section===item.id?"font-semibold text-primary":"text-muted-foreground")}><item.icon className="h-5 w-5"/>{item.short}</button>)}</div></div>}
+      {moreOpen&&<div className="absolute inset-x-0 bottom-full border-t bg-background px-4 pb-3 pt-2 shadow-lg"><div className="mx-auto grid max-w-xl grid-cols-3 gap-2">{nav.filter(n=>["team","identity","operations","security"].includes(n.id)).map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className={"flex flex-col items-center gap-1 px-2 py-3 text-xs "+(section===item.id?"font-semibold text-primary":"text-muted-foreground")}><item.icon className="h-5 w-5"/>{item.short}</button>)}</div></div>}
     </nav>
   </div>;
 }
