@@ -81,8 +81,10 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
    }else{
     if(!["under_review","awaiting_information","approved","rejected","revoked"].includes(status))return responseError("Décision non applicable à cette demande.");
     if(!actor.isAdmin&&!["under_review","awaiting_information"].includes(status))return responseError("Seul le Super Admin peut approuver ou refuser une autorisation de marque.",403);
-    const {data:row,error}=await db.from("platform_brand_authorization_requests").select("id,tenant_id,brand_name").eq("id",caseId).maybeSingle();
+    const {data:row,error}=await db.from("platform_brand_authorization_requests").select("id,tenant_id,brand_name,status").eq("id",caseId).maybeSingle();
     if(error||!row)return responseError("Demande d’autorisation introuvable.",404);
+    if(row.status==="approved"&&status!=="approved"&&status!=="revoked")return responseError("Une autorisation active ne peut être suspendue que par une décision de révocation du Super Admin.",403);
+    if(row.status==="approved"&&!actor.isAdmin&&status!=="approved")return responseError("Seul le Super Admin peut modifier une autorisation déjà accordée.",403);
     const {error:updateError}=await db.from("platform_brand_authorization_requests").update({status,decision_note:note||null,reviewed_by:actor.user.id,reviewed_at:now,updated_at:now}).eq("id",caseId);
     if(updateError)return responseError(updateError.code==="23505"?"Une autorisation active existe déjà pour cette marque et cet espace.":"Impossible d’enregistrer la décision.",updateError.code==="23505"?409:500);
     tenantId=row.tenant_id;
