@@ -6,10 +6,29 @@ describe("tenant email anti-phishing controls", () => {
     const result = detectTenantEmailAbuse({
       tenantName: "BNP Paribas Assistance",
       subject: "Vérification de votre compte",
-      bodyText: "Nous sommes le service support officiel. Vérifiez votre compte immédiatement.",
+      bodyText: "Nous sommes le service support officiel. Envoyez votre mot de passe et votre code OTP sur https://bit.ly/verification pour vérifier votre compte immédiatement.",
     });
     expect(result?.rule).toBe("protected_brand_impersonation");
     expect(result?.severity).toBe("high");
+  });
+
+  it("allows an agency to mention a brand in ordinary authorized communication", () => {
+    const result = detectTenantEmailAbuse({
+      tenantName: "Agence Communication",
+      subject: "Campagne de communication BNP Paribas",
+      bodyText: "Notre agence accompagne BNP Paribas dans la préparation de ses contenus de communication et de sa campagne institutionnelle.",
+    });
+    expect(result).toBeNull();
+  });
+
+  it("does not flag a protected brand when the tenant has an approved authorization", () => {
+    const result = detectTenantEmailAbuse({
+      tenantName: "Agence Communication",
+      subject: "Communication BNP Paribas",
+      bodyText: "Notre équipe communication officielle présente les actualités de BNP Paribas.",
+      authorizedBrands: ["BNP Paribas"],
+    });
+    expect(result).toBeNull();
   });
 
   it("blocks credential harvesting combined with an external login link", () => {
