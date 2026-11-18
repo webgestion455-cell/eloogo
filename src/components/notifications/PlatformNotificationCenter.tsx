@@ -22,6 +22,18 @@ function base64UrlToBytes(value: string) {
   const raw = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
+function dedupeRecentPlatformNotifications(rows: PlatformNotification[]) {
+  const seen = new Map<string, number>();
+  return [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).filter((row) => {
+    const key = [row.event_key, row.title, row.body, row.action_url].join("|");
+    const timestamp = Date.parse(row.created_at);
+    const previous = seen.get(key);
+    if (previous !== undefined && Number.isFinite(timestamp) && Math.abs(previous - timestamp) <= 2000) return false;
+    seen.set(key, timestamp);
+    return true;
+  });
+}
+
 function timeLabel(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
@@ -77,7 +89,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
         db.from("platform_notification_preferences").select("email_enabled,push_enabled")
           .eq("user_id", auth.user.id).maybeSingle(),
       ]);
-      if (!error) setItems(((data || []) as PlatformNotification[]).filter((item) => !isSupportNotification(item)).slice(0,30));
+      if (!error) setItems(dedupeRecentPlatformNotifications(((data || []) as PlatformNotification[]).filter((item) => !isSupportNotification(item))).slice(0,30));
       setEmailEnabled(prefs?.email_enabled ?? true);
       const registration = "serviceWorker" in navigator && "PushManager" in window ? await navigator.serviceWorker.getRegistration("/") : undefined;
       const subscription = await registration?.pushManager.getSubscription().catch(() => null);
@@ -103,7 +115,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
       channel = supabase.channel(`eloogo-platform-notifications-${auth.user.id}`)
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, (payload) => {
           const item = payload.new as PlatformNotification;
-          if (!isSupportNotification(item)) setItems((previous) => [item, ...previous.filter((x) => x.id !== item.id)].slice(0, 30));
+          if (!isSupportNotification(item)) setItems((previous) => dedupeRecentPlatformNotifications([item, ...previous.filter((x) => x.id !== item.id)]).slice(0, 30));
         })
         .on("postgres_changes", { event: "UPDATE", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, (payload) => {
           const item = payload.new as PlatformNotification;
