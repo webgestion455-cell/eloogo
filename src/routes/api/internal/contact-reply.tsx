@@ -113,7 +113,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
           htmlContent: emailHtml,
           textContent: textBody + "\n\n" + senderSignoff + "\n\n" + senderName + " | " + senderTitle + "\n\nElooGo",
           replyTo: { email: "support+" + contact.id + "@eloogo.app" },
-          idempotencyKey: "eloogo-contact-reply-" + parsed.data.contactMessageId,
+          idempotencyKey: "eloogo-contact-reply-" + parsed.data.contactMessageId + "-" + Date.now(),
         });
         if (!result.ok) {
           await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, delivery_status: "failed", delivery_error: String(result.error || "Échec Brevo").slice(0, 500) });
