@@ -67,3 +67,18 @@ describe("getTenantSenderAddress", () => {
     expect(getTenantSenderAddress("")).toBe("no-reply@eloogo.app");
   });
 });
+
+import { resolveCustomerDisplayName } from "@/lib/customer-email-identity";
+
+describe("resolveCustomerDisplayName", () => {
+  it("uses the supplied display name when present", () => {
+    expect(resolveCustomerDisplayName("Elko", "elko56@gmail.com")).toBe("Elko");
+  });
+  it("uses the email local part when the name is empty", () => {
+    expect(resolveCustomerDisplayName("", "elko56@gmail.com")).toBe("elko56");
+  });
+  it("trims names and safely falls back for malformed addresses", () => {
+    expect(resolveCustomerDisplayName("   ", "client@example.com")).toBe("client");
+    expect(resolveCustomerDisplayName("", "invalid")).toBe("Client");
+  });
+});
