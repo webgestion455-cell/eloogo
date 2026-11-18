@@ -16,6 +16,7 @@ describe("sendResendEmail", () => {
       subject: "Confirmation",
       htmlContent: "<p>Bonjour</p>",
       sender: { name: "ElooGo", email: "no-reply@eloogo.app" },
+      replyTo: { email: "support@example.com" },
       idempotencyKey: "eloogo-test-123",
     });
     expect(result).toEqual({ ok: true, id: "re-message-123" });
@@ -32,6 +33,7 @@ describe("sendResendEmail", () => {
       to: ["client@example.com"],
       subject: "Confirmation",
       html: "<p>Bonjour</p>",
+      reply_to: "support@example.com",
     });
   });
 
