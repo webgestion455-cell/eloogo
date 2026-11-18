@@ -125,10 +125,10 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
     }
   }
 
-  if (credentialRequest) {
+  if (credentialRequest.test(content)) {
     reasons.push("Le message demande directement des mots de passe, codes OTP, PIN, données bancaires ou secrets d’accès.");
   }
-  if (credentialRequest && urls.length) {
+  if (credentialRequest.test(content) && urls.length) {
     reasons.push("Une demande d’identifiants est accompagnée d’un lien externe.");
   }
   if (urgencyThreat.test(content) && (urls.length || credentialTerms.test(content))) {
@@ -139,7 +139,7 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
     reasons.push("Pièce jointe exécutable ou active potentiellement dangereuse : " + dangerousFiles.slice(0, 3).join(", "));
   }
 
-  const genericCredentialPhish = credentialRequest;
+  const genericCredentialPhish = credentialRequest.test(content);
   const highRiskLinkPhish = suspiciousLink && (credentialTerms.test(content) || urgencyThreat.test(content) || Boolean(brand && !brandAuthorized && impersonationContext.test(content) && suspiciousBrandUrl));
   const protectedBrandPhish = brandImpersonationSignal;
   const dangerousFilePhish = dangerousFiles.length > 0;
