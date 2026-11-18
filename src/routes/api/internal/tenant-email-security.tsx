@@ -10,7 +10,7 @@ const decisionSchema=z.object({
 });
 
 async function authorize(request:Request){
-  const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,"").trim();
+  const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
   if(!token||token.length>4096)return null;
   const {data,error}=await db.auth.getUser(token);
   if(error||!data.user)return null;
