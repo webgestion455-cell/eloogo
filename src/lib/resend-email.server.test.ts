@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
 
 describe("sendResendEmail", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -54,5 +54,16 @@ describe("sendResendEmail", () => {
       sender: { name: "ElooGo", email: "no-reply@eloogo.app" },
     });
     expect(result).toEqual({ ok: false, error: "Invalid sender or recipient email address" });
+  });
+});
+
+describe("getTenantSenderAddress", () => {
+  it("uses a stable tenant-specific address on the ElooGo mail subdomain", () => {
+    expect(getTenantSenderAddress("support-teamk")).toBe("support-teamk@mail.eloogo.app");
+  });
+
+  it("normalizes unsafe characters and falls back when no slug exists", () => {
+    expect(getTenantSenderAddress(" My_Business! ")).toBe("mybusiness@mail.eloogo.app");
+    expect(getTenantSenderAddress("")).toBe("no-reply@eloogo.app");
   });
 });
