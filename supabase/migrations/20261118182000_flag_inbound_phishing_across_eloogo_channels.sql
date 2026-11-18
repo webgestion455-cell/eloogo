@@ -183,7 +183,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$
-
+;
 
 REVOKE ALL ON FUNCTION public.flag_inbound_phishing_content() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS trg_flag_inbound_phishing_tenant_email ON public.tenant_customer_email_messages;
