@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import PostalMime from "postal-mime";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { storeInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
 import { resolvePlatformEmailMailbox } from "@/lib/platform-email-mailboxes";
 
 const encoder = new TextEncoder();
@@ -413,7 +412,7 @@ export const Route = createFileRoute("/api/webhooks/cloudflare-inbound")({
           }
           if (expectedEmail !== sender && !senderUserId) return Response.json({ ok: true, ignored: true });
           if (!senderUserId) return Response.json({ ok: true, ignored: true });
-          const marker = "<!--resend-inbound-id:" + emailId.replace(/[^a-zA-Z0-9_-]/g, "") + "-->";
+          const marker = "<!--cloudflare-inbound-id:" + emailId.replace(/[^a-zA-Z0-9_-]/g, "") + "-->";
           const { data: duplicate } = await db.from("eloogo_support_messages").select("id").eq("conversation_id", conversationId).like("body", "%" + marker + "%").limit(1).maybeSingle();
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
