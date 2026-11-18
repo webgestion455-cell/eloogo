@@ -4,6 +4,7 @@ import { Bell, CheckCheck, X } from "lucide-react";
 import { db } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { dedupeRecentNotifications } from "@/lib/notification-dedupe";
 
 type Item = { id: string; user_id: string; event_key: string; title: string; body: string; action_url: string; created_at: string; read_at: string | null };
 function base64UrlToBytes(value: string) {
@@ -32,7 +33,7 @@ export function PlatformNotificationBell() {
     const { data, error } = await db.from("platform_notifications")
       .select("id,user_id,event_key,title,body,action_url,created_at,read_at")
       .eq("user_id", uid).order("created_at", { ascending: false }).limit(100);
-    if (!error) setItems(((data || []) as Item[]).filter(isSupportNotification).slice(0, 30));
+    if (!error) setItems(dedupeRecentNotifications(((data || []) as Item[]).filter(isSupportNotification)).slice(0, 30));
   }
   async function savePushPreference(uid: string, enabled: boolean) {
     const { data: existing, error: readError } = await db.from("platform_notification_preferences")
@@ -117,14 +118,14 @@ export function PlatformNotificationBell() {
           if (active) setPushActive(Boolean(saved?.length));
         }
       } catch { /* In-app notifications remain available if push setup is unsupported. */ }
-      refreshTimer = window.setInterval(() => { if (active) void refreshNotifications(auth.user!.id); }, 5000);
+      refreshTimer = window.setInterval(() => { if (active) void refreshNotifications(auth.user!.id); }, 30000);
       channel = supabase.channel(`platform-notifications-${auth.user.id}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "platform_notifications", filter: `user_id=eq.${auth.user.id}` }, payload => {
           const row = payload.new as Item;
           if (payload.eventType === "DELETE") {
             const old = payload.old as { id?: string };
             setItems(previous => previous.filter(item => item.id !== old.id));
-          } else if (isSupportNotification(row)) setItems(previous => [row, ...previous.filter(item => item.id !== row.id)].sort((a,b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0,30));
+          } else if (isSupportNotification(row)) setItems(previous => dedupeRecentNotifications([row, ...previous.filter(item => item.id !== row.id)]).slice(0,30));
           else setItems(previous => previous.filter(item => item.id !== row.id));
         }).subscribe();
     })();
