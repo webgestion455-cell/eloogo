@@ -20,7 +20,7 @@ async function sendEmail({ to, subject, html, senderName, senderEmail, replyTo }
   const result = await sendResendEmail({
     to, subject, htmlContent: html,
     sender: { name: fromName, email: fromAddress },
-    ...(replyTo && /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(replyTo.trim()) ? { replyTo: { email: replyTo.trim() } } : {}),
+    ...(replyTo && validEmailAddress(replyTo) ? { replyTo: { email: replyTo.trim() } } : {}),
   });
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, id: result.id };
