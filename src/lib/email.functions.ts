@@ -98,7 +98,7 @@ export const sendSchoolTuitionReceipt = createServerFn({ method: "POST" })
     const brand = await getCompanyBrand(data.tenantId);
     const html = buildLuxuryTemplate({ companyName: brand.name, logoUrl: brand.logo, badgeText: "Reçu de scolarité", title: "Votre paiement de scolarité est enregistré", subtitle: `Le versement pour l'élève ${data.studentName} a été enregistré avec succès.`,
       bodyHtml: `<div style="${detailBox}"><table role="presentation" width="100%">${detailRow("N° de reçu", data.receiptNo)}${detailRow("Élève / Étudiant", data.studentName)}${detailRow("Objet du règlement", data.termLabel)}${detailRow("Montant encaissé", `${data.amount.toLocaleString("fr-FR")} ${brand.currency}`)}</table></div><p style="margin:0">Ce reçu récapitule le règlement enregistré auprès de <strong>${escapeHtml(brand.name)}</strong>. Pour toute question, contactez le service de comptabilité de l'établissement.</p>`, footerNotes: `Service comptabilité et scolarité de ${brand.name}. Conservez cet email comme justificatif.` });
-    return sendEmail({ to: data.parentEmail, subject: `${brand.name} — Reçu officiel de paiement : ${data.studentName} (${data.receiptNo})`, html, senderName: brand.name });
+    return sendEmail({ to: data.parentEmail, subject: `${brand.name} — Reçu officiel de paiement : ${data.studentName} (${data.receiptNo})`, html, senderName: brand.name, senderEmail: brand.senderEmail });
   });
 export const sendPayoutNotification = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ email: z.string().email(), amount: z.number(), currency: z.string(), method: z.string(), destination: z.string(), status: z.enum(["approved", "rejected", "paid"]), tenantId: z.string().uuid() }).parse(d))
@@ -115,5 +115,5 @@ export const sendContactNotification = createServerFn({ method: "POST" })
     const brand = await getCompanyBrand(data.tenantId);
     const html = buildLuxuryTemplate({ companyName: brand.name, logoUrl: brand.logo, badgeText: "Nouveau message client", title: `Message de ${data.senderName}`, subtitle: "Un nouveau message a été reçu depuis le formulaire de contact de votre site.",
       bodyHtml: `<div style="${detailBox}">${data.senderPhone ? `<strong>Téléphone :</strong> ${escapeHtml(data.senderPhone)}<br>` : ""}${data.senderEmail ? `<strong>Email :</strong> ${escapeHtml(data.senderEmail)}<br>` : ""}</div><div style="${detailBox};white-space:normal">${escapeHtml(data.message).replace(/\n/g, "<br>")}</div>`, footerNotes: `Message adressé à ${brand.name}. Répondez directement au client à l'aide des coordonnées indiquées.` });
-    return sendEmail({ to: data.tenantEmail, subject: `${brand.name} — Nouveau message de ${data.senderName}`, html, senderName: brand.name });
+    return sendEmail({ to: data.tenantEmail, subject: `${brand.name} — Nouveau message de ${data.senderName}`, html, senderName: brand.name, senderEmail: brand.senderEmail });
   });
