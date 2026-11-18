@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { sendCloudflareEmail } from "@/lib/cloudflare-email.server";
+import { sendResendEmail } from "@/lib/resend-email.server";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizeTenantPermission } from "@/lib/server/authorization";
@@ -157,7 +157,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const html=sanitizeCustomerEmailHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
       const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
-      if(!process.env.CF_EMAIL_API_TOKEN||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
+      if(!process.env.RESEND_API_KEY||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
       if(parsedStart.success){
         recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
@@ -210,7 +210,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const recipientTimeZone = await resolveRecipientTimeZone(null, recipient, tenant.id);
       const tenantSettings = (tenant.settings && typeof tenant.settings === "object" ? tenant.settings : {}) as Record<string, any>;
       const emailLogo = [tenantSettings.email_logo_url,tenantSettings.logo_url,tenantSettings.logoUrl,tenantSettings.brand_logo_url,tenantSettings.branding?.logo_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|undefined;
-      const result=await sendCloudflareEmail({
+      const result=await sendResendEmail({
         to:recipient,
         sender:{name:tenant.name,email:from},
         subject:safeSubject,
@@ -222,7 +222,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         idempotencyKey:"eloogo-tenant-email-"+message.id,
       });
       if(!result.ok){
-        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Cloudflare Email Sending").slice(0,500)}).eq("id",message.id);
+        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Resend").slice(0,500)}).eq("id",message.id);
         return Response.json({error:"Le message est enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});
       }
       await db.from("tenant_customer_email_messages").update({delivery_status:"sent",provider_message_id:result.id||null}).eq("id",message.id);
