@@ -172,17 +172,32 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       }
       const abuse=detectTenantEmailAbuse({tenantName:tenant.name,subject:safeSubject,bodyText:textBody});
       if(abuse){
-        const {error:caseError}=await db.from("tenant_email_security_cases").insert({
+        const {data:securityCase,error:caseError}=await db.from("tenant_email_security_cases").insert({
           tenant_id:tenant.id,created_by:user.id,owner_email:tenant.email||null,severity:abuse.severity,status:"open",
           detection_rule:abuse.rule,reasons:abuse.reasons,sender_identity:tenant.name+" <"+from+">",
           recipient,subject:safeSubject,body_excerpt:textBody.slice(0,4000),
           evidence:{brand:abuse.brand,actor_user_id:user.id,endpoint:"tenant-customer-email",detected_at:new Date().toISOString()}
-        });
+        }).select("id").single();
         if(caseError) return Response.json({error:"L’envoi a été bloqué par le contrôle anti-usurpation, mais le dossier de sécurité n’a pas pu être enregistré. Aucun e-mail n’a été envoyé."},{status:503});
         const {error:restrictionError}=await db.from("tenant_email_security_controls").upsert({
           tenant_id:tenant.id,status:"suspended",reason:"Tentative présumée d’usurpation d’une marque protégée",updated_at:new Date().toISOString()
         },{onConflict:"tenant_id"});
         if(restrictionError) return Response.json({error:"L’envoi a été bloqué. La restriction automatique nécessite une vérification par ElooGo."},{status:503});
+        if(securityCase?.id){
+          await db.from("notifications").insert({
+            tenant_id:tenant.id,user_id:tenant.created_by||user.id,recipient_email:tenant.email||null,recipient_name:tenant.name,
+            event_key:"tenant_email_security_review",title:"Envois e-mail temporairement suspendus",
+            body:"Un message a été bloqué par les contrôles anti-usurpation. Un dossier de sécurité est ouvert. Vous pouvez fournir des explications à l’équipe ElooGo depuis votre espace.",
+            action_url:"/app",entity_type:"tenant_email_security_case",entity_id:securityCase.id
+          });
+          const {data:admins}=await db.from("user_roles").select("user_id").eq("role","admin");
+          if(admins?.length) await db.from("platform_notifications").insert(admins.map((row:any)=>({
+            user_id:row.user_id,event_key:"tenant_email_security_case_opened",
+            title:"Nouveau dossier de sécurité e-mail",
+            body:"Un envoi a été bloqué pour suspicion d’usurpation de marque. Examiner le dossier de sécurité.",
+            action_url:"/admin"
+          })));
+        }
         return Response.json({error:"E-mail bloqué : le contenu semble utiliser l’identité ou le support d’une marque tierce. Un dossier a été transmis à l’équipe de sécurité ElooGo. L’espace est temporairement restreint pendant l’examen."},{status:403,headers:{"X-ElooGo-Security-Case":"created"}});
       }
       const {data:message,error:insertError}=await db.from("tenant_customer_email_messages").insert({
