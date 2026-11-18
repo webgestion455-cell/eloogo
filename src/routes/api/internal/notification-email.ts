@@ -64,13 +64,17 @@ export const Route = createFileRoute("/api/internal/notification-email")({
         // Never let a workspace name (e.g. a customer brand) become their sender identity.
         const platformIdentity = platform || n.event_key === "account.welcome" || String(n.event_key || "").startsWith("subscription.");
         if (!platform) {
-          const { data: tenant } = await db.from("tenants").select("id,name,slug,email,locale").eq("id", String(n.tenant_id)).maybeSingle();
+          const { data: tenant } = await db.from("tenants").select("id,name,slug,email,created_by,locale").eq("id", String(n.tenant_id)).maybeSingle();
           if (!tenant) return new Response("tenant_not_found", { status: 404 });
           if (!userId && typeof tenant.locale === "string" && tenant.locale.trim()) locale = tenant.locale.trim();
           if (!platformIdentity) {
             companyName = tenant.name || "ElooGo";
             tenantSenderSlug = tenant.slug || null;
             tenantReplyTo = tenant.email || null;
+            if (!tenantReplyTo && tenant.created_by) {
+              const { data: owner } = await db.auth.admin.getUserById(tenant.created_by);
+              tenantReplyTo = owner.user?.email || null;
+            }
             const { data: site } = await db.from("sites").select("published").eq("tenant_id", tenant.id).maybeSingle();
             const published = (site?.published || {}) as Record<string, unknown>;
             const hero = (published.hero || {}) as Record<string, unknown>;
