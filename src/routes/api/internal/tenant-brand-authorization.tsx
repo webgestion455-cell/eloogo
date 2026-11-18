@@ -59,7 +59,7 @@ export const Route=createFileRoute("/api/internal/tenant-brand-authorization")({
    if(recipients.size)await db.from("platform_notifications").insert([...recipients].map(user_id=>({
     user_id,event_key:"platform.brand_authorization_requested",title:"Demande d’autorisation de marque",
     body:actor.tenant.name+" demande l’autorisation d’utiliser "+p.brandName+".",
-    action_url:"/admin?section=email-security"
+    action_url:"/support"
    })));
    return Response.json({ok:true,request:created});
   }
