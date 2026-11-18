@@ -2,49 +2,142 @@ export type TenantEmailAbuseInput = {
   tenantName: string;
   subject: string;
   bodyText: string;
+  bodyHtml?: string;
+  attachmentNames?: string[];
 };
 
 const protectedBrands = [
-  { name: "BNP Paribas", pattern: /\b(?:bnp\s*paribas|bank\s+bnp)\b/i },
-  { name: "PayPal", pattern: /\bpay\s*pal\b/i },
-  { name: "Société Générale", pattern: /\b(?:soci[eé]t[eé]\s+g[eé]n[eé]rale|socgen)\b/i },
-  { name: "Ecobank", pattern: /\becobank\b/i },
-  { name: "UBA", pattern: /\buba\b/i },
-  { name: "Western Union", pattern: /\bwestern\s+union\b/i },
-  { name: "MoneyGram", pattern: /\bmoneygram\b/i },
-  { name: "MTN", pattern: /\bmtn\b/i },
-  { name: "Moov", pattern: /\bmoov\b/i },
-  { name: "Orange", pattern: /\borange\s+(?:money|bank|finance)\b/i },
-  { name: "DHL", pattern: /\bdhl\b/i },
-  { name: "FedEx", pattern: /\bfedex\b/i },
-  { name: "Amazon", pattern: /\bamazon\b/i },
-  { name: "Google", pattern: /\bgoogle\b/i },
-  { name: "Microsoft", pattern: /\bmicrosoft\b/i },
-  { name: "Apple", pattern: /\bapple\b/i },
+  { name: "BNP Paribas", pattern: /\\b(?:bnp\\s*paribas|bank\\s+bnp)\\b/i, domains: ["bnpparibas.com", "bnpparibas.net"] },
+  { name: "PayPal", pattern: /\\bpay\\s*pal\\b/i, domains: ["paypal.com"] },
+  { name: "Société Générale", pattern: /\\b(?:soci[eé]t[eé]\\s+g[eé]n[eé]rale|socgen)\\b/i, domains: ["societegenerale.com", "sg.fr"] },
+  { name: "Ecobank", pattern: /\\becobank\\b/i, domains: ["ecobank.com"] },
+  { name: "UBA", pattern: /\\buba\\b/i, domains: ["ubagroup.com"] },
+  { name: "Western Union", pattern: /\\bwestern\\s+union\\b/i, domains: ["westernunion.com"] },
+  { name: "MoneyGram", pattern: /\\bmoneygram\\b/i, domains: ["moneygram.com"] },
+  { name: "MTN", pattern: /\\bmtn\\b/i, domains: ["mtn.com", "mtn.bj"] },
+  { name: "Moov", pattern: /\\bmoov(?:\\s+africa)?\\b/i, domains: ["moov-africa.bj", "moov-africa.com"] },
+  { name: "Celtiis", pattern: /\\bceltiis\\b/i, domains: ["celtiis.bj"] },
+  { name: "Orange", pattern: /\\borange\\s+(?:money|bank|finance)\\b/i, domains: ["orange.com", "orangemoney.com"] },
+  { name: "Coris Bank", pattern: /\\bcoris\\s+bank\\b/i, domains: ["coris.bank", "corisbank.com"] },
+  { name: "Bank of Africa", pattern: /\\b(?:bank\\s+of\\s+africa|boa)\\b/i, domains: ["boafrica.com"] },
+  { name: "Orabank", pattern: /\\borabank\\b/i, domains: ["orabank.net"] },
+  { name: "NSIA", pattern: /\\bnsia\\b/i, domains: ["nsia-banque.com"] },
+  { name: "BCEAO", pattern: /\\bbceao\\b/i, domains: ["bceao.int"] },
+  { name: "DHL", pattern: /\\bdhl\\b/i, domains: ["dhl.com"] },
+  { name: "FedEx", pattern: /\\bfedex\\b/i, domains: ["fedex.com"] },
+  { name: "Amazon", pattern: /\\bamazon\\b/i, domains: ["amazon.com", "amazon.fr"] },
+  { name: "Google", pattern: /\\bgoogle\\b/i, domains: ["google.com"] },
+  { name: "Microsoft", pattern: /\\bmicrosoft\\b/i, domains: ["microsoft.com"] },
+  { name: "Apple", pattern: /\\bapple\\b/i, domains: ["apple.com"] },
+  { name: "Meta", pattern: /\\b(?:meta|facebook|instagram)\\b/i, domains: ["meta.com", "facebook.com", "instagram.com"] },
+  { name: "Netflix", pattern: /\\bnetflix\\b/i, domains: ["netflix.com"] },
+  { name: "WhatsApp", pattern: /\\bwhats\\s*app\\b/i, domains: ["whatsapp.com"] },
+  { name: "TikTok", pattern: /\\btiktok\\b/i, domains: ["tiktok.com"] },
+  { name: "LinkedIn", pattern: /\\blinked\\s*in\\b/i, domains: ["linkedin.com"] },
+  { name: "La Poste", pattern: /\\bla\\s+poste\\b/i, domains: ["laposte.fr"] },
+  { name: "Payoneer", pattern: /\\bpayoneer\\b/i, domains: ["payoneer.com"] },
 ];
 
-const impersonationContext = /\b(?:support|service\s+client|customer\s+service|security\s+team|service\s+de\s+s[eé]curit[eé]|banque|bank|officiel|official|assistance|v[eé]rification\s+(?:de\s+)?compte|verify\s+(?:your\s+)?account|account\s+(?:suspended|blocked)|confirmer\s+votre\s+identit[eé]|nous\s+sommes|we\s+are|repr[eé]sent(?:e|ing))\b/i;
+const impersonationContext = /\\b(?:support|service\\s+client|customer\\s+service|security\\s+team|service\\s+de\\s+s[eé]curit[eé]|banque|bank|officiel|official|assistance|v[eé]rification\\s+(?:de\\s+)?compte|verify\\s+(?:your\\s+)?account|account\\s+(?:suspended|blocked)|confirmer\\s+votre\\s+identit[eé]|nous\\s+sommes|we\\s+are|repr[eé]sent(?:e|ing)|compte\\s+bloqu[eé]|acc[eè]s\\s+suspendu)\\b/i;
+const credentialRequest = /\\b(?:communiqu(?:ez|er)|envoy(?:ez|er)|transmet(?:tez|tre)|saisissez|indiquez|confirmez|verify|provide|send|enter|share)\\b.{0,100}\\b(?:mot\\s+de\\s+passe|password|code\\s+(?:otp|de\\s+v[eé]rification)|otp|pin|code\\s+secret|cvv|cryptogramme|num[eé]ro\\s+de\\s+carte|seed\\s+phrase|phrase\\s+de\\s+r[eé]cup[eé]ration|cl[eé]\\s+priv[eé]e)\\b/i;
+const credentialTerms = /\\b(?:mot\\s+de\\s+passe|password|otp|pin|cvv|cryptogramme|seed\\s+phrase|phrase\\s+de\\s+r[eé]cup[eé]ration|cl[eé]\\s+priv[eé]e|identifiants)\\b/i;
+const urgencyThreat = /\\b(?:urgent|imm[eé]diatement|dans\\s+les\\s+\d+\\s+minutes|sous\\s+24\\s*h|derni[eè]re\\s+chance|sera\\s+(?:bloqu[eé]|suspendu)|compte\\s+(?:bloqu[eé]|suspendu)|action\\s+requise|verify\\s+now|act\\s+now|final\\s+warning|limited\\s+time|unusual\\s+activity)\\b/i;
+const shortenerHosts = new Set(["bit.ly","tinyurl.com","t.co","goo.gl","is.gd","cutt.ly","rb.gy","ow.ly","shorturl.at","rebrand.ly","lnkd.in"]);
+const dangerousAttachment = /\\.(?:exe|scr|com|bat|cmd|ps1|vbs|vbe|js|jse|hta|msi|msp|jar|apk|dmg|iso|lnk|reg|docm|xlsm|pptm|one|chm)$/i;
+
+function normalizeText(value: string) {
+  return value.normalize("NFKC").replace(/[\\u200B-\\u200F\\uFEFF\\u2060]/g, "").replace(/[аА]/g, "a").replace(/[еЕ]/g, "e").replace(/[оО]/g, "o").replace(/[рР]/g, "p").replace(/[сС]/g, "c").replace(/[хХ]/g, "x").replace(/[іІ]/g, "i").replace(/[јЈ]/g, "j");
+}
+
+function extractUrls(text: string, html: string) {
+  const urls = new Set<string>();
+  for (const match of text.matchAll(/(?:https?:\\/\\/|www\\.)[^\\s<>"'()]+/gi)) urls.add(match[0].replace(/[.,;!?]+$/, ""));
+  for (const match of html.matchAll(/\\bhref\\s*=\\s*["']([^"']+)["']/gi)) urls.add(match[1].trim());
+  return [...urls].slice(0, 50);
+}
+
+function isIpHost(host: string) {
+  return /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host) || /^\\[[0-9a-f:]+\\]$/i.test(host);
+}
 
 export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
-  const content = [input.tenantName, input.subject, input.bodyText].join("\n").slice(0, 24000);
-  if (!impersonationContext.test(content)) return null;
+  const rawContent = [input.tenantName, input.subject, input.bodyText, input.bodyHtml || "", ...(input.attachmentNames || [])].join("\\n").slice(0, 48000);
+  const content = normalizeText(rawContent);
+  const tenantIdentity = normalizeText(input.tenantName.slice(0, 160));
+  const reasons: string[] = [];
+  const urls = extractUrls(content, input.bodyHtml || "");
   const brand = protectedBrands.find((item) => item.pattern.test(content));
-  if (!brand) return null;
+  const tenantClaimsBrand = Boolean(brand && brand.pattern.test(tenantIdentity));
+  const bodyClaimsBrand = Boolean(brand && brand.pattern.test(normalizeText(input.bodyText)) && impersonationContext.test(content));
 
-  const tenantIdentity = input.tenantName.slice(0, 120);
-  const tenantClaimsBrand = brand.pattern.test(tenantIdentity);
-  const bodyClaimsBrand = brand.pattern.test(input.bodyText) && impersonationContext.test(input.bodyText);
-  if (!tenantClaimsBrand && !bodyClaimsBrand) return null;
+  if (brand && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content)) {
+    reasons.push("Identité ou langage de support associé à une marque tierce protégée.");
+  }
+
+  let suspiciousLink = false;
+  for (const rawUrl of urls) {
+    try {
+      const candidate = rawUrl.startsWith("www.") ? "https://" + rawUrl : rawUrl;
+      const parsed = new URL(candidate);
+      const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+      if (parsed.username || parsed.password || host.startsWith("xn--") || isIpHost(host) || shortenerHosts.has(host)) {
+        suspiciousLink = true;
+        reasons.push("Lien externe masqué, raccourci ou utilisant un domaine techniquement suspect.");
+      }
+      if (brand) {
+        const official = brand.domains.some((domain) => host === domain || host.endsWith("." + domain));
+        const brandToken = brand.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const hostToken = host.replace(/[^a-z0-9]/g, "");
+        if (!official && brandToken.length >= 4 && hostToken.includes(brandToken)) {
+          suspiciousLink = true;
+          reasons.push("Un lien utilise le nom d’une marque protégée sans pointer vers son domaine officiel.");
+        }
+      }
+      if (credentialTerms.test(content) && /(?:login|signin|verify|secure|account|password|otp|wallet|payment|billing)/i.test(parsed.pathname + parsed.search)) {
+        suspiciousLink = true;
+        reasons.push("Lien associé à une page de connexion, de vérification ou de paiement dans un message évoquant des identifiants.");
+      }
+    } catch {
+      suspiciousLink = true;
+      reasons.push("URL externe mal formée ou ambiguë.");
+    }
+  }
+
+  const htmlLinks = [...(input.bodyHtml || "").matchAll(/<a\\b[^>]*href\\s*=\\s*["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)];
+  for (const match of htmlLinks) {
+    const href = match[1].trim();
+    const visible = match[2].replace(/<[^>]+>/g, "").trim();
+    if (/^(?:https?:\\/\\/|www\\.)/i.test(visible) && href.replace(/^https?:\\/\\/www\\./i, "").toLowerCase() !== visible.replace(/^https?:\\/\\/www\\./i, "").toLowerCase()) {
+      suspiciousLink = true;
+      reasons.push("Le texte visible d’un lien ne correspond pas à sa destination réelle.");
+      break;
+    }
+  }
+
+  if (credentialRequest) {
+    reasons.push("Le message demande directement des mots de passe, codes OTP, PIN, données bancaires ou secrets d’accès.");
+  }
+  if (credentialRequest && urls.length) {
+    reasons.push("Une demande d’identifiants est accompagnée d’un lien externe.");
+  }
+  if (urgencyThreat.test(content) && (urls.length || credentialTerms.test(content))) {
+    reasons.push("Pression ou menace urgente associée à un lien ou à des données sensibles.");
+  }
+  const dangerousFiles = (input.attachmentNames || []).filter((name) => dangerousAttachment.test(name));
+  if (dangerousFiles.length) {
+    reasons.push("Pièce jointe exécutable ou active potentiellement dangereuse : " + dangerousFiles.slice(0, 3).join(", "));
+  }
+
+  const genericCredentialPhish = credentialRequest && (urls.length > 0 || urgencyThreat.test(content));
+  const highRiskLinkPhish = suspiciousLink && (credentialTerms.test(content) || urgencyThreat.test(content) || Boolean(brand && impersonationContext.test(content)));
+  const protectedBrandPhish = Boolean(brand && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content));
+  const dangerousFilePhish = dangerousFiles.length > 0;
+  if (!protectedBrandPhish && !genericCredentialPhish && !highRiskLinkPhish && !dangerousFilePhish) return null;
 
   return {
     severity: "high" as const,
-    rule: "protected_brand_impersonation",
-    reasons: [
-      "A protected third-party brand is combined with support, banking, security or account-verification language.",
-      tenantClaimsBrand
-        ? "The workspace display identity contains the protected brand."
-        : "The message body appears to present itself as the protected brand's support or service."
-    ],
-    brand: brand.name,
+    rule: protectedBrandPhish ? "protected_brand_impersonation" : "multi_signal_phishing",
+    reasons: [...new Set(reasons)],
+    brand: brand?.name || null,
   };
 }
