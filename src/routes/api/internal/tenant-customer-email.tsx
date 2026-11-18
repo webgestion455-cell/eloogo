@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { sendBrevoEmail } from "@/lib/brevo-email.server";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizeTenantPermission } from "@/lib/server/authorization";
@@ -139,8 +140,8 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       for(const file of imageFiles){const size=base64ByteLength(file.content);totalImageBytes+=size;if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Chaque pièce jointe doit peser 5 Mo maximum et le total 8 Mo."},{status:400});}
       const html=sanitizeCustomerEmailHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
-      const apiKey=process.env.RESEND_API_KEY; const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
-      if(!apiKey||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
+      const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
+      if(!process.env.BREVO_API_KEY||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
       if(parsedStart.success){
         recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
@@ -163,18 +164,22 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const recipientTimeZone = await resolveRecipientTimeZone(null, recipient, tenant.id);
       const tenantSettings = (tenant.settings && typeof tenant.settings === "object" ? tenant.settings : {}) as Record<string, any>;
       const emailLogo = [tenantSettings.email_logo_url,tenantSettings.logo_url,tenantSettings.logoUrl,tenantSettings.brand_logo_url,tenantSettings.branding?.logo_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|undefined;
-      const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json","Idempotency-Key":"eloogo-tenant-email-"+message.id},body:JSON.stringify({
-        from:tenant.name.replace(/[<>\r\n"]/g," ").slice(0,100)+" <"+from+">",to:[recipient],reply_to:"customer+"+conversation.id+"@eloogo.app",subject:safeSubject,
-        html:emailThread(tenant.name,emailLogo||null,emailHistory,true,recipientTimeZone),text:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
-        attachments:imageFiles.map((file:any)=>({filename:file.filename,content:file.content,content_type:file.contentType})),
-        headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id}
-      })});
-      const result=await response.json().catch(()=>({})) as {id?:string;message?:string};
-      if(!response.ok){
-        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.message||"Échec Resend").slice(0,500)}).eq("id",message.id);
+      const result=await sendBrevoEmail({
+        to:recipient,
+        sender:{name:tenant.name,email:from},
+        subject:safeSubject,
+        htmlContent:emailThread(tenant.name,emailLogo||null,emailHistory,true,recipientTimeZone),
+        textContent:(history||[message]).map((m:any)=>m.sender_name+"\\n"+m.body_text).join("\\n\\n------------------------------\\n\\n"),
+        replyTo:{email:"customer+"+conversation.id+"@eloogo.app"},
+        attachment:imageFiles.map((file:any)=>({name:file.filename,content:file.content})),
+        headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id},
+        idempotencyKey:"eloogo-tenant-email-"+message.id,
+      });
+      if(!result.ok){
+        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Brevo").slice(0,500)}).eq("id",message.id);
         return Response.json({error:"Le message est enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});
       }
-      await db.from("tenant_customer_email_messages").update({delivery_status:"sent",resend_email_id:result.id||null}).eq("id",message.id);
+      await db.from("tenant_customer_email_messages").update({delivery_status:"sent",provider_message_id:result.id||null}).eq("id",message.id);
       const preview=textBody.replace(/\s+/g," ").slice(0,240);
       await db.from("tenant_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:preview,updated_at:new Date().toISOString()}).eq("id",conversation.id).eq("tenant_id",tenant.id);
       return Response.json({ok:true,conversationId:conversation.id,emailId:result.id||null});
