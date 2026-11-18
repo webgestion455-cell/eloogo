@@ -15,11 +15,24 @@ type NotificationItem = {
   body: string;
   action_url: string;
   event_key?: string;
+  entity_id?: string | null;
   created_at: string;
   read_at: string | null;
 };
 
 type Props = { tenantId: string; slug: string; locale?: string; variant?: "desktop" | "mobile" };
+
+function dedupeRecentNotifications<T extends { id: string; event_key?: string; title: string; body: string; action_url: string; created_at: string; entity_id?: string | null }>(rows: T[]) {
+  const seen = new Map<string, number>();
+  return [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).filter((row) => {
+    const key = [row.event_key || "", row.entity_id || "", row.title, row.body, row.action_url].join("|");
+    const timestamp = Date.parse(row.created_at);
+    const previous = seen.get(key);
+    if (previous !== undefined && Number.isFinite(timestamp) && Math.abs(previous - timestamp) <= 2000) return false;
+    seen.set(key, timestamp);
+    return true;
+  });
+}
 
 function base64UrlToBytes(value: string) {
   const padded = value + "=".repeat((4 - value.length % 4) % 4);
@@ -60,9 +73,9 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return;
     setUserId(auth.user.id);
-    const { data, error } = await db.from("notifications").select("id,tenant_id,user_id,event_key,title,body,action_url,created_at,read_at")
+    const { data, error } = await db.from("notifications").select("id,tenant_id,user_id,event_key,entity_id,title,body,action_url,created_at,read_at")
       .eq("tenant_id", tenantId).eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(30);
-    if (!error) setItems((data || []) as NotificationItem[]);
+    if (!error) setItems(dedupeRecentNotifications((data || []) as NotificationItem[]));
     const { data: prefs } = await db.from("notification_preferences").select("email_enabled,push_enabled,in_app_enabled")
       .eq("tenant_id", tenantId).eq("user_id", auth.user.id).maybeSingle();
     setEmailEnabled(prefs?.email_enabled ?? true);
@@ -123,7 +136,7 @@ export function NotificationCenter({ tenantId, slug, locale = "fr", variant = "d
         }, (payload) => {
           const item = payload.new as NotificationItem;
           if (item.tenant_id !== tenantId) return;
-          setItems((previous) => [item, ...previous.filter((x) => x.id !== item.id)].slice(0, 30));
+          setItems((previous) => dedupeRecentNotifications([item, ...previous.filter((x) => x.id !== item.id)]).slice(0, 30));
         })
         .on("postgres_changes", {
           event: "UPDATE", schema: "public", table: "notifications",
