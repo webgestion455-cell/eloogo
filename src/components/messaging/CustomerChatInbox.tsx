@@ -184,12 +184,14 @@ export function CustomerChatInbox() {
     setSending(true);
     try {
       let messageBody = text;
+      let uploadedPath: string | null = null;
       if (attachmentFile) {
         const upload = await createMediaUpload({ data: {
           tenantId: tenant.id, conversationId: selected.id, mimeType: attachmentFile.type as
             "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif" | "audio/mpeg" | "audio/mp4" | "audio/aac" | "audio/wav" | "audio/ogg" | "audio/webm" | "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/vnd.ms-excel" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.ms-powerpoint" | "application/vnd.openxmlformats-officedocument.presentationml.presentation" | "text/plain" | "text/csv",
           fileName: attachmentFile.name, size: attachmentFile.size,
         } });
+        uploadedPath = upload.path;
         const { error: uploadError } = await supabase.storage.from("media").uploadToSignedUrl(
           upload.path, upload.token, attachmentFile, { contentType: attachmentFile.type, upsert: false },
         );
@@ -197,13 +199,21 @@ export function CustomerChatInbox() {
         const attachment = encodeURIComponent(JSON.stringify({ path: upload.path, mimeType: attachmentFile.type, fileName: attachmentFile.name }));
         messageBody = `ELGOMEDIA1:${attachment}${text ? `\n\n${text}` : ""}`;
       }
-      const { error } = await db.from("tenant_messages").insert({
+      const { data: inserted, error } = await db.from("tenant_messages").insert({
         conversation_id: selected.id, tenant_id: tenant.id, sender_type: "member", sender_id: userId, body: messageBody,
-      });
+      }).select("id,deleted_at").single();
       if (error) throw error;
-      setBody("");
-      setAttachmentFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (inserted?.deleted_at) {
+        if (uploadedPath) await supabase.storage.from("media").remove([uploadedPath]).catch(() => ({ error: null }));
+        setBody(text);
+        setAttachmentFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        toast.error("Message bloqué par la protection anti-phishing. Son contenu n’a pas été transmis au visiteur. Corrigez-le ou demandez un réexamen.");
+      } else {
+        setBody("");
+        setAttachmentFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["customer-chat-messages", tenant.id, selected.id] }),
         qc.invalidateQueries({ queryKey: ["customer-chat-threads", tenant.id] }),
