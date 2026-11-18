@@ -17,7 +17,7 @@ export type BrevoEmailResult =
   | { ok: false; status?: number; error: string };
 
 function cleanHeader(value: string, max: number) {
-  return value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
+  return value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
 }
 
 export async function sendBrevoEmail(input: BrevoEmailInput): Promise<BrevoEmailResult> {
@@ -26,7 +26,7 @@ export async function sendBrevoEmail(input: BrevoEmailInput): Promise<BrevoEmail
 
   const senderEmail = input.sender.email.trim();
   const recipient = input.to.trim();
-  const validEmail = (value: string) => /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value);
+  const validEmail = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
   if (!validEmail(senderEmail) || !validEmail(recipient)) {
     return { ok: false, error: "Invalid sender or recipient email address" };
   }
