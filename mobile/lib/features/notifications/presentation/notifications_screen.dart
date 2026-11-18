@@ -26,6 +26,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _future = _load();
   }
 
+  List<Map<String, dynamic>> _dedupe(List<Map<String, dynamic>> rows) {
+    final sorted = [...rows]..sort((a, b) => DateTime.parse(b['created_at'].toString()).compareTo(DateTime.parse(a['created_at'].toString())));
+    final seen = <String, DateTime>{};
+    return sorted.where((row) {
+      final key = [row['event_key'] ?? '', row['entity_id'] ?? '', row['title'] ?? '', row['body'] ?? '', row['action_url'] ?? ''].join('|');
+      final timestamp = DateTime.tryParse(row['created_at'].toString());
+      if (timestamp == null) return true;
+      final previous = seen[key];
+      seen[key] = timestamp;
+      return previous == null || timestamp.difference(previous).abs() > const Duration(seconds: 2);
+    }).toList();
+  }
+
   Future<List<Map<String, dynamic>>> _load() async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
@@ -33,12 +46,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     final rows = await client
         .from('notifications')
-        .select('id, title, body, event_key, action_url, created_at, read_at')
+        .select('id, title, body, event_key, entity_id, action_url, created_at, read_at')
         .eq('tenant_id', widget.workspace.id)
         .eq('user_id', user.id)
         .order('created_at', ascending: false)
         .limit(100);
-    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+    return _dedupe(rows.map((row) => Map<String, dynamic>.from(row)).toList());
   }
 
   Future<void> _markRead(Map<String, dynamic> notification) async {
