@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { sendBrevoEmail } from "@/lib/brevo-email.server";
+import { sendCloudflareEmail } from "@/lib/cloudflare-email.server";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
@@ -108,7 +108,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const text=plain(html);
   if(!text&&!imageFiles.length)return Response.json({error:"Le message est vide."},{status:400});
   const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
-  if(!process.env.BREVO_API_KEY||!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from))return Response.json({error:"Le service e-mail ElooGo n’est pas configuré."},{status:503});
+  if(!process.env.CF_EMAIL_API_TOKEN||!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from))return Response.json({error:"Le service e-mail ElooGo n’est pas configuré."},{status:503});
   let conversation:any,recipient:string,subject:string;
   if(start.success){
    recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\r\n]/g," ").slice(0,180);
@@ -130,7 +130,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const recipientTimeZone = await resolveRecipientTimeZone(null, recipient);
   const emailThread=await createCustomerAttachmentLinks(thread,"platform");
   const mailbox=getPlatformEmailMailbox(conversation.mailbox_address||from);
-  const result=await sendBrevoEmail({
+  const result=await sendCloudflareEmail({
     to:recipient,
     sender:{name:"ElooGo "+mailbox.label,email:mailbox.address},
     subject,
@@ -141,7 +141,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
     headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id},
     idempotencyKey:"eloogo-platform-email-"+message.id,
   });
-  if(!result.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Brevo").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué : "+String(result.error||"erreur du fournisseur").slice(0,240)},{status:502});}
+  if(!result.ok){await db.from("platform_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Cloudflare Email Sending").slice(0,500)}).eq("id",message.id);return Response.json({error:"Message enregistré, mais l’envoi de l’e-mail a échoué : "+String(result.error||"erreur du fournisseur").slice(0,240)},{status:502});}
   await db.from("platform_customer_email_messages").update({delivery_status:"sent",provider_message_id:result.id||null}).eq("id",message.id);
   await db.from("platform_customer_email_conversations").update({last_message_at:new Date().toISOString(),last_message_preview:text.replace(/\s+/g," ").slice(0,240),updated_at:new Date().toISOString(),status:"open"}).eq("id",conversation.id);
   await db.from("platform_audit_logs").insert({actor_id:user.id,action:start.success?"platform.email_conversation_started":"platform.email_conversation_replied",details:{conversation_id:conversation.id,recipient}});
