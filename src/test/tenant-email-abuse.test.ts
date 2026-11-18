@@ -25,7 +25,7 @@ describe("tenant email anti-phishing controls", () => {
     const result = detectTenantEmailAbuse({
       tenantName: "Agence Communication",
       subject: "Communication BNP Paribas",
-      bodyText: "Notre équipe communication officielle présente les actualités de BNP Paribas.",
+      bodyText: "Nous sommes le service client officiel de BNP Paribas. Consultez notre page de campagne : https://bit.ly/campagne.",
       authorizedBrands: ["BNP Paribas"],
     });
     expect(result).toBeNull();
