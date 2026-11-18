@@ -47,6 +47,7 @@ export const Route=createFileRoute("/api/internal/tenant-brand-authorization")({
     const {data:existing,error:lookupError}=await db.from("platform_brand_authorization_requests").select("id,status,brand_name").eq("id",p.requestId).eq("tenant_id",p.tenantId).maybeSingle();
     if(lookupError||!existing)return Response.json({error:"Demande introuvable."},{status:404});
     if(existing.status!=="awaiting_information")return Response.json({error:"Cette demande n’attend pas de complément."},{status:409});
+    if(existing.brand_name.toLowerCase()!==p.brandName.toLowerCase())return Response.json({error:"Le nom de la marque de ce dossier ne peut pas être modifié."},{status:400});
     const {data:updated,error:updateError}=await db.from("platform_brand_authorization_requests").update({
       relationship_type:p.relationshipType,authorized_domains:p.authorizedDomains,proof_url:p.proofUrl||null,
       details:p.details,status:"pending",updated_at:new Date().toISOString()
