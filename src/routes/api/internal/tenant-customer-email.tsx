@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
+import { resolveCustomerDisplayName } from "@/lib/customer-email-identity";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizeTenantPermission } from "@/lib/server/authorization";
@@ -162,7 +163,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       if(parsedStart.success){
         recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
         safeSubject=parsedStart.data.subject.replace(/[\r\n]/g," ").trim().slice(0,180);
-        const {data,error}=await db.from("tenant_customer_email_conversations").insert({tenant_id:tenant.id,customer_name:(parsedStart.data.customerName.trim() || recipient.split("@")[0]).slice(0,120),customer_email:recipient,subject:safeSubject,created_by:user.id}).select("*").single();
+        const {data,error}=await db.from("tenant_customer_email_conversations").insert({tenant_id:tenant.id,customer_name:resolveCustomerDisplayName(parsedStart.data.customerName, recipient),customer_email:recipient,subject:safeSubject,created_by:user.id}).select("*").single();
         if(error||!data) return Response.json({error:"Impossible de créer la conversation."},{status:500}); conversation=data;
       } else {
         const {data,error}=await db.from("tenant_customer_email_conversations").select("*").eq("tenant_id",tenant.id).eq("id",parsedReply.data.conversationId).maybeSingle();
