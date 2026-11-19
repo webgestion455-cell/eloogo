@@ -69,12 +69,12 @@ export function MfaGate({ children }: { children: ReactNode }) {
       for (const pending of (factors?.totp ?? []).filter((factor) => factor.status !== "verified")) {
         await supabase.auth.mfa.unenroll({ factorId: pending.id }).catch(() => undefined);
       }
-      const { data: enrolled, error: enrollError } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "ElooGo Super Admin" });
+      const { data: enrolled, error: enrollError } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "ElooGo — accès sécurisé" });
       if (enrollError || !enrolled?.totp?.qr_code || !enrolled.totp.secret) throw enrollError ?? new Error("totp_enrollment_unavailable");
       setEnrollment({ factorId: enrolled.id, qrCode: enrolled.totp.qr_code, secret: enrolled.totp.secret });
       setState("enrolling");
     } catch (error) {
-      console.error("[superadmin mfa]", error);
+      console.error("[platform mfa]", error);
       setErrorMessage("Impossible de préparer la vérification sécurisée. Réessayez.");
       setState("error");
     }
@@ -141,7 +141,7 @@ export function MfaGate({ children }: { children: ReactNode }) {
             state={state === "success" ? "success" : busy ? "checking" : challengeError ? "error" : "idle"}
             msg={challengeError}
             successTitle="Vérification réussie"
-            successDescription="Ouverture de votre espace Super Admin…"
+            successDescription="Ouverture de votre espace sécurisé…"
             onComplete={(value) => { setChallengeError(""); void verifyCode(value); }}
             onInput={() => setChallengeError("")}
             onResend={() => undefined}
