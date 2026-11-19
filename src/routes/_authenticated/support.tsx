@@ -24,12 +24,24 @@ export const Route = createFileRoute("/_authenticated/support")({
 
 type Section = "overview" | "inbox" | "emails" | "mailboxes" | "resources" | "team" | "identity" | "operations" | "security";
 
+const SUPPORT_SECTIONS: Section[] = ["overview", "inbox", "emails", "mailboxes", "resources", "team", "identity", "operations", "security"];
+function readSupportSection(): Section {
+  if (typeof window === "undefined") return "overview";
+  const value = new URLSearchParams(window.location.search).get("section");
+  return SUPPORT_SECTIONS.includes(value as Section) ? value as Section : "overview";
+}
+
 function SupportWorkspace() {
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>(readSupportSection);
   const [initialConversationId, setInitialConversationId] = useState<string | undefined>();
   const [initialEmailConversationId, setInitialEmailConversationId] = useState<string | undefined>();
   const [initialMailboxConversationId, setInitialMailboxConversationId] = useState<string | undefined>();
   const [initialInboxTab, setInitialInboxTab] = useState<"business" | "public" | "contact">("business");
+  useEffect(() => {
+    const restoreSection = () => setSection(readSupportSection());
+    window.addEventListener("popstate", restoreSection);
+    return () => window.removeEventListener("popstate", restoreSection);
+  }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const validId = (value: string | null) => value && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
@@ -122,7 +134,13 @@ function SupportWorkspace() {
     { id: "security", label: "Dossiers anti-phishing", short: "Sécurité", detail: "Examen des signalements et restrictions e-mail", icon: ShieldAlert },
   ];
   const current = nav.find(item => item.id === section)!;
-  const selectSection = (id: Section) => { setSection(id); setMoreOpen(false); };
+  const selectSection = (id: Section) => {
+    setSection(id);
+    setMoreOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set("section", id);
+    window.history.pushState({ ...window.history.state, eloogoSupportSection: id }, "", url);
+  };
 
   return <div className="min-h-[100dvh] bg-background lg:flex">
     <aside className="hidden w-[260px] shrink-0 border-r bg-background lg:flex lg:flex-col">
