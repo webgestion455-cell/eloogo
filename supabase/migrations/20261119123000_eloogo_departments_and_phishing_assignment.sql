@@ -96,3 +96,36 @@ BEGIN
 END; $$;
 REVOKE ALL ON FUNCTION public.admin_list_platform_security_agents() FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.admin_list_platform_security_agents() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_assign_security_case(
+ p_case_type text,p_case_id uuid,p_assignee uuid,p_department text DEFAULT 'security',p_note text DEFAULT ''
+) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,auth AS $$
+DECLARE v_previous uuid;
+BEGIN
+ IF auth.uid() IS NULL OR NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'forbidden' USING errcode='42501'; END IF;
+ IF p_case_type NOT IN ('tenant_case','platform_event') THEN RAISE EXCEPTION 'invalid_case_type' USING errcode='22023'; END IF;
+ IF p_assignee IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.platform_staff s WHERE s.user_id=p_assignee AND s.active=true AND ('security.manage'=ANY(s.permissions) OR 'compliance.manage'=ANY(s.permissions))) THEN RAISE EXCEPTION 'assignee_not_authorized' USING errcode='42501'; END IF;
+ IF p_department NOT IN ('security','compliance') THEN RAISE EXCEPTION 'invalid_department' USING errcode='22023'; END IF;
+ IF p_case_type='tenant_case' THEN
+  SELECT assigned_to INTO v_previous FROM public.tenant_email_security_cases WHERE id=p_case_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'case_not_found' USING errcode='P0002'; END IF;
+  UPDATE public.tenant_email_security_cases SET assigned_to=p_assignee,assigned_department=p_department,assignment_updated_at=now(),updated_at=now() WHERE id=p_case_id;
+ ELSE
+  SELECT assigned_to INTO v_previous FROM public.platform_security_events WHERE id=p_case_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'case_not_found' USING errcode='P0002'; END IF;
+  UPDATE public.platform_security_events SET assigned_to=p_assignee,assigned_department=p_department,assignment_updated_at=now(),updated_at=now(),updated_by=auth.uid() WHERE id=p_case_id;
+ END IF;
+ INSERT INTO public.platform_security_assignment_events(case_type,case_id,actor_id,previous_assignee,new_assignee,department,note)
+ VALUES(p_case_type,p_case_id,auth.uid(),v_previous,p_assignee,p_department,left(coalesce(p_note,''),1000));
+ PERFORM public.platform_log('platform.security_case_assigned',jsonb_build_object('case_type',p_case_type,'case_id',p_case_id,'assigned',p_assignee IS NOT NULL,'department',p_department));
+ RETURN true;
+END; $$;
+REVOKE ALL ON FUNCTION public.admin_assign_security_case(text,uuid,uuid,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.admin_assign_security_case(text,uuid,uuid,text,text) TO authenticated;
+DROP POLICY IF EXISTS platform_security_assignment_events_staff_read ON public.platform_security_assignment_events;
+CREATE POLICY platform_security_assignment_events_staff_read ON public.platform_security_assignment_events
+ FOR SELECT TO authenticated USING (
+  public.claim_platform_support()
+  OR public.claim_platform_staff_permission('security.manage')
+  OR public.claim_platform_staff_permission('compliance.manage')
+ );
