@@ -39,10 +39,11 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
   GET:async({request})=>{
    const actor=await authorize(request);
    if(!actor)return responseError("Accès réservé à l’équipe autorisée ElooGo.",403);
-   const [cases,events,brands]=await Promise.all([
+   const [cases,events,brands,controls]=await Promise.all([
     db.from("tenant_email_security_cases").select("id,tenant_id,owner_email,severity,status,detection_rule,reasons,sender_identity,recipient,subject,body_excerpt,evidence,decision,decision_note,created_at,updated_at,reviewed_at,tenants(name,slug,status)").order("created_at",{ascending:false}).limit(200),
     db.from("platform_security_events").select("id,source,severity,status,detection_rule,sender_identity,recipient,subject,body_excerpt,reasons,evidence,decision,decision_note,created_at,updated_at,reviewed_by,reviewed_at").order("created_at",{ascending:false}).limit(200),
     db.from("platform_brand_authorization_requests").select("id,tenant_id,brand_name,relationship_type,authorized_domains,proof_url,details,status,decision_note,created_at,updated_at,reviewed_by,reviewed_at,tenants(name,slug)").order("created_at",{ascending:false}).limit(200),
+    db.from("tenant_email_security_controls").select("tenant_id,status,reason,updated_at,review_due_at,tenants(name,slug,status)").order("updated_at",{ascending:false}).limit(500),
    ]);
    const failed=[cases,events,brands,controls].find((result)=>result.error);
    if(failed?.error){console.error("[tenant-email-security] queue load failed",failed.error.message);return responseError("Impossible de charger la file de sécurité. Réessayez.",500);}
@@ -56,7 +57,18 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
    const {caseType,caseId,status,note}=parsed.data;
    const now=new Date().toISOString();
    let tenantId:string|null=null;
-   if(caseType==="tenant_control"){\n    if(!actor.isAdmin)return responseError("Seul le Super Admin peut rétablir ou suspendre les envois.",403);\n    if(!["reinstated","restricted"].includes(status))return responseError("Décision non applicable à une restriction.");\n    const {data:row,error}=await db.from("tenant_email_security_controls").select("tenant_id,status,reason").eq("tenant_id",caseId).maybeSingle();\n    if(error||!row)return responseError("Restriction introuvable.",404);\n    tenantId=row.tenant_id;\n    const nextStatus=status==="reinstated"?"active":"suspended";\n    const {error:updateError}=await db.from("tenant_email_security_controls").update({status:nextStatus,reason:note||null,updated_at:now,updated_by:actor.user.id,review_due_at:null}).eq("tenant_id",row.tenant_id);\n    if(updateError)return responseError("Impossible de mettre à jour la restriction.",500);\n    await db.from("platform_audit_logs").insert({actor_id:actor.user.id,action:"platform.email_security_tenant_control_"+status,details:{tenant_id:tenantId,previous_status:row.status,note:note.slice(0,500)}});\n    return Response.json({ok:true,caseType,status});\n   }else if(caseType==="tenant_case"){
+   if(caseType==="tenant_control"){
+    if(!actor.isAdmin)return responseError("Seul le Super Admin peut rétablir ou suspendre les envois.",403);
+    if(!["reinstated","restricted"].includes(status))return responseError("Décision non applicable à une restriction.");
+    const {data:row,error}=await db.from("tenant_email_security_controls").select("tenant_id,status,reason").eq("tenant_id",caseId).maybeSingle();
+    if(error||!row)return responseError("Restriction introuvable.",404);
+    tenantId=row.tenant_id;
+    const nextStatus=status==="reinstated"?"active":"suspended";
+    const {error:updateError}=await db.from("tenant_email_security_controls").update({status:nextStatus,reason:note||null,updated_at:now,updated_by:actor.user.id,review_due_at:null}).eq("tenant_id",row.tenant_id);
+    if(updateError)return responseError("Impossible de mettre à jour la restriction.",500);
+    await db.from("platform_audit_logs").insert({actor_id:actor.user.id,action:"platform.email_security_tenant_control_"+status,details:{tenant_id:tenantId,previous_status:row.status,note:note.slice(0,500)}});
+    return Response.json({ok:true,caseType,status});
+   }else if(caseType==="tenant_case"){
     if(!["under_review","awaiting_information","reinstated","restricted","closed"].includes(status))return responseError("Décision non applicable à ce dossier.");
     if(!actor.isAdmin&&!["under_review","awaiting_information"].includes(status))return responseError("Les décisions finales restent réservées au Super Admin.",403);
     const {data:row,error}=await db.from("tenant_email_security_cases").select("id,tenant_id,owner_email").eq("id",caseId).maybeSingle();
