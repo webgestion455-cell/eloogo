@@ -47,7 +47,7 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
     db.from("tenant_email_security_controls").select("tenant_id,status,reason,updated_at,review_due_at,tenants(name,slug,status)").order("updated_at",{ascending:false}).limit(500),
     db.from("platform_staff").select("user_id,display_name,email_title,departments,permissions").eq("active",true).overlaps("permissions",["security.manage","compliance.manage"]).order("display_name"),
    ]);
-   const failed=[cases,events,brands,controls].find((result)=>result.error);
+   const failed=[cases,events,brands,controls,agents].find((result)=>result.error);
    if(failed?.error){console.error("[tenant-email-security] queue load failed",failed.error.message);return responseError("Impossible de charger la file de sécurité. Réessayez.",500);}
    return Response.json({cases:cases.data||[],platformEvents:events.data||[],brandRequests:brands.data||[],controls:controls.data||[],agents:agents.data||[],permissions:{canMakeFinalDecision:actor.isAdmin,canReview:true,canAssign:actor.isAdmin}});
   },
@@ -59,8 +59,16 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
     if(!actor.isAdmin)return responseError("Seul le Super Admin peut affecter un dossier à un agent.",403);
     const assignment=z.object({caseType:z.enum(["tenant_case","platform_event"]),caseId:z.string().uuid(),assigneeId:z.string().uuid().nullable(),department:z.enum(["security","compliance"]),note:z.string().trim().max(1000).default("")}).safeParse(body);
     if(!assignment.success)return responseError("Affectation invalide.");
-    const {error}=await db.rpc("admin_assign_security_case",{p_case_type:assignment.data.caseType,p_case_id:assignment.data.caseId,p_assignee:assignment.data.assigneeId,p_department:assignment.data.department,p_note:assignment.data.note});
-    if(error)return responseError(error.message==="assignee_not_authorized"?"Cet agent n’est pas habilité pour le Centre de sécurité.":"Impossible d’enregistrer l’affectation.",error.message==="case_not_found"?404:400);
+    if(assignment.data.assigneeId){
+     const {data:target,error:targetError}=await db.from("platform_staff").select("user_id").eq("user_id",assignment.data.assigneeId).eq("active",true).overlaps("permissions",["security.manage","compliance.manage"]).maybeSingle();
+     if(targetError||!target)return responseError("Cet agent n’est pas habilité pour le Centre de sécurité.",403);
+    }
+    const table=assignment.data.caseType==="tenant_case"?"tenant_email_security_cases":"platform_security_events";
+    const {data:previous,error:readError}=await db.from(table).select("assigned_to").eq("id",assignment.data.caseId).maybeSingle();
+    if(readError||!previous)return responseError("Dossier introuvable.",404);
+    const {error:updateError}=await db.from(table).update({assigned_to:assignment.data.assigneeId,assigned_department:assignment.data.department,assignment_updated_at:new Date().toISOString(),updated_at:new Date().toISOString(),...(assignment.data.caseType==="platform_event"?{updated_by:actor.user.id}:{})}).eq("id",assignment.data.caseId);
+    if(updateError)return responseError("Impossible d’enregistrer l’affectation.",500);
+    await db.from("platform_security_assignment_events").insert({case_type:assignment.data.caseType,case_id:assignment.data.caseId,actor_id:actor.user.id,previous_assignee:previous.assigned_to,new_assignee:assignment.data.assigneeId,department:assignment.data.department,note:assignment.data.note});
     await db.from("platform_audit_logs").insert({actor_id:actor.user.id,action:"platform.security_case_assigned",details:{case_type:assignment.data.caseType,case_id:assignment.data.caseId,assignee_id:assignment.data.assigneeId,department:assignment.data.department}});
     return Response.json({ok:true,action:"assign"});
    }
