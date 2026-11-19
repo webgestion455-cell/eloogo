@@ -43,13 +43,15 @@ export function MfaGate({ children }: { children: ReactNode }) {
     try {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || !authData.user) { setState("ok"); return; }
-      const [{ data: role, error: roleError }, { data: staff, error: staffError }] = await Promise.all([
+      const [{ data: role, error: roleError }, { data: security, error: securityError }, { data: compliance, error: complianceError }] = await Promise.all([
         db.from("user_roles").select("id").eq("user_id", authData.user.id).eq("role", "admin").limit(1).maybeSingle(),
-        db.from("platform_staff").select("permissions,active").eq("user_id", authData.user.id).eq("active", true).maybeSingle(),
+        db.rpc("claim_platform_staff_permission", { p_permission: "security.manage" }),
+        db.rpc("claim_platform_staff_permission", { p_permission: "compliance.manage" }),
       ]);
       if (roleError) throw roleError;
-      if (staffError) throw staffError;
-      const requiresMfa = Boolean(role || (staff?.active && (staff.permissions || []).some((permission: string) => ["security.manage", "compliance.manage"].includes(permission))));
+      if (securityError) throw securityError;
+      if (complianceError) throw complianceError;
+      const requiresMfa = Boolean(role || security || compliance);
       if (!requiresMfa) { setState("ok"); return; }
       const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] = await Promise.all([
         supabase.auth.mfa.getAuthenticatorAssuranceLevel(), supabase.auth.mfa.listFactors(),
