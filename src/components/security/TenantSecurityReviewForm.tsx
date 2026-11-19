@@ -8,7 +8,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
 type SecurityCase={id:string;severity:string;status:string;detection_rule:string;reasons:string[];evidence:Record<string,unknown>;subject:string|null;created_at:string};
-const fieldsFor=(rule:string)=>{
+const fieldsFor=(rule:string,reasons:string[]=[] )=>{
+ if(rule==="inbound_email_phishing"&&reasons.some(reason=>/pièce jointe/i.test(reason)))return [
+  {key:"file_origin",label:"Quelle est la provenance de la pièce jointe signalée ?",hint:"Précisez l’expéditeur, l’auteur, le prestataire ou le système qui a généré le fichier."},
+  {key:"file_purpose",label:"Quel était l’usage professionnel prévu de ce fichier ?",hint:"Décrivez le document, le processus métier et les destinataires concernés."},
+  {key:"file_validation",label:"Le fichier a-t-il été contrôlé avant son envoi ?",hint:"Indiquez les contrôles réalisés et les résultats connus."},
+  {key:"file_action",label:"Quelles mesures avez-vous prises pour sécuriser les destinataires ?",hint:"Ex. retrait du fichier, rappel du message, blocage ou notification des personnes concernées."},
+ ];
+ if(rule==="inbound_email_phishing"&&reasons.some(reason=>/mot de passe|code OTP|PIN|donnée bancaire/i.test(reason)))return [
+  {key:"origin",label:"Quel service ou collaborateur a préparé cette demande d’information sensible ?",hint:"Précisez le rôle de la personne et le processus métier concerné."},
+  {key:"necessity",label:"Pourquoi le message demandait-il des identifiants, codes ou données sensibles ?",hint:"Expliquez la finalité sans communiquer aucun secret ni aucune donnée réelle."},
+  {key:"brand_relationship",label:"Quelle relation votre entreprise entretient-elle avec la marque citée ?",hint:"Précisez si vous êtes partenaire, agence mandatée, revendeur ou représentant."},
+  {key:"authorization",label:"Disposez-vous d’une autorisation écrite pour cette communication ?",hint:"Décrivez le périmètre et le canal autorisés."},
+  {key:"mitigation",label:"Quelles mesures avez-vous prises pour protéger les destinataires ?",hint:"Précisez les actions engagées et leur date."},
+ ];
  if(rule==="inbound_email_phishing")return [
   {key:"origin",label:"Quelle est l’origine exacte de cette communication et qui l’a préparée ?",hint:"Précisez le service, le collaborateur ou le prestataire à l’origine du message."},
   {key:"brand_relationship",label:"Quelle relation votre entreprise entretient-elle avec la marque ou l’organisation citée ?",hint:"Ex. agence mandatée, revendeur, franchise, partenaire ou aucune relation."},
@@ -53,7 +66,7 @@ export function TenantSecurityReviewForm(){
  useEffect(()=>{void load();},[tenant.id]);
  const submit=async(item:SecurityCase)=>{
   const form=answers[item.id]||{};
-  const questions=fieldsFor(item.detection_rule);
+  const questions=fieldsFor(item.detection_rule,item.reasons||[]);
   if(questions.some(q=>(form[q.key]||"").trim().length<10)){toast.error("Veuillez répondre à chaque question avec au moins 10 caractères.");return;}
   setSubmitting(item.id);
   try{
@@ -72,7 +85,7 @@ export function TenantSecurityReviewForm(){
  if(!items.length)return null;
  return <section className="space-y-4 rounded-2xl border border-amber-500/30 bg-card p-4 sm:p-6">
   <div className="flex items-start gap-3"><span className="rounded-xl bg-amber-500/10 p-2.5 text-amber-600"><AlertTriangle className="h-5 w-5"/></span><div className="min-w-0"><h2 className="font-semibold">Dossiers de sécurité — informations requises</h2><p className="mt-1 text-sm text-muted-foreground">L’équipe ElooGo attend des précisions pour poursuivre l’examen. Répondez au formulaire correspondant à chaque signalement.</p></div></div>
-  {items.map(item=>{const questions=fieldsFor(item.detection_rule);return <article key={item.id} className="space-y-4 rounded-xl border bg-background p-4">
+  {items.map(item=>{const questions=fieldsFor(item.detection_rule,item.reasons||[]);return <article key={item.id} className="space-y-4 rounded-xl border bg-background p-4">
    <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">{item.subject||"Vérification d’un signalement"}</p><p className="mt-1 text-xs text-muted-foreground">{item.detection_rule==="inbound_email_phishing"?"Sécurité des e-mails":item.detection_rule==="inbound_chat_phishing"?"Sécurité des conversations":"Vérification de contenu"} · {new Date(item.created_at).toLocaleDateString("fr-FR")}</p></div><span className="rounded-full border px-2.5 py-1 text-xs">{item.severity==="critical"?"Priorité critique":item.severity==="high"?"Priorité élevée":"Examen standard"}</span></div>
    <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Éléments à clarifier</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{(item.reasons||[]).map((reason,i)=><li key={i}>{reason}</li>)}</ul>{typeof item.evidence?.brand==="string"&&<p className="mt-2 text-sm">Marque détectée : <strong>{String(item.evidence.brand)}</strong></p>}</div>
    <div className="space-y-3">{questions.map(q=><label key={q.key} className="block space-y-1.5 text-sm font-medium">{q.label}<Textarea rows={3} value={answers[item.id]?.[q.key]||""} placeholder={q.hint} onChange={e=>setAnswers(old=>({...old,[item.id]:{...(old[item.id]||{}),[q.key]:e.target.value}}))}/></label>)}</div>
