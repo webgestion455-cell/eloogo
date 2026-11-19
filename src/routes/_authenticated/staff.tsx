@@ -14,10 +14,11 @@ import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerE
 import { SupportResources } from "@/components/support/SupportResources";
 import { SupportOperationsDashboard } from "@/components/support/SupportOperationsDashboard";
 import { TenantEmailSecuritySupportQueue } from "@/components/admin/TenantEmailSecuritySupportQueue";
+import { MfaGate } from "@/components/security/MfaGate";
 
 export const Route = createFileRoute("/_authenticated/staff")({
   head: () => ({ meta: [{ title: "Espace Agents — ElooGo" }, { name: "description", content: "Espace de travail sécurisé des collaborateurs ElooGo." }, { name: "robots", content: "noindex" }] }),
-  component: PlatformStaffWorkspace,
+  component: () => <MfaGate><PlatformStaffWorkspace /></MfaGate>,
 });
 
 type StaffProfile = { department: string; departments?: string[]; permissions: string[]; active: boolean };
@@ -76,7 +77,7 @@ function PlatformStaffWorkspace() {
   const [section, setSection] = useState<WorkspaceSection>(() => {
     if (typeof window === "undefined") return "overview";
     const value = new URLSearchParams(window.location.search).get("section");
-    return value && value in SECTION_META ? value as WorkspaceSection : "overview";
+    return value && Object.prototype.hasOwnProperty.call(SECTION_META, value) ? value as WorkspaceSection : "overview";
   });
   const [showMore, setShowMore] = useState(false);
   const profile = useQuery({
@@ -126,7 +127,7 @@ function PlatformStaffWorkspace() {
   useEffect(() => {
     const onPopState = () => {
       const value = new URLSearchParams(window.location.search).get("section");
-      setSection(value && value in SECTION_META ? value as WorkspaceSection : "overview");
+      setSection(value && Object.prototype.hasOwnProperty.call(SECTION_META, value) ? value as WorkspaceSection : "overview");
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
