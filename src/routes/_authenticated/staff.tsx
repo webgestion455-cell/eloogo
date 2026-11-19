@@ -101,7 +101,7 @@ function PlatformStaffWorkspace() {
   const departments = profile.data?.departments?.length ? profile.data.departments : profile.data?.department ? [profile.data.department] : [];
   const permissions = profile.data?.permissions ?? [];
   const canSupport = permissions.includes("support.manage") || departments.includes("support");
-  const canSecurity = permissions.includes("security.manage") || permissions.includes("compliance.manage") || permissions.includes("support.manage");
+  const canSecurity = permissions.includes("security.manage") || permissions.includes("compliance.manage");
   const canFinance = departments.includes("finance") || permissions.includes("finance.read");
   const canRecruitment = departments.includes("recruitment") || permissions.includes("opportunities.manage");
   const canQuality = permissions.includes("support.manage");
