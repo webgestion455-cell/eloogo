@@ -94,8 +94,8 @@ function PlatformStaffWorkspace() {
   const canSupport = permissions.includes("support.manage") || departments.includes("support");
   const canSecurity = permissions.includes("security.manage") || permissions.includes("compliance.manage") || departments.includes("security") || departments.includes("compliance");
   const canFinance = departments.includes("finance") || permissions.includes("finance.read");
-  const canRecruitment = departments.includes("recruitment") || departments.includes("sales_partnerships") || permissions.includes("recruitment.manage");
-  const canQuality = permissions.includes("support.manage") || departments.includes("customer_success");
+  const canRecruitment = departments.includes("recruitment") || permissions.includes("opportunities.manage");
+  const canQuality = permissions.includes("support.manage");
   const summary = useQuery({
     queryKey: ["my-platform-staff-summary"],
     enabled: Boolean(profile.data?.active && (canFinance || departments.includes("operations"))),
