@@ -9,6 +9,7 @@ import { PlatformNotificationBell } from "@/components/notifications/PlatformNot
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { PlatformDepartmentWorkQueue } from "@/components/admin/PlatformDepartmentWorkQueue";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
+import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
 import { SupportResources } from "@/components/support/SupportResources";
 import { SupportOperationsDashboard } from "@/components/support/SupportOperationsDashboard";
 import { TenantEmailSecuritySupportQueue } from "@/components/admin/TenantEmailSecuritySupportQueue";
@@ -32,7 +33,7 @@ type StaffSummary = {
   open_support?: number;
   new_applications?: number;
 };
-type WorkspaceSection = "overview" | "work" | "inbox" | "resources" | "quality" | "security" | "finance" | "recruitment" | "profile";
+type WorkspaceSection = "overview" | "work" | "inbox" | "emails" | "mailboxes" | "resources" | "quality" | "security" | "finance" | "recruitment" | "profile";
 const DEPT: Record<string, { title: string; description: string; icon: typeof Activity }> = {
   support: { title: "Direction du support client", description: "Traitez les demandes des entreprises, des visiteurs et les sollicitations entrantes.", icon: Headset },
   recruitment: { title: "Recrutement & partenariats", description: "Examinez les candidatures et les demandes de partenariat autorisées.", icon: BriefcaseBusiness },
@@ -53,6 +54,8 @@ const SECTION_META: Record<WorkspaceSection, { label: string; icon: typeof Activ
   overview: { label: "Vue d’ensemble", icon: Activity },
   work: { label: "Mes dossiers", icon: FileText },
   inbox: { label: "Boîte de réception", icon: Inbox },
+  emails: { label: "E-mails externes", icon: Inbox },
+  mailboxes: { label: "Boîtes e-mail ElooGo", icon: Inbox },
   resources: { label: "Ressources", icon: BookOpen },
   quality: { label: "Qualité & SLA", icon: Activity },
   security: { label: "Sécurité", icon: ShieldCheck },
@@ -102,7 +105,7 @@ function PlatformStaffWorkspace() {
   });
   const available = useMemo<WorkspaceSection[]>(() => [
     "overview", "work",
-    ...(canSupport ? ["inbox", "resources"] as WorkspaceSection[] : []),
+    ...(canSupport ? ["inbox", "emails", "mailboxes", "resources"] as WorkspaceSection[] : []),
     ...(canQuality ? ["quality"] as WorkspaceSection[] : []),
     ...(canSecurity ? ["security"] as WorkspaceSection[] : []),
     ...(canFinance ? ["finance"] as WorkspaceSection[] : []),
@@ -157,6 +160,8 @@ function PlatformStaffWorkspace() {
         </>}
         {section === "work" && <section className="space-y-4"><header><h2 className="text-xl font-semibold">Dossiers de vos départements</h2><p className="text-sm text-muted-foreground">La file n’affiche que les dossiers accessibles à vos affectations et permissions.</p></header><PlatformDepartmentWorkQueue departments={departments}/></section>}
         {section === "inbox" && canSupport && <section className="flex h-[calc(100dvh-150px)] min-h-[520px] min-w-0 flex-col"><header className="shrink-0 border-b pb-3"><h2 className="text-xl font-semibold">Boîte de réception ElooGo</h2><p className="text-sm text-muted-foreground">Une seule boîte de travail pour les entreprises, les visiteurs et les formulaires.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen /></div></section>}
+        {section === "emails" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Correspondance externe</h2><p className="text-sm text-muted-foreground">Suivi des échanges e-mail autorisés à votre équipe.</p></header><PlatformCustomerEmailInbox view="external"/></section>}
+        {section === "mailboxes" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Boîtes e-mail ElooGo</h2><p className="text-sm text-muted-foreground">Messages reçus sur les adresses officielles accessibles à votre équipe.</p></header><PlatformCustomerEmailInbox view="mailboxes"/></section>}
         {section === "resources" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Ressources de l’équipe</h2><p className="text-sm text-muted-foreground">Procédures, réponses de référence et calendrier de service.</p></header><SupportResources isAdmin={false}/></section>}
         {section === "quality" && canQuality && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Qualité de service & SLA</h2><p className="text-sm text-muted-foreground">Suivi des délais, escalades et retours clients autorisés.</p></header><SupportOperationsDashboard/></section>}
         {section === "security" && canSecurity && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Dossiers de sécurité</h2><p className="text-sm text-muted-foreground">Analyse et suivi des signalements dans le périmètre de votre rôle.</p></header><TenantEmailSecuritySupportQueue mode="security"/></section>}
