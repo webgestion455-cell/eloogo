@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { PlatformNotificationBell } from "@/components/notifications/PlatformNotificationBell";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
-import { PlatformDepartmentWorkQueue } from "@/components/admin/PlatformDepartmentWorkQueue";
+import { PlatformDepartmentWorkspace } from "@/components/admin/PlatformDepartmentWorkspace";
 import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
 import { PlatformCustomerEmailInbox } from "@/components/admin/PlatformCustomerEmailInbox";
 import { SupportResources } from "@/components/support/SupportResources";
@@ -35,7 +35,7 @@ type StaffSummary = {
   open_support?: number;
   new_applications?: number;
 };
-type WorkspaceSection = "overview" | "work" | "inbox" | "emails" | "mailboxes" | "resources" | "quality" | "security" | "finance" | "recruitment" | "profile";
+type WorkspaceSection = "overview" | "department" | "inbox" | "emails" | "mailboxes" | "resources" | "quality" | "security" | "finance" | "recruitment" | "profile";
 const DEPT: Record<string, { title: string; description: string; icon: typeof Activity }> = {
   support: { title: "Direction du support client", description: "Traitez les demandes des entreprises, des visiteurs et les sollicitations entrantes.", icon: Headset },
   recruitment: { title: "Recrutement & partenariats", description: "Examinez les candidatures et les demandes de partenariat autorisées.", icon: BriefcaseBusiness },
@@ -54,7 +54,7 @@ const DEPT: Record<string, { title: string; description: string; icon: typeof Ac
 };
 const SECTION_META: Record<WorkspaceSection, { label: string; icon: typeof Activity }> = {
   overview: { label: "Vue d’ensemble", icon: Activity },
-  work: { label: "Mes dossiers", icon: FileText },
+  department: { label: "Mon département", icon: FileText },
   inbox: { label: "Boîte de réception", icon: Inbox },
   emails: { label: "E-mails externes", icon: Inbox },
   mailboxes: { label: "Boîtes e-mail ElooGo", icon: Inbox },
@@ -106,7 +106,7 @@ function PlatformStaffWorkspace() {
     },
   });
   const available = useMemo<WorkspaceSection[]>(() => [
-    "overview", "work",
+    "overview", "department",
     ...(canSupport ? ["inbox", "emails", "mailboxes", "resources"] as WorkspaceSection[] : []),
     ...(canQuality ? ["quality"] as WorkspaceSection[] : []),
     ...(canSecurity ? ["security"] as WorkspaceSection[] : []),
@@ -140,7 +140,7 @@ function PlatformStaffWorkspace() {
   const config = DEPT[primaryDepartment] ?? { title: primaryDepartment.replaceAll("_", " "), description: "Espace de travail sécurisé de votre département ElooGo.", icon: Activity };
   const Icon = config.icon;
   const select = (next: WorkspaceSection) => { setSection(next); setShowMore(false); };
-  const mobilePrimary = (["overview", "work", canSupport ? "inbox" : canSecurity ? "security" : canFinance ? "finance" : canRecruitment ? "recruitment" : "profile"] as WorkspaceSection[]).filter((id, index, all) => available.includes(id) && all.indexOf(id) === index).slice(0, 3);
+  const mobilePrimary = (["overview", "department", canSupport ? "inbox" : canSecurity ? "security" : canFinance ? "finance" : canRecruitment ? "recruitment" : "profile"] as WorkspaceSection[]).filter((id, index, all) => available.includes(id) && all.indexOf(id) === index).slice(0, 3);
   const signOut = async () => { await supabase.auth.signOut({ scope: "global" }); window.location.replace("/auth"); };
   return <div className="min-h-[100dvh] min-w-0 bg-muted/20 lg:flex">
     <aside className="hidden w-64 shrink-0 border-r bg-background lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col">
@@ -162,7 +162,7 @@ function PlatformStaffWorkspace() {
           {summary.isError && <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">Les indicateurs autorisés n’ont pas pu être chargés.</p>}
           {departments.includes("operations") && summary.data && <section><h3 className="text-sm font-semibold">Indicateurs opérationnels autorisés</h3><div className="mt-2 grid grid-cols-2 gap-x-5 sm:grid-cols-3"><Metric label="Entreprises inscrites" value={summary.data.total_tenants ?? 0} icon={Building2}/><Metric label="Entreprises actives" value={summary.data.active_tenants ?? 0} icon={Activity}/><Metric label="Sites publiés" value={summary.data.published_sites ?? 0} icon={Globe}/></div></section>}
         </>}
-        {section === "work" && <section className="space-y-4"><header><h2 className="text-xl font-semibold">Dossiers de vos départements</h2><p className="text-sm text-muted-foreground">La file n’affiche que les dossiers accessibles à vos affectations et permissions.</p></header><PlatformDepartmentWorkQueue departments={departments}/></section>}
+        {section === "department" && <PlatformDepartmentWorkspace departments={departments}/>}
         {section === "inbox" && canSupport && <section className="flex h-[calc(100dvh-150px)] min-h-[520px] min-w-0 flex-col"><header className="shrink-0 border-b pb-3"><h2 className="text-xl font-semibold">Boîte de réception ElooGo</h2><p className="text-sm text-muted-foreground">Une seule boîte de travail pour les entreprises, les visiteurs et les formulaires.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen /></div></section>}
         {section === "emails" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Correspondance externe</h2><p className="text-sm text-muted-foreground">Suivi des échanges e-mail autorisés à votre équipe.</p></header><PlatformCustomerEmailInbox view="external"/></section>}
         {section === "mailboxes" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Boîtes e-mail ElooGo</h2><p className="text-sm text-muted-foreground">Messages reçus sur les adresses officielles accessibles à votre équipe.</p></header><PlatformCustomerEmailInbox view="mailboxes"/></section>}
