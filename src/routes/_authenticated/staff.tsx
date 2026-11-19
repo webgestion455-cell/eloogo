@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BriefcaseBusiness, Building2, FileText, Headset, LoaderCircle, Wallet, Globe, Wrench } from "lucide-react";
+import { Activity, BriefcaseBusiness, Building2, FileText, Headset, LoaderCircle, Wallet, Globe, Wrench, Users, ShieldCheck } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
