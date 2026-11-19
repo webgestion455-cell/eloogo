@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
-type Mode="admin"|"support";
+type Mode="admin"|"support"|"security";
 type SecurityTab="tenant"|"controls"|"platform"|"brands";
 const SECURITY_TABS:SecurityTab[]=["tenant","controls","platform","brands"];
 function readSecurityTab():SecurityTab{if(typeof window==="undefined")return "tenant";const value=new URLSearchParams(window.location.search).get("securityTab");return SECURITY_TABS.includes(value as SecurityTab)?value as SecurityTab:"tenant";}
