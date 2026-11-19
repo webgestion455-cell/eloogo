@@ -19,7 +19,8 @@ export function TenantEmailSecurityWorkspace({mode}:{mode:Mode}){
  const [tab,setTab]=useState<"tenant"|"controls"|"platform"|"brands">("tenant");
  const [search,setSearch]=useState("");
  const [notes,setNotes]=useState<Record<string,string>>({});
- const admin=mode==="admin";\n const canResolve=admin||mode==="support";
+ const admin=mode==="admin";
+ const canResolve=admin||mode==="support";
  const queue=useQuery({queryKey:["eloogo-email-security-workspace"],queryFn:async()=>{
   const {data}=await supabase.auth.getSession();const token=data.session?.access_token;
   if(!token)throw new Error("Session expirée.");
