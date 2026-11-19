@@ -14,7 +14,7 @@ const states:Record<string,string>={open:"À traiter",in_progress:"En cours",tra
 const when=(v:string|null)=>v?new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Porto-Novo"}).format(new Date(v)):"—";
 
 export function PlatformDepartmentWorkQueue({departments:myDepartments}:{departments:string[]}) {
- const qc=useQueryClient();const [selected,setSelected]=useState<string|null>(null);const [note,setNote]=useState<Record<string,string>>({});const [target,setTarget]=useState<Record<string,string>>({});const [busy,setBusy]=useState<string|null>(null);
+ const qc=useQueryClient();const [selected,setSelected]=useState<string|null>(null);const [note,setNote]=useState<Record<string,string>>({});const [target,setTarget]=useState<Record<string,string>>({});const [,setBusy]=useState<string|null>(null);
  const depts=useQuery({queryKey:["platform-departments"],queryFn:async()=>{const{data,error}=await api.from("platform_departments").select("code,name,sla_hours").eq("active",true);if(error)throw error;return(data??[])as Dept[]}});
  const items=useQuery({queryKey:["platform-department-work-items",myDepartments],refetchInterval:30000,queryFn:async()=>{const{data,error}=await api.from("platform_work_items").select("*").order("updated_at",{ascending:false}).limit(200);if(error)throw error;return(data??[])as WorkItem[]}});
  const events=useQuery({queryKey:["platform-department-work-events",selected],enabled:!!selected,queryFn:async()=>{const{data,error}=await api.from("platform_workflow_events").select("*").eq("work_item_id",selected).order("created_at",{ascending:false}).limit(30);if(error)throw error;return(data??[])as Event[]}});
