@@ -20,10 +20,11 @@ async function authorize(request:Request){
   ]);
   if(rolesError||staffError)return null;
   const hasAdminRole=(roles||[]).some((row:any)=>row.role==="admin");
-  const platformAllowed=await authorizePlatformSupport(db,data.user.id,token);
-  if(!platformAllowed)return null;
   const isSupport=!!staff&&(staff.department==="support"||staff.department==="product"||(staff.departments||[]).includes("support")||(staff.departments||[]).includes("product")||(staff.permissions||[]).includes("support.manage"));
-  return hasAdminRole||isSupport?{user:data.user,isAdmin:hasAdminRole,isSupport}:null;
+  const isSecurity=!!staff&&((staff.permissions||[]).includes("security.manage")||(staff.permissions||[]).includes("compliance.manage"));
+  if(!hasAdminRole&&!isSupport&&!isSecurity)return null;
+  if((hasAdminRole||isSupport)&&!(await authorizePlatformSupport(db,data.user.id,token)))return null;
+  return {user:data.user,isAdmin:hasAdminRole,isSupport,isSecurity};
 }
 function responseError(message:string,status=400){return Response.json({error:message},{status});}
 async function notifyTenantOwner(tenantId:string,eventKey:string,title:string,body:string,caseId:string){
@@ -39,20 +40,31 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
   GET:async({request})=>{
    const actor=await authorize(request);
    if(!actor)return responseError("Accès réservé à l’équipe autorisée ElooGo.",403);
-   const [cases,events,brands,controls]=await Promise.all([
-    db.from("tenant_email_security_cases").select("id,tenant_id,owner_email,severity,status,detection_rule,reasons,sender_identity,recipient,subject,body_excerpt,evidence,decision,decision_note,created_at,updated_at,reviewed_at,tenants(name,slug,status)").order("created_at",{ascending:false}).limit(200),
-    db.from("platform_security_events").select("id,source,severity,status,detection_rule,sender_identity,recipient,subject,body_excerpt,reasons,evidence,decision,decision_note,created_at,updated_at,reviewed_by,reviewed_at").order("created_at",{ascending:false}).limit(200),
+   const [cases,events,brands,controls,agents]=await Promise.all([
+    db.from("tenant_email_security_cases").select("id,tenant_id,owner_email,severity,status,detection_rule,reasons,sender_identity,recipient,subject,body_excerpt,evidence,decision,decision_note,created_at,updated_at,reviewed_at,assigned_to,assigned_department,assignment_updated_at,tenants(name,slug,status)").order("created_at",{ascending:false}).limit(200),
+    db.from("platform_security_events").select("id,source,severity,status,detection_rule,sender_identity,recipient,subject,body_excerpt,reasons,evidence,decision,decision_note,created_at,updated_at,reviewed_by,reviewed_at,assigned_to,assigned_department,assignment_updated_at").order("created_at",{ascending:false}).limit(200),
     db.from("platform_brand_authorization_requests").select("id,tenant_id,brand_name,relationship_type,authorized_domains,proof_url,details,status,decision_note,created_at,updated_at,reviewed_by,reviewed_at,tenants(name,slug)").order("created_at",{ascending:false}).limit(200),
     db.from("tenant_email_security_controls").select("tenant_id,status,reason,updated_at,review_due_at,tenants(name,slug,status)").order("updated_at",{ascending:false}).limit(500),
+    db.from("platform_staff").select("user_id,display_name,email_title,departments,permissions").eq("active",true).overlaps("permissions",["security.manage","compliance.manage"]).order("display_name"),
    ]);
    const failed=[cases,events,brands,controls].find((result)=>result.error);
    if(failed?.error){console.error("[tenant-email-security] queue load failed",failed.error.message);return responseError("Impossible de charger la file de sécurité. Réessayez.",500);}
-   return Response.json({cases:cases.data||[],platformEvents:events.data||[],brandRequests:brands.data||[],controls:controls.data||[],permissions:{canMakeFinalDecision:actor.isAdmin,canReview:true}});
+   return Response.json({cases:cases.data||[],platformEvents:events.data||[],brandRequests:brands.data||[],controls:controls.data||[],agents:agents.data||[],permissions:{canMakeFinalDecision:actor.isAdmin,canReview:true,canAssign:actor.isAdmin}});
   },
   POST:async({request})=>{
    const actor=await authorize(request);
    if(!actor)return responseError("Accès réservé à l’équipe autorisée ElooGo.",403);
-   const parsed=decisionSchema.safeParse(await request.json().catch(()=>null));
+   const body=await request.json().catch(()=>null);
+   if(body?.action==="assign"){
+    if(!actor.isAdmin)return responseError("Seul le Super Admin peut affecter un dossier à un agent.",403);
+    const assignment=z.object({caseType:z.enum(["tenant_case","platform_event"]),caseId:z.string().uuid(),assigneeId:z.string().uuid().nullable(),department:z.enum(["security","compliance"]),note:z.string().trim().max(1000).default("")}).safeParse(body);
+    if(!assignment.success)return responseError("Affectation invalide.");
+    const {error}=await db.rpc("admin_assign_security_case",{p_case_type:assignment.data.caseType,p_case_id:assignment.data.caseId,p_assignee:assignment.data.assigneeId,p_department:assignment.data.department,p_note:assignment.data.note});
+    if(error)return responseError(error.message==="assignee_not_authorized"?"Cet agent n’est pas habilité pour le Centre de sécurité.":"Impossible d’enregistrer l’affectation.",error.message==="case_not_found"?404:400);
+    await db.from("platform_audit_logs").insert({actor_id:actor.user.id,action:"platform.security_case_assigned",details:{case_type:assignment.data.caseType,case_id:assignment.data.caseId,assignee_id:assignment.data.assigneeId,department:assignment.data.department}});
+    return Response.json({ok:true,action:"assign"});
+   }
+   const parsed=decisionSchema.safeParse(body);
    if(!parsed.success)return responseError("Action de sécurité invalide.");
    const {caseType,caseId,status,note}=parsed.data;
    const now=new Date().toISOString();
