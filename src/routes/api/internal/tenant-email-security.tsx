@@ -40,16 +40,17 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
   GET:async({request})=>{
    const actor=await authorize(request);
    if(!actor)return responseError("Accès réservé à l’équipe autorisée ElooGo.",403);
-   const [cases,events,brands,controls,agents]=await Promise.all([
+   const [cases,events,brands,controls,agents,responses]=await Promise.all([
     db.from("tenant_email_security_cases").select("id,tenant_id,owner_email,severity,status,detection_rule,reasons,sender_identity,recipient,subject,body_excerpt,evidence,decision,decision_note,created_at,updated_at,reviewed_at,assigned_to,assigned_department,assignment_updated_at,tenants(name,slug,status)").order("created_at",{ascending:false}).limit(200),
     db.from("platform_security_events").select("id,source,severity,status,detection_rule,sender_identity,recipient,subject,body_excerpt,reasons,evidence,decision,decision_note,created_at,updated_at,reviewed_by,reviewed_at,assigned_to,assigned_department,assignment_updated_at").order("created_at",{ascending:false}).limit(200),
     db.from("platform_brand_authorization_requests").select("id,tenant_id,brand_name,relationship_type,authorized_domains,proof_url,details,status,decision_note,created_at,updated_at,reviewed_by,reviewed_at,tenants(name,slug)").order("created_at",{ascending:false}).limit(200),
     db.from("tenant_email_security_controls").select("tenant_id,status,reason,updated_at,review_due_at,tenants(name,slug,status)").order("updated_at",{ascending:false}).limit(500),
     db.from("platform_staff").select("user_id,display_name,email_title,departments,permissions").eq("active",true).overlaps("permissions",["security.manage","compliance.manage"]).order("display_name"),
+    db.from("tenant_email_security_responses").select("case_id,answers,supporting_url,submitted_at,submitted_by").order("submitted_at",{ascending:false}),
    ]);
-   const failed=[cases,events,brands,controls,agents].find((result)=>result.error);
+   const failed=[cases,events,brands,controls,agents,responses].find((result)=>result.error);
    if(failed?.error){console.error("[tenant-email-security] queue load failed",failed.error.message);return responseError("Impossible de charger la file de sécurité. Réessayez.",500);}
-   return Response.json({cases:cases.data||[],platformEvents:events.data||[],brandRequests:brands.data||[],controls:controls.data||[],agents:agents.data||[],permissions:{canMakeFinalDecision:actor.isAdmin,canReview:true,canAssign:actor.isAdmin}});
+   return Response.json({cases:(cases.data||[]).map((item:any)=>({...item,response:(responses.data||[]).find((response:any)=>response.case_id===item.id)||null})),platformEvents:events.data||[],brandRequests:brands.data||[],controls:controls.data||[],agents:agents.data||[],permissions:{canMakeFinalDecision:actor.isAdmin,canReview:true,canAssign:actor.isAdmin}});
   },
   POST:async({request})=>{
    const actor=await authorize(request);
