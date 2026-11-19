@@ -61,7 +61,9 @@ const SECTIONS = [
   { id: "templates", label: "Modèles de site", icon: LayoutTemplate, group: "Produit" },
   { id: "appearance", label: "Apparence globale", icon: Palette, group: "Produit" },
   { id: "flags", label: "Fonctionnalités (Feature flags)", icon: Flag, group: "Produit" },
-  { id: "communications", label: "Messagerie & demandes", icon: Inbox, group: "Communication" },
+  { id: "business-inbox", label: "Demandes des entreprises", icon: Building2, group: "Communication" },
+  { id: "visitor-inbox", label: "Messages des visiteurs", icon: Globe2, group: "Communication" },
+  { id: "contact-inbox", label: "Formulaires & contacts", icon: Inbox, group: "Communication" },
   { id: "outreach", label: "Correspondance externe", icon: Send, group: "Communication" },
   { id: "mailboxes", label: "Boîtes e-mail ElooGo", icon: Mail, group: "Communication" },
   { id: "email-brand", label: "Identité des communications", icon: Mail, group: "Communication" },
@@ -106,10 +108,14 @@ function Admin() {
     if (typeof window === "undefined") return "overview";
     const params = new URLSearchParams(window.location.search);
     const querySection = params.get("section") || "";
-    if (["business-discussions", "business-outreach", "site-visitors", "contact-forms"].includes(querySection)) return "communications";
+    if (["business-discussions", "business-outreach"].includes(querySection) || querySection === "communications") return "business-inbox";
+    if (querySection === "site-visitors") return "visitor-inbox";
+    if (querySection === "contact-forms") return "contact-inbox";
     if (SECTIONS.some((section) => section.id === querySection)) return querySection as SectionId;
     const hashSection = window.location.hash.startsWith("#admin-") ? window.location.hash.slice(7) : "";
-    if (["business-discussions", "business-outreach", "site-visitors", "contact-forms"].includes(hashSection)) return "communications";
+    if (["business-discussions", "business-outreach"].includes(hashSection) || hashSection === "communications") return "business-inbox";
+    if (hashSection === "site-visitors") return "visitor-inbox";
+    if (hashSection === "contact-forms") return "contact-inbox";
     if (SECTIONS.some((section) => section.id === hashSection)) return hashSection as SectionId;
     const savedSection = window.localStorage.getItem("eloogo-superadmin-section") || "";
     return SECTIONS.some((section) => section.id === savedSection) ? savedSection as SectionId : "overview";
@@ -197,7 +203,7 @@ function Admin() {
         {filteredSections.length === 0 && <p className="px-3 py-5 text-xs text-sidebar-foreground/50">Aucun module trouvé.</p>}
       </div>
       <div className="mt-2 shrink-0 space-y-1 border-t border-sidebar-border pt-3">
-        <button onClick={() => { setTab("communications"); setDrawer(false); }} className="mb-2 flex w-full items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-2.5 text-left text-sm font-semibold text-sidebar-accent-foreground hover:opacity-90"><Inbox className="h-4 w-4" />Messagerie & demandes</button>
+        <button onClick={() => { setTab("business-inbox"); setDrawer(false); }} className="mb-2 flex w-full items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-2.5 text-left text-sm font-semibold text-sidebar-accent-foreground hover:opacity-90"><Inbox className="h-4 w-4" />Messagerie & demandes</button>
         <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Sécurité</p>
         <Link to="/sentinel" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Radar className="h-4 w-4" />Security Sentinel</Link>
         <a href="/app?view=spaces" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Building2 className="h-4 w-4" />Mes espaces</a>
@@ -218,7 +224,7 @@ function Admin() {
           <button className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[#a855f7] transition hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu" title="Menu principal"><Menu className="h-6 w-6 sm:h-7 sm:w-7" strokeWidth={2.5}/><span className="text-[9px] font-bold tracking-[0.12em]">MENU</span></button>
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3"><Logo/><span className="inline-flex shrink-0 rounded-full bg-emerald-950 px-2 py-1 text-[9px] font-bold tracking-wide text-emerald-400 sm:px-2.5 sm:text-[10px]">ADMIN</span><div className="hidden min-w-0 border-l pl-3 min-[390px]:block"><p className="truncate text-[9px] text-muted-foreground sm:text-[10px]">{current.group}</p><p className="truncate text-xs font-semibold sm:text-sm">{current.label}</p></div></div>
           {ps.data?.maintenance && <span className="hidden rounded-full bg-warning/20 px-3 py-1 text-xs font-semibold lg:inline">Maintenance active</span>}
-          <PlatformNotificationCenter onNavigateToSection={(section, conversationId) => { setTargetConversationId(conversationId); const next = ["business-discussions", "business-outreach", "site-visitors", "contact-forms"].includes(section as string) ? "communications" : section; setTab(next as SectionId); setDrawer(false); }} />
+          <PlatformNotificationCenter onNavigateToSection={(section, conversationId) => { setTargetConversationId(conversationId); const next = ["business-discussions", "business-outreach"].includes(section as string) ? "business-inbox" : section === "site-visitors" ? "visitor-inbox" : section === "contact-forms" ? "contact-inbox" : section; setTab(next as SectionId); setDrawer(false); }} />
           <Link to="/compte" aria-label="Mon compte" title="Mon profil" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><UserCircle2 className="h-7 w-7" strokeWidth={1.8}/></Link>
         </header>
         <main key={tab} className={`app-main mx-auto min-w-0 max-w-7xl p-3 pb-28 sm:p-4 md:p-8 ${tab === "messages" ? "" : "animate-rise"} ${conversationOpen ? "!p-0 !m-0 !max-w-none" : ""}`}>
@@ -237,7 +243,9 @@ function Admin() {
           {tab === "templates" && <TemplateEditor />}
           {tab === "appearance" && <ThemePolicyView mode={ps.data?.theme_mode ?? "both"} />}
           {tab === "flags" && <FlagsView />}
-          {tab === "communications" && <section className={`flex min-h-[min(78dvh,860px)] min-w-0 flex-col ${conversationOpen ? "gap-0" : "gap-3"}`}>{!conversationOpen && <header><h1 className="text-xl font-semibold sm:text-2xl">Messagerie & demandes</h1><p className="mt-1 text-sm text-muted-foreground">Conversations des entreprises, messages des visiteurs, formulaires de contact et signalements de sécurité dans une seule boîte de réception.</p></header>}<div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialConversationId={targetConversationId} /></div></section>}
+          {tab === "business-inbox" && <section className="flex min-h-[min(78dvh,860px)] min-w-0 flex-col"><header className="mb-3"><h1 className="text-xl font-semibold sm:text-2xl">Demandes des entreprises</h1><p className="mt-1 text-sm text-muted-foreground">Conversations et suivi des entreprises clientes.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialTab="business" hideTabs initialConversationId={targetConversationId}/></div></section>}
+          {tab === "visitor-inbox" && <section className="flex min-h-[min(78dvh,860px)] min-w-0 flex-col"><header className="mb-3"><h1 className="text-xl font-semibold sm:text-2xl">Messages des visiteurs</h1><p className="mt-1 text-sm text-muted-foreground">Échanges provenant du site public ElooGo.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialTab="public" hideTabs initialConversationId={targetConversationId}/></div></section>}
+          {tab === "contact-inbox" && <section className="flex min-h-[min(78dvh,860px)] min-w-0 flex-col"><header className="mb-3"><h1 className="text-xl font-semibold sm:text-2xl">Formulaires & contacts</h1><p className="mt-1 text-sm text-muted-foreground">Demandes transmises par les formulaires de contact.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialTab="contact" hideTabs initialConversationId={targetConversationId}/></div></section>}
           {tab === "email-brand" && <><PlatformEmailBrandSettings /><SupportAgentProfile /></>}
           {tab === "outreach" && <PlatformCustomerEmailInbox initialConversationId={targetConversationId} view="external" />}
           {tab === "mailboxes" && <PlatformCustomerEmailInbox view="mailboxes" />}
@@ -250,7 +258,7 @@ function Admin() {
         </main>
         <nav className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${conversationOpen ? "hidden" : ""}`} aria-label="Navigation Super Admin">
           {SECTIONS.slice(0, 4).map((s) => <button key={s.id} onClick={() => setTab(s.id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === s.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}><s.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{s.label.split(" ")[0]}</span></button>)}
-          <button onClick={() => setTab("communications")} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === "communications" ? "font-semibold text-primary" : "text-muted-foreground"}`}><Inbox className="h-5 w-5" /><span>Messages</span></button>
+          <button onClick={() => setTab("business-inbox")} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${["business-inbox","visitor-inbox","contact-inbox"].includes(tab) ? "font-semibold text-primary" : "text-muted-foreground"}`}><Inbox className="h-5 w-5" /><span>Demandes</span></button>
         </nav>
       </div>
     </div>
