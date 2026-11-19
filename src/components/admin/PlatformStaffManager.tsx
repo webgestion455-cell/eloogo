@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 
 type Department = "support" | "customer_success" | "security" | "compliance" | "technical" | "product" | "finance" | "operations" | "planning" | "communications" | "marketing" | "sales_partnerships" | "human_resources" | "recruitment";
 type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };
-type PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };
+type PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };\ntype DepartmentHierarchy = { code: Department; name: string; parent_name: string | null; head_user_id: string | null; sla_hours: number };
 const DEPARTMENTS = {
   support: { label: "Support client & assistance", permission: "support.manage", access: "Centre de support, conversations et assistance", icon: Headset },
   customer_success: { label: "Expérience & réussite client", permission: "customer_success.manage", access: "Suivi de satisfaction, fidélisation et accompagnement", icon: HeartHandshake },
@@ -45,7 +45,7 @@ export function PlatformStaffManager() {
       return (data ?? []) as Staff[];
     },
   });
-  const invitations = useQuery({
+  const hierarchy = useQuery({ queryKey: ["platform-department-hierarchy"], queryFn: async () => { const { data, error } = await db.from("platform_departments").select("code,name,parent_name,head_user_id,sla_hours").eq("active", true).order("name"); if (error) throw error; return (data ?? []) as DepartmentHierarchy[]; } });\n  const invitations = useQuery({
     queryKey: ["platform-staff-invitations"],
     queryFn: async () => {
       const { data, error } = await db.rpc("admin_list_platform_staff_invitations");
@@ -74,7 +74,7 @@ export function PlatformStaffManager() {
       toast.error(error instanceof Error ? error.message : friendlyError(error));
     } finally { setSending(false); }
   }
-  async function saveProfessionalTitle(item: Staff) {
+  async function setDepartmentHead(department: DepartmentHierarchy, headId: string) {\n    try {\n      const { error } = await db.rpc("admin_set_platform_department_head", { p_department: department.code, p_head: headId || null, p_sla_hours: null });\n      if (error) throw error;\n      toast.success(headId ? "Responsable de département désigné." : "Responsable de département retiré.");\n      await qc.invalidateQueries({ queryKey: ["platform-department-hierarchy"] });\n    } catch (error) { toast.error(friendlyError(error)); }\n  }\n  async function saveProfessionalTitle(item: Staff) {
     const title = (titleDrafts[item.user_id] ?? item.professional_title ?? "").trim();
     try {
       const { error } = await db.rpc("admin_update_platform_staff_title", { p_user: item.user_id, p_title: title });
@@ -142,6 +142,11 @@ export function PlatformStaffManager() {
         <div className="border-l-2 border-primary pl-3 py-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Accès attribué</p><p className="mt-1 flex items-center gap-2 text-sm font-medium"><ShieldCheck className="h-4 w-4"/>{departments.map(d=>DEPARTMENTS[d].access).join(" · ") || "Aucun accès sélectionné"}</p><p className="mt-1 text-xs text-muted-foreground">Aucun accès au Super Admin n’est accordé. Les spécialistes Technique & produit peuvent recevoir et traiter les dossiers techniques, sans accès aux réglages financiers.</p></div>
       </div>
       <div className="mt-4 flex justify-end"><Button onClick={()=>void invite()} disabled={sending || !email.trim() || !name.trim() || departments.length===0}>{sending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin"/> : <MailPlus className="mr-2 h-4 w-4"/>}Envoyer l’invitation</Button></div>
+    </section>
+
+    <section className="overflow-hidden rounded-2xl border bg-card">
+      <div className="border-b p-4 sm:p-5"><h2 className="font-semibold">Responsables et hiérarchie des départements</h2><p className="mt-1 text-xs text-muted-foreground">Désignez un responsable parmi les collaborateurs actifs du département. Il pourra valider les dossiers soumis à approbation.</p></div>
+      {hierarchy.isLoading ? <div className="grid min-h-20 place-items-center"><LoaderCircle className="h-5 w-5 animate-spin"/></div> : hierarchy.isError ? <p className="p-4 text-sm text-destructive">Impossible de charger la hiérarchie des départements.</p> : <div className="divide-y">{(hierarchy.data ?? []).map(dept => { const eligible = (staff.data ?? []).filter(person => person.active && Boolean(person.last_sign_in_at) && (person.departments ?? [person.department]).includes(dept.code)); return <div key={dept.code} className="grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(220px,320px)] sm:items-center"><div className="min-w-0"><p className="font-medium">{dept.name}</p><p className="text-xs text-muted-foreground">{dept.parent_name ?? "Direction générale"} · SLA {dept.sla_hours} h</p></div><select aria-label={"Responsable — "+dept.name} className="h-10 min-w-0 rounded-md border bg-background px-3 text-sm" value={dept.head_user_id ?? ""} onChange={e=>void setDepartmentHead(dept,e.target.value)}><option value="">Aucun responsable désigné</option>{eligible.map(person=><option key={person.user_id} value={person.user_id}>{person.display_name} · {person.email}</option>)}</select></div>; })}</div>}
     </section>
 
     <section className="overflow-hidden rounded-2xl border bg-card">
