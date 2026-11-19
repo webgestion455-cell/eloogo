@@ -23,7 +23,13 @@ describe("ElooGo shared email mailboxes", () => {
     expect(resolvePlatformEmailMailbox(["billing@eloogo.app"])?.label).toBe("Facturation");
   });
 
-  it("uses the verified mail subdomain for outbound support and security messages", () => {\n    expect(getPlatformEmailSenderAddress("support@eloogo.app")).toBe("support@mail.eloogo.app");\n    expect(getPlatformEmailSenderAddress("security@eloogo.app")).toBe("security@mail.eloogo.app");\n    expect(getPlatformEmailSenderAddress(null)).toBe("support@mail.eloogo.app");\n  });\n\n  it("does not route unrelated recipients", () => {
+  it("uses the verified mail subdomain for outbound support and security messages", () => {
+    expect(getPlatformEmailSenderAddress("support@eloogo.app")).toBe("support@mail.eloogo.app");
+    expect(getPlatformEmailSenderAddress("security@eloogo.app")).toBe("security@mail.eloogo.app");
+    expect(getPlatformEmailSenderAddress(null)).toBe("support@mail.eloogo.app");
+  });
+
+  it("does not route unrelated recipients", () => {
     expect(resolvePlatformEmailMailbox(["random@example.com"])).toBeNull();
   });
 
