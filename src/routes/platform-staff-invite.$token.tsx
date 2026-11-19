@@ -61,7 +61,22 @@ function PlatformStaffInvitePage() {
   }
   if(loading)return <div className="flex min-h-screen items-center justify-center"><LoaderCircle className="h-8 w-8 animate-spin"/></div>;
   if(!invite?.valid)return <div className="flex min-h-screen items-center justify-center p-5"><div className="max-w-md text-center"><ShieldCheck className="mx-auto h-12 w-12 text-muted-foreground"/><h1 className="mt-4 text-2xl font-bold">Invitation invalide ou expirée</h1><p className="mt-2 text-sm text-muted-foreground">Demandez à l’administrateur ElooGo de vous envoyer une nouvelle invitation.</p><Link to="/auth"><Button className="mt-5">Retour à la connexion</Button></Link></div></div>;
-  const departmentLabels: Record<string,string> = { support: "Support entreprises", recruitment: "Recrutement & partenariats", finance: "Finance", operations: "Opérations plateforme", product: "Technique & produit" };
+  const departmentLabels: Record<string,string> = {
+    support: "Direction du support client",
+    customer_success: "Expérience et réussite client",
+    security: "Cybersécurité et anti-phishing",
+    compliance: "Conformité et contrôle interne",
+    technical: "Support technique et infrastructure",
+    product: "Produit et innovation",
+    finance: "Direction financière et comptabilité",
+    operations: "Opérations et administration plateforme",
+    planning: "Planification et gestion de projets",
+    communications: "Communication institutionnelle et relations publiques",
+    marketing: "Marketing et acquisition",
+    sales_partnerships: "Développement commercial et partenariats",
+    human_resources: "Ressources humaines et administration du personnel",
+    recruitment: "Recrutement et gestion des talents",
+  };
   return <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 px-4 py-10 sm:py-14">
     <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-pink-200/40 blur-3xl"/>
     <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-violet-200/40 blur-3xl"/>
@@ -73,7 +88,7 @@ function PlatformStaffInvitePage() {
         </div>
         <p className="mt-5 text-xs font-semibold uppercase tracking-[2px] text-pink-300">Invitation officielle</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-[28px]">Bienvenue dans l’équipe ElooGo</h1>
-        <p className="mt-2 max-w-sm text-sm leading-6 text-slate-300">Votre espace professionnel est prêt. Quelques étapes simples pour rejoindre l’équipe en toute sécurité.</p>
+        <p className="mt-2 max-w-sm text-sm leading-6 text-slate-300">Votre invitation est personnelle. Suivez les étapes pour vérifier votre adresse et activer votre accès sécurisé.</p>
       </header>
       <div className="px-5 py-6 sm:px-8 sm:py-8">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
