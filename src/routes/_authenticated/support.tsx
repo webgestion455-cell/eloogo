@@ -75,7 +75,7 @@ function SupportWorkspace() {
     queryFn: async () => {
       const { data: admin, error: adminError } = await db.rpc("claim_platform_admin");
       if (adminError) throw adminError;
-      if (admin) return { allowed: true, admin: true };
+      if (admin) return { allowed: true, admin: true, securityOnly: false };
       const { data: direct, error: directError } = await db.rpc("claim_platform_support");
       if (directError) throw directError;
       const { data: staff, error: staffError } = await db.rpc("claim_platform_staff_permission", { p_permission: "support.manage" });
