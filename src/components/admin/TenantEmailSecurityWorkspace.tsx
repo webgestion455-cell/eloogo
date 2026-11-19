@@ -11,9 +11,10 @@ type Mode="admin"|"support";
 type SecurityTab="tenant"|"controls"|"platform"|"brands";
 const SECURITY_TABS:SecurityTab[]=["tenant","controls","platform","brands"];
 function readSecurityTab():SecurityTab{if(typeof window==="undefined")return "tenant";const value=new URLSearchParams(window.location.search).get("securityTab");return SECURITY_TABS.includes(value as SecurityTab)?value as SecurityTab:"tenant";}
-type TenantCase={id:string;tenant_id:string;severity:string;status:string;detection_rule:string;reasons:string[];sender_identity:string|null;recipient:string|null;subject:string|null;body_excerpt:string|null;evidence:Record<string,any>;decision_note:string|null;created_at:string;tenants?:{name?:string;slug?:string}|null};
-type PlatformEvent={id:string;source:string;severity:string;status:string;detection_rule:string;sender_identity:string|null;recipient:string|null;subject:string|null;body_excerpt:string|null;reasons:string[];evidence:Record<string,any>;decision_note:string|null;created_at:string};
+type TenantCase={id:string;tenant_id:string;assigned_to?:string|null;assigned_department?:string|null;severity:string;status:string;detection_rule:string;reasons:string[];sender_identity:string|null;recipient:string|null;subject:string|null;body_excerpt:string|null;evidence:Record<string,any>;decision_note:string|null;created_at:string;tenants?:{name?:string;slug?:string}|null};
+type PlatformEvent={id:string;assigned_to?:string|null;assigned_department?:string|null;source:string;severity:string;status:string;detection_rule:string;sender_identity:string|null;recipient:string|null;subject:string|null;body_excerpt:string|null;reasons:string[];evidence:Record<string,any>;decision_note:string|null;created_at:string};
 type BrandRequest={id:string;tenant_id:string;brand_name:string;relationship_type:string;authorized_domains:string[];proof_url:string|null;details:string;status:string;decision_note:string|null;created_at:string;tenants?:{name?:string;slug?:string}|null};
+type SecurityAgent={user_id:string;display_name:string|null;email_title:string|null;departments:string[]};
 type SecurityControl={tenant_id:string;status:string;reason:string|null;updated_at:string;review_due_at:string|null;tenants?:{name?:string;slug?:string}|null};
 const statusLabels:Record<string,string>={open:"À examiner",pending:"À vérifier",under_review:"En cours d’examen",awaiting_information:"Informations demandées",reinstated:"Rétabli",restricted:"E-mails suspendus",closed:"Clôturé",confirmed:"Phishing confirmé",dismissed:"Alerte écartée",approved:"Autorisation accordée",rejected:"Demande refusée",revoked:"Autorisation retirée"};
 const relationshipLabels:Record<string,string>={agency:"Agence",reseller:"Revendeur",franchise:"Franchise",employee:"Représentant",partner:"Partenaire",other:"Autre"};
@@ -24,6 +25,7 @@ export function TenantEmailSecurityWorkspace({mode}:{mode:Mode}){
  useEffect(()=>{const restore=()=>setTab(readSecurityTab());window.addEventListener("popstate",restore);return()=>window.removeEventListener("popstate",restore);},[]);
  const [search,setSearch]=useState("");
  const [notes,setNotes]=useState<Record<string,string>>({});
+ const [assignments,setAssignments]=useState<Record<string,string>>({});
  const admin=mode==="admin";
  const canResolve=admin||mode==="support";
  const queue=useQuery({queryKey:["eloogo-email-security-workspace"],queryFn:async()=>{
@@ -32,7 +34,7 @@ export function TenantEmailSecurityWorkspace({mode}:{mode:Mode}){
   const response=await fetch("/api/internal/tenant-email-security",{headers:{Authorization:"Bearer "+token}});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(result.error||"Impossible de charger les dossiers.");
-  return result as {cases:TenantCase[];platformEvents:PlatformEvent[];brandRequests:BrandRequest[];controls:SecurityControl[]};
+  return result as {cases:TenantCase[];platformEvents:PlatformEvent[];brandRequests:BrandRequest[];controls:SecurityControl[];agents:SecurityAgent[]};
  },refetchInterval:15000});
  const cases=queue.data?.cases||[],events=queue.data?.platformEvents||[],brands=queue.data?.brandRequests||[],controls=queue.data?.controls||[];
  const filtered=useMemo(()=>{
@@ -54,6 +56,34 @@ export function TenantEmailSecurityWorkspace({mode}:{mode:Mode}){
    await qc.invalidateQueries({queryKey:["eloogo-email-security-workspace"]});
   }catch(error){toast.error(error instanceof Error?error.message:"Erreur inattendue.");}
  }
+ const agents=queue.data?.agents||[];
+ async function assign(caseType:"tenant_case"|"platform_event",caseId:string,assignedDepartment:"security"|"compliance"){
+  const {data}=await supabase.auth.getSession();const token=data.session?.access_token;
+  if(!token){toast.error("Session expirée.");return;}
+  try{
+   const response=await fetch("/api/internal/tenant-email-security",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action:"assign",caseType,caseId,assigneeId:assignments[caseId]||null,department:assignedDepartment,note:notes[caseId]||""})});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(result.error||"L’affectation n’a pas pu être enregistrée.");
+   toast.success("Dossier affecté et historique mis à jour.");
+   await qc.invalidateQueries({queryKey:["eloogo-email-security-workspace"]});
+  }catch(error){toast.error(error instanceof Error?error.message:"Erreur inattendue.");}
+ }
+ function assignmentControl(caseType:"tenant_case"|"platform_event",item:{id:string;assigned_to?:string|null;assigned_department?:string|null}){
+  if(!admin)return null;
+  return <div className="grid gap-2 rounded-xl border border-primary/20 bg-primary/[0.03] p-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
+   <label className="min-w-0 text-xs font-medium text-muted-foreground">Agent responsable
+    <select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" value={assignments[item.id]??item.assigned_to??""} onChange={e=>setAssignments(old=>({...old,[item.id]:e.target.value}))}>
+     <option value="">Non affecté</option>{agents.map(agent=><option key={agent.user_id} value={agent.user_id}>{agent.display_name||"Agent ElooGo"}{agent.email_title?" — "+agent.email_title:""}</option>)}
+    </select>
+   </label>
+   <label className="text-xs font-medium text-muted-foreground">Département
+    <select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground" defaultValue={item.assigned_department||"security"} id={"security-dept-"+item.id}>
+     <option value="security">Cybersécurité</option><option value="compliance">Conformité</option>
+    </select>
+   </label>
+   <div className="flex items-end"><Button size="sm" className="w-full" onClick={()=>{const el=document.getElementById("security-dept-"+item.id) as HTMLSelectElement|null;void assign(caseType,item.id,(el?.value==="compliance"?"compliance":"security"));}}>Enregistrer</Button></div>
+  </div>;
+ }
  const openCount=cases.filter(x=>["open","under_review","awaiting_information"].includes(x.status)).length+events.filter(x=>["open","under_review","awaiting_information"].includes(x.status)).length;
  const pendingBrands=brands.filter(x=>["pending","under_review","awaiting_information"].includes(x.status)).length;
  const tabs=[{id:"tenant" as const,label:"Dossiers entreprises",count:cases.length,icon:ShieldAlert},{id:"controls" as const,label:"Restrictions actives",count:controls.filter(x=>x.status==="suspended"||x.status==="restricted").length,icon:ShieldCheck},{id:"platform" as const,label:"Signalements publics",count:events.length,icon:AlertTriangle},{id:"brands" as const,label:"Autorisations de marques",count:brands.length,icon:BadgeCheck}];
@@ -74,14 +104,14 @@ export function TenantEmailSecurityWorkspace({mode}:{mode:Mode}){
     <div className="grid gap-2 rounded-xl bg-muted/40 p-3 text-sm sm:grid-cols-2"><p className="break-words"><span className="text-muted-foreground">Expéditeur : </span>{item.sender_identity||"—"}</p><p className="break-words"><span className="text-muted-foreground">Destinataire : </span>{item.recipient||"—"}</p><p className="break-words sm:col-span-2"><span className="text-muted-foreground">Objet : </span>{item.subject||"—"}</p></div>
     <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Signaux détectés</p><ul className="list-disc space-y-1 pl-5 text-sm">{(item.reasons||[]).map((reason,i)=><li key={i}>{reason}</li>)}</ul>{typeof item.evidence?.brand==="string"&&<p className="mt-2 text-xs text-muted-foreground">Marque détectée : {item.evidence.brand}</p>}</div>
     {item.body_excerpt&&<details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">Examiner le contenu du message</summary><pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{item.body_excerpt}</pre></details>}
-    {item.decision_note&&<p className="rounded-lg bg-muted/40 p-3 text-sm"><strong>Dernière note :</strong> {item.decision_note}</p>}
+    {item.decision_note&&<p className="rounded-lg bg-muted/40 p-3 text-sm"><strong>Dernière note :</strong> {item.decision_note}</p>}{assignmentControl("tenant_case",item)}
     {!["closed","reinstated"].includes(item.status)&&<><Textarea rows={2} value={notes[item.id]||""} onChange={e=>setNotes(old=>({...old,[item.id]:e.target.value}))} placeholder="Note d’examen, éléments à demander ou motif de décision…"/><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>void act("tenant_case",item.id,"under_review")}><Clock3 className="mr-1.5 h-4 w-4"/>Prendre en charge</Button><Button size="sm" variant="outline" onClick={()=>void act("tenant_case",item.id,"awaiting_information")}>Demander des justificatifs</Button>{canResolve&&<><Button size="sm" onClick={()=>void act("tenant_case",item.id,"reinstated")}><CheckCircle2 className="mr-1.5 h-4 w-4"/>Rétablir</Button><Button size="sm" variant="outline" onClick={()=>void act("tenant_case",item.id,"restricted")}><AlertTriangle className="mr-1.5 h-4 w-4"/>Suspendre les e-mails</Button><Button size="sm" variant="destructive" onClick={()=>void act("tenant_case",item.id,"closed")}><XCircle className="mr-1.5 h-4 w-4"/>Clôturer</Button></>}</div></>}
    </article>):tab==="platform"?(filtered as PlatformEvent[]).map(item=><article key={item.id} className="space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><h3 className="font-semibold">{item.subject||"Signalement public"}</h3><p className="mt-1 text-xs text-muted-foreground">{item.source} · {item.detection_rule} · {new Date(item.created_at).toLocaleString("fr-FR")}</p></div><span className="w-fit rounded-full border px-2.5 py-1 text-xs">{statusLabels[item.status]||item.status}</span></div>
     <div className="grid gap-2 rounded-xl bg-muted/40 p-3 text-sm sm:grid-cols-2"><p className="break-words"><span className="text-muted-foreground">Expéditeur : </span>{item.sender_identity||"—"}</p><p className="break-words"><span className="text-muted-foreground">Destinataire : </span>{item.recipient||"—"}</p></div>
     <ul className="list-disc space-y-1 pl-5 text-sm">{(item.reasons||[]).map((reason,i)=><li key={i}>{reason}</li>)}</ul>
     {item.body_excerpt&&<details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">Examiner le contenu signalé</summary><pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{item.body_excerpt}</pre></details>}
-    {item.decision_note&&<p className="rounded-lg bg-muted/40 p-3 text-sm">{item.decision_note}</p>}
+    {item.decision_note&&<p className="rounded-lg bg-muted/40 p-3 text-sm">{item.decision_note}</p>}{assignmentControl("platform_event",item)}
     {!["closed","dismissed","confirmed"].includes(item.status)&&<><Textarea rows={2} value={notes[item.id]||""} onChange={e=>setNotes(old=>({...old,[item.id]:e.target.value}))} placeholder="Note d’examen et justification…"/><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>void act("platform_event",item.id,"under_review")}>Prendre en charge</Button><Button size="sm" variant="outline" onClick={()=>void act("platform_event",item.id,"awaiting_information")}>Demander des informations</Button>{canResolve&&<><Button size="sm" onClick={()=>void act("platform_event",item.id,"confirmed")}>Confirmer le phishing</Button><Button size="sm" variant="outline" onClick={()=>void act("platform_event",item.id,"dismissed")}>Écarter l’alerte</Button><Button size="sm" variant="destructive" onClick={()=>void act("platform_event",item.id,"closed")}>Clôturer</Button></>}</div></>}
    </article>):(filtered as BrandRequest[]).map(item=><article key={item.id} className="space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h3 className="flex items-center gap-2 font-semibold"><BadgeCheck className="h-4 w-4 text-primary"/>{item.brand_name}</h3><p className="mt-1 text-xs text-muted-foreground">{item.tenants?.name||"Espace entreprise"} · {relationshipLabels[item.relationship_type]||item.relationship_type} · {new Date(item.created_at).toLocaleString("fr-FR")}</p></div><span className="w-fit rounded-full border px-2.5 py-1 text-xs">{statusLabels[item.status]||item.status}</span></div>
