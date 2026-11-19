@@ -97,7 +97,7 @@ function SupportWorkspace() {
   }, [access.data?.securityOnly]);
   const stats = useQuery({
     queryKey: ["eloogo-support-center-stats-v2"],
-    enabled: access.data?.allowed === true,
+    enabled: access.data?.allowed === true && access.data?.securityOnly !== true,
     refetchInterval: 5000,
     queryFn: async () => {
       const client = supabase as any;
@@ -206,12 +206,12 @@ function SupportWorkspace() {
         {section === "security" && <section className="min-w-0"><div className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Dossiers anti-phishing et sécurité e-mail</h2><p className="text-sm text-muted-foreground">Examen des alertes, demandes d’informations et suivi des restrictions. Les décisions finales restent réservées au Super Admin.</p></div><TenantEmailSecuritySupportQueue mode={access.data.securityOnly?"security":"support"}/></section>}
       </main>
     </div>
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navigation inférieure du centre de support">
+    {!access.data.securityOnly && <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navigation inférieure du centre de support">
       <div className="grid grid-cols-5">
         {(["overview","inbox","emails","mailboxes","resources"] as Section[]).map(id=>{const item=visibleNav.find(n=>n.id===id)!;return <button key={id} type="button" onClick={()=>selectSection(id)} aria-current={section===id?"page":undefined} className={"flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[10px] "+(section===id?"font-semibold text-primary":"text-muted-foreground")}><item.icon className="h-[18px] w-[18px]"/><span className="max-w-full truncate">{item.short}</span></button>;})}
         <button type="button" onClick={()=>setMoreOpen(v=>!v)} aria-expanded={moreOpen} className={"flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2.5 text-[10px] "+(moreOpen||["team","identity","operations","security"].includes(section)?"font-semibold text-primary":"text-muted-foreground")}>{moreOpen?<X className="h-[18px] w-[18px]"/>:<MoreHorizontal className="h-[18px] w-[18px]"/>}<span>Plus</span></button>
       </div>
       {moreOpen&&<div className="absolute inset-x-0 bottom-full border-t bg-background px-4 pb-3 pt-2 shadow-lg"><div className="mx-auto grid max-w-xl grid-cols-3 gap-2">{visibleNav.filter(n=>["team","identity","operations","security"].includes(n.id)).map(item=><button key={item.id} onClick={()=>selectSection(item.id)} className={"flex flex-col items-center gap-1 px-2 py-3 text-xs "+(section===item.id?"font-semibold text-primary":"text-muted-foreground")}><item.icon className="h-5 w-5"/>{item.short}</button>)}</div></div>}
-    </nav>
+    </nav>}
   </div>;
 }
