@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowUpRight, BookOpen, BriefcaseBusiness, Building2, FileText, Globe, Headset, Inbox, LoaderCircle, ShieldCheck, Users, Wallet, Wrench, UserCircle2 } from "lucide-react";
+import { Activity, ArrowUpRight, BookOpen, BriefcaseBusiness, Building2, FileText, Globe, Headset, Inbox, LoaderCircle, ShieldCheck, Users, Wallet, Wrench, UserCircle2, LogOut } from "lucide-react";
 import { db } from "@/lib/db";
+import { supabase } from "@/integrations/supabase/client";
 import { formatMoney } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { PlatformNotificationBell } from "@/components/notifications/PlatformNotificationBell";
@@ -149,7 +150,7 @@ function PlatformStaffWorkspace() {
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="sticky top-0 z-30 flex min-w-0 items-center justify-between gap-3 border-b bg-background/95 px-3 py-3 backdrop-blur sm:px-5">
         <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-primary">ElooGo · Espace Agents</p><h1 className="truncate text-base font-semibold sm:text-lg">{SECTION_META[section].label}</h1></div>
-        <div className="flex shrink-0 items-center gap-2"><PlatformNotificationBell/><Link to="/compte" aria-label="Mon compte" className="grid h-9 w-9 place-items-center rounded-full border text-muted-foreground hover:bg-muted"><UserCircle2 className="h-5 w-5"/></Link></div>
+        <div className="flex shrink-0 items-center gap-2"><PlatformNotificationBell/><Link to="/compte" aria-label="Mon compte" className="grid h-9 w-9 place-items-center rounded-full border text-muted-foreground hover:bg-muted"><UserCircle2 className="h-5 w-5"/></Link><button type="button" aria-label="Déconnexion" title="Déconnexion" onClick={async()=>{await supabase.auth.signOut({scope:"global"});window.location.replace("/auth");}} className="grid h-9 w-9 place-items-center rounded-full border text-muted-foreground hover:bg-muted"><LogOut className="h-4 w-4"/></button></div>
       </header>
       <main className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 space-y-6 px-3 py-5 pb-24 sm:px-5 sm:py-7 lg:px-8 lg:pb-8">
         {section === "overview" && <>
