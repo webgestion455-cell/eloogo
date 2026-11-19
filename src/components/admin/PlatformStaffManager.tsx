@@ -1,21 +1,30 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MailPlus, Users, ShieldCheck, RefreshCw, UserX, LoaderCircle, Headset, BriefcaseBusiness, Wallet, Activity, Wrench, Save } from "lucide-react";
+import { MailPlus, Users, ShieldCheck, RefreshCw, UserX, LoaderCircle, Headset, BriefcaseBusiness, Wallet, Activity, Wrench, Save, Shield, HeartHandshake, Scale, CalendarClock, Megaphone, Handshake, UsersRound, ClipboardList, MessageSquareText, ChartNoAxesCombined } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
-type Department = "support" | "recruitment" | "finance" | "operations" | "product";
+type Department = "support" | "customer_success" | "security" | "compliance" | "technical" | "product" | "finance" | "operations" | "planning" | "communications" | "marketing" | "sales_partnerships" | "human_resources" | "recruitment";
 type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };
 type PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };
 const DEPARTMENTS = {
-  support: { label: "Support entreprises", permission: "support.manage", access: "Boîte de réception du support ElooGo", icon: Headset },
-  recruitment: { label: "Recrutement & partenariats", permission: "opportunities.manage", access: "Candidatures et partenariats", icon: BriefcaseBusiness },
-  finance: { label: "Finance (lecture seule)", permission: "finance.view", access: "Indicateurs agrégés des factures et versements", icon: Wallet },
-  operations: { label: "Opérations plateforme", permission: "operations.view", access: "Vue agrégée des entreprises, sites et dossiers", icon: Activity },
-  product: { label: "Technique & produit", permission: "support.manage", access: "Tickets techniques, diagnostic et escalade produit", icon: Wrench },
+  support: { label: "Support client & assistance", permission: "support.manage", access: "Centre de support, conversations et assistance", icon: Headset },
+  customer_success: { label: "Expérience & réussite client", permission: "customer_success.manage", access: "Suivi de satisfaction, fidélisation et accompagnement", icon: HeartHandshake },
+  security: { label: "Cybersécurité & anti-phishing", permission: "security.manage", access: "Centre de confiance, alertes et dossiers de sécurité", icon: Shield },
+  compliance: { label: "Conformité & contrôle interne", permission: "compliance.manage", access: "Examens de conformité et contrôles internes", icon: Scale },
+  technical: { label: "Support technique & infrastructure", permission: "technical.manage", access: "Diagnostic technique et escalades", icon: Wrench },
+  product: { label: "Produit & innovation", permission: "product.manage", access: "Évolutions produit et coordination technique", icon: Activity },
+  finance: { label: "Direction financière & comptabilité", permission: "finance.view", access: "Indicateurs financiers agrégés en lecture seule", icon: Wallet },
+  operations: { label: "Opérations & administration plateforme", permission: "operations.view", access: "Pilotage opérationnel des espaces et services", icon: ClipboardList },
+  planning: { label: "Planification & gestion de projets", permission: "planning.manage", access: "Planification, projets, échéances et coordination", icon: CalendarClock },
+  communications: { label: "Communication institutionnelle & relations publiques", permission: "communications.manage", access: "Communications officielles et relations publiques", icon: MessageSquareText },
+  marketing: { label: "Marketing & acquisition", permission: "marketing.manage", access: "Campagnes, acquisition et visibilité", icon: Megaphone },
+  sales_partnerships: { label: "Développement commercial & partenariats", permission: "sales_partnerships.manage", access: "Prospection, offres et partenariats", icon: Handshake },
+  human_resources: { label: "Ressources humaines & administration du personnel", permission: "human_resources.manage", access: "Organisation interne et suivi des collaborateurs", icon: UsersRound },
+  recruitment: { label: "Recrutement & gestion des talents", permission: "opportunities.manage", access: "Candidatures et partenariats de recrutement", icon: BriefcaseBusiness },
 } as const;
 const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "Jamais";
 
