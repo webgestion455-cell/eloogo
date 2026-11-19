@@ -58,7 +58,7 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
    const now=new Date().toISOString();
    let tenantId:string|null=null;
    if(caseType==="tenant_control"){
-    if(!actor.isAdmin)return responseError("Seul le Super Admin peut rétablir ou suspendre les envois.",403);
+    if(!actor.isAdmin&&!actor.isSupport)return responseError("Action réservée au Super Admin et aux agents habilités du Centre Support.",403);
     if(!["reinstated","restricted"].includes(status))return responseError("Décision non applicable à une restriction.");
     const {data:row,error}=await db.from("tenant_email_security_controls").select("tenant_id,status,reason").eq("tenant_id",caseId).maybeSingle();
     if(error||!row)return responseError("Restriction introuvable.",404);
@@ -70,14 +70,14 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
     return Response.json({ok:true,caseType,status});
    }else if(caseType==="tenant_case"){
     if(!["under_review","awaiting_information","reinstated","restricted","closed"].includes(status))return responseError("Décision non applicable à ce dossier.");
-    if(!actor.isAdmin&&!["under_review","awaiting_information"].includes(status))return responseError("Les décisions finales restent réservées au Super Admin.",403);
+    if(!actor.isAdmin&&!actor.isSupport&&!["under_review","awaiting_information"].includes(status))return responseError("Décision finale non autorisée.",403);
     const {data:row,error}=await db.from("tenant_email_security_cases").select("id,tenant_id,owner_email").eq("id",caseId).maybeSingle();
     if(error||!row)return responseError("Dossier introuvable.",404);
     tenantId=row.tenant_id;
-    const decision=actor.isAdmin&&["reinstated","restricted","closed"].includes(status)?status:null;
+    const decision=(actor.isAdmin||actor.isSupport)&&["reinstated","restricted","closed"].includes(status)?status:null;
     const {error:updateError}=await db.from("tenant_email_security_cases").update({status,decision,decision_note:note||null,reviewed_by:actor.user.id,reviewed_at:now,updated_at:now}).eq("id",caseId);
     if(updateError)return responseError("Impossible d’enregistrer l’action.",500);
-    if(actor.isAdmin&&["reinstated","restricted"].includes(status)){
+    if((actor.isAdmin||actor.isSupport)&&["reinstated","restricted"].includes(status)){
      const controlStatus=status==="reinstated"?"active":status==="restricted"?"suspended":"restricted";
      const {error:controlError}=await db.from("tenant_email_security_controls").upsert({tenant_id:row.tenant_id,status:controlStatus,reason:note||("Examen de sécurité : "+status),updated_at:now,updated_by:actor.user.id,review_due_at:status==="awaiting_information"?new Date(Date.now()+7*86400000).toISOString():null},{onConflict:"tenant_id"});
      if(controlError)return responseError("Action enregistrée, mais la politique d’envoi n’a pas pu être mise à jour.",500);
@@ -88,7 +88,7 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
     if(!actor.isAdmin&&!["under_review","awaiting_information"].includes(status))return responseError("Les décisions finales restent réservées au Super Admin.",403);
     const {data:row,error}=await db.from("platform_security_events").select("id").eq("id",caseId).maybeSingle();
     if(error||!row)return responseError("Événement introuvable.",404);
-    const {error:updateError}=await db.from("platform_security_events").update({status,decision:actor.isAdmin&&["confirmed","dismissed","closed"].includes(status)?status:null,decision_note:note||null,reviewed_by:actor.user.id,reviewed_at:now,updated_by:actor.user.id,updated_at:now}).eq("id",caseId);
+    const {error:updateError}=await db.from("platform_security_events").update({status,decision:(actor.isAdmin||actor.isSupport)&&["confirmed","dismissed","closed"].includes(status)?status:null,decision_note:note||null,reviewed_by:actor.user.id,reviewed_at:now,updated_by:actor.user.id,updated_at:now}).eq("id",caseId);
     if(updateError)return responseError("Impossible d’enregistrer la décision.",500);
    }else{
     if(!["under_review","awaiting_information","approved","rejected","revoked"].includes(status))return responseError("Décision non applicable à cette demande.");
@@ -106,7 +106,7 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
      await notifyTenantOwner(row.tenant_id,"tenant_brand_authorization_"+status,title,body,caseId);
     }
    }
-   await db.from("platform_audit_logs").insert({actor_id:actor.user.id,action:"platform.email_security_"+caseType+"_"+status,details:{case_id:caseId,tenant_id:tenantId,note:note.slice(0,500),actor_type:actor.isAdmin?"admin":"support_agent"}});
+   await db.from("platform_audit_logs").insert({actor_id:actor.user.id,action:"platform.email_security_"+caseType+"_"+status,details:{case_id:caseId,tenant_id:tenantId,note:note.slice(0,500),actor_type:actor.isAdmin?"admin":actor.isSupport?"support_agent":"other"}});
    return Response.json({ok:true,caseType,status});
   }
  }}
