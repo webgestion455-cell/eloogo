@@ -43,10 +43,14 @@ export function MfaGate({ children }: { children: ReactNode }) {
     try {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || !authData.user) { setState("ok"); return; }
-      const { data: role, error: roleError } = await db.from("user_roles").select("id")
-        .eq("user_id", authData.user.id).eq("role", "admin").limit(1).maybeSingle();
+      const [{ data: role, error: roleError }, { data: staff, error: staffError }] = await Promise.all([
+        db.from("user_roles").select("id").eq("user_id", authData.user.id).eq("role", "admin").limit(1).maybeSingle(),
+        db.from("platform_staff").select("permissions,active").eq("user_id", authData.user.id).eq("active", true).maybeSingle(),
+      ]);
       if (roleError) throw roleError;
-      if (!role) { setState("ok"); return; }
+      if (staffError) throw staffError;
+      const requiresMfa = Boolean(role || (staff?.active && (staff.permissions || []).some((permission: string) => ["security.manage", "compliance.manage"].includes(permission))));
+      if (!requiresMfa) { setState("ok"); return; }
       const [{ data: assurance, error: assuranceError }, { data: factors, error: factorsError }] = await Promise.all([
         supabase.auth.mfa.getAuthenticatorAssuranceLevel(), supabase.auth.mfa.listFactors(),
       ]);
@@ -105,11 +109,11 @@ export function MfaGate({ children }: { children: ReactNode }) {
       <div className="relative hidden overflow-hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between dark:text-foreground"><div className="pointer-events-none absolute inset-0 bg-pink-glow opacity-60" /><div className="relative"><span className="text-xl font-bold">ElooGo</span></div><div className="relative"><p className="text-4xl font-semibold">Sécurisez<br /><span className="text-pink-gradient">votre accès.</span></p><p className="mt-5 text-sm leading-6 opacity-80">Configurez votre méthode de vérification renforcée pour protéger les opérations sensibles.</p></div><p className="relative text-xs opacity-60">© ElooGo</p></div>
       <div className="flex min-h-[100svh] items-center justify-center px-5 py-8"><form onSubmit={(e) => { e.preventDefault(); void verifyCode(code); }} className="w-full max-w-sm space-y-5">
         <div className="grid h-14 w-14 place-items-center rounded-2xl bg-pink text-pink-foreground"><ShieldCheck className="h-7 w-7" /></div>
-        <div><h1 className="text-2xl font-semibold">Protégez votre Super Admin</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">L’authentification à deux facteurs est obligatoire. Scannez ce QR code avec Google Authenticator ou une application TOTP compatible.</p></div>
+        <div><h1 className="text-2xl font-semibold">Protégez votre compte ElooGo</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">L’authentification à deux facteurs est obligatoire. Scannez ce QR code avec Google Authenticator ou une application TOTP compatible.</p></div>
         <div className="flex justify-center rounded-xl bg-white p-4"><img src={enrollment.qrCode} alt="QR code de configuration de l’authentification" className="h-48 w-48" /></div>
         <div className="space-y-1.5"><Label>Clé de configuration manuelle</Label><code className="block select-all break-all rounded-lg bg-muted p-3 text-center text-sm tracking-wider">{enrollment.secret}</code></div>
         <div className="space-y-1.5"><Label htmlFor="mfa-setup-code">Code à 6 chiffres</Label><Input id="mfa-setup-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\\D/g, "").slice(0, 6))} className="text-center text-2xl tracking-[0.5em]" autoFocus /></div>
-        <Button className="w-full" disabled={busy || code.length !== 6}>{busy ? "Activation…" : "Activer et sécuriser le Super Admin"}</Button>
+        <Button className="w-full" disabled={busy || code.length !== 6}>{busy ? "Activation…" : "Activer et sécuriser mon accès"}</Button>
         <p className="text-center text-xs text-muted-foreground">Conservez votre clé dans un endroit sûr et ne la partagez jamais.</p>
         <button type="button" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/superadmin-login"))} className="w-full text-center text-sm text-muted-foreground">Se déconnecter</button>
       </form></div>
