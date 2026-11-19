@@ -63,6 +63,7 @@ function RecordsPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [edit, setEdit] = useState<Partial<Rec> | null>(null);
+  const [viewRecord, setViewRecord] = useState<Rec | null>(null);
   const [existingPortalCodeHash, setExistingPortalCodeHash] = useState<string | null>(null);
   const [savedPortalCode, setSavedPortalCode] = useState<string | null>(null);
   const [receiptData, setReceiptData] = useState<OfficialReceiptData | null>(null);
@@ -148,6 +149,10 @@ function RecordsPage() {
   }
 
   function openRecord(record: Rec) {
+    if (tenant.sector === "school" && record.kind === "student") {
+      setViewRecord(record);
+      return;
+    }
     const storedCode = record.kind === "student" ? record.data?.portal_code ?? "" : "";
     const isHash = storedCode.startsWith("$2a$") || storedCode.startsWith("$2b$") || storedCode.startsWith("$2y$");
     setExistingPortalCodeHash(isHash ? storedCode : null);
@@ -541,6 +546,41 @@ function RecordsPage() {
           </ul>
         )}
       </div>
+
+      {/* Dossier élève : consultation avant toute modification. */}
+      <Dialog open={Boolean(viewRecord)} onOpenChange={(open) => !open && setViewRecord(null)}>
+        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">Dossier de l’élève</DialogTitle>
+            <p className="text-sm text-muted-foreground">Consultez les informations du dossier avant de choisir une action.</p>
+          </DialogHeader>
+          {viewRecord && <div className="space-y-5">
+            <section className="rounded-xl border bg-muted/30 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0"><h3 className="break-words text-xl font-semibold">{viewRecord.title}</h3><p className="mt-1 text-sm text-muted-foreground">Matricule : {viewRecord.data?.matricule || "Non attribué"}</p></div>
+                {viewRecord.status && <span className="rounded-full bg-background px-3 py-1 text-xs font-medium">{statusText(viewRecord.status, tenant.locale)}</span>}
+              </div>
+            </section>
+            <section>
+              <h3 className="mb-3 text-sm font-semibold">Informations personnelles et scolaires</h3>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {kind.fields.filter((field) => field.key !== "portal_code" && field.key !== "title" && field.key !== "status").map((field) => {
+                  const value = displayValue(viewRecord, field);
+                  return <div key={field.key} className="min-w-0 rounded-lg border p-3"><dt className="text-xs font-medium text-muted-foreground">{field.label}</dt><dd className="mt-1 break-words text-sm font-medium">{value || "Non renseigné"}</dd></div>;
+                })}
+              </dl>
+            </section>
+            <section className="rounded-xl border p-4">
+              <h3 className="text-sm font-semibold">Suivi du dossier</h3>
+              <p className="mt-1 text-sm text-muted-foreground">Créé le {new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(new Date(viewRecord.created_at))}. Les modifications restent séparées de la consultation du dossier.</p>
+            </section>
+            <DialogFooter className="flex-col gap-2 sm:flex-row">
+              <Button variant="outline" onClick={() => setViewRecord(null)} className="w-full sm:w-auto">Fermer</Button>
+              <Button onClick={() => { const record = viewRecord; setViewRecord(null); const storedCode = record.data?.portal_code ?? ""; const isHash = storedCode.startsWith("$2a$") || storedCode.startsWith("$2b$") || storedCode.startsWith("$2y$"); setExistingPortalCodeHash(isHash ? storedCode : null); setEdit(isHash ? { ...record, data: { ...record.data, portal_code: "" } } : record); }} className="w-full sm:w-auto">Modifier le dossier</Button>
+            </DialogFooter>
+          </div>}
+        </DialogContent>
+      </Dialog>
 
       {/* Dialogue d'édition ultra-responsive */}
       <Dialog open={Boolean(edit)} onOpenChange={(o) => !o && closeEdit()}>
