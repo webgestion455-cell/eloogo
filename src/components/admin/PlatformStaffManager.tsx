@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 
 type Department = "support" | "customer_success" | "security" | "compliance" | "technical" | "product" | "finance" | "operations" | "planning" | "communications" | "marketing" | "sales_partnerships" | "human_resources" | "recruitment";
 type Staff = { user_id: string; email: string; display_name: string; department: Department; departments: Department[]; permissions: string[]; active: boolean; invited_at: string; last_sign_in_at: string | null; professional_title: string | null };
-type PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };\ntype DepartmentHierarchy = { code: Department; name: string; parent_name: string | null; head_user_id: string | null; sla_hours: number };
+type PendingInvitation = { id: string; email: string; display_name: string; departments: Department[]; expires_at: string; email_title: string | null; created_at: string };
 const DEPARTMENTS = {
   support: { label: "Support client & assistance", permission: "support.manage", access: "Centre de support, conversations et assistance", icon: Headset },
   customer_success: { label: "Expérience & réussite client", permission: "customer_success.manage", access: "Suivi de satisfaction, fidélisation et accompagnement", icon: HeartHandshake },
