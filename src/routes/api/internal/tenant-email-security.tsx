@@ -28,11 +28,11 @@ async function authorize(request:Request){
 }
 function responseError(message:string,status=400){return Response.json({error:message},{status});}
 async function notifyTenantOwner(tenantId:string,eventKey:string,title:string,body:string,caseId:string){
- const {data:tenant}=await db.from("tenants").select("name,created_by,email").eq("id",tenantId).maybeSingle();
+ const {data:tenant}=await db.from("tenants").select("name,slug,created_by,email").eq("id",tenantId).maybeSingle();
  if(!tenant?.created_by)return;
  await db.from("notifications").insert({
   tenant_id:tenantId,user_id:tenant.created_by,recipient_email:tenant.email||null,recipient_name:tenant.name,
-  event_key:eventKey,title,body,action_url:"/app/dashboard",entity_type:"tenant_email_security_case",entity_id:caseId
+  event_key:eventKey,title,body,action_url:"/app/"+(tenant.slug||"dashboard")+"/settings",entity_type:"tenant_email_security_case",entity_id:caseId
  });
 }
 export const Route=createFileRoute("/api/internal/tenant-email-security")({
