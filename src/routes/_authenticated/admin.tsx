@@ -211,7 +211,7 @@ function Admin() {
 
   return (
     <div data-superadmin-root className="min-h-[100dvh] min-w-0 overflow-x-clip bg-muted/30 md:flex">
-      <aside className={`${conversationOpen ? "hidden" : tab === "overview" ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-[100dvh]`}>{nav}</aside>
+      <aside className={`${conversationOpen ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-[100dvh]`}>{nav}</aside>
       {drawer && !conversationOpen && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-[100dvh] w-80 max-w-[min(88vw,22rem)] overflow-hidden bg-sidebar shadow-2xl animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
         <header className={`sticky top-0 z-40 flex min-w-0 items-center gap-2 border-b bg-background/95 px-3 py-2.5 shadow-sm backdrop-blur sm:gap-3 sm:px-5 md:px-7 ${conversationOpen ? "hidden" : ""}`}>
