@@ -35,7 +35,7 @@ type StaffSummary = {
   open_support?: number;
   new_applications?: number;
 };
-type WorkspaceSection = "overview" | "department" | "inbox" | "emails" | "mailboxes" | "resources" | "quality" | "security" | "finance" | "recruitment" | "profile";
+type WorkspaceSection = "overview" | "department" | "inboxBusinesses" | "inboxVisitors" | "inboxForms" | "emails" | "mailboxes" | "resources" | "quality" | "security" | "finance" | "recruitment" | "profile";
 const DEPT: Record<string, { title: string; description: string; icon: typeof Activity }> = {
   support: { title: "Direction du support client", description: "Traitez les demandes des entreprises, des visiteurs et les sollicitations entrantes.", icon: Headset },
   recruitment: { title: "Recrutement & partenariats", description: "Examinez les candidatures et les demandes de partenariat autorisées.", icon: BriefcaseBusiness },
@@ -55,7 +55,9 @@ const DEPT: Record<string, { title: string; description: string; icon: typeof Ac
 const SECTION_META: Record<WorkspaceSection, { label: string; icon: typeof Activity }> = {
   overview: { label: "Vue d’ensemble", icon: Activity },
   department: { label: "Mon département", icon: FileText },
-  inbox: { label: "Boîte de réception", icon: Inbox },
+  inboxBusinesses: { label: "Demandes des entreprises", icon: Building2 },
+  inboxVisitors: { label: "Messages des visiteurs", icon: Globe },
+  inboxForms: { label: "Formulaires & contacts", icon: FileText },
   emails: { label: "E-mails externes", icon: Inbox },
   mailboxes: { label: "Boîtes e-mail ElooGo", icon: Inbox },
   resources: { label: "Ressources", icon: BookOpen },
@@ -77,7 +79,7 @@ function PlatformStaffWorkspace() {
   const [section, setSection] = useState<WorkspaceSection>(() => {
     if (typeof window === "undefined") return "overview";
     const value = new URLSearchParams(window.location.search).get("section");
-    return value && Object.prototype.hasOwnProperty.call(SECTION_META, value) ? value as WorkspaceSection : "overview";
+    return value === "inbox" ? "inboxBusinesses" : value && Object.prototype.hasOwnProperty.call(SECTION_META, value) ? value as WorkspaceSection : "overview";
   });
   const [showMore, setShowMore] = useState(false);
   const profile = useQuery({
@@ -107,7 +109,7 @@ function PlatformStaffWorkspace() {
   });
   const available = useMemo<WorkspaceSection[]>(() => [
     "overview", "department",
-    ...(canSupport ? ["inbox", "emails", "mailboxes", "resources"] as WorkspaceSection[] : []),
+    ...(canSupport ? ["inboxBusinesses", "inboxVisitors", "inboxForms", "emails", "mailboxes", "resources"] as WorkspaceSection[] : []),
     ...(canQuality ? ["quality"] as WorkspaceSection[] : []),
     ...(canSecurity ? ["security"] as WorkspaceSection[] : []),
     ...(canFinance ? ["finance"] as WorkspaceSection[] : []),
@@ -127,7 +129,7 @@ function PlatformStaffWorkspace() {
   useEffect(() => {
     const onPopState = () => {
       const value = new URLSearchParams(window.location.search).get("section");
-      setSection(value && Object.prototype.hasOwnProperty.call(SECTION_META, value) ? value as WorkspaceSection : "overview");
+      setSection(value === "inbox" ? "inboxBusinesses" : value && Object.prototype.hasOwnProperty.call(SECTION_META, value) ? value as WorkspaceSection : "overview");
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -140,7 +142,7 @@ function PlatformStaffWorkspace() {
   const config = DEPT[primaryDepartment] ?? { title: primaryDepartment.replaceAll("_", " "), description: "Espace de travail sécurisé de votre département ElooGo.", icon: Activity };
   const Icon = config.icon;
   const select = (next: WorkspaceSection) => { setSection(next); setShowMore(false); };
-  const mobilePrimary = (["overview", "department", canSupport ? "inbox" : canSecurity ? "security" : canFinance ? "finance" : canRecruitment ? "recruitment" : "profile"] as WorkspaceSection[]).filter((id, index, all) => available.includes(id) && all.indexOf(id) === index).slice(0, 3);
+  const mobilePrimary = (["overview", "department", canSupport ? "inboxBusinesses" : canSecurity ? "security" : canFinance ? "finance" : canRecruitment ? "recruitment" : "profile"] as WorkspaceSection[]).filter((id, index, all) => available.includes(id) && all.indexOf(id) === index).slice(0, 3);
   const signOut = async () => { await supabase.auth.signOut({ scope: "global" }); window.location.replace("/auth"); };
   return <div className="min-h-[100dvh] min-w-0 bg-muted/20 lg:flex">
     <aside className="hidden w-64 shrink-0 border-r bg-background lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col">
@@ -158,12 +160,14 @@ function PlatformStaffWorkspace() {
       <main className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 space-y-6 px-3 py-5 pb-24 sm:px-5 sm:py-7 lg:px-8 lg:pb-8">
         {section === "overview" && <>
           <section className="border-b pb-5"><div className="flex items-start gap-3"><span className="rounded-2xl bg-primary/10 p-3 text-primary"><Icon className="h-6 w-6"/></span><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[.15em] text-primary">Espace professionnel sécurisé</p><h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{config.title}</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{config.description}</p></div></div><div className="mt-4 flex flex-wrap gap-2">{departments.map(code=><span key={code} className="rounded-full border bg-background px-3 py-1 text-xs">{DEPT[code]?.title ?? code.replaceAll("_"," ")}</span>)}</div></section>
-          <section className="grid gap-3 sm:grid-cols-2"><button onClick={()=>select("work")} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4 text-left hover:border-primary/50"><FileText className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0"><strong className="block text-sm">Mes dossiers</strong><span className="text-xs text-muted-foreground">Dossiers, transferts, validations et historique de vos départements.</span></span><ArrowUpRight className="h-4 w-4 shrink-0"/></button>{canSupport&&<button onClick={()=>select("inbox")} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4 text-left hover:border-primary/50"><Inbox className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0"><strong className="block text-sm">Boîte de réception</strong><span className="text-xs text-muted-foreground">Demandes des entreprises, visiteurs et formulaires.</span></span><ArrowUpRight className="h-4 w-4 shrink-0"/></button>}</section>
+          <section className="grid gap-3 sm:grid-cols-2"><button onClick={()=>select("department")} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4 text-left hover:border-primary/50"><FileText className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0"><strong className="block text-sm">Mes dossiers</strong><span className="text-xs text-muted-foreground">Dossiers, transferts, validations et historique de vos départements.</span></span><ArrowUpRight className="h-4 w-4 shrink-0"/></button>{canSupport&&<button onClick={()=>select("inboxBusinesses")} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4 text-left hover:border-primary/50"><Inbox className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0"><strong className="block text-sm">Demandes des entreprises</strong><span className="text-xs text-muted-foreground">Conversations et suivi des entreprises clientes.</span></span><ArrowUpRight className="h-4 w-4 shrink-0"/></button>}</section>
           {summary.isError && <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">Les indicateurs autorisés n’ont pas pu être chargés.</p>}
           {departments.includes("operations") && summary.data && <section><h3 className="text-sm font-semibold">Indicateurs opérationnels autorisés</h3><div className="mt-2 grid grid-cols-2 gap-x-5 sm:grid-cols-3"><Metric label="Entreprises inscrites" value={summary.data.total_tenants ?? 0} icon={Building2}/><Metric label="Entreprises actives" value={summary.data.active_tenants ?? 0} icon={Activity}/><Metric label="Sites publiés" value={summary.data.published_sites ?? 0} icon={Globe}/></div></section>}
         </>}
         {section === "department" && <PlatformDepartmentWorkspace departments={departments}/>}
-        {section === "inbox" && canSupport && <section className="flex h-[calc(100dvh-150px)] min-h-[520px] min-w-0 flex-col"><header className="shrink-0 border-b pb-3"><h2 className="text-xl font-semibold">Boîte de réception ElooGo</h2><p className="text-sm text-muted-foreground">Une seule boîte de travail pour les entreprises, les visiteurs et les formulaires.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen /></div></section>}
+        {section === "inboxBusinesses" && canSupport && <section className="flex h-[calc(100dvh-150px)] min-h-[520px] min-w-0 flex-col"><header className="shrink-0 border-b pb-3"><h2 className="text-xl font-semibold">Demandes des entreprises</h2><p className="text-sm text-muted-foreground">Conversations et suivi des entreprises clientes.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialTab="business" hideTabs /></div></section>}
+        {section === "inboxVisitors" && canSupport && <section className="flex h-[calc(100dvh-150px)] min-h-[520px] min-w-0 flex-col"><header className="shrink-0 border-b pb-3"><h2 className="text-xl font-semibold">Messages des visiteurs</h2><p className="text-sm text-muted-foreground">Échanges issus du site public ElooGo.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialTab="public" hideTabs /></div></section>}
+        {section === "inboxForms" && canSupport && <section className="flex h-[calc(100dvh-150px)] min-h-[520px] min-w-0 flex-col"><header className="shrink-0 border-b pb-3"><h2 className="text-xl font-semibold">Formulaires & contacts</h2><p className="text-sm text-muted-foreground">Demandes transmises par les formulaires de contact.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen initialTab="contact" hideTabs /></div></section>}
         {section === "emails" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Correspondance externe</h2><p className="text-sm text-muted-foreground">Suivi des échanges e-mail autorisés à votre équipe.</p></header><PlatformCustomerEmailInbox view="external"/></section>}
         {section === "mailboxes" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Boîtes e-mail ElooGo</h2><p className="text-sm text-muted-foreground">Messages reçus sur les adresses officielles accessibles à votre équipe.</p></header><PlatformCustomerEmailInbox view="mailboxes"/></section>}
         {section === "resources" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Ressources de l’équipe</h2><p className="text-sm text-muted-foreground">Procédures, réponses de référence et calendrier de service.</p></header><SupportResources isAdmin={false}/></section>}
