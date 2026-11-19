@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { CustomerChatSettings } from "@/components/messaging/CustomerChatSettings";
+import { TenantSecurityReviewForm } from "@/components/security/TenantSecurityReviewForm";
 import { DestructiveActions } from "@/components/settings/DestructiveActions";
 
 export const Route = createFileRoute("/_authenticated/app/$slug/settings")({
@@ -152,6 +153,7 @@ function Settings() {
         actions={<><Button variant="outline" onClick={() => { reopenGuide(tenant.id); toast.success("Le guide de démarrage est de retour sur votre tableau de bord."); }}>Revoir le guide</Button><Button onClick={save} disabled={saving}>{saving ? "Enregistrement..." : "Enregistrer les modifications"}</Button></>}
       />
 
+      <TenantSecurityReviewForm />
       <CustomerChatSettings />
 
       <div className="grid gap-6">
