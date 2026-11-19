@@ -177,14 +177,14 @@ function Admin() {
   const badge = (id: SectionId) => id === "maintenance" && ps.data?.maintenance ? "ON" : id === "tenants" ? ov.data?.suspended || undefined : undefined;
 
   const nav = (
-    <nav className="flex h-full flex-col p-4">
-      <div className="mb-6 flex items-center justify-between"><Logo inverted /><button className="text-sidebar-foreground md:hidden" onClick={() => setDrawer(false)} aria-label="Fermer"><X className="h-5 w-5" /></button></div>
-      <div className="mb-4 rounded-lg bg-sidebar-accent p-3"><p className="text-sm font-semibold text-sidebar-accent-foreground">Super Admin</p><p className="text-xs text-sidebar-foreground/60">Contrôle total de la plateforme</p></div>
-      <div className="relative mb-3">
+    <nav className="flex h-full min-h-0 flex-col overflow-hidden p-3 sm:p-4">
+      <div className="mb-4 flex shrink-0 items-center justify-between"><Logo inverted /><button className="text-sidebar-foreground md:hidden" onClick={() => setDrawer(false)} aria-label="Fermer"><X className="h-5 w-5" /></button></div>
+      <div className="mb-3 shrink-0 rounded-lg bg-sidebar-accent p-3"><p className="text-sm font-semibold text-sidebar-accent-foreground">Super Admin</p><p className="text-xs text-sidebar-foreground/60">Contrôle total de la plateforme</p></div>
+      <div className="relative mb-2 shrink-0">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sidebar-foreground/40" />
         <Input value={navQuery} onChange={(e) => setNavQuery(e.target.value)} placeholder="Rechercher un module…" aria-label="Rechercher un module d’administration" className="h-9 border-sidebar-border bg-sidebar-accent pl-9 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/40" />
       </div>
-      <div className="min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-contain">
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-y-contain [scrollbar-width:thin]">
         {filteredSections.map((s, i) => (
           <div key={s.id}>
             {filteredSections[i - 1]?.group !== s.group && <p className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">{s.group}</p>}
@@ -196,7 +196,7 @@ function Admin() {
         ))}
         {filteredSections.length === 0 && <p className="px-3 py-5 text-xs text-sidebar-foreground/50">Aucun module trouvé.</p>}
       </div>
-      <div className="space-y-1 border-t border-sidebar-border pt-3">
+      <div className="mt-2 shrink-0 space-y-1 border-t border-sidebar-border pt-3">
         <button onClick={() => { setTab("communications"); setDrawer(false); }} className="mb-2 flex w-full items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-2.5 text-left text-sm font-semibold text-sidebar-accent-foreground hover:opacity-90"><Inbox className="h-4 w-4" />Messagerie & demandes</button>
         <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">Sécurité</p>
         <Link to="/sentinel" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Radar className="h-4 w-4" />Security Sentinel</Link>
@@ -212,7 +212,7 @@ function Admin() {
   return (
     <div data-superadmin-root className="min-h-[100dvh] min-w-0 overflow-x-clip bg-muted/30 md:flex">
       <aside className={`${conversationOpen ? "hidden" : "hidden md:sticky md:top-0 md:block"} w-64 shrink-0 bg-sidebar md:h-[100dvh]`}>{nav}</aside>
-      {drawer && !conversationOpen && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute left-0 top-0 h-[100dvh] w-80 max-w-[min(88vw,22rem)] overflow-hidden bg-sidebar shadow-2xl animate-in slide-in-from-left">{nav}</aside></div>}
+      {drawer && !conversationOpen && <div className="fixed inset-0 z-50"><button className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} aria-label="Fermer" /><aside className="absolute inset-y-0 left-0 flex h-[100dvh] w-80 max-w-[min(88vw,22rem)] flex-col overflow-hidden bg-sidebar shadow-2xl animate-in slide-in-from-left">{nav}</aside></div>}
       <div className="min-w-0 flex-1">
         <header className={`sticky top-0 z-40 flex min-w-0 items-center gap-2 border-b bg-background/95 px-3 py-2.5 shadow-sm backdrop-blur sm:gap-3 sm:px-5 md:px-7 ${conversationOpen ? "hidden" : ""}`}>
           <button className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[#a855f7] transition hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500" onClick={() => setDrawer(true)} aria-label="Ouvrir le menu" title="Menu principal"><Menu className="h-6 w-6 sm:h-7 sm:w-7" strokeWidth={2.5}/><span className="text-[9px] font-bold tracking-[0.12em]">MENU</span></button>
