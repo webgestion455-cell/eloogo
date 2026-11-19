@@ -1,2 +1,2 @@
 import { TenantEmailSecurityWorkspace } from "@/components/admin/TenantEmailSecurityWorkspace";
-export function TenantEmailSecuritySupportQueue(){return <TenantEmailSecurityWorkspace mode="support"/>;}
+export function TenantEmailSecuritySupportQueue({mode="support"}:{mode?:"support"|"security"}){return <TenantEmailSecurityWorkspace mode={mode}/>;}
