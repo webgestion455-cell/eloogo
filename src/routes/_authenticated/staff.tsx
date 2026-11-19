@@ -1,15 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BriefcaseBusiness, Building2, FileText, Headset, LoaderCircle, Wallet, Globe, Wrench, Users, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Activity, ArrowUpRight, BookOpen, BriefcaseBusiness, Building2, FileText, Globe, Headset, Inbox, LoaderCircle, ShieldCheck, Users, Wallet, Wrench, UserCircle2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { PlatformNotificationBell } from "@/components/notifications/PlatformNotificationBell";
 import { SupportAgentProfile } from "@/components/support/SupportAgentProfile";
 import { PlatformDepartmentWorkQueue } from "@/components/admin/PlatformDepartmentWorkQueue";
+import { ElooGoSupportInbox } from "@/components/admin/ElooGoSupportInbox";
+import { SupportResources } from "@/components/support/SupportResources";
+import { SupportOperationsDashboard } from "@/components/support/SupportOperationsDashboard";
+import { TenantEmailSecuritySupportQueue } from "@/components/admin/TenantEmailSecuritySupportQueue";
 
 export const Route = createFileRoute("/_authenticated/staff")({
-  head: () => ({ meta: [{ title: "Espace équipe — ElooGo" }, { name: "description", content: "Espace de travail sécurisé des collaborateurs ElooGo." }] }),
+  head: () => ({ meta: [{ title: "Espace Agents — ElooGo" }, { name: "description", content: "Espace de travail sécurisé des collaborateurs ElooGo." }, { name: "robots", content: "noindex" }] }),
   component: PlatformStaffWorkspace,
 });
 
@@ -27,31 +32,49 @@ type StaffSummary = {
   open_support?: number;
   new_applications?: number;
 };
+type WorkspaceSection = "overview" | "work" | "inbox" | "resources" | "quality" | "security" | "finance" | "recruitment" | "profile";
 const DEPT: Record<string, { title: string; description: string; icon: typeof Activity }> = {
-  support: { title: "Support entreprises", description: "Répondez aux entreprises et suivez les conversations qui vous sont attribuées.", icon: Headset },
-  recruitment: { title: "Recrutement & partenariats", description: "Examinez les candidatures et les demandes de partenariat.", icon: BriefcaseBusiness },
-  finance: { title: "Finance — lecture seule", description: "Suivez les volumes financiers agrégés, sans accès aux données nominatives ni aux réglages de paiement.", icon: Wallet },
-  operations: { title: "Opérations plateforme", description: "Suivez les indicateurs opérationnels de la plateforme sans accéder aux données privées des entreprises.", icon: Activity },
-  product: { title: "Produit & innovation", description: "Accompagnez les équipes sur les évolutions produit, la qualité et les sujets d’innovation.", icon: Wrench },
-  customer_success: { title: "Expérience & réussite client", description: "Accompagnez les clients, suivez leur satisfaction et coordonnez les actions de fidélisation.", icon: Users },
-  security: { title: "Cybersécurité & anti-phishing", description: "Analysez les alertes, examinez les signalements et coordonnez la réponse aux menaces.", icon: ShieldCheck },
-  compliance: { title: "Conformité & contrôle interne", description: "Réalisez les contrôles, vérifications et validations de conformité.", icon: FileText },
-  technical: { title: "Support technique & infrastructure", description: "Diagnostiquez les incidents techniques et suivez les opérations d’infrastructure.", icon: Wrench },
+  support: { title: "Direction du support client", description: "Traitez les demandes des entreprises, des visiteurs et les sollicitations entrantes.", icon: Headset },
+  recruitment: { title: "Recrutement & partenariats", description: "Examinez les candidatures et les demandes de partenariat autorisées.", icon: BriefcaseBusiness },
+  finance: { title: "Direction financière", description: "Consultez les indicateurs financiers agrégés autorisés à votre fonction.", icon: Wallet },
+  operations: { title: "Opérations plateforme", description: "Suivez les indicateurs opérationnels et les dossiers relevant de votre périmètre.", icon: Activity },
+  product: { title: "Produit & innovation", description: "Coordonnez les sujets produit, qualité et amélioration continue.", icon: Wrench },
+  customer_success: { title: "Expérience & réussite client", description: "Accompagnez les clients et coordonnez les actions de réussite client.", icon: Users },
+  security: { title: "Cybersécurité & anti-phishing", description: "Analysez les alertes et coordonnez la réponse aux menaces.", icon: ShieldCheck },
+  compliance: { title: "Conformité & contrôle interne", description: "Réalisez les contrôles et examens relevant de votre périmètre.", icon: FileText },
+  technical: { title: "Support technique & infrastructure", description: "Suivez les incidents techniques et les opérations d’infrastructure.", icon: Wrench },
   planning: { title: "Planification & gestion de projets", description: "Coordonnez les priorités, échéances et projets transversaux.", icon: Activity },
-  communications: { title: "Communication institutionnelle", description: "Pilotez les communications officielles et les relations publiques.", icon: Globe },
-  marketing: { title: "Marketing & acquisition", description: "Suivez les campagnes, l’acquisition et la visibilité de la plateforme.", icon: Activity },
-  sales_partnerships: { title: "Développement commercial & partenariats", description: "Coordonnez les opportunités commerciales et les partenariats.", icon: BriefcaseBusiness },
+  communications: { title: "Communication institutionnelle", description: "Préparez les communications officielles et les relations publiques.", icon: Globe },
+  marketing: { title: "Marketing & acquisition", description: "Suivez les campagnes et les actions d’acquisition.", icon: Activity },
+  sales_partnerships: { title: "Développement commercial", description: "Coordonnez les opportunités commerciales et les partenariats.", icon: BriefcaseBusiness },
   human_resources: { title: "Ressources humaines", description: "Assurez le suivi administratif et l’organisation des collaborateurs.", icon: Users },
 };
-function StatCard({ label, value, icon: Icon }: { label: string; value: string | number; icon: typeof Activity }) {
-  return <article className="rounded-2xl border bg-card p-4 shadow-sm sm:p-5"><div className="flex items-center justify-between gap-3"><p className="text-sm text-muted-foreground">{label}</p><Icon className="h-4 w-4 shrink-0 text-primary" /></div><p className="mt-3 text-2xl font-semibold tracking-tight">{value}</p></article>;
-}
+const SECTION_META: Record<WorkspaceSection, { label: string; icon: typeof Activity }> = {
+  overview: { label: "Vue d’ensemble", icon: Activity },
+  work: { label: "Mes dossiers", icon: FileText },
+  inbox: { label: "Boîte de réception", icon: Inbox },
+  resources: { label: "Ressources", icon: BookOpen },
+  quality: { label: "Qualité & SLA", icon: Activity },
+  security: { label: "Sécurité", icon: ShieldCheck },
+  finance: { label: "Finance", icon: Wallet },
+  recruitment: { label: "Recrutement", icon: BriefcaseBusiness },
+  profile: { label: "Mon profil", icon: UserCircle2 },
+};
 function currencySummary(values: Record<string, number> | undefined) {
   if (!values || !Object.keys(values).length) return "Aucun montant en attente";
   return Object.entries(values).map(([currency, amount]) => formatMoney(Number(amount), currency)).join(" · ");
 }
+function Metric({ label, value, icon: Icon }: { label: string; value: string | number; icon: typeof Activity }) {
+  return <article className="min-w-0 border-t py-4"><div className="flex items-center gap-2 text-muted-foreground"><Icon className="h-4 w-4 shrink-0"/><p className="text-xs sm:text-sm">{label}</p></div><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></article>;
+}
 
 function PlatformStaffWorkspace() {
+  const [section, setSection] = useState<WorkspaceSection>(() => {
+    if (typeof window === "undefined") return "overview";
+    const value = new URLSearchParams(window.location.search).get("section");
+    return value && value in SECTION_META ? value as WorkspaceSection : "overview";
+  });
+  const [showMore, setShowMore] = useState(false);
   const profile = useQuery({
     queryKey: ["my-platform-staff-profile"],
     queryFn: async () => {
@@ -59,38 +82,91 @@ function PlatformStaffWorkspace() {
       if (error) throw error;
       return (data ?? null) as StaffProfile | null;
     },
+    retry: 1,
   });
+  const departments = profile.data?.departments?.length ? profile.data.departments : profile.data?.department ? [profile.data.department] : [];
+  const permissions = profile.data?.permissions ?? [];
+  const canSupport = permissions.includes("support.manage") || departments.includes("support");
+  const canSecurity = permissions.includes("security.manage") || permissions.includes("compliance.manage") || departments.includes("security") || departments.includes("compliance");
+  const canFinance = departments.includes("finance") || permissions.includes("finance.read");
+  const canRecruitment = departments.includes("recruitment") || departments.includes("sales_partnerships") || permissions.includes("recruitment.manage");
+  const canQuality = permissions.includes("support.manage") || departments.includes("customer_success");
   const summary = useQuery({
     queryKey: ["my-platform-staff-summary"],
-    enabled: Boolean(profile.data?.active),
+    enabled: Boolean(profile.data?.active && (canFinance || departments.includes("operations"))),
     queryFn: async () => {
       const { data, error } = await db.rpc("my_platform_staff_summary");
       if (error) throw error;
       return data as StaffSummary;
     },
   });
+  const available = useMemo<WorkspaceSection[]>(() => [
+    "overview", "work",
+    ...(canSupport ? ["inbox", "resources"] as WorkspaceSection[] : []),
+    ...(canQuality ? ["quality"] as WorkspaceSection[] : []),
+    ...(canSecurity ? ["security"] as WorkspaceSection[] : []),
+    ...(canFinance ? ["finance"] as WorkspaceSection[] : []),
+    ...(canRecruitment ? ["recruitment"] as WorkspaceSection[] : []),
+    ...(canSupport ? ["profile"] as WorkspaceSection[] : []),
+  ], [canSupport, canQuality, canSecurity, canFinance, canRecruitment]);
+  useEffect(() => {
+    if (profile.data?.active && !available.includes(section)) setSection("overview");
+  }, [available, profile.data?.active, section]);
+  useEffect(() => {
+    if (!profile.data?.active) return;
+    const url = new URL(window.location.href);
+    if (section === "overview") url.searchParams.delete("section");
+    else url.searchParams.set("section", section);
+    window.history.replaceState({ ...window.history.state, eloogoStaffSection: section }, "", url);
+  }, [section, profile.data?.active]);
+  useEffect(() => {
+    const onPopState = () => {
+      const value = new URLSearchParams(window.location.search).get("section");
+      setSection(value && value in SECTION_META ? value as WorkspaceSection : "overview");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
-  if (profile.isLoading) return <main className="grid min-h-[60vh] place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-primary" /></main>;
-  if (profile.isError || !profile.data?.active) return <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-4 text-center"><div><Building2 className="mx-auto h-10 w-10 text-muted-foreground" /><h1 className="mt-4 text-xl font-semibold">Espace réservé aux collaborateurs</h1><p className="mt-2 text-sm text-muted-foreground">Ce compte ne dispose pas d’un accès actif à l’équipe ElooGo. Contactez le Super Admin si vous pensez qu’il s’agit d’une erreur.</p><Button asChild className="mt-5"><Link to="/app">Retour</Link></Button></div></main>;
+  if (profile.isLoading) return <main className="grid min-h-[60vh] place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-primary"/></main>;
+  if (profile.isError || !profile.data?.active) return <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-4 text-center"><div><Building2 className="mx-auto h-10 w-10 text-muted-foreground"/><h1 className="mt-4 text-xl font-semibold">Accès réservé aux agents ElooGo</h1><p className="mt-2 text-sm text-muted-foreground">Cet espace n’est pas ouvert à l’inscription libre. Il est accessible uniquement après acceptation d’une invitation ElooGo valide et activation du compte par le système.</p><Button asChild className="mt-5"><Link to="/app">Retour</Link></Button></div></main>;
 
-  const department = profile.data.department;
-  const config = DEPT[department] ?? { title: department.replaceAll("_", " "), description: "Espace de travail sécurisé de votre département ElooGo.", icon: Activity };
+  const primaryDepartment = departments[0] ?? profile.data.department;
+  const config = DEPT[primaryDepartment] ?? { title: primaryDepartment.replaceAll("_", " "), description: "Espace de travail sécurisé de votre département ElooGo.", icon: Activity };
   const Icon = config.icon;
-  const data = summary.data;
-  return <main className="mx-auto min-h-screen w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:py-10">
-    <header className="relative rounded-3xl border bg-gradient-to-br from-primary/10 via-background to-background p-5 pr-16 sm:p-8 sm:pr-20"><div className="absolute right-4 top-4 sm:right-6 sm:top-6"><PlatformNotificationBell /></div>
-      <div className="flex items-start gap-4"><div className="rounded-2xl bg-primary/10 p-3 text-primary"><Icon className="h-6 w-6" /></div><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">ElooGo · Espace équipe</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{config.title}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{config.description}</p></div></div>
-    </header>
-
-    <PlatformDepartmentWorkQueue departments={profile.data.departments ?? [department]} />
-
-    {(department === "support" || department === "product") && <><section className="rounded-2xl border bg-card p-5 sm:p-6"><Headset className="h-6 w-6 text-primary"/><h2 className="mt-3 text-lg font-semibold">Boîte de réception du support</h2><p className="mt-1 text-sm text-muted-foreground">Ouvrez les conversations des entreprises et répondez depuis l’espace sécurisé.</p><Button asChild className="mt-4"><Link to="/support">Ouvrir le support</Link></Button></section><SupportAgentProfile /></>}
-    {departments.includes("recruitment") && <section className="rounded-2xl border bg-card p-5 sm:p-6"><BriefcaseBusiness className="h-6 w-6 text-primary"/><h2 className="mt-3 text-lg font-semibold">Candidatures & partenariats</h2><p className="mt-1 text-sm text-muted-foreground">Consultez les dossiers autorisés et mettez à jour leur statut.</p><Button asChild className="mt-4"><Link to="/admin-opportunites">Ouvrir les dossiers</Link></Button></section>}
-
-    {summary.isError && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">Les indicateurs n’ont pas pu être chargés. Actualisez la page ou contactez le Super Admin.</div>}
-    {summary.isLoading && <div className="grid min-h-24 place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-primary"/></div>}
-    {departments.includes("finance") && data && <section className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><StatCard label="Factures à traiter" value={data.open_invoices ?? 0} icon={FileText}/><StatCard label="Demandes de versement en cours" value={data.pending_payouts ?? 0} icon={Wallet}/></div><div className="grid gap-3 lg:grid-cols-2"><article className="rounded-2xl border bg-card p-4 sm:p-5"><p className="text-sm font-semibold">Factures non réglées — par devise</p><p className="mt-2 text-sm text-muted-foreground">{currencySummary(data.unpaid_by_currency)}</p></article><article className="rounded-2xl border bg-card p-4 sm:p-5"><p className="text-sm font-semibold">Versements en attente — par devise</p><p className="mt-2 text-sm text-muted-foreground">{currencySummary(data.pending_payouts_by_currency)}</p></article></div><p className="text-xs text-muted-foreground">Accès en lecture seule. Aucun numéro de compte, bénéficiaire, identifiant ou détail personnel n’est exposé dans cet espace.</p></section>}
-    {departments.includes("operations") && data && <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><StatCard label="Entreprises inscrites" value={data.total_tenants ?? 0} icon={Building2}/><StatCard label="Entreprises actives" value={data.active_tenants ?? 0} icon={Activity}/><StatCard label="Sites publics publiés" value={data.published_sites ?? 0} icon={Globe}/><StatCard label="Conversations support ouvertes" value={data.open_support ?? 0} icon={Headset}/><StatCard label="Nouvelles candidatures" value={data.new_applications ?? 0} icon={BriefcaseBusiness}/></section>}
-    <footer className="border-t pt-4 text-xs text-muted-foreground">Les accès sont limités par département et peuvent être désactivés à tout moment par le Super Admin.</footer>
-  </main>;
+  const select = (next: WorkspaceSection) => { setSection(next); setShowMore(false); };
+  return <div className="min-h-[100dvh] min-w-0 bg-muted/20 lg:flex">
+    <aside className="hidden w-64 shrink-0 border-r bg-background lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col">
+      <div className="border-b p-5"><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">ElooGo</p><p className="mt-2 text-lg font-semibold">Espace Agents</p><p className="mt-1 text-xs text-muted-foreground">Accès selon vos départements et permissions</p></div>
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3" aria-label="Navigation de l’espace agents">
+        {available.map(id => { const ItemIcon = SECTION_META[id].icon; return <button key={id} type="button" onClick={() => select(id)} aria-current={section === id ? "page" : undefined} className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm transition " + (section === id ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted")}><ItemIcon className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1">{SECTION_META[id].label}</span></button>; })}
+      </nav>
+      <div className="border-t p-4"><p className="text-xs font-medium">{config.title}</p><p className="mt-1 text-[11px] text-muted-foreground">{departments.length} département(s) attribué(s)</p><Link to="/app" className="mt-3 inline-flex text-xs text-muted-foreground hover:text-foreground">Mes espaces ElooGo <ArrowUpRight className="ml-1 h-3.5 w-3.5"/></Link></div>
+    </aside>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <header className="sticky top-0 z-30 flex min-w-0 items-center justify-between gap-3 border-b bg-background/95 px-3 py-3 backdrop-blur sm:px-5">
+        <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-primary">ElooGo · Espace Agents</p><h1 className="truncate text-base font-semibold sm:text-lg">{SECTION_META[section].label}</h1></div>
+        <div className="flex shrink-0 items-center gap-2"><PlatformNotificationBell/><Link to="/compte" aria-label="Mon compte" className="grid h-9 w-9 place-items-center rounded-full border text-muted-foreground hover:bg-muted"><UserCircle2 className="h-5 w-5"/></Link></div>
+      </header>
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 space-y-6 px-3 py-5 pb-24 sm:px-5 sm:py-7 lg:px-8 lg:pb-8">
+        {section === "overview" && <>
+          <section className="border-b pb-5"><div className="flex items-start gap-3"><span className="rounded-2xl bg-primary/10 p-3 text-primary"><Icon className="h-6 w-6"/></span><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[.15em] text-primary">Espace professionnel sécurisé</p><h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{config.title}</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{config.description}</p></div></div><div className="mt-4 flex flex-wrap gap-2">{departments.map(code=><span key={code} className="rounded-full border bg-background px-3 py-1 text-xs">{DEPT[code]?.title ?? code.replaceAll("_"," ")}</span>)}</div></section>
+          <section className="grid gap-3 sm:grid-cols-2"><button onClick={()=>select("work")} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4 text-left hover:border-primary/50"><FileText className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0"><strong className="block text-sm">Mes dossiers</strong><span className="text-xs text-muted-foreground">Dossiers, transferts, validations et historique de vos départements.</span></span><ArrowUpRight className="h-4 w-4 shrink-0"/></button>{canSupport&&<button onClick={()=>select("inbox")} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-background p-4 text-left hover:border-primary/50"><Inbox className="h-5 w-5 shrink-0 text-primary"/><span className="min-w-0"><strong className="block text-sm">Boîte de réception</strong><span className="text-xs text-muted-foreground">Demandes des entreprises, visiteurs et formulaires.</span></span><ArrowUpRight className="h-4 w-4 shrink-0"/></button>}</section>
+          {summary.isError && <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">Les indicateurs autorisés n’ont pas pu être chargés.</p>}
+          {departments.includes("operations") && summary.data && <section><h3 className="text-sm font-semibold">Indicateurs opérationnels autorisés</h3><div className="mt-2 grid grid-cols-2 gap-x-5 sm:grid-cols-3"><Metric label="Entreprises inscrites" value={summary.data.total_tenants ?? 0} icon={Building2}/><Metric label="Entreprises actives" value={summary.data.active_tenants ?? 0} icon={Activity}/><Metric label="Sites publiés" value={summary.data.published_sites ?? 0} icon={Globe}/></div></section>}
+        </>}
+        {section === "work" && <section className="space-y-4"><header><h2 className="text-xl font-semibold">Dossiers de vos départements</h2><p className="text-sm text-muted-foreground">La file n’affiche que les dossiers accessibles à vos affectations et permissions.</p></header><PlatformDepartmentWorkQueue departments={departments}/></section>}
+        {section === "inbox" && canSupport && <section className="flex h-[calc(100dvh-150px)] min-h-[520px] min-w-0 flex-col"><header className="shrink-0 border-b pb-3"><h2 className="text-xl font-semibold">Boîte de réception ElooGo</h2><p className="text-sm text-muted-foreground">Une seule boîte de travail pour les entreprises, les visiteurs et les formulaires.</p></header><div className="min-h-0 flex-1"><ElooGoSupportInbox fullScreen /></div></section>}
+        {section === "resources" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Ressources de l’équipe</h2><p className="text-sm text-muted-foreground">Procédures, réponses de référence et calendrier de service.</p></header><SupportResources isAdmin={false}/></section>}
+        {section === "quality" && canQuality && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Qualité de service & SLA</h2><p className="text-sm text-muted-foreground">Suivi des délais, escalades et retours clients autorisés.</p></header><SupportOperationsDashboard/></section>}
+        {section === "security" && canSecurity && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Dossiers de sécurité</h2><p className="text-sm text-muted-foreground">Analyse et suivi des signalements dans le périmètre de votre rôle.</p></header><TenantEmailSecuritySupportQueue mode="security"/></section>}
+        {section === "finance" && canFinance && <section className="space-y-4"><header className="border-b pb-3"><h2 className="text-xl font-semibold">Synthèse financière</h2><p className="text-sm text-muted-foreground">Lecture seule : données agrégées, sans coordonnées bancaires ni informations personnelles.</p></header>{summary.isLoading?<div className="grid min-h-24 place-items-center"><LoaderCircle className="h-6 w-6 animate-spin"/></div>:summary.isError?<p className="text-sm text-destructive">Synthèse financière indisponible.</p>:<><div className="grid gap-3 sm:grid-cols-2"><Metric label="Factures à traiter" value={summary.data?.open_invoices ?? 0} icon={FileText}/><Metric label="Reversements en cours" value={summary.data?.pending_payouts ?? 0} icon={Wallet}/></div><div className="grid gap-3 sm:grid-cols-2"><article className="min-w-0 border-t py-4"><p className="text-sm font-semibold">Factures non réglées — par devise</p><p className="mt-2 break-words text-sm text-muted-foreground">{currencySummary(summary.data?.unpaid_by_currency)}</p></article><article className="min-w-0 border-t py-4"><p className="text-sm font-semibold">Reversements en attente — par devise</p><p className="mt-2 break-words text-sm text-muted-foreground">{currencySummary(summary.data?.pending_payouts_by_currency)}</p></article></div></>}</section>}
+        {section === "recruitment" && canRecruitment && <section className="rounded-2xl border bg-background p-5 sm:p-7"><BriefcaseBusiness className="h-7 w-7 text-primary"/><h2 className="mt-3 text-lg font-semibold">Candidatures & partenariats</h2><p className="mt-1 text-sm text-muted-foreground">Accédez aux dossiers de recrutement et de partenariat autorisés par votre affectation.</p><Button asChild className="mt-4"><Link to="/admin-opportunites">Ouvrir les dossiers <ArrowUpRight className="ml-2 h-4 w-4"/></Link></Button></section>}
+        {section === "profile" && canSupport && <section><header className="mb-4 border-b pb-3"><h2 className="text-xl font-semibold">Mon identité professionnelle</h2><p className="text-sm text-muted-foreground">Informations affichées dans les échanges et réponses que vous êtes autorisé à traiter.</p></header><SupportAgentProfile/></section>}
+      </main>
+      <nav className="sticky bottom-0 z-30 flex gap-1 overflow-x-auto border-t bg-background/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur lg:hidden" aria-label="Navigation mobile des agents">
+        {available.map(id=>{const ItemIcon=SECTION_META[id].icon;return <button key={id} type="button" onClick={()=>select(id)} aria-current={section===id?"page":undefined} className={"flex min-w-[68px] shrink-0 flex-col items-center justify-center gap-1 px-2 py-2 text-[10px] "+(section===id?"font-semibold text-primary":"text-muted-foreground")}><ItemIcon className="h-4 w-4"/><span className="max-w-[88px] truncate">{SECTION_META[id].label}</span></button>;})}
+      </nav>
+    </div>
+  </div>;
 }
