@@ -256,9 +256,9 @@ function Admin() {
           {tab === "maintenance" && <MaintenanceView ps={ps.data} />}
           {tab === "payments" && <PaymentMethodsView pm={(ps.data as { payment_methods?: Record<string, boolean> } | undefined)?.payment_methods} />}
         </main>
-        <nav className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${conversationOpen ? "hidden" : ""}`} aria-label="Navigation Super Admin">
-          {SECTIONS.slice(0, 4).map((s) => <button key={s.id} onClick={() => setTab(s.id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === s.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}><s.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{s.label.split(" ")[0]}</span></button>)}
-          <button onClick={() => setTab("business-inbox")} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${["business-inbox","visitor-inbox","contact-inbox"].includes(tab) ? "font-semibold text-primary" : "text-muted-foreground"}`}><Inbox className="h-5 w-5" /><span>Demandes</span></button>
+        <nav className={`fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${conversationOpen ? "hidden" : ""}`} aria-label="Navigation principale Super Admin">
+          {([{id:"overview",label:"Accueil",icon:LayoutDashboard},{id:"tenants",label:"Entreprises",icon:Building2},{id:"operations-center",label:"Opérations",icon:Workflow},{id:"business-inbox",label:"Demandes",icon:Inbox}] as const).map((item) => <button key={item.id} onClick={() => setTab(item.id)} aria-current={tab === item.id ? "page" : undefined} className={`flex min-w-0 flex-col items-center gap-1 py-2.5 text-[10px] ${tab === item.id || (item.id === "business-inbox" && ["visitor-inbox","contact-inbox"].includes(tab)) ? "font-semibold text-primary" : "text-muted-foreground"}`}><item.icon className="h-5 w-5" /><span className="max-w-full truncate px-1">{item.label}</span></button>)}
+          <button onClick={() => setDrawer(true)} className="flex min-w-0 flex-col items-center gap-1 py-2.5 text-[10px] text-muted-foreground"><MoreHorizontal className="h-5 w-5" /><span>Plus</span></button>
         </nav>
       </div>
     </div>
