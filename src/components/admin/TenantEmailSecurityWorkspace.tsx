@@ -1,5 +1,5 @@
 import { useQuery,useQueryClient } from "@tanstack/react-query";
-import { useMemo,useState } from "react";
+import { useEffect,useMemo,useState } from "react";
 import { AlertTriangle, BadgeCheck, CheckCircle2, Clock3, FileCheck2, Loader2, Search, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
