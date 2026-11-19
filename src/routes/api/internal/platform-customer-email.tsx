@@ -7,7 +7,7 @@ import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-at
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
 import { formatMessageDateInTimeZone } from "@/lib/message-date";
 import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
-import { getPlatformEmailMailbox } from "@/lib/platform-email-mailboxes";
+import { getPlatformEmailMailbox, getPlatformEmailSenderAddress } from "@/lib/platform-email-mailboxes";
 
 const outgoingImageSchema=z.object({filename:z.string().trim().min(1).max(180),contentType:z.enum(["image/jpeg","image/png","image/webp"]),content:z.string().min(16).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/)});
 const startSchema=z.object({action:z.literal("start"),conversationType:z.enum(["external","mailbox"]).default("external"),customerName:z.string().trim().max(120).default(""),customerEmail:z.string().trim().email().max(320),subject:z.string().trim().min(1).max(180),mailboxAddress:z.enum(["support@eloogo.app","security@eloogo.app","contact@eloogo.app","billing@eloogo.app","partnerships@eloogo.app","sales@eloogo.app","privacy@eloogo.app","abuse@eloogo.app","info@eloogo.app"]).default("support@eloogo.app"),bodyHtml:z.string().max(17980).default(""),attachments:z.array(outgoingImageSchema).max(3).default([])});
@@ -132,7 +132,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const mailbox=getPlatformEmailMailbox(conversation.mailbox_address||from);
   const result=await sendResendEmail({
     to:recipient,
-    sender:{name:"ElooGo "+mailbox.label,email:mailbox.address},
+    sender:{name:"ElooGo "+mailbox.label,email:getPlatformEmailSenderAddress(mailbox.address)},
     subject,
     htmlContent:renderThread(emailThread,true,identity.logo,recipientTimeZone),
     textContent:thread.map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),

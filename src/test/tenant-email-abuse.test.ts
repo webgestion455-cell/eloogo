@@ -12,7 +12,7 @@ describe("tenant email anti-phishing controls", () => {
     expect(result?.severity).toBe("high");
   });
 
-  it("allows an agency to mention a brand in ordinary authorized communication", () => {
+  it("blocks an unapproved workspace impersonating the Dutch tax authority and demanding a bank transfer", () => {\n    const result = detectTenantEmailAbuse({\n      tenantName: "Belastingdienst",\n      subject: "Belastingdienst-Φορολογική διοίκηση",\n      bodyText: "Nous sommes une autorité fiscale. Veuillez effectuer un transfert d’argent de 695 euros, sinon vos fonds seront bloqués.",\n    });\n    expect(result?.rule).toBe("protected_brand_impersonation");\n    expect(result?.brand).toBe("Belastingdienst");\n  });\n\n  it("blocks a workspace that claims a protected brand even before a phishing body is sent", () => {\n    const result = detectTenantEmailAbuse({ tenantName: "ING", subject: "Bonjour", bodyText: "Bonjour, voici votre reçu." });\n    expect(result?.rule).toBe("protected_brand_impersonation");\n    expect(result?.brand).toBe("ING");\n  });\n\n  it("allows an agency to mention a brand in ordinary authorized communication", () => {
     const result = detectTenantEmailAbuse({
       tenantName: "Agence Communication",
       subject: "Campagne de communication BNP Paribas",

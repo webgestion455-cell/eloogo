@@ -9,6 +9,8 @@ export type TenantEmailAbuseInput = {
 
 const protectedBrands = [
   { name: "BNP Paribas", pattern: /\b(?:bnp\s*paribas|bank\s+bnp)\b/i, domains: ["bnpparibas.com", "bnpparibas.net"] },
+  { name: "Belastingdienst", pattern: /\bbelastingdienst\b/i, domains: ["belastingdienst.nl"] },
+  { name: "ING", pattern: /\bing\b/i, domains: ["ing.com", "ing.nl"] },
   { name: "PayPal", pattern: /\bpay\s*pal\b/i, domains: ["paypal.com"] },
   { name: "Société Générale", pattern: /\b(?:soci[eé]t[eé]\s+g[eé]n[eé]rale|socgen)\b/i, domains: ["societegenerale.com", "sg.fr"] },
   { name: "Ecobank", pattern: /\becobank\b/i, domains: ["ecobank.com"] },
@@ -39,7 +41,8 @@ const protectedBrands = [
   { name: "Payoneer", pattern: /\bpayoneer\b/i, domains: ["payoneer.com"] },
 ];
 
-const impersonationContext = /\b(?:support|service\s+client|customer\s+service|security\s+team|service\s+de\s+s[eé]curit[eé]|banque|bank|officiel|official|assistance|v[eé]rification\s+(?:de\s+)?compte|verify\s+(?:your\s+)?account|account\s+(?:suspended|blocked)|confirmer\s+votre\s+identit[eé]|nous\s+sommes|we\s+are|repr[eé]sent(?:e|ing)|compte\s+bloqu[eé]|acc[eè]s\s+suspendu)\b/i;
+const impersonationContext = /\b(?:support|service\s+client|customer\s+service|security\s+team|service\s+de\s+s[eé]curit[eé]|banque|bank|officiel|official|assistance|v[eé]rification\s+(?:de\s+)?compte|verify\s+(?:your\s+)?account|account\s+(?:suspended|blocked)|confirmer\s+votre\s+identit[eé]|nous\s+sommes|we\s+are|repr[eé]sent(?:e|ing)|compte\s+bloqu[eé]|acc[eè]s\s+suspendu|tax\s+authority|tax\s+administration|fiscal\s+authority|belastingdienst|φορολογικ.{0,20}(?:αρχ|διοικ))\b/i;
+const financialDemand = /(?:\\b(?:pay|payment|transfer|wire|remit|deposit|fee|amount|invoice|settle|payable)\\b.{0,120}\\b(?:€|eur|euro|euros|money|funds|bank|transfer)\\b|(?:πληρωμ|καταβαλ|μεταφορ.{0,20}χρηματ).{0,120}(?:ευρ|€|τραπεζ|ποσ))/i;
 const credentialRequest = /\b(?:communiqu(?:ez|er)|envoy(?:ez|er)|transmet(?:tez|tre)|saisissez|indiquez|confirmez|verify|provide|send|enter|share)\b.{0,100}\b(?:mot\s+de\s+passe|password|code\s+(?:otp|de\s+v[eé]rification)|otp|pin|code\s+secret|cvv|cryptogramme|num[eé]ro\s+de\s+carte|seed\s+phrase|phrase\s+de\s+r[eé]cup[eé]ration|cl[eé]\s+priv[eé]e)\b/i;
 const credentialTerms = /\b(?:mot\s+de\s+passe|password|otp|pin|cvv|cryptogramme|seed\s+phrase|phrase\s+de\s+r[eé]cup[eé]ration|cl[eé]\s+priv[eé]e|identifiants)\b/i;
 const urgencyThreat = /\b(?:urgent|imm[eé]diatement|dans\s+les\s+\d+\s+minutes|sous\s+24\s*h|derni[eè]re\s+chance|sera\s+(?:bloqu[eé]|suspendu)|compte\s+(?:bloqu[eé]|suspendu)|action\s+requise|verify\s+now|act\s+now|final\s+warning|limited\s+time|unusual\s+activity)\b/i;

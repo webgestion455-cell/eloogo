@@ -30,3 +30,4 @@ export function resolvePlatformEmailMailbox(recipients: string[]) {
   }
   return null;
 }
+\n\n/** Stable outbound identity on the verified transactional sending subdomain. */\nexport function getPlatformEmailSenderAddress(address: string | null | undefined) {\n  const mailbox = getPlatformEmailMailbox(address);\n  return mailbox.address.replace(/@eloogo\\.app$/i, "@mail.eloogo.app");\n}\n

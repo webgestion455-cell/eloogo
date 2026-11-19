@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLATFORM_EMAIL_MAILBOXES, getPlatformEmailMailbox, resolvePlatformEmailMailbox } from "@/lib/platform-email-mailboxes";
+import { PLATFORM_EMAIL_MAILBOXES, getPlatformEmailMailbox, getPlatformEmailSenderAddress, resolvePlatformEmailMailbox } from "@/lib/platform-email-mailboxes";
 
 describe("ElooGo shared email mailboxes", () => {
   it("defines the public and operational addresses", () => {
@@ -23,7 +23,7 @@ describe("ElooGo shared email mailboxes", () => {
     expect(resolvePlatformEmailMailbox(["billing@eloogo.app"])?.label).toBe("Facturation");
   });
 
-  it("does not route unrelated recipients", () => {
+  it("uses the verified mail subdomain for outbound support and security messages", () => {\n    expect(getPlatformEmailSenderAddress("support@eloogo.app")).toBe("support@mail.eloogo.app");\n    expect(getPlatformEmailSenderAddress("security@eloogo.app")).toBe("security@mail.eloogo.app");\n    expect(getPlatformEmailSenderAddress(null)).toBe("support@mail.eloogo.app");\n  });\n\n  it("does not route unrelated recipients", () => {
     expect(resolvePlatformEmailMailbox(["random@example.com"])).toBeNull();
   });
 
