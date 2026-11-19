@@ -19,11 +19,20 @@ const sha256 = async (value: string) => {
 const randomToken = () => [...crypto.getRandomValues(new Uint8Array(32))]
   .map((byte) => byte.toString(16).padStart(2, "0")).join("");
 const departmentLabels: Record<string, string> = {
-  support: "Support entreprises",
-  recruitment: "Recrutement & partenariats",
-  finance: "Finance — lecture seule",
-  operations: "Opérations plateforme",
-  product: "Technique & produit",
+  support: "Support client & assistance",
+  customer_success: "Expérience & réussite client",
+  security: "Cybersécurité & anti-phishing",
+  compliance: "Conformité & contrôle interne",
+  technical: "Support technique & infrastructure",
+  product: "Produit & innovation",
+  finance: "Direction financière & comptabilité",
+  operations: "Opérations & administration plateforme",
+  planning: "Planification & gestion de projets",
+  communications: "Communication institutionnelle & relations publiques",
+  marketing: "Marketing & acquisition",
+  sales_partnerships: "Développement commercial & partenariats",
+  human_resources: "Ressources humaines & administration du personnel",
+  recruitment: "Recrutement & gestion des talents",
 };
 function invitationEmail(name: string, title: string, departments: string[], url: string) {
   const rows = departments.map((department) =>
@@ -74,7 +83,7 @@ Deno.serve(async (req: Request) => {
   const email = String(payload.email ?? "").trim().toLowerCase();
   const displayName = String(payload.displayName ?? "").trim().slice(0, 120);
   const professionalTitle = String(payload.professionalTitle ?? "").trim().slice(0, 120);
-  const allowed = new Set(["support", "recruitment", "finance", "operations", "product"]);
+  const allowed = new Set(["support","customer_success","security","compliance","technical","product","finance","operations","planning","communications","marketing","sales_partnerships","human_resources","recruitment"]);
   const rawDepartments = Array.isArray(payload.departments) ? payload.departments : [payload.department ?? "support"];
   const departments = [...new Set(rawDepartments.map((value) => String(value ?? "").trim()))];
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(400, { error: "invalid_email" }, origin);
