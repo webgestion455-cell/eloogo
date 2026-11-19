@@ -83,11 +83,13 @@ export function detectTenantEmailAbuse(input: TenantEmailAbuseInput) {
       return Boolean(parsed.username || parsed.password || host.startsWith("xn--") || isIpHost(host) || shortenerHosts.has(host));
     } catch { return true; }
   });
-  const brandImpersonationSignal = Boolean(unauthorizedBrands.length && (tenantClaimsBrand || bodyClaimsBrand) && impersonationContext.test(content) &&
-    (credentialRequest.test(content) || suspiciousBrandUrl || (urgencyThreat.test(content) && urls.length > 0)));
+  const brandImpersonationSignal = Boolean(unauthorizedBrands.length && (tenantClaimsBrand || (bodyClaimsBrand && impersonationContext.test(content) &&
+    (credentialRequest.test(content) || financialDemand.test(content) || suspiciousBrandUrl || (urgencyThreat.test(content) && urls.length > 0)))));
 
   if (brandImpersonationSignal) {
-    reasons.push("Usurpation possible d’une marque protégée associée à une demande sensible, un lien à risque ou une pression urgente.");
+    reasons.push(tenantClaimsBrand
+      ? "Le nom de l’espace revendique une marque protégée sans autorisation validée."
+      : "Usurpation possible d’une marque protégée associée à une demande sensible, une demande financière, un lien à risque ou une pression urgente.");
   }
 
   let suspiciousLink = false;
