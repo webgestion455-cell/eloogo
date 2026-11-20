@@ -244,13 +244,14 @@ export async function runSmartDeliveryMaintenance() {
 
 export async function quoteSmartDelivery(input: {
   slug: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  address?: string;
   subtotal: number;
 }) {
   const db = supabaseAdmin as any;
   const { data: tenant, error: tenantError } = await db.from("tenants")
-    .select("id,sector,currency,status").eq("slug", input.slug.toLowerCase()).maybeSingle();
+    .select("id,sector,currency,status,city,country").eq("slug", input.slug.toLowerCase()).maybeSingle();
   if (tenantError) throw tenantError;
   if (!tenant || tenant.status !== "active" || !["restaurant", "commerce"].includes(tenant.sector)) {
     throw new Error("delivery_business_unavailable");
@@ -264,9 +265,21 @@ export async function quoteSmartDelivery(input: {
   const apiKey = process.env["GRAPHHOPPER_API_KEY"];
   if (!apiKey) throw new Error("routing_provider_not_configured");
 
+  let destinationLat = input.latitude ?? null;
+  let destinationLng = input.longitude ?? null;
+  let geocodeMetadata: Record<string, unknown> | null = null;
+  if (destinationLat == null || destinationLng == null) {
+    if (!input.address?.trim()) throw new Error("delivery_destination_required");
+    const destination = await geocodeTenant(input.address, tenant.city ?? "", tenant.country ?? "");
+    destinationLat = destination.lat;
+    destinationLng = destination.lng;
+    geocodeMetadata = { provider: "Photon / OpenStreetMap", query: destination.query, fetched_at: new Date().toISOString() };
+  }
+  if (!isFiniteNumber(destinationLat) || !isFiniteNumber(destinationLng)) throw new Error("delivery_destination_invalid");
+
   const routeUrl = new URL("https://graphhopper.com/api/1/route");
   routeUrl.searchParams.set("point", `${profile.origin_lat},${profile.origin_lng}`);
-  routeUrl.searchParams.append("point", `${input.latitude},${input.longitude}`);
+  routeUrl.searchParams.append("point", `${destinationLat},${destinationLng}`);
   routeUrl.searchParams.set("profile", String(profile.default_vehicle || "scooter"));
   routeUrl.searchParams.set("points_encoded", "false");
   routeUrl.searchParams.set("key", apiKey);
@@ -280,7 +293,7 @@ export async function quoteSmartDelivery(input: {
     .select("id,name,fee,min_order,geometry_geojson,active").eq("tenant_id", tenant.id).eq("active", true);
   if (zonesError) throw zonesError;
   const zone = (zones ?? []).find((candidate: any) => candidate.geometry_geojson
-    && pointInsideGeoJson([input.longitude, input.latitude], candidate.geometry_geojson));
+    && pointInsideGeoJson([destinationLng!, destinationLat!], candidate.geometry_geojson));
   if (!zone) throw new Error("delivery_destination_outside_zone");
   if (input.subtotal < Number(zone.min_order ?? 0)) throw new Error("delivery_minimum_order_not_met");
 
@@ -323,8 +336,8 @@ export async function quoteSmartDelivery(input: {
     zone_id: zone.id,
     origin_lat: profile.origin_lat,
     origin_lng: profile.origin_lng,
-    destination_lat: input.latitude,
-    destination_lng: input.longitude,
+    destination_lat: destinationLat,
+    destination_lng: destinationLng,
     route_distance_m: Math.round(route.distance),
     route_duration_s: Math.round(route.time / 1000),
     vehicle: String(profile.default_vehicle || "scooter"),
@@ -337,7 +350,7 @@ export async function quoteSmartDelivery(input: {
     breakdown,
     provider_key: "graphhopper",
     confidence: null,
-    source_metadata: { routing_provider: "GraphHopper", fetched_at: new Date().toISOString(), route_geometry: route.points ?? null },
+    source_metadata: { routing_provider: "GraphHopper", fetched_at: new Date().toISOString(), route_geometry: route.points ?? null, destination_geocoding: geocodeMetadata },
   }).select("id,expires_at").single();
   if (quoteError) throw quoteError;
   return {
@@ -350,5 +363,6 @@ export async function quoteSmartDelivery(input: {
     currency,
     breakdown,
     provider: "GraphHopper",
+    destination: { latitude: destinationLat, longitude: destinationLng },
   };
 }
