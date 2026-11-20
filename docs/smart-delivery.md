@@ -1,0 +1,59 @@
+# ElooGo Smart Delivery
+
+## Scope implemented in this branch
+
+- Tenant-scoped delivery profiles and asynchronous initialization for active Commerce and Restaurant tenants.
+- Photon / OpenStreetMap geocoding of the establishment address.
+- GraphHopper GeoJSON isochrones (10, 20 and 30 minutes) and road routing.
+- Server-side delivery quotes with point-in-polygon coverage checks, distance/time pricing, merchant minimum/maximum fees, free-delivery thresholds and country caps.
+- Optional fuel-price observation input with source URL, currency, observation date, freshness and optional confidence. Fuel-based pricing is refused when the observation is stale or its currency does not match the tenant.
+- Route cache (15 minutes), retry-safe background jobs and weekly coverage refresh in automatic mode.
+- Quote-bound checkout. The browser never supplies the accepted fee; the order RPC loads the quote, validates the cart subtotal, consumes the quote once and stores an immutable delivery snapshot.
+- Merchant pricing modes: automatic, semi-automatic (pending configuration requires approval) and manual.
+- Merchant coverage map with generated polygons and recent route lines.
+- Superadmin controls for GraphHopper availability, country limits and sourced economic observations.
+- Additive Supabase migrations; existing manual delivery zones remain available while Smart Delivery is not ready.
+
+## Cloudflare Worker secret
+
+Set this secret in the Cloudflare Worker environment:
+
+- `GRAPHHOPPER_API_KEY`: GraphHopper Directions API key with the Isochrone API and the vehicle profiles that the business intends to use.
+
+The default vehicle is `car` to work with broadly available GraphHopper plans. `scooter` is offered in the merchant selector but requires a GraphHopper plan/profile that supports it. Do not silently fall back from scooter to car: that would produce a misleading route.
+
+Photon geocoding currently requires no ElooGo API key. Its public endpoint is rate-limited; production volume may require a commercial geocoding agreement or a self-hosted provider.
+
+## Economic data
+
+The schema and superadmin entry point support sourced observations. Fuel-based pricing expects:
+- metric: `fuel_price_per_liter`
+- unit: `currency/liter`
+- currency matching the tenant currency
+- an observation and recording date inside the configured freshness window
+- a verified HTTPS source URL
+
+This branch does **not** yet fetch fuel prices automatically from a third-party feed. Superadmins can record a source-backed observation; the engine rejects stale observations. A production automated feed requires an account/API contract and its documented response format. No fuel prices are hard-coded or inferred.
+
+## Scheduling
+
+The existing Cloudflare scheduled Worker invokes Smart Delivery maintenance on the repository's existing cron schedule. It claims up to eight jobs per run, retries transient failures, recovers jobs abandoned for more than 15 minutes, purges expired route cache and unused quotes, and queues weekly isochrone refreshes for automatic-mode tenants.
+
+## Database migrations
+
+Apply these migrations in order after reviewing/merging the branch:
+
+1. `20261120170000_eloogo_smart_delivery_engine.sql`
+2. `20261120171000_smart_delivery_refresh_triggers.sql`
+3. `20261120172000_smart_delivery_superadmin_controls.sql`
+4. `20261120173000_smart_delivery_semi_automatic_approval.sql`
+5. `20261120174000_smart_delivery_route_cache.sql`
+
+They were executed inside a transaction against the connected Supabase schema and rolled back successfully for syntax/dependency validation. They have **not** been applied to production.
+
+## Validation status
+
+- Supabase migration transaction: passed (all five migrations; rolled back, no production schema change).
+- Unit tests added for geofencing, route-cost breakdown, price caps, free delivery, fuel observations and stale data.
+- GitHub Actions CI was triggered by the pull request, but its runner failed before assigning a runner; the job has no steps and no logs. Therefore the unit test suite and production build have not been executed in CI.
+- No production deployment has been performed from this branch.
