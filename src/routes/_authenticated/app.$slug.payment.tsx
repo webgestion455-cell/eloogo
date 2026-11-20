@@ -21,7 +21,6 @@ const searchSchema = z.object({
   domain: z.string().max(253).optional(),
   years: z.coerce.number().int().min(1).max(5).default(1),
   quantity: z.coerce.number().int().min(1).max(1000000).optional(),
-  provider: z.enum(["stripe", "paypal", "fedapay"]).optional(),
 });
 
 export const Route = createFileRoute("/_authenticated/app/$slug/payment")({
@@ -52,7 +51,7 @@ function PaymentPage() {
     enabled: params.purpose === "domain" && Boolean(params.domain),
     retry: false,
   });
-  const [selected, setSelected] = useState<"stripe" | "paypal" | "fedapay">(params.provider ?? "fedapay");
+  const [selected, setSelected] = useState<"stripe" | "paypal" | "fedapay">("fedapay");
   const [busy, setBusy] = useState(false);
   if (!can("billing.manage") && !can("settings.manage")) return <Forbidden />;
 
