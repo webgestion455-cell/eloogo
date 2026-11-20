@@ -87,7 +87,7 @@ export const purchaseDomain = createServerFn({ method: "POST" })
         "line_items[0][price_data][unit_amount]": String(Math.round(total * 100)), "line_items[0][price_data][product_data][name]": label,
         client_reference_id: data.tenantId, "metadata[type]": "domain", "metadata[tenant_id]": data.tenantId, "metadata[domain_id]": String(id), "metadata[price_usd]": String(total), "metadata[years]": String(data.years),
         ...(email ? { customer_email: email } : {}),
-        success_url: `${origin}/paiement/attente?session_id={CHECKOUT_SESSION_ID}&retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}` });
+        success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}&retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}` });
       const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${ref}-${total}-${Math.floor(Date.now() / 60000)}` }, body });
       const j = (await r.json().catch(() => ({}))) as { url?: string };
       if (!r.ok || !j.url) return fail("stripe domain", r.status, j);
