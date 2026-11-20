@@ -49,18 +49,15 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
             const quantity = Number(meta.quantity);
             if (!/^[0-9a-f-]{36}$/i.test(purchaseId) || !/^[0-9a-f-]{36}$/i.test(tenantId)
               || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000
-              || !Number.isSafeInteger(amount)
+              || !Number.isSafeInteger(amount) || amount !== quantity * 25
               || String(meta.currency ?? "").toUpperCase() !== "XOF") {
               return new Response("invalid live message purchase", { status: 400 });
             }
             const { data: purchase, error: purchaseError } = await db.from("tenant_live_message_purchases")
-              .select("id,tenant_id,message_quantity,unit_price_fcfa,total_fcfa,status")
+              .select("id,tenant_id,message_quantity,total_fcfa,status")
               .eq("id", purchaseId).maybeSingle();
-            const expectedAmount = purchase ? quantity * Number(purchase.unit_price_fcfa) : NaN;
             if (purchaseError || !purchase || purchase.tenant_id !== tenantId
-              || Number(purchase.message_quantity) !== quantity
-              || !Number.isSafeInteger(expectedAmount) || expectedAmount !== amount
-              || Number(purchase.total_fcfa) !== amount) {
+              || Number(purchase.message_quantity) !== quantity || Number(purchase.total_fcfa) !== amount) {
               console.error("FedaPay live message purchase mismatch", { purchaseId, tenantId });
               return new Response("live message purchase mismatch", { status: 400 });
             }
