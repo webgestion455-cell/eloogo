@@ -268,6 +268,9 @@ async function initializeTenant(tenantId: string) {
       last_error_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("tenant_id", tenantId);
+    await db.from("delivery_provider_settings").upsert({
+      provider_key: "graphhopper", enabled: true, status: "not_configured", public_config: {},
+    }, { onConflict: "provider_key" });
     return;
   }
 
@@ -305,6 +308,9 @@ async function initializeTenant(tenantId: string) {
   }
 
   const ready = pricingReady;
+  await db.from("delivery_provider_settings").upsert({
+    provider_key: "graphhopper", enabled: true, status: "healthy", public_config: {},
+  }, { onConflict: "provider_key" });
   await db.from("delivery_profiles").update({
     status: ready ? "ready" : "needs_configuration",
     provider_key: "graphhopper",
@@ -366,6 +372,10 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
       last_error_code: message.slice(0, 120),
       updated_at: new Date().toISOString(),
     }).eq("id", job.id).eq("lock_token", job.lock_token);
+    if (message.startsWith("routing_")) {
+      await db.from("delivery_provider_settings").update({ status: "degraded", updated_at: new Date().toISOString() })
+        .eq("provider_key", "graphhopper");
+    }
     await db.from("delivery_profiles").update({
       status: retry ? "degraded" : "failed",
       last_error_code: message.slice(0, 120),
