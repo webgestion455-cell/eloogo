@@ -104,10 +104,24 @@ begin
     set enabled=excluded.enabled,max_distance_km=excluded.max_distance_km,
         max_delivery_fee=excluded.max_delivery_fee,settings=excluded.settings,
         updated_by=excluded.updated_by,updated_at=now();
+  if not p_enabled then
+    update public.delivery_profiles set status='disabled', updated_at=now()
+     where country_code=p_country_code;
+    update public.delivery_zones set active=false
+     where tenant_id in (select tenant_id from public.delivery_profiles where country_code=p_country_code)
+       and zone_kind='isochrone';
+  else
+    update public.delivery_profiles set status='queued', updated_at=now()
+     where country_code=p_country_code and provider_status='healthy';
+    insert into public.delivery_engine_jobs(tenant_id,job_type,payload)
+    select tenant_id,'initialize',jsonb_build_object('reason','country_policy_enabled')
+      from public.delivery_profiles where country_code=p_country_code
+    on conflict do nothing;
+  end if;
   perform public.platform_log('delivery.country_policy.updated',
     jsonb_build_object('country_code',p_country_code,'enabled',p_enabled));
 end;
-$$;
+$;
 revoke all on function public.admin_update_delivery_country_policy(text,boolean,numeric,numeric,jsonb) from public, anon;
 grant execute on function public.admin_update_delivery_country_policy(text,boolean,numeric,numeric,jsonb) to authenticated;
 
@@ -134,9 +148,22 @@ begin
     set enabled=excluded.enabled,
         status=case when excluded.enabled then public.delivery_provider_settings.status else 'disabled' end,
         public_config=excluded.public_config,updated_by=excluded.updated_by,updated_at=now();
+  if p_provider_key='graphhopper' and not p_enabled then
+    update public.delivery_profiles set status='disabled',provider_status='disabled',updated_at=now()
+     where provider_key='graphhopper';
+    update public.delivery_zones set active=false
+     where zone_kind='isochrone' and tenant_id in (select tenant_id from public.delivery_profiles where provider_key='graphhopper');
+  elsif p_provider_key='graphhopper' and p_enabled then
+    update public.delivery_profiles set status='queued',provider_status='not_configured',updated_at=now()
+     where provider_key='graphhopper';
+    insert into public.delivery_engine_jobs(tenant_id,job_type,payload)
+    select tenant_id,'initialize',jsonb_build_object('reason','routing_provider_enabled')
+      from public.delivery_profiles where provider_key='graphhopper'
+    on conflict do nothing;
+  end if;
   perform public.platform_log('delivery.provider.updated',
     jsonb_build_object('provider_key',p_provider_key,'enabled',p_enabled));
 end;
-$$;
+$;
 revoke all on function public.admin_update_delivery_provider(text,boolean,jsonb) from public, anon;
 grant execute on function public.admin_update_delivery_provider(text,boolean,jsonb) to authenticated;
