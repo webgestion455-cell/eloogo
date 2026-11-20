@@ -260,8 +260,10 @@ begin
   if p_type <> 'delivery' then
     raise exception 'delivery_quote_required_for_delivery';
   end if;
-  if p_lat is null or p_lng is null or p_lat not between -90 and 90 or p_lng not between -180 and 180 then
-    raise exception 'delivery_destination_coordinates_required';
+  if (p_lat is null) <> (p_lng is null)
+     or (p_lat is not null and p_lat not between -90 and 90)
+     or (p_lng is not null and p_lng not between -180 and 180) then
+    raise exception 'delivery_destination_coordinates_invalid';
   end if;
 
   select id into v_tenant_id from public.tenants
@@ -275,7 +277,7 @@ begin
     raise exception 'delivery_quote_expired_or_invalid';
   end if;
 
-  if 2 * 6371000 * asin(sqrt(
+  if p_lat is not null and 2 * 6371000 * asin(sqrt(
     power(sin(radians((p_lat - v_quote.destination_lat) / 2)), 2)
     + cos(radians(v_quote.destination_lat)) * cos(radians(p_lat))
     * power(sin(radians((p_lng - v_quote.destination_lng) / 2)), 2)
@@ -292,7 +294,7 @@ begin
 
   v_order := public.place_order(
     p_slug, p_type, p_name, p_phone, coalesce(p_email,''), coalesce(p_address,''),
-    p_lat, p_lng, v_quote.zone_id, coalesce(p_table,''), coalesce(p_notes,''),
+    v_quote.destination_lat, v_quote.destination_lng, v_quote.zone_id, coalesce(p_table,''), coalesce(p_notes,''),
     coalesce(p_items,'[]'::jsonb), coalesce(p_promo,''), coalesce(p_payment_method,'cash'),
     coalesce(p_source,'online')
   );
