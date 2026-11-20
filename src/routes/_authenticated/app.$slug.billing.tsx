@@ -70,8 +70,7 @@ function Billing() {
     setBusy(code);
     const selectedRegion = region;
     const selectedCycle = yearly ? "yearly" : "monthly";
-    const provider = method === "card" ? "stripe" : method === "paypal" ? "paypal" : "fedapay";
-    window.location.assign(`/app/${tenant.slug}/payment?purpose=subscription&plan=${code}&cycle=${selectedCycle}&region=${selectedRegion}&provider=${provider}`);
+    window.location.assign(`/app/${tenant.slug}/payment?purpose=subscription&plan=${code}&cycle=${selectedCycle}&region=${selectedRegion}`);
   }
   return (
     <>
