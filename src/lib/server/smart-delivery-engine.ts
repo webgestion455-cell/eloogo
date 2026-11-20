@@ -291,6 +291,14 @@ export async function quoteSmartDelivery(input: {
   }
   const apiKey = process.env["GRAPHHOPPER_API_KEY"];
   if (!apiKey) throw new Error("routing_provider_not_configured");
+  const { data: providerSettings } = await db.from("delivery_provider_settings")
+    .select("enabled").eq("provider_key", "graphhopper").maybeSingle();
+  if (providerSettings?.enabled === false) throw new Error("routing_provider_disabled");
+  const { data: countryPolicy } = profile.country_code
+    ? await db.from("delivery_country_policies").select("enabled,max_distance_km,max_delivery_fee")
+        .eq("country_code", profile.country_code).maybeSingle()
+    : { data: null };
+  if (countryPolicy?.enabled === false) throw new Error("delivery_country_disabled");
 
   let destinationLat = input.latitude ?? null;
   let destinationLng = input.longitude ?? null;
@@ -328,6 +336,7 @@ export async function quoteSmartDelivery(input: {
   if (!hasUsablePricing(config)) throw new Error("delivery_pricing_not_configured");
   const distanceKm = route.distance / 1000;
   const durationMinutes = route.time / 60_000;
+  if (countryPolicy?.max_distance_km != null && distanceKm > Number(countryPolicy.max_distance_km)) throw new Error("delivery_country_distance_limit_exceeded");
   const baseFee = Number(config.base_fee);
   const distanceCost = distanceKm * Number(config.cost_per_km);
   const timeCost = durationMinutes * Number(config.cost_per_minute);
@@ -337,8 +346,10 @@ export async function quoteSmartDelivery(input: {
   const accessSurcharge = Math.max(0, Number(config.access_surcharge ?? 0));
   const rawFee = baseFee + operatingCost + margin + accessSurcharge;
   const minimum = Math.max(0, Number(config.minimum_fee ?? 0));
-  const maximum = Number.isFinite(Number(config.maximum_fee)) && Number(config.maximum_fee) > 0
+  const configuredMaximum = Number.isFinite(Number(config.maximum_fee)) && Number(config.maximum_fee) > 0
     ? Number(config.maximum_fee) : Number.MAX_SAFE_INTEGER;
+  const countryMaximum = countryPolicy?.max_delivery_fee != null ? Number(countryPolicy.max_delivery_fee) : Number.MAX_SAFE_INTEGER;
+  const maximum = Math.min(configuredMaximum, countryMaximum);
   const currency = String(tenant.currency ?? profile.currency ?? "XOF").toUpperCase();
   const decimals = ["XOF", "XAF", "JPY", "KRW"].includes(currency) ? 0 : 2;
   const factor = 10 ** decimals;
