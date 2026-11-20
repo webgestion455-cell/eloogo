@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calculateDeliveryPrice, pointInsideGeoJson } from "@/lib/server/smart-delivery-engine";
+import { pointInsideGeoJson } from "@/lib/server/smart-delivery-geo";
+import { calculateDeliveryPrice } from "@/lib/server/smart-delivery-pricing";
 
 describe("Smart Delivery geospatial coverage", () => {
   const square = {
