@@ -47,6 +47,7 @@ export function SmartDeliveryAdmin() {
   const [economicUrl, setEconomicUrl] = useState("");
   const [economicDate, setEconomicDate] = useState(new Date().toISOString().slice(0, 10));
   const [economicFreshnessDays, setEconomicFreshnessDays] = useState("7");
+  const [economicConfidence, setEconomicConfidence] = useState("");
   const [economicBusy, setEconomicBusy] = useState(false);
 
   async function saveCountryPolicy() {
@@ -96,7 +97,8 @@ export function SmartDeliveryAdmin() {
     }
     const value = Number(economicValue);
     const freshnessDays = Number(economicFreshnessDays);
-    if (!Number.isFinite(value) || value < 0 || !Number.isFinite(freshnessDays) || freshnessDays < 1) {
+    if (!Number.isFinite(value) || value < 0 || !Number.isFinite(freshnessDays) || freshnessDays < 1
+      || (economicConfidence.trim() && (!Number.isFinite(Number(economicConfidence)) || Number(economicConfidence) < 0 || Number(economicConfidence) > 1))) {
       return toast.error("Valeur économique ou durée de validité invalide.");
     }
     setEconomicBusy(true);
@@ -111,7 +113,7 @@ export function SmartDeliveryAdmin() {
         p_source_url: economicUrl,
         p_observed_at: new Date(economicDate + "T12:00:00.000Z").toISOString(),
         p_freshness_seconds: Math.round(freshnessDays * 86400),
-        p_confidence: 0.9,
+        p_confidence: economicConfidence.trim() ? Number(economicConfidence) : null,
       });
       if (error) throw error;
       toast.success("Donnée économique enregistrée avec sa source et sa date.");
@@ -201,6 +203,7 @@ export function SmartDeliveryAdmin() {
           <div className="space-y-1 sm:col-span-2"><label className="text-xs font-medium">URL HTTPS de la source</label><Input value={economicUrl} onChange={(e) => setEconomicUrl(e.target.value)} placeholder="https://…" /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Date de constat</label><Input type="date" value={economicDate} onChange={(e) => setEconomicDate(e.target.value)} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Validité (jours)</label><Input type="number" min="1" value={economicFreshnessDays} onChange={(e) => setEconomicFreshnessDays(e.target.value)} /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Confiance (0–1, facultatif)</label><Input type="number" min="0" max="1" step="0.01" value={economicConfidence} onChange={(e) => setEconomicConfidence(e.target.value)} placeholder="Non renseignée" /></div>
         </div>
         <div className="mt-3"><Button onClick={() => void saveEconomicObservation()} disabled={economicBusy}>{economicBusy ? "Enregistrement…" : "Enregistrer la donnée sourcée"}</Button></div>
         <div className="mt-4 space-y-2">
