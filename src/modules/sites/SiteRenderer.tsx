@@ -1227,6 +1227,11 @@ function Checkout({
   const [addressSuggestions, setAddressSuggestions] = useState<{ label: string; lat: number; lng: number }[]>([]);
   const [addressSearching, setAddressSearching] = useState(false);
   const [addressSelected, setAddressSelected] = useState(false);
+  const [deliveryQuote, setDeliveryQuote] = useState<{
+    quoteId: string; fee: number; currency: string; zone: string; distanceMeters: number; durationSeconds: number;
+  } | null>(null);
+  const [deliveryQuoteLoading, setDeliveryQuoteLoading] = useState(false);
+  const [deliveryQuoteError, setDeliveryQuoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Address suggestions: debounce + abort stale requests; fall back to Nominatim if Photon is unavailable.
@@ -1371,10 +1376,84 @@ function Checkout({
   const lines = allCatalogItems.filter((i) => (cart[i.id] ?? 0) > 0);
   const sub = lines.reduce((acc, i) => acc + i.price * (cart[i.id] ?? 0), 0);
   const zone = site.zones.find((z) => z.id === f.zone);
-  const fee = type === "delivery" ? Number(zone?.fee ?? 0) : 0;
-  const deliveryFeeUnconfigured = type === "delivery" && site.zones.length === 0;
+  const smartDeliveryReady = site.smart_delivery?.status === "ready";
+  const fee = type === "delivery"
+    ? smartDeliveryReady ? Number(deliveryQuote?.fee ?? 0) : Number(zone?.fee ?? 0)
+    : 0;
+  const deliveryFeeUnconfigured = type === "delivery" && !smartDeliveryReady && site.zones.length === 0;
   const checkoutNotes = [f.notes.trim(), deliveryFeeUnconfigured ? "Frais de livraison à confirmer par l'établissement avant expédition." : ""].filter(Boolean).join("\n");
   const total = sub + fee;
+
+  useEffect(() => {
+    if (type !== "delivery" || !smartDeliveryReady) {
+      setDeliveryQuote(null);
+      setDeliveryQuoteError(null);
+      setDeliveryQuoteLoading(false);
+      return;
+    }
+    if (!loc && f.address.trim().length < 3) {
+      setDeliveryQuote(null);
+      setDeliveryQuoteError(null);
+      setDeliveryQuoteLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setDeliveryQuote(null);
+    setDeliveryQuoteError(null);
+    const timer = window.setTimeout(async () => {
+      setDeliveryQuoteLoading(true);
+      try {
+        const response = await fetch("/api/public/delivery-quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            slug: tenant.slug,
+            ...(loc ? { latitude: loc[0], longitude: loc[1] } : { address: f.address.trim() }),
+            subtotal: sub,
+          }),
+          signal: controller.signal,
+        });
+        const payload = await response.json() as {
+          error?: string; quoteId?: string; fee?: number; currency?: string; zone?: string;
+          distanceMeters?: number; durationSeconds?: number;
+        };
+        if (!response.ok || !payload.quoteId || !Number.isFinite(payload.fee)) {
+          throw new Error(payload.error || "delivery_quote_failed");
+        }
+        if (!controller.signal.aborted) {
+          setDeliveryQuote({
+            quoteId: payload.quoteId,
+            fee: Number(payload.fee),
+            currency: String(payload.currency ?? tenant.currency),
+            zone: String(payload.zone ?? ""),
+            distanceMeters: Number(payload.distanceMeters ?? 0),
+            durationSeconds: Number(payload.durationSeconds ?? 0),
+          });
+          setDeliveryQuoteError(null);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setDeliveryQuote(null);
+          const code = error instanceof Error ? error.message : "delivery_quote_failed";
+          setDeliveryQuoteError(code === "delivery_destination_outside_zone"
+            ? "Cette adresse se trouve en dehors des zones desservies."
+            : code === "delivery_minimum_order_not_met"
+              ? "Le montant de votre panier est inférieur au minimum requis pour cette zone."
+              : code === "delivery_pricing_not_configured"
+                ? "Les paramètres tarifaires de cet établissement doivent encore être configurés."
+                : code === "smart_delivery_not_ready"
+                  ? "Le service de livraison intelligent est en cours de préparation."
+                  : "Impossible de calculer les frais de livraison pour le moment.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setDeliveryQuoteLoading(false);
+      }
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [type, smartDeliveryReady, loc, f.address, sub, tenant.slug, tenant.currency]);
 
   // Géolocalisation haute précision & reverse geocoding
   const [locating, setLocating] = useState(false);
@@ -1476,7 +1555,10 @@ function Checkout({
     if (type === "delivery" && !f.address.trim()) {
       return toast.error("Veuillez renseigner votre adresse de livraison.");
     }
-    if (type === "delivery" && zone && Number(zone.min_order ?? 0) > sub) {
+    if (type === "delivery" && smartDeliveryReady && !deliveryQuote?.quoteId) {
+      return toast.error(deliveryQuoteError ?? "Attendez le calcul des frais de livraison avant de valider.");
+    }
+    if (type === "delivery" && !smartDeliveryReady && zone && Number(zone.min_order ?? 0) > sub) {
       return toast.error(`Commande minimum pour cette zone : ${money(Number(zone.min_order))}`);
     }
 
@@ -1494,7 +1576,8 @@ function Checkout({
           address: type === "delivery" ? f.address.trim() : undefined,
           lat: loc ? loc[0] : undefined,
           lng: loc ? loc[1] : undefined,
-          zone: type === "delivery" ? f.zone || undefined : undefined,
+          zone: type === "delivery" && !smartDeliveryReady ? f.zone || undefined : undefined,
+          deliveryQuoteId: type === "delivery" && smartDeliveryReady ? deliveryQuote?.quoteId : undefined,
           table: type === "dine_in" ? table || undefined : undefined,
           notes: checkoutNotes || undefined,
           items: payloadItems,
@@ -1651,7 +1734,7 @@ function Checkout({
               {/* Adresse de livraison */}
               {type === "delivery" && (
                 <div className="space-y-2 bg-muted/40 p-3 rounded-xl border">
-                  {site.zones.length > 0 && (
+                  {!smartDeliveryReady && site.zones.length > 0 && (
                     <div className="space-y-1">
                       <Label className="text-xs">Zone de livraison</Label>
                       <select
@@ -1683,9 +1766,23 @@ function Checkout({
                       : "Partager ma position GPS"}
                   </Button>
 
+                  {smartDeliveryReady && (
+                    <div className="rounded-lg border bg-background p-3 text-xs">
+                      {deliveryQuoteLoading ? (
+                        <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Calcul de l’itinéraire et des frais…</p>
+                      ) : deliveryQuote ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-3"><span className="font-semibold">Frais de livraison</span><span className="font-semibold">{money(deliveryQuote.fee)}</span></div>
+                          <p className="text-muted-foreground">{deliveryQuote.zone} · {(deliveryQuote.distanceMeters / 1000).toFixed(1)} km · {Math.max(1, Math.round(deliveryQuote.durationSeconds / 60))} min estimées</p>
+                        </div>
+                      ) : (
+                        <p role="status" className="text-muted-foreground">{deliveryQuoteError ?? "Saisissez une adresse ou partagez votre position pour calculer les frais."}</p>
+                      )}
+                    </div>
+                  )}
                   {deliveryFeeUnconfigured && (
                     <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
-                      Les tarifs de livraison ne sont pas encore définis pour cette boutique. Le total affiché couvre les articles ; l'établissement confirmera les frais de livraison avant l'expédition.
+                      Les tarifs de livraison de cette boutique ne sont pas encore configurés. L’établissement confirmera les frais avant l’expédition.
                     </p>
                   )}
                   <div className="relative space-y-1">
