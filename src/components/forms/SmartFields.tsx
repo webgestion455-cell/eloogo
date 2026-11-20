@@ -53,23 +53,23 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
+  const [searchError, setSearchError] = useState(false);
   const skip = useRef(false);
   const query = value.trim();
-  void country;
 
   useEffect(() => {
     if (skip.current) { skip.current = false; return; }
     if (query.length < 3) {
-      setItems([]); setOpen(false); setLoading(false); setHighlight(-1); return;
+      setItems([]); setOpen(false); setLoading(false); setHighlight(-1); setSearchError(false); return;
     }
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true);
+      setSearchError(false);
       try {
-        // Exact same Photon request pattern as Moonyp; no unsupported country filter.
         const lang = (document.documentElement.lang || "fr").split("-")[0];
-        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lang=${lang}`;
-        const response = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
+        const params = new URLSearchParams({ q: query, countrycode: country.toUpperCase(), lang });
+        const response = await fetch(`/api/geocode?${params.toString()}`, { signal: controller.signal, headers: { Accept: "application/json" } });
         if (!response.ok) throw new Error("address_lookup_failed");
         const result = await response.json() as { features?: PhotonFeature[] };
         const suggestions: AddressSuggestion[] = (result.features ?? []).flatMap((feature, index) => {
@@ -85,15 +85,15 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
           return [{ id: `${p.osm_id ?? index}-${coords[0]}-${coords[1]}`, label: address, address, city, postcode: p.postcode || "", lon: coords[0], lat: coords[1] }];
         });
         const unique = suggestions.filter((item, index, all) => all.findIndex((other) => other.address === item.address) === index);
-        setItems(unique); setOpen(unique.length > 0); setHighlight(-1);
+        setItems(unique); setOpen(unique.length > 0); setHighlight(-1); setSearchError(false);
       } catch {
-        if (!controller.signal.aborted) { setItems([]); setOpen(false); }
+        if (!controller.signal.aborted) { setItems([]); setOpen(false); setSearchError(true); }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query]);
+  }, [query, country]);
 
   const choose = (place: AddressSuggestion) => {
     skip.current = true;
@@ -142,6 +142,7 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
         }}
       />
       {loading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />}
+      {searchError && !loading && <p role="status" className="mt-1 text-xs text-muted-foreground">La recherche d’adresse est temporairement indisponible. Vous pouvez saisir l’adresse manuellement.</p>}
       {open && items.length > 0 && (
         <ul role="listbox" aria-label="Suggestions d’adresses" className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-lg">
           {items.map((place, index) => (
