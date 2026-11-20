@@ -226,7 +226,7 @@ async function initializeTenant(tenantId: string) {
     return;
   }
 
-  const vehicle = String(profile?.default_vehicle || "scooter");
+  const vehicle = String(profile?.default_vehicle || "car");
   const generated = await Promise.all([10, 20, 30].map((minutes) => fetchIsochrone(origin!.lat, origin!.lng, minutes, apiKey, vehicle)));
   for (let index = 0; index < generated.length; index++) {
     const minutes = [10, 20, 30][index]!;
@@ -383,7 +383,7 @@ export async function quoteSmartDelivery(input: {
   const routeUrl = new URL("https://graphhopper.com/api/1/route");
   routeUrl.searchParams.set("point", `${profile.origin_lat},${profile.origin_lng}`);
   routeUrl.searchParams.append("point", `${destinationLat},${destinationLng}`);
-  routeUrl.searchParams.set("profile", String(profile.default_vehicle || "scooter"));
+  routeUrl.searchParams.set("profile", String(profile.default_vehicle || "car"));
   routeUrl.searchParams.set("points_encoded", "false");
   routeUrl.searchParams.set("key", apiKey);
   const routeResponse = await fetch(routeUrl, { signal: AbortSignal.timeout(10000) });
@@ -419,7 +419,7 @@ export async function quoteSmartDelivery(input: {
     destination_lng: destinationLng,
     route_distance_m: Math.round(route.distance),
     route_duration_s: Math.round(route.time / 1000),
-    vehicle: String(profile.default_vehicle || "scooter"),
+    vehicle: String(profile.default_vehicle || "car"),
     currency,
     base_transport_cost: priced.operatingCost,
     operating_cost: priced.operatingCost,
