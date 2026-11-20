@@ -383,17 +383,50 @@ export async function quoteSmartDelivery(input: {
   }
   if (!isFiniteNumber(destinationLat) || !isFiniteNumber(destinationLng)) throw new Error("delivery_destination_invalid");
 
-  const routeUrl = new URL("https://graphhopper.com/api/1/route");
-  routeUrl.searchParams.set("point", `${profile.origin_lat},${profile.origin_lng}`);
-  routeUrl.searchParams.append("point", `${destinationLat},${destinationLng}`);
-  routeUrl.searchParams.set("profile", String(profile.default_vehicle || "car"));
-  routeUrl.searchParams.set("points_encoded", "false");
-  routeUrl.searchParams.set("key", apiKey);
-  const routeResponse = await fetch(routeUrl, { signal: AbortSignal.timeout(10000) });
-  if (!routeResponse.ok) throw new Error("routing_provider_unavailable");
-  const routePayload = await routeResponse.json() as { paths?: Array<{ distance?: number; time?: number; points?: { type?: string; coordinates?: unknown } }> };
-  const route = routePayload.paths?.[0];
-  if (!route || !isFiniteNumber(route.distance) || !isFiniteNumber(route.time)) throw new Error("routing_result_unavailable");
+  const vehicle = String(profile.default_vehicle || "car");
+  const routeKey = [
+    Number(profile.origin_lat).toFixed(5), Number(profile.origin_lng).toFixed(5),
+    destinationLat.toFixed(5), destinationLng.toFixed(5), vehicle,
+  ].join(":");
+  const now = new Date();
+  const { data: cachedRoute } = await db.from("delivery_route_cache").select("route_distance_m,route_duration_ms,route_geometry")
+    .eq("tenant_id", tenant.id).eq("route_key", routeKey).gt("expires_at", now.toISOString()).maybeSingle();
+  let route: { distance: number; time: number; points?: { type?: string; coordinates?: unknown } };
+  if (cachedRoute) {
+    route = {
+      distance: Number(cachedRoute.route_distance_m),
+      time: Number(cachedRoute.route_duration_ms),
+      points: cachedRoute.route_geometry ?? undefined,
+    };
+  } else {
+    const routeUrl = new URL("https://graphhopper.com/api/1/route");
+    routeUrl.searchParams.set("point", `${profile.origin_lat},${profile.origin_lng}`);
+    routeUrl.searchParams.append("point", `${destinationLat},${destinationLng}`);
+    routeUrl.searchParams.set("profile", vehicle);
+    routeUrl.searchParams.set("points_encoded", "false");
+    routeUrl.searchParams.set("key", apiKey);
+    const routeResponse = await fetch(routeUrl, { signal: AbortSignal.timeout(10000) });
+    if (!routeResponse.ok) throw new Error("routing_provider_unavailable");
+    const routePayload = await routeResponse.json() as { paths?: Array<{ distance?: number; time?: number; points?: { type?: string; coordinates?: unknown } }> };
+    const routeResult = routePayload.paths?.[0];
+    if (!routeResult || !isFiniteNumber(routeResult.distance) || !isFiniteNumber(routeResult.time)) throw new Error("routing_result_unavailable");
+    route = { distance: routeResult.distance, time: routeResult.time, points: routeResult.points };
+    const fetchedAt = new Date().toISOString();
+    await db.from("delivery_route_cache").upsert({
+      tenant_id: tenant.id,
+      route_key: routeKey,
+      destination_lat: destinationLat,
+      destination_lng: destinationLng,
+      vehicle,
+      route_distance_m: Math.round(route.distance),
+      route_duration_ms: Math.round(route.time),
+      route_geometry: route.points ?? null,
+      provider_key: "graphhopper",
+      source_metadata: { fetched_at: fetchedAt },
+      fetched_at: fetchedAt,
+      expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+    }, { onConflict: "tenant_id,route_key" });
+  }
 
   const { data: zones, error: zonesError } = await db.from("delivery_zones")
     .select("id,name,fee,min_order,geometry_geojson,active,route_duration_s").eq("tenant_id", tenant.id).eq("active", true)
@@ -423,7 +456,7 @@ export async function quoteSmartDelivery(input: {
     destination_lng: destinationLng,
     route_distance_m: Math.round(route.distance),
     route_duration_s: Math.round(route.time / 1000),
-    vehicle: String(profile.default_vehicle || "car"),
+    vehicle,
     currency,
     base_transport_cost: priced.operatingCost,
     operating_cost: priced.operatingCost,
@@ -434,7 +467,7 @@ export async function quoteSmartDelivery(input: {
     breakdown,
     provider_key: "graphhopper",
     confidence: null,
-    source_metadata: { routing_provider: "GraphHopper", fetched_at: new Date().toISOString(), route_geometry: route.points ?? null, destination_geocoding: geocodeMetadata },
+    source_metadata: { routing_provider: cachedRoute ? "GraphHopper (cache)" : "GraphHopper", fetched_at: new Date().toISOString(), route_geometry: route.points ?? null, destination_geocoding: geocodeMetadata },
   }).select("id,expires_at").single();
   if (quoteError) throw quoteError;
   return {
