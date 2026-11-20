@@ -339,11 +339,16 @@ export async function runSmartDeliveryMaintenance() {
   const { data: dueProfiles } = await db.from("delivery_profiles").select("tenant_id")
     .eq("status", "ready").eq("management_mode", "automatic").lte("next_refresh_at", now).limit(100);
   if (dueProfiles?.length) {
-    await db.from("delivery_engine_jobs").insert(dueProfiles.map((profile: { tenant_id: string }) => ({
-      tenant_id: profile.tenant_id,
-      job_type: "refresh_zones",
-      payload: { reason: "scheduled_weekly_refresh" },
-    }))).select("id");
+    for (const profile of dueProfiles as Array<{ tenant_id: string }>) {
+      const { error: queueError } = await db.from("delivery_engine_jobs").insert({
+        tenant_id: profile.tenant_id,
+        job_type: "refresh_zones",
+        payload: { reason: "scheduled_weekly_refresh" },
+      });
+      if (queueError && queueError.code !== "23505") {
+        console.error("[smart-delivery] unable to queue weekly refresh", { tenantId: profile.tenant_id, code: queueError.code });
+      }
+    }
   }
   const { data: staleRoutes } = await db.from("delivery_route_cache").select("id").lt("expires_at", now).limit(500);
   if (staleRoutes?.length) {
