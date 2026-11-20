@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Trash2, Camera, LoaderCircle, UserRound } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
@@ -26,20 +26,82 @@ function Delivery() {
   const [drv, setDrv] = useState({ name: "", phone: "", vehicle: "Moto" });
   const [avatarBusy, setAvatarBusy] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [pricing, setPricing] = useState({
+    base_fee: "", cost_per_km: "", cost_per_minute: "", margin_percent: "0",
+    minimum_fee: "0", maximum_fee: "", default_vehicle: "scooter", management_mode: "automatic",
+  });
+  const [pricingBusy, setPricingBusy] = useState(false);
   const { data: live } = useOrders(tenant.id, ["ready", "out_for_delivery"]);
   const deliveries = (live ?? []).filter((o) => o.type === "delivery");
   const { data } = useQuery({
     queryKey: ["delivery", tenant.id],
     queryFn: async () => {
-      const [z, d] = await Promise.all([
+      const [z, d, p] = await Promise.all([
         db.from("delivery_zones").select("*").eq("tenant_id", tenant.id).order("name"),
         db.from("drivers").select("*").eq("tenant_id", tenant.id).order("created_at"),
+        (db as any).from("delivery_profiles").select("*").eq("tenant_id", tenant.id).maybeSingle(),
       ]);
-      return { zones: z.data ?? [], drivers: (d.data ?? []) as unknown as DriverProfile[] };
+      return { zones: z.data ?? [], drivers: (d.data ?? []) as unknown as DriverProfile[], profile: p.data ?? null };
     },
   });
+  useEffect(() => {
+    const config = (data?.profile?.pricing_config ?? {}) as Record<string, unknown>;
+    if (!data?.profile) return;
+    setPricing({
+      base_fee: config.base_fee == null ? "" : String(config.base_fee),
+      cost_per_km: config.cost_per_km == null ? "" : String(config.cost_per_km),
+      cost_per_minute: config.cost_per_minute == null ? "" : String(config.cost_per_minute),
+      margin_percent: config.margin_percent == null ? "0" : String(config.margin_percent),
+      minimum_fee: config.minimum_fee == null ? "0" : String(config.minimum_fee),
+      maximum_fee: config.maximum_fee == null ? "" : String(config.maximum_fee),
+      default_vehicle: String(data.profile.default_vehicle ?? "scooter"),
+      management_mode: String(data.profile.management_mode ?? "automatic"),
+    });
+  }, [data?.profile]);
+
   if (!can("delivery.manage")) return <Forbidden />;
   const refresh = () => qc.invalidateQueries({ queryKey: ["delivery", tenant.id] });
+  async function saveSmartDelivery() {
+    if (!data?.profile) return toast.error("La configuration de livraison n'est pas encore initialisée.");
+    if ([pricing.base_fee, pricing.cost_per_km, pricing.cost_per_minute].some((value) => value.trim() === "")) {
+      return toast.error("Renseignez le forfait de base, le coût par kilomètre et le coût par minute.");
+    }
+    const numbers = [pricing.base_fee, pricing.cost_per_km, pricing.cost_per_minute, pricing.margin_percent, pricing.minimum_fee]
+      .map(Number);
+    if (numbers.some((value) => !Number.isFinite(value) || value < 0)
+      || (pricing.maximum_fee.trim() && (!Number.isFinite(Number(pricing.maximum_fee)) || Number(pricing.maximum_fee) < 0))) {
+      return toast.error("Vérifiez les montants et pourcentages saisis.");
+    }
+    setPricingBusy(true);
+    try {
+      const pricingConfig = {
+        base_fee: Number(pricing.base_fee),
+        cost_per_km: Number(pricing.cost_per_km),
+        cost_per_minute: Number(pricing.cost_per_minute),
+        margin_percent: Number(pricing.margin_percent),
+        minimum_fee: Number(pricing.minimum_fee),
+        maximum_fee: pricing.maximum_fee.trim() ? Number(pricing.maximum_fee) : null,
+      };
+      const { error } = await (db as any).from("delivery_profiles").update({
+        pricing_config: pricingConfig,
+        management_mode: pricing.management_mode,
+        default_vehicle: pricing.default_vehicle,
+        updated_at: new Date().toISOString(),
+      }).eq("tenant_id", tenant.id);
+      if (error) throw error;
+      toast.success("Paramètres Smart Delivery enregistrés. Le moteur va actualiser les zones et tarifs.");
+      await refresh();
+    } catch (error) {
+      toast.error(friendlyError(error));
+    } finally {
+      setPricingBusy(false);
+    }
+  }
+  async function requestDeliveryRefresh() {
+    const { error } = await (db as any).rpc("request_smart_delivery_refresh", { p_tenant_id: tenant.id });
+    if (error) return toast.error(friendlyError(error));
+    toast.success("Actualisation de la configuration ajoutée à la file de traitement.");
+  }
   const selected = deliveries.find((o) => o.id === focus) ?? deliveries.find((o) => o.driver_lat);
 
   async function addZone() {
@@ -82,7 +144,38 @@ function Delivery() {
 
   return (
     <>
-      <PageHeader title="Livraison" desc="Suivez vos livreurs en direct et gérez vos zones." />
+      <PageHeader title="Smart Delivery" desc="Livraison intelligente, tarification et suivi des coursiers." />
+      <section className="min-w-0 rounded-xl border bg-card p-5 shadow-soft">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-foreground">Moteur intelligent de livraison</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Les distances et zones routières sont calculées par le fournisseur cartographique configuré. Les paramètres de coûts ci-dessous restent ceux de votre entreprise.</p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${data?.profile?.status === "ready" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
+            {data?.profile?.status === "ready" ? "Opérationnel" : data?.profile?.status === "queued" || data?.profile?.status === "initializing" ? "Initialisation" : data?.profile?.status === "degraded" ? "Fonctionnement dégradé" : "Configuration requise"}
+          </span>
+        </div>
+        {data?.profile?.provider_status !== "healthy" && (
+          <p role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
+            Le calcul routier n'est pas encore disponible. ElooGo n'inventera pas les distances ni les tarifs : le service sera activé dès que le fournisseur de routage et les paramètres tarifaires seront configurés.
+          </p>
+        )}
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-1"><label className="text-xs font-medium">Forfait de base ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.base_fee} onChange={(e) => setPricing({ ...pricing, base_fee: e.target.value })} placeholder="0" /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Coût total par km ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.cost_per_km} onChange={(e) => setPricing({ ...pricing, cost_per_km: e.target.value })} placeholder="Coût vérifié par km" /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Coût opérationnel par minute ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.cost_per_minute} onChange={(e) => setPricing({ ...pricing, cost_per_minute: e.target.value })} placeholder="0" /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Marge commerciale (%)</label><Input type="number" min="0" max="100" step="any" value={pricing.margin_percent} onChange={(e) => setPricing({ ...pricing, margin_percent: e.target.value })} /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Tarif minimum ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.minimum_fee} onChange={(e) => setPricing({ ...pricing, minimum_fee: e.target.value })} /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Tarif maximum ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.maximum_fee} onChange={(e) => setPricing({ ...pricing, maximum_fee: e.target.value })} placeholder="Sans plafond" /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Moyen de transport</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={pricing.default_vehicle} onChange={(e) => setPricing({ ...pricing, default_vehicle: e.target.value })}><option value="scooter">Moto / scooter</option><option value="car">Voiture</option><option value="bike">Vélo</option><option value="small_truck">Véhicule utilitaire</option></select></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Gestion des tarifs</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={pricing.management_mode} onChange={(e) => setPricing({ ...pricing, management_mode: e.target.value })}><option value="automatic">Automatique</option><option value="semi_automatic">Semi-automatique</option><option value="manual">Manuelle</option></select></div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={saveSmartDelivery} disabled={pricingBusy || !data?.profile}>{pricingBusy ? "Enregistrement…" : "Enregistrer les paramètres"}</Button>
+          <Button variant="outline" onClick={requestDeliveryRefresh} disabled={!data?.profile}>Relancer l'initialisation</Button>
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Les coûts par km et par minute doivent refléter vos coûts réels vérifiés. Les prix de carburant externes ne sont pas simulés. Les changements de paramètres déclenchent une actualisation en arrière-plan.</p>
+      </section>
       <section className="min-w-0 rounded-xl border bg-card p-5 shadow-soft">
         <h2 className="text-lg font-semibold text-foreground">Livraisons en cours ({deliveries.length})</h2>
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
