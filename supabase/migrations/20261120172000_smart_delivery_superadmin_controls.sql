@@ -33,6 +33,7 @@ declare
   v_profiles jsonb;
   v_countries jsonb;
   v_providers jsonb;
+  v_economic jsonb;
   v_summary jsonb;
 begin
   if not public.has_role(auth.uid(), 'admin') then
@@ -64,6 +65,16 @@ begin
     into v_providers
     from public.delivery_provider_settings x;
 
+  select coalesce(jsonb_agg(row_to_json(x)::jsonb order by x.fetched_at desc), '[]'::jsonb)
+    into v_economic
+    from (
+      select country_code, region_code, metric, value, unit, currency, source_name, source_url,
+             observed_at, fetched_at, freshness_seconds, confidence
+        from public.delivery_economic_observations
+       order by fetched_at desc
+       limit 200
+    ) x;
+
   select jsonb_build_object(
     'total', count(*),
     'ready', count(*) filter (where status='ready'),
@@ -72,7 +83,7 @@ begin
     'failed', count(*) filter (where status='failed')
   ) into v_summary from public.delivery_profiles;
 
-  return jsonb_build_object('profiles',v_profiles,'countries',v_countries,'providers',v_providers,'summary',v_summary);
+  return jsonb_build_object('profiles',v_profiles,'countries',v_countries,'providers',v_providers,'economic_observations',v_economic,'summary',v_summary);
 end;
 $$;
 revoke all on function public.admin_get_smart_delivery_overview() from public, anon;
@@ -167,3 +178,50 @@ end;
 $$;
 revoke all on function public.admin_update_delivery_provider(text,boolean,jsonb) from public, anon;
 grant execute on function public.admin_update_delivery_provider(text,boolean,jsonb) to authenticated;
+
+create or replace function public.admin_upsert_delivery_economic_observation(
+  p_country_code text,
+  p_metric text,
+  p_value numeric,
+  p_unit text,
+  p_currency text,
+  p_source_name text,
+  p_source_url text,
+  p_observed_at timestamptz,
+  p_freshness_seconds integer default 86400,
+  p_confidence numeric default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+begin
+  if not public.has_role(auth.uid(), 'admin') then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if p_country_code !~ '^[A-Z]{2}$'
+     or p_metric not in ('fuel_price_per_liter','inflation_rate','vehicle_operating_cost_per_km')
+     or p_value < 0 or p_freshness_seconds < 3600
+     or nullif(trim(p_source_name),'') is null
+     or p_source_url !~ '^https://'
+     or p_observed_at is null
+     or (p_confidence is not null and p_confidence not between 0 and 1) then
+    raise exception 'invalid_economic_observation' using errcode = '22023';
+  end if;
+  insert into public.delivery_economic_observations(
+    country_code,metric,value,unit,currency,source_name,source_url,observed_at,
+    fetched_at,freshness_seconds,confidence
+  ) values (
+    p_country_code,p_metric,p_value,p_unit,p_currency,p_source_name,p_source_url,p_observed_at,
+    now(),p_freshness_seconds,p_confidence
+  ) returning id into v_id;
+  perform public.platform_log('delivery.economic_observation.created',
+    jsonb_build_object('country_code',p_country_code,'metric',p_metric,'source_name',p_source_name));
+  return v_id;
+end;
+$$;
+revoke all on function public.admin_upsert_delivery_economic_observation(text,text,numeric,text,text,text,text,timestamptz,integer,numeric) from public, anon;
+grant execute on function public.admin_upsert_delivery_economic_observation(text,text,numeric,text,text,text,text,timestamptz,integer,numeric) to authenticated;
