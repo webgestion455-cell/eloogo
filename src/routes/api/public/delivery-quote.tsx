@@ -6,9 +6,12 @@ import { quoteSmartDelivery } from "@/lib/server/smart-delivery-engine";
 
 const Input = z.object({
   slug: z.string().trim().min(1).max(60),
-  latitude: z.number().finite().min(-90).max(90),
-  longitude: z.number().finite().min(-180).max(180),
+  latitude: z.number().finite().min(-90).max(90).optional(),
+  longitude: z.number().finite().min(-180).max(180).optional(),
+  address: z.string().trim().min(3).max(250).optional(),
   subtotal: z.number().finite().min(0).max(1_000_000_000),
+}).refine((value) => (value.latitude != null && value.longitude != null) || Boolean(value.address), {
+  message: "A destination address or coordinate pair is required.",
 });
 
 export const Route = createFileRoute("/api/public/delivery-quote")({
