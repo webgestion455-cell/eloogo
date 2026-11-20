@@ -10,14 +10,12 @@ export type RoadRoute = { distance: number; time: number };
 
 export interface RoutingProvider {
   key: string;
-  apiKeyName: string;
   fetchIsochrones(lat: number, lng: number, apiKey: string, vehicle: string, maxMinutes: number): Promise<GeoFeature[]>;
   fetchRoute(origin: { lat: number; lng: number }, destination: { lat: number; lng: number }, apiKey: string, vehicle: string): Promise<RoadRoute>;
 }
 
 const graphHopperProvider: RoutingProvider = {
   key: "graphhopper",
-  apiKeyName: "GRAPHHOPPER_API_KEY",
 
   async fetchIsochrones(lat, lng, apiKey, vehicle, maxMinutes) {
     const endpoint = new URL("https://graphhopper.com/api/1/isochrone");
