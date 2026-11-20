@@ -2,7 +2,7 @@ import { getRequest } from "@tanstack/react-start/server";
 
 type PublicGuardInput = {
   tenantId: string;
-  action: "checkout" | "public_request" | "review" | "reservation";
+  action: "checkout" | "public_request" | "review" | "reservation" | "delivery_quote";
   ipLimit: number;
   tenantLimit: number;
   windowSeconds?: number;
