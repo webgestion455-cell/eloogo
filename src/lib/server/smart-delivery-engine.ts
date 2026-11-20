@@ -396,7 +396,8 @@ export async function quoteSmartDelivery(input: {
   if (!route || !isFiniteNumber(route.distance) || !isFiniteNumber(route.time)) throw new Error("routing_result_unavailable");
 
   const { data: zones, error: zonesError } = await db.from("delivery_zones")
-    .select("id,name,fee,min_order,geometry_geojson,active").eq("tenant_id", tenant.id).eq("active", true);
+    .select("id,name,fee,min_order,geometry_geojson,active,route_duration_s").eq("tenant_id", tenant.id).eq("active", true)
+    .order("route_duration_s", { ascending: true });
   if (zonesError) throw zonesError;
   const zone = (zones ?? []).find((candidate: any) => candidate.geometry_geojson
     && pointInsideGeoJson([destinationLng!, destinationLat!], candidate.geometry_geojson));
