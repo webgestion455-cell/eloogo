@@ -209,7 +209,7 @@ function Admin() {
         <a href="/app?view=spaces" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><Building2 className="h-4 w-4" />Mes espaces</a>
         <Link to="/compte" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><ShieldCheck className="h-4 w-4" />Mon compte</Link>
         <ThemeToggle className="border-sidebar-border bg-transparent" />
-        <button onClick={async () => { await qc.cancelQueries(); qc.clear(); const { error } = await supabase.auth.signOut({ scope: "global" }); if (error) { toast.error("La déconnexion n’a pas abouti. Réessayez."); return; } window.location.replace("/superadmin-login"); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" />Déconnexion</button>
+        <button onClick={async () => { await qc.cancelQueries(); qc.clear(); const { error } = await supabase.auth.signOut({ scope: "local" }); if (error) { toast.error("La déconnexion n’a pas abouti. Réessayez."); return; } window.location.replace("/superadmin-login"); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent"><LogOut className="h-4 w-4" />Déconnexion</button>
       </div>
     </nav>
   );
