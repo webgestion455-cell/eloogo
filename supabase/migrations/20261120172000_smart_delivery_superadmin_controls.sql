@@ -203,7 +203,7 @@ begin
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if p_country_code !~ '^[A-Z]{2}$'
-     or p_metric not in ('fuel_price_per_liter','inflation_rate','vehicle_operating_cost_per_km')
+     or p_metric not in ('fuel_price_per_liter','inflation_rate')
      or p_value < 0 or p_freshness_seconds < 3600
      or nullif(trim(p_source_name),'') is null
      or nullif(trim(coalesce(p_source_url,'')),'') is null or p_source_url !~ '^https://'
