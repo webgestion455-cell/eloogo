@@ -123,7 +123,6 @@ function PlatformStaffLoginPage() {
 
         <div className="mt-5 flex flex-col items-center gap-3 border-t pt-5 text-sm">
           <Link to="/auth" search={{ mode: "forgot" }} className="font-medium text-primary underline-offset-4 hover:underline">Mot de passe oublié ?</Link>
-          <Link to="/platform-staff-invite/$token" params={{ token: "" }} className="hidden">Invitation</Link>
           <Link to="/auth" className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" /> Connexion des entreprises et de leurs équipes
           </Link>
