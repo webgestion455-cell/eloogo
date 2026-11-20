@@ -313,8 +313,12 @@ begin
     raise exception 'delivery_quote_subtotal_mismatch';
   end if;
   v_new_total := greatest(0, v_old_total - coalesce((select delivery_fee from public.orders where id=v_order_id),0) + v_quote.final_fee);
-  select coalesce(nullif(settings->>'loyalty_rate','')::numeric,0.01)
-    into v_loyalty_rate from public.tenants where id=v_tenant_id;
+  begin
+    select coalesce(nullif(settings->>'loyalty_rate','')::numeric,0.01)
+      into v_loyalty_rate from public.tenants where id=v_tenant_id;
+  exception when others then
+    v_loyalty_rate := 0.01;
+  end;
   v_old_points := floor(coalesce(v_old_total,0) * v_loyalty_rate);
   v_new_points := floor(coalesce(v_new_total,0) * v_loyalty_rate);
 
