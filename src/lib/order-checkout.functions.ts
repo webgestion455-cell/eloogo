@@ -240,6 +240,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       const { data: deliveryProfile, error: deliveryProfileError } = await (db as any)
         .from("delivery_profiles").select("status").eq("tenant_id", tenant.id).maybeSingle();
       if (deliveryProfileError) throw new Error("Impossible de vérifier la configuration de livraison.");
+      if (deliveryProfile?.status === "disabled") throw new Error("La livraison est temporairement indisponible pour cet établissement.");
       smartDeliveryReady = deliveryProfile?.status === "ready";
       if (smartDeliveryReady && !data.deliveryQuoteId) {
         throw new Error("Veuillez vérifier votre adresse pour obtenir un tarif de livraison actualisé.");
