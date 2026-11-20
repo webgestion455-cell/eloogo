@@ -196,10 +196,15 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
     if (job.job_type === "initialize" || job.job_type === "refresh_zones") {
       await initializeTenant(job.tenant_id);
     } else if (job.job_type === "refresh_pricing") {
-      const { data: profile, error } = await db.from("delivery_profiles").select("pricing_config")
-        .eq("tenant_id", job.tenant_id).maybeSingle();
+      const { data: profile, error } = await db.from("delivery_profiles")
+        .select("pricing_config,provider_status").eq("tenant_id", job.tenant_id).maybeSingle();
       if (error) throw error;
-      const active = hasUsablePricing((profile?.pricing_config ?? {}) as Record<string, unknown>);
+      const { count: zoneCount, error: zoneCountError } = await db.from("delivery_zones")
+        .select("id", { count: "exact", head: true }).eq("tenant_id", job.tenant_id)
+        .eq("zone_kind", "isochrone").not("geometry_geojson", "is", null);
+      if (zoneCountError) throw zoneCountError;
+      const active = hasUsablePricing((profile?.pricing_config ?? {}) as Record<string, unknown>)
+        && profile?.provider_status === "healthy" && Number(zoneCount ?? 0) > 0;
       await db.from("delivery_zones").update({ active }).eq("tenant_id", job.tenant_id).eq("zone_kind", "isochrone");
       await db.from("delivery_profiles").update({
         status: active ? "ready" : "needs_configuration",
