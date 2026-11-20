@@ -49,6 +49,25 @@ export const getPublicSite = createServerFn({ method: "GET" })
     }
     if (tenantState?.status !== "active") return null;
 
+    if (["restaurant", "commerce"].includes(publicSite.tenant.sector)) {
+      const { data: deliveryProfile, error: deliveryProfileError } = await (supabaseAdmin as any)
+        .from("delivery_profiles")
+        .select("status,management_mode,provider_status")
+        .eq("tenant_id", publicSite.tenant.id)
+        .maybeSingle();
+      if (deliveryProfileError) {
+        console.error("Unable to resolve public delivery readiness:", deliveryProfileError);
+        throw new Error("public_site_unavailable");
+      }
+      publicSite.smart_delivery = deliveryProfile
+        ? {
+            status: String(deliveryProfile.status),
+            management_mode: String(deliveryProfile.management_mode),
+            provider_status: String(deliveryProfile.provider_status),
+          }
+        : null;
+    }
+
     // Filter the tenant's requested methods against real server-side gateway configuration.
     // The public client must never receive provider secrets, and the site must not offer a
     // method that startOrderCheckout will reject.
@@ -339,6 +358,7 @@ export type PublicSite = {
   categories: { id: string; name: string }[];
   items: { id: string; category_id: string | null; name: string; description?: string; price: number; image_url?: string; allergens: string[] }[];
   zones: { id: string; name: string; fee: number; min_order: number }[];
+  smart_delivery?: { status: string; management_mode: string; provider_status: string } | null;
   reviews: { author: string; rating: number; comment?: string }[];
   records?: { id: string; kind: string; title: string; status: string | null; amount: number | null; data: Record<string, string> }[];
 };
