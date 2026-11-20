@@ -426,6 +426,7 @@ export async function quoteSmartDelivery(input: {
     access_surcharge: priced.accessSurcharge,
     commercial_margin: priced.margin,
     final_fee: finalFee,
+    order_subtotal: input.subtotal,
     breakdown,
     provider_key: "graphhopper",
     confidence: null,
