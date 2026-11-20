@@ -97,7 +97,7 @@ async function initializeTenant(tenantId: string) {
     fetched_at: new Date().toISOString(),
     properties: origin.properties,
   };
-  const normalizeCountry = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase().trim();
+  const normalizeCountry = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
   const countryCode = COUNTRIES.find((country) => normalizeCountry(country.name) === normalizeCountry(tenant.country))?.code
     ?? (/^[A-Z]{2}$/.test(String(tenant.country)) ? String(tenant.country).toUpperCase() : profile?.country_code ?? null);
   const { data: providerSettings } = await db.from("delivery_provider_settings")
