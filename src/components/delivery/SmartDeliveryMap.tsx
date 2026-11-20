@@ -71,7 +71,7 @@ export function SmartDeliveryMap({ origin, zones, routes = [], className }: { or
       const coordinates = route.geometry.type === "LineString"
         ? route.geometry.coordinates as [number, number][]
         : (route.geometry.coordinates as [number, number][][]).flat();
-      const destination = coordinates.at(-1);
+      const destination = coordinates[coordinates.length - 1];
       if (destination) L.circleMarker([destination[1], destination[0]], { radius: 4, color: "#0284c7", fillOpacity: 1 }).addTo(layer);
       routeLayer.bindTooltip("Itinéraire récent");
     }
