@@ -269,6 +269,8 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
 export async function runSmartDeliveryMaintenance() {
   const db = supabaseAdmin as any;
   const now = new Date().toISOString();
+  const { error: freshnessError } = await db.rpc("reconcile_smart_delivery_economic_freshness");
+  if (freshnessError) console.error("[smart-delivery] economic freshness reconciliation failed", freshnessError.code);
   const { data: dueProfiles } = await db.from("delivery_profiles").select("tenant_id")
     .eq("status", "ready").eq("management_mode", "automatic").lte("next_refresh_at", now).limit(100);
   if (dueProfiles?.length) {
