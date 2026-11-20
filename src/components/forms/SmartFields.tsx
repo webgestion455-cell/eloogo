@@ -36,88 +36,189 @@ type PhotonFeature = {
     name?: string; street?: string; housenumber?: string; postcode?: string;
     city?: string; town?: string; village?: string; municipality?: string;
     county?: string; state?: string; country?: string; countrycode?: string;
+    osm_id?: number | string;
   };
 };
 
-/** Address autocomplete with Photon/OSM, abortable requests and a country-aware query. */
+type AddressSuggestion = {
+  id: string;
+  label: string;
+  address: string;
+  city: string;
+  lat: number;
+  lon: number;
+};
+
+/**
+ * Address autocomplete powered by the same free public Photon/OpenStreetMap
+ * geocoder used in Moonyp. Supports country-aware results, keyboard navigation,
+ * cancellable requests and manual entry when the public service is unavailable.
+ */
 export function AddressAutocomplete({ value, country, onChange, onPick }: {
   value: string; country: string; onChange: (v: string) => void;
   onPick: (p: { address: string; city: string; lat: number; lon: number }) => void;
 }) {
-  const [items, setItems] = useState<Array<{ id: string; label: string; address: string; city: string; lat: number; lon: number }>>([]);
+  const [items, setItems] = useState<AddressSuggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [searchError, setSearchError] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
   const skip = useRef(false);
   const query = value.trim();
 
   useEffect(() => {
-    if (skip.current) { skip.current = false; return; }
-    if (query.length < 3) { setItems([]); setOpen(false); setSearchError(false); setLoading(false); return; }
-    const ctl = new AbortController();
+    if (skip.current) {
+      skip.current = false;
+      return;
+    }
+    if (query.length < 3) {
+      setItems([]);
+      setOpen(false);
+      setSearchError(false);
+      setLoading(false);
+      setHighlight(-1);
+      return;
+    }
+
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true);
       setSearchError(false);
       try {
         const selectedCountry = findCountry(country);
-        const params = new URLSearchParams({ q: query, lang: "fr", limit: "8", countrycode: selectedCountry.code.toLowerCase() });
+        const params = new URLSearchParams({
+          q: query,
+          limit: "6",
+          lang: "fr",
+          countrycode: selectedCountry.code.toLowerCase(),
+        });
         const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, {
-          signal: ctl.signal,
-          headers: { Accept: "application/geo+json" },
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
         });
         if (!response.ok) throw new Error("address_lookup_failed");
+
         const result = await response.json() as { features?: PhotonFeature[] };
         const normalized = (result.features ?? []).flatMap((feature, index) => {
           const p = feature.properties ?? {};
           const coords = feature.geometry?.coordinates;
-          if (!coords || coords.length < 2 || !Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return [];
-          const countryCode = (p.countrycode ?? "").toLowerCase();
-          if (countryCode && country && countryCode !== country.toLowerCase()) return [];
+          if (!coords || !Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return [];
+
+          const resultCountry = (p.countrycode ?? "").toLowerCase();
+          if (resultCountry && selectedCountry.code && resultCountry !== selectedCountry.code.toLowerCase()) return [];
+
           const city = p.city || p.town || p.village || p.municipality || p.county || "";
-          const street = [p.housenumber, p.street].filter(Boolean).join(" ");
-          const address = [p.name, street, p.postcode, city, p.state, p.country]
-            .filter((part, i, all) => Boolean(part) && all.indexOf(part) === i).join(", ");
-          const label = [p.name, street, p.postcode, city, p.state, p.country]
-            .filter((part, i, all) => Boolean(part) && all.indexOf(part) === i).join(", ");
-          return [{ id: `${coords[0]}:${coords[1]}:${index}`, label: label || address, address: address || label, city, lon: coords[0], lat: coords[1] }];
+          const street = [p.housenumber, p.street || p.name].filter(Boolean).join(" ");
+          const parts = [street, p.postcode, city, p.state, p.country]
+            .filter((part, i, all) => Boolean(part) && all.indexOf(part) === i);
+          const address = parts.join(", ");
+          if (!address) return [];
+
+          return [{
+            id: `${p.osm_id ?? index}-${coords[0]}-${coords[1]}`,
+            label: address,
+            address,
+            city,
+            lon: coords[0],
+            lat: coords[1],
+          }];
         });
-        setItems(normalized);
-        setOpen(normalized.length > 0);
+
+        const unique = normalized.filter((item, index, all) =>
+          all.findIndex((other) => other.address === item.address) === index
+        );
+        setItems(unique);
+        setOpen(unique.length > 0);
+        setHighlight(-1);
+        setSearchError(unique.length === 0);
       } catch (error) {
-        if (!ctl.signal.aborted) { setItems([]); setOpen(false); setSearchError(true); }
+        if (!controller.signal.aborted) {
+          setItems([]);
+          setOpen(false);
+          setSearchError(true);
+        }
       } finally {
-        if (!ctl.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
-    }, 350);
-    return () => { window.clearTimeout(timer); ctl.abort(); };
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [query, country]);
+
+  const choose = (place: AddressSuggestion) => {
+    skip.current = true;
+    onPick({ address: place.address, city: place.city, lat: place.lat, lon: place.lon });
+    setItems([]);
+    setOpen(false);
+    setSearchError(false);
+    setHighlight(-1);
+  };
 
   return (
     <div className="relative">
-      <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-      <Input className="pl-9" placeholder="Commencez à taper votre adresse…" autoComplete="street-address" value={value}
-        aria-autocomplete="list" aria-expanded={open && items.length > 0}
-        onChange={(e) => onChange(e.target.value)}
+      <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Input
+        className="pl-9"
+        placeholder="Commencez à taper votre adresse…"
+        autoComplete="street-address"
+        value={value}
+        aria-label="Adresse"
+        aria-autocomplete="list"
+        aria-expanded={open && items.length > 0}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+          setHighlight(-1);
+        }}
         onFocus={() => { if (items.length) setOpen(true); }}
-        onBlur={() => window.setTimeout(() => setOpen(false), 180)} />
-      {loading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+        onBlur={() => window.setTimeout(() => setOpen(false), 180)}
+        onKeyDown={(e) => {
+          if (!open || items.length === 0) {
+            if (e.key === "ArrowDown" && items.length > 0) setOpen(true);
+            return;
+          }
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setHighlight((current) => Math.min(current + 1, items.length - 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setHighlight((current) => Math.max(current - 1, 0));
+          } else if (e.key === "Enter" && highlight >= 0) {
+            e.preventDefault();
+            choose(items[highlight]);
+          } else if (e.key === "Escape") {
+            setOpen(false);
+            setHighlight(-1);
+          }
+        }}
+      />
+      {loading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />}
       {open && items.length > 0 && (
         <ul role="listbox" aria-label="Suggestions d’adresses" className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border bg-popover p-1 shadow-lg">
-          {items.map((place) => (
-            <li key={place.id} role="option" aria-selected={false}>
-              <button type="button" className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+          {items.map((place, index) => (
+            <li key={place.id} role="option" aria-selected={index === highlight}>
+              <button
+                type="button"
+                className={`w-full rounded-md px-3 py-2 text-left text-sm focus-visible:outline-none ${index === highlight ? "bg-muted" : "hover:bg-muted"}`}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  skip.current = true;
-                  onPick({ address: place.address, city: place.city, lat: place.lat, lon: place.lon });
-                  setOpen(false);
-                }}>{place.label}</button>
+                onMouseEnter={() => setHighlight(index)}
+                onClick={() => choose(place)}
+              >
+                <span className="block">{place.label}</span>
+              </button>
             </li>
           ))}
         </ul>
       )}
-      {searchError && <p role="status" className="mt-1 text-xs text-muted-foreground">Les suggestions ne sont pas disponibles pour le moment. Vous pouvez saisir votre adresse manuellement.</p>}
-      <p className="mt-1 text-[11px] text-muted-foreground">Résultats cartographiques OpenStreetMap</p>
+      {searchError && query.length >= 3 && !loading && (
+        <p role="status" className="mt-1 text-xs text-muted-foreground">
+          Aucune suggestion disponible. Vous pouvez saisir votre adresse manuellement.
+        </p>
+      )}
+      <p className="mt-1 text-[11px] text-muted-foreground">Suggestions cartographiques OpenStreetMap</p>
     </div>
   );
 }
