@@ -72,6 +72,8 @@ export function calculateDeliveryPrice(
   countryMaximum?: number | null,
   fuelObservation?: { value: number; source_name: string; source_url: string | null; observed_at: string; currency: string } | null,
 ) {
+  const usesFuelObservation = config.use_fuel_observation === true;
+  if (usesFuelObservation && !fuelObservation) throw new Error("delivery_economic_data_stale");
   if (!hasUsablePricing(config, Boolean(fuelObservation)) || !isFiniteNumber(distanceMeters) || distanceMeters < 0
     || !isFiniteNumber(durationMilliseconds) || durationMilliseconds < 0
     || !isFiniteNumber(subtotal) || subtotal < 0) {
@@ -80,7 +82,6 @@ export function calculateDeliveryPrice(
   const distanceKm = distanceMeters / 1000;
   const durationMinutes = durationMilliseconds / 60_000;
   const baseFee = Number(config.base_fee);
-  const usesFuelObservation = config.use_fuel_observation === true;
   if (usesFuelObservation && (!fuelObservation || fuelObservation.currency.toUpperCase() !== currency.toUpperCase())) {
     throw new Error("delivery_economic_data_stale");
   }
