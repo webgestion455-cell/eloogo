@@ -135,7 +135,25 @@ function Billing() {
       </div>
       <section className="mt-10 min-w-0 border-t border-border/70 pt-5">
         <h2 className="font-semibold">Factures</h2>
-        {data?.invoices.length ? <ul className="mt-3 divide-y text-sm">{data.invoices.map((i) => <li key={i.id} className="flex justify-between py-2"><span>{formatDateTime(i.created_at, tenant.locale)} · {statusText(i.status, tenant.locale)}</span><span className="flex gap-3">{i.amount} {i.currency}{i.hosted_url && <a href={i.hosted_url} target="_blank" rel="noreferrer" className="underline">Voir</a>}</span></li>)}</ul> : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
+        {data?.invoices.length ? (
+          <div className="mt-3 overflow-x-auto rounded-xl border border-border/80">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground">
+                <tr><th scope="col" className="px-4 py-3 text-left font-medium">Date</th><th scope="col" className="px-4 py-3 text-left font-medium">Statut</th><th scope="col" className="px-4 py-3 text-right font-medium">Montant</th><th scope="col" className="px-4 py-3 text-right font-medium">Document</th></tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {data.invoices.map((i) => (
+                  <tr key={i.id} className="transition-colors hover:bg-muted/20">
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums">{formatDateTime(i.created_at, tenant.locale)}</td>
+                    <td className="px-4 py-3">{statusText(i.status, tenant.locale)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{i.amount} {i.currency}</td>
+                    <td className="px-4 py-3 text-right">{i.hosted_url ? <a href={i.hosted_url} target="_blank" rel="noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">Consulter</a> : <span className="text-muted-foreground">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="mt-2 text-sm text-muted-foreground">Aucune facture pour l'instant.</p>}
       </section>
     </>
   );
