@@ -107,7 +107,7 @@ export function GenericDashboard() {
       <h1 className="text-3xl font-semibold">Bonjour</h1>
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map(([k, v, to]) => {
-          const inner = <><p className="text-xs text-muted-foreground">{k}</p><p className="mt-2 text-2xl font-semibold">{v}</p></>;
+          const inner = <div className="flex min-w-0 items-start justify-between gap-3"><p className="min-w-0 flex-1 text-xs leading-5 text-muted-foreground">{k}</p><p className="shrink-0 text-right text-xl font-semibold tabular-nums sm:text-2xl">{v}</p></div>;
           return to ? <Link key={k} to={`/app/$slug/m/${to}` as "/app/$slug"} params={{ slug: tenant.slug }} className="rounded-2xl border bg-card p-5 transition hover:shadow-soft">{inner}</Link>
             : <div key={k} className="rounded-2xl border bg-card p-5">{inner}</div>;
         })}
