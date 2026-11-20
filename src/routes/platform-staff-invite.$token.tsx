@@ -33,7 +33,7 @@ function PlatformStaffInvitePage() {
     const {error}=await supabase.rpc("accept_platform_staff_invitation",{p_token_hash:tokenHash});
     if(error){toast.error(error.message.includes("email_mismatch")?"Cette invitation ne correspond pas à votre adresse e-mail.":error.message.includes("email_not_verified")?"Vérifiez d’abord votre adresse e-mail avec le code reçu.":"L’invitation est invalide, expirée ou déjà utilisée.");setOtp(null);return;}
     toast.success("Adresse vérifiée et accès équipe activé.");
-    window.location.href="/app";
+    window.location.replace((invite.departments ?? []).includes("recruitment") ? "/admin-opportunites" : "/staff");
   }
   async function submit(e:React.FormEvent){
     e.preventDefault(); if(!invite?.email)return; setBusy(true);
