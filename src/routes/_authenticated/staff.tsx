@@ -144,14 +144,14 @@ function PlatformStaffWorkspace() {
   }, []);
 
   if (profile.isLoading) return <main className="grid min-h-[60vh] place-items-center"><LoaderCircle className="h-7 w-7 animate-spin text-primary"/></main>;
-  if (profile.isError || !profile.data?.active) return <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-4 text-center"><div><Building2 className="mx-auto h-10 w-10 text-muted-foreground"/><h1 className="mt-4 text-xl font-semibold">Accès réservé aux agents ElooGo</h1><p className="mt-2 text-sm text-muted-foreground">Cet espace n’est pas ouvert à l’inscription libre. Il est accessible uniquement après acceptation d’une invitation ElooGo valide et activation du compte par le système.</p><Button asChild className="mt-5"><Link to="/app">Retour</Link></Button></div></main>;
+  if (profile.isError || !profile.data?.active) return <main className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-4 text-center"><div><Building2 className="mx-auto h-10 w-10 text-muted-foreground"/><h1 className="mt-4 text-xl font-semibold">Accès réservé aux agents ElooGo</h1><p className="mt-2 text-sm text-muted-foreground">Cet espace n’est pas ouvert à l’inscription libre. Il est accessible uniquement après acceptation d’une invitation ElooGo valide et activation du compte par le système.</p><Button asChild className="mt-5"><Link to="/platform-staff-login">Retour à la connexion agents</Link></Button></div></main>;
 
   const primaryDepartment = departments[0] ?? profile.data.department;
   const config = DEPT[primaryDepartment] ?? { title: primaryDepartment.replaceAll("_", " "), description: "Espace de travail sécurisé de votre département ElooGo.", icon: Activity };
   const Icon = config.icon;
   const select = (next: WorkspaceSection) => { setSection(next); setShowMore(false); };
   const mobilePrimary = (["overview", "department", canSupport ? "inboxBusinesses" : canSecurity ? "security" : canFinance ? "finance" : canRecruitment ? "recruitment" : "profile"] as WorkspaceSection[]).filter((id, index, all) => available.includes(id) && all.indexOf(id) === index).slice(0, 3);
-  const signOut = async () => { const { error } = await supabase.auth.signOut({ scope: "local" }); if (error) { toast.error("La déconnexion n’a pas abouti. Réessayez."); return; } window.location.replace("/auth"); };
+  const signOut = async () => { const { error } = await supabase.auth.signOut({ scope: "local" }); if (error) { toast.error("La déconnexion n’a pas abouti. Réessayez."); return; } window.location.replace("/platform-staff-login"); };
   return <div className="min-h-[100dvh] min-w-0 bg-muted/20 lg:flex">
     <aside className="hidden w-64 shrink-0 border-r bg-background lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col">
       <div className="border-b p-5"><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">ElooGo</p><p className="mt-2 text-lg font-semibold">Espace Agents</p><p className="mt-1 text-xs text-muted-foreground">Accès selon vos départements et permissions</p></div>
