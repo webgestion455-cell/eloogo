@@ -1207,10 +1207,10 @@ function Checkout({
     () =>
       [
         table ? "dine_in" : null,
-        tenant.accepts_delivery ? "delivery" : null,
+        tenant.accepts_delivery && site.smart_delivery?.status !== "disabled" ? "delivery" : null,
         tenant.accepts_takeaway ? "takeaway" : null,
       ].filter(Boolean) as ("dine_in" | "delivery" | "takeaway")[],
-    [table, tenant, site.zones]
+    [table, tenant, site.zones, site.smart_delivery]
   );
 
   const [type, setType] = useState<"dine_in" | "delivery" | "takeaway">(types[0] ?? "takeaway");
