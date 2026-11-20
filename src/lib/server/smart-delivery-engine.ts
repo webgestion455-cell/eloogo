@@ -277,6 +277,7 @@ async function initializeTenant(tenantId: string) {
     },
     last_geocoded_at: new Date().toISOString(),
     last_zone_refresh_at: new Date().toISOString(),
+    next_refresh_at: new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString(),
     last_error_code: ready ? null : "pricing_parameters_missing",
     last_error_at: ready ? null : new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -335,6 +336,15 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
 export async function runSmartDeliveryMaintenance() {
   const db = supabaseAdmin as any;
   const now = new Date().toISOString();
+  const { data: dueProfiles } = await db.from("delivery_profiles").select("tenant_id")
+    .eq("status", "ready").eq("management_mode", "automatic").lte("next_refresh_at", now).limit(100);
+  if (dueProfiles?.length) {
+    await db.from("delivery_engine_jobs").insert(dueProfiles.map((profile: { tenant_id: string }) => ({
+      tenant_id: profile.tenant_id,
+      job_type: "refresh_zones",
+      payload: { reason: "scheduled_weekly_refresh" },
+    }))).select("id");
+  }
   const { data: staleRoutes } = await db.from("delivery_route_cache").select("id").lt("expires_at", now).limit(500);
   if (staleRoutes?.length) {
     await db.from("delivery_route_cache").delete().in("id", staleRoutes.map((row: { id: string }) => row.id));
