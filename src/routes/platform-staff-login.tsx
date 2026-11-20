@@ -25,7 +25,6 @@ function PlatformStaffLogin() {
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(true);
   const [message, setMessage] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
 
   async function confirmStaff(userId?: string) {
     if (userId) {
@@ -102,13 +101,12 @@ function PlatformStaffLogin() {
           <p className="mt-2 text-center text-sm text-muted-foreground">Connectez-vous avec les identifiants de votre invitation.</p>
           <form onSubmit={submit} className="mt-7 space-y-4">
             <div className="space-y-1.5"><Label htmlFor="agent-email">Adresse e-mail</Label><div className="relative"><Mail className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground"/><Input id="agent-email" type="email" autoComplete="username" value={email} onChange={event=>setEmail(event.target.value)} placeholder="agent@eloogo.app" required className="h-11 pl-10"/></div></div>
-            <div className="space-y-1.5"><Label htmlFor="agent-password">Mot de passe</Label><div className="relative"><Input id="agent-password" type={showPassword?"text":"password"} autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)} placeholder="Votre mot de passe" required className="h-11 pr-20"/><button type="button" onClick={()=>setShowPassword(value=>!value)} className="absolute right-3 top-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">{showPassword?"Masquer":"Afficher"}</button></div></div>
+            <div className="space-y-1.5"><Label htmlFor="agent-password">Mot de passe</Label><Input id="agent-password" type="password" autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)} placeholder="Votre mot de passe" required className="h-11"/></div>
             <Button type="submit" className="h-11 w-full font-semibold" disabled={busy || checking}>{busy ? "Vérification…" : <>Accéder à mon espace <ArrowRight className="h-4 w-4"/></>}</Button>
           </form>
           {message && <p role="alert" aria-live="polite" className="mt-4 text-sm text-destructive">{message}</p>}
           <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted-foreground"><span className="h-px flex-1 bg-border"/>Accès réservé<span className="h-px flex-1 bg-border"/></div>
           <p className="text-center text-xs leading-5 text-muted-foreground">Vous avez oublié votre mot de passe ? <Link to="/auth" search={{mode:"forgot"}} className="font-semibold text-primary underline-offset-4 hover:underline">Réinitialiser par code e-mail</Link></p>
-          <div className="mt-6 border-t pt-4 text-center"><Link to="/auth" className="text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline">Connexion des entreprises et de leurs équipes</Link></div>
         </div>
       </main>
     </div>
