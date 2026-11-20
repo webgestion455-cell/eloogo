@@ -37,12 +37,15 @@ function Delivery() {
   const { data } = useQuery({
     queryKey: ["delivery", tenant.id],
     queryFn: async () => {
-      const [z, d, p] = await Promise.all([
+      const [z, d, p, q] = await Promise.all([
         db.from("delivery_zones").select("*").eq("tenant_id", tenant.id).order("name"),
         db.from("drivers").select("*").eq("tenant_id", tenant.id).order("created_at"),
         (db as any).from("delivery_profiles").select("*").eq("tenant_id", tenant.id).maybeSingle(),
+        (db as any).from("delivery_quotes")
+          .select("id,source_metadata,created_at,route_distance_m,route_duration_s,final_fee,currency")
+          .eq("tenant_id", tenant.id).order("created_at", { ascending: false }).limit(20),
       ]);
-      return { zones: z.data ?? [], drivers: (d.data ?? []) as unknown as DriverProfile[], profile: p.data ?? null };
+      return { zones: z.data ?? [], drivers: (d.data ?? []) as unknown as DriverProfile[], profile: p.data ?? null, quotes: q.data ?? [] };
     },
   });
   useEffect(() => {
@@ -204,6 +207,7 @@ function Delivery() {
             className="h-[300px] sm:h-[380px]"
             origin={{ lat: Number(data.profile.origin_lat), lng: Number(data.profile.origin_lng) }}
             zones={(data.zones ?? []).filter((item: any) => Boolean(item.geometry_geojson)).map((item: any) => ({ id: item.id, name: item.name, geometry_geojson: item.geometry_geojson, active: item.active }))}
+            routes={(data.quotes ?? []).filter((quote: any) => Boolean(quote.source_metadata?.route_geometry)).slice(0, 10).map((quote: any) => ({ id: quote.id, geometry: quote.source_metadata.route_geometry }))}
           />
         ) : (
           <div className="grid min-h-48 place-items-center rounded-xl border border-dashed bg-muted/20 p-6 text-center">
