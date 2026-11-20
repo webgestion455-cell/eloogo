@@ -116,8 +116,8 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
           idempotencyKey: "eloogo-contact-reply-" + parsed.data.contactMessageId + "-" + Date.now(),
         });
         if (!result.ok) {
-          await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, delivery_status: "failed", delivery_error: String(result.error || "Échec Cloudflare Email Sending").slice(0, 500) });
-          return Response.json({ error: "Cloudflare Email Sending n’a pas pu envoyer l’e-mail. Vérifiez la configuration et réessayez." }, { status: 502 });
+          await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, delivery_status: "failed", delivery_error: String(result.error || "Échec Resend").slice(0, 500) });
+          return Response.json({ error: "Resend n’a pas pu envoyer l’e-mail. Vérifiez la configuration et réessayez." }, { status: 502 });
         }
         const { error: historyError } = await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, provider_message_id: result.id || null, delivery_status: "sent" });
         if (historyError) return Response.json({ error: "E-mail envoyé, mais l’enregistrement de l’historique a échoué. Contactez l’administrateur." }, { status: 502 });
