@@ -42,7 +42,7 @@ export const createSubscriptionCheckout = createServerFn({ method: "POST" })
       client_reference_id: data.tenantId,
       "metadata[tenant_id]": data.tenantId, "metadata[plan]": data.plan, "metadata[cycle]": data.cycle, "metadata[region]": data.region, "metadata[currency]": currency,
       "subscription_data[metadata][tenant_id]": data.tenantId, "subscription_data[metadata][plan]": data.plan, "subscription_data[metadata][cycle]": data.cycle, "subscription_data[metadata][region]": data.region, "subscription_data[metadata][currency]": currency,
-      success_url: `${origin}/paiement/attente?session_id={CHECKOUT_SESSION_ID}&retry_to=${encodeURIComponent(retryTo)}`,
+      success_url: `${origin}/paiement/attente?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}`,
     });
     const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
