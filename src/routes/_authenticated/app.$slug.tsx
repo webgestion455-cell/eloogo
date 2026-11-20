@@ -152,7 +152,7 @@ function TenantLayout() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    const { error } = await supabase.auth.signOut({ scope: "global" });
+    const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) {
       toast.error("La déconnexion n’a pas abouti. Réessayez.");
       return;
