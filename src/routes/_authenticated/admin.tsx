@@ -408,7 +408,7 @@ function MonitoringView({ maintenance, go }: { maintenance: boolean; go: (s: Sec
 }
 
 function Kpi({ icon: Icon, label, value, hint }: { icon: typeof Users; label: string; value: React.ReactNode; hint?: string }) {
-  return <div className="min-w-0 rounded-2xl border bg-background p-4 shadow-soft sm:p-5"><div className="flex items-center justify-between"><p className="truncate text-xs text-muted-foreground">{label}</p><Icon className="h-4 w-4 shrink-0 text-pink" /></div><p className="mt-2 truncate text-2xl font-semibold tracking-tight">{value ?? "—"}</p>{hint && <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p>}</div>;
+  return <div className="min-w-0 rounded-2xl border bg-background p-4 shadow-soft sm:p-5"><div className="flex min-w-0 items-start justify-between gap-3"><div className="min-w-0 flex-1"><p className="text-xs leading-5 text-muted-foreground">{label}</p>{hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}</div><p className="shrink-0 text-right text-xl font-semibold tabular-nums tracking-tight sm:text-2xl">{value ?? "—"}</p></div><Icon className="mt-2 h-4 w-4 text-pink" /></div>;
 }
 
 function Bars({ data }: { data: Record<string, number> }) {
