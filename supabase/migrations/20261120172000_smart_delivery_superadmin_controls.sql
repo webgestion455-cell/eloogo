@@ -157,7 +157,7 @@ begin
   values (p_provider_key,p_enabled,case when p_enabled then 'not_configured' else 'disabled' end,coalesce(p_public_config,'{}'::jsonb),auth.uid(),now())
   on conflict (provider_key) do update
     set enabled=excluded.enabled,
-        status=case when excluded.enabled then public.delivery_provider_settings.status else 'disabled' end,
+        status=case when excluded.enabled then 'not_configured' else 'disabled' end,
         public_config=excluded.public_config,updated_by=excluded.updated_by,updated_at=now();
   if p_provider_key='graphhopper' and not p_enabled then
     update public.delivery_profiles set status='disabled',provider_status='disabled',updated_at=now()
