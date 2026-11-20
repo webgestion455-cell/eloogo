@@ -150,7 +150,7 @@ begin
   if not public.has_role(auth.uid(), 'admin') or coalesce(auth.jwt()->>'aal','') <> 'aal2' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  if p_provider_key not in ('graphhopper','photon','openstreetmap') then
+  if p_provider_key <> 'graphhopper' then
     raise exception 'invalid_delivery_provider' using errcode = '22023';
   end if;
   insert into public.delivery_provider_settings(provider_key,enabled,status,public_config,updated_by,updated_at)
