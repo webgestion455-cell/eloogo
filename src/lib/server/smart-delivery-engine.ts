@@ -300,7 +300,7 @@ export async function quoteSmartDelivery(input: {
   if (Number(zone.min_order ?? 0) > input.subtotal) throw new Error("delivery_minimum_order_not_met");
 
   const config = (profile.pricing_config ?? {}) as Record<string, unknown>;
-  const currency = String(tenant.currency ?? profile.currency ?? "XOF").toUpperCase();
+  const currency = String(tenant.currency ?? profile.currency ?? "XOF").trim().toUpperCase();
   const fuelObservation = config.use_fuel_observation === true
     ? await getFreshFuelObservation(db, profile.country_code ?? null, currency)
     : null;
