@@ -163,10 +163,14 @@ drop policy if exists "delivery audit tenant read" on public.delivery_audit_even
 create policy "delivery audit tenant read" on public.delivery_audit_events
   for select to authenticated using (public.has_tenant_permission(tenant_id, 'delivery.manage'));
 
+drop policy if exists "delivery quote tenant read" on public.delivery_quotes;
+create policy "delivery quote tenant read" on public.delivery_quotes
+  for select to authenticated using (public.has_tenant_permission(tenant_id, 'delivery.manage'));
+
 revoke all on public.delivery_profiles, public.delivery_quotes, public.delivery_economic_observations,
   public.delivery_engine_jobs, public.delivery_audit_events from anon, authenticated;
 grant select, update on public.delivery_profiles to authenticated;
-grant select on public.delivery_audit_events to authenticated;
+grant select on public.delivery_quotes, public.delivery_audit_events to authenticated;
 grant all on public.delivery_profiles, public.delivery_quotes, public.delivery_economic_observations,
   public.delivery_engine_jobs, public.delivery_audit_events to service_role;
 
