@@ -313,11 +313,11 @@ function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: 
     blue: "bg-sky-50 text-sky-700 border-sky-100",
   }[tone];
   return (
-    <div className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm">
-      <span className={`grid h-11 w-11 place-items-center rounded-xl border ${styles}`}>{icon}</span>
-      <div>
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <p className="mt-0.5 text-2xl font-bold tracking-tight">{value}</p>
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm">
+      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${styles}`}>{icon}</span>
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+        <p className="min-w-0 text-xs font-medium leading-5 text-muted-foreground">{label}</p>
+        <p className="shrink-0 text-xl font-bold tabular-nums tracking-tight sm:text-2xl">{value}</p>
       </div>
     </div>
   );
