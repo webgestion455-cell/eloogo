@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { COUNTRIES } from "@/lib/countries";
 
 type GeoFeature = { type?: string; geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> };
 type Point = [number, number];
