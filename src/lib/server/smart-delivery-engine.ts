@@ -268,9 +268,14 @@ async function initializeTenant(tenantId: string) {
       last_error_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("tenant_id", tenantId);
-    await db.from("delivery_provider_settings").upsert({
-      provider_key: "graphhopper", enabled: true, status: "not_configured", public_config: {},
-    }, { onConflict: "provider_key" });
+    if (providerSettings) {
+      await db.from("delivery_provider_settings").update({ status: "not_configured", updated_at: new Date().toISOString() })
+        .eq("provider_key", "graphhopper");
+    } else {
+      await db.from("delivery_provider_settings").insert({
+        provider_key: "graphhopper", enabled: true, status: "not_configured", public_config: {},
+      });
+    }
     return;
   }
 
@@ -308,9 +313,14 @@ async function initializeTenant(tenantId: string) {
   }
 
   const ready = pricingReady;
-  await db.from("delivery_provider_settings").upsert({
-    provider_key: "graphhopper", enabled: true, status: "healthy", public_config: {},
-  }, { onConflict: "provider_key" });
+  if (providerSettings) {
+    await db.from("delivery_provider_settings").update({ status: "healthy", updated_at: new Date().toISOString() })
+      .eq("provider_key", "graphhopper");
+  } else {
+    await db.from("delivery_provider_settings").insert({
+      provider_key: "graphhopper", enabled: true, status: "healthy", public_config: {},
+    });
+  }
   await db.from("delivery_profiles").update({
     status: ready ? "ready" : "needs_configuration",
     provider_key: "graphhopper",
