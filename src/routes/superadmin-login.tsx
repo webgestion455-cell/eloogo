@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Fingerprint, ShieldCheck, LockKeyhole, ArrowRight } from "lucide-react";
 import { Logo } from "@/components/Logo";
@@ -119,7 +119,6 @@ function SuperAdminLogin() {
           </Button>
           {message && <p role="alert" className="mt-4 text-sm text-destructive" aria-live="polite">{message}</p>}
           <p className="mt-5 text-center text-xs leading-5 text-muted-foreground">Les autorisations Super Admin et la vérification renforcée restent obligatoires pour accéder au tableau de bord.</p>
-          <div className="mt-6 border-t pt-4 text-center"><Link to="/auth" className="text-sm text-muted-foreground underline-offset-4 hover:text-primary hover:underline">Retour à la connexion des entreprises</Link></div>
         </div>
       </div>
     </div>
