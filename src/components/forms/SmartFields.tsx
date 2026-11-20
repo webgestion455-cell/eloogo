@@ -45,7 +45,7 @@ type AddressSuggestion = {
 };
 
 /** Address autocomplete using the same Photon endpoint and request format as Moonyp. */
-export function AddressAutocomplete({ value, country: _country, onChange, onPick }: {
+export function AddressAutocomplete({ value, country, onChange, onPick }: {
   value: string; country: string; onChange: (v: string) => void;
   onPick: (p: { address: string; city: string; lat: number; lon: number }) => void;
 }) {
