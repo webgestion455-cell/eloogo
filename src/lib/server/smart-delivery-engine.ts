@@ -47,7 +47,7 @@ async function geocodeTenant(address: string, city: string, country: string) {
 async function fetchIsochrones(lat: number, lng: number, apiKey: string, vehicle: string): Promise<GeoFeature[]> {
   const endpoint = new URL("https://graphhopper.com/api/1/isochrone");
   endpoint.searchParams.set("point", `${lat},${lng}`);
-  endpoint.searchParams.set("time_limit", "1800");
+  endpoint.searchParams.set("time_limit", "900");
   endpoint.searchParams.set("buckets", "3");
   endpoint.searchParams.set("profile", vehicle);
   endpoint.searchParams.set("type", "geojson");
@@ -153,7 +153,7 @@ async function initializeTenant(tenantId: string) {
   const vehicle = String(profile?.default_vehicle || "car");
   const generated = await fetchIsochrones(origin.lat, origin.lng, apiKey, vehicle);
   for (let index = 0; index < generated.length; index++) {
-    const minutes = [10, 20, 30][index]!;
+    const minutes = [5, 10, 15][index]!;
     const feature = generated[index]!;
     const zoneCode = `isochrone_${minutes}m`;
     const zonePayload = {
