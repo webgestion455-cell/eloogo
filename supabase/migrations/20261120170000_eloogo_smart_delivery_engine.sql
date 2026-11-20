@@ -182,6 +182,11 @@ set search_path = public
 as $$
 begin
   if new.sector in ('restaurant','commerce') then
+    if new.sector='commerce' and not ('delivery'=any(coalesce(new.enabled_modules, array[]::text[]))) then
+      update public.tenants
+         set enabled_modules=array_append(coalesce(enabled_modules,array[]::text[]),'delivery')
+       where id=new.id;
+    end if;
     insert into public.delivery_profiles(tenant_id, status, currency, locality, source_metadata)
     values (new.id, 'queued', coalesce(nullif(new.currency,''),'XOF'), new.city,
       jsonb_build_object('address_present', nullif(trim(coalesce(new.address,'')), '') is not null,
@@ -400,3 +405,9 @@ select p.tenant_id,'initialize',jsonb_build_object('reason','smart_delivery_roll
   join public.tenants t on t.id=p.tenant_id
  where t.status='active' and t.sector in ('restaurant','commerce')
 on conflict do nothing;
+
+-- Commerce tenants receive the existing delivery module in navigation; no other sector is changed.
+update public.tenants
+   set enabled_modules=array_append(coalesce(enabled_modules,array[]::text[]),'delivery')
+ where sector='commerce'
+   and not ('delivery'=any(coalesce(enabled_modules,array[]::text[])));
