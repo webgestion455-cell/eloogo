@@ -34,11 +34,32 @@ export function pointInsideGeoJson(point: Point, geometry: { type?: string; coor
   return false;
 }
 
-function hasUsablePricing(config: Record<string, unknown>): boolean {
+async function getFreshFuelObservation(db: any, countryCode: string | null, currency: string) {
+  if (!countryCode) return null;
+  const { data, error } = await db.from("delivery_economic_observations")
+    .select("value,unit,currency,source_name,source_url,observed_at,fetched_at,freshness_seconds,confidence")
+    .eq("country_code", countryCode).eq("metric", "fuel_price_per_liter")
+    .order("observed_at", { ascending: false }).limit(1).maybeSingle();
+  if (error || !data || data.unit !== "currency/liter"
+    || String(data.currency ?? "").toUpperCase() !== currency.toUpperCase()) return null;
+  const freshnessMs = Math.max(3600, Number(data.freshness_seconds ?? 86400)) * 1000;
+  const now = Date.now();
+  if (now - new Date(data.fetched_at).getTime() > freshnessMs
+    || now - new Date(data.observed_at).getTime() > freshnessMs) return null;
+  return data;
+}
+
+function hasUsablePricing(config: Record<string, unknown>, fuelAvailable = false): boolean {
   const base = Number(config.base_fee);
   const costPerKm = Number(config.cost_per_km);
   const costPerMinute = Number(config.cost_per_minute);
-  return isFiniteNumber(base) && base >= 0 && isFiniteNumber(costPerKm) && costPerKm >= 0
+  const usesFuelSource = config.use_fuel_observation === true;
+  const fuelInputsValid = Number(config.fuel_consumption_l_per_100km) > 0
+    && Number.isFinite(Number(config.fuel_consumption_l_per_100km))
+    && Number(config.maintenance_cost_per_km) >= 0
+    && Number.isFinite(Number(config.maintenance_cost_per_km));
+  const kmCostValid = usesFuelSource ? fuelAvailable && fuelInputsValid : isFiniteNumber(costPerKm) && costPerKm >= 0;
+  return isFiniteNumber(base) && base >= 0 && kmCostValid
     && isFiniteNumber(costPerMinute) && costPerMinute >= 0;
 }
 
