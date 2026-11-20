@@ -61,14 +61,21 @@ export function calculateDeliveryPrice(
   const distanceCost = distanceKm * Number(config.cost_per_km);
   const timeCost = durationMinutes * Number(config.cost_per_minute);
   const operatingCost = distanceCost + timeCost;
-  const marginPercent = Math.max(0, Math.min(100, Number(config.margin_percent ?? 0)));
+  const rawMarginPercent = Number(config.margin_percent ?? 0);
+  const rawAccessSurcharge = Number(config.access_surcharge ?? 0);
+  const rawMinimum = Number(config.minimum_fee ?? 0);
+  const rawConfiguredMaximum = config.maximum_fee == null || config.maximum_fee === "" ? Number.MAX_SAFE_INTEGER : Number(config.maximum_fee);
+  if (![rawMarginPercent, rawAccessSurcharge, rawMinimum, rawConfiguredMaximum].every(Number.isFinite)
+    || rawMarginPercent < 0 || rawAccessSurcharge < 0 || rawMinimum < 0 || rawConfiguredMaximum < 0
+    || (countryMaximum != null && (!Number.isFinite(countryMaximum) || countryMaximum < 0))) {
+    throw new Error("delivery_pricing_limits_invalid");
+  }
+  const marginPercent = Math.min(100, rawMarginPercent);
   const margin = (baseFee + operatingCost) * marginPercent / 100;
-  const accessSurcharge = Math.max(0, Number(config.access_surcharge ?? 0));
+  const accessSurcharge = rawAccessSurcharge;
   const rawFee = baseFee + operatingCost + margin + accessSurcharge;
-  const minimum = Math.max(0, Number(config.minimum_fee ?? 0));
-  const configuredMaximum = config.maximum_fee == null || config.maximum_fee === ""
-    ? Number.MAX_SAFE_INTEGER : Math.max(0, Number(config.maximum_fee));
-  const maximum = Math.min(configuredMaximum, countryMaximum == null ? Number.MAX_SAFE_INTEGER : Math.max(0, countryMaximum));
+  const minimum = rawMinimum;
+  const maximum = Math.min(rawConfiguredMaximum, countryMaximum == null ? Number.MAX_SAFE_INTEGER : countryMaximum);
   if (minimum > maximum) throw new Error("delivery_pricing_limits_invalid");
   const code = currency.toUpperCase();
   const decimals = ["XOF", "XAF", "JPY", "KRW"].includes(code) ? 0 : 2;
