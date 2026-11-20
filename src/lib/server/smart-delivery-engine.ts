@@ -135,21 +135,24 @@ async function geocodeTenant(address: string, city: string, country: string) {
   };
 }
 
-async function fetchIsochrone(lat: number, lng: number, minutes: number, apiKey: string, vehicle: string): Promise<GeoFeature> {
+async function fetchIsochrones(lat: number, lng: number, apiKey: string, vehicle: string): Promise<GeoFeature[]> {
   const endpoint = new URL("https://graphhopper.com/api/1/isochrone");
   endpoint.searchParams.set("point", `${lat},${lng}`);
-  endpoint.searchParams.set("time_limit", String(minutes * 60));
-  endpoint.searchParams.set("buckets", "1");
+  endpoint.searchParams.set("time_limit", "1800");
+  endpoint.searchParams.set("buckets", "3");
   endpoint.searchParams.set("profile", vehicle);
+  endpoint.searchParams.set("type", "geojson");
   endpoint.searchParams.set("key", apiKey);
-  const response = await fetch(endpoint, { signal: AbortSignal.timeout(12000) });
+  const response = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`routing_isochrone_${response.status}`);
   const payload = await response.json() as { features?: GeoFeature[] };
-  const feature = payload.features?.[0];
-  if (!feature?.geometry || !["Polygon", "MultiPolygon"].includes(feature.geometry.type ?? "")) {
+  const features = (payload.features ?? []).sort((a, b) =>
+    Number(a.properties?.bucket ?? 0) - Number(b.properties?.bucket ?? 0));
+  if (features.length !== 3 || features.some((feature) =>
+    !feature.geometry || !["Polygon", "MultiPolygon"].includes(feature.geometry.type ?? ""))) {
     throw new Error("routing_isochrone_invalid_geometry");
   }
-  return feature;
+  return features;
 }
 
 async function initializeTenant(tenantId: string) {
@@ -227,7 +230,7 @@ async function initializeTenant(tenantId: string) {
   }
 
   const vehicle = String(profile?.default_vehicle || "car");
-  const generated = await Promise.all([10, 20, 30].map((minutes) => fetchIsochrone(origin!.lat, origin!.lng, minutes, apiKey, vehicle)));
+  const generated = await fetchIsochrones(origin.lat, origin.lng, apiKey, vehicle);
   for (let index = 0; index < generated.length; index++) {
     const minutes = [10, 20, 30][index]!;
     const feature = generated[index]!;
