@@ -55,6 +55,67 @@ async function notifyPlatformEmailRecipients(conversationId: string, senderName:
   return true;
 }
 
+async function notifyTenantCustomerEmailRecipients(
+  tenantId: string,
+  conversationId: string,
+  messageId: string,
+  senderName: string,
+  previewText: string,
+) {
+  const { data: tenant, error: tenantError } = await db.from("tenants")
+    .select("id,slug,created_by").eq("id", tenantId).maybeSingle();
+  if (tenantError || !tenant) {
+    console.error("[resend-inbound] tenant reply notification tenant lookup failed", { tenantId, error: tenantError?.message });
+    return false;
+  }
+
+  const { data: members, error: membersError } = await db.from("tenant_members")
+    .select("user_id").eq("tenant_id", tenantId);
+  if (membersError) {
+    console.error("[resend-inbound] tenant reply notification member lookup failed", { tenantId, error: membersError.message });
+    return false;
+  }
+
+  const recipientIds = new Set<string>();
+  if (tenant.created_by) recipientIds.add(tenant.created_by);
+  for (const member of members || []) if (member.user_id) recipientIds.add(member.user_id);
+  if (!recipientIds.size) return true;
+
+  const userIds = [...recipientIds];
+  const { data: existing, error: lookupError } = await db.from("notifications")
+    .select("user_id")
+    .eq("tenant_id", tenantId)
+    .eq("event_key", "message.customer_email_reply")
+    .eq("entity_type", "tenant_customer_email_message")
+    .eq("entity_id", messageId)
+    .in("user_id", userIds);
+  if (lookupError) {
+    console.error("[resend-inbound] tenant reply notification dedupe lookup failed", { tenantId, messageId, error: lookupError.message });
+    return false;
+  }
+
+  const alreadyNotified = new Set((existing || []).map((row) => row.user_id));
+  const preview = previewText.replace(/\s+/g, " ").trim().slice(0, 150);
+  const rows = userIds.filter((userId) => !alreadyNotified.has(userId)).map((userId) => ({
+    tenant_id: tenantId,
+    user_id: userId,
+    event_key: "message.customer_email_reply",
+    title: "Nouvelle réponse d’un client par e-mail",
+    body: (senderName || "Client") + " : " + preview,
+    action_url: "/app/" + String(tenant.slug || "") + "/customer-email?conversation=" + conversationId,
+    entity_type: "tenant_customer_email_message",
+    entity_id: messageId,
+  }));
+  if (!rows.length) return true;
+
+  const { error: insertError } = await db.from("notifications").insert(rows);
+  if (insertError) {
+    console.error("[resend-inbound] tenant reply notification insert failed", { tenantId, messageId, error: insertError.message });
+    return false;
+  }
+  return true;
+}
+
 async function storeParsedInboundEmailAttachments(files: any[], emailId: string, scope: "platform" | "tenant", ownerId: string, conversationId: string) {
   const BUCKET = "email-attachments";
   const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -325,8 +386,21 @@ export async function handleResendInboundRequest(request: Request) {
             console.warn("[resend-inbound] customer reply sender not authorized", { emailId, conversationId, sender, primaryEmail, ccRecipients });
             return Response.json({ ok: true, ignored: true, reason: "customer-sender-not-authorized" });
           }
-          const { data: duplicate } = await db.from("tenant_customer_email_messages").select("id").eq("provider_message_id", emailId).maybeSingle();
-          if (duplicate) return Response.json({ ok: true, duplicate: true });
+          const { data: duplicate } = await db.from("tenant_customer_email_messages")
+            .select("id,body_text").eq("provider_message_id", emailId).maybeSingle();
+          if (duplicate) {
+            const preview = String(duplicate.body_text || "").replace(/\s+/g, " ").slice(0, 240);
+            const now = new Date().toISOString();
+            const { error: conversationUpdateError } = await db.from("tenant_customer_email_conversations").update({
+              last_message_at: now, last_message_preview: preview, updated_at: now, status: "open",
+            }).eq("id", conversation.id).eq("tenant_id", conversation.tenant_id);
+            if (conversationUpdateError) return Response.json({ error: "Unable to update customer conversation" }, { status: 500 });
+            const notificationQueued = await notifyTenantCustomerEmailRecipients(
+              conversation.tenant_id, conversation.id, duplicate.id, conversation.customer_name || sender, preview,
+            );
+            if (!notificationQueued) return Response.json({ error: "Unable to queue customer reply notification" }, { status: 500 });
+            return Response.json({ ok: true, duplicate: true, notificationQueued: true });
+          }
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
@@ -336,39 +410,25 @@ export async function handleResendInboundRequest(request: Request) {
           if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "") && !attachments.length) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
           if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
-          const { error: insertError } = await db.from("tenant_customer_email_messages").insert({
+          const { data: insertedMessage, error: insertError } = await db.from("tenant_customer_email_messages").insert({
             conversation_id: conversation.id, tenant_id: conversation.tenant_id, sender_id: null,
             sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null,
             body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", provider_message_id: emailId
-          });
-          if (insertError) return Response.json({ error: "Unable to save customer reply" }, { status: 500 });
-          await db.from("tenant_customer_email_conversations").update({
-            last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open"
+          }).select("id").single();
+          if (insertError || !insertedMessage) return Response.json({ error: "Unable to save customer reply" }, { status: 500 });
+          const now = new Date().toISOString();
+          const { error: conversationUpdateError } = await db.from("tenant_customer_email_conversations").update({
+            last_message_at: now, last_message_preview: textBody.slice(0, 240), updated_at: now, status: "open"
           }).eq("id", conversation.id).eq("tenant_id", conversation.tenant_id);
+          if (conversationUpdateError) return Response.json({ error: "Unable to update customer conversation" }, { status: 500 });
 
-          // Queue a phone push notification for the business owner and its team.
-          // The shared dispatcher respects each user's notification_preferences.push_enabled
-          // and only sends to devices that have an active browser push subscription.
-          const { data: tenant } = await db.from("tenants").select("id,name,slug,created_by").eq("id", conversation.tenant_id).maybeSingle();
-          if (tenant) {
-            const recipientIds = new Set<string>();
-            if (tenant.created_by) recipientIds.add(tenant.created_by);
-            const { data: members } = await db.from("tenant_members").select("user_id").eq("tenant_id", tenant.id);
-            for (const member of members || []) if (member.user_id) recipientIds.add(member.user_id);
-            if (recipientIds.size) {
-              const preview = textBody.replace(/\s+/g, " ").slice(0, 150);
-              await db.from("notifications").insert([...recipientIds].map((userId) => ({
-                tenant_id: tenant.id,
-                user_id: userId,
-                event_key: "message.customer_email_reply",
-                title: "Nouvelle réponse d’un client par e-mail",
-                body: (conversation.customer_name || sender) + " : " + preview,
-                action_url: "/app/" + String(tenant.slug || "") + "/customer-email?conversation=" + conversation.id,
-                entity_type: "tenant_customer_email_conversation",
-                entity_id: conversation.id,
-              })));
-            }
-          }
+          // The message is saved before notifications. On a retry, the duplicate
+          // branch above re-queues any notification that was not inserted yet.
+          const notificationQueued = await notifyTenantCustomerEmailRecipients(
+            conversation.tenant_id, conversation.id, insertedMessage.id,
+            conversation.customer_name || sender, textBody,
+          );
+          if (!notificationQueued) return Response.json({ error: "Unable to queue customer reply notification" }, { status: 500 });
           return Response.json({ ok: true, notificationQueued: true });
         }
 
