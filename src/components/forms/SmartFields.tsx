@@ -60,7 +60,7 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
       setSearchError(false);
       try {
         const selectedCountry = findCountry(country);
-        const params = new URLSearchParams({ q: `${query}, ${selectedCountry.name}`, lang: "fr", limit: "8" });
+        const params = new URLSearchParams({ q: query, lang: "fr", limit: "8", countrycode: selectedCountry.code.toLowerCase() });
         const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, {
           signal: ctl.signal,
           headers: { Accept: "application/geo+json" },
