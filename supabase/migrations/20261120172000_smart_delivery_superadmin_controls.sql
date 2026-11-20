@@ -206,7 +206,7 @@ begin
      or p_metric not in ('fuel_price_per_liter','inflation_rate','vehicle_operating_cost_per_km')
      or p_value < 0 or p_freshness_seconds < 3600
      or nullif(trim(p_source_name),'') is null
-     or p_source_url !~ '^https://'
+     or nullif(trim(coalesce(p_source_url,'')),'') is null or p_source_url !~ '^https://'
      or p_observed_at is null
      or (p_metric='fuel_price_per_liter' and (p_unit <> 'currency/liter' or nullif(trim(coalesce(p_currency,'')),'') is null))
      or (p_confidence is not null and p_confidence not between 0 and 1) then
