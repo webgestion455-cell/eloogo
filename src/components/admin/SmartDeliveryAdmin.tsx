@@ -14,6 +14,7 @@ type ProfileRow = {
 };
 type CountryPolicy = { country_code: string; enabled: boolean; max_distance_km: number | null; max_delivery_fee: number | null };
 type Provider = { provider_key: string; enabled: boolean; status: string };
+type EconomicObservation = { country_code: string; metric: string; value: number; unit: string; currency: string | null; source_name: string; source_url: string | null; observed_at: string; fetched_at: string; freshness_seconds: number; confidence: number | null };
 
 export function SmartDeliveryAdmin() {
   const qc = useQueryClient();
@@ -26,6 +27,7 @@ export function SmartDeliveryAdmin() {
         profiles: ProfileRow[];
         countries: CountryPolicy[];
         providers: Provider[];
+        economic_observations: EconomicObservation[];
         summary: { total: number; ready: number; needs_configuration: number; degraded: number; failed: number };
       };
     },
@@ -37,6 +39,15 @@ export function SmartDeliveryAdmin() {
   const [maxFee, setMaxFee] = useState("");
   const [saving, setSaving] = useState(false);
   const [providerBusy, setProviderBusy] = useState(false);
+  const [economicCountry, setEconomicCountry] = useState("BJ");
+  const [economicMetric, setEconomicMetric] = useState("fuel_price_per_liter");
+  const [economicValue, setEconomicValue] = useState("");
+  const [economicCurrency, setEconomicCurrency] = useState("XOF");
+  const [economicSource, setEconomicSource] = useState("");
+  const [economicUrl, setEconomicUrl] = useState("");
+  const [economicDate, setEconomicDate] = useState(new Date().toISOString().slice(0, 10));
+  const [economicFreshnessDays, setEconomicFreshnessDays] = useState("7");
+  const [economicBusy, setEconomicBusy] = useState(false);
 
   async function saveCountryPolicy() {
     if (!/^[A-Z]{2}$/.test(countryCode)) return toast.error("Saisissez un code pays ISO à deux lettres.");
@@ -76,6 +87,40 @@ export function SmartDeliveryAdmin() {
       toast.error(friendlyError(error));
     } finally {
       setProviderBusy(false);
+    }
+  }
+
+  async function saveEconomicObservation() {
+    if (!/^[A-Z]{2}$/.test(economicCountry) || !economicValue.trim() || !economicSource.trim() || !/^https:\/\//i.test(economicUrl)) {
+      return toast.error("Renseignez le pays, la valeur, la source et une URL HTTPS vérifiable.");
+    }
+    const value = Number(economicValue);
+    const freshnessDays = Number(economicFreshnessDays);
+    if (!Number.isFinite(value) || value < 0 || !Number.isFinite(freshnessDays) || freshnessDays < 1) {
+      return toast.error("Valeur économique ou durée de validité invalide.");
+    }
+    setEconomicBusy(true);
+    try {
+      const { error } = await (db as any).rpc("admin_upsert_delivery_economic_observation", {
+        p_country_code: economicCountry,
+        p_metric: economicMetric,
+        p_value: value,
+        p_unit: economicMetric === "fuel_price_per_liter" ? "currency/liter" : "index",
+        p_currency: economicCurrency,
+        p_source_name: economicSource,
+        p_source_url: economicUrl,
+        p_observed_at: new Date(economicDate + "T12:00:00.000Z").toISOString(),
+        p_freshness_seconds: Math.round(freshnessDays * 86400),
+        p_confidence: 0.9,
+      });
+      if (error) throw error;
+      toast.success("Donnée économique enregistrée avec sa source et sa date.");
+      setEconomicValue("");
+      await qc.invalidateQueries({ queryKey: ["admin-smart-delivery"] });
+    } catch (error) {
+      toast.error(friendlyError(error));
+    } finally {
+      setEconomicBusy(false);
     }
   }
 
@@ -141,6 +186,34 @@ export function SmartDeliveryAdmin() {
                 }}>Modifier</Button>
               </div>
             ))}
+        </div>
+      </section>
+
+      <section className="rounded-xl border bg-card p-4 sm:p-5">
+        <h2 className="font-semibold">Données économiques vérifiées</h2>
+        <p className="mb-4 mt-1 text-xs text-muted-foreground">Les données sont datées et sourcées. Une donnée carburant périmée n'est jamais utilisée pour calculer un tarif automatique.</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1"><label className="text-xs font-medium">Pays ISO</label><Input maxLength={2} value={economicCountry} onChange={(e) => setEconomicCountry(e.target.value.toUpperCase())} /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Indicateur</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={economicMetric} onChange={(e) => setEconomicMetric(e.target.value)}><option value="fuel_price_per_liter">Carburant / litre</option><option value="inflation_rate">Inflation</option><option value="vehicle_operating_cost_per_km">Coût véhicule / km</option></select></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Valeur</label><Input type="number" min="0" step="any" value={economicValue} onChange={(e) => setEconomicValue(e.target.value)} /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Devise</label><Input value={economicCurrency} onChange={(e) => setEconomicCurrency(e.target.value.toUpperCase())} maxLength={3} /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Source / organisme</label><Input value={economicSource} onChange={(e) => setEconomicSource(e.target.value)} placeholder="Source officielle" /></div>
+          <div className="space-y-1 sm:col-span-2"><label className="text-xs font-medium">URL HTTPS de la source</label><Input value={economicUrl} onChange={(e) => setEconomicUrl(e.target.value)} placeholder="https://…" /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Date de constat</label><Input type="date" value={economicDate} onChange={(e) => setEconomicDate(e.target.value)} /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Validité (jours)</label><Input type="number" min="1" value={economicFreshnessDays} onChange={(e) => setEconomicFreshnessDays(e.target.value)} /></div>
+        </div>
+        <div className="mt-3"><Button onClick={() => void saveEconomicObservation()} disabled={economicBusy}>{economicBusy ? "Enregistrement…" : "Enregistrer la donnée sourcée"}</Button></div>
+        <div className="mt-4 space-y-2">
+          {(data?.economic_observations ?? []).slice(0, 20).map((item) => {
+            const stale = Date.now() - new Date(item.fetched_at).getTime() > item.freshness_seconds * 1000;
+            return <div key={item.country_code + item.metric + item.fetched_at} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
+              <span className="font-semibold">{item.country_code} · {item.metric}</span>
+              <span>{item.value} {item.currency ?? ""} / {item.unit}</span>
+              <span className="text-muted-foreground">{item.source_name} · {new Date(item.observed_at).toLocaleDateString()}</span>
+              <span className={stale ? "text-amber-700" : "text-emerald-700"}>{stale ? "Périmée" : "Fraîche"}</span>
+            </div>;
+          })}
+          {(data?.economic_observations ?? []).length === 0 && <p className="text-xs text-muted-foreground">Aucune observation économique enregistrée.</p>}
         </div>
       </section>
 
