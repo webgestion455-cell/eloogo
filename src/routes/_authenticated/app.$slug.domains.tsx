@@ -68,7 +68,7 @@ function Domains() {
       {!paid && <p className="mb-4 rounded-xl border border-pink/40 bg-pink/5 p-4 text-sm">Les domaines personnalisés sont inclus dans les plans Pro et Business. Votre site reste accessible sur eloogo.app/s/{tenant.slug}.</p>}
       <section className="rounded-2xl border bg-card p-5 shadow-soft">
         <h2 className="text-lg font-semibold">Acheter un domaine</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Disponibilité et prix en temps réel. Le domaine est enregistré et géré par ElooGo pour vous, renouvelé chaque année.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Suggestions et tarifs du catalogue Cloudflare. La disponibilité réelle et le prix sont revérifiés avant le paiement.</p>
         <form onSubmit={doSearch} className="mt-3 flex flex-col gap-2 sm:flex-row">
           <div className="flex-1"><Label htmlFor="dq" className="sr-only">Domaine recherché</Label><Input id="dq" placeholder="Nom ou domaine, par exemple : monentreprise.com" value={q} onChange={(e) => setQ(e.target.value)} maxLength={253} /></div>
           <Button disabled={busy}>{busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Search className="mr-1 h-4 w-4" />}Rechercher</Button>
