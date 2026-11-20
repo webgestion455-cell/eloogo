@@ -10,6 +10,10 @@ function escapeHtml(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, ch => entities[ch] ?? ch);
 }
 function validEmailAddress(value: string) { return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim()); }
+async function sha(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 function safeHttpsUrl(value?: string | null): string | null {
   if (!value) return null;
   try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : null; } catch { return null; }
