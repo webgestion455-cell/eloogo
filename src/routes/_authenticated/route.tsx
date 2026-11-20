@@ -22,7 +22,6 @@ export const Route = createFileRoute("/_authenticated")({
       const { data: staffProfile, error: staffProfileError } = await db.rpc("my_platform_staff_profile");
       if (!staffProfileError && staffProfile && typeof staffProfile === "object" && (staffProfile as { active?: boolean }).active === true) {
         const profile = staffProfile as { department?: string };
-        if (profile.department === "support") throw redirect({ to: "/support", replace: true });
         if (profile.department === "recruitment") throw redirect({ to: "/admin-opportunites", replace: true });
         throw redirect({ to: "/staff", replace: true });
       }
