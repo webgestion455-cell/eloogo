@@ -241,7 +241,7 @@ function Delivery() {
           <h2 className="text-lg font-semibold text-foreground">Zones & frais</h2>
           <ul className="mt-3 divide-y text-sm">
             {data?.zones.map((z) => (
-              <li key={z.id} className="flex items-center justify-between py-2"><span>{z.name}</span><span className="flex items-center gap-3 text-muted-foreground">{formatMoney(Number(z.fee), tenant.currency)} · min {formatMoney(Number(z.min_order), tenant.currency)}<button onClick={async () => { await db.from("delivery_zones").delete().eq("id", z.id); refresh(); }} aria-label="Supprimer"><Trash2 className="h-4 w-4" /></button></span></li>
+              <li key={z.id} className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 truncate">{z.name}</span><span className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">{(z as any).zone_kind === "isochrone" ? "Calculé à la commande" : formatMoney(Number(z.fee), tenant.currency)} · min {formatMoney(Number(z.min_order), tenant.currency)}<button onClick={async () => { await db.from("delivery_zones").delete().eq("id", z.id); refresh(); }} aria-label="Supprimer"><Trash2 className="h-4 w-4" /></button></span></li>
             ))}
           </ul>
           <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_90px_90px_auto]">
