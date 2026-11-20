@@ -179,7 +179,7 @@ function Delivery() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-foreground">Moteur intelligent de livraison</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Les distances et zones routières sont calculées par le fournisseur cartographique configuré. Les paramètres de coûts ci-dessous restent ceux de votre entreprise.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Les distances, durées et zones sont estimées localement sans abonnement. Les paramètres de coûts ci-dessous restent ceux de votre entreprise.</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${data?.profile?.status === "ready" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
             {data?.profile?.status === "ready" ? "Opérationnel" : data?.profile?.status === "queued" || data?.profile?.status === "initializing" ? "Initialisation" : data?.profile?.status === "degraded" ? "Fonctionnement dégradé" : "Configuration requise"}
@@ -187,7 +187,7 @@ function Delivery() {
         </div>
         {data?.profile?.provider_status !== "healthy" && (
           <p role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
-            Le calcul routier n'est pas encore disponible. ElooGo n'inventera pas les distances ni les tarifs : le service sera activé dès que le fournisseur de routage et les paramètres tarifaires seront configurés.
+            Le profil de livraison est en cours de préparation ou nécessite vos paramètres tarifaires. Le calcul local est gratuit ; aucun abonnement ni clé API n'est requis.
           </p>
         )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
