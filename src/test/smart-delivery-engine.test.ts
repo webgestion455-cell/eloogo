@@ -101,3 +101,25 @@ describe("Smart Delivery pricing", () => {
     }, 1000, 120000, 0, "XOF")).toThrow("delivery_pricing_limits_invalid");
   });
 });
+
+describe("Free Smart Delivery routing", () => {
+  it("builds three local coverage polygons without an API key", async () => {
+    const { getRoutingProvider } = await import("@/lib/server/smart-delivery-routing");
+    const provider = getRoutingProvider("open_source_estimate");
+    const zones = await provider.fetchIsochrones(6.37, 2.39, "scooter", 15);
+    expect(zones).toHaveLength(3);
+    expect(zones.every((zone) => zone.geometry?.type === "Polygon")).toBe(true);
+    expect(zones.map((zone) => zone.properties?.bucket)).toEqual([1, 2, 3]);
+  });
+
+  it("estimates route distance and duration locally", async () => {
+    const { getRoutingProvider } = await import("@/lib/server/smart-delivery-routing");
+    const route = await getRoutingProvider("open_source_estimate").fetchRoute(
+      { lat: 6.37, lng: 2.39 },
+      { lat: 6.38, lng: 2.40 },
+      "scooter",
+    );
+    expect(route.distance).toBeGreaterThan(0);
+    expect(route.time).toBeGreaterThan(0);
+  });
+});
