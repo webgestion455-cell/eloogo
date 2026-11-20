@@ -80,7 +80,9 @@ export function calculateDeliveryPrice(
   const code = currency.toUpperCase();
   const decimals = ["XOF", "XAF", "JPY", "KRW"].includes(code) ? 0 : 2;
   const factor = 10 ** decimals;
-  const freeThreshold = Math.max(0, Number(config.free_delivery_min_order ?? 0));
+  const rawFreeThreshold = Number(config.free_delivery_min_order ?? 0);
+  if (!Number.isFinite(rawFreeThreshold) || rawFreeThreshold < 0) throw new Error("delivery_pricing_limits_invalid");
+  const freeThreshold = rawFreeThreshold;
   const freeDelivery = freeThreshold > 0 && subtotal >= freeThreshold;
   const finalFee = freeDelivery ? 0 : Math.max(minimum, Math.min(maximum, Math.round(rawFee * factor) / factor));
   return {
