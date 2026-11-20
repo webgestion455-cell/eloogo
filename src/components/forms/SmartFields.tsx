@@ -41,13 +41,13 @@ type PhotonFeature = {
 };
 
 type AddressSuggestion = {
-  id: string; label: string; address: string; city: string; lat: number; lon: number;
+  id: string; label: string; address: string; city: string; postcode: string; lat: number; lon: number;
 };
 
 /** Address autocomplete using the same Photon endpoint and request format as Moonyp. */
 export function AddressAutocomplete({ value, country, onChange, onPick }: {
   value: string; country: string; onChange: (v: string) => void;
-  onPick: (p: { address: string; city: string; lat: number; lon: number }) => void;
+  onPick: (p: { address: string; city: string; postcode: string; lat: number; lon: number }) => void;
 }) {
   const [items, setItems] = useState<AddressSuggestion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -82,7 +82,7 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
             .filter((part, i, all) => Boolean(part) && all.indexOf(part) === i);
           const address = parts.join(", ") || p.name || "";
           if (!address) return [];
-          return [{ id: `${p.osm_id ?? index}-${coords[0]}-${coords[1]}`, label: address, address, city, lon: coords[0], lat: coords[1] }];
+          return [{ id: `${p.osm_id ?? index}-${coords[0]}-${coords[1]}`, label: address, address, city, postcode: p.postcode || "", lon: coords[0], lat: coords[1] }];
         });
         const unique = suggestions.filter((item, index, all) => all.findIndex((other) => other.address === item.address) === index);
         setItems(unique); setOpen(unique.length > 0); setHighlight(-1);
@@ -97,7 +97,7 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
 
   const choose = (place: AddressSuggestion) => {
     skip.current = true;
-    onPick({ address: place.address, city: place.city, lat: place.lat, lon: place.lon });
+    onPick({ address: place.address, city: place.city, postcode: place.postcode, lat: place.lat, lon: place.lon });
     setItems([]);
     setOpen(false);
     setHighlight(-1);
