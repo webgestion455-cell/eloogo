@@ -6,7 +6,6 @@ import { z } from "zod";
 import { ArrowLeft, Check, CreditCard, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
-import { Forbidden } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { PaymentLogo, PaymentNetworkMarks } from "@/components/payments/PaymentLogos";
 import { paymentsConfigured, createAltCheckout, createSubscriptionCheckout } from "@/lib/payments.functions";
@@ -36,7 +35,7 @@ const providers = [
 ] as const;
 
 function PaymentPage() {
-  const { tenant, can } = useTenant();
+  const { tenant } = useTenant();
   const params = Route.useSearch();
   const cfg = useServerFn(paymentsConfigured);
   const alt = useServerFn(createAltCheckout);
@@ -53,7 +52,6 @@ function PaymentPage() {
   });
   const [selected, setSelected] = useState<"stripe" | "paypal" | "fedapay">("fedapay");
   const [busy, setBusy] = useState(false);
-  if (!can("billing.manage") && !can("settings.manage")) return <Forbidden />;
 
   const ready: Record<string, boolean> = {
     fedapay: Boolean(config.data?.fedapay && params.region === "africa"),
