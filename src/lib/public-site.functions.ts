@@ -66,6 +66,17 @@ export const getPublicSite = createServerFn({ method: "GET" })
             provider_status: String(deliveryProfile.provider_status),
           }
         : null;
+      if (deliveryProfile) {
+        const { data: deliveryZones, error: deliveryZonesError } = await (supabaseAdmin as any)
+          .from("delivery_zones")
+          .select("id,name,fee,min_order,zone_kind,active")
+          .eq("tenant_id", publicSite.tenant.id)
+          .eq("active", true);
+        if (deliveryZonesError) throw deliveryZonesError;
+        publicSite.zones = (deliveryZones ?? [])
+          .filter((zone: any) => deliveryProfile.status === "ready" ? zone.zone_kind === "isochrone" : zone.zone_kind !== "isochrone")
+          .map((zone: any) => ({ id: zone.id, name: zone.name, fee: Number(zone.fee ?? 0), min_order: Number(zone.min_order ?? 0) }));
+      }
     }
 
     // Filter the tenant's requested methods against real server-side gateway configuration.
