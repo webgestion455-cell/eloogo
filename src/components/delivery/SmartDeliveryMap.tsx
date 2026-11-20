@@ -17,7 +17,7 @@ export function SmartDeliveryMap({ origin, zones, routes = [], className }: { or
     import("leaflet").then((module) => {
       if (cancelled || !containerRef.current || mapRef.current) return;
       const L = (module as unknown as { default?: typeof Leaflet }).default ?? (module as unknown as typeof Leaflet);
-      const map = L.map(containerRef.current, { zoomControl: false, attributionControl: false });
+      const map = L.map(containerRef.current, { zoomControl: false, attributionControl: true });
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 19,
         attribution: "Tiles © Esri",
