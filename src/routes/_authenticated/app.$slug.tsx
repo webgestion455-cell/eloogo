@@ -140,7 +140,10 @@ function TenantLayout() {
   const routeKind = pathname.split("/")[4];
   const routeItem = allItems.find((item) => item.to === seg || (seg === "m" && routeKind && item.to === `m/${routeKind}`));
   const requiredPermission = routeItem?.perm;
-  const routeDenied = !requiredPermission || !data.can(requiredPermission);
+  // Checkout pages are not navigation modules: allow their route shell to render, then enforce
+  // the operation-specific permission in the page and its authenticated server functions.
+  const isCheckoutRoute = seg === "payment" || (seg === "domains_" && routeKind === "checkout");
+  const routeDenied = !isCheckoutRoute && (!requiredPermission || !data.can(requiredPermission));
 
   async function cancelWorkspaceDeletion() {
     const { error } = await db.rpc("cancel_tenant_deletion", { p_tenant: data.tenant.id });
