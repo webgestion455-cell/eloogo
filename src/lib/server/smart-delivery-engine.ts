@@ -334,10 +334,21 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
 
 export async function runSmartDeliveryMaintenance() {
   const db = supabaseAdmin as any;
+  const now = new Date().toISOString();
+  const { data: staleRoutes } = await db.from("delivery_route_cache").select("id").lt("expires_at", now).limit(500);
+  if (staleRoutes?.length) {
+    await db.from("delivery_route_cache").delete().in("id", staleRoutes.map((row: { id: string }) => row.id));
+  }
+  const quoteCutoff = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
+  const { data: staleQuotes } = await db.from("delivery_quotes").select("id")
+    .lt("expires_at", quoteCutoff).is("order_id", null).limit(500);
+  if (staleQuotes?.length) {
+    await db.from("delivery_quotes").delete().in("id", staleQuotes.map((row: { id: string }) => row.id));
+  }
   const { data: jobs, error } = await db.rpc("claim_smart_delivery_jobs", { p_limit: 8 });
   if (error) throw error;
   for (const job of jobs ?? []) await processJob(job);
-  return { processed: (jobs ?? []).length };
+  return { processed: (jobs ?? []).length, routeCachePurged: staleRoutes?.length ?? 0, quotesPurged: staleQuotes?.length ?? 0 };
 }
 
 export async function quoteSmartDelivery(input: {
