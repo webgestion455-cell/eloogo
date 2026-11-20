@@ -106,15 +106,12 @@ function Delivery() {
         setPricingBusy(false);
         return toast.error("Seuil de livraison gratuite invalide.");
       }
-      const updateConfig = pricing.management_mode === "semi_automatic"
-        ? { pending_pricing_config: pricingConfig }
-        : { pricing_config: pricingConfig, pending_pricing_config: null };
-      const { error } = await (db as any).from("delivery_profiles").update({
-        ...updateConfig,
-        management_mode: pricing.management_mode,
-        default_vehicle: pricing.default_vehicle,
-        updated_at: new Date().toISOString(),
-      }).eq("tenant_id", tenant.id);
+      const { error } = await (db as any).rpc("save_smart_delivery_settings", {
+        p_tenant_id: tenant.id,
+        p_pricing_config: pricingConfig,
+        p_management_mode: pricing.management_mode,
+        p_default_vehicle: pricing.default_vehicle,
+      });
       if (error) throw error;
       toast.success(pricing.management_mode === "semi_automatic" ? "Proposition tarifaire enregistrée. Validez-la pour appliquer les nouveaux tarifs." : "Paramètres Smart Delivery enregistrés. Le moteur va actualiser les zones et tarifs.");
       await refresh();
