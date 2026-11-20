@@ -66,12 +66,12 @@ async function geocodeTenant(address: string, city: string, country: string) {
   };
 }
 
-async function fetchIsochrone(lat: number, lng: number, minutes: number, apiKey: string): Promise<GeoFeature> {
+async function fetchIsochrone(lat: number, lng: number, minutes: number, apiKey: string, vehicle: string): Promise<GeoFeature> {
   const endpoint = new URL("https://graphhopper.com/api/1/isochrone");
   endpoint.searchParams.set("point", `${lat},${lng}`);
   endpoint.searchParams.set("time_limit", String(minutes * 60));
   endpoint.searchParams.set("buckets", "1");
-  endpoint.searchParams.set("profile", "scooter");
+  endpoint.searchParams.set("profile", vehicle);
   endpoint.searchParams.set("key", apiKey);
   const response = await fetch(endpoint, { signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error(`routing_isochrone_${response.status}`);
@@ -137,7 +137,8 @@ async function initializeTenant(tenantId: string) {
     return;
   }
 
-  const generated = await Promise.all([10, 20, 30].map((minutes) => fetchIsochrone(origin!.lat, origin!.lng, minutes, apiKey)));
+  const vehicle = String(profile?.default_vehicle || "scooter");
+  const generated = await Promise.all([10, 20, 30].map((minutes) => fetchIsochrone(origin!.lat, origin!.lng, minutes, apiKey, vehicle)));
   for (let index = 0; index < generated.length; index++) {
     const minutes = [10, 20, 30][index]!;
     const feature = generated[index]!;
@@ -152,7 +153,7 @@ async function initializeTenant(tenantId: string) {
       route_duration_s: minutes * 60,
       confidence: null,
       pricing_breakdown: {},
-      source_metadata: { provider: "GraphHopper", profile: "scooter", generated_at: new Date().toISOString(), time_limit_seconds: minutes * 60 },
+      source_metadata: { provider: "GraphHopper", profile: vehicle, generated_at: new Date().toISOString(), time_limit_seconds: minutes * 60 },
       zone_kind: "isochrone",
       fee: 0,
       min_order: 0,
@@ -180,7 +181,7 @@ async function initializeTenant(tenantId: string) {
     currency: tenant.currency,
     source_metadata: {
       geocoding: geocodeMetadata,
-      routing: { provider: "GraphHopper", profile: "scooter", isochrones: [600, 1200, 1800], fetched_at: new Date().toISOString() },
+      routing: { provider: "GraphHopper", profile: vehicle, isochrones: [600, 1200, 1800], fetched_at: new Date().toISOString() },
     },
     last_geocoded_at: new Date().toISOString(),
     last_zone_refresh_at: new Date().toISOString(),
