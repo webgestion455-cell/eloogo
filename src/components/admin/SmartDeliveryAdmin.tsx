@@ -81,10 +81,11 @@ export function SmartDeliveryAdmin() {
 
   const summary = data?.summary;
   const graphhopper = data?.providers?.find((provider) => provider.provider_key === "graphhopper");
-  const statusLabel = (status: string) => ({
+  const statusLabels: Record<string, string> = {
     ready: "Opérationnel", queued: "En attente", initializing: "Initialisation", needs_configuration: "Configuration requise",
     degraded: "Dégradé", failed: "Échec", disabled: "Désactivé",
-  }[status] ?? status);
+  };
+  const statusLabel = (status: string) => statusLabels[status] ?? status;
 
   return (
     <div className="space-y-6">
