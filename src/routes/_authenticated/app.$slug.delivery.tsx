@@ -179,7 +179,7 @@ function Delivery() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-foreground">Moteur intelligent de livraison</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Les distances, durées et zones sont estimées localement sans abonnement. Les paramètres de coûts ci-dessous restent ceux de votre entreprise.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Les distances, durées et zones de couverture sont des estimations locales gratuites, pas des itinéraires routiers exacts. Les paramètres de coûts restent ceux de votre entreprise.</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${data?.profile?.status === "ready" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
             {data?.profile?.status === "ready" ? "Opérationnel" : data?.profile?.status === "queued" || data?.profile?.status === "initializing" ? "Initialisation" : data?.profile?.status === "degraded" ? "Fonctionnement dégradé" : "Configuration requise"}
@@ -215,7 +215,7 @@ function Delivery() {
       </section>
       <section className="min-w-0 rounded-xl border bg-card p-5 shadow-soft">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div><h2 className="text-lg font-semibold text-foreground">Couverture géographique</h2><p className="text-xs text-muted-foreground">Zones routières générées et état de leur activation.</p></div>
+          <div><h2 className="text-lg font-semibold text-foreground">Couverture géographique</h2><p className="text-xs text-muted-foreground">Zones de portée estimée et état de leur activation.</p></div>
           <span className="text-xs text-muted-foreground">{(data?.zones ?? []).filter((item: any) => item.geometry_geojson).length} zone(s) cartographiée(s)</span>
         </div>
         {data?.profile?.origin_lat != null && data?.profile?.origin_lng != null ? (
