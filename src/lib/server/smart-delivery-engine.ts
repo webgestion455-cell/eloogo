@@ -58,7 +58,9 @@ function hasUsablePricing(config: Record<string, unknown>, fuelAvailable = false
     && Number.isFinite(Number(config.fuel_consumption_l_per_100km))
     && Number(config.maintenance_cost_per_km) >= 0
     && Number.isFinite(Number(config.maintenance_cost_per_km));
-  const kmCostValid = usesFuelSource ? fuelAvailable && fuelInputsValid : isFiniteNumber(costPerKm) && costPerKm >= 0;
+  const hasManualKmCost = config.cost_per_km !== null && config.cost_per_km !== undefined && config.cost_per_km !== ""
+    && isFiniteNumber(costPerKm) && costPerKm >= 0;
+  const kmCostValid = usesFuelSource ? fuelAvailable && fuelInputsValid : hasManualKmCost;
   return isFiniteNumber(base) && base >= 0 && kmCostValid
     && isFiniteNumber(costPerMinute) && costPerMinute >= 0;
 }
