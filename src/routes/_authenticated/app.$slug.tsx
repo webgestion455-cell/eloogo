@@ -152,8 +152,12 @@ function TenantLayout() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    const { error } = await supabase.auth.signOut({ scope: "global" });
+    if (error) {
+      toast.error("La déconnexion n’a pas abouti. Réessayez.");
+      return;
+    }
+    window.location.replace("/auth");
   }
 
   const nav = (
