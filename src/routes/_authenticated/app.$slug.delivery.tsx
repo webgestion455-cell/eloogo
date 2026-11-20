@@ -9,6 +9,7 @@ import { useTenant } from "@/modules/tenant-context";
 import { useOrders } from "@/modules/restaurant/useOrders";
 import { PageHeader, Pill, Forbidden } from "@/components/PageHeader";
 import { LiveMap } from "@/components/LiveMap";
+import { SmartDeliveryMap } from "@/components/delivery/SmartDeliveryMap";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -175,6 +176,24 @@ function Delivery() {
           <Button variant="outline" onClick={requestDeliveryRefresh} disabled={!data?.profile}>Relancer l'initialisation</Button>
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Les coûts par km et par minute doivent refléter vos coûts réels vérifiés. Les prix de carburant externes ne sont pas simulés. Les changements de paramètres déclenchent une actualisation en arrière-plan.</p>
+      </section>
+      <section className="min-w-0 rounded-xl border bg-card p-5 shadow-soft">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="text-lg font-semibold text-foreground">Couverture géographique</h2><p className="text-xs text-muted-foreground">Zones routières générées et état de leur activation.</p></div>
+          <span className="text-xs text-muted-foreground">{(data?.zones ?? []).filter((item: any) => item.geometry_geojson).length} zone(s) cartographiée(s)</span>
+        </div>
+        {data?.profile?.origin_lat != null && data?.profile?.origin_lng != null ? (
+          <SmartDeliveryMap
+            className="h-[300px] sm:h-[380px]"
+            origin={{ lat: Number(data.profile.origin_lat), lng: Number(data.profile.origin_lng) }}
+            zones={(data.zones ?? []).filter((item: any) => Boolean(item.geometry_geojson)).map((item: any) => ({ id: item.id, name: item.name, geometry_geojson: item.geometry_geojson, active: item.active }))}
+          />
+        ) : (
+          <div className="grid min-h-48 place-items-center rounded-xl border border-dashed bg-muted/20 p-6 text-center">
+            <p className="text-sm font-medium">Localisation de l'établissement en attente</p>
+            <p className="mt-1 max-w-md text-xs text-muted-foreground">La carte apparaîtra dès que l'adresse de l'établissement aura été géocodée.</p>
+          </div>
+        )}
       </section>
       <section className="min-w-0 rounded-xl border bg-card p-5 shadow-soft">
         <h2 className="text-lg font-semibold text-foreground">Livraisons en cours ({deliveries.length})</h2>
