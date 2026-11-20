@@ -8,7 +8,7 @@ export const Route = createFileRoute("/api/geocode")({
     handlers: {
       GET: async ({ request }) => {
         const incoming = new URL(request.url);
-        const query = (incoming.searchParams.get("q") || "").trim().replace(/\\s+/g, " ");
+        const query = (incoming.searchParams.get("q") || "").trim().replace(/\s+/g, " ");
         const countryCode = (incoming.searchParams.get("countrycode") || "").trim().toUpperCase();
         const requestedLanguage = (incoming.searchParams.get("lang") || "fr").trim().toLowerCase();
 
