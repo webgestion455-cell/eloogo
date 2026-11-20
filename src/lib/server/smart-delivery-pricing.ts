@@ -3,7 +3,7 @@ export function isFiniteNumber(value: unknown): value is number {
 }
 
 
-function hasUsablePricing(config: Record<string, unknown>, fuelAvailable = false): boolean {
+export function hasUsablePricing(config: Record<string, unknown>, fuelAvailable = false): boolean {
   const base = Number(config.base_fee);
   const costPerKm = Number(config.cost_per_km);
   const costPerMinute = Number(config.cost_per_minute);
