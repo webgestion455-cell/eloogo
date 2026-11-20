@@ -36,7 +36,7 @@ declare
   v_economic jsonb;
   v_summary jsonb;
 begin
-  if not public.has_role(auth.uid(), 'admin') then
+  if not public.has_role(auth.uid(), 'admin') or coalesce(auth.jwt()->>'aal','') <> 'aal2' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
 
@@ -102,7 +102,7 @@ security definer
 set search_path = public
 as $$
 begin
-  if not public.has_role(auth.uid(), 'admin') then
+  if not public.has_role(auth.uid(), 'admin') or coalesce(auth.jwt()->>'aal','') <> 'aal2' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if p_country_code !~ '^[A-Z]{2}$' or p_max_distance_km is not null and p_max_distance_km <= 0
@@ -147,7 +147,7 @@ security definer
 set search_path = public
 as $$
 begin
-  if not public.has_role(auth.uid(), 'admin') then
+  if not public.has_role(auth.uid(), 'admin') or coalesce(auth.jwt()->>'aal','') <> 'aal2' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if p_provider_key not in ('graphhopper','photon','openstreetmap') then
@@ -199,7 +199,7 @@ as $$
 declare
   v_id uuid;
 begin
-  if not public.has_role(auth.uid(), 'admin') then
+  if not public.has_role(auth.uid(), 'admin') or coalesce(auth.jwt()->>'aal','') <> 'aal2' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if p_country_code !~ '^[A-Z]{2}$'
