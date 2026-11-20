@@ -3,6 +3,7 @@ import { COUNTRIES } from "@/lib/countries";
 import { calculateDeliveryPrice, hasUsablePricing, isFiniteNumber } from "@/lib/server/smart-delivery-pricing";
 import { pointInsideGeoJson } from "@/lib/server/smart-delivery-geo";
 import { getRoutingProvider } from "@/lib/server/smart-delivery-routing";
+import { getGeocodingProvider } from "@/lib/server/smart-delivery-geocoding";
 
 async function getFreshFuelObservation(db: any, countryCode: string | null, currency: string) {
   if (!countryCode) return null;
@@ -17,31 +18,6 @@ async function getFreshFuelObservation(db: any, countryCode: string | null, curr
   if (now - new Date(data.fetched_at).getTime() > freshnessMs
     || now - new Date(data.observed_at).getTime() > freshnessMs) return null;
   return data;
-}
-
-async function geocodeTenant(address: string, city: string, country: string) {
-  const query = [address, city, country].filter(Boolean).join(", ");
-  const endpoint = new URL("https://photon.komoot.io/api/");
-  endpoint.searchParams.set("q", query);
-  endpoint.searchParams.set("limit", "1");
-  endpoint.searchParams.set("lang", "en");
-  const response = await fetch(endpoint, {
-    headers: { Accept: "application/geo+json", "User-Agent": "ElooGo Smart Delivery (https://eloogo.app)" },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) throw new Error("geocoding_provider_unavailable");
-  const payload = await response.json() as { features?: GeoFeature[] };
-  const feature = payload.features?.[0];
-  const coordinates = feature?.geometry?.coordinates;
-  if (!Array.isArray(coordinates) || !isFiniteNumber(coordinates[0]) || !isFiniteNumber(coordinates[1])) {
-    throw new Error("geocoding_result_not_found");
-  }
-  return {
-    lat: coordinates[1],
-    lng: coordinates[0],
-    properties: feature?.properties ?? {},
-    query,
-  };
 }
 
 async function initializeTenant(tenantId: string) {
@@ -66,13 +42,14 @@ async function initializeTenant(tenantId: string) {
     return;
   }
 
+  const geocodingProvider = getGeocodingProvider("photon");
   let origin = profile?.origin_lat != null && profile?.origin_lng != null
     ? { lat: Number(profile.origin_lat), lng: Number(profile.origin_lng), properties: {}, query: "stored_coordinates" }
     : null;
-  if (!origin) origin = await geocodeTenant(tenant.address, tenant.city ?? "", tenant.country);
+  if (!origin) origin = await geocodingProvider.geocode(tenant.address, tenant.city ?? "", tenant.country);
 
   const geocodeMetadata = {
-    provider: "Photon / OpenStreetMap",
+    provider: geocodingProvider.key,
     query: origin.query,
     fetched_at: new Date().toISOString(),
     properties: origin.properties,
@@ -314,15 +291,16 @@ export async function quoteSmartDelivery(input: {
     : { data: null };
   if (countryPolicy?.enabled === false) throw new Error("delivery_country_disabled");
 
+  const geocodingProvider = getGeocodingProvider("photon");
   let destinationLat = input.latitude ?? null;
   let destinationLng = input.longitude ?? null;
   let geocodeMetadata: Record<string, unknown> | null = null;
   if (destinationLat == null || destinationLng == null) {
     if (!input.address?.trim()) throw new Error("delivery_destination_required");
-    const destination = await geocodeTenant(input.address, tenant.city ?? "", tenant.country ?? "");
+    const destination = await geocodingProvider.geocode(input.address, tenant.city ?? "", tenant.country ?? "");
     destinationLat = destination.lat;
     destinationLng = destination.lng;
-    geocodeMetadata = { provider: "Photon / OpenStreetMap", query: destination.query, fetched_at: new Date().toISOString() };
+    geocodeMetadata = { provider: geocodingProvider.key, query: destination.query, fetched_at: new Date().toISOString() };
   }
   if (!isFiniteNumber(destinationLat) || !isFiniteNumber(destinationLng)) throw new Error("delivery_destination_invalid");
 
