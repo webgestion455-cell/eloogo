@@ -14,9 +14,11 @@ export function PageHeader({ title, desc, actions }: { title: string; desc?: str
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="rounded-xl border border-border/70 bg-card p-4 shadow-none">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-2 font-display text-2xl font-semibold text-foreground">{value}</p>
+    <div className="min-w-0 rounded-xl border border-border/70 bg-card p-4 shadow-none">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <p className="min-w-0 flex-1 text-xs font-medium leading-5 text-muted-foreground">{label}</p>
+        <p className="shrink-0 text-right font-display text-xl font-semibold tabular-nums text-foreground sm:text-2xl">{value}</p>
+      </div>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
