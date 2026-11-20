@@ -1441,6 +1441,8 @@ function Checkout({
               ? "Le montant de votre panier est inférieur au minimum requis pour cette zone."
               : code === "delivery_pricing_not_configured"
                 ? "Les paramètres tarifaires de cet établissement doivent encore être configurés."
+                : code === "delivery_economic_data_stale"
+                  ? "La donnée économique locale utilisée pour ce tarif doit être actualisée. Veuillez réessayer plus tard."
                 : code === "smart_delivery_not_ready"
                   ? "Le service de livraison intelligent est en cours de préparation."
                   : "Impossible de calculer les frais de livraison pour le moment.");
