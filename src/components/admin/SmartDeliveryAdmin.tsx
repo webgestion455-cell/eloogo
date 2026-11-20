@@ -12,7 +12,7 @@ type ProfileRow = {
   status: string; provider_status: string; country_code: string | null; locality: string | null;
   zone_count: number; failed_jobs: number; last_error_code: string | null; updated_at: string;
 };
-type CountryPolicy = { country_code: string; enabled: boolean; max_distance_km: number | null; max_delivery_fee: number | null };
+type CountryPolicy = { country_code: string; enabled: boolean; max_distance_km: number | null; max_delivery_fee: number | null; settings?: { isochrone_minutes?: number } };
 type Provider = { provider_key: string; enabled: boolean; status: string };
 type EconomicObservation = { country_code: string; metric: string; value: number; unit: string; currency: string | null; source_name: string; source_url: string | null; observed_at: string; fetched_at: string; freshness_seconds: number; confidence: number | null };
 
@@ -37,6 +37,7 @@ export function SmartDeliveryAdmin() {
   const [countryEnabled, setCountryEnabled] = useState(true);
   const [maxDistance, setMaxDistance] = useState("");
   const [maxFee, setMaxFee] = useState("");
+  const [isochroneMinutes, setIsochroneMinutes] = useState("15");
   const [saving, setSaving] = useState(false);
   const [providerBusy, setProviderBusy] = useState(false);
   const [economicCountry, setEconomicCountry] = useState("BJ");
@@ -61,7 +62,7 @@ export function SmartDeliveryAdmin() {
         p_enabled: countryEnabled,
         p_max_distance_km: maxDistance.trim() ? Number(maxDistance) : null,
         p_max_delivery_fee: maxFee.trim() ? Number(maxFee) : null,
-        p_settings: {},
+        p_settings: { isochrone_minutes: Number(isochroneMinutes) },
       });
       if (error) throw error;
       toast.success("Politique pays enregistrée.");
@@ -171,6 +172,7 @@ export function SmartDeliveryAdmin() {
           <div className="space-y-1"><label className="text-xs font-medium">Code pays ISO</label><Input value={countryCode} maxLength={2} onChange={(e) => setCountryCode(e.target.value.toUpperCase())} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Distance maximale (km)</label><Input type="number" min="0.1" step="any" value={maxDistance} onChange={(e) => setMaxDistance(e.target.value)} placeholder="Sans limite" /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Frais maximum (devise locale)</label><Input type="number" min="0" step="any" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} placeholder="Sans plafond" /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Couverture routière max.</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={isochroneMinutes} onChange={(e) => setIsochroneMinutes(e.target.value)}><option value="15">15 minutes · Basic</option><option value="20">20 minutes · Standard</option><option value="30">30 minutes · Premium</option></select></div>
           <div className="flex items-end justify-between gap-3 rounded-lg border px-3 py-2"><span className="text-xs font-medium">Service autorisé</span><Switch checked={countryEnabled} onCheckedChange={setCountryEnabled} /></div>
         </div>
         <div className="mt-3"><Button onClick={() => void saveCountryPolicy()} disabled={saving}>{saving ? "Enregistrement…" : "Enregistrer la politique"}</Button></div>
@@ -181,10 +183,12 @@ export function SmartDeliveryAdmin() {
                 <span className="font-semibold">{policy.country_code}</span><span>{policy.enabled ? "Activé" : "Désactivé"}</span>
                 <span className="text-muted-foreground">{policy.max_distance_km == null ? "Distance libre" : `${policy.max_distance_km} km max`}</span>
                 <span className="text-muted-foreground">{policy.max_delivery_fee == null ? "Tarif non plafonné" : `Plafond ${policy.max_delivery_fee}`}</span>
+                <span className="text-muted-foreground">{policy.settings?.isochrone_minutes ?? 15} min max</span>
                 <Button size="sm" variant="ghost" onClick={() => {
                   setCountryCode(policy.country_code); setCountryEnabled(policy.enabled);
                   setMaxDistance(policy.max_distance_km == null ? "" : String(policy.max_distance_km));
                   setMaxFee(policy.max_delivery_fee == null ? "" : String(policy.max_delivery_fee));
+                  setIsochroneMinutes(String(policy.settings?.isochrone_minutes ?? 15));
                 }}>Modifier</Button>
               </div>
             ))}
