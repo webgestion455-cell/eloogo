@@ -211,7 +211,7 @@ export function SmartDeliveryAdmin() {
             const stale = Date.now() - new Date(item.fetched_at).getTime() > item.freshness_seconds * 1000;
             return <div key={item.country_code + item.metric + item.fetched_at} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
               <span className="font-semibold">{item.country_code} · {item.metric}</span>
-              <span>{item.value} {item.currency ?? ""} / {item.unit}</span>
+              <span>{item.value} {item.metric === "inflation_rate" ? "%" : `${item.currency ?? ""}${item.metric === "fuel_price_per_liter" ? "/L" : "/km"}`}</span>
               <span className="text-muted-foreground">{item.source_name} · {new Date(item.observed_at).toLocaleDateString()}</span>
               <span className={stale ? "text-amber-700" : "text-emerald-700"}>{stale ? "Périmée" : "Fraîche"}</span>
             </div>;
