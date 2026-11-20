@@ -258,7 +258,7 @@ function Wizard() {
               <div className="space-y-1.5 sm:col-span-2"><Label>Nom de l'entreprise</Label><Input value={f.name} maxLength={80} onChange={(e) => { set("name", e.target.value); set("slug", slugify(e.target.value)); }} /></div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Adresse publique</Label>
-                <div className="flex items-center rounded-md border bg-background pl-3 text-sm text-muted-foreground">/s/<Input className="border-0 shadow-none focus-visible:ring-0" value={f.slug} onChange={(e) => set("slug", slugify(e.target.value))} /></div>
+                <div className="flex min-w-0 items-center rounded-md border bg-background px-3 text-sm text-muted-foreground focus-within:ring-2 focus-within:ring-ring"><span className="shrink-0 select-none">eloogo.app/s/</span><Input aria-label="Adresse de votre site" className="min-w-0 border-0 shadow-none focus-visible:ring-0" value={f.slug} onChange={(e) => set("slug", slugify(e.target.value))} /></div>
                 <p className={`text-xs ${slugOk === false ? "text-destructive" : "text-muted-foreground"}`}>{slugOk === false ? "Déjà utilisée" : slugOk ? "Disponible" : "3 caractères minimum"}</p>
               </div>
               <div className="space-y-1.5"><Label>Téléphone</Label><PhoneInput country={f.phoneCountry} onCountry={(c) => set("phoneCountry", c)} value={f.phone} onChange={(v) => set("phone", v)} /></div>
@@ -302,7 +302,7 @@ function Wizard() {
           <>
             <h1 className="text-2xl font-semibold text-foreground">Tout est prêt</h1>
             <dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
-              {[["Secteur", SECTORS.find((s) => s.id === f.sector)?.name], ["Plan", PLANS.find((p) => p.code === f.plan)?.name], ["Entreprise", f.name], ["Téléphone", `+${findCountry(f.phoneCountry).dial} ${f.phone}`], ["Pays", findCountry(f.country).name], ["Adresse", `/s/${f.slug}`], ["Modèle", TEMPLATES.find((t) => t.id === f.template)?.name], ["Devise", f.currency]].map(([k, v]) => (
+              {[["Secteur", SECTORS.find((s) => s.id === f.sector)?.name], ["Plan", PLANS.find((p) => p.code === f.plan)?.name], ["Entreprise", f.name], ["Téléphone", `+${findCountry(f.phoneCountry).dial} ${f.phone}`], ["Pays", findCountry(f.country).name], ["Adresse du site", `eloogo.app/s/${f.slug}`], ["Modèle", TEMPLATES.find((t) => t.id === f.template)?.name], ["Devise", f.currency]].map(([k, v]) => (
                 <div key={k} className="rounded-lg bg-muted p-3"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium text-foreground">{v}</dd></div>
               ))}
             </dl>
