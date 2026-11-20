@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { roleLabel } from "@/modules/registry";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/app/")({
   head: () => ({ meta: [{ title: "Mes espaces — ElooGo" }, { name: "description", content: "Vos espaces d'entreprise." }, { property: "og:title", content: "Mes espaces — ElooGo" }, { property: "og:description", content: "Vos espaces d'entreprise." }] }),
@@ -45,8 +46,9 @@ function Spaces() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut({ scope: "global" });
-    navigate({ to: "/auth", replace: true });
+    const { error } = await supabase.auth.signOut({ scope: "global" });
+    if (error) { toast.error("La déconnexion n’a pas abouti. Réessayez."); return; }
+    window.location.replace("/auth");
   }
 
   const canCreateWorkspace = Boolean(data?.some((m) => ["owner", "admin"].includes(m.role)));
