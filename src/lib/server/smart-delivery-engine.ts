@@ -2,8 +2,8 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { COUNTRIES } from "@/lib/countries";
 import { calculateDeliveryPrice, hasUsablePricing, isFiniteNumber } from "@/lib/server/smart-delivery-pricing";
 import { pointInsideGeoJson } from "@/lib/server/smart-delivery-geo";
+import { getRoutingProvider } from "@/lib/server/smart-delivery-routing";
 
-type GeoFeature = { type?: string; geometry?: { type?: string; coordinates?: unknown }; properties?: Record<string, unknown> };
 async function getFreshFuelObservation(db: any, countryCode: string | null, currency: string) {
   if (!countryCode) return null;
   const { data, error } = await db.from("delivery_economic_observations")
@@ -44,26 +44,6 @@ async function geocodeTenant(address: string, city: string, country: string) {
   };
 }
 
-async function fetchIsochrones(lat: number, lng: number, apiKey: string, vehicle: string, maxMinutes: number): Promise<GeoFeature[]> {
-  const endpoint = new URL("https://graphhopper.com/api/1/isochrone");
-  endpoint.searchParams.set("point", `${lat},${lng}`);
-  endpoint.searchParams.set("time_limit", String(maxMinutes * 60));
-  endpoint.searchParams.set("buckets", "3");
-  endpoint.searchParams.set("profile", vehicle);
-  endpoint.searchParams.set("type", "geojson");
-  endpoint.searchParams.set("key", apiKey);
-  const response = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error(`routing_isochrone_${response.status}`);
-  const payload = await response.json() as { features?: GeoFeature[] };
-  const features = (payload.features ?? []).sort((a, b) =>
-    Number(a.properties?.bucket ?? 0) - Number(b.properties?.bucket ?? 0));
-  if (features.length !== 3 || features.some((feature) =>
-    !feature.geometry || !["Polygon", "MultiPolygon"].includes(feature.geometry.type ?? ""))) {
-    throw new Error("routing_isochrone_invalid_geometry");
-  }
-  return features;
-}
-
 async function initializeTenant(tenantId: string) {
   const { data: tenant, error: tenantError } = await supabaseAdmin.from("tenants")
     .select("id,name,sector,address,city,country,currency,status")
@@ -100,14 +80,16 @@ async function initializeTenant(tenantId: string) {
   const normalizeCountry = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
   const countryCode = COUNTRIES.find((country) => normalizeCountry(country.name) === normalizeCountry(tenant.country))?.code
     ?? (/^[A-Z]{2}$/.test(String(tenant.country)) ? String(tenant.country).toUpperCase() : profile?.country_code ?? null);
+  const providerKey = String(profile?.provider_key || "graphhopper");
+  const routingProvider = getRoutingProvider(providerKey);
   const { data: providerSettings } = await db.from("delivery_provider_settings")
-    .select("enabled").eq("provider_key", "graphhopper").maybeSingle();
+    .select("enabled").eq("provider_key", providerKey).maybeSingle();
   const { data: countryPolicy } = countryCode
     ? await db.from("delivery_country_policies").select("enabled,settings").eq("country_code", countryCode).maybeSingle()
     : { data: null };
   if (providerSettings?.enabled === false || countryPolicy?.enabled === false) {
     await db.from("delivery_profiles").update({
-      status: "disabled", provider_key: "graphhopper",
+      status: "disabled", provider_key: providerKey,
       provider_status: providerSettings?.enabled === false ? "disabled" : "healthy",
       country_code: countryCode, origin_lat: origin.lat, origin_lng: origin.lng,
       locality: tenant.city, currency: tenant.currency,
@@ -118,7 +100,7 @@ async function initializeTenant(tenantId: string) {
     }).eq("tenant_id", tenantId);
     return;
   }
-  const apiKey = process.env["GRAPHHOPPER_API_KEY"];
+  const apiKey = process.env[routingProvider.apiKeyName];
 
   const fuelObservation = await getFreshFuelObservation(db, countryCode, String(tenant.currency ?? profile?.currency ?? "XOF"));
   const pricingReady = hasUsablePricing((profile?.pricing_config ?? {}) as Record<string, unknown>, Boolean(fuelObservation));
@@ -126,7 +108,7 @@ async function initializeTenant(tenantId: string) {
   if (!apiKey) {
     await db.from("delivery_profiles").update({
       status: "needs_configuration",
-      provider_key: "graphhopper",
+      provider_key: providerKey,
       provider_status: "not_configured",
       origin_lat: origin.lat,
       origin_lng: origin.lng,
@@ -153,7 +135,7 @@ async function initializeTenant(tenantId: string) {
   const vehicle = String(profile?.default_vehicle || "car");
   const requestedMinutes = Number(countryPolicy?.settings?.isochrone_minutes ?? 15);
   const isochroneMinutes = [15, 20, 30].includes(requestedMinutes) ? requestedMinutes : 15;
-  const generated = await fetchIsochrones(origin.lat, origin.lng, apiKey, vehicle, isochroneMinutes);
+  const generated = await routingProvider.fetchIsochrones(origin.lat, origin.lng, apiKey, vehicle, isochroneMinutes);
   for (let index = 0; index < generated.length; index++) {
     const minutes = [Math.ceil(isochroneMinutes / 3), Math.ceil(isochroneMinutes * 2 / 3), isochroneMinutes][index]!;
     const feature = generated[index]!;
@@ -320,10 +302,11 @@ export async function quoteSmartDelivery(input: {
   if (!profile || profile.status !== "ready" || profile.provider_status !== "healthy") {
     throw new Error("smart_delivery_not_ready");
   }
-  const apiKey = process.env["GRAPHHOPPER_API_KEY"];
+  const routingProvider = getRoutingProvider(String(profile.provider_key || "graphhopper"));
+  const apiKey = process.env[routingProvider.apiKeyName];
   if (!apiKey) throw new Error("routing_provider_not_configured");
   const { data: providerSettings } = await db.from("delivery_provider_settings")
-    .select("enabled").eq("provider_key", "graphhopper").maybeSingle();
+    .select("enabled").eq("provider_key", routingProvider.key).maybeSingle();
   if (providerSettings?.enabled === false) throw new Error("routing_provider_disabled");
   const { data: countryPolicy } = profile.country_code
     ? await db.from("delivery_country_policies").select("enabled,max_distance_km,max_delivery_fee")
@@ -344,17 +327,12 @@ export async function quoteSmartDelivery(input: {
   if (!isFiniteNumber(destinationLat) || !isFiniteNumber(destinationLng)) throw new Error("delivery_destination_invalid");
 
   const vehicle = String(profile.default_vehicle || "car");
-  const routeUrl = new URL("https://graphhopper.com/api/1/route");
-  routeUrl.searchParams.set("point", `${profile.origin_lat},${profile.origin_lng}`);
-  routeUrl.searchParams.append("point", `${destinationLat},${destinationLng}`);
-  routeUrl.searchParams.set("profile", vehicle);
-  routeUrl.searchParams.set("points_encoded", "false");
-  routeUrl.searchParams.set("key", apiKey);
-  const routeResponse = await fetch(routeUrl, { signal: AbortSignal.timeout(10000) });
-  if (!routeResponse.ok) throw new Error("routing_provider_unavailable");
-  const routePayload = await routeResponse.json() as { paths?: Array<{ distance?: number; time?: number; points?: { type?: string; coordinates?: unknown } }> };
-  const route = routePayload.paths?.[0];
-  if (!route || !isFiniteNumber(route.distance) || !isFiniteNumber(route.time)) throw new Error("routing_result_unavailable");
+  const route = await routingProvider.fetchRoute(
+    { lat: Number(profile.origin_lat), lng: Number(profile.origin_lng) },
+    { lat: destinationLat, lng: destinationLng },
+    apiKey,
+    vehicle,
+  );
   const distanceKm = route.distance / 1000;
   const durationMinutes = route.time / 60_000;
   if (countryPolicy?.max_distance_km != null && distanceKm > Number(countryPolicy.max_distance_km)) throw new Error("delivery_country_distance_limit_exceeded");
