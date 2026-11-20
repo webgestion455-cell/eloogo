@@ -379,3 +379,18 @@ end;
 $$;
 revoke all on function public.claim_smart_delivery_jobs(integer) from public, anon, authenticated;
 grant execute on function public.claim_smart_delivery_jobs(integer) to service_role;
+
+-- Existing eligible businesses are enrolled without disabling their current legacy zones.
+insert into public.delivery_profiles(tenant_id,status,currency,locality,source_metadata)
+select t.id,'queued',coalesce(nullif(t.currency,''),'XOF'),t.city,
+       jsonb_build_object('enrolled_by_migration',true,'address_present',nullif(trim(coalesce(t.address,'')),'') is not null)
+  from public.tenants t
+ where t.status='active' and t.sector in ('restaurant','commerce')
+on conflict (tenant_id) do nothing;
+
+insert into public.delivery_engine_jobs(tenant_id,job_type,payload)
+select p.tenant_id,'initialize',jsonb_build_object('reason','smart_delivery_rollout')
+  from public.delivery_profiles p
+  join public.tenants t on t.id=p.tenant_id
+ where t.status='active' and t.sector in ('restaurant','commerce')
+on conflict do nothing;
