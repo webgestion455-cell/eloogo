@@ -44,10 +44,10 @@ async function geocodeTenant(address: string, city: string, country: string) {
   };
 }
 
-async function fetchIsochrones(lat: number, lng: number, apiKey: string, vehicle: string): Promise<GeoFeature[]> {
+async function fetchIsochrones(lat: number, lng: number, apiKey: string, vehicle: string, maxMinutes: number): Promise<GeoFeature[]> {
   const endpoint = new URL("https://graphhopper.com/api/1/isochrone");
   endpoint.searchParams.set("point", `${lat},${lng}`);
-  endpoint.searchParams.set("time_limit", "900");
+  endpoint.searchParams.set("time_limit", String(maxMinutes * 60));
   endpoint.searchParams.set("buckets", "3");
   endpoint.searchParams.set("profile", vehicle);
   endpoint.searchParams.set("type", "geojson");
@@ -103,7 +103,7 @@ async function initializeTenant(tenantId: string) {
   const { data: providerSettings } = await db.from("delivery_provider_settings")
     .select("enabled").eq("provider_key", "graphhopper").maybeSingle();
   const { data: countryPolicy } = countryCode
-    ? await db.from("delivery_country_policies").select("enabled").eq("country_code", countryCode).maybeSingle()
+    ? await db.from("delivery_country_policies").select("enabled,settings").eq("country_code", countryCode).maybeSingle()
     : { data: null };
   if (providerSettings?.enabled === false || countryPolicy?.enabled === false) {
     await db.from("delivery_profiles").update({
@@ -151,9 +151,11 @@ async function initializeTenant(tenantId: string) {
   }
 
   const vehicle = String(profile?.default_vehicle || "car");
-  const generated = await fetchIsochrones(origin.lat, origin.lng, apiKey, vehicle);
+  const requestedMinutes = Number(countryPolicy?.settings?.isochrone_minutes ?? 15);
+  const isochroneMinutes = [15, 20, 30].includes(requestedMinutes) ? requestedMinutes : 15;
+  const generated = await fetchIsochrones(origin.lat, origin.lng, apiKey, vehicle, isochroneMinutes);
   for (let index = 0; index < generated.length; index++) {
-    const minutes = [5, 10, 15][index]!;
+    const minutes = [Math.ceil(isochroneMinutes / 3), Math.ceil(isochroneMinutes * 2 / 3), isochroneMinutes][index]!;
     const feature = generated[index]!;
     const zoneCode = `isochrone_${minutes}m`;
     const zonePayload = {
