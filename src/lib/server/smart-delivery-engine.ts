@@ -42,6 +42,65 @@ function hasUsablePricing(config: Record<string, unknown>): boolean {
     && isFiniteNumber(costPerMinute) && costPerMinute >= 0;
 }
 
+export function calculateDeliveryPrice(
+  config: Record<string, unknown>,
+  distanceMeters: number,
+  durationMilliseconds: number,
+  subtotal: number,
+  currency: string,
+  countryMaximum?: number | null,
+) {
+  if (!hasUsablePricing(config) || !isFiniteNumber(distanceMeters) || distanceMeters < 0
+    || !isFiniteNumber(durationMilliseconds) || durationMilliseconds < 0
+    || !isFiniteNumber(subtotal) || subtotal < 0) {
+    throw new Error("delivery_pricing_not_configured");
+  }
+  const distanceKm = distanceMeters / 1000;
+  const durationMinutes = durationMilliseconds / 60_000;
+  const baseFee = Number(config.base_fee);
+  const distanceCost = distanceKm * Number(config.cost_per_km);
+  const timeCost = durationMinutes * Number(config.cost_per_minute);
+  const operatingCost = distanceCost + timeCost;
+  const marginPercent = Math.max(0, Math.min(100, Number(config.margin_percent ?? 0)));
+  const margin = (baseFee + operatingCost) * marginPercent / 100;
+  const accessSurcharge = Math.max(0, Number(config.access_surcharge ?? 0));
+  const rawFee = baseFee + operatingCost + margin + accessSurcharge;
+  const minimum = Math.max(0, Number(config.minimum_fee ?? 0));
+  const configuredMaximum = config.maximum_fee == null || config.maximum_fee === ""
+    ? Number.MAX_SAFE_INTEGER : Math.max(0, Number(config.maximum_fee));
+  const maximum = Math.min(configuredMaximum, countryMaximum == null ? Number.MAX_SAFE_INTEGER : Math.max(0, countryMaximum));
+  if (minimum > maximum) throw new Error("delivery_pricing_limits_invalid");
+  const code = currency.toUpperCase();
+  const decimals = ["XOF", "XAF", "JPY", "KRW"].includes(code) ? 0 : 2;
+  const factor = 10 ** decimals;
+  const freeThreshold = Math.max(0, Number(config.free_delivery_min_order ?? 0));
+  const freeDelivery = freeThreshold > 0 && subtotal >= freeThreshold;
+  const finalFee = freeDelivery ? 0 : Math.max(minimum, Math.min(maximum, Math.round(rawFee * factor) / factor));
+  return {
+    fee: finalFee,
+    operatingCost,
+    accessSurcharge,
+    margin,
+    breakdown: {
+      base_fee: baseFee,
+      distance_km: Number(distanceKm.toFixed(2)),
+      route_distance_cost: Number(distanceCost.toFixed(decimals)),
+      duration_minutes: Number(durationMinutes.toFixed(1)),
+      time_cost: Number(timeCost.toFixed(decimals)),
+      operating_cost: Number(operatingCost.toFixed(decimals)),
+      margin_percent: marginPercent,
+      margin_amount: Number(margin.toFixed(decimals)),
+      access_surcharge: accessSurcharge,
+      uncapped_total: Number(rawFee.toFixed(decimals)),
+      minimum_fee: minimum,
+      maximum_fee: maximum === Number.MAX_SAFE_INTEGER ? null : maximum,
+      free_delivery_threshold: freeThreshold || null,
+      free_delivery_applied: freeDelivery,
+      final_fee: finalFee,
+    },
+  };
+}
+
 async function geocodeTenant(address: string, city: string, country: string) {
   const query = [address, city, country].filter(Boolean).join(", ");
   const endpoint = new URL("https://photon.komoot.io/api/");
@@ -337,38 +396,11 @@ export async function quoteSmartDelivery(input: {
   const distanceKm = route.distance / 1000;
   const durationMinutes = route.time / 60_000;
   if (countryPolicy?.max_distance_km != null && distanceKm > Number(countryPolicy.max_distance_km)) throw new Error("delivery_country_distance_limit_exceeded");
-  const baseFee = Number(config.base_fee);
-  const distanceCost = distanceKm * Number(config.cost_per_km);
-  const timeCost = durationMinutes * Number(config.cost_per_minute);
-  const operatingCost = distanceCost + timeCost;
-  const marginPercent = Math.max(0, Math.min(100, Number(config.margin_percent ?? 0)));
-  const margin = (baseFee + operatingCost) * marginPercent / 100;
-  const accessSurcharge = Math.max(0, Number(config.access_surcharge ?? 0));
-  const rawFee = baseFee + operatingCost + margin + accessSurcharge;
-  const minimum = Math.max(0, Number(config.minimum_fee ?? 0));
-  const configuredMaximum = Number.isFinite(Number(config.maximum_fee)) && Number(config.maximum_fee) > 0
-    ? Number(config.maximum_fee) : Number.MAX_SAFE_INTEGER;
-  const countryMaximum = countryPolicy?.max_delivery_fee != null ? Number(countryPolicy.max_delivery_fee) : Number.MAX_SAFE_INTEGER;
-  const maximum = Math.min(configuredMaximum, countryMaximum);
   const currency = String(tenant.currency ?? profile.currency ?? "XOF").toUpperCase();
-  const decimals = ["XOF", "XAF", "JPY", "KRW"].includes(currency) ? 0 : 2;
-  const factor = 10 ** decimals;
-  const finalFee = Math.max(minimum, Math.min(maximum, Math.round(rawFee * factor) / factor));
-  const breakdown = {
-    base_fee: baseFee,
-    distance_km: Number(distanceKm.toFixed(2)),
-    route_distance_cost: Number(distanceCost.toFixed(decimals)),
-    duration_minutes: Number(durationMinutes.toFixed(1)),
-    time_cost: Number(timeCost.toFixed(decimals)),
-    operating_cost: Number(operatingCost.toFixed(decimals)),
-    margin_percent: marginPercent,
-    margin_amount: Number(margin.toFixed(decimals)),
-    access_surcharge: accessSurcharge,
-    uncapped_total: Number(rawFee.toFixed(decimals)),
-    minimum_fee: minimum,
-    maximum_fee: maximum === Number.MAX_SAFE_INTEGER ? null : maximum,
-    final_fee: finalFee,
-  };
+  const priced = calculateDeliveryPrice(config, route.distance, route.time, input.subtotal, currency,
+    countryPolicy?.max_delivery_fee == null ? null : Number(countryPolicy.max_delivery_fee));
+  const finalFee = priced.fee;
+  const breakdown = priced.breakdown;
   const { data: quote, error: quoteError } = await db.from("delivery_quotes").insert({
     tenant_id: tenant.id,
     zone_id: zone.id,
@@ -380,10 +412,10 @@ export async function quoteSmartDelivery(input: {
     route_duration_s: Math.round(route.time / 1000),
     vehicle: String(profile.default_vehicle || "scooter"),
     currency,
-    base_transport_cost: operatingCost,
-    operating_cost: operatingCost,
-    access_surcharge: accessSurcharge,
-    commercial_margin: margin,
+    base_transport_cost: priced.operatingCost,
+    operating_cost: priced.operatingCost,
+    access_surcharge: priced.accessSurcharge,
+    commercial_margin: priced.margin,
     final_fee: finalFee,
     breakdown,
     provider_key: "graphhopper",
