@@ -13,7 +13,7 @@ create table if not exists public.delivery_profiles (
   administrative_area text,
   locality text,
   currency text not null default 'XOF',
-  default_vehicle text not null default 'scooter',
+  default_vehicle text not null default 'car',
   pricing_config jsonb not null default '{}'::jsonb,
   last_geocoded_at timestamptz,
   last_zone_refresh_at timestamptz,
