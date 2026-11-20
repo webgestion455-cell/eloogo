@@ -76,11 +76,25 @@ function Billing() {
     <>
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
       {data && !data.stripe && !data.cfg.paypal && !data.cfg.fedapay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
-      <section className="grid gap-4 border-y border-border/70 py-4 text-sm sm:grid-cols-4">
-        <p><span className="block text-muted-foreground">Plan actuel</span><b>{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</b></p>
-        <p><span className="block text-muted-foreground">Statut</span><b>{statusText(data?.sub?.status, tenant.locale)}</b></p>
-        <p><span className="block text-muted-foreground">Cycle</span><b>{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</b></p>
-        <p><span className="block text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin le" : "Renouvellement"}</span><b>{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</b></p>
+      <section aria-label="Détails de l’abonnement" className="rounded-2xl border border-border/80 bg-card px-4 shadow-sm sm:px-5">
+        <dl className="grid gap-x-10 sm:grid-cols-2">
+          <div className="flex min-w-0 items-center justify-between gap-4 border-b py-3.5 text-sm">
+            <dt className="shrink-0 text-muted-foreground">Plan actuel</dt>
+            <dd className="min-w-0 text-right font-semibold text-foreground">{data?.plans.find((p) => p.code === data.sub?.plan_code)?.name ?? "—"}</dd>
+          </div>
+          <div className="flex min-w-0 items-center justify-between gap-4 border-b py-3.5 text-sm">
+            <dt className="shrink-0 text-muted-foreground">Statut</dt>
+            <dd className="min-w-0 text-right font-semibold text-foreground">{statusText(data?.sub?.status, tenant.locale)}</dd>
+          </div>
+          <div className="flex min-w-0 items-center justify-between gap-4 border-b py-3.5 text-sm sm:border-b-0">
+            <dt className="shrink-0 text-muted-foreground">Cycle</dt>
+            <dd className="min-w-0 text-right font-semibold text-foreground">{data?.sub?.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}</dd>
+          </div>
+          <div className="flex min-w-0 items-center justify-between gap-4 py-3.5 text-sm">
+            <dt className="shrink-0 text-muted-foreground">{data?.sub?.cancel_at_period_end ? "Fin de période" : "Renouvellement"}</dt>
+            <dd className="min-w-0 break-words text-right font-semibold tabular-nums text-foreground">{data?.sub?.current_period_end ? formatDateTime(data.sub.current_period_end) : "—"}</dd>
+          </div>
+        </dl>
       </section>
       <div className="mt-6 flex min-w-0 justify-center px-1"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
