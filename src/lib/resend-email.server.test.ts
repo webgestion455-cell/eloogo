@@ -61,13 +61,13 @@ describe("sendResendEmail", () => {
 });
 
 describe("getTenantSenderAddress", () => {
-  it("uses the verified ElooGo root domain for tenant senders", () => {
-    expect(getTenantSenderAddress("support-teamk")).toBe("no-reply@eloogo.app");
+  it("uses a tenant-specific sender on the dedicated mail subdomain", () => {
+    expect(getTenantSenderAddress("support-teamk")).toBe("support-teamk@mail.eloogo.app");
   });
 
-  it("uses the same verified sender when the tenant slug is empty or unsafe", () => {
-    expect(getTenantSenderAddress(" My_Business! ")).toBe("no-reply@eloogo.app");
-    expect(getTenantSenderAddress("")).toBe("no-reply@eloogo.app");
+  it("sanitizes tenant slugs and falls back safely when empty", () => {
+    expect(getTenantSenderAddress(" My_Business! ")).toBe("mybusiness@mail.eloogo.app");
+    expect(getTenantSenderAddress("")).toBe("no-reply@mail.eloogo.app");
   });
 });
 
