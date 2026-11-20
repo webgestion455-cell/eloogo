@@ -151,7 +151,7 @@ function PlatformStaffWorkspace() {
   const Icon = config.icon;
   const select = (next: WorkspaceSection) => { setSection(next); setShowMore(false); };
   const mobilePrimary = (["overview", "department", canSupport ? "inboxBusinesses" : canSecurity ? "security" : canFinance ? "finance" : canRecruitment ? "recruitment" : "profile"] as WorkspaceSection[]).filter((id, index, all) => available.includes(id) && all.indexOf(id) === index).slice(0, 3);
-  const signOut = async () => { const { error } = await supabase.auth.signOut({ scope: "global" }); if (error) { toast.error("La déconnexion n’a pas abouti. Réessayez."); return; } window.location.replace("/auth"); };
+  const signOut = async () => { const { error } = await supabase.auth.signOut({ scope: "local" }); if (error) { toast.error("La déconnexion n’a pas abouti. Réessayez."); return; } window.location.replace("/auth"); };
   return <div className="min-h-[100dvh] min-w-0 bg-muted/20 lg:flex">
     <aside className="hidden w-64 shrink-0 border-r bg-background lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col">
       <div className="border-b p-5"><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">ElooGo</p><p className="mt-2 text-lg font-semibold">Espace Agents</p><p className="mt-1 text-xs text-muted-foreground">Accès selon vos départements et permissions</p></div>
