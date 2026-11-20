@@ -79,8 +79,7 @@ export async function sendResendEmail(input: ResendEmailInput): Promise<ResendEm
   }
 }
 
-/** Stable per-tenant sender identity on the verified shared ElooGo mail subdomain. */
-export function getTenantSenderAddress(slug: string): string {
-  const localPart = String(slug || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "").slice(0, 64);
-  return localPart ? `${localPart}@mail.eloogo.app` : "no-reply@eloogo.app";
+/** Use the verified root domain for every tenant message until a dedicated mail subdomain is separately verified in Resend. Tenant branding stays in the From display name; replies go to the tenant's configured address. */
+export function getTenantSenderAddress(_slug: string): string {
+  return "no-reply@eloogo.app";
 }
