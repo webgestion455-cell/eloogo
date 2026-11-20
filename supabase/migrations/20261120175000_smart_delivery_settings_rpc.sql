@@ -75,3 +75,43 @@ end;
 $$;
 revoke all on function public.save_smart_delivery_settings(uuid,jsonb,text,text) from public, anon;
 grant execute on function public.save_smart_delivery_settings(uuid,jsonb,text,text) to authenticated;
+
+create or replace function public.reconcile_smart_delivery_economic_freshness()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer := 0;
+begin
+  with stale as (
+    update public.delivery_profiles p
+       set status='needs_configuration',
+           last_error_code='delivery_economic_data_stale',
+           last_error_at=now(),
+           updated_at=now()
+     where p.status='ready'
+       and p.pricing_config->>'use_fuel_observation'='true'
+       and not exists (
+         select 1
+           from public.delivery_economic_observations o
+          where o.country_code=p.country_code
+            and o.metric='fuel_price_per_liter'
+            and o.unit='currency/liter'
+            and upper(coalesce(o.currency,''))=upper(coalesce(p.currency,''))
+            and now() - o.fetched_at <= make_interval(secs => o.freshness_seconds)
+            and now() - o.observed_at <= make_interval(secs => o.freshness_seconds)
+       )
+    returning p.tenant_id
+  )
+  update public.delivery_zones z
+     set active=false
+   where z.tenant_id in (select tenant_id from stale)
+     and z.zone_kind='isochrone';
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke all on function public.reconcile_smart_delivery_economic_freshness() from public, anon, authenticated;
+grant execute on function public.reconcile_smart_delivery_economic_freshness() to service_role;
