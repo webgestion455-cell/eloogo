@@ -45,6 +45,38 @@ describe("Smart Delivery pricing", () => {
     expect(result.breakdown.margin_amount).toBe(45);
   });
 
+  it("uses a fresh country fuel observation and vehicle consumption without double counting", () => {
+    const result = calculateDeliveryPrice({
+      base_fee: 100,
+      cost_per_km: null,
+      use_fuel_observation: true,
+      fuel_consumption_l_per_100km: 5,
+      maintenance_cost_per_km: 10,
+      cost_per_minute: 10,
+      margin_percent: 0,
+    }, 5000, 600000, 0, "XOF", null, {
+      value: 700,
+      source_name: "National fuel price bulletin",
+      source_url: "https://example.gov/fuel",
+      observed_at: "2026-11-20T12:00:00.000Z",
+      currency: "XOF",
+    });
+    expect(result.fee).toBe(425);
+    expect(result.breakdown.fuel_cost_per_km).toBe(35);
+    expect(result.breakdown.maintenance_cost_per_km).toBe(10);
+  });
+
+  it("rejects fuel-based pricing when the source observation is stale or absent", () => {
+    expect(() => calculateDeliveryPrice({
+      base_fee: 100,
+      cost_per_km: null,
+      use_fuel_observation: true,
+      fuel_consumption_l_per_100km: 5,
+      maintenance_cost_per_km: 10,
+      cost_per_minute: 10,
+    }, 5000, 600000, 0, "XOF")).toThrow("delivery_economic_data_stale");
+  });
+
   it("respects the lower of merchant and country maximums", () => {
     const result = calculateDeliveryPrice(config, 5000, 600000, 0, "XOF", 400);
     expect(result.fee).toBe(400);
