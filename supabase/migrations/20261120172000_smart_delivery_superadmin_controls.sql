@@ -23,6 +23,10 @@ alter table public.delivery_provider_settings enable row level security;
 revoke all on public.delivery_country_policies, public.delivery_provider_settings from anon, authenticated;
 grant all on public.delivery_country_policies, public.delivery_provider_settings to service_role;
 
+insert into public.delivery_provider_settings(provider_key,enabled,status,public_config)
+values ('open_source_estimate',true,'healthy','{"method":"geodesic_speed_model","paid_api_required":false}'::jsonb)
+on conflict (provider_key) do update set enabled=true,status='healthy',public_config=excluded.public_config,updated_at=now();
+
 create or replace function public.admin_get_smart_delivery_overview()
 returns jsonb
 language plpgsql
@@ -150,7 +154,7 @@ begin
   if not public.has_role(auth.uid(), 'admin') or coalesce(auth.jwt()->>'aal','') <> 'aal2' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  if p_provider_key <> 'graphhopper' then
+  if p_provider_key <> 'open_source_estimate' then
     raise exception 'invalid_delivery_provider' using errcode = '22023';
   end if;
   insert into public.delivery_provider_settings(provider_key,enabled,status,public_config,updated_by,updated_at)
@@ -159,17 +163,17 @@ begin
     set enabled=excluded.enabled,
         status=case when excluded.enabled then 'not_configured' else 'disabled' end,
         public_config=excluded.public_config,updated_by=excluded.updated_by,updated_at=now();
-  if p_provider_key='graphhopper' and not p_enabled then
+  if p_provider_key='open_source_estimate' and not p_enabled then
     update public.delivery_profiles set status='disabled',provider_status='disabled',updated_at=now()
-     where provider_key='graphhopper';
+     where provider_key='open_source_estimate';
     update public.delivery_zones set active=false
-     where zone_kind='isochrone' and tenant_id in (select tenant_id from public.delivery_profiles where provider_key='graphhopper');
-  elsif p_provider_key='graphhopper' and p_enabled then
+     where zone_kind='isochrone' and tenant_id in (select tenant_id from public.delivery_profiles where provider_key='open_source_estimate');
+  elsif p_provider_key='open_source_estimate' and p_enabled then
     update public.delivery_profiles set status='queued',provider_status='not_configured',updated_at=now()
-     where provider_key='graphhopper';
+     where provider_key='open_source_estimate';
     insert into public.delivery_engine_jobs(tenant_id,job_type,payload)
     select tenant_id,'initialize',jsonb_build_object('reason','routing_provider_enabled')
-      from public.delivery_profiles where provider_key='graphhopper'
+      from public.delivery_profiles where provider_key='open_source_estimate'
     on conflict do nothing;
   end if;
   perform public.platform_log('delivery.provider.updated',
