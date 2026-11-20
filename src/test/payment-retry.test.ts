@@ -10,6 +10,10 @@ describe("payment retry destinations", () => {
     expect(safePaymentRetryPath("/app/my-shop/domains_/checkout?domain=example.com")).toBe("/app/my-shop/domains_/checkout?domain=example.com");
   });
 
+  it("accepts the tenant Live messages wallet as a safe payment return", () => {
+    expect(safePaymentRetryPath("/app/my-live/live-messages")).toBe("/app/my-live/live-messages");
+  });
+
   it("rejects external URLs, protocol-relative URLs and unknown destinations", () => {
     expect(safePaymentRetryPath("https://evil.example")).toBeNull();
     expect(safePaymentRetryPath("//evil.example")).toBeNull();
