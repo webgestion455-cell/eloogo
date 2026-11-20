@@ -83,8 +83,10 @@ function Delivery() {
       ...(pricing.use_fuel_observation ? [pricing.fuel_consumption_l_per_100km, pricing.maintenance_cost_per_km] : [pricing.cost_per_km]),
     ].map(Number);
     if (numbers.some((value) => !Number.isFinite(value) || value < 0)
-      || (pricing.maximum_fee.trim() && (!Number.isFinite(Number(pricing.maximum_fee)) || Number(pricing.maximum_fee) < 0))) {
-      return toast.error("Vérifiez les montants et pourcentages saisis.");
+      || Number(pricing.margin_percent) > 100
+      || (pricing.use_fuel_observation && Number(pricing.fuel_consumption_l_per_100km) <= 0)
+      || (pricing.maximum_fee.trim() && (!Number.isFinite(Number(pricing.maximum_fee)) || Number(pricing.maximum_fee) < Number(pricing.minimum_fee)))) {
+      return toast.error("Vérifiez les montants, limites et pourcentages saisis.");
     }
     setPricingBusy(true);
     try {
