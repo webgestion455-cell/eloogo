@@ -107,7 +107,7 @@ export function SmartDeliveryAdmin() {
         p_country_code: economicCountry,
         p_metric: economicMetric,
         p_value: value,
-        p_unit: economicMetric === "fuel_price_per_liter" ? "currency/liter" : "index",
+        p_unit: economicMetric === "fuel_price_per_liter" ? "currency/liter" : economicMetric === "vehicle_operating_cost_per_km" ? "currency/km" : "%",
         p_currency: economicCurrency,
         p_source_name: economicSource,
         p_source_url: economicUrl,
