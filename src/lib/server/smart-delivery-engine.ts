@@ -91,7 +91,7 @@ async function initializeTenant(tenantId: string) {
     const zoneCode = `isochrone_${minutes}m`;
     const zonePayload = {
       tenant_id: tenantId,
-      name: `Zone ${minutes} min`,
+      name: `Zone estimée ${minutes} min`,
       zone_code: zoneCode,
       geometry_geojson: feature.geometry,
       center_lat: origin.lat,
