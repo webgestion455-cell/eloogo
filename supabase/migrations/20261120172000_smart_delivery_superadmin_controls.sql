@@ -219,6 +219,19 @@ begin
     p_country_code,p_metric,p_value,p_unit,p_currency,p_source_name,p_source_url,p_observed_at,
     now(),p_freshness_seconds,p_confidence
   ) returning id into v_id;
+  update public.delivery_profiles
+     set status='queued',last_error_code=null,last_error_at=null,updated_at=now()
+   where country_code=p_country_code
+     and pricing_config->>'use_fuel_observation'='true'
+     and status <> 'disabled';
+  insert into public.delivery_engine_jobs(tenant_id,job_type,payload)
+  select tenant_id,'refresh_pricing',jsonb_build_object('reason','economic_observation_updated')
+    from public.delivery_profiles
+   where country_code=p_country_code
+     and pricing_config->>'use_fuel_observation'='true'
+     and provider_status='healthy'
+     and status='queued'
+  on conflict do nothing;
   perform public.platform_log('delivery.economic_observation.created',
     jsonb_build_object('country_code',p_country_code,'metric',p_metric,'source_name',p_source_name));
   return v_id;
