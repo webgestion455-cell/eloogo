@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Logo } from "@/components/Logo";
 import { OtpPanel } from "@/components/auth/OtpPanel";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +13,7 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
   const [otpState, setOtpState] = useState<OtpState>("idle");
   const [emailHint, setEmailHint] = useState("");
   const [message, setMessage] = useState("Vérification de votre accès…");
+  const queryClient = useQueryClient();
 
   async function token() {
     const { data, error } = await supabase.auth.getSession();
@@ -57,6 +59,9 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
           return;
         }
         if (!result.required || result.verified) {
+          // A previous session may have cached an empty permission list before
+          // this session's MFA challenge was completed. Force a fresh role read.
+          queryClient.removeQueries({ queryKey: ["tenant", slug] });
           setState("verified");
           return;
         }
@@ -69,7 +74,7 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
       }
     })();
     return () => { active = false; };
-  }, [slug]);
+  }, [slug, queryClient]);
 
   async function verifyCode(code: string) {
     if (otpState === "checking") return;
@@ -87,6 +92,7 @@ export function TenantAdminMfaGate({ slug, children }: { slug: string; children:
         return;
       }
       setOtpState("success");
+      queryClient.removeQueries({ queryKey: ["tenant", slug] });
       window.setTimeout(() => setState("verified"), 1100);
     } catch {
       setMessage("La vérification n’a pas abouti. Réessayez.");
