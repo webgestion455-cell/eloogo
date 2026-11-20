@@ -100,7 +100,7 @@ async function initializeTenant(tenantId: string) {
     }).eq("tenant_id", tenantId);
     return;
   }
-  const apiKey = process.env[routingProvider.apiKeyName];
+  const apiKey = providerKey === "graphhopper" ? process.env["GRAPHHOPPER_API_KEY"] : undefined;
 
   const fuelObservation = await getFreshFuelObservation(db, countryCode, String(tenant.currency ?? profile?.currency ?? "XOF"));
   const pricingReady = hasUsablePricing((profile?.pricing_config ?? {}) as Record<string, unknown>, Boolean(fuelObservation));
