@@ -7,7 +7,7 @@
 - GraphHopper GeoJSON isochrones (10, 20 and 30 minutes) and road routing.
 - Server-side delivery quotes with point-in-polygon coverage checks, distance/time pricing, merchant minimum/maximum fees, free-delivery thresholds and country caps.
 - Optional fuel-price observation input with source URL, currency, observation date, freshness and optional confidence. Fuel-based pricing is refused when the observation is stale or its currency does not match the tenant.
-- Route cache (15 minutes), retry-safe background jobs and weekly coverage refresh in automatic mode.
+- retry-safe background jobs, abandoned-job recovery and weekly coverage refresh in automatic mode.
 - Quote-bound checkout. The browser never supplies the accepted fee; the order RPC loads the quote, validates the cart subtotal, consumes the quote once and stores an immutable delivery snapshot.
 - Merchant pricing modes: automatic, semi-automatic (pending configuration requires approval) and manual.
 - Merchant coverage map with generated polygons and recent route lines.
@@ -44,7 +44,7 @@ This branch does **not** yet fetch fuel prices automatically from a third-party 
 
 ## Scheduling
 
-The existing Cloudflare scheduled Worker invokes Smart Delivery maintenance on the repository's existing cron schedule. It claims up to eight jobs per run, retries transient failures, recovers jobs abandoned for more than 15 minutes, purges expired route cache and unused quotes, and queues weekly isochrone refreshes for automatic-mode tenants.
+The existing Cloudflare scheduled Worker invokes Smart Delivery maintenance on the repository's existing cron schedule. It claims up to eight jobs per run, retries transient failures, recovers jobs abandoned for more than 15 minutes, purges unused expired quotes, and queues weekly isochrone refreshes for automatic-mode tenants.
 
 ## Database migrations
 
@@ -54,8 +54,7 @@ Apply these migrations in order after reviewing/merging the branch:
 2. `20261120171000_smart_delivery_refresh_triggers.sql`
 3. `20261120172000_smart_delivery_superadmin_controls.sql`
 4. `20261120173000_smart_delivery_semi_automatic_approval.sql`
-5. `20261120174000_smart_delivery_route_cache.sql`
-6. `20261120175000_smart_delivery_settings_rpc.sql`
+5. `20261120175000_smart_delivery_settings_rpc.sql`
 
 They were executed inside a transaction against the connected Supabase schema and rolled back successfully for syntax/dependency validation. They have **not** been applied to production.
 
