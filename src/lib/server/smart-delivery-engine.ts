@@ -54,15 +54,20 @@ function hasUsablePricing(config: Record<string, unknown>, fuelAvailable = false
   const costPerKm = Number(config.cost_per_km);
   const costPerMinute = Number(config.cost_per_minute);
   const usesFuelSource = config.use_fuel_observation === true;
-  const fuelInputsValid = Number(config.fuel_consumption_l_per_100km) > 0
+  const fuelInputsValid = config.fuel_consumption_l_per_100km !== null && config.fuel_consumption_l_per_100km !== undefined
+    && Number(config.fuel_consumption_l_per_100km) > 0
     && Number.isFinite(Number(config.fuel_consumption_l_per_100km))
-    && Number(config.maintenance_cost_per_km) >= 0
+    && config.maintenance_cost_per_km !== null && config.maintenance_cost_per_km !== undefined
+    && config.maintenance_cost_per_km !== "" && Number(config.maintenance_cost_per_km) >= 0
     && Number.isFinite(Number(config.maintenance_cost_per_km));
+  const hasBaseFee = config.base_fee !== null && config.base_fee !== undefined && config.base_fee !== ""
+    && isFiniteNumber(base) && base >= 0;
+  const hasMinuteCost = config.cost_per_minute !== null && config.cost_per_minute !== undefined && config.cost_per_minute !== ""
+    && isFiniteNumber(costPerMinute) && costPerMinute >= 0;
   const hasManualKmCost = config.cost_per_km !== null && config.cost_per_km !== undefined && config.cost_per_km !== ""
     && isFiniteNumber(costPerKm) && costPerKm >= 0;
   const kmCostValid = usesFuelSource ? fuelAvailable && fuelInputsValid : hasManualKmCost;
-  return isFiniteNumber(base) && base >= 0 && kmCostValid
-    && isFiniteNumber(costPerMinute) && costPerMinute >= 0;
+  return hasBaseFee && kmCostValid && hasMinuteCost;
 }
 
 export function calculateDeliveryPrice(
