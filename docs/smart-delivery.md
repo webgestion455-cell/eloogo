@@ -20,7 +20,7 @@ Set this secret in the Cloudflare Worker environment:
 
 - `GRAPHHOPPER_API_KEY`: GraphHopper Directions API key with the Isochrone API and the vehicle profiles that the business intends to use.
 
-The default vehicle is `car` to work with broadly available GraphHopper plans. `scooter` is offered in the merchant selector but requires a GraphHopper plan/profile that supports it. Do not silently fall back from scooter to car: that would produce a misleading route.
+The default vehicle is `car`. The generated isochrones are 5, 10 and 15 minutes to stay within the published Basic plan maximum. GraphHopper Free is not a production commercial-use plan and does not include the Isochrone API; the paid Basic plan includes 15-minute isochrones. `scooter` is offered in the merchant selector and requires a paid plan/profile that supports it. Do not silently fall back from scooter to car: that would produce a misleading route.
 
 Photon geocoding currently requires no ElooGo API key. Its public endpoint is rate-limited; production volume may require a commercial geocoding agreement or a self-hosted provider.
 
