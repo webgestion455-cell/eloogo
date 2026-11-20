@@ -26,7 +26,7 @@ Photon geocoding currently requires no ElooGo API key. Its public endpoint is ra
 
 ## Economic data
 
-The schema and superadmin entry point support sourced observations. Fuel-based pricing expects:
+The schema and superadmin entry point support sourced observations. Merchant settings are saved through a permission-checked server RPC; semi-automatic pricing is held pending until approved. Fuel-based pricing expects:
 - metric: `fuel_price_per_liter`
 - unit: `currency/liter`
 - currency matching the tenant currency
@@ -48,6 +48,7 @@ Apply these migrations in order after reviewing/merging the branch:
 3. `20261120172000_smart_delivery_superadmin_controls.sql`
 4. `20261120173000_smart_delivery_semi_automatic_approval.sql`
 5. `20261120174000_smart_delivery_route_cache.sql`
+6. `20261120175000_smart_delivery_settings_rpc.sql`
 
 They were executed inside a transaction against the connected Supabase schema and rolled back successfully for syntax/dependency validation. They have **not** been applied to production.
 
