@@ -1,10 +1,5 @@
 import { isFiniteNumber } from "@/lib/server/smart-delivery-pricing";
-
-export type GeoFeature = {
-  type?: string;
-  geometry?: { type?: string; coordinates?: unknown };
-  properties?: Record<string, unknown>;
-};
+import type { GeoFeature } from "@/lib/server/smart-delivery-geo";
 
 export type RoadRoute = { distance: number; time: number };
 
