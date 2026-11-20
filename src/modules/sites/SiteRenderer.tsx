@@ -1930,7 +1930,7 @@ function Checkout({
 
               <Button
                 type="submit"
-                disabled={busy || methodsLoading || activeMethods.length === 0}
+                disabled={busy || methodsLoading || activeMethods.length === 0 || (type === "delivery" && smartDeliveryReady && (deliveryQuoteLoading || !deliveryQuote?.quoteId))}
                 className="w-full h-11 rounded-xl bg-site text-on-site font-bold text-xs shadow-md hover:opacity-90"
               >
                 {busy ? "Traitement..." : paymentMethod === "cash" ? "Confirmer la commande" : "Payer en ligne & Valider"}
