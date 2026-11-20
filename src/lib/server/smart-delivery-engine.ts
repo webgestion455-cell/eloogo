@@ -57,7 +57,7 @@ async function initializeTenant(tenantId: string) {
   const normalizeCountry = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
   const countryCode = COUNTRIES.find((country) => normalizeCountry(country.name) === normalizeCountry(tenant.country))?.code
     ?? (/^[A-Z]{2}$/.test(String(tenant.country)) ? String(tenant.country).toUpperCase() : profile?.country_code ?? null);
-  const providerKey = String(profile?.provider_key || "graphhopper");
+  const providerKey = String(profile?.provider_key || "open_source_estimate");
   const routingProvider = getRoutingProvider(providerKey);
   const { data: providerSettings } = await db.from("delivery_provider_settings")
     .select("enabled").eq("provider_key", providerKey).maybeSingle();
@@ -77,42 +77,14 @@ async function initializeTenant(tenantId: string) {
     }).eq("tenant_id", tenantId);
     return;
   }
-  const apiKey = providerKey === "graphhopper" ? process.env["GRAPHHOPPER_API_KEY"] : undefined;
 
   const fuelObservation = await getFreshFuelObservation(db, countryCode, String(tenant.currency ?? profile?.currency ?? "XOF"));
   const pricingReady = hasUsablePricing((profile?.pricing_config ?? {}) as Record<string, unknown>, Boolean(fuelObservation));
 
-  if (!apiKey) {
-    await db.from("delivery_profiles").update({
-      status: "needs_configuration",
-      provider_key: providerKey,
-      provider_status: "not_configured",
-      origin_lat: origin.lat,
-      origin_lng: origin.lng,
-      country_code: countryCode,
-      locality: tenant.city,
-      currency: tenant.currency,
-      source_metadata: { geocoding: geocodeMetadata, routing: { status: "missing_api_key" } },
-      last_geocoded_at: new Date().toISOString(),
-      last_error_code: "routing_provider_key_missing",
-      last_error_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("tenant_id", tenantId);
-    if (providerSettings) {
-      await db.from("delivery_provider_settings").update({ status: "not_configured", updated_at: new Date().toISOString() })
-        .eq("provider_key", providerKey);
-    } else {
-      await db.from("delivery_provider_settings").insert({
-        provider_key: providerKey, enabled: true, status: "not_configured", public_config: {},
-      });
-    }
-    return;
-  }
-
   const vehicle = String(profile?.default_vehicle || "car");
   const requestedMinutes = Number(countryPolicy?.settings?.isochrone_minutes ?? 15);
   const isochroneMinutes = [15, 20, 30].includes(requestedMinutes) ? requestedMinutes : 15;
-  const generated = await routingProvider.fetchIsochrones(origin.lat, origin.lng, apiKey, vehicle, isochroneMinutes);
+  const generated = await routingProvider.fetchIsochrones(origin.lat, origin.lng, vehicle, isochroneMinutes);
   for (let index = 0; index < generated.length; index++) {
     const minutes = [Math.ceil(isochroneMinutes / 3), Math.ceil(isochroneMinutes * 2 / 3), isochroneMinutes][index]!;
     const feature = generated[index]!;
@@ -163,7 +135,7 @@ async function initializeTenant(tenantId: string) {
     currency: tenant.currency,
     source_metadata: {
       geocoding: geocodeMetadata,
-      routing: { provider: "GraphHopper", profile: vehicle, isochrones: [600, 1200, 1800], fetched_at: new Date().toISOString() },
+      routing: { provider: routingProvider.key, profile: vehicle, model: "geodesic_speed_estimate", isochrones: [600, 1200, 1800], fetched_at: new Date().toISOString() },
     },
     last_geocoded_at: new Date().toISOString(),
     last_zone_refresh_at: new Date().toISOString(),
@@ -214,10 +186,6 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
       last_error_code: message.slice(0, 120),
       updated_at: new Date().toISOString(),
     }).eq("id", job.id).eq("lock_token", job.lock_token);
-    if (message.startsWith("routing_")) {
-      await db.from("delivery_provider_settings").update({ status: "degraded", updated_at: new Date().toISOString() })
-        .eq("provider_key", providerKey);
-    }
     await db.from("delivery_profiles").update({
       status: retry ? "degraded" : "failed",
       last_error_code: message.slice(0, 120),
@@ -279,9 +247,7 @@ export async function quoteSmartDelivery(input: {
   if (!profile || profile.status !== "ready" || profile.provider_status !== "healthy") {
     throw new Error("smart_delivery_not_ready");
   }
-  const routingProvider = getRoutingProvider(String(profile.provider_key || "graphhopper"));
-  const apiKey = process.env[routingProvider.apiKeyName];
-  if (!apiKey) throw new Error("routing_provider_not_configured");
+  const routingProvider = getRoutingProvider(String(profile.provider_key || "open_source_estimate"));
   const { data: providerSettings } = await db.from("delivery_provider_settings")
     .select("enabled").eq("provider_key", routingProvider.key).maybeSingle();
   if (providerSettings?.enabled === false) throw new Error("routing_provider_disabled");
@@ -308,7 +274,6 @@ export async function quoteSmartDelivery(input: {
   const route = await routingProvider.fetchRoute(
     { lat: Number(profile.origin_lat), lng: Number(profile.origin_lng) },
     { lat: destinationLat, lng: destinationLng },
-    apiKey,
     vehicle,
   );
   const distanceKm = route.distance / 1000;
