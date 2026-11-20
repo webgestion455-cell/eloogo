@@ -169,7 +169,9 @@ create policy "delivery quote tenant read" on public.delivery_quotes
 
 revoke all on public.delivery_profiles, public.delivery_quotes, public.delivery_economic_observations,
   public.delivery_engine_jobs, public.delivery_audit_events from anon, authenticated;
-grant select, update on public.delivery_profiles to authenticated;
+grant select on public.delivery_profiles to authenticated;
+revoke update on public.delivery_profiles from authenticated;
+grant update (pricing_config, pending_pricing_config, management_mode, default_vehicle) on public.delivery_profiles to authenticated;
 grant select on public.delivery_quotes, public.delivery_audit_events to authenticated;
 grant all on public.delivery_profiles, public.delivery_quotes, public.delivery_economic_observations,
   public.delivery_engine_jobs, public.delivery_audit_events to service_role;
