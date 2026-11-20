@@ -6,7 +6,6 @@ import { resolveFedaPayBase } from "@/lib/fedapay-environment";
 import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
 
 const host = z.string().trim().toLowerCase().max(253).regex(/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/, "Domaine invalide");
-const TLDS = ["com", "app", "shop", "net", "org", "co", "io", "store"];
 
 /** Search: live Cloudflare availability + real price × 1.35. Never from the browser. */
 export const searchDomains = createServerFn({ method: "POST" })
