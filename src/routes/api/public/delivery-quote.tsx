@@ -45,11 +45,12 @@ export const Route = createFileRoute("/api/public/delivery-quote")({
           });
         } catch (error) {
           const code = error instanceof Error ? error.message : "delivery_quote_failed";
-          const status = code === "delivery_destination_outside_zone" ? 422
-            : code === "delivery_minimum_order_not_met" ? 422
-            : code === "smart_delivery_not_ready" || code === "routing_provider_not_configured" ? 503
-            : code === "delivery_pricing_not_configured" ? 409
-            : 502;
+          const status = code === "delivery_destination_outside_zone" || code === "delivery_minimum_order_not_met"
+            || code === "delivery_country_distance_limit_exceeded" ? 422
+            : code === "smart_delivery_not_ready" || code === "routing_provider_not_configured"
+              || code === "routing_provider_disabled" || code === "delivery_country_disabled" ? 503
+              : code === "delivery_pricing_not_configured" || code === "delivery_pricing_limits_invalid" ? 409
+              : 502;
           return Response.json({ error: code }, {
             status,
             headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
