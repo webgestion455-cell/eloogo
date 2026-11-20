@@ -111,13 +111,33 @@ async function initializeTenant(tenantId: string) {
     : null;
   if (!origin) origin = await geocodeTenant(tenant.address, tenant.city ?? "", tenant.country);
 
-  const apiKey = process.env["GRAPHHOPPER_API_KEY"];
   const geocodeMetadata = {
     provider: "Photon / OpenStreetMap",
     query: origin.query,
     fetched_at: new Date().toISOString(),
     properties: origin.properties,
   };
+  const countryCode = COUNTRIES.find((country) => country.name.toLocaleLowerCase() === String(tenant.country).toLocaleLowerCase())?.code
+    ?? (/^[A-Z]{2}$/.test(String(tenant.country)) ? String(tenant.country).toUpperCase() : profile?.country_code ?? null);
+  const { data: providerSettings } = await db.from("delivery_provider_settings")
+    .select("enabled").eq("provider_key", "graphhopper").maybeSingle();
+  const { data: countryPolicy } = countryCode
+    ? await db.from("delivery_country_policies").select("enabled").eq("country_code", countryCode).maybeSingle()
+    : { data: null };
+  if (providerSettings?.enabled === false || countryPolicy?.enabled === false) {
+    await db.from("delivery_profiles").update({
+      status: "disabled", provider_key: "graphhopper",
+      provider_status: providerSettings?.enabled === false ? "disabled" : "healthy",
+      country_code: countryCode, origin_lat: origin.lat, origin_lng: origin.lng,
+      locality: tenant.city, currency: tenant.currency,
+      source_metadata: { geocoding: geocodeMetadata, disabled_by: providerSettings?.enabled === false ? "platform_provider_policy" : "country_policy" },
+      last_geocoded_at: new Date().toISOString(),
+      last_error_code: providerSettings?.enabled === false ? "routing_provider_disabled" : "delivery_country_disabled",
+      last_error_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }).eq("tenant_id", tenantId);
+    return;
+  }
+  const apiKey = process.env["GRAPHHOPPER_API_KEY"];
 
   if (!apiKey) {
     await db.from("delivery_profiles").update({
@@ -126,7 +146,7 @@ async function initializeTenant(tenantId: string) {
       provider_status: "not_configured",
       origin_lat: origin.lat,
       origin_lng: origin.lng,
-      country_code: String(tenant.country).length === 2 ? String(tenant.country).toUpperCase() : profile?.country_code ?? null,
+      country_code: countryCode,
       locality: tenant.city,
       currency: tenant.currency,
       source_metadata: { geocoding: geocodeMetadata, routing: { status: "missing_api_key" } },
