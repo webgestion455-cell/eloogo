@@ -80,7 +80,7 @@ async function initializeTenant(tenantId: string) {
   const normalizeCountry = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
   const countryCode = COUNTRIES.find((country) => normalizeCountry(country.name) === normalizeCountry(tenant.country))?.code
     ?? (/^[A-Z]{2}$/.test(String(tenant.country)) ? String(tenant.country).toUpperCase() : profile?.country_code ?? null);
-  const providerKey = String(profile?.provider_key || "graphhopper");
+  const providerKey = String(profile?.provider_key || providerKey);
   const routingProvider = getRoutingProvider(providerKey);
   const { data: providerSettings } = await db.from("delivery_provider_settings")
     .select("enabled").eq("provider_key", providerKey).maybeSingle();
@@ -123,10 +123,10 @@ async function initializeTenant(tenantId: string) {
     }).eq("tenant_id", tenantId);
     if (providerSettings) {
       await db.from("delivery_provider_settings").update({ status: "not_configured", updated_at: new Date().toISOString() })
-        .eq("provider_key", "graphhopper");
+        .eq("provider_key", providerKey);
     } else {
       await db.from("delivery_provider_settings").insert({
-        provider_key: "graphhopper", enabled: true, status: "not_configured", public_config: {},
+        provider_key: providerKey, enabled: true, status: "not_configured", public_config: {},
       });
     }
     return;
@@ -170,15 +170,15 @@ async function initializeTenant(tenantId: string) {
   const ready = pricingReady;
   if (providerSettings) {
     await db.from("delivery_provider_settings").update({ status: "healthy", updated_at: new Date().toISOString() })
-      .eq("provider_key", "graphhopper");
+      .eq("provider_key", providerKey);
   } else {
     await db.from("delivery_provider_settings").insert({
-      provider_key: "graphhopper", enabled: true, status: "healthy", public_config: {},
+      provider_key: providerKey, enabled: true, status: "healthy", public_config: {},
     });
   }
   await db.from("delivery_profiles").update({
     status: ready ? "ready" : "needs_configuration",
-    provider_key: "graphhopper",
+    provider_key: providerKey,
     provider_status: "healthy",
     origin_lat: origin.lat,
     origin_lng: origin.lng,
@@ -239,7 +239,7 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
     }).eq("id", job.id).eq("lock_token", job.lock_token);
     if (message.startsWith("routing_")) {
       await db.from("delivery_provider_settings").update({ status: "degraded", updated_at: new Date().toISOString() })
-        .eq("provider_key", "graphhopper");
+        .eq("provider_key", providerKey);
     }
     await db.from("delivery_profiles").update({
       status: retry ? "degraded" : "failed",
@@ -362,7 +362,7 @@ export async function quoteSmartDelivery(input: {
     final_fee: finalFee,
     order_subtotal: input.subtotal,
     breakdown,
-    provider_key: "graphhopper",
+    provider_key: routingProvider.key,
     confidence: null,
     source_metadata: { routing_provider: "GraphHopper", fetched_at: new Date().toISOString(), destination_geocoding: geocodeMetadata },
   }).select("id,expires_at").single();
