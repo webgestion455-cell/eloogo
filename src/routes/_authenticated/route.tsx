@@ -16,13 +16,16 @@ export const Route = createFileRoute("/_authenticated")({
       }
     }
 
-    // Send platform staff to the workspace matching their active, server-validated department.
-    if (location.pathname.replace(/\/+$/, "") === "/app") {
-      const { data: staffProfile } = await db.rpc("my_platform_staff_profile");
-      const profile = staffProfile as { department?: string } | null;
-      if (profile?.department === "support") throw redirect({ to: "/support", replace: true });
-      if (profile?.department === "recruitment") throw redirect({ to: "/admin-opportunites", replace: true });
-      if (profile?.department === "finance" || profile?.department === "operations") throw redirect({ to: "/staff", replace: true });
+    // Every active ElooGo platform employee must land in their platform workspace,
+    // never in the tenant-space selector. The profile is returned by a server-validated RPC.
+    if (location.pathname.replace(/\/+$/, "") === "/app" && new URLSearchParams(location.searchStr ?? "").get("view") !== "spaces") {
+      const { data: staffProfile, error: staffProfileError } = await db.rpc("my_platform_staff_profile");
+      if (!staffProfileError && staffProfile && typeof staffProfile === "object" && (staffProfile as { active?: boolean }).active === true) {
+        const profile = staffProfile as { department?: string };
+        if (profile.department === "support") throw redirect({ to: "/support", replace: true });
+        if (profile.department === "recruitment") throw redirect({ to: "/admin-opportunites", replace: true });
+        throw redirect({ to: "/staff", replace: true });
+      }
     }
     return { user: data.user };
   },
