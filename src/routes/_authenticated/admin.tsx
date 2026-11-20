@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import {
   Building2, Users, BriefcaseBusiness, Crown, Send, ShieldX, ExternalLink, Trash2, LayoutDashboard, CreditCard, Tags, LayoutTemplate, Inbox, Flag, Wrench, Check, WalletCards,
   ScrollText, Menu, X, Ban, CheckCircle2, Gift, Search, Download, ShieldCheck, Receipt, Globe2, AlertTriangle, MoreHorizontal, LogOut, RefreshCw,
-  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail, UserCircle2, Workflow,
+  Activity, Clock3, ShieldAlert, CircleCheck, CircleX, Banknote, Timer, Radar, Palette, Mail, UserCircle2, Workflow, Truck,
 } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,6 +33,7 @@ import { Opportunities } from "./admin-opportunites";
 import { LiveMessageAdmin } from "@/components/admin/LiveMessageAdmin";
 import { TenantEmailSecurityAdmin } from "@/components/admin/TenantEmailSecurityAdmin";
 import { PlatformOperationsCenter } from "@/components/admin/PlatformOperationsCenter";
+import { SmartDeliveryAdmin } from "@/components/admin/SmartDeliveryAdmin";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({ meta: [{ title: "Super Admin — ElooGo" }, { name: "description", content: "Administration de la plateforme ElooGo." }, { property: "og:title", content: "Super Admin — ElooGo" }, { property: "og:description", content: "Administration plateforme." }, { name: "robots", content: "noindex" }] }),
@@ -49,6 +50,7 @@ const SECTIONS = [
   { id: "overview", label: "Vue d'ensemble", icon: LayoutDashboard, group: "Pilotage" },
   { id: "monitoring", label: "Surveillance", icon: Activity, group: "Pilotage" },
   { id: "operations-center", label: "Centre des opérations", icon: Workflow, group: "Pilotage" },
+  { id: "smart-delivery", label: "Smart Delivery", icon: Truck, group: "Produit" },
   { id: "tenants", label: "Entreprises", icon: Building2, group: "Gestion" },
   { id: "users", label: "Utilisateurs", icon: Users, group: "Gestion" },
   { id: "staff", label: "Équipe ElooGo", icon: Users, group: "Gestion" },
@@ -232,6 +234,7 @@ function Admin() {
           {tab === "overview" && (ov.isError ? <div role="alert" className="rounded-2xl border bg-background p-8 text-center"><AlertTriangle className="mx-auto h-8 w-8 text-destructive" /><p className="mt-3 font-semibold">Impossible de charger la vue d’ensemble.</p><Button className="mt-4" onClick={() => void ov.refetch()}>Réessayer</Button></div> : <OverviewView o={ov.data} go={setTab} />)}
           {tab === "monitoring" && <MonitoringView maintenance={Boolean(ps.data?.maintenance)} go={setTab} />}
           {tab === "operations-center" && <PlatformOperationsCenter />}
+          {tab === "smart-delivery" && <SmartDeliveryAdmin />}
           {tab === "tenants" && <TenantsView list={ov.data?.list ?? []} loading={ov.isLoading} refresh={refresh} />}
           {tab === "users" && <UsersView />}
           {tab === "staff" && <PlatformStaffManager />}
