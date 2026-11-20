@@ -10,7 +10,7 @@ export interface RoutingProvider {
 
 const EARTH_RADIUS_M = 6_371_000;
 const ROAD_DETOUR_FACTOR = 1.35;
-const SPEED_KMH: Record<string, number> = { car: 25, scooter: 22, bicycle: 14, foot: 4.8 };
+const SPEED_KMH: Record<string, number> = { car: 25, scooter: 22, bike: 14, bicycle: 14, small_truck: 20, foot: 4.8 };
 
 function averageSpeed(vehicle: string) {
   return SPEED_KMH[vehicle] ?? SPEED_KMH.car!;
