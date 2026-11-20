@@ -121,7 +121,7 @@ begin
   perform public.platform_log('delivery.country_policy.updated',
     jsonb_build_object('country_code',p_country_code,'enabled',p_enabled));
 end;
-$;
+$$;
 revoke all on function public.admin_update_delivery_country_policy(text,boolean,numeric,numeric,jsonb) from public, anon;
 grant execute on function public.admin_update_delivery_country_policy(text,boolean,numeric,numeric,jsonb) to authenticated;
 
@@ -164,6 +164,6 @@ begin
   perform public.platform_log('delivery.provider.updated',
     jsonb_build_object('provider_key',p_provider_key,'enabled',p_enabled));
 end;
-$;
+$$;
 revoke all on function public.admin_update_delivery_provider(text,boolean,jsonb) from public, anon;
 grant execute on function public.admin_update_delivery_provider(text,boolean,jsonb) to authenticated;
