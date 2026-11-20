@@ -59,7 +59,8 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
       setLoading(true);
       setSearchError(false);
       try {
-        const params = new URLSearchParams({ q: query, lang: "fr", limit: "6" });
+        const selectedCountry = findCountry(country);
+        const params = new URLSearchParams({ q: `${query}, ${selectedCountry.name}`, lang: "fr", limit: "8" });
         const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, {
           signal: ctl.signal,
           headers: { Accept: "application/geo+json" },
@@ -87,7 +88,7 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
       } finally {
         if (!ctl.signal.aborted) setLoading(false);
       }
-    }, 500);
+    }, 350);
     return () => { window.clearTimeout(timer); ctl.abort(); };
   }, [query, country]);
 
@@ -115,8 +116,8 @@ export function AddressAutocomplete({ value, country, onChange, onPick }: {
           ))}
         </ul>
       )}
-      {searchError && <p role="status" className="mt-1 text-[11px] text-muted-foreground">Suggestions momentanément indisponibles. Vous pouvez continuer à saisir l’adresse manuellement.</p>}
-      <p className="mt-1 text-[11px] text-muted-foreground">Suggestions cartographiques © OpenStreetMap</p>
+      {searchError && <p role="status" className="mt-1 text-xs text-muted-foreground">Les suggestions ne sont pas disponibles pour le moment. Vous pouvez saisir votre adresse manuellement.</p>}
+      <p className="mt-1 text-[11px] text-muted-foreground">Résultats cartographiques OpenStreetMap</p>
     </div>
   );
 }
