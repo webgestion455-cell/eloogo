@@ -44,6 +44,7 @@ function Wizard() {
     email: "",
     address: "",
     city: "",
+    postalCode: "",
     country: "BJ",
     phoneCountry: "BJ",
     template: "bistro",
@@ -264,8 +265,9 @@ function Wizard() {
               <div className="space-y-1.5"><Label>Téléphone</Label><PhoneInput country={f.phoneCountry} onCountry={(c) => set("phoneCountry", c)} value={f.phone} onChange={(v) => set("phone", v)} /></div>
               <div className="space-y-1.5"><Label>Email de contact</Label><Input type="email" autoComplete="email" placeholder="contact@entreprise.com" value={f.email} onChange={(e) => set("email", e.target.value)} /></div>
               <div className="space-y-1.5 sm:col-span-2"><Label>Pays</Label><CountrySelect value={f.country} onChange={(c) => setF((p) => ({ ...p, country: c, phoneCountry: c, currency: findCountry(c).currency }))} /></div>
-              <div className="space-y-1.5 sm:col-span-2"><Label>Adresse</Label><AddressAutocomplete value={f.address} country={f.country} onChange={(v) => set("address", v)} onPick={(p) => setF((x) => ({ ...x, address: p.address, city: p.city || x.city }))} /></div>
+              <div className="space-y-1.5 sm:col-span-2"><Label>Adresse</Label><AddressAutocomplete value={f.address} country={f.country} onChange={(v) => setF((x) => ({ ...x, address: v, postalCode: "" }))} onPick={(p) => setF((x) => ({ ...x, address: p.address, city: p.city || x.city, postalCode: p.postcode || x.postalCode }))} /></div>
               <div className="space-y-1.5"><Label>Ville</Label><Input autoComplete="address-level2" value={f.city} onChange={(e) => set("city", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>Code postal</Label><Input autoComplete="postal-code" value={f.postalCode} onChange={(e) => set("postalCode", e.target.value)} placeholder="Code postal (si disponible)" /></div>
               
             </div>
           </>
