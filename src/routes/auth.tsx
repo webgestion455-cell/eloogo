@@ -68,23 +68,40 @@ function AuthPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const routeUser = (user: import("@supabase/supabase-js").User | null) => {
-      if (!user) return;
-      const providers = [user.app_metadata?.provider, ...(Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [])]
-        .filter((provider): provider is string => typeof provider === "string");
-      const socialProviderWithoutEmail = providers.some((provider) =>
-        provider === "facebook" || provider === "custom:instagram-login" || provider === "custom:tiktok-login"
-      );
-      if (!user.email && socialProviderWithoutEmail) {
-        setSocialEmailRequired(true);
-        return;
+    let routing = false;
+    const routeUser = async (user: import("@supabase/supabase-js").User | null) => {
+      if (!user || routing) return;
+      routing = true;
+      try {
+        // A platform staff account must never enter the business onboarding or dashboard.
+        const { data: staffProfile, error: staffCheckError } = await supabase.rpc("my_platform_staff_profile");
+        if (staffCheckError) {
+          await supabase.auth.signOut({ scope: "local" });
+          toast.error("Vérification des accès indisponible. Réessayez dans un instant.");
+          return;
+        }
+        if (staffProfile && (staffProfile as { active?: boolean }).active) {
+          await navigate({ to: "/platform-staff-login" });
+          return;
+        }
+        const providers = [user.app_metadata?.provider, ...(Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [])]
+          .filter((provider): provider is string => typeof provider === "string");
+        const socialProviderWithoutEmail = providers.some((provider) =>
+          provider === "facebook" || provider === "custom:instagram-login" || provider === "custom:tiktok-login"
+        );
+        if (!user.email && socialProviderWithoutEmail) {
+          setSocialEmailRequired(true);
+          return;
+        }
+        await navigate({ to: safeNext(next) as "/app" });
+      } finally {
+        routing = false;
       }
-      navigate({ to: safeNext(next) as "/app" });
     };
-    supabase.auth.getUser().then(({ data }) => routeUser(data.user));
+    supabase.auth.getUser().then(({ data }) => { void routeUser(data.user); });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session) routeUser(session.user);
-      if (event === "USER_UPDATED" && session?.user?.email) navigate({ to: safeNext(next) as "/app" });
+      if (event === "SIGNED_IN" && session) { void routeUser(session.user); }
+      if (event === "USER_UPDATED" && session?.user?.email) { void routeUser(session.user); }
     });
     return () => data.subscription.unsubscribe();
   }, [navigate, next]);
