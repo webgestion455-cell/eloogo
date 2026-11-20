@@ -304,7 +304,7 @@ begin
 
   select total, subtotal into v_old_total, v_order_subtotal
     from public.orders where id = v_order_id and tenant_id = v_tenant_id;
-  if v_order_subtotal is distinct from v_quote.order_subtotal then
+  if abs(v_order_subtotal - v_quote.order_subtotal) > 0.01 then
     raise exception 'delivery_quote_subtotal_mismatch';
   end if;
   v_new_total := greatest(0, v_old_total - coalesce((select delivery_fee from public.orders where id=v_order_id),0) + v_quote.final_fee);
