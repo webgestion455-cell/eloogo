@@ -46,3 +46,10 @@ end;
 $$;
 revoke all on function public.request_smart_delivery_refresh(uuid) from public, anon;
 grant execute on function public.request_smart_delivery_refresh(uuid) to authenticated;
+
+drop trigger if exists tenants_smart_delivery_address_update on public.tenants;
+create trigger tenants_smart_delivery_address_update
+after update of address, city, country, currency on public.tenants
+for each row
+when (new.sector in ('restaurant','commerce'))
+execute function public.enqueue_smart_delivery_for_tenant();
