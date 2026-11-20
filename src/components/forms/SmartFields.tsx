@@ -55,6 +55,7 @@ export function AddressAutocomplete({ value, country: _country, onChange, onPick
   const [highlight, setHighlight] = useState(-1);
   const skip = useRef(false);
   const query = value.trim();
+  void country;
 
   useEffect(() => {
     if (skip.current) { skip.current = false; return; }
@@ -99,7 +100,6 @@ export function AddressAutocomplete({ value, country: _country, onChange, onPick
     onPick({ address: place.address, city: place.city, lat: place.lat, lon: place.lon });
     setItems([]);
     setOpen(false);
-    setSearchError(false);
     setHighlight(-1);
   };
 
