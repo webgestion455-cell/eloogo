@@ -340,3 +340,40 @@ end;
 $$;
 revoke all on function public.place_order_with_delivery_quote(text,text,text,text,text,text,double precision,double precision,text,text,jsonb,text,text,text,uuid) from public;
 grant execute on function public.place_order_with_delivery_quote(text,text,text,text,text,text,double precision,double precision,text,text,jsonb,text,text,text,uuid) to anon, authenticated;
+
+create unique index if not exists delivery_zones_tenant_zone_code_uidx
+  on public.delivery_zones(tenant_id, zone_code) where zone_code is not null;
+
+create or replace function public.claim_smart_delivery_jobs(p_limit integer default 10)
+returns setof public.delivery_engine_jobs
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_limit < 1 or p_limit > 20 then
+    raise exception 'invalid_job_batch_size' using errcode = '22023';
+  end if;
+  return query
+  with due as (
+    select id
+      from public.delivery_engine_jobs
+     where status in ('pending','retry')
+       and run_after <= now()
+     order by run_after, created_at
+     for update skip locked
+     limit p_limit
+  )
+  update public.delivery_engine_jobs j
+     set status='processing',
+         attempts=j.attempts+1,
+         locked_at=now(),
+         lock_token=gen_random_uuid(),
+         updated_at=now()
+    from due
+   where j.id=due.id
+  returning j.*;
+end;
+$$;
+revoke all on function public.claim_smart_delivery_jobs(integer) from public, anon, authenticated;
+grant execute on function public.claim_smart_delivery_jobs(integer) to service_role;
