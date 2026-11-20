@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { handleResendInboundRequest } from "./lib/server/resend-inbound-handler";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -81,6 +82,27 @@ export default {
       response = new Response(renderErrorPage(), { status: 500, headers: { "content-type": "text/html; charset=utf-8" } });
     }
     return applySecurityHeaders(request, response);
+  },
+  async email(message: { from: string; to: string; raw: ReadableStream<Uint8Array> }) {
+    // Cloudflare Email Routing invokes this handler for customer reply aliases.
+    // Reuse the hardened MIME parser and tenant authorization checks used by the
+    // legacy inbound endpoint; no public HTTP webhook is required for this path.
+    const secret = process.env.RESEND_WEBHOOK_SECRET || "";
+    if (!secret) throw new Error("Inbound email secret is not configured");
+    const response = await handleResendInboundRequest(new Request("https://eloogo.internal/api/webhooks/resend-inbound", {
+      method: "POST",
+      headers: {
+        "content-type": "message/rfc822",
+        "x-eloogo-inbound-secret": secret,
+        "x-eloogo-envelope-to": message.to,
+        "x-eloogo-envelope-from": message.from,
+      },
+      body: message.raw,
+    }));
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 500);
+      throw new Error("Cloudflare inbound email processing failed (" + response.status + "): " + detail);
+    }
   },
   async scheduled(_controller: { cron: string; scheduledTime: number }, _env: unknown, ctx: { waitUntil: (promise: Promise<unknown>) => void }) {
     ctx.waitUntil((async () => {
