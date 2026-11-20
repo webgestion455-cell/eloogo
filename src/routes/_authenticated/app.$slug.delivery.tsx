@@ -29,7 +29,7 @@ function Delivery() {
   const [focus, setFocus] = useState<string | null>(null);
   const [pricing, setPricing] = useState({
     base_fee: "", cost_per_km: "", cost_per_minute: "", margin_percent: "0",
-    minimum_fee: "0", maximum_fee: "", free_delivery_min_order: "", default_vehicle: "car", management_mode: "automatic",
+    minimum_fee: "0", maximum_fee: "", free_delivery_min_order: "", use_fuel_observation: false, fuel_consumption_l_per_100km: "", maintenance_cost_per_km: "0", default_vehicle: "car", management_mode: "automatic",
   });
   const [pricingBusy, setPricingBusy] = useState(false);
   const { data: live } = useOrders(tenant.id, ["ready", "out_for_delivery"]);
@@ -59,6 +59,9 @@ function Delivery() {
       minimum_fee: config.minimum_fee == null ? "0" : String(config.minimum_fee),
       maximum_fee: config.maximum_fee == null ? "" : String(config.maximum_fee),
       free_delivery_min_order: config.free_delivery_min_order == null ? "" : String(config.free_delivery_min_order),
+      use_fuel_observation: config.use_fuel_observation === true,
+      fuel_consumption_l_per_100km: config.fuel_consumption_l_per_100km == null ? "" : String(config.fuel_consumption_l_per_100km),
+      maintenance_cost_per_km: config.maintenance_cost_per_km == null ? "0" : String(config.maintenance_cost_per_km),
       default_vehicle: String(data.profile.default_vehicle ?? "car"),
       management_mode: String(data.profile.management_mode ?? "automatic"),
     });
@@ -68,11 +71,17 @@ function Delivery() {
   const refresh = () => qc.invalidateQueries({ queryKey: ["delivery", tenant.id] });
   async function saveSmartDelivery() {
     if (!data?.profile) return toast.error("La configuration de livraison n'est pas encore initialisée.");
-    if ([pricing.base_fee, pricing.cost_per_km, pricing.cost_per_minute].some((value) => value.trim() === "")) {
-      return toast.error("Renseignez le forfait de base, le coût par kilomètre et le coût par minute.");
+    if ([pricing.base_fee, pricing.cost_per_minute].some((value) => value.trim() === "")
+      || (!pricing.use_fuel_observation && pricing.cost_per_km.trim() === "")) {
+      return toast.error("Renseignez le forfait de base, le coût par minute et un coût kilométrique vérifié ou une source carburant.");
     }
-    const numbers = [pricing.base_fee, pricing.cost_per_km, pricing.cost_per_minute, pricing.margin_percent, pricing.minimum_fee]
-      .map(Number);
+    if (pricing.use_fuel_observation && pricing.fuel_consumption_l_per_100km.trim() === "") {
+      return toast.error("Renseignez la consommation du véhicule pour utiliser les prix de carburant vérifiés.");
+    }
+    const numbers = [
+      pricing.base_fee, pricing.cost_per_minute, pricing.margin_percent, pricing.minimum_fee,
+      ...(pricing.use_fuel_observation ? [pricing.fuel_consumption_l_per_100km, pricing.maintenance_cost_per_km] : [pricing.cost_per_km]),
+    ].map(Number);
     if (numbers.some((value) => !Number.isFinite(value) || value < 0)
       || (pricing.maximum_fee.trim() && (!Number.isFinite(Number(pricing.maximum_fee)) || Number(pricing.maximum_fee) < 0))) {
       return toast.error("Vérifiez les montants et pourcentages saisis.");
@@ -81,7 +90,10 @@ function Delivery() {
     try {
       const pricingConfig = {
         base_fee: Number(pricing.base_fee),
-        cost_per_km: Number(pricing.cost_per_km),
+        cost_per_km: pricing.use_fuel_observation ? null : Number(pricing.cost_per_km),
+        use_fuel_observation: pricing.use_fuel_observation,
+        fuel_consumption_l_per_100km: pricing.use_fuel_observation ? Number(pricing.fuel_consumption_l_per_100km) : null,
+        maintenance_cost_per_km: pricing.use_fuel_observation ? Number(pricing.maintenance_cost_per_km) : null,
         cost_per_minute: Number(pricing.cost_per_minute),
         margin_percent: Number(pricing.margin_percent),
         minimum_fee: Number(pricing.minimum_fee),
@@ -181,12 +193,17 @@ function Delivery() {
         )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1"><label className="text-xs font-medium">Forfait de base ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.base_fee} onChange={(e) => setPricing({ ...pricing, base_fee: e.target.value })} placeholder="0" /></div>
-          <div className="space-y-1"><label className="text-xs font-medium">Coût total par km ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.cost_per_km} onChange={(e) => setPricing({ ...pricing, cost_per_km: e.target.value })} placeholder="Coût vérifié par km" /></div>
+          {!pricing.use_fuel_observation && <div className="space-y-1"><label className="text-xs font-medium">Coût total par km ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.cost_per_km} onChange={(e) => setPricing({ ...pricing, cost_per_km: e.target.value })} placeholder="Coût vérifié par km" /></div>}
           <div className="space-y-1"><label className="text-xs font-medium">Coût opérationnel par minute ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.cost_per_minute} onChange={(e) => setPricing({ ...pricing, cost_per_minute: e.target.value })} placeholder="0" /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Marge commerciale (%)</label><Input type="number" min="0" max="100" step="any" value={pricing.margin_percent} onChange={(e) => setPricing({ ...pricing, margin_percent: e.target.value })} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Tarif minimum ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.minimum_fee} onChange={(e) => setPricing({ ...pricing, minimum_fee: e.target.value })} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Tarif maximum ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.maximum_fee} onChange={(e) => setPricing({ ...pricing, maximum_fee: e.target.value })} placeholder="Sans plafond" /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Livraison gratuite à partir de ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.free_delivery_min_order} onChange={(e) => setPricing({ ...pricing, free_delivery_min_order: e.target.value })} placeholder="Désactivée" /></div>
+          <div className="flex items-center gap-2 rounded-lg border px-3 py-2 sm:col-span-2"><input type="checkbox" id="use-fuel-observation" checked={pricing.use_fuel_observation} onChange={(e) => setPricing({ ...pricing, use_fuel_observation: e.target.checked })} /><label htmlFor="use-fuel-observation" className="text-xs">Calculer le carburant à partir d'une donnée nationale vérifiée</label></div>
+          {pricing.use_fuel_observation && <>
+            <div className="space-y-1"><label className="text-xs font-medium">Consommation (L / 100 km)</label><Input type="number" min="0.1" step="any" value={pricing.fuel_consumption_l_per_100km} onChange={(e) => setPricing({ ...pricing, fuel_consumption_l_per_100km: e.target.value })} placeholder="Selon le véhicule" /></div>
+            <div className="space-y-1"><label className="text-xs font-medium">Entretien par km ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.maintenance_cost_per_km} onChange={(e) => setPricing({ ...pricing, maintenance_cost_per_km: e.target.value })} /></div>
+          </>}
           <div className="space-y-1"><label className="text-xs font-medium">Moyen de transport</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={pricing.default_vehicle} onChange={(e) => setPricing({ ...pricing, default_vehicle: e.target.value })}><option value="scooter">Moto / scooter</option><option value="car">Voiture</option><option value="bike">Vélo</option><option value="small_truck">Véhicule utilitaire</option></select></div>
           <div className="space-y-1"><label className="text-xs font-medium">Gestion des tarifs</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={pricing.management_mode} onChange={(e) => setPricing({ ...pricing, management_mode: e.target.value })}><option value="automatic">Automatique</option><option value="semi_automatic">Semi-automatique</option><option value="manual">Manuelle</option></select></div>
         </div>
