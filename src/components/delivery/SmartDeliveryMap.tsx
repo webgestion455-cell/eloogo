@@ -3,9 +3,9 @@ import type * as Leaflet from "leaflet";
 
 type DeliveryZone = { id: string; name: string; geometry_geojson?: { type?: string; coordinates?: unknown } | null; active?: boolean };
 type Origin = { lat: number; lng: number };
-type DeliveryRoute = { id: string; geometry?: { type?: string; coordinates?: unknown } | null };
+type DeliveryDestination = { id: string; latitude: number; longitude: number };
 
-export function SmartDeliveryMap({ origin, zones, routes = [], className }: { origin: Origin | null; zones: DeliveryZone[]; routes?: DeliveryRoute[]; className?: string }) {
+export function SmartDeliveryMap({ origin, zones, destinations = [], className }: { origin: Origin | null; zones: DeliveryZone[]; destinations?: DeliveryDestination[]; className?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
@@ -64,16 +64,11 @@ export function SmartDeliveryMap({ origin, zones, routes = [], className }: { or
         },
       }).bindTooltip(zone.name).addTo(layer);
     }
-    for (const route of routes) {
-      if (!route.geometry || !["LineString", "MultiLineString"].includes(route.geometry.type ?? "")) continue;
-      const feature = { type: "Feature" as const, properties: { id: route.id }, geometry: route.geometry as GeoJSON.Geometry };
-      const routeLayer = L.geoJSON(feature, { style: { color: "#0ea5e9", weight: 3, opacity: 0.85 } }).addTo(layer);
-      const coordinates = route.geometry.type === "LineString"
-        ? route.geometry.coordinates as [number, number][]
-        : (route.geometry.coordinates as [number, number][][]).flat();
-      const destination = coordinates[coordinates.length - 1];
-      if (destination) L.circleMarker([destination[1], destination[0]], { radius: 4, color: "#0284c7", fillOpacity: 1 }).addTo(layer);
-      routeLayer.bindTooltip("Itinéraire récent");
+    for (const destination of destinations) {
+      if (!Number.isFinite(destination.latitude) || !Number.isFinite(destination.longitude)) continue;
+      L.circleMarker([destination.latitude, destination.longitude], {
+        radius: 5, color: "#0284c7", fillColor: "#38bdf8", fillOpacity: 0.95, weight: 2,
+      }).bindTooltip("Destination récente").addTo(layer);
     }
     if (layer.getLayers().length) {
       const bounds = layer.getBounds();
@@ -83,7 +78,7 @@ export function SmartDeliveryMap({ origin, zones, routes = [], className }: { or
     } else {
       map.setView([0, 0], 2);
     }
-  }, [ready, origin?.lat, origin?.lng, zones, routes]);
+  }, [ready, origin?.lat, origin?.lng, zones, destinations]);
 
   return <div ref={containerRef} className={`relative z-0 isolate min-h-64 w-full overflow-hidden rounded-xl ${className ?? "h-[360px]"}`} />;
 }
