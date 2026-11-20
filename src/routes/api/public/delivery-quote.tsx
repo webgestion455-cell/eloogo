@@ -49,7 +49,7 @@ export const Route = createFileRoute("/api/public/delivery-quote")({
             || code === "delivery_country_distance_limit_exceeded" ? 422
             : code === "smart_delivery_not_ready" || code === "routing_provider_not_configured"
               || code === "routing_provider_disabled" || code === "delivery_country_disabled" ? 503
-              : code === "delivery_pricing_not_configured" || code === "delivery_pricing_limits_invalid" ? 409
+              : code === "delivery_pricing_not_configured" || code === "delivery_pricing_limits_invalid" || code === "delivery_economic_data_stale" ? 409
               : 502;
           return Response.json({ error: code }, {
             status,
