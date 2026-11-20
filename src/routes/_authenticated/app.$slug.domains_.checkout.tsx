@@ -51,7 +51,7 @@ function Checkout() {
   async function submit() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
-    window.location.assign(`/app/${tenant.slug}/payment?purpose=domain&domain=${encodeURIComponent(domain)}&years=${years}&region=africa`);
+    window.location.assign(`/app/${tenant.slug}/payment?purpose=domain&domain=${encodeURIComponent(domain)}&years=${years}&region=africa&provider=${chosen}`);
   }
 
   return (
