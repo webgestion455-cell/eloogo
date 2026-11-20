@@ -24,6 +24,32 @@ async function cf(path: string, body: unknown) {
 }
 
 export type Quote = { domain: string; available: boolean | null; premium: boolean; cost: number | null; price: number | null; currency: "USD" };
+/** Cached discovery search. The authoritative domain-check endpoint is still used before checkout/registration. */
+export async function searchDomainSuggestions(query: string): Promise<Quote[]> {
+  const c = creds();
+  if (!c) throw new Error("not_configured");
+  const url = new URL(`https://api.cloudflare.com/client/v4/accounts/${c.account}/registrar/domain-search`);
+  url.searchParams.set("q", query);
+  const r = await fetch(url, { method: "GET", headers: { Authorization: `Bearer ${c.token}`, Accept: "application/json" } });
+  const j = (await r.json().catch(() => ({}))) as { success?: boolean; errors?: { message: string }[]; result?: { domains?: any[] } };
+  if (!r.ok || j.success === false) {
+    console.error(`Cloudflare registrar domain-search [${r.status}]`, JSON.stringify(j.errors ?? j));
+    throw new Error(r.status === 403 ? "cf_forbidden" : j.errors?.[0]?.message ?? `cf_${r.status}`);
+  }
+  return (j.result?.domains ?? []).map((it) => {
+    const cost = num(it.pricing?.registration_cost ?? it.registration_cost ?? it.price);
+    const premium = it.tier === "premium" || it.reason === "domain_premium";
+    return {
+      domain: String(it.name ?? it.domain ?? "").toLowerCase(),
+      available: typeof it.registrable === "boolean" ? it.registrable : null,
+      premium,
+      cost,
+      price: cost == null ? null : Math.ceil(cost * MARGIN),
+      currency: "USD" as const,
+    };
+  }).filter((it) => it.domain);
+}
+
 
 const num = (v: unknown) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v));
 
