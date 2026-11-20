@@ -35,6 +35,13 @@ The schema and superadmin entry point support sourced observations. Merchant set
 
 This branch does **not** yet fetch fuel prices automatically from a third-party feed. Superadmins can record a source-backed observation; the engine rejects stale observations. A production automated feed requires an account/API contract and its documented response format. No fuel prices are hard-coded or inferred.
 
+## Coverage and data limitations
+
+- The current routing adapter returns road routes and time-based isochrone polygons. It does not yet label every polygon with administrative neighbourhood names or municipal boundaries.
+- Route duration is a routing estimate; this integration does not claim live traffic, live weather or live driver availability.
+- International service is limited by the country list currently present in ElooGo, the routing provider's actual map/profile coverage and the presence of country-specific economic observations.
+- Fuel observations are source-backed manual entries in this branch. A scheduled automatic feed adapter is still required for unattended updates.
+
 ## Scheduling
 
 The existing Cloudflare scheduled Worker invokes Smart Delivery maintenance on the repository's existing cron schedule. It claims up to eight jobs per run, retries transient failures, recovers jobs abandoned for more than 15 minutes, purges expired route cache and unused quotes, and queues weekly isochrone refreshes for automatic-mode tenants.
