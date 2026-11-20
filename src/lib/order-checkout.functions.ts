@@ -241,7 +241,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
         .from("delivery_profiles").select("status").eq("tenant_id", tenant.id).maybeSingle();
       if (deliveryProfileError) throw new Error("Impossible de vérifier la configuration de livraison.");
       smartDeliveryReady = deliveryProfile?.status === "ready";
-      if (smartDeliveryReady && (!data.deliveryQuoteId || deliveryLat == null || deliveryLng == null)) {
+      if (smartDeliveryReady && !data.deliveryQuoteId) {
         throw new Error("Veuillez vérifier votre adresse pour obtenir un tarif de livraison actualisé.");
       }
     }
@@ -264,7 +264,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       p_source: "online",
     };
     const { data: placed, error: placeErr } = smartDeliveryReady
-      ? await db.rpc("place_order_with_delivery_quote", {
+      ? await (db as any).rpc("place_order_with_delivery_quote", {
           ...orderInput,
           p_quote_id: data.deliveryQuoteId!,
         })
