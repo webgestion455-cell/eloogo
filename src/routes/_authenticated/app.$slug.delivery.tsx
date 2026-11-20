@@ -29,7 +29,7 @@ function Delivery() {
   const [focus, setFocus] = useState<string | null>(null);
   const [pricing, setPricing] = useState({
     base_fee: "", cost_per_km: "", cost_per_minute: "", margin_percent: "0",
-    minimum_fee: "0", maximum_fee: "", default_vehicle: "scooter", management_mode: "automatic",
+    minimum_fee: "0", maximum_fee: "", free_delivery_min_order: "", default_vehicle: "scooter", management_mode: "automatic",
   });
   const [pricingBusy, setPricingBusy] = useState(false);
   const { data: live } = useOrders(tenant.id, ["ready", "out_for_delivery"]);
@@ -55,6 +55,7 @@ function Delivery() {
       margin_percent: config.margin_percent == null ? "0" : String(config.margin_percent),
       minimum_fee: config.minimum_fee == null ? "0" : String(config.minimum_fee),
       maximum_fee: config.maximum_fee == null ? "" : String(config.maximum_fee),
+      free_delivery_min_order: config.free_delivery_min_order == null ? "" : String(config.free_delivery_min_order),
       default_vehicle: String(data.profile.default_vehicle ?? "scooter"),
       management_mode: String(data.profile.management_mode ?? "automatic"),
     });
@@ -82,15 +83,23 @@ function Delivery() {
         margin_percent: Number(pricing.margin_percent),
         minimum_fee: Number(pricing.minimum_fee),
         maximum_fee: pricing.maximum_fee.trim() ? Number(pricing.maximum_fee) : null,
+        free_delivery_min_order: pricing.free_delivery_min_order.trim() ? Number(pricing.free_delivery_min_order) : null,
       };
+      if (pricing.free_delivery_min_order.trim() && (!Number.isFinite(Number(pricing.free_delivery_min_order)) || Number(pricing.free_delivery_min_order) < 0)) {
+        setPricingBusy(false);
+        return toast.error("Seuil de livraison gratuite invalide.");
+      }
+      const updateConfig = pricing.management_mode === "semi_automatic"
+        ? { pending_pricing_config: pricingConfig }
+        : { pricing_config: pricingConfig, pending_pricing_config: null };
       const { error } = await (db as any).from("delivery_profiles").update({
-        pricing_config: pricingConfig,
+        ...updateConfig,
         management_mode: pricing.management_mode,
         default_vehicle: pricing.default_vehicle,
         updated_at: new Date().toISOString(),
       }).eq("tenant_id", tenant.id);
       if (error) throw error;
-      toast.success("Paramètres Smart Delivery enregistrés. Le moteur va actualiser les zones et tarifs.");
+      toast.success(pricing.management_mode === "semi_automatic" ? "Proposition tarifaire enregistrée. Validez-la pour appliquer les nouveaux tarifs." : "Paramètres Smart Delivery enregistrés. Le moteur va actualiser les zones et tarifs.");
       await refresh();
     } catch (error) {
       toast.error(friendlyError(error));
@@ -102,6 +111,12 @@ function Delivery() {
     const { error } = await (db as any).rpc("request_smart_delivery_refresh", { p_tenant_id: tenant.id });
     if (error) return toast.error(friendlyError(error));
     toast.success("Actualisation de la configuration ajoutée à la file de traitement.");
+  }
+  async function approveDeliveryPricing() {
+    const { error } = await (db as any).rpc("approve_smart_delivery_pricing", { p_tenant_id: tenant.id });
+    if (error) return toast.error(friendlyError(error));
+    toast.success("Les nouveaux tarifs ont été approuvés et seront recalculés.");
+    await refresh();
   }
   const selected = deliveries.find((o) => o.id === focus) ?? deliveries.find((o) => o.driver_lat);
 
@@ -168,12 +183,14 @@ function Delivery() {
           <div className="space-y-1"><label className="text-xs font-medium">Marge commerciale (%)</label><Input type="number" min="0" max="100" step="any" value={pricing.margin_percent} onChange={(e) => setPricing({ ...pricing, margin_percent: e.target.value })} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Tarif minimum ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.minimum_fee} onChange={(e) => setPricing({ ...pricing, minimum_fee: e.target.value })} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Tarif maximum ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.maximum_fee} onChange={(e) => setPricing({ ...pricing, maximum_fee: e.target.value })} placeholder="Sans plafond" /></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Livraison gratuite à partir de ({tenant.currency})</label><Input type="number" min="0" step="any" value={pricing.free_delivery_min_order} onChange={(e) => setPricing({ ...pricing, free_delivery_min_order: e.target.value })} placeholder="Désactivée" /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Moyen de transport</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={pricing.default_vehicle} onChange={(e) => setPricing({ ...pricing, default_vehicle: e.target.value })}><option value="scooter">Moto / scooter</option><option value="car">Voiture</option><option value="bike">Vélo</option><option value="small_truck">Véhicule utilitaire</option></select></div>
           <div className="space-y-1"><label className="text-xs font-medium">Gestion des tarifs</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={pricing.management_mode} onChange={(e) => setPricing({ ...pricing, management_mode: e.target.value })}><option value="automatic">Automatique</option><option value="semi_automatic">Semi-automatique</option><option value="manual">Manuelle</option></select></div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button onClick={saveSmartDelivery} disabled={pricingBusy || !data?.profile}>{pricingBusy ? "Enregistrement…" : "Enregistrer les paramètres"}</Button>
           <Button variant="outline" onClick={requestDeliveryRefresh} disabled={!data?.profile}>Relancer l'initialisation</Button>
+          {data?.profile?.pending_pricing_config && <Button variant="secondary" onClick={approveDeliveryPricing}>Approuver la proposition tarifaire</Button>}
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Les coûts par km et par minute doivent refléter vos coûts réels vérifiés. Les prix de carburant externes ne sont pas simulés. Les changements de paramètres déclenchent une actualisation en arrière-plan.</p>
       </section>
