@@ -29,7 +29,7 @@ function Delivery() {
   const [focus, setFocus] = useState<string | null>(null);
   const [pricing, setPricing] = useState({
     base_fee: "", cost_per_km: "", cost_per_minute: "", margin_percent: "0",
-    minimum_fee: "0", maximum_fee: "", free_delivery_min_order: "", default_vehicle: "scooter", management_mode: "automatic",
+    minimum_fee: "0", maximum_fee: "", free_delivery_min_order: "", default_vehicle: "car", management_mode: "automatic",
   });
   const [pricingBusy, setPricingBusy] = useState(false);
   const { data: live } = useOrders(tenant.id, ["ready", "out_for_delivery"]);
@@ -56,7 +56,7 @@ function Delivery() {
       minimum_fee: config.minimum_fee == null ? "0" : String(config.minimum_fee),
       maximum_fee: config.maximum_fee == null ? "" : String(config.maximum_fee),
       free_delivery_min_order: config.free_delivery_min_order == null ? "" : String(config.free_delivery_min_order),
-      default_vehicle: String(data.profile.default_vehicle ?? "scooter"),
+      default_vehicle: String(data.profile.default_vehicle ?? "car"),
       management_mode: String(data.profile.management_mode ?? "automatic"),
     });
   }, [data?.profile]);
