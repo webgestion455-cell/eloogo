@@ -24,6 +24,7 @@ const CheckoutInput = z.object({
   lat: z.number().optional().nullable(),
   lng: z.number().optional().nullable(),
   zone: z.string().uuid().optional().nullable(),
+  deliveryQuoteId: z.string().uuid().optional().nullable(),
   table: z.string().optional().default(""),
   notes: z.string().optional().default(""),
   items: z.array(ItemSchema).min(1),
@@ -232,8 +233,21 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       }
     }
 
+    // Les commandes des espaces dont Smart Delivery est prêt doivent obligatoirement
+    // utiliser un devis serveur valide ; les espaces historiques gardent leur parcours actuel.
+    let smartDeliveryReady = false;
+    if (data.type === "delivery") {
+      const { data: deliveryProfile, error: deliveryProfileError } = await (db as any)
+        .from("delivery_profiles").select("status").eq("tenant_id", tenant.id).maybeSingle();
+      if (deliveryProfileError) throw new Error("Impossible de vérifier la configuration de livraison.");
+      smartDeliveryReady = deliveryProfile?.status === "ready";
+      if (smartDeliveryReady && (!data.deliveryQuoteId || deliveryLat == null || deliveryLng == null)) {
+        throw new Error("Veuillez vérifier votre adresse pour obtenir un tarif de livraison actualisé.");
+      }
+    }
+
     // Créer la commande seulement après validation des méthodes et des passerelles.
-    const { data: placed, error: placeErr } = await db.rpc("place_order", {
+    const orderInput = {
       p_slug: data.slug,
       p_type: data.type,
       p_name: data.name,
@@ -242,14 +256,22 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
       p_address: data.type === "delivery" ? data.address : "",
       p_lat: deliveryLat as number,
       p_lng: deliveryLng as number,
-      p_zone: (data.type === "delivery" ? data.zone ?? null : null) as string,
       p_table: data.type === "dine_in" ? data.table : "",
       p_notes: data.notes,
       p_items: data.items,
       p_promo: data.promo,
       p_payment_method: data.paymentMethod,
       p_source: "online",
-    });
+    };
+    const { data: placed, error: placeErr } = smartDeliveryReady
+      ? await db.rpc("place_order_with_delivery_quote", {
+          ...orderInput,
+          p_quote_id: data.deliveryQuoteId!,
+        })
+      : await db.rpc("place_order", {
+          ...orderInput,
+          p_zone: (data.type === "delivery" ? data.zone ?? null : null) as string,
+        });
 
     if (placeErr || !placed) {
       console.error("place_order error:", placeErr);
