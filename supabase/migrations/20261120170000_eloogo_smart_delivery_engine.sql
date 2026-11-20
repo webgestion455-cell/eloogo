@@ -65,6 +65,7 @@ create table if not exists public.delivery_quotes (
   access_surcharge numeric(14,2) not null default 0,
   commercial_margin numeric(14,2) not null default 0,
   final_fee numeric(14,2) not null check (final_fee >= 0),
+  order_subtotal numeric(14,2) not null default 0 check (order_subtotal >= 0),
   breakdown jsonb not null default '{}'::jsonb,
   provider_key text,
   confidence numeric(4,3),
@@ -252,6 +253,7 @@ declare
   v_order jsonb;
   v_order_id uuid;
   v_old_total numeric;
+  v_order_subtotal numeric;
   v_new_total numeric;
   v_loyalty_rate numeric := 0.01;
   v_old_points integer;
@@ -300,7 +302,11 @@ begin
   );
   v_order_id := (v_order->>'order_id')::uuid;
 
-  select total into v_old_total from public.orders where id = v_order_id and tenant_id = v_tenant_id;
+  select total, subtotal into v_old_total, v_order_subtotal
+    from public.orders where id = v_order_id and tenant_id = v_tenant_id;
+  if v_order_subtotal is distinct from v_quote.order_subtotal then
+    raise exception 'delivery_quote_subtotal_mismatch';
+  end if;
   v_new_total := greatest(0, v_old_total - coalesce((select delivery_fee from public.orders where id=v_order_id),0) + v_quote.final_fee);
   select coalesce(nullif(settings->>'loyalty_rate','')::numeric,0.01)
     into v_loyalty_rate from public.tenants where id=v_tenant_id;
