@@ -198,6 +198,13 @@ begin
                          'country_present', nullif(trim(coalesce(new.country,'')), '') is not null))
     on conflict (tenant_id) do nothing;
 
+    update public.delivery_profiles
+       set status=case when status='disabled' then status else 'queued' end,
+           currency=coalesce(nullif(new.currency,''),currency),
+           locality=coalesce(new.city,locality),
+           updated_at=now()
+     where tenant_id=new.id;
+
     insert into public.delivery_engine_jobs(tenant_id, job_type, payload)
     values (new.id, 'initialize', jsonb_build_object('reason','tenant_created'))
     on conflict do nothing;
