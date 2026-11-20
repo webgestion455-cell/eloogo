@@ -1,5 +1,6 @@
 name = "eloogo"
 main = ".output/server/index.mjs"
+addresses = ["customer@reply.eloogo.app"]
 compatibility_date = "2026-11-12"
 compatibility_flags = ["nodejs_compat"]
 
