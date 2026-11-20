@@ -203,7 +203,7 @@ export const startOrderCheckout = createServerFn({ method: "POST" })
     // serveur pour que le livreur et le client disposent quand même d'une destination cartographique.
     let deliveryLat = data.lat ?? null;
     let deliveryLng = data.lng ?? null;
-    if (data.type === "delivery" && (deliveryLat == null || deliveryLng == null) && data.address.trim()) {
+    if (data.type === "delivery" && !data.deliveryQuoteId && (deliveryLat == null || deliveryLng == null) && data.address.trim()) {
       try {
         const settings = (tenant.settings ?? {}) as Record<string, unknown>;
         const addressQuery = [data.address, settings["city"], settings["country"]]
