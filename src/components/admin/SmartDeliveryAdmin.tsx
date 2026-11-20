@@ -138,7 +138,7 @@ export function SmartDeliveryAdmin() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div><h1 className="text-xl font-semibold sm:text-2xl">ElooGo Smart Delivery</h1><p className="mt-1 text-sm text-muted-foreground">Supervision des zones, du moteur gratuit et des politiques nationales de livraison.</p></div>
+        <div><h1 className="text-xl font-semibold sm:text-2xl">ElooGo Smart Delivery</h1><p className="mt-1 text-sm text-muted-foreground">Supervision des zones estimées, du moteur gratuit et des politiques nationales de livraison.</p></div>
         <Button variant="outline" size="sm" onClick={() => void refetch()}><RefreshCw className="mr-2 h-4 w-4" />Actualiser</Button>
       </header>
 
@@ -167,12 +167,12 @@ export function SmartDeliveryAdmin() {
       </section>
 
       <section className="rounded-xl border bg-card p-4 sm:p-5">
-        <div className="mb-4 flex items-center gap-2"><Globe2 className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Politiques par pays</h2><p className="text-xs text-muted-foreground">Activer ou suspendre le service et définir des limites globales.</p></div></div>
+        <div className="mb-4 flex items-center gap-2"><Globe2 className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Politiques par pays</h2><p className="text-xs text-muted-foreground">Activer ou suspendre le service et définir des limites de portée estimée.</p></div></div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1"><label className="text-xs font-medium">Code pays ISO</label><Input value={countryCode} maxLength={2} onChange={(e) => setCountryCode(e.target.value.toUpperCase())} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Distance maximale (km)</label><Input type="number" min="0.1" step="any" value={maxDistance} onChange={(e) => setMaxDistance(e.target.value)} placeholder="Sans limite" /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Frais maximum (devise locale)</label><Input type="number" min="0" step="any" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} placeholder="Sans plafond" /></div>
-          <div className="space-y-1"><label className="text-xs font-medium">Couverture routière max.</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={isochroneMinutes} onChange={(e) => setIsochroneMinutes(e.target.value)}><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Portée estimée max.</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={isochroneMinutes} onChange={(e) => setIsochroneMinutes(e.target.value)}><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select></div>
           <div className="flex items-end justify-between gap-3 rounded-lg border px-3 py-2"><span className="text-xs font-medium">Service autorisé</span><Switch checked={countryEnabled} onCheckedChange={setCountryEnabled} /></div>
         </div>
         <div className="mt-3"><Button onClick={() => void saveCountryPolicy()} disabled={saving}>{saving ? "Enregistrement…" : "Enregistrer la politique"}</Button></div>
