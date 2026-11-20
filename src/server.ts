@@ -90,6 +90,12 @@ export default {
       } catch (error) {
         console.error("[school-cron] scheduled task failed", error);
       }
+      try {
+        const { runSmartDeliveryMaintenance } = await import("./lib/server/smart-delivery-engine");
+        await runSmartDeliveryMaintenance();
+      } catch (error) {
+        console.error("[smart-delivery] scheduled maintenance failed", error);
+      }
     })());
   },
 };
