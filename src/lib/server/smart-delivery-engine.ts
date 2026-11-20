@@ -150,7 +150,7 @@ async function initializeTenant(tenantId: string) {
       route_duration_s: minutes * 60,
       confidence: null,
       pricing_breakdown: {},
-      source_metadata: { provider: "GraphHopper", profile: vehicle, generated_at: new Date().toISOString(), time_limit_seconds: minutes * 60 },
+      source_metadata: { provider: providerKey, profile: vehicle, generated_at: new Date().toISOString(), time_limit_seconds: minutes * 60 },
       zone_kind: "isochrone",
       fee: 0,
       min_order: 0,
@@ -364,7 +364,7 @@ export async function quoteSmartDelivery(input: {
     breakdown,
     provider_key: routingProvider.key,
     confidence: null,
-    source_metadata: { routing_provider: "GraphHopper", fetched_at: new Date().toISOString(), destination_geocoding: geocodeMetadata },
+    source_metadata: { routing_provider: routingProvider.key, fetched_at: new Date().toISOString(), destination_geocoding: geocodeMetadata },
   }).select("id,expires_at").single();
   if (quoteError) throw quoteError;
   return {
@@ -376,7 +376,7 @@ export async function quoteSmartDelivery(input: {
     fee: finalFee,
     currency,
     breakdown,
-    provider: "GraphHopper",
+    provider: routingProvider.key,
     destination: { latitude: destinationLat, longitude: destinationLng },
   };
 }
