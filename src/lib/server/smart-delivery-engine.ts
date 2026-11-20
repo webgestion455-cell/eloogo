@@ -70,8 +70,9 @@ export function calculateDeliveryPrice(
   subtotal: number,
   currency: string,
   countryMaximum?: number | null,
+  fuelObservation?: { value: number; source_name: string; source_url: string | null; observed_at: string; currency: string } | null,
 ) {
-  if (!hasUsablePricing(config) || !isFiniteNumber(distanceMeters) || distanceMeters < 0
+  if (!hasUsablePricing(config, Boolean(fuelObservation)) || !isFiniteNumber(distanceMeters) || distanceMeters < 0
     || !isFiniteNumber(durationMilliseconds) || durationMilliseconds < 0
     || !isFiniteNumber(subtotal) || subtotal < 0) {
     throw new Error("delivery_pricing_not_configured");
@@ -79,7 +80,15 @@ export function calculateDeliveryPrice(
   const distanceKm = distanceMeters / 1000;
   const durationMinutes = durationMilliseconds / 60_000;
   const baseFee = Number(config.base_fee);
-  const distanceCost = distanceKm * Number(config.cost_per_km);
+  const usesFuelObservation = config.use_fuel_observation === true;
+  if (usesFuelObservation && (!fuelObservation || fuelObservation.currency.toUpperCase() !== currency.toUpperCase())) {
+    throw new Error("delivery_economic_data_stale");
+  }
+  const fuelConsumption = Number(config.fuel_consumption_l_per_100km ?? 0);
+  const maintenanceCostPerKm = Number(config.maintenance_cost_per_km ?? 0);
+  const fuelCostPerKm = usesFuelObservation ? Number(fuelObservation!.value) * fuelConsumption / 100 : 0;
+  const effectiveCostPerKm = usesFuelObservation ? fuelCostPerKm + maintenanceCostPerKm : Number(config.cost_per_km);
+  const distanceCost = distanceKm * effectiveCostPerKm;
   const timeCost = durationMinutes * Number(config.cost_per_minute);
   const operatingCost = distanceCost + timeCost;
   const rawMarginPercent = Number(config.margin_percent ?? 0);
@@ -115,6 +124,14 @@ export function calculateDeliveryPrice(
       base_fee: baseFee,
       distance_km: Number(distanceKm.toFixed(2)),
       route_distance_cost: Number(distanceCost.toFixed(decimals)),
+      cost_per_km_used: Number(effectiveCostPerKm.toFixed(decimals)),
+      fuel_price_per_liter: usesFuelObservation ? Number(Number(fuelObservation!.value).toFixed(decimals)) : null,
+      fuel_consumption_l_per_100km: usesFuelObservation ? fuelConsumption : null,
+      fuel_cost_per_km: usesFuelObservation ? Number(fuelCostPerKm.toFixed(decimals)) : null,
+      maintenance_cost_per_km: usesFuelObservation ? Number(maintenanceCostPerKm.toFixed(decimals)) : null,
+      fuel_source_name: usesFuelObservation ? fuelObservation!.source_name : null,
+      fuel_source_url: usesFuelObservation ? fuelObservation!.source_url : null,
+      fuel_observed_at: usesFuelObservation ? fuelObservation!.observed_at : null,
       duration_minutes: Number(durationMinutes.toFixed(1)),
       time_cost: Number(timeCost.toFixed(decimals)),
       operating_cost: Number(operatingCost.toFixed(decimals)),
