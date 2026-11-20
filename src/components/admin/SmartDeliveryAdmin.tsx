@@ -74,16 +74,16 @@ export function SmartDeliveryAdmin() {
     }
   }
 
-  async function toggleGraphHopper(enabled: boolean) {
+  async function toggleFreeRouting(enabled: boolean) {
     setProviderBusy(true);
     try {
       const { error } = await (db as any).rpc("admin_update_delivery_provider", {
-        p_provider_key: "graphhopper",
+        p_provider_key: "open_source_estimate",
         p_enabled: enabled,
         p_public_config: {},
       });
       if (error) throw error;
-      toast.success(enabled ? "Fournisseur GraphHopper activé." : "Fournisseur GraphHopper désactivé.");
+      toast.success(enabled ? "Moteur libre activé." : "Moteur libre désactivé.");
       await qc.invalidateQueries({ queryKey: ["admin-smart-delivery"] });
     } catch (error) {
       toast.error(friendlyError(error));
@@ -128,7 +128,7 @@ export function SmartDeliveryAdmin() {
   }
 
   const summary = data?.summary;
-  const graphhopper = data?.providers?.find((provider) => provider.provider_key === "graphhopper");
+  const open_source_estimate = data?.providers?.find((provider) => provider.provider_key === "open_source_estimate");
   const statusLabels: Record<string, string> = {
     ready: "Opérationnel", queued: "En attente", initializing: "Initialisation", needs_configuration: "Configuration requise",
     degraded: "Dégradé", failed: "Échec", disabled: "Désactivé",
@@ -160,10 +160,10 @@ export function SmartDeliveryAdmin() {
 
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">Fournisseur de calcul routier</h2><p className="mt-1 text-xs text-muted-foreground">GraphHopper calcule les itinéraires et les isochrones. La clé API reste dans les secrets Cloudflare, jamais dans la base ou le navigateur.</p></div>
-          <div className="flex items-center gap-2 text-sm"><span>{graphhopper?.enabled === false ? "Désactivé" : "Autorisé"}</span><Switch checked={graphhopper?.enabled !== false} disabled={providerBusy} onCheckedChange={(checked) => void toggleGraphHopper(checked)} /></div>
+          <div><h2 className="font-semibold">Moteur de calcul routier</h2><p className="mt-1 text-xs text-muted-foreground">Le moteur libre estime distances, durées et zones à partir des coordonnées. Aucun compte, aucune clé API et aucun abonnement.</p></div>
+          <div className="flex items-center gap-2 text-sm"><span>{open_source_estimate?.enabled === false ? "Désactivé" : "Autorisé"}</span><Switch checked={open_source_estimate?.enabled !== false} disabled={providerBusy} onCheckedChange={(checked) => void toggleFreeRouting(checked)} /></div>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">État fournisseur : {graphhopper?.status ?? "non vérifié"}. La présence de la clé est vérifiée par le Worker au moment de l'initialisation.</p>
+        <p className="mt-2 text-xs text-muted-foreground">État fournisseur : {open_source_estimate?.status ?? "non vérifié"}. Calcul local approximatif : les routes exactes et le trafic en temps réel ne sont pas fournis.</p>
       </section>
 
       <section className="rounded-xl border bg-card p-4 sm:p-5">
