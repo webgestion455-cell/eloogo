@@ -135,7 +135,7 @@ async function initializeTenant(tenantId: string) {
     currency: tenant.currency,
     source_metadata: {
       geocoding: geocodeMetadata,
-      routing: { provider: routingProvider.key, profile: vehicle, model: "geodesic_speed_estimate", isochrones: [600, 1200, 1800], fetched_at: new Date().toISOString() },
+      routing: { provider: routingProvider.key, profile: vehicle, model: "geodesic_speed_estimate", isochrones: [Math.ceil(isochroneMinutes / 3) * 60, Math.ceil(isochroneMinutes * 2 / 3) * 60, isochroneMinutes * 60], fetched_at: new Date().toISOString() },
     },
     last_geocoded_at: new Date().toISOString(),
     last_zone_refresh_at: new Date().toISOString(),
@@ -276,7 +276,7 @@ export async function quoteSmartDelivery(input: {
     { lat: destinationLat, lng: destinationLng },
     vehicle,
   );
-  if (!isFiniteNumber(route.distance) || route.distance <= 0 || !isFiniteNumber(route.time) || route.time <= 0) {
+  if (!isFiniteNumber(route.distance) || route.distance < 0 || !isFiniteNumber(route.time) || route.time < 0) {
     throw new Error("delivery_route_estimate_invalid");
   }
   const distanceKm = route.distance / 1000;
