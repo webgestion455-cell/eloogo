@@ -276,9 +276,30 @@ export async function quoteSmartDelivery(input: {
     { lat: destinationLat, lng: destinationLng },
     vehicle,
   );
+  if (!isFiniteNumber(route.distance) || route.distance <= 0 || !isFiniteNumber(route.time) || route.time <= 0) {
+    throw new Error("delivery_route_estimate_invalid");
+  }
   const distanceKm = route.distance / 1000;
-  const durationMinutes = route.time / 60_000;
-  if (countryPolicy?.max_distance_km != null && distanceKm > Number(countryPolicy.max_distance_km)) throw new Error("delivery_country_distance_limit_exceeded");
+  if (countryPolicy?.max_distance_km != null && distanceKm > Number(countryPolicy.max_distance_km)) {
+    throw new Error("delivery_country_distance_limit_exceeded");
+  }
+  if (!isFiniteNumber(input.subtotal) || input.subtotal < 0) throw new Error("delivery_order_subtotal_invalid");
+
+  const { data: zones, error: zonesError } = await db.from("delivery_zones")
+    .select("id,name,min_order,route_duration_s,geometry_geojson")
+    .eq("tenant_id", tenant.id)
+    .eq("zone_kind", "isochrone")
+    .eq("active", true)
+    .not("geometry_geojson", "is", null)
+    .order("route_duration_s", { ascending: true });
+  if (zonesError) throw zonesError;
+  const zone = (zones ?? []).find((candidate: { geometry_geojson: { type?: string; coordinates?: unknown } | null }) =>
+    candidate.geometry_geojson && pointInsideGeoJson([destinationLng!, destinationLat!], candidate.geometry_geojson),
+  );
+  if (!zone) throw new Error("delivery_destination_outside_zone");
+  if (Number(zone.min_order ?? 0) > input.subtotal) throw new Error("delivery_minimum_order_not_met");
+
+  const config = (profile.pricing_config ?? {}) as Record<string, unknown>;
   const currency = String(tenant.currency ?? profile.currency ?? "XOF").toUpperCase();
   const fuelObservation = config.use_fuel_observation === true
     ? await getFreshFuelObservation(db, profile.country_code ?? null, currency)
