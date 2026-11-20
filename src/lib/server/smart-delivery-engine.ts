@@ -118,6 +118,7 @@ export function calculateDeliveryPrice(
   const finalFee = freeDelivery ? 0 : Math.max(minimum, Math.min(maximum, Math.round(rawFee * factor) / factor));
   return {
     fee: finalFee,
+    baseTransportCost: distanceCost,
     operatingCost,
     accessSurcharge,
     margin,
@@ -550,7 +551,7 @@ export async function quoteSmartDelivery(input: {
     route_duration_s: Math.round(route.time / 1000),
     vehicle,
     currency,
-    base_transport_cost: priced.operatingCost,
+    base_transport_cost: priced.baseTransportCost,
     operating_cost: priced.operatingCost,
     access_surcharge: priced.accessSurcharge,
     commercial_margin: priced.margin,
