@@ -33,6 +33,10 @@ The schema and superadmin entry point support sourced observations. Merchant set
 - an observation and recording date inside the configured freshness window
 - an HTTPS source URL reviewed by a superadmin
 
+Provider due diligence before automatic fuel-feed integration:
+- [GlobalPetrolPrices API](https://www.globalpetrolprices.com/data_access.php) offers XML fuel-price feeds in local currency for 135 countries, but its terms require explicit permission before third parties redistribute its data. Do not ingest or expose this feed until ElooGo has a written licence.
+- [TomTom Fuel Prices API](https://docs.tomtom.com/fuel-prices-api/documentation/product-information/introduction) advertises updates every ten minutes, but access requires a sales request and the product is automotive-only; country coverage must be checked before selection.
+
 This branch does **not** yet fetch fuel prices automatically from a third-party feed. Superadmins can record a source-backed observation; the engine rejects stale observations. A production automated feed requires an account/API contract and its documented response format. No fuel prices are hard-coded or inferred.
 
 ## Coverage and data limitations
