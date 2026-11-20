@@ -22,7 +22,7 @@ Set this secret in the Cloudflare Worker environment:
 
 The default vehicle is `car`. The default country coverage is 15 minutes (5/10/15-minute bands). Superadmins can select 20 or 30 minutes per country only when the corresponding GraphHopper plan is active. GraphHopper Free is non-commercial by default; production commercial use requires prior approval and the Free tier does not include the Isochrone API; the paid Basic plan includes 15-minute isochrones. `scooter` is offered in the merchant selector and requires a paid plan/profile that supports it. Do not silently fall back from scooter to car: that would produce a misleading route.
 
-Photon geocoding currently requires no ElooGo API key. Its public endpoint is rate-limited; production volume may require a commercial geocoding agreement or a self-hosted provider.
+The public GraphHopper pricing page currently lists Basic at €69/month (5,000 credits/day, 15-minute isochrones), Standard at €199/month (15,000 credits/day, 20 minutes) and Premium at €479/month (50,000 credits/day, 30 minutes), before VAT. Recheck the provider pricing and credit estimator before committing to a plan.\n\nPhoton geocoding currently requires no ElooGo API key. Its public endpoint is rate-limited; production volume may require a commercial geocoding agreement or a self-hosted provider.
 
 ## Economic data
 
