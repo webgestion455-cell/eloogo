@@ -19,9 +19,14 @@ export const searchDomains = createServerFn({ method: "POST" })
     const exact = host.safeParse(q).success ? q : null;
     const base = (exact ? exact.split(".")[0] : q).replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "").slice(0, 63);
     if (!exact && base.length < 2) throw new Error("invalid_domain");
-    const list = Array.from(new Set([...(exact ? [exact] : []), ...TLDS.map((t) => `${base}.${t}`)])).slice(0, 20);
-    try { return { status: "ok" as const, results: await checkDomains(list) }; }
-    catch (e) { return { status: "error" as const, results: [], message: (e as Error).message }; }
+    try {
+      const { searchDomainSuggestions } = await import("./registrar.server");
+      const results = await searchDomainSuggestions(exact ?? base);
+      return { status: "ok" as const, results };
+    } catch (e) {
+      console.error("domain search failed", (e as Error).message);
+      return { status: "error" as const, results: [], message: (e as Error).message };
+    }
   });
 
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
