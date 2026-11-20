@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Activity, Globe2, RefreshCw, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Activity, Globe2, RefreshCw, CheckCircle2, AlertTriangle, type LucideIcon } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,15 +95,15 @@ export function SmartDeliveryAdmin() {
 
       {isError && <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">Impossible de charger les données Smart Delivery. Vérifiez les permissions et réessayez.</div>}
       <div className="grid gap-3 grid-cols-2 xl:grid-cols-5">
-        {[
-          ["Entreprises", summary?.total ?? 0, Activity],
-          ["Opérationnelles", summary?.ready ?? 0, CheckCircle2],
-          ["À configurer", summary?.needs_configuration ?? 0, AlertTriangle],
-          ["Dégradées", summary?.degraded ?? 0, AlertTriangle],
-          ["En échec", summary?.failed ?? 0, AlertTriangle],
-        ].map(([label, value, Icon]) => (
-          <div key={String(label)} className="rounded-xl border bg-card p-4">
-            <div className="flex items-center justify-between gap-2 text-muted-foreground"><span className="text-xs">{String(label)}</span><Icon className="h-4 w-4" /></div>
+        {([
+          { label: "Entreprises", value: summary?.total ?? 0, icon: Activity },
+          { label: "Opérationnelles", value: summary?.ready ?? 0, icon: CheckCircle2 },
+          { label: "À configurer", value: summary?.needs_configuration ?? 0, icon: AlertTriangle },
+          { label: "Dégradées", value: summary?.degraded ?? 0, icon: AlertTriangle },
+          { label: "En échec", value: summary?.failed ?? 0, icon: AlertTriangle },
+        ] satisfies { label: string; value: number; icon: LucideIcon }[]).map(({ label, value, icon: Icon }) => (
+          <div key={label} className="rounded-xl border bg-card p-4">
+            <div className="flex items-center justify-between gap-2 text-muted-foreground"><span className="text-xs">{label}</span><Icon className="h-4 w-4" /></div>
             <p className="mt-2 text-2xl font-semibold tabular-nums">{isLoading ? "—" : String(value)}</p>
           </div>
         ))}
