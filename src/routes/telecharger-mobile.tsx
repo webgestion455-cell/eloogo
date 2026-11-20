@@ -8,10 +8,10 @@ const RELEASE_URL = "https://github.com/webgestion455-cell/eloogo/releases/tag/m
 export const Route = createFileRoute("/telecharger-mobile")({
   head: () => ({
     meta: [
-      { title: "Télécharger ElooGo Mobile — version de test" },
-      { name: "description", content: "Téléchargez et testez l'application Android ElooGo en version de test." },
+      { title: "Télécharger ElooGo Mobile — accès anticipé" },
+      { name: "description", content: "Découvrez la version d’évaluation Android d’ElooGo et ses fonctionnalités mobiles." },
       { property: "og:title", content: "Télécharger ElooGo Mobile" },
-      { property: "og:description", content: "Application Android ElooGo, version de test." },
+      { property: "og:description", content: "Découvrez ElooGo Mobile dans le cadre de son accès anticipé." },
       { property: "og:type", content: "website" },
     ],
     links: [{ rel: "canonical", href: "https://eloogo.app/telecharger-mobile" }],
@@ -25,29 +25,29 @@ function Page() {
       <PageHero
         eyebrow="ElooGo Mobile · Android"
         title="Emportez votre espace ElooGo avec vous."
-        text="Téléchargez la version de test Android pour essayer l'accès à votre espace professionnel, les dossiers et le support."
+        text="Découvrez la version d’évaluation Android et accédez à votre espace professionnel, à vos dossiers et au support."
       />
       <section className="mx-auto grid max-w-5xl gap-5 px-5 pb-20 md:grid-cols-[1.2fr_0.8fr]">
         <Reveal className="rounded-3xl border bg-card p-7 sm:p-9">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <Smartphone className="h-6 w-6" />
           </div>
-          <h2 className="mt-5 text-2xl font-semibold">Application Android — test</h2>
+          <h2 className="mt-5 text-2xl font-semibold">Application Android — accès anticipé</h2>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Cette version est destinée aux essais. Elle n'est pas encore une version de production signée ni une application publiée sur Google Play.
+            Cette version est proposée dans le cadre d’un accès anticipé. Elle n’est pas encore publiée sur Google Play et n’est pas destinée aux opérations de production.
           </p>
           <a
             href={APK_URL}
             className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
           >
             <Download className="h-4 w-4" />
-            Télécharger l’APK de test
+            Télécharger l’application d’évaluation
           </a>
           <a href={RELEASE_URL} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border px-5 py-3 text-sm font-medium transition hover:bg-muted">
             Voir les notes de version
           </a>
           <p className="mt-4 break-all text-xs text-muted-foreground">
-            Si GitHub vous demande une connexion, utilisez le compte qui a accès au dépôt privé ElooGo. Si le téléchargement n'est pas encore disponible, la compilation de test est en cours : réessayez après quelques minutes.
+            Si GitHub vous demande une connexion, utilisez le compte qui a accès au dépôt privé ElooGo. Si le fichier n’est pas encore accessible, la publication de cette version est peut-être en cours. Réessayez ultérieurement.
           </p>
         </Reveal>
         <div className="space-y-5">
