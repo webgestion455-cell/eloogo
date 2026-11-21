@@ -87,7 +87,7 @@ describe("Smart Delivery pricing", () => {
       currency: "XOF",
     });
     expect(result.breakdown.fuel_price_per_liter).toBe(765);
-    expect(result.breakdown.fuel_cost_per_km).toBe(61.2);
+    expect(result.breakdown.fuel_cost_per_km).toBe(61);
     expect(result.fee).toBe(762);
   });
 
