@@ -10,5 +10,6 @@ export function canAccessTenantRoute(
   hasPermission: (permission: string) => boolean,
 ): boolean {
   if (segment === "notifications" || segment === "payment") return true;
+  if (segment === "driver") return hasPermission("delivery.drive") || hasPermission("delivery.manage");
   return Boolean(requiredPermission && hasPermission(requiredPermission));
 }
