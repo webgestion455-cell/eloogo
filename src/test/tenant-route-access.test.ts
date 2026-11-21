@@ -10,8 +10,8 @@ describe("tenant route access", () => {
 
   it("allows checkout route shells while their pages enforce operation permissions", () => {
     expect(canAccessTenantRoute("payment", undefined, undefined, denyAll)).toBe(true);
-    expect(canAccessTenantRoute("domains", "checkout", undefined, denyAll)).toBe(true);
-    expect(canAccessTenantRoute("domains", "settings", undefined, denyAll)).toBe(false);
+    expect(canAccessTenantRoute("domains", "checkout", "settings.manage", () => true)).toBe(true);
+    expect(canAccessTenantRoute("domains", "checkout", "settings.manage", denyAll)).toBe(false);
   });
 
   it("continues to require the registered permission for ordinary tenant pages", () => {
