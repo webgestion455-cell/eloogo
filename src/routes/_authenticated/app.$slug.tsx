@@ -127,9 +127,12 @@ function TenantLayout() {
   );
 
   const feats = featsQ.data;
-  const locked = (key: string) => { const f = PAGE_FEATURE[key]; return Boolean(f && (!featsQ.isSuccess || !feats || feats[f] !== true)); };
+  const locked = (key: string) => { const f = PAGE_FEATURE[key]; return Boolean(f && featsQ.isSuccess && feats && feats[f] !== true); };
   const seg = pathname.split("/")[3] ?? "";
-  const lockedFeature = PAGE_FEATURE[seg] && locked(seg) ? PAGE_FEATURE[seg] : null;
+  const routeFeature = PAGE_FEATURE[seg];
+  const featureCheckPending = Boolean(routeFeature && featsQ.isPending && !featsQ.data);
+  const featureCheckFailed = Boolean(routeFeature && featsQ.isError && !featsQ.data);
+  const lockedFeature = routeFeature && locked(seg) ? routeFeature : null;
   const tenantStatus = (data.tenant as Tenant & { status?: string }).status;
   const suspended = tenantStatus === "suspended";
   const deletionPending = tenantStatus === "deletion_pending";
@@ -222,6 +225,10 @@ function TenantLayout() {
               </div>
             ) : suspended ? (
               <div className="mx-auto max-w-2xl border-y border-border/70 py-10 text-center sm:py-14"><Ban className="mx-auto h-10 w-10 text-destructive" /><h1 className="mt-4 text-2xl font-semibold">Espace suspendu</h1><p className="mt-2 text-muted-foreground">Cet espace a été suspendu par l'équipe ElooGo{(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason ? ` : ${(data.tenant as Tenant & { suspended_reason?: string }).suspended_reason}` : "."} Votre site public est hors ligne. Contactez-nous pour le réactiver.</p><Button asChild className="mt-6 rounded-full"><a href="/contact">Contacter ElooGo</a></Button></div>
+            ) : featureCheckPending ? (
+              <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><p className="font-semibold">Vérification de votre abonnement…</p><p className="mt-2 text-sm text-muted-foreground">Nous vérifions les fonctionnalités incluses dans votre plan.</p></div>
+            ) : featureCheckFailed ? (
+              <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><h1 className="text-xl font-semibold">Vérification momentanément indisponible</h1><p className="mt-2 text-sm text-muted-foreground">Nous n’avons pas pu confirmer les droits de votre abonnement. Cela ne signifie pas que votre plan est insuffisant.</p><Button className="mt-5" onClick={() => void featsQ.refetch()}>Réessayer</Button></div>
             ) : lockedFeature ? (
               <div className="mx-auto max-w-lg rounded-3xl border bg-card p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-pink/10 text-pink"><Lock className="h-6 w-6" /></span><h1 className="mt-4 text-2xl font-semibold">{FEATURE_LABELS[lockedFeature]}</h1><p className="mt-2 text-muted-foreground">Cette fonctionnalité est incluse dans le plan {minPlanFor(lockedFeature)}. Passez au plan supérieur pour la débloquer immédiatement.</p><Button asChild className="mt-6 rounded-full"><Link to="/app/$slug/billing" params={{ slug }}>Voir les plans</Link></Button></div>
             ) : routeDenied ? <Forbidden /> : <Outlet />}
