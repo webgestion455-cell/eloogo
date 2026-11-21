@@ -134,7 +134,7 @@ function TenantLayout() {
   const suspended = tenantStatus === "suspended";
   const deletionPending = tenantStatus === "deletion_pending";
   const allItems = navFor(data.tenant.sector, data.tenant.enabled_modules);
-  const items = allItems.filter((n) => data.can(n.perm));
+  const items = allItems.filter((n) => data.can(n.perm) || (n.key === "school-management" && data.can("rec.grade")));
   const bottom = bottomNavFor(items, data.tenant.sector, 4);
   // Resolve every tenant route against the same sector/module/permission registry used by navigation.
   // Unknown or disabled routes are denied by default (never implicitly public to a tenant member).
