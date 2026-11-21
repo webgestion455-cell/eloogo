@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pointInsideGeoJson } from "@/lib/server/smart-delivery-geo";
 import { calculateDeliveryPrice } from "@/lib/server/smart-delivery-pricing";
+
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("Smart Delivery geospatial coverage", () => {
   const square = {
@@ -67,6 +69,28 @@ describe("Smart Delivery pricing", () => {
     expect(result.breakdown.maintenance_cost_per_km).toBe(10);
   });
 
+
+
+  it("prices diesel from its own country observation", () => {
+    const result = calculateDeliveryPrice({
+      base_fee: 100,
+      cost_per_km: null,
+      use_fuel_observation: true,
+      fuel_consumption_l_per_100km: 8,
+      maintenance_cost_per_km: 5,
+      cost_per_minute: 0,
+    }, 10_000, 0, 0, "XOF", null, {
+      value: 765,
+      source_name: "BCEAO",
+      source_url: "https://www.bceao.int/",
+      observed_at: "2026-10-08T00:00:00.000Z",
+      currency: "XOF",
+    });
+    expect(result.breakdown.fuel_price_per_liter).toBe(765);
+    expect(result.breakdown.fuel_cost_per_km).toBe(61.2);
+    expect(result.fee).toBe(762);
+  });
+
   it("rejects fuel-based pricing when the source observation is stale or absent", () => {
     expect(() => calculateDeliveryPrice({
       base_fee: 100,
@@ -110,6 +134,35 @@ describe("Free Smart Delivery routing", () => {
     expect(zones).toHaveLength(3);
     expect(zones.every((zone) => zone.geometry?.type === "Polygon")).toBe(true);
     expect(zones.map((zone) => zone.properties?.bucket)).toEqual([1, 2, 3]);
+  });
+
+
+
+  it("uses Google Routes road distance and traffic-aware duration when configured", async () => {
+    vi.stubEnv("GOOGLE_MAPS_API_KEY", "test-google-key");
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      routes: [{ distanceMeters: 12450, duration: "900s", staticDuration: "720s" }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", mockFetch);
+    const { getRoutingProvider } = await import("@/lib/server/smart-delivery-routing");
+    const route = await getRoutingProvider("google_maps").fetchRoute(
+      { lat: 6.37, lng: 2.39 }, { lat: 6.38, lng: 2.40 }, "car",
+    );
+    expect(route).toEqual({ distance: 12450, time: 900000 });
+    const request = mockFetch.mock.calls[0];
+    expect(request?.[1]?.headers).toMatchObject({
+      "X-Goog-Api-Key": "test-google-key",
+      "X-Goog-FieldMask": "routes.distanceMeters,routes.duration,routes.staticDuration",
+    });
+    expect(JSON.parse(String(request?.[1]?.body)).routingPreference).toBe("TRAFFIC_AWARE");
+  });
+
+  it("does not silently fall back to straight-line routing when the Google key is missing", async () => {
+    vi.stubEnv("GOOGLE_MAPS_API_KEY", "");
+    const { getRoutingProvider } = await import("@/lib/server/smart-delivery-routing");
+    await expect(getRoutingProvider("google_maps").fetchRoute(
+      { lat: 6.37, lng: 2.39 }, { lat: 6.38, lng: 2.40 }, "car",
+    )).rejects.toThrow("google_maps_api_key_missing");
   });
 
   it("estimates route distance and duration locally", async () => {
