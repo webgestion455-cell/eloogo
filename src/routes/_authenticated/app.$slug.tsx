@@ -53,11 +53,20 @@ function TenantLayout() {
       const { data: tenant, error } = await db.from("tenants").select("*").eq("slug", slug).maybeSingle();
       if (error) throw error;
       if (!tenant) return null;
-      const [{ data: perms }, { data: role }] = await Promise.all([
+      const [{ data: perms, error: permsError }, { data: role, error: roleError }] = await Promise.all([
         db.rpc("my_permissions", { _tenant: tenant.id }),
         db.rpc("tenant_role", { _tenant: tenant.id }),
       ]);
-      return makeCtx(tenant as Tenant, (role as string) ?? "viewer", (perms as string[]) ?? []);
+      // Never turn a failed permission/role RPC into an empty permission list:
+      // that incorrectly presents a valid owner as a non-admin and caches the denial.
+      if (permsError) throw permsError;
+      if (roleError) throw roleError;
+      if (!role) throw new Error("Impossible de vérifier le rôle de cet espace.");
+      const resolvedPerms = (perms as string[] | null) ?? [];
+      if (role === "owner" && !resolvedPerms.includes("*")) {
+        throw new Error("La vérification MFA de cette session n'a pas donné les droits propriétaire attendus.");
+      }
+      return makeCtx(tenant as Tenant, role as string, resolvedPerms);
     },
     retry: 2,
     retryDelay: (attempt) => Math.min(400 * 2 ** attempt, 2000),
