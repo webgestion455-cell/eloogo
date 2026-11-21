@@ -32,10 +32,10 @@ const dateLabel = (v:string|null) => v ? new Intl.DateTimeFormat("fr-FR",{dateSt
 
 export function PlatformDepartmentWorkspace({ departments }: { departments: string[] }) {
  const qc=useQueryClient();
- const [active,setActive]=useState(departments[0]??"support");
+ const [active,setActive]=useState(()=>{if(typeof window==="undefined")return departments[0]??"support";const requested=new URLSearchParams(window.location.search).get("department");return requested&&departments.includes(requested)?requested:departments[0]??"support";});
  const [filter,setFilter]=useState("active");
  const [search,setSearch]=useState("");
- const [selected,setSelected]=useState<string|null>(null);
+ const [selected,setSelected]=useState<string|null>(()=>typeof window==="undefined"?null:new URLSearchParams(window.location.search).get("workItem"));
  const [createOpen,setCreateOpen]=useState(false);
  const [category,setCategory]=useState("");
  const [title,setTitle]=useState("");
