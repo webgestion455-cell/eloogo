@@ -42,9 +42,7 @@ function circlePolygon(lat: number, lng: number, radiusMeters: number): GeoFeatu
 }
 
 /**
- * Zero-cost, keyless estimate using geodesic distance and conservative urban
- * speed assumptions. It is intentionally labelled an estimate, not a road route.
- * No external routing API, paid plan, or provider key is required.
+ * Keyless fallback estimate. It is explicitly an approximation, not a road route.
  */
 const openSourceEstimateProvider: RoutingProvider = {
   key: "open_source_estimate",
@@ -68,7 +66,76 @@ const openSourceEstimateProvider: RoutingProvider = {
   },
 };
 
+function parseGoogleDuration(value: unknown): number {
+  if (typeof value !== "string" || !/^\d+(\.\d+)?s$/.test(value)) {
+    throw new Error("google_routes_invalid_duration");
+  }
+  const seconds = Number(value.slice(0, -1));
+  if (!Number.isFinite(seconds) || seconds < 0) throw new Error("google_routes_invalid_duration");
+  return seconds * 1000;
+}
+
+/**
+ * Google Routes API: real road distance and ETA. Traffic-aware routing is requested
+ * for motor vehicles. No straight-line fallback is used when Google is configured:
+ * a provider outage must never silently produce a misleading customer price.
+ */
+const googleMapsProvider: RoutingProvider = {
+  key: "google_maps",
+  async fetchIsochrones(lat, lng, vehicle, maxMinutes) {
+    // Routes API does not expose true isochrones. Keep the legacy estimate solely
+    // for the existing service-area UI; quote eligibility is determined by the
+    // actual Google road route, not by these approximate circles.
+    return openSourceEstimateProvider.fetchIsochrones(lat, lng, vehicle, maxMinutes);
+  },
+  async fetchRoute(origin, destination, vehicle) {
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+    if (!apiKey) throw new Error("google_maps_api_key_missing");
+
+    const travelMode = vehicle === "foot" ? "WALK"
+      : vehicle === "bike" || vehicle === "bicycle" ? "BICYCLE"
+      : vehicle === "scooter" ? "TWO_WHEELER" : "DRIVE";
+    const trafficAware = travelMode === "DRIVE" || travelMode === "TWO_WHEELER";
+    const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "routes.distanceMeters,routes.duration,routes.staticDuration",
+      },
+      body: JSON.stringify({
+        origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } },
+        destination: { location: { latLng: { latitude: destination.lat, longitude: destination.lng } } },
+        travelMode,
+        ...(trafficAware ? { routingPreference: "TRAFFIC_AWARE" } : {}),
+        computeAlternativeRoutes: false,
+        languageCode: "fr",
+        units: "METRIC",
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!response.ok) {
+      const status = response.status;
+      throw new Error(status === 429 ? "google_routes_quota_exceeded"
+        : status === 403 ? "google_routes_access_denied"
+        : "google_routes_provider_unavailable");
+    }
+    const payload = await response.json() as {
+      routes?: Array<{ distanceMeters?: number; duration?: string; staticDuration?: string }>;
+    };
+    const route = payload.routes?.[0];
+    if (!route || !Number.isFinite(route.distanceMeters) || Number(route.distanceMeters) < 0) {
+      throw new Error("google_routes_route_not_found");
+    }
+    return {
+      distance: Number(route.distanceMeters),
+      time: parseGoogleDuration(route.duration ?? route.staticDuration),
+    };
+  },
+};
+
 export function getRoutingProvider(providerKey: string): RoutingProvider {
   if (providerKey === "open_source_estimate") return openSourceEstimateProvider;
+  if (providerKey === "google_maps") return googleMapsProvider;
   throw new Error("routing_provider_not_supported");
 }
