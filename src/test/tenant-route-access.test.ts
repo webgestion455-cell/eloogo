@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { canAccessTenantRoute } from "@/lib/tenant-route-access";
+
+describe("tenant route access", () => {
+  const denyAll = () => false;
+
+  it("allows a tenant member to open their own notification history without a module permission", () => {
+    expect(canAccessTenantRoute("notifications", undefined, undefined, denyAll)).toBe(true);
+  });
+
+  it("allows checkout route shells while their pages enforce operation permissions", () => {
+    expect(canAccessTenantRoute("payment", undefined, undefined, denyAll)).toBe(true);
+    expect(canAccessTenantRoute("domains_", "checkout", undefined, denyAll)).toBe(true);
+    expect(canAccessTenantRoute("domains_", "settings", undefined, denyAll)).toBe(false);
+  });
+
+  it("continues to require the registered permission for ordinary tenant pages", () => {
+    expect(canAccessTenantRoute("orders", undefined, "orders.view", () => true)).toBe(true);
+    expect(canAccessTenantRoute("orders", undefined, "orders.view", denyAll)).toBe(false);
+    expect(canAccessTenantRoute("unknown-page", undefined, undefined, denyAll)).toBe(false);
+  });
+});
