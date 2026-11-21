@@ -14,6 +14,11 @@ describe("tenant route access", () => {
     expect(canAccessTenantRoute("domains", "checkout", "settings.manage", denyAll)).toBe(false);
   });
 
+  it("allows delivery managers to open the driver workspace as its page guard permits", () => {
+    expect(canAccessTenantRoute("driver", undefined, "delivery.drive", (permission) => permission === "delivery.manage")).toBe(true);
+    expect(canAccessTenantRoute("driver", undefined, "delivery.drive", denyAll)).toBe(false);
+  });
+
   it("continues to require the registered permission for ordinary tenant pages", () => {
     expect(canAccessTenantRoute("orders", undefined, "orders.view", () => true)).toBe(true);
     expect(canAccessTenantRoute("orders", undefined, "orders.view", denyAll)).toBe(false);
