@@ -5,11 +5,12 @@ import { pointInsideGeoJson } from "@/lib/server/smart-delivery-geo";
 import { getRoutingProvider } from "@/lib/server/smart-delivery-routing";
 import { getGeocodingProvider } from "@/lib/server/smart-delivery-geocoding";
 
-async function getFreshFuelObservation(db: any, countryCode: string | null, currency: string) {
+async function getFreshFuelObservation(db: any, countryCode: string | null, currency: string, fuelType: unknown = "gasoline") {
   if (!countryCode) return null;
+  const metric = String(fuelType).toLowerCase() === "diesel" ? "fuel_price_per_liter_diesel" : "fuel_price_per_liter";
   const { data, error } = await db.from("delivery_economic_observations")
     .select("value,unit,currency,source_name,source_url,observed_at,fetched_at,freshness_seconds,confidence")
-    .eq("country_code", countryCode).eq("metric", "fuel_price_per_liter")
+    .eq("country_code", countryCode).eq("metric", metric)
     .order("observed_at", { ascending: false }).limit(1).maybeSingle();
   if (error || !data || data.unit !== "currency/liter"
     || String(data.currency ?? "").toUpperCase() !== currency.toUpperCase()) return null;
@@ -78,7 +79,7 @@ async function initializeTenant(tenantId: string) {
     return;
   }
 
-  const fuelObservation = await getFreshFuelObservation(db, countryCode, String(tenant.currency ?? profile?.currency ?? "XOF"));
+  const fuelObservation = await getFreshFuelObservation(db, countryCode, String(tenant.currency ?? profile?.currency ?? "XOF"), (profile?.pricing_config as Record<string, unknown> | undefined)?.fuel_type);
   const pricingReady = hasUsablePricing((profile?.pricing_config ?? {}) as Record<string, unknown>, Boolean(fuelObservation));
 
   const vehicle = String(profile?.default_vehicle || "car");
@@ -159,7 +160,7 @@ async function processJob(job: { id: string; tenant_id: string; job_type: string
         .select("id", { count: "exact", head: true }).eq("tenant_id", job.tenant_id)
         .eq("zone_kind", "isochrone").not("geometry_geojson", "is", null);
       if (zoneCountError) throw zoneCountError;
-      const fuelObservation = await getFreshFuelObservation(db, profile?.country_code ?? null, String(profile?.currency ?? "XOF"));
+      const fuelObservation = await getFreshFuelObservation(db, profile?.country_code ?? null, String(profile?.currency ?? "XOF"), (profile?.pricing_config as Record<string, unknown> | undefined)?.fuel_type);
       const active = hasUsablePricing((profile?.pricing_config ?? {}) as Record<string, unknown>, Boolean(fuelObservation))
         && profile?.provider_status === "healthy" && Number(zoneCount ?? 0) > 0;
       await db.from("delivery_zones").update({ active }).eq("tenant_id", job.tenant_id).eq("zone_kind", "isochrone");
@@ -304,7 +305,7 @@ export async function quoteSmartDelivery(input: {
   const config = (profile.pricing_config ?? {}) as Record<string, unknown>;
   const currency = String(tenant.currency ?? profile.currency ?? "XOF").trim().toUpperCase();
   const fuelObservation = config.use_fuel_observation === true
-    ? await getFreshFuelObservation(db, profile.country_code ?? null, currency)
+    ? await getFreshFuelObservation(db, profile.country_code ?? null, currency, config.fuel_type)
     : null;
   const priced = calculateDeliveryPrice(config, route.distance, route.time, input.subtotal, currency,
     countryPolicy?.max_delivery_fee == null ? null : Number(countryPolicy.max_delivery_fee), fuelObservation);
