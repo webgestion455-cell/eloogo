@@ -57,7 +57,7 @@ async function initializeTenant(tenantId: string) {
   const normalizeCountry = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
   const countryCode = COUNTRIES.find((country) => normalizeCountry(country.name) === normalizeCountry(tenant.country))?.code
     ?? (/^[A-Z]{2}$/.test(String(tenant.country)) ? String(tenant.country).toUpperCase() : profile?.country_code ?? null);
-  const providerKey = String(profile?.provider_key || "open_source_estimate");
+  const providerKey = process.env.GOOGLE_MAPS_API_KEY ? "google_maps" : String(profile?.provider_key || "open_source_estimate");
   const routingProvider = getRoutingProvider(providerKey);
   const { data: providerSettings } = await db.from("delivery_provider_settings")
     .select("enabled").eq("provider_key", providerKey).maybeSingle();
@@ -135,7 +135,7 @@ async function initializeTenant(tenantId: string) {
     currency: tenant.currency,
     source_metadata: {
       geocoding: geocodeMetadata,
-      routing: { provider: routingProvider.key, profile: vehicle, model: "geodesic_speed_estimate", isochrones: [Math.ceil(isochroneMinutes / 3) * 60, Math.ceil(isochroneMinutes * 2 / 3) * 60, isochroneMinutes * 60], fetched_at: new Date().toISOString() },
+      routing: { provider: routingProvider.key, profile: vehicle, model: providerKey === "google_maps" ? "google_routes_traffic_aware" : "geodesic_speed_estimate", isochrones: [Math.ceil(isochroneMinutes / 3) * 60, Math.ceil(isochroneMinutes * 2 / 3) * 60, isochroneMinutes * 60], fetched_at: new Date().toISOString() },
     },
     last_geocoded_at: new Date().toISOString(),
     last_zone_refresh_at: new Date().toISOString(),
@@ -247,7 +247,7 @@ export async function quoteSmartDelivery(input: {
   if (!profile || profile.status !== "ready" || profile.provider_status !== "healthy") {
     throw new Error("smart_delivery_not_ready");
   }
-  const routingProvider = getRoutingProvider(String(profile.provider_key || "open_source_estimate"));
+  const routingProvider = getRoutingProvider(process.env.GOOGLE_MAPS_API_KEY ? "google_maps" : String(profile.provider_key || "open_source_estimate"));
   const { data: providerSettings } = await db.from("delivery_provider_settings")
     .select("enabled").eq("provider_key", routingProvider.key).maybeSingle();
   if (providerSettings?.enabled === false) throw new Error("routing_provider_disabled");
@@ -293,9 +293,11 @@ export async function quoteSmartDelivery(input: {
     .not("geometry_geojson", "is", null)
     .order("route_duration_s", { ascending: true });
   if (zonesError) throw zonesError;
-  const zone = (zones ?? []).find((candidate: { geometry_geojson: { type?: string; coordinates?: unknown } | null }) =>
-    candidate.geometry_geojson && pointInsideGeoJson([destinationLng!, destinationLat!], candidate.geometry_geojson),
-  );
+  const zone = routingProvider.key === "google_maps"
+    ? (zones ?? [])[0]
+    : (zones ?? []).find((candidate: { geometry_geojson: { type?: string; coordinates?: unknown } | null }) =>
+        candidate.geometry_geojson && pointInsideGeoJson([destinationLng!, destinationLat!], candidate.geometry_geojson),
+      );
   if (!zone) throw new Error("delivery_destination_outside_zone");
   if (Number(zone.min_order ?? 0) > input.subtotal) throw new Error("delivery_minimum_order_not_met");
 
