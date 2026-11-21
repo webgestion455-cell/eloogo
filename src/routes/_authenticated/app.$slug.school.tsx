@@ -98,14 +98,18 @@ function fmt(value:unknown,currency="XOF") { return new Intl.NumberFormat("fr-FR
 function SchoolManagementPage() {
   const { tenant, can } = useTenant();
   const qc=useQueryClient();
-  const [tab,setTab]=useState<string>("years");
+  const teacherAllowed=can("rec.grade")&&!schoolAdmin;
+  const visibleTabs=tabs.filter(t=>{
+    if(t.id==="finance") return financeAllowed;
+    if(t.id==="staff") return hrAllowed;
+    if(schoolAdmin) return true;
+    return teacherAllowed && ["teaching","exams","reports"].includes(t.id);
+  });
+  const [tab,setTab]=useState<string>(schoolAdmin?"years":teacherAllowed?"teaching":"years");
   const [yearId,setYearId]=useState("");
   const [periodId,setPeriodId]=useState("");
   const [examId,setExamId]=useState("");
   const [reportClassId,setReportClassId]=useState("");
-  const schoolAdmin=can("school.manage");
-  const financeAllowed=can("billing.manage")||schoolAdmin;
-  const hrAllowed=can("team.manage");
   const years=useSchoolRows("school_academic_years",tenant.id,tab==="years"||tab==="teaching"||tab==="exams"||tab==="reports");
   const periods=useSchoolRows("school_periods",tenant.id,tab==="years"||tab==="exams"||tab==="reports");
   const subjects=useSchoolRows("school_subjects",tenant.id,tab==="teaching"||tab==="exams");
@@ -221,7 +225,7 @@ function SchoolManagementPage() {
       <div className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary"/>Données privées de cet établissement</div>
     </header>
     <div className="-mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 pb-2" role="tablist" aria-label="Modules scolaires">
-      {tabs.filter(t=>t.id!=="finance"||financeAllowed).filter(t=>t.id!=="staff"||hrAllowed).map(t=><button key={t.id} role="tab" aria-selected={tab===t.id} onClick={()=>setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors ${tab===t.id?"border-primary bg-primary text-primary-foreground":"bg-card text-muted-foreground hover:bg-muted"}`}><t.icon className="h-4 w-4"/>{t.label}</button>)}
+      {visibleTabs.map(t=><button key={t.id} role="tab" aria-selected={tab===t.id} onClick={()=>setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors ${tab===t.id?"border-primary bg-primary text-primary-foreground":"bg-card text-muted-foreground hover:bg-muted"}`}><t.icon className="h-4 w-4"/>{t.label}</button>)}
     </div>
 
     {tab==="years"&&<div className="grid min-w-0 gap-4 xl:grid-cols-[.85fr_1.15fr]">
@@ -237,18 +241,18 @@ function SchoolManagementPage() {
 
     {tab==="teaching"&&<div className="grid min-w-0 gap-4 xl:grid-cols-2">
       <Panel title="Matières et coefficients" description="Définissez le référentiel de matières et leur coefficient par défaut.">
-        <ResourceForm fields={[{key:"name",label:"Matière",required:true},{key:"code",label:"Code",placeholder:"MATH"},{key:"category",label:"Catégorie"},{key:"default_coefficient",label:"Coefficient par défaut",type:"number",required:true,min:.01,step:.25}]} onSubmit={async v=>insertRow("school_subjects",{...v,default_coefficient:Number(v.default_coefficient||1),is_active:true})}/>
+        {schoolAdmin&&<ResourceForm fields={[{key:"name",label:"Matière",required:true},{key:"code",label:"Code",placeholder:"MATH"},{key:"category",label:"Catégorie"},{key:"default_coefficient",label:"Coefficient par défaut",type:"number",required:true,min:.01,step:.25}]} onSubmit={async v=>insertRow("school_subjects",{...v,default_coefficient:Number(v.default_coefficient||1),is_active:true})}/>}
         <Rows rows={subjects.data??[]} render={s=><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{s.name}</p><p className="text-xs text-muted-foreground">{s.code||"Sans code"} · Coefficient {s.default_coefficient}</p></div><span className="rounded-full bg-muted px-2 py-1 text-xs">{s.is_active?"Active":"Inactive"}</span></div>}/>
       </Panel>
       <Panel title="Affecter une matière à une classe" description="Associez un enseignant, un coefficient et le volume horaire pour l’année choisie.">
-        <ResourceForm fields={[{key:"academic_year_id",label:"Année scolaire",type:"select",required:true,options:yearOptions},{key:"class_id",label:"Classe",type:"select",required:true,options:classOptions},{key:"subject_id",label:"Matière",type:"select",required:true,options:subjectOptions},{key:"teacher_id",label:"Enseignant",type:"select",options:staffOptions},{key:"coefficient",label:"Coefficient",type:"number",required:true,min:.01,step:.25},{key:"weekly_hours",label:"Heures / semaine",type:"number",min:0,step:.5}]} onSubmit={async v=>insertRow("school_class_subjects",{...v,coefficient:Number(v.coefficient||1),weekly_hours:v.weekly_hours?Number(v.weekly_hours):null,teacher_id:v.teacher_id||null})}/>
+        {schoolAdmin&&<ResourceForm fields={[{key:"academic_year_id",label:"Année scolaire",type:"select",required:true,options:yearOptions},{key:"class_id",label:"Classe",type:"select",required:true,options:classOptions},{key:"subject_id",label:"Matière",type:"select",required:true,options:subjectOptions},{key:"teacher_id",label:"Enseignant",type:"select",options:staffOptions},{key:"coefficient",label:"Coefficient",type:"number",required:true,min:.01,step:.25},{key:"weekly_hours",label:"Heures / semaine",type:"number",min:0,step:.5}]} onSubmit={async v=>insertRow("school_class_subjects",{...v,coefficient:Number(v.coefficient||1),weekly_hours:v.weekly_hours?Number(v.weekly_hours):null,teacher_id:v.teacher_id||null})}/>}
         <Rows rows={classSubjects.data??[]} render={a=><p className="text-sm"><b>{classOptions.find(x=>x.value===a.class_id)?.label??"Classe"}</b> · {subjectOptions.find(x=>x.value===a.subject_id)?.label??"Matière"}<span className="block text-xs text-muted-foreground">Coefficient {a.coefficient} · {staffOptions.find(x=>x.value===a.teacher_id)?.label??"Enseignant non affecté"}</span></p>}/>
       </Panel>
     </div>}
 
     {tab==="exams"&&<div className="space-y-4">
       <Panel title="Programmer un examen" description="Planifiez les évaluations par année, période, classe et matière.">
-        <ResourceForm fields={[{key:"academic_year_id",label:"Année",type:"select",required:true,options:yearOptions},{key:"period_id",label:"Période",type:"select",required:true,options:periodOptions},{key:"class_id",label:"Classe",type:"select",required:true,options:classOptions},{key:"subject_id",label:"Matière",type:"select",required:true,options:subjectOptions},{key:"teacher_id",label:"Enseignant",type:"select",options:staffOptions},{key:"title",label:"Intitulé",required:true,placeholder:"Devoir surveillé 1"},{key:"exam_type",label:"Type",type:"select",required:true,options:["devoir","composition","examen","oral","pratique","projet","autre"].map(x=>({value:x,label:x}))},{key:"exam_date",label:"Date",type:"date",required:true},{key:"max_score",label:"Note maximale",type:"number",required:true,min:.01,step:.25}]} onSubmit={async v=>insertRow("school_exams",{...v,max_score:Number(v.max_score||20),teacher_id:v.teacher_id||null,status:"planned"})}/>
+        {schoolAdmin&&<ResourceForm fields={[{key:"academic_year_id",label:"Année",type:"select",required:true,options:yearOptions},{key:"period_id",label:"Période",type:"select",required:true,options:periodOptions},{key:"class_id",label:"Classe",type:"select",required:true,options:classOptions},{key:"subject_id",label:"Matière",type:"select",required:true,options:subjectOptions},{key:"teacher_id",label:"Enseignant",type:"select",options:staffOptions},{key:"title",label:"Intitulé",required:true,placeholder:"Devoir surveillé 1"},{key:"exam_type",label:"Type",type:"select",required:true,options:["devoir","composition","examen","oral","pratique","projet","autre"].map(x=>({value:x,label:x}))},{key:"exam_date",label:"Date",type:"date",required:true},{key:"max_score",label:"Note maximale",type:"number",required:true,min:.01,step:.25}]} onSubmit={async v=>insertRow("school_exams",{...v,max_score:Number(v.max_score||20),teacher_id:v.teacher_id||null,status:"planned"})}/>}
         <div className="mt-4 border-t pt-4"><h3 className="mb-3 text-sm font-semibold">Calendrier des évaluations</h3><Rows rows={(exams.data??[]).slice().sort((a,b)=>String(a.exam_date).localeCompare(String(b.exam_date)))} render={e=><div className="flex items-center justify-between gap-2"><div className="min-w-0"><b>{e.title}</b><p className="text-xs text-muted-foreground">{e.exam_date} · {classOptions.find(x=>x.value===e.class_id)?.label??"Classe"} · {subjectOptions.find(x=>x.value===e.subject_id)?.label??"Matière"}</p></div><Button size="sm" variant="outline" onClick={()=>setExamId(e.id)}>Notes</Button></div>}/></div>
       </Panel>
       <Panel title="Saisie et validation des notes" description="Enregistrez les notes par élève, puis validez la session avant de calculer les bulletins.">
@@ -262,10 +266,10 @@ function SchoolManagementPage() {
     </div>}
 
     {tab==="reports"&&<div className="space-y-4">
-      <Panel title="Génération des bulletins" description="Les moyennes sont calculées sur 20 à partir des notes validées et des coefficients. Le classement est calculé dans la classe.">
+      {schoolAdmin&&<Panel title="Génération des bulletins" description="Les moyennes sont calculées sur 20 à partir des notes validées et des coefficients. Le classement est calculé dans la classe.">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><div><Label>Année scolaire</Label><SelectBox value={yearId} onChange={setYearId} options={yearOptions}/></div><div><Label>Période</Label><SelectBox value={periodId} onChange={setPeriodId} options={periodOptions}/></div><div><Label>Classe</Label><SelectBox value={reportClassId} onChange={setReportClassId} options={classOptions}/></div></div>
         <div className="flex flex-wrap gap-2"><Button disabled={!periodId||!reportClassId} onClick={async()=>{const {data,error}=await (db as any).rpc("school_generate_report_cards",{p_tenant:tenant.id,p_period:periodId,p_class:reportClassId});if(error)return toast.error(friendlyError(error));invalidate("school_report_cards");toast.success(String(data?.generated??0)+" bulletin(s) calculé(s).");}}><RefreshCw className="mr-2 h-4 w-4"/>Calculer les moyennes et rangs</Button><Button variant="outline" onClick={()=>window.print()} disabled={!reports.data?.length}><Printer className="mr-2 h-4 w-4"/>Exporter / imprimer en PDF</Button></div>
-      </Panel>
+      </Panel>}
       <div className="school-print-area rounded-2xl border bg-card p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold">Bulletins scolaires</h2><p className="text-sm text-muted-foreground">{tenant.name} · {periodOptions.find(p=>p.value===periodId)?.label??""}</p></div><span className="text-xs text-muted-foreground">{(reports.data??[]).filter(r=>r.period_id===periodId).length} bulletin(s)</span></div>
         <Rows rows={(reports.data??[]).filter(r=>r.period_id===periodId&&(!reportClassId||students.data?.some(s=>s.id===r.student_id&&String(s.data?.class??"")===reportClassId)))} render={r=><><div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className="font-semibold">{students.data?.find(s=>s.id===r.student_id)?.title??"Élève"}</p><p className="text-xs text-muted-foreground">Rang {r.rank} · {r.status}</p></div><p className="shrink-0 text-lg font-bold">{Number(r.average).toFixed(2)}/20</p></div><p className="mt-2 text-sm font-medium">{r.appreciation??""}</p><p className="text-xs text-muted-foreground">Absences : {r.attendance_summary?.absences??0} · Retards : {r.attendance_summary?.retards??0}</p><div className="mt-2 space-y-1">{(r.subject_results??[]).map((s:Row)=><div key={s.subject_id} className="flex justify-between gap-2 text-xs"><span>{s.subject}</span><span>{Number(s.average).toFixed(2)}/20 · coef. {s.coefficient}</span></div>)}</div>{schoolAdmin&&r.status!=="published"&&<Button size="sm" variant="outline" className="mt-3" onClick={async()=>{const {error}=await (db as any).from("school_report_cards").update({status:"published",published_at:new Date().toISOString()}).eq("id",r.id).eq("tenant_id",tenant.id);if(error)return toast.error(friendlyError(error));invalidate("school_report_cards");toast.success("Bulletin publié.");}}>Publier</Button>}</>}/>
