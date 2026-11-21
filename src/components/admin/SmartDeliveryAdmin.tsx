@@ -108,7 +108,7 @@ export function SmartDeliveryAdmin() {
         p_country_code: economicCountry,
         p_metric: economicMetric,
         p_value: value,
-        p_unit: economicMetric === "fuel_price_per_liter" ? "currency/liter" : "%",
+        p_unit: economicMetric.startsWith("fuel_price_per_liter") ? "currency/liter" : "%",
         p_currency: economicCurrency,
         p_source_name: economicSource,
         p_source_url: economicUrl,
@@ -200,7 +200,7 @@ export function SmartDeliveryAdmin() {
         <p className="mb-4 mt-1 text-xs text-muted-foreground">Les données sont datées et sourcées. Une donnée carburant périmée n'est jamais utilisée pour calculer un tarif automatique.</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1"><label className="text-xs font-medium">Pays ISO</label><Input maxLength={2} value={economicCountry} onChange={(e) => setEconomicCountry(e.target.value.toUpperCase())} /></div>
-          <div className="space-y-1"><label className="text-xs font-medium">Indicateur</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={economicMetric} onChange={(e) => setEconomicMetric(e.target.value)}><option value="fuel_price_per_liter">Carburant / litre</option><option value="inflation_rate">Inflation</option></select></div>
+          <div className="space-y-1"><label className="text-xs font-medium">Indicateur</label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={economicMetric} onChange={(e) => setEconomicMetric(e.target.value)}><option value="fuel_price_per_liter">Essence / litre</option><option value="fuel_price_per_liter_diesel">Gasoil / litre</option><option value="inflation_rate">Inflation</option></select></div>
           <div className="space-y-1"><label className="text-xs font-medium">Valeur</label><Input type="number" min="0" step="any" value={economicValue} onChange={(e) => setEconomicValue(e.target.value)} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Devise</label><Input value={economicCurrency} onChange={(e) => setEconomicCurrency(e.target.value.toUpperCase())} maxLength={3} /></div>
           <div className="space-y-1"><label className="text-xs font-medium">Source / organisme</label><Input value={economicSource} onChange={(e) => setEconomicSource(e.target.value)} placeholder="Source officielle" /></div>
@@ -215,7 +215,7 @@ export function SmartDeliveryAdmin() {
             const stale = Date.now() - new Date(item.fetched_at).getTime() > item.freshness_seconds * 1000;
             return <div key={item.country_code + item.metric + item.fetched_at} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
               <span className="font-semibold">{item.country_code} · {item.metric}</span>
-              <span>{item.value} {item.metric === "inflation_rate" ? "%" : `${item.currency ?? ""}${item.metric === "fuel_price_per_liter" ? "/L" : ""}`}</span>
+              <span>{item.value} {item.metric === "inflation_rate" ? "%" : `${item.currency ?? ""}${item.metric.startsWith("fuel_price_per_liter") ? "/L" : ""}`}</span>
               <span className="text-muted-foreground">{item.source_name} · {new Date(item.observed_at).toLocaleDateString()}</span>
               <span className={stale ? "text-amber-700" : "text-emerald-700"}>{stale ? "Périmée" : "Fraîche"}</span>
             </div>;
