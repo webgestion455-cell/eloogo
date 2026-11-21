@@ -47,8 +47,9 @@ function Orders() {
     if (filter !== "pending") return true;
     return orderNeedsPaymentConfirmation(o);
   });
-  const { data: drivers } = useQuery({
+  const { data: drivers = [] } = useQuery({
     queryKey: ["drivers", tenant.id],
+    enabled: can("orders.manage"),
     queryFn: async () => (await db.from("drivers").select("id, name").eq("tenant_id", tenant.id).eq("active", true)).data ?? [],
   });
   if (!can("orders.view")) return <Forbidden />;
@@ -204,6 +205,7 @@ function NewOrder({ onClose }: { onClose: () => void }) {
   const [paymentReference, setPaymentReference] = useState("");
   const { data } = useQuery({
     queryKey: ["pos", tenant.id],
+    enabled: creating && can("orders.manage"),
     queryFn: async () => {
       const [items, tables, shift] = await Promise.all([
         db.from("menu_items").select("id, name, price").eq("tenant_id", tenant.id).eq("available", true).order("sort"),
