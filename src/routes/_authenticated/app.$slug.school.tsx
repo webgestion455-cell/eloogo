@@ -98,6 +98,9 @@ function fmt(value:unknown,currency="XOF") { return new Intl.NumberFormat("fr-FR
 function SchoolManagementPage() {
   const { tenant, can } = useTenant();
   const qc=useQueryClient();
+  const schoolAdmin=can("school.manage");
+  const financeAllowed=can("billing.manage")||schoolAdmin;
+  const hrAllowed=can("team.manage");
   const teacherAllowed=can("rec.grade")&&!schoolAdmin;
   const visibleTabs=tabs.filter(t=>{
     if(t.id==="finance") return financeAllowed;
