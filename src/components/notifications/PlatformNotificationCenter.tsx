@@ -39,7 +39,7 @@ function timeLabel(value: string) {
   return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
-type PlatformAdminSection = "overview" | "monitoring" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "business-discussions" | "site-visitors" | "contact-forms" | "outreach" | "mailboxes" | "logs" | "payments" | "maintenance" | "email-brand";
+type PlatformAdminSection = "overview" | "monitoring" | "operations-center" | "tenants" | "users" | "staff" | "payouts" | "billing" | "plans" | "templates" | "appearance" | "flags" | "business-discussions" | "site-visitors" | "contact-forms" | "outreach" | "mailboxes" | "logs" | "payments" | "maintenance" | "email-brand";
 type PlatformNotificationCenterProps = { onNavigateToSection: (section: PlatformAdminSection, conversationId?: string) => void };
 const isSupportNotification = (item: Pick<PlatformNotification, "event_key" | "action_url">) => {
   const path = (item.action_url || "").split("?")[0];
@@ -59,6 +59,7 @@ function sectionForNotification(eventKey: string): PlatformAdminSection {
   if (key.startsWith("platform.contact.") || key.startsWith("contact.")) return "contact-forms";
   if (key.startsWith("platform.email.") || key.startsWith("email.reply.")) return "outreach";
   if (key.startsWith("platform.security.") || key.startsWith("security.")) return "monitoring";
+  if (key.startsWith("platform.workflow.")) return "operations-center";
   if (key.startsWith("platform.user.") || key.startsWith("user.")) return "users";
   if (key.startsWith("platform.payment.") || key.startsWith("payment.")) return "payments";
   return "overview";
@@ -153,7 +154,7 @@ export function PlatformNotificationCenter({ onNavigateToSection }: PlatformNoti
     try {
       const url = new URL(item.action_url, window.location.origin);
       const candidate = url.searchParams.get("section") || "";
-      const allowed: PlatformAdminSection[] = ["overview", "monitoring", "tenants", "users", "staff", "payouts", "billing", "plans", "templates", "appearance", "flags", "business-discussions", "site-visitors", "contact-forms", "outreach", "mailboxes", "logs", "payments", "maintenance", "email-brand"];
+      const allowed: PlatformAdminSection[] = ["overview", "monitoring", "operations-center", "tenants", "users", "staff", "payouts", "billing", "plans", "templates", "appearance", "flags", "business-discussions", "site-visitors", "contact-forms", "outreach", "mailboxes", "logs", "payments", "maintenance", "email-brand"];
       if (url.origin === window.location.origin && url.pathname === "/admin" && allowed.includes(candidate as PlatformAdminSection)) destination = candidate as PlatformAdminSection;
     } catch { /* Keep event-key fallback. */ }
     onNavigateToSection(destination, conversationId);
