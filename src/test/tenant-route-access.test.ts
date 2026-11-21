@@ -19,6 +19,11 @@ describe("tenant route access", () => {
     expect(canAccessTenantRoute("driver", undefined, "delivery.drive", denyAll)).toBe(false);
   });
 
+  it("allows teachers with grade-entry permission into the restricted school workspace", () => {
+    expect(canAccessTenantRoute("school", undefined, "school.manage", (permission) => permission === "rec.grade")).toBe(true);
+    expect(canAccessTenantRoute("school", undefined, "school.manage", denyAll)).toBe(false);
+  });
+
   it("continues to require the registered permission for ordinary tenant pages", () => {
     expect(canAccessTenantRoute("orders", undefined, "orders.view", () => true)).toBe(true);
     expect(canAccessTenantRoute("orders", undefined, "orders.view", denyAll)).toBe(false);
