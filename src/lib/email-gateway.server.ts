@@ -8,8 +8,8 @@ export type EmailResult =
   | { ok: true; id: string; provider: "brevo" | "queued" }
   | { ok: false; status?: number; error: string; provider?: "brevo" };
 
-const clean = (value: string, max: number) => value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
-const validEmail = (value: string) => /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value);
+const clean = (value: string, max: number) => value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
+const validEmail = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
 const timeout = () => AbortSignal.timeout(18_000);
 
 async function sendBrevo(input: EmailInput, key: string): Promise<EmailResult> {
@@ -27,7 +27,7 @@ async function sendBrevo(input: EmailInput, key: string): Promise<EmailResult> {
       to: [{ email: input.to.trim() }],
       subject: clean(input.subject, 250),
       htmlContent: input.htmlContent,
-      textContent: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim(),
+      textContent: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
       ...(input.replyTo ? { replyTo: { email: input.replyTo.email.trim(), ...(input.replyTo.name ? { name: clean(input.replyTo.name, 120) } : {}) } } : {}),
       ...(input.attachment?.length ? { attachment: input.attachment.map(file => ({ name: clean(file.name, 180), content: file.content })) } : {}),
       ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
