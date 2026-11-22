@@ -5,11 +5,11 @@ export type EmailInput = {
   attachment?: EmailAttachment[]; headers?: Record<string, string>; idempotencyKey?: string; disableQueue?: boolean;
 };
 export type EmailResult =
-  | { ok: true; id: string; provider: "brevo" | "queued" }
-  | { ok: false; status?: number; error: string; provider?: "brevo" };
+  | { ok: true; id: string; provider: "brevo" | "gmail" | "queued" }
+  | { ok: false; status?: number; error: string; provider?: "brevo" | "gmail" };
 
-const clean = (value: string, max: number) => value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
-const validEmail = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
+const clean = (value: string, max: number) => value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
+const validEmail = (value: string) => /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value);
 const timeout = () => AbortSignal.timeout(18_000);
 
 async function sendBrevo(input: EmailInput, key: string): Promise<EmailResult> {
@@ -27,7 +27,7 @@ async function sendBrevo(input: EmailInput, key: string): Promise<EmailResult> {
       to: [{ email: input.to.trim() }],
       subject: clean(input.subject, 250),
       htmlContent: input.htmlContent,
-      textContent: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
+      textContent: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim(),
       ...(input.replyTo ? { replyTo: { email: input.replyTo.email.trim(), ...(input.replyTo.name ? { name: clean(input.replyTo.name, 120) } : {}) } } : {}),
       ...(input.attachment?.length ? { attachment: input.attachment.map(file => ({ name: clean(file.name, 180), content: file.content })) } : {}),
       ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
@@ -38,6 +38,114 @@ async function sendBrevo(input: EmailInput, key: string): Promise<EmailResult> {
     return { ok: false, status: response.status, error: String(body.message || body.code || "Brevo delivery failed").slice(0, 500), provider: "brevo" };
   }
   return { ok: true, id: body.messageId, provider: "brevo" };
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function encodeHeader(value: string): string {
+  const safe = clean(value, 500);
+  if (/^[\\x20-\\x7E]*$/.test(safe)) return safe;
+  return `=?UTF-8?B?${toBase64(new TextEncoder().encode(safe))}?=`;
+}
+
+function wrapBase64(value: string): string {
+  return value.match(/.{1,76}/g)?.join("\\r\\n") || "";
+}
+
+function buildGmailRaw(input: EmailInput, senderEmail: string): string {
+  const boundary = `eloogo_${crypto.randomUUID().replace(/-/g, "")}`;
+  const text = input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  const headers = [
+    `From: ${encodeHeader(input.sender.name || "ElooGo")} <${senderEmail}>`,
+    `To: <${input.to.trim()}>`,
+    `Subject: ${encodeHeader(input.subject)}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+  ];
+  const replyTo = input.replyTo?.email || input.sender.email;
+  if (validEmail(replyTo)) headers.push(`Reply-To: ${input.replyTo?.name ? `${encodeHeader(input.replyTo.name)} <${replyTo}>` : replyTo}`);
+  for (const [name, value] of Object.entries(input.headers || {})) {
+    if (/^[A-Za-z0-9-]{1,60}$/.test(name) && !/[\\r\\n]/.test(value)) headers.push(`${name}: ${value.slice(0, 500)}`);
+  }
+  const parts = [
+    `--${boundary}`,
+    'Content-Type: multipart/alternative; boundary="eloogo_alt"',
+    "",
+    "--eloogo_alt",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(toBase64(new TextEncoder().encode(text))),
+    "--eloogo_alt",
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(toBase64(new TextEncoder().encode(input.htmlContent))),
+    "--eloogo_alt--",
+  ];
+  for (const file of input.attachment || []) {
+    const name = clean(file.name || "attachment", 180).replace(/["\\\\]/g, "_");
+    const type = /^[A-Za-z0-9.+-]+\\/[A-Za-z0-9.+-]+$/.test(file.type || "") ? file.type! : "application/octet-stream";
+    parts.push(
+      `--${boundary}`,
+      `Content-Type: ${type}; name="${name}"`,
+      `Content-Disposition: attachment; filename="${name}"`,
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapBase64(file.content.replace(/[^A-Za-z0-9+/=_-]/g, "")),
+    );
+  }
+  parts.push(`--${boundary}--`);
+  return toBase64(new TextEncoder().encode(headers.join("\\r\\n") + "\\r\\n\\r\\n" + parts.join("\\r\\n")))
+    .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+let cachedGmailToken: { value: string; expiresAt: number } | undefined;
+
+async function getGmailAccessToken(): Promise<string> {
+  const clientId = process.env.GMAIL_CLIENT_ID || "";
+  const clientSecret = process.env.GMAIL_CLIENT_SECRET || "";
+  const refreshToken = process.env.GMAIL_REFRESH_TOKEN || "";
+  if (!clientId || !clientSecret || !refreshToken) throw new Error("Gmail OAuth credentials are not configured");
+  if (cachedGmailToken && cachedGmailToken.expiresAt > Date.now() + 60_000) return cachedGmailToken.value;
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    signal: timeout(),
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" }),
+  });
+  const body = await response.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error_description?: string; error?: string };
+  if (!response.ok || !body.access_token) throw new Error(`Gmail OAuth token refresh failed: ${body.error_description || body.error || response.status}`);
+  cachedGmailToken = { value: body.access_token, expiresAt: Date.now() + Math.max(60, body.expires_in || 3600) * 1000 };
+  return body.access_token;
+}
+
+async function sendGmail(input: EmailInput): Promise<EmailResult> {
+  const senderEmail = (process.env.GMAIL_SENDER_EMAIL || "").trim();
+  if (!senderEmail || !validEmail(senderEmail)) return { ok: false, error: "Gmail sender address is not configured", provider: "gmail" };
+  try {
+    const token = await getGmailAccessToken();
+    const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      signal: timeout(),
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ raw: buildGmailRaw(input, senderEmail) }),
+    });
+    const body = await response.json().catch(() => ({})) as { id?: string; error?: { message?: string } };
+    if (!response.ok || !body.id) {
+      return { ok: false, status: response.status, error: String(body.error?.message || "Gmail delivery failed").slice(0, 500), provider: "gmail" };
+    }
+    return { ok: true, id: body.id, provider: "gmail" };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message.slice(0, 500) : "Gmail network error", provider: "gmail" };
+  }
 }
 
 function retryable(result: EmailResult): boolean {
@@ -74,7 +182,10 @@ async function enqueueRetry(input: EmailInput, last: EmailResult): Promise<Email
   }
 }
 
-/** Brevo is the sole active transactional provider. */
+/**
+ * Brevo remains primary. Gmail is used only after an explicit transient HTTP
+ * rejection from Brevo; ambiguous network timeouts are queued to avoid duplicate delivery.
+ */
 export async function sendEmail(input: EmailInput): Promise<EmailResult> {
   if (!validEmail(input.sender.email.trim()) || !validEmail(input.to.trim())) {
     return { ok: false, error: "Invalid sender or recipient email address" };
@@ -88,6 +199,14 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     result = { ok: false, error: "Brevo network error or timeout", provider: "brevo" };
   }
   if (result.ok || input.disableQueue || !retryable(result)) return result;
+
+  // Do not fail over after an ambiguous network timeout: Brevo may have accepted it.
+  if (result.status !== undefined) {
+    const gmailResult = await sendGmail(input);
+    if (gmailResult.ok) return gmailResult;
+    console.error("[email-gateway] Gmail fallback failed", { status: gmailResult.status, error: gmailResult.error });
+    result = { ...result, error: `Brevo: ${result.error}; Gmail fallback: ${gmailResult.error}` };
+  }
   return enqueueRetry(input, result);
 }
 
