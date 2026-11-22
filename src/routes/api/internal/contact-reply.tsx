@@ -3,7 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
 import { formatMessageDateUtc } from "@/lib/message-date";
-import { sendEmail } from "@/lib/sendpository-email.server";
+import { sendEmail } from "@/lib/email-gateway.server";
 
 const schema = z.object({
   contactMessageId: z.string().uuid(),
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
         const textBody = plainText(htmlBody).slice(0, 18000);
         if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ error: "Le message est vide. Rédigez votre réponse avant de l’envoyer." }, { status: 400 });
         const fromAddress = (process.env.EMAIL_FROM || "support@eloogo.app").trim();
-        if (!process.env.SENDPOSITORY_API_KEY || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) return Response.json({ error: "L’envoi d’e-mails Sendpository n’est pas configuré sur le serveur." }, { status: 503 });
+        if (!process.env.BREVO_API_KEY || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) return Response.json({ error: "L’envoi d’e-mails ElooGo Email Gateway n’est pas configuré sur le serveur." }, { status: 503 });
         const [{ data: authorProfile }, { data: platformSettings }, { data: platformStaff }] = await Promise.all([
           db.from("profiles").select("full_name,avatar_url").eq("id", user.id).maybeSingle(),
           db.from("platform_settings").select("email_brand_logo_url,email_default_title,email_default_signoff").eq("id", 1).maybeSingle(),
@@ -115,8 +115,8 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
           idempotencyKey: "eloogo-contact-reply-" + parsed.data.contactMessageId + "-" + Date.now(),
         });
         if (!result.ok) {
-          await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, delivery_status: "failed", delivery_error: String(result.error || "Échec Sendpository").slice(0, 500) });
-          return Response.json({ error: "Sendpository n’a pas pu envoyer l’e-mail. Vérifiez la configuration et réessayez." }, { status: 502 });
+          await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, delivery_status: "failed", delivery_error: String(result.error || "Échec ElooGo Email Gateway").slice(0, 500) });
+          return Response.json({ error: "ElooGo Email Gateway n’a pas pu envoyer l’e-mail. Vérifiez la configuration et réessayez." }, { status: 502 });
         }
         const { error: historyError } = await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, provider_message_id: result.id || null, delivery_status: "sent" });
         if (historyError) return Response.json({ error: "E-mail envoyé, mais l’enregistrement de l’historique a échoué. Contactez l’administrateur." }, { status: 502 });
