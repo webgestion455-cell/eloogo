@@ -3,7 +3,7 @@ import { z } from "zod";
 import { sendEmail } from "@/lib/email-gateway.server";
 
 /**
- * Sign-up email verification with a 4-digit code sent through ElooGo Email Gateway (SENDPOSITORY_API_KEY).
+ * Sign-up email verification with a 4-digit code sent through ElooGo Email Gateway (BREVO_API_KEY).
  * Codes are hashed, expire after 10 minutes and allow 5 attempts. Responses never reveal
  * whether an email already has an account.
  */
