@@ -36,7 +36,7 @@ async function runEmailOutboxMaintenance() {
     if (status === "sent" || status === "failed") {
       const patch = {
         delivery_status: status,
-        delivery_error: status === "sent" ? null : result.error.slice(0, 500),
+        delivery_error: result.ok ? null : result.error.slice(0, 500),
         ...(status === "sent" ? { provider_message_id: result.id } : {}),
       };
       const updates = await Promise.all([
