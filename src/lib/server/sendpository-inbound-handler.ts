@@ -232,6 +232,7 @@ export async function handleSendpositoryInboundRequest(request: Request) {
               messageId: payload.messageId || payload.message_id || payload.id,
               from: payload.from,
               to: Array.isArray(payload.to) ? payload.to : payload.to ? [payload.to] : [],
+              received_for: Array.isArray(payload.received_for) ? payload.received_for : payload.received_for ? [payload.received_for] : [],
               cc: Array.isArray(payload.cc) ? payload.cc : payload.cc ? [payload.cc] : [],
               subject: payload.subject,
               html: payload.html || "",
@@ -257,13 +258,14 @@ export async function handleSendpositoryInboundRequest(request: Request) {
         const received = {
           from: formatAddress(parsed.from) || envelopeFrom,
           to: [...(Array.isArray(parsed.to) ? parsed.to : parsed.to ? [parsed.to] : []).map((x: any) => x.address || formatAddress(x)), ...(envelopeTo ? [envelopeTo] : [])],
+          received_for: (Array.isArray(parsed.received_for) ? parsed.received_for : parsed.received_for ? [parsed.received_for] : []).map((x: any) => x.address || formatAddress(x)).filter(Boolean),
           cc: (Array.isArray(parsed.cc) ? parsed.cc : parsed.cc ? [parsed.cc] : []).map((x: any) => x.address || formatAddress(x)),
           subject: parsed.subject || "Message reçu",
           html: typeof parsed.html === "string" ? parsed.html : "",
           text: typeof parsed.text === "string" ? parsed.text : "",
           attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
         };
-        const event = { data: { from: received.from, to: received.to, received_for: envelopeTo ? [envelopeTo] : [], cc: received.cc } };
+        const event = { data: { from: received.from, to: received.to, received_for: [...received.received_for, ...(envelopeTo ? [envelopeTo] : [])], cc: received.cc } };
         const recipientCandidates = [
           ...(Array.isArray(received.to) ? received.to : received.to ? [received.to] : []),
           ...(Array.isArray(event.data?.to) ? event.data.to : []),
