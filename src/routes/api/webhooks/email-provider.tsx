@@ -14,7 +14,7 @@ function normalizeStatus(event: any): "sent" | "delivered" | "delayed" | "bounce
   if (["deferred", "delayed", "softbounce", "transient"].includes(value)) return "delayed";
   if (["hardbounce", "bounce", "bounced"].includes(value)) return "bounced";
   if (["spam", "spamcomplaint", "complaint", "complained"].includes(value)) return "complained";
-  if (["blocked", "invalid", "failed", "reject"].includes(value)) return "failed";
+  if (["blocked", "invalid", "failed", "error", "reject"].includes(value)) return "failed";
   return null;
 }
 
