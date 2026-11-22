@@ -271,7 +271,7 @@ export async function handleSendpositoryInboundRequest(request: Request) {
         const recipients = [...new Set(recipientCandidates.map((v) => String(v).trim().toLowerCase()).filter(Boolean))];
         const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@(?:eloogo\.app|sp\.eloogo\.app)$/i)).find(Boolean);
         const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@(?:eloogo\.app|sp\.eloogo\.app)$/i)).find(Boolean);
-        const customerTarget = recipients.map((v) => v.match(/^customer\+([0-9a-f-]{36})@(?:eloogo\.app|reply\.eloogo\.app|sp\.eloogo\.app)$/i)).find(Boolean);
+        const customerTarget = recipients.map((v) => v.match(/^(?:customer|client)\+([0-9a-f-]{36})@(?:eloogo\.app|reply\.eloogo\.app|sp\.eloogo\.app)$/i)).find(Boolean);
         const platformTarget = recipients.map((v) => v.match(/^platform\+([0-9a-f-]{36})@(?:eloogo\.app|sp\.eloogo\.app)$/i)).find(Boolean);
         const mailboxTarget = resolvePlatformEmailMailbox(recipients);
         if (!target && !businessTarget && !customerTarget && !platformTarget && !mailboxTarget) return Response.json({ ok: true, ignored: true });
