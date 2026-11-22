@@ -1,5 +1,3 @@
-import type { EmailInput, EmailResult } from "@/lib/email-gateway.types";
-
 export type EmailAttachment = { name: string; content: string; type?: string };
 export type EmailInput = {
   to: string;
