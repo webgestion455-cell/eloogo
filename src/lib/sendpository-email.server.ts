@@ -38,7 +38,7 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     subject: cleanHeader(input.subject, 250),
     html: input.htmlContent,
     text: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
-    ...(input.replyTo ? { reply_to: input.replyTo.email.trim() } : {}),
+    ...(input.replyTo ? { reply_to: [input.replyTo.email.trim()] } : {}),
     ...(input.attachment?.length ? {
       attachments: input.attachment.map(file => ({
         filename: cleanHeader(file.name, 180),
