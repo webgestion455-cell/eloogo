@@ -51,7 +51,7 @@ export const Route = createFileRoute("/api/webhooks/sendpository")({
           "email.complained": "complained",
         };
         if (event.type === "email.received") {
-          const emailId = String(event.data?.email_id || event.data?.id || "");
+          const emailId = String(event.data?.received_email_id || event.data?.email_id || event.data?.id || event.data?.inbound_id || event.data?.inbound?.id || "");
           if (!emailId || emailId.length > 200) return Response.json({ error: "Missing received email ID" }, { status: 400 });
           const apiKey = process.env.SENDPOSITORY_API_KEY || "";
           if (!apiKey) return Response.json({ error: "Sendpository inbound integration is not configured" }, { status: 503 });
