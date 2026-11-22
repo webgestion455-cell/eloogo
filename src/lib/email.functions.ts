@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
-import { sendEmail as sendProviderEmail, getTenantSenderAddress } from "@/lib/sendpository-email.server";
+import { sendEmail as sendProviderEmail, getTenantSenderAddress } from "@/lib/email-gateway.server";
 
 type EmailPayload = { to: string; subject: string; html: string; senderName?: string; senderEmail?: string; replyTo?: string };
 function escapeHtml(value: unknown): string {

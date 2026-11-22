@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { sendEmail, getTenantSenderAddress } from "@/lib/sendpository-email.server";
+import { sendEmail, getTenantSenderAddress } from "@/lib/email-gateway.server";
 import { resolveCustomerDisplayName } from "@/lib/customer-email-identity";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
@@ -158,7 +158,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const html=sanitizeCustomerEmailHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
       const from=getTenantSenderAddress(tenant.slug);
-      if(!process.env.SENDPOSITORY_API_KEY||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
+      if(!process.env.BREVO_API_KEY||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
       if(parsedStart.success){
         recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
@@ -226,7 +226,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         idempotencyKey:"eloogo-tenant-email-"+message.id,
       });
       if(!result.ok){
-        const deliveryDiagnostic=(result.status?"HTTP "+result.status+": ":"")+String(result.error||"Échec Sendpository");
+        const deliveryDiagnostic=(result.status?"HTTP "+result.status+": ":"")+String(result.error||"Échec ElooGo Email Gateway");
         await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:deliveryDiagnostic.slice(0,500)}).eq("id",message.id);
         return Response.json({error:"Le message est enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});
       }
