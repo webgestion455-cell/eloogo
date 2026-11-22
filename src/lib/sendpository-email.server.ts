@@ -15,13 +15,22 @@ export type EmailResult =
   | { ok: false; status?: number; error: string };
 
 function cleanHeader(value: string, max: number) {
-  return value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
+  return value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
 }
 function validEmail(value: string) {
-  return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
+  return /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value);
+}
+function wait(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+function retryDelay(response: Response | null, attempt: number) {
+  const retryAfter = response?.headers.get("retry-after");
+  const seconds = retryAfter ? Number(retryAfter) : NaN;
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(2000, seconds * 1000);
+  return Math.min(2000, 400 * 2 ** attempt);
 }
 
-/** All ElooGo transactional email is sent server-side through Sendpository. */
+/** Server-side Sendpository delivery with bounded retries for transient failures. */
 export async function sendEmail(input: EmailInput): Promise<EmailResult> {
   const apiKey = process.env.SENDPOSITORY_API_KEY || "";
   if (!apiKey) return { ok: false, error: "Sendpository API key is not configured" };
@@ -37,7 +46,7 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     to: [recipient],
     subject: cleanHeader(input.subject, 250),
     html: input.htmlContent,
-    text: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
+    text: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim(),
     ...(input.replyTo ? { reply_to: [input.replyTo.email.trim()] } : {}),
     ...(input.attachment?.length ? {
       attachments: input.attachment.map(file => ({
@@ -49,32 +58,57 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
   };
 
-  try {
-    const response = await fetch("https://api.sendpository.com/v1/emails", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + apiKey,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey.slice(0, 256) } : {}),
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(20000),
-    });
-    const result = await response.json().catch(() => ({})) as {
-      id?: string;
-      error?: { type?: string; message?: string };
-    };
-    if (!response.ok || !result.id) {
-      const detail = result.error?.message || result.error?.type || "Sendpository email delivery failed";
-      console.error("Sendpository email delivery failed", { status: response.status, type: result.error?.type });
-      return { ok: false, status: response.status, error: detail.slice(0, 500) };
+  // Reuse one key for every attempt so a provider-side timeout cannot create duplicates.
+  const idempotencyKey = input.idempotencyKey || "eloogo-email-" + crypto.randomUUID();
+  let lastStatus: number | undefined;
+  let lastError = "Sendpository email delivery failed";
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response: Response | null = null;
+    try {
+      response = await fetch("https://api.sendpository.com/v1/emails", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + apiKey,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey.slice(0, 256),
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(20000),
+      });
+      const raw = await response.text();
+      let result: { id?: string; error?: { type?: string; message?: string } } = {};
+      try { result = raw ? JSON.parse(raw) : {}; } catch { /* preserve HTTP status without exposing response HTML */ }
+
+      if (response.ok && result.id) return { ok: true, id: result.id };
+
+      lastStatus = response.status;
+      const errorType = result.error?.type || "";
+      lastError = [errorType, result.error?.message].filter(Boolean).join(": ") ||
+        (response.ok ? "Sendpository returned success without a message ID" : "Sendpository email delivery failed");
+
+      const transient = response.status === 429 || response.status >= 500;
+      console.error("Sendpository email delivery failed", {
+        status: response.status,
+        type: errorType || undefined,
+        attempt: attempt + 1,
+        idempotencyKey,
+      });
+      if (!transient || attempt === 2) break;
+      await wait(retryDelay(response, attempt));
+    } catch (error) {
+      lastError = error instanceof Error ? error.message.slice(0, 300) : "Sendpository network request failed";
+      console.error("Sendpository email request failed", {
+        attempt: attempt + 1,
+        error: lastError,
+        idempotencyKey,
+      });
+      if (attempt === 2) break;
+      await wait(retryDelay(null, attempt));
     }
-    return { ok: true, id: result.id };
-  } catch (error) {
-    console.error("Sendpository email request failed", error);
-    return { ok: false, error: "Sendpository email request failed" };
   }
+  return { ok: false, status: lastStatus, error: lastError.slice(0, 500) };
 }
 
 /** Tenant identity remains in the From display name; replies are routed to ElooGo. */
