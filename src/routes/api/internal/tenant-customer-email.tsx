@@ -226,7 +226,8 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         idempotencyKey:"eloogo-tenant-email-"+message.id,
       });
       if(!result.ok){
-        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Sendpository").slice(0,500)}).eq("id",message.id);
+        const deliveryDiagnostic=(result.status?"HTTP "+result.status+": ":"")+String(result.error||"Échec Sendpository");
+        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:deliveryDiagnostic.slice(0,500)}).eq("id",message.id);
         return Response.json({error:"Le message est enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});
       }
       await db.from("tenant_customer_email_messages").update({delivery_status:"sent",provider_message_id:result.id||null}).eq("id",message.id);
