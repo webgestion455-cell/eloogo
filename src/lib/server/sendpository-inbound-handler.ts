@@ -269,10 +269,10 @@ export async function handleSendpositoryInboundRequest(request: Request) {
           ...(Array.isArray(event.data?.received_for) ? event.data.received_for : []),
         ];
         const recipients = [...new Set(recipientCandidates.map((v) => String(v).trim().toLowerCase()).filter(Boolean))];
-        const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
-        const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
-        const customerTarget = recipients.map((v) => v.match(/^(?:customer|client)\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
-        const platformTarget = recipients.map((v) => v.match(/^platform\+([0-9a-f-]{36})@eloogo\.app$/i)).find(Boolean);
+        const target = recipients.map((v) => v.match(/^support\+([0-9a-f-]{36})@(?:sp\.)?eloogo\.app$/i)).find(Boolean);
+        const businessTarget = recipients.map((v) => v.match(/^business-support\+([0-9a-f-]{36})@(?:sp\.)?eloogo\.app$/i)).find(Boolean);
+        const customerTarget = recipients.map((v) => v.match(/^(?:customer|client)\+([0-9a-f-]{36})@(?:sp\.)?eloogo\.app$/i)).find(Boolean);
+        const platformTarget = recipients.map((v) => v.match(/^platform\+([0-9a-f-]{36})@(?:sp\.)?eloogo\.app$/i)).find(Boolean);
         const mailboxTarget = resolvePlatformEmailMailbox(recipients);
         if (!target && !businessTarget && !customerTarget && !platformTarget && !mailboxTarget) return Response.json({ ok: true, ignored: true });
         const contactId = target?.[1] || "";
