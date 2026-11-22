@@ -505,7 +505,7 @@ export async function handleSendpositoryInboundRequest(request: Request) {
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
-          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ")).slice(0, 18000);
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
           if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
           const { error: insertError } = await db.from("eloogo_support_messages").insert({
@@ -534,11 +534,15 @@ export async function handleSendpositoryInboundRequest(request: Request) {
 
         const rawText = String(received.text || "");
         const rawHtml = stripQuotedHtml(String(received.html || ""));
-        const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+        const textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ")).slice(0, 18000);
         const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
         if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
 
-        const { data: existing } = await db.from("contact_message_replies").select("id").eq("provider_message_id", emailId).maybeSingle();
+        const { data: existing, error: existingError } = await db.from("contact_message_replies").select("id").eq("provider_message_id", emailId).maybeSingle();
+        if (existingError) {
+          console.error("[sendpository-inbound] contact reply duplicate lookup failed", { emailId, code: existingError.code, message: String(existingError.message || "").slice(0, 200) });
+          return Response.json({ error: "Unable to verify duplicate contact reply" }, { status: 500 });
+        }
         if (existing) return Response.json({ ok: true, duplicate: true });
 
         const { error: insertError } = await db.from("contact_message_replies").insert({
@@ -551,7 +555,11 @@ export async function handleSendpositoryInboundRequest(request: Request) {
           provider_message_id: emailId,
           delivery_status: "received",
         });
-        if (insertError) return Response.json({ error: "Unable to save reply" }, { status: 500 });
+        if (insertError) {
+          if (insertError.code === "23505") return Response.json({ ok: true, duplicate: true });
+          console.error("[sendpository-inbound] contact reply insert failed", { emailId, contactId, code: insertError.code, message: String(insertError.message || "").slice(0, 240) });
+          return Response.json({ error: "Unable to save reply" }, { status: 500 });
+        }
         await db.from("contact_messages").update({ handled: false }).eq("id", contact.id);
         return Response.json({ ok: true, notificationQueued: true });
 }
