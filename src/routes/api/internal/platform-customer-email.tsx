@@ -136,7 +136,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
     subject,
     htmlContent:renderThread(emailThread,true,identity.logo,recipientTimeZone),
     textContent:thread.map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
-    replyTo:{email:"platform+"+conversation.id+"@sp.eloogo.app"},
+    replyTo:{email:"platform+"+conversation.id+"@eloogo.app"},
     attachment:imageFiles.map((file:any)=>({name:file.filename,content:file.content})),
     headers:{"X-ElooGo-Platform-Conversation-ID":conversation.id},
     idempotencyKey:"eloogo-platform-email-"+message.id,
