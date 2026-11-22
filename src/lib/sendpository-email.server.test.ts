@@ -32,7 +32,7 @@ describe("sendEmail", () => {
       to: ["client@example.com"],
       subject: "Confirmation",
       html: "<p>Bonjour</p>",
-      reply_to: "support@mail.eloogo.app",
+      reply_to: ["support@mail.eloogo.app"],
     });
   });
 
