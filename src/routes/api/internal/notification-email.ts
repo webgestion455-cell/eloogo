@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification-email-template";
-import { sendEmail, getTenantSenderAddress } from "@/lib/sendpository-email.server";
+import { sendEmail, getTenantSenderAddress } from "@/lib/email-gateway.server";
 
 const payloadSchema = z.object({ notificationId: z.string().uuid(), platform: z.boolean().optional().default(false) });
 const validEmailAddress = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim());
