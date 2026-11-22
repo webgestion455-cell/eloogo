@@ -69,7 +69,7 @@ describe("sendEmail", () => {
       htmlContent: "<p>Test</p>",
       sender: { name: "ElooGo", email: "no-reply@mail.eloogo.app" },
     });
-    expect(result).toEqual({ ok: false, status: 422, error: "Domain is not verified" });
+    expect(result).toEqual({ ok: false, status: 422, error: "domain_not_verified: Domain is not verified" });
   });
 });
 
