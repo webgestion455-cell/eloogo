@@ -227,8 +227,8 @@ export async function handleSendpositoryInboundRequest(request: Request) {
               const encoded = file.content ?? file.content_base64 ?? file.contentBase64 ?? file.base64;
               let content: Uint8Array | ArrayBuffer | null = null;
               if (encoded instanceof Uint8Array || encoded instanceof ArrayBuffer) content = encoded;
-              else if (typeof encoded === "string" && encoded && !/^https?:\\/\\//i.test(encoded)) {
-                const base64 = encoded.replace(/^data:[^,]+,/, "").replace(/\\s/g, "");
+              else if (typeof encoded === "string" && encoded && !/^https?:\/\//i.test(encoded)) {
+                const base64 = encoded.replace(/^data:[^,]+,/, "").replace(/\s/g, "");
                 try { content = Uint8Array.from(atob(base64), c => c.charCodeAt(0)); } catch { content = null; }
               }
               return {
