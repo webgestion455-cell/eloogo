@@ -11,10 +11,11 @@ function constantTimeEqual(a: string, b: string) {
 
 async function verifySignature(rawBody: string, header: string, secret: string) {
   if (!header || !secret) return false;
-  const fields = Object.fromEntries(header.split(",").map(part => {
+  const fields: Record<string, string> = {};
+  for (const part of header.split(",")) {
     const index = part.indexOf("=");
-    return index < 0 ? [part, ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
-  }));
+    if (index > 0) fields[part.slice(0, index).trim()] = part.slice(index + 1).trim();
+  }
   const timestamp = fields.t || "";
   const supplied = fields.v1 || "";
   const seconds = Number(timestamp);
