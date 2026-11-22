@@ -119,7 +119,7 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     secretKey: process.env.AWS_SECRET_ACCESS_KEY || "",
     region: process.env.AWS_REGION || "",
   };
-  const hasSes = Boolean(ses.accessKey && ses.secretKey && /^[a-z]{2}(-gov)?-[a-z]+-\\d$/.test(ses.region));
+  const hasSes = Boolean(ses.accessKey && ses.secretKey && /^[a-z]{2}(-gov)?-[a-z]+-\d$/.test(ses.region));
   if (!brevoKey && !hasSes) return { ok: false, error: "No email provider is configured" };
   const order = process.env.EMAIL_PRIMARY_PROVIDER === "ses" ? ["ses", "brevo"] as const : ["brevo", "ses"] as const;
   let last: EmailResult = { ok: false, error: "No configured provider available" };
