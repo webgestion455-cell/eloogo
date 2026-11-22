@@ -52,6 +52,20 @@ describe("ElooGo Email Gateway", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+
+  it("fails over after a provider timeout", async () => {
+    vi.stubEnv("EMAIL_PRIMARY_PROVIDER", "brevo");
+    vi.stubEnv("BREVO_API_KEY", "brevo_test");
+    vi.stubEnv("POSTMARK_SERVER_TOKEN", "postmark_test");
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ MessageID: "postmark-timeout" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await sendEmail(mail);
+    expect(result).toMatchObject({ ok: true, id: "postmark-timeout", provider: "postmark" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("does not bypass a provider account suspension (HTTP 403)", async () => {
     vi.stubEnv("EMAIL_PRIMARY_PROVIDER", "brevo");
     vi.stubEnv("BREVO_API_KEY", "brevo_test");
