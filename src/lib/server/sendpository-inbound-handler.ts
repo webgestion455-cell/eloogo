@@ -223,11 +223,20 @@ export async function handleSendpositoryInboundRequest(request: Request) {
         try {
           if ((request.headers.get("content-type") || "").includes("application/json")) {
             const payload = JSON.parse(new TextDecoder().decode(rawBody));
-            const attachments = Array.isArray(payload.attachments) ? payload.attachments.map((file: any) => ({
-              filename: file.filename || file.name || "attachment",
-              mimeType: file.content_type || file.mime_type || file.mimeType || "application/octet-stream",
-              content: typeof file.content === "string" ? Uint8Array.from(atob(file.content.replace(/^data:[^,]+,/, "")), c => c.charCodeAt(0)) : file.content,
-            })) : [];
+            const attachments = Array.isArray(payload.attachments) ? payload.attachments.map((file: any) => {
+              const encoded = file.content ?? file.content_base64 ?? file.contentBase64 ?? file.base64;
+              let content: Uint8Array | ArrayBuffer | null = null;
+              if (encoded instanceof Uint8Array || encoded instanceof ArrayBuffer) content = encoded;
+              else if (typeof encoded === "string" && encoded && !/^https?:\\/\\//i.test(encoded)) {
+                const base64 = encoded.replace(/^data:[^,]+,/, "").replace(/\\s/g, "");
+                try { content = Uint8Array.from(atob(base64), c => c.charCodeAt(0)); } catch { content = null; }
+              }
+              return {
+                filename: file.filename || file.name || "attachment",
+                mimeType: file.content_type || file.contentType || file.mime_type || file.mimeType || "application/octet-stream",
+                content,
+              };
+            }) : [];
             parsed = {
               messageId: payload.messageId || payload.message_id || payload.id,
               from: payload.from,
