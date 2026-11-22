@@ -220,7 +220,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         subject:safeSubject,
         htmlContent:emailThread(tenant.name,emailLogo||null,emailHistory,true,recipientTimeZone),
         textContent:(history||[message]).map((m:any)=>m.sender_name+"\n"+m.body_text).join("\n\n------------------------------\n\n"),
-        replyTo:{email:"customer+"+conversation.id+"@eloogo.app"},
+        replyTo:{email:"customer+"+conversation.id+"@sp.eloogo.app"},
         attachment:imageFiles.map((file:any)=>({name:file.filename,content:file.content})),
         headers:{"X-ElooGo-Tenant-ID":tenant.id,"X-ElooGo-Conversation-ID":conversation.id},
         idempotencyKey:"eloogo-tenant-email-"+message.id,
