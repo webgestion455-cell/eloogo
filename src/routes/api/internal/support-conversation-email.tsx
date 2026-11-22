@@ -4,7 +4,7 @@ import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
-import { sendEmail } from "@/lib/sendpository-email.server";
+import { sendEmail } from "@/lib/email-gateway.server";
 
 const schema = z.object({ conversationId: z.string().uuid(), bodyHtml: z.string().min(1).max(18000) });
 function sanitizeHtml(input: string) {
