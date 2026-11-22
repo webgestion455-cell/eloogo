@@ -35,7 +35,7 @@ export const Route = createFileRoute("/api/webhooks/email-provider")({
         let processed = 0;
         for (const event of events) {
           const status = normalizeStatus(event);
-          const messageId = String(event["message-id"] || event.MessageID || event.messageId || event.email_id || event.data?.email_id || event.data?.id || "").trim();
+          const messageId = String(event["message-id"] || event.MessageID || event.messageId || event.email_id || event.data?.email_id || event.data?.id || event.mail?.messageId || "").trim();
           if (!status || !messageId || messageId.length > 300) continue;
           const detail = String(event.reason || event.Description || event.message || event.response || event.data?.bounce?.message || event.data?.failed?.reason || "").slice(0, 500);
           const patch = {
