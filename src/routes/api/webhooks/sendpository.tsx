@@ -71,6 +71,7 @@ export const Route = createFileRoute("/api/webhooks/sendpository")({
             messageId: detail.message_id || detail.messageId || emailId,
             from: detail.from,
             to: detail.to,
+            received_for: detail.received_for || event.data?.received_for || event.data?.to || [],
             cc: detail.cc,
             subject: detail.subject,
             html: detail.html || "",
