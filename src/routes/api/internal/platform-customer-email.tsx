@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { sendEmail } from "@/lib/sendpository-email.server";
+import { sendEmail } from "@/lib/email-gateway.server";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
