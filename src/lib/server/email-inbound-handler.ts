@@ -531,3 +531,6 @@ export async function handleEmailInboundRequest(request: Request) {
         await db.from("contact_messages").update({ handled: false }).eq("id", contact.id);
         return Response.json({ ok: true, notificationQueued: true });
 }
+
+// Compatibility export for the existing Cloudflare Email Routing Worker entrypoint.
+export const handleSendpositoryInboundRequest = handleEmailInboundRequest;
