@@ -1,81 +1,65 @@
 # Activation de la passerelle e-mail ElooGo
 
-## État des fournisseurs
+## Architecture
 
-- **Postmark est le fournisseur prioritaire** dans `wrangler.toml` (`EMAIL_PRIMARY_PROVIDER=postmark`).
-- L'API Brevo connectée renvoie actuellement HTTP 403 `permission_denied` et indique que le compte est bloqué pour comportement malveillant. Ne pas mettre Brevo en production avant la levée écrite de cette restriction.
-- Le code ne contourne jamais automatiquement un HTTP 403 (suspension ou restriction de compte). Les erreurs 401, 408, 425, 429, 5xx et les timeouts peuvent déclencher le fournisseur secondaire ou la file de reprise.
-- Les expéditeurs ElooGo utilisent `no-reply@eloogo.app` et `<slug>@em.eloogo.app`. Le sous-domaine `em.eloogo.app` est déjà présent dans la zone DNS Cloudflare avec les enregistrements d'authentification Brevo.
+- Brevo est le fournisseur transactionnel principal.
+- Amazon SES est le fournisseur secondaire.
+- Postmark est retiré de la passerelle.
+- Le domaine expéditeur des entreprises est `em.eloogo.app`.
+- La file Supabase `email_outbox` et le Cron Cloudflare existant assurent les reprises des erreurs temporaires.
 
-## Clés à ajouter dans Cloudflare
+## Secrets et variables Cloudflare
 
-Dans **Cloudflare → Workers & Pages → eloogo → Settings → Variables and Secrets → Production**, ajouter :
+Dans Workers & Pages → eloogo → Settings → Variables and Secrets → Production :
 
 | Nom | Type | Valeur |
 |---|---|---|
-| `POSTMARK_SERVER_TOKEN` | Secret | Server API Token Postmark |
-| `BREVO_API_KEY` | Secret, facultatif | Clé API v3 Brevo, seulement après réactivation du compte |
-| `EMAIL_PROVIDER_WEBHOOK_SECRET` | Secret | Secret aléatoire de 32 octets minimum |
+| `BREVO_API_KEY` | Secret | Clé API v3 Brevo existante |
+| `AWS_ACCESS_KEY_ID` | Secret | Access key IAM SES dédiée à l'envoi |
+| `AWS_SECRET_ACCESS_KEY` | Secret | Secret access key IAM correspondante |
+| `AWS_REGION` | Variable texte | Région AWS dans laquelle l'identité SES est vérifiée, par ex. `eu-west-1` uniquement si c'est la région réellement configurée |
+| `EMAIL_PRIMARY_PROVIDER` | Variable texte | `brevo` |
+| `EMAIL_PROVIDER_WEBHOOK_SECRET` | Secret | Secret webhook ElooGo déjà généré |
 
-La variable `EMAIL_PRIMARY_PROVIDER` est déjà réglée sur `postmark` dans la configuration Worker. Ne pas ajouter les clés dans `[vars]`, dans GitHub ou dans le code source.
+Ne placez jamais les clés dans GitHub, `wrangler.toml` ou le code source. Les secrets doivent être saisis dans l'environnement Production du Worker.
 
-Le Worker possède déjà `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY`. La passerelle utilise ces paramètres côté serveur uniquement pour écrire et reprendre les messages en échec.
+## Brevo webhook
 
-## Créer la clé Postmark
+- URL : `https://eloogo.app/api/webhooks/email-provider`
+- Type : Transactional email
+- Authentification : en-tête personnalisé `x-eloogo-webhook-secret` contenant exactement la valeur de `EMAIL_PROVIDER_WEBHOOK_SECRET`.
+- Événements : `request`, `delivered`, `deferred`, `softBounce`, `hardBounce`, `blocked`, `spam`, `invalid`, `error`.
+- Ne pas activer le webhook tant que cette route n'est pas déployée en production.
 
-1. Ouvrir [Postmark](https://account.postmarkapp.com/).
-2. Créer un compte et valider l'adresse e-mail du propriétaire.
-3. Créer un **Server** dédié à ElooGo, avec un **Transactional Message Stream**.
-4. Ouvrir **Servers → ElooGo → API Tokens**.
-5. Copier le **Server API Token** (pas l'Account API Token).
-6. Vérifier le domaine expéditeur `em.eloogo.app` dans **Sender Signatures / Domains** et publier les enregistrements DKIM et Return-Path demandés par Postmark dans Cloudflare DNS.
-7. Ajouter le token dans Cloudflare sous `POSTMARK_SERVER_TOKEN`.
+## Amazon SES
 
-## Réactiver Brevo plus tard
+1. Vérifier `em.eloogo.app` comme identité SES dans la région AWS retenue.
+2. Activer Easy DKIM et publier les trois CNAME DKIM fournis par SES dans Cloudflare DNS.
+3. Vérifier l'état Verified de l'identité et que le From utilisé par ElooGo est autorisé.
+4. Sortir le compte du Sandbox (production access) avant tout envoi à des destinataires non vérifiés.
+5. Créer un utilisateur IAM dédié avec la permission minimale `ses:SendEmail` et `ses:SendRawEmail` si nécessaire.
+6. Créer une access key pour cet utilisateur et saisir ses deux valeurs comme secrets Cloudflare.
+7. Configurer `AWS_REGION` avec la région de l'identité vérifiée.
 
-L'API Brevo renvoie actuellement 403 pour le compte connecté. Il faut d'abord obtenir de Brevo la levée de la restriction. Ensuite :
+L'adaptateur SES utilise l'API SES v2 signée AWS SigV4. Les restrictions 403 d'un fournisseur ne sont pas contournées automatiquement ; les erreurs temporaires et réseau peuvent déclencher le fournisseur secondaire.
 
-1. Ouvrir **Brevo → SMTP & API → API Keys**.
-2. Créer une clé API v3 dédiée à ElooGo.
-3. Ajouter cette clé comme secret Cloudflare `BREVO_API_KEY`.
-4. Conserver `EMAIL_PRIMARY_PROVIDER=postmark` pendant les tests.
-5. Après validation réelle de Brevo, basculer `EMAIL_PRIMARY_PROVIDER=brevo` si souhaité.
+## Webhooks et événements SES
 
-## Webhooks de livraison
+Les événements SES ne doivent pas être envoyés vers le même endpoint Brevo tant que le transport SNS/EventBridge et sa validation de signature ne sont pas configurés. La réception SNS doit être ajoutée et testée séparément avant d'activer les notifications SES.
 
-Dans chaque fournisseur activé, configurer l'URL :
+## Réception entrante et DNS historiques
 
-`https://eloogo.app/api/webhooks/email-provider`
+La réception entrante continue d'utiliser Cloudflare Email Routing et son handler actuel. Ne supprimez pas les anciens secrets Sendpository/Resend ni les enregistrements DNS historiques avant vérification complète des flux entrants et sortants.
 
-Ajouter l'en-tête HTTP personnalisé :
+## Tests avant déploiement
 
-`x-eloogo-webhook-secret: <valeur de EMAIL_PROVIDER_WEBHOOK_SECRET>`
+Tester en environnement contrôlé :
+- succès Brevo ;
+- échec temporaire Brevo puis succès SES ;
+- timeout puis bascule ;
+- absence de bascule automatique sur erreur 403 ;
+- échec des deux fournisseurs et mise en file ;
+- OTP, invitation, ElooGo Live, support, pièces jointes ;
+- webhook de livraison et rebond.
 
-Événements à activer :
-- Postmark : Delivery, Bounce, SpamComplaint et Transient.
-- Brevo : delivered, deferred, softBounce, hardBounce, blocked, spam et invalid.
-
-Le webhook met à jour l'état des e-mails des entreprises, d'ElooGo Live, du support, des communications administratives et de la file d'attente.
-
-## File d'attente et réception
-
-- La table privée `public.email_outbox` et la fonction atomique `claim_email_outbox` sont installées dans Supabase.
-- Le Cron Cloudflare existant (toutes les 15 minutes) reprend les messages en attente, avec backoff exponentiel et un maximum de huit tentatives.
-- La réception reste traitée par Cloudflare Email Routing et le parseur MIME existant. Le chemin historique `/api/webhooks/sendpository-inbound` est conservé temporairement comme compatibilité avec le Worker e-mail déjà en place ; il ne contacte plus Sendpository. Le secret `SENDPOSITORY_WEBHOOK_SECRET` est uniquement un secret interne de transition, pas une clé d'API d'envoi.
-
-## DNS : nettoyage après validation
-
-Cloudflare DNS contient encore des enregistrements historiques Resend et Sendpository sur `mail.eloogo.app`, `sp.eloogo.app` et certains sélecteurs DKIM. Ne les supprimer qu'après :
-1. vérification du domaine Postmark ;
-2. test réel d'un OTP, d'une invitation, d'un e-mail client ElooGo Live et d'une réponse support ;
-3. confirmation de la réception et des pièces jointes via Cloudflare Email Routing ;
-4. vérification des événements de livraison dans les deux fournisseurs.
-
-Le retrait des anciens enregistrements DNS est volontairement différé pour ne pas casser la réception ni la délivrabilité pendant la bascule.
-
-
-## Idempotence et doublons
-
-La file Supabase impose une clé d'idempotence unique et le worker utilise un verrou atomique `SKIP LOCKED`, ce qui évite deux traitements concurrents du même job. Les statuts sont réconciliés par l'identifiant du fournisseur et les événements webhook sont idempotents. Les charges utiles des e-mails sont effacées dès qu'un job atteint un état terminal et les lignes terminales sont purgées après 30 jours.
-
-Une garantie mathématique « exactement une fois » n'est pas possible si un fournisseur accepte un message puis perd sa réponse HTTP : aucun fournisseur ne garantit ici une déduplication universelle entre deux comptes différents. ElooGo minimise ce risque avec les clés d'idempotence, les identifiants fournisseur, le verrou de file et la réconciliation webhook. Le comportement de reprise est donc *au moins une fois* dans les cas de timeout ambigus.
+Ne pas déployer avant exécution réussie de ces tests et vérification du quota GitHub Actions.
