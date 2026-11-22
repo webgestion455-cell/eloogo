@@ -111,7 +111,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
           subject: safeSubject,
           htmlContent: emailHtml,
           textContent: textBody + "\n\n" + senderSignoff + "\n\n" + senderName + " | " + senderTitle + "\n\nElooGo",
-          replyTo: { email: "support+" + contact.id + "@eloogo.app" },
+          replyTo: { email: "support+" + contact.id + "@sp.eloogo.app" },
           idempotencyKey: "eloogo-contact-reply-" + parsed.data.contactMessageId + "-" + Date.now(),
         });
         if (!result.ok) {
