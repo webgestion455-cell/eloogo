@@ -60,22 +60,23 @@ function wrapBase64(value: string): string {
 }
 
 function buildGmailRaw(input: EmailInput, senderEmail: string): string {
-  const boundary = `eloogo_${crypto.randomUUID().replace(/-/g, "")}`;
+  const boundary = \`eloogo_\${crypto.randomUUID().replace(/-/g, "")}\`;
   const text = input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const quoteName = (value: string) => \`"\${clean(value, 120).replace(/["\\]/g, "\\$&")}"\`;
   const headers = [
-    `From: "${clean(input.sender.name || "ElooGo", 120).replace(/["\\\\]/g, "\\\\`From: ${encodeHeader(input.sender.name || "ElooGo")} <${senderEmail}>`,")}" <${senderEmail}>`,
-    `To: <${input.to.trim()}>`,
-    `Subject: ${encodeHeader(input.subject)}`,
+    \`From: \${quoteName(input.sender.name || "ElooGo")} <\${senderEmail}>\`,
+    \`To: <\${input.to.trim()}>\`,
+    \`Subject: \${encodeHeader(input.subject)}\`,
     "MIME-Version: 1.0",
-    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    \`Content-Type: multipart/mixed; boundary="\${boundary}"\`,
   ];
   const replyTo = input.replyTo?.email || input.sender.email;
-  if (validEmail(replyTo)) headers.push(`Reply-To: ${input.replyTo?.name ? `"${clean(input.replyTo.name, 120).replace(/["\\\\]/g, "\\\\headers.push(`Reply-To: ${input.replyTo?.name ? `${encodeHeader(input.replyTo.name)} <${replyTo}>` : replyTo}`);")}" <${replyTo}>` : replyTo}`);
+  if (validEmail(replyTo)) headers.push(\`Reply-To: \${input.replyTo?.name ? \`\${quoteName(input.replyTo.name)} <\${replyTo}>\` : replyTo}\`);
   for (const [name, value] of Object.entries(input.headers || {})) {
-    if (/^[A-Za-z0-9-]{1,60}$/.test(name) && !/[\r\n]/.test(value)) headers.push(`${name}: ${value.slice(0, 500)}`);
+    if (/^[A-Za-z0-9-]{1,60}$/.test(name) && !/[\r\n]/.test(value)) headers.push(\`\${name}: \${value.slice(0, 500)}\`);
   }
   const parts = [
-    `--${boundary}`,
+    \`--\${boundary}\`,
     'Content-Type: multipart/alternative; boundary="eloogo_alt"',
     "",
     "--eloogo_alt",
@@ -94,19 +95,18 @@ function buildGmailRaw(input: EmailInput, senderEmail: string): string {
     const name = clean(file.name || "attachment", 180).replace(/["\\]/g, "_");
     const type = /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+$/.test(file.type || "") ? file.type! : "application/octet-stream";
     parts.push(
-      `--${boundary}`,
-      `Content-Type: ${type}; name="${name}"`,
-      `Content-Disposition: attachment; filename="${name}"`,
+      \`--\${boundary}\`,
+      \`Content-Type: \${type}; name="\${name}"\`,
+      \`Content-Disposition: attachment; filename="\${name}"\`,
       "Content-Transfer-Encoding: base64",
       "",
       wrapBase64(file.content.replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, "")),
     );
   }
-  parts.push(`--${boundary}--`);
+  parts.push(\`--\${boundary}--\`);
   return toBase64(new TextEncoder().encode(headers.join("\r\n") + "\r\n\r\n" + parts.join("\r\n")))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
-
 let cachedGmailToken: { value: string; expiresAt: number } | undefined;
 
 async function getGmailAccessToken(): Promise<string> {
