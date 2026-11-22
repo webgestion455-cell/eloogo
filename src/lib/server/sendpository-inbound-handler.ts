@@ -307,6 +307,8 @@ export async function handleSendpositoryInboundRequest(request: Request) {
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          // Keep both message body fields within the database 18,000-character constraint.
+          textBody = textBody.slice(0, 18000);
           let attachments:any[]=[];
           try { attachments=await storeParsedInboundEmailAttachments(received.attachments, emailId,"platform","eloogo",conversation.id); }
           catch(error) { console.error("[sendpository-inbound] platform attachment processing failed; preserving email body", error); }
@@ -314,7 +316,16 @@ export async function handleSendpositoryInboundRequest(request: Request) {
           if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
           const { error: insertError } = await db.from("platform_customer_email_messages").insert({ conversation_id: conversation.id, sender_id: null, sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null, body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", provider_message_id: emailId });
-          if (insertError) return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
+          if (insertError) {
+            if (insertError.code === "23505") return Response.json({ ok: true, duplicate: true });
+            console.error("[sendpository-inbound] platform customer reply insert failed", {
+              emailId,
+              conversationId,
+              code: insertError.code || "unknown",
+              message: String(insertError.message || "Database insert failed").slice(0, 240),
+            });
+            return Response.json({ error: "Unable to save platform customer reply" }, { status: 500 });
+          }
           await db.from("platform_customer_email_conversations").update({ last_message_at: new Date().toISOString(), last_message_preview: textBody.slice(0, 240), updated_at: new Date().toISOString(), status: "open" }).eq("id", conversation.id);
           const notificationQueued = await notifyPlatformEmailRecipients(conversation.id, conversation.customer_name || sender, conversation.subject || "Réponse reçue", conversation.department || "support", false);
           return Response.json({ ok: true, notificationQueued });
