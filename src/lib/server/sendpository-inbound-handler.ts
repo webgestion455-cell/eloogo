@@ -96,12 +96,13 @@ async function notifyTenantCustomerEmailRecipients(
 
   const alreadyNotified = new Set((existing || []).map((row) => row.user_id));
   const preview = previewText.replace(/\s+/g, " ").trim().slice(0, 150);
+  const notificationBody = ((senderName || "Client") + " : " + preview).slice(0, 400);
   const rows = userIds.filter((userId) => !alreadyNotified.has(userId)).map((userId) => ({
     tenant_id: tenantId,
     user_id: userId,
     event_key: "message.customer_email_reply",
     title: "Nouvelle réponse d’un client par e-mail",
-    body: (senderName || "Client") + " : " + preview,
+    body: notificationBody,
     action_url: "/app/" + String(tenant.slug || "") + "/customer-email?conversation=" + conversationId,
     entity_type: "tenant_customer_email_message",
     entity_id: messageId,
@@ -435,6 +436,8 @@ export async function handleSendpositoryInboundRequest(request: Request) {
           const rawText = String(received.text || "");
           const rawHtml = stripQuotedHtml(String(received.html || ""));
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
+          // Tenant customer email messages have the same 18,000-character DB limit as platform messages.
+          textBody = textBody.slice(0, 18000);
           let attachments:any[]=[];
           try { attachments=await storeParsedInboundEmailAttachments(received.attachments, emailId,"tenant",conversation.tenant_id,conversation.id); }
           catch(error) { console.error("[sendpository-inbound] tenant attachment processing failed; preserving email body", error); }
@@ -446,7 +449,17 @@ export async function handleSendpositoryInboundRequest(request: Request) {
             sender_type: "customer", sender_name: conversation.customer_name || sender, sender_avatar_url: null,
             body_html: htmlBody, body_text: textBody, attachments, delivery_status: "received", provider_message_id: emailId
           }).select("id").single();
-          if (insertError || !insertedMessage) return Response.json({ error: "Unable to save customer reply" }, { status: 500 });
+          if (insertError || !insertedMessage) {
+            if (insertError?.code === "23505") return Response.json({ ok: true, duplicate: true });
+            console.error("[sendpository-inbound] tenant customer reply insert failed", {
+              emailId,
+              conversationId: conversation.id,
+              tenantId: conversation.tenant_id,
+              code: insertError?.code || "no-row-returned",
+              message: String(insertError?.message || "Database insert returned no row").slice(0, 240),
+            });
+            return Response.json({ error: "Unable to save customer reply" }, { status: 500 });
+          }
           const now = new Date().toISOString();
           const { error: conversationUpdateError } = await db.from("tenant_customer_email_conversations").update({
             last_message_at: now, last_message_preview: textBody.slice(0, 240), updated_at: now, status: "open"
