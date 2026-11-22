@@ -21,8 +21,11 @@ async function verifySignature(rawBody: string, header: string, secret: string) 
   if (!Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > 300 || !supplied) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(timestamp + "." + rawBody)));
-  const expected = Array.from(signature, b => b.toString(16).padStart(2, "0")).join("");
-  return constantTimeEqual(expected.toLowerCase(), supplied.toLowerCase());
+  const expectedHex = Array.from(signature, b => b.toString(16).padStart(2, "0")).join("");
+  let binary = "";
+  for (const byte of signature) binary += String.fromCharCode(byte);
+  const expectedBase64 = btoa(binary);
+  return constantTimeEqual(expectedHex.toLowerCase(), supplied.toLowerCase()) || constantTimeEqual(expectedBase64, supplied);
 }
 
 export const Route = createFileRoute("/api/webhooks/sendpository")({
