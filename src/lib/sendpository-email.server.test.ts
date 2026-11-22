@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sendEmail, getTenantSenderAddress } from "@/lib/sendpository-email.server";
+import { sendEmail, getTenantSenderAddress } from "@/lib/email-gateway.server";
 
 describe("sendEmail", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
