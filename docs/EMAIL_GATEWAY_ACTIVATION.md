@@ -72,3 +72,10 @@ Cloudflare DNS contient encore des enregistrements historiques Resend et Sendpos
 4. vérification des événements de livraison dans les deux fournisseurs.
 
 Le retrait des anciens enregistrements DNS est volontairement différé pour ne pas casser la réception ni la délivrabilité pendant la bascule.
+
+
+## Idempotence et doublons
+
+La file Supabase impose une clé d'idempotence unique et le worker utilise un verrou atomique `SKIP LOCKED`, ce qui évite deux traitements concurrents du même job. Les statuts sont réconciliés par l'identifiant du fournisseur et les événements webhook sont idempotents. Les charges utiles des e-mails sont effacées dès qu'un job atteint un état terminal et les lignes terminales sont purgées après 30 jours.
+
+Une garantie mathématique « exactement une fois » n'est pas possible si un fournisseur accepte un message puis perd sa réponse HTTP : aucun fournisseur ne garantit ici une déduplication universelle entre deux comptes différents. ElooGo minimise ce risque avec les clés d'idempotence, les identifiants fournisseur, le verrou de file et la réconciliation webhook. Le comportement de reprise est donc *au moins une fois* dans les cas de timeout ambigus.
