@@ -18,6 +18,7 @@ async function runEmailOutboxMaintenance() {
     const { error: updateError } = await (supabaseAdmin as any).from("email_outbox")
       .update({
         status,
+        payload: status === "sent" || status === "failed" ? {} : job.payload,
         provider: result.ok ? result.provider || null : null,
         provider_message_id: result.ok ? result.id : null,
         last_http_status: result.ok ? null : result.status ?? null,
@@ -48,6 +49,7 @@ async function runEmailOutboxMaintenance() {
       if (failedUpdate?.error) console.error("[email-outbox] message state sync failed", { jobId: job.id, error: failedUpdate.error.message });
     }
   }
+  await (supabaseAdmin as any).from("email_outbox").delete().in("status", ["sent", "failed"]).lt("updated_at", new Date(Date.now() - 30 * 86400_000).toISOString());
   return { processed: (jobs || []).length };
 }
 
