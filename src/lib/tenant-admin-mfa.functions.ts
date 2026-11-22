@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { sendEmail } from "@/lib/sendpository-email.server";
+import { sendEmail } from "@/lib/email-gateway.server";
 
 const inputSchema = z.object({ accessToken: z.string().min(20).max(4096), slug: z.string().min(3).max(40) });
 const challengeKey = (tenantId: string, userId: string, sessionId: string) => `tenant-admin-mfa:${tenantId}:${userId}:${sessionId}`;
@@ -123,7 +123,7 @@ export const startTenantAdminMfa = createServerFn({ method: "POST" })
       idempotencyKey: "eloogo-tenant-admin-mfa-" + ctx.tenant.id + "-" + ctx.sessionId + "-" + code,
     });
     if (!delivery.ok) {
-      console.error("tenant admin MFA Sendpository failed", { status: delivery.status, error: delivery.error });
+      console.error("tenant admin MFA Brevo delivery failed", { status: delivery.status, error: delivery.error });
       await ctx.supabaseAdmin.from("email_otps").delete().eq("email", challenge);
       return { ok: false as const, reason: "email_delivery_failed" as const };
     }
