@@ -15,10 +15,10 @@ export type EmailResult =
   | { ok: false; status?: number; error: string };
 
 function cleanHeader(value: string, max: number) {
-  return value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
+  return value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
 }
 function validEmail(value: string) {
-  return /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value);
+  return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
 }
 function wait(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -46,7 +46,7 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     to: [recipient],
     subject: cleanHeader(input.subject, 250),
     html: input.htmlContent,
-    text: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim(),
+    text: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
     ...(input.replyTo ? { reply_to: [input.replyTo.email.trim()] } : {}),
     ...(input.attachment?.length ? {
       attachments: input.attachment.map(file => ({
