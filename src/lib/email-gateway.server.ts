@@ -8,8 +8,8 @@ export type EmailResult =
   | { ok: true; id: string; provider: "brevo" | "gmail" | "queued" }
   | { ok: false; status?: number; error: string; provider?: "brevo" | "gmail" };
 
-const clean = (value: string, max: number) => value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
-const validEmail = (value: string) => /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value);
+const clean = (value: string, max: number) => value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
+const validEmail = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
 const timeout = () => AbortSignal.timeout(18_000);
 
 async function sendBrevo(input: EmailInput, key: string): Promise<EmailResult> {
@@ -27,7 +27,7 @@ async function sendBrevo(input: EmailInput, key: string): Promise<EmailResult> {
       to: [{ email: input.to.trim() }],
       subject: clean(input.subject, 250),
       htmlContent: input.htmlContent,
-      textContent: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim(),
+      textContent: input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
       ...(input.replyTo ? { replyTo: { email: input.replyTo.email.trim(), ...(input.replyTo.name ? { name: clean(input.replyTo.name, 120) } : {}) } } : {}),
       ...(input.attachment?.length ? { attachment: input.attachment.map(file => ({ name: clean(file.name, 180), content: file.content })) } : {}),
       ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
@@ -51,17 +51,17 @@ function toBase64(bytes: Uint8Array): string {
 
 function encodeHeader(value: string): string {
   const safe = clean(value, 500);
-  if (/^[\\x20-\\x7E]*$/.test(safe)) return safe;
+  if (/^[\x20-\x7E]*$/.test(safe)) return safe;
   return `=?UTF-8?B?${toBase64(new TextEncoder().encode(safe))}?=`;
 }
 
 function wrapBase64(value: string): string {
-  return value.match(/.{1,76}/g)?.join("\\r\\n") || "";
+  return value.match(/.{1,76}/g)?.join("\r\n") || "";
 }
 
 function buildGmailRaw(input: EmailInput, senderEmail: string): string {
   const boundary = `eloogo_${crypto.randomUUID().replace(/-/g, "")}`;
-  const text = input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  const text = input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   const headers = [
     `From: ${encodeHeader(input.sender.name || "ElooGo")} <${senderEmail}>`,
     `To: <${input.to.trim()}>`,
@@ -72,7 +72,7 @@ function buildGmailRaw(input: EmailInput, senderEmail: string): string {
   const replyTo = input.replyTo?.email || input.sender.email;
   if (validEmail(replyTo)) headers.push(`Reply-To: ${input.replyTo?.name ? `${encodeHeader(input.replyTo.name)} <${replyTo}>` : replyTo}`);
   for (const [name, value] of Object.entries(input.headers || {})) {
-    if (/^[A-Za-z0-9-]{1,60}$/.test(name) && !/[\\r\\n]/.test(value)) headers.push(`${name}: ${value.slice(0, 500)}`);
+    if (/^[A-Za-z0-9-]{1,60}$/.test(name) && !/[\r\n]/.test(value)) headers.push(`${name}: ${value.slice(0, 500)}`);
   }
   const parts = [
     `--${boundary}`,
@@ -91,8 +91,8 @@ function buildGmailRaw(input: EmailInput, senderEmail: string): string {
     "--eloogo_alt--",
   ];
   for (const file of input.attachment || []) {
-    const name = clean(file.name || "attachment", 180).replace(/["\\\\]/g, "_");
-    const type = /^[A-Za-z0-9.+-]+\\/[A-Za-z0-9.+-]+$/.test(file.type || "") ? file.type! : "application/octet-stream";
+    const name = clean(file.name || "attachment", 180).replace(/["\\]/g, "_");
+    const type = /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+$/.test(file.type || "") ? file.type! : "application/octet-stream";
     parts.push(
       `--${boundary}`,
       `Content-Type: ${type}; name="${name}"`,
@@ -103,8 +103,8 @@ function buildGmailRaw(input: EmailInput, senderEmail: string): string {
     );
   }
   parts.push(`--${boundary}--`);
-  return toBase64(new TextEncoder().encode(headers.join("\\r\\n") + "\\r\\n\\r\\n" + parts.join("\\r\\n")))
-    .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return toBase64(new TextEncoder().encode(headers.join("\r\n") + "\r\n\r\n" + parts.join("\r\n")))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 let cachedGmailToken: { value: string; expiresAt: number } | undefined;
