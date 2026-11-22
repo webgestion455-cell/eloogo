@@ -15,7 +15,7 @@ async function sendOtpRequest(_endpoint: string, init: RequestInit): Promise<Res
     from?: string; to?: string[]; subject?: string; html?: string; text?: string; reply_to?: string | string[];
   };
   const from = String(payload.from || FROM());
-  const parsedFrom = from.match(/^(.*)\\s*<([^<>]+)>$/);
+  const parsedFrom = from.match(/^(.*)\s*<([^<>]+)>$/);
   const replyTo = Array.isArray(payload.reply_to) ? payload.reply_to[0] : payload.reply_to;
   const headers = new Headers(init.headers);
   const result = await sendEmail({
