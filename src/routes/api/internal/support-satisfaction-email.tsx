@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
-import { sendEmail } from "@/lib/sendpository-email.server";
+import { sendEmail } from "@/lib/email-gateway.server";
 
 const adminDb=db as any;
 const schema=z.object({conversationId:z.string().uuid().optional(),publicConversationId:z.string().uuid().optional()}).refine(v=>Boolean(v.conversationId)!==Boolean(v.publicConversationId));
