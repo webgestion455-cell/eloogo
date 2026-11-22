@@ -68,8 +68,8 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const resendKey = Deno.env.get("RESEND_API_KEY") ?? "";
-  if (!supabaseUrl || !anonKey || !serviceKey || !resendKey) return json(500, { error: "server_configuration_error" }, origin);
+  const sendpositoryKey = Deno.env.get("SENDPOSITORY_API_KEY") ?? "";
+  if (!supabaseUrl || !anonKey || !serviceKey || !sendpositoryKey) return json(500, { error: "server_configuration_error" }, origin);
 
   const caller = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -117,13 +117,13 @@ Deno.serve(async (req: Request) => {
 
   const inviteUrl = `https://eloogo.app/platform-staff-invite/${rawToken}`;
   const html = invitationEmail(displayName, professionalTitle, departments, inviteUrl);
-  const configuredFrom = Deno.env.get("EMAIL_FROM_NOREPLY") ?? "ElooGo <no-reply@eloogo.app>";
+  const configuredFrom = Deno.env.get("EMAIL_FROM_NOREPLY") ?? "ElooGo <no-reply@mail.eloogo.app>";
   const fromMatch = configuredFrom.match(/^(.*?)\s*<([^<>]+)>$/);
   const from = (fromMatch ? `${(fromMatch[1] || "ElooGo").trim().slice(0, 120)} <${(fromMatch[2] || "").trim()}>` : configuredFrom).trim();
-  const response = await fetch("https://api.resend.com/emails", {
+  const response = await fetch("https://api.sendpository.com/v1/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${resendKey}`,
+      Authorization: `Bearer ${sendpositoryKey}`,
       "Content-Type": "application/json",
       "Idempotency-Key": `platform-staff-invitation/${invitation.id}`,
     },
@@ -137,7 +137,7 @@ Deno.serve(async (req: Request) => {
   });
   if (!response.ok) {
     const detail = await response.text();
-    console.error("invite-platform-staff: Resend delivery failed", response.status, detail.slice(0, 1000));
+    console.error("invite-platform-staff: Sendpository delivery failed", response.status, detail.slice(0, 1000));
     await admin.from("platform_staff_invitations").update({ expires_at: new Date().toISOString() }).eq("id", invitation.id);
     return json(502, { error: "invite_delivery_failed" }, origin);
   }

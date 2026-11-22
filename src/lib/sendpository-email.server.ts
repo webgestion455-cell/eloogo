@@ -1,30 +1,30 @@
-export type ResendAttachment = { name: string; content: string; type?: string };
-export type ResendEmailInput = {
+export type EmailAttachment = { name: string; content: string; type?: string };
+export type EmailInput = {
   to: string;
   subject: string;
   htmlContent: string;
   textContent?: string;
   sender: { name: string; email: string };
   replyTo?: { name?: string; email: string };
-  attachment?: ResendAttachment[];
+  attachment?: EmailAttachment[];
   headers?: Record<string, string>;
   idempotencyKey?: string;
 };
-export type ResendEmailResult =
+export type EmailResult =
   | { ok: true; id: string }
   | { ok: false; status?: number; error: string };
 
 function cleanHeader(value: string, max: number) {
   return value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
 }
-
 function validEmail(value: string) {
   return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
 }
 
-export async function sendResendEmail(input: ResendEmailInput): Promise<ResendEmailResult> {
-  const apiKey = process.env["RESEND_API_KEY"];
-  if (!apiKey) return { ok: false, error: "Resend API key is not configured" };
+/** All ElooGo transactional email is sent server-side through Sendpository. */
+export async function sendEmail(input: EmailInput): Promise<EmailResult> {
+  const apiKey = process.env.SENDPOSITORY_API_KEY || "";
+  if (!apiKey) return { ok: false, error: "Sendpository API key is not configured" };
 
   const senderEmail = input.sender.email.trim();
   const recipient = input.to.trim();
@@ -50,7 +50,7 @@ export async function sendResendEmail(input: ResendEmailInput): Promise<ResendEm
   };
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
+    const response = await fetch("https://api.sendpository.com/v1/emails", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + apiKey,
@@ -63,23 +63,21 @@ export async function sendResendEmail(input: ResendEmailInput): Promise<ResendEm
     });
     const result = await response.json().catch(() => ({})) as {
       id?: string;
-      message?: string;
-      name?: string;
-      error?: string;
+      error?: { type?: string; message?: string };
     };
     if (!response.ok || !result.id) {
-      const detail = result.message || result.error || "Resend email delivery failed";
-      console.error("Resend email delivery failed", { status: response.status, name: result.name });
+      const detail = result.error?.message || result.error?.type || "Sendpository email delivery failed";
+      console.error("Sendpository email delivery failed", { status: response.status, type: result.error?.type });
       return { ok: false, status: response.status, error: detail.slice(0, 500) };
     }
     return { ok: true, id: result.id };
   } catch (error) {
-    console.error("Resend email request failed", error);
-    return { ok: false, error: "Resend email request failed" };
+    console.error("Sendpository email request failed", error);
+    return { ok: false, error: "Sendpository email request failed" };
   }
 }
 
-/** Use the dedicated verified tenant mail subdomain. Tenant branding stays in the From display name; replies go to the tenant's configured address. */
+/** Tenant identity remains in the From display name; replies are routed to ElooGo. */
 export function getTenantSenderAddress(slug: string): string {
   const localPart = String(slug || "")
     .trim()
