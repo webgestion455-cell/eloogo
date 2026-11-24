@@ -130,26 +130,78 @@ async function getGmailAccessToken(): Promise<string> {
 async function sendGmail(input: EmailInput): Promise<EmailResult> {
   const senderEmail = (process.env.GMAIL_SENDER_EMAIL || "").trim();
   if (!senderEmail || !validEmail(senderEmail)) return { ok: false, error: "Gmail sender address is not configured", provider: "gmail" };
+  let token: string;
   try {
-    const token = await getGmailAccessToken();
-    const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    token = await getGmailAccessToken();
+  } catch (error) {
+    return { ok: false, status: 401, error: error instanceof Error ? error.message.slice(0, 500) : "Gmail OAuth authentication failed", provider: "gmail" };
+  }
+  let response: Response;
+  try {
+    response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
       method: "POST",
       signal: timeout(),
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
       body: JSON.stringify({ raw: buildGmailRaw(input, senderEmail) }),
     });
-    const body = await response.json().catch(() => ({})) as { id?: string; error?: { message?: string } };
-    if (!response.ok || !body.id) {
-      return { ok: false, status: response.status, error: String(body.error?.message || "Gmail delivery failed").slice(0, 500), provider: "gmail" };
-    }
-    return { ok: true, id: body.id, provider: "gmail" };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message.slice(0, 500) : "Gmail network error", provider: "gmail" };
+    return { ok: false, error: error instanceof Error ? error.message.slice(0, 500) : "Gmail send outcome unknown", provider: "gmail", ambiguous: true };
   }
+  const body = await response.json().catch(() => ({})) as { id?: string; error?: { message?: string } };
+  if (!response.ok || !body.id) {
+    return { ok: false, status: response.status, error: String(body.error?.message || "Gmail delivery failed").slice(0, 500), provider: "gmail" };
+  }
+  return { ok: true, id: body.id, provider: "gmail" };
 }
 
+async function sendSendpository(input: EmailInput): Promise<EmailResult> {
+  const key = process.env.SENDPOSITORY_API_KEY || "";
+  if (!key) return { ok: false, error: "Sendpository API key is not configured", provider: "sendpository" };
+  const senderName = clean(input.sender.name || "ElooGo", 120).replace(/\\s+/g, " ");
+  const senderEmail = input.sender.email.trim();
+  const text = input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  const idempotencyKey = (input.idempotencyKey || "eloogo-email-" + crypto.randomUUID()).slice(0, 200);
+  const payload: Record<string, unknown> = {
+    from: senderName + " <" + senderEmail + ">",
+    to: [input.to.trim()],
+    subject: clean(input.subject, 998),
+    html: input.htmlContent,
+    text,
+  };
+  const replyTo = input.replyTo?.email || input.sender.email;
+  if (validEmail(replyTo)) payload.reply_to = [replyTo];
+  if (input.headers && Object.keys(input.headers).length) payload.headers = input.headers;
+  if (input.attachment?.length) {
+    payload.attachments = input.attachment.map(file => ({
+      filename: clean(file.name || "attachment", 180),
+      content_type: /^[A-Za-z0-9.+-]+\\/[A-Za-z0-9.+-]+$/.test(file.type || "") ? file.type : "application/octet-stream",
+      content: file.content.replace(/^data:[^;]+;base64,/i, "").replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, ""),
+    }));
+  }
+  let response: Response;
+  try {
+    response = await fetch("https://api.sendpository.com/v1/emails", {
+      method: "POST",
+      signal: timeout(),
+      headers: {
+        authorization: "Bearer " + key,
+        accept: "application/json",
+        "content-type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message.slice(0, 500) : "Sendpository send outcome unknown", provider: "sendpository", ambiguous: true };
+  }
+  const body = await response.json().catch(() => ({})) as { id?: string; error?: { type?: string; message?: string } };
+  if (!response.ok || !body.id) {
+    return { ok: false, status: response.status, error: String(body.error?.message || body.error?.type || "Sendpository delivery failed").slice(0, 500), provider: "sendpository" };
+  }
+  return { ok: true, id: body.id, provider: "sendpository" };
+}
 function retryable(result: EmailResult): boolean {
-  return !result.ok && (result.status === undefined || [408, 425, 429].includes(result.status) || result.status >= 500);
+  return !result.ok && (result.status === undefined || [401, 403, 408, 425, 429].includes(result.status) || result.status >= 500);
 }
 
 async function enqueueRetry(input: EmailInput, last: EmailResult): Promise<EmailResult> {
@@ -191,25 +243,45 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     return { ok: false, error: "Invalid sender or recipient email address" };
   }
   const key = process.env.BREVO_API_KEY || "";
-  if (!key) return { ok: false, error: "Brevo API key is not configured" };
   let result: EmailResult;
-  try {
-    result = await sendBrevo(input, key);
-  } catch {
-    result = { ok: false, error: "Brevo network error or timeout", provider: "brevo" };
+  if (!key) {
+    result = { ok: false, error: "Brevo API key is not configured", provider: "brevo" };
+  } else {
+    try {
+      result = await sendBrevo(input, key);
+    } catch {
+      // The request may have reached Brevo even though the response was lost.
+      return input.disableQueue ? { ok: false, error: "Brevo network error or timeout", provider: "brevo" } : enqueueRetry(input, { ok: false, error: "Brevo network error or timeout", provider: "brevo" });
+    }
   }
-  if (result.ok || input.disableQueue || !retryable(result)) return result;
+  if (result.ok) return result;
+  if (!retryable(result)) return result;
 
-  // Do not fail over after an ambiguous network timeout: Brevo may have accepted it.
-  if (result.status !== undefined) {
-    const gmailResult = await sendGmail(input);
-    if (gmailResult.ok) return gmailResult;
-    console.error("[email-gateway] Gmail fallback failed", { status: gmailResult.status, error: gmailResult.error });
-    result = { ...result, error: `Brevo: ${result.error}; Gmail fallback: ${gmailResult.error}` };
+  // Do not fail over after an ambiguous Brevo network timeout: it may have accepted the message.
+  const gmailResult = await sendGmail(input);
+  if (gmailResult.ok) return gmailResult;
+  if (gmailResult.ambiguous) {
+    const failed = { ...result, error: "Brevo: " + result.error + "; Gmail: send outcome unknown" };
+    return input.disableQueue ? failed : enqueueRetry(input, failed);
   }
-  return enqueueRetry(input, result);
+
+  const sendpositoryResult = await sendSendpository(input);
+  if (sendpositoryResult.ok) return sendpositoryResult;
+  if (sendpositoryResult.ambiguous) {
+    const failed = { ...result, error: "Brevo: " + result.error + "; Gmail: " + gmailResult.error + "; Sendpository: send outcome unknown" };
+    return input.disableQueue ? failed : enqueueRetry(input, failed);
+  }
+
+  console.error("[email-gateway] fallback providers failed", {
+    gmailStatus: gmailResult.status, gmailError: gmailResult.error,
+    sendpositoryStatus: sendpositoryResult.status, sendpositoryError: sendpositoryResult.error,
+  });
+  const finalError = {
+    ...result,
+    error: "Brevo: " + result.error + "; Gmail: " + gmailResult.error + "; Sendpository: " + sendpositoryResult.error,
+  };
+  return input.disableQueue ? finalError : enqueueRetry(input, finalError);
 }
-
 export function getTenantSenderAddress(slug: string): string {
   const localPart = String(slug || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").replace(/^-+|-+$/g, "").slice(0, 64);
   return `${localPart || "no-reply"}@em.eloogo.app`;
