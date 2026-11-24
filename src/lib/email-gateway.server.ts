@@ -5,8 +5,8 @@ export type EmailInput = {
   attachment?: EmailAttachment[]; headers?: Record<string, string>; idempotencyKey?: string; disableQueue?: boolean;
 };
 export type EmailResult =
-  | { ok: true; id: string; provider: "brevo" | "gmail" | "queued" }
-  | { ok: false; status?: number; error: string; provider?: "brevo" | "gmail" };
+  | { ok: true; id: string; provider: "brevo" | "gmail" | "sendpository" | "queued" }
+  | { ok: false; status?: number; error: string; provider?: "brevo" | "gmail" | "sendpository"; ambiguous?: boolean };
 
 const clean = (value: string, max: number) => value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
 const validEmail = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
@@ -235,8 +235,8 @@ async function enqueueRetry(input: EmailInput, last: EmailResult): Promise<Email
 }
 
 /**
- * Brevo remains primary. Gmail is used only after an explicit transient HTTP
- * rejection from Brevo; ambiguous network timeouts are queued to avoid duplicate delivery.
+ * Brevo is primary, Gmail is the second relay, and Sendpository is the third.
+ * Ambiguous send timeouts are queued instead of failing over to avoid duplicate delivery.
  */
 export async function sendEmail(input: EmailInput): Promise<EmailResult> {
   if (!validEmail(input.sender.email.trim()) || !validEmail(input.to.trim())) {
