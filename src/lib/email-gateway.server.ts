@@ -243,16 +243,13 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     return { ok: false, error: "Invalid sender or recipient email address" };
   }
   const key = process.env.BREVO_API_KEY || "";
+  if (!key) return { ok: false, error: "Brevo API key is not configured" };
   let result: EmailResult;
-  if (!key) {
-    result = { ok: false, error: "Brevo API key is not configured", provider: "brevo" };
-  } else {
-    try {
-      result = await sendBrevo(input, key);
-    } catch {
-      // The request may have reached Brevo even though the response was lost.
-      return input.disableQueue ? { ok: false, error: "Brevo network error or timeout", provider: "brevo" } : enqueueRetry(input, { ok: false, error: "Brevo network error or timeout", provider: "brevo" });
-    }
+  try {
+    result = await sendBrevo(input, key);
+  } catch {
+    // The request may have reached Brevo even though the response was lost.
+    return input.disableQueue ? { ok: false, error: "Brevo network error or timeout", provider: "brevo" } : enqueueRetry(input, { ok: false, error: "Brevo network error or timeout", provider: "brevo" });
   }
   if (result.ok) return result;
   if (!retryable(result)) return result;
