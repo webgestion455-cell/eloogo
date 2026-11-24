@@ -157,9 +157,9 @@ async function sendGmail(input: EmailInput): Promise<EmailResult> {
 async function sendSendpository(input: EmailInput): Promise<EmailResult> {
   const key = process.env.SENDPOSITORY_API_KEY || "";
   if (!key) return { ok: false, error: "Sendpository API key is not configured", provider: "sendpository" };
-  const senderName = clean(input.sender.name || "ElooGo", 120).replace(/\\s+/g, " ");
+  const senderName = clean(input.sender.name || "ElooGo", 120).replace(/\s+/g, " ");
   const senderEmail = input.sender.email.trim();
-  const text = input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  const text = input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   const idempotencyKey = (input.idempotencyKey || "eloogo-email-" + crypto.randomUUID()).slice(0, 200);
   const payload: Record<string, unknown> = {
     from: senderName + " <" + senderEmail + ">",
@@ -174,7 +174,7 @@ async function sendSendpository(input: EmailInput): Promise<EmailResult> {
   if (input.attachment?.length) {
     payload.attachments = input.attachment.map(file => ({
       filename: clean(file.name || "attachment", 180),
-      content_type: /^[A-Za-z0-9.+-]+\\/[A-Za-z0-9.+-]+$/.test(file.type || "") ? file.type : "application/octet-stream",
+      content_type: /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+$/.test(file.type || "") ? file.type : "application/octet-stream",
       content: file.content.replace(/^data:[^;]+;base64,/i, "").replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, ""),
     }));
   }
