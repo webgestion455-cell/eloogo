@@ -59,8 +59,9 @@ export const Route = createFileRoute("/api/public/tiktok-callback")({
         return fail("profile");
       }
 
+      const identitySecret = process.env["SUPABASE_SERVICE_ROLE_KEY"] || clientSecret;
       const aliasKey = await crypto.subtle.importKey(
-        "raw", new TextEncoder().encode(clientSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+        "raw", new TextEncoder().encode(identitySecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
       );
       const digest = await crypto.subtle.sign("HMAC", aliasKey, new TextEncoder().encode("eloogo:tiktok:" + openId));
       const alias = "tt-" + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("") + "@login.eloogo.invalid";
