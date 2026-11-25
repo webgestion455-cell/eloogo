@@ -17,7 +17,10 @@ export const Route = createFileRoute("/api/public/tiktok-callback")({
     const state = url.searchParams.get("state") || "";
     const cookie = request.headers.get("Cookie") || "";
     const savedState = cookie.split(";").map(v => v.trim()).find(v => v.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1) || "";
-    if (!state || !savedState || state.length !== savedState.length || !crypto.subtle || ![...state].every((c, i) => c === savedState[i])) return fail("state");
+    if (!state || !savedState || state.length !== savedState.length) return fail("state");
+    let stateDiff = 0;
+    for (let i = 0; i < state.length; i++) stateDiff |= state.charCodeAt(i) ^ savedState.charCodeAt(i);
+    if (stateDiff !== 0) return fail("state");
     if (url.searchParams.has("error") || !code) return fail("denied");
 
     const clientKey = process.env["TIKTOK_CLIENT_KEY"] || "";
@@ -56,7 +59,10 @@ export const Route = createFileRoute("/api/public/tiktok-callback")({
         return fail("profile");
       }
 
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(openId));
+      const aliasKey = await crypto.subtle.importKey(
+        "raw", new TextEncoder().encode(clientSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+      );
+      const digest = await crypto.subtle.sign("HMAC", aliasKey, new TextEncoder().encode("eloogo:tiktok:" + openId));
       const alias = "tt-" + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("") + "@login.eloogo.invalid";
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const password = Array.from(crypto.getRandomValues(new Uint8Array(48)), b => b.toString(16).padStart(2, "0")).join("");
