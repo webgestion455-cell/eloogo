@@ -13,7 +13,7 @@ import { startSignup, verifySignup, startPasswordReset, completePasswordReset } 
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 
-const search = z.object({ mode: z.enum(["signin", "signup", "forgot"]).optional(), next: z.string().optional() });
+const search = z.object({ mode: z.enum(["signin", "signup", "forgot"]).optional(), next: z.string().optional(), tiktok_token: z.string().optional(), tiktok_error: z.string().optional() });
 
 export const Route = createFileRoute("/auth")({
   validateSearch: search,
@@ -33,7 +33,7 @@ function safeNext(n?: string) {
 }
 
 function AuthPage() {
-  const { mode: m, next } = Route.useSearch();
+  const { mode: m, next, tiktok_token, tiktok_error } = Route.useSearch();
   const [mode, setMode] = useState(m ?? "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -61,6 +61,36 @@ function AuthPage() {
     // the auth listener redirects to the dashboard
   }
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (tiktok_error) {
+      const messages: Record<string, string> = {
+        denied: "La connexion TikTok a été annulée.",
+        state: "La vérification de sécurité TikTok a échoué. Recommencez.",
+        config: "La connexion TikTok est momentanément indisponible.",
+        exchange: "TikTok n'a pas pu valider la connexion.",
+        profile: "Impossible de récupérer le profil TikTok.",
+        account: "Impossible de préparer votre compte ElooGo.",
+        session: "Impossible d'ouvrir votre session. Réessayez.",
+        temporary: "Le service TikTok est temporairement indisponible.",
+      };
+      toast.error(messages[tiktok_error] || "La connexion TikTok a échoué.");
+      window.history.replaceState(null, "", "/auth");
+    }
+  }, [tiktok_error]);
+
+  useEffect(() => {
+    if (!tiktok_token) return;
+    let active = true;
+    supabase.auth.verifyOtp({ token_hash: tiktok_token, type: "magiclink" }).then(({ error }) => {
+      if (!active) return;
+      window.history.replaceState(null, "", "/auth");
+      if (error) toast.error("La création de votre session TikTok a échoué. Recommencez.");
+    }).catch(() => {
+      if (active) toast.error("Impossible d'ouvrir votre session TikTok.");
+    });
+    return () => { active = false; };
+  }, [tiktok_token]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -167,7 +197,7 @@ function AuthPage() {
             <>
               {mode !== "forgot" && (
                 <>
-                  <Button type="button" variant="outline" className="mt-6 w-full" onClick={google}>Continuer avec Google</Button>
+                  <Button type="button" variant="outline" className="mt-6 w-full" onClick={google}>Continuer avec Google</Button>\n                  <Button type="button" variant="outline" className="mt-2 w-full" onClick={() => { window.location.assign("/api/public/tiktok-auth"); }}>Continuer avec TikTok</Button>
                   <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />ou<span className="h-px flex-1 bg-border" /></div>
                 </>
               )}
