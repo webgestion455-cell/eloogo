@@ -486,7 +486,7 @@ function SocialCommercePage() {
         <div className="mt-3 space-y-2">
           {(accountsQuery.data?.publications ?? []).map((post) => <div key={post.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
             <span className="font-medium">{platformName(post.provider)}</span>
-            <span className="text-muted-foreground">{post.error_code === "manual_consent_required" ? "À confirmer sur TikTok" : post.status === "published" ? "Publié" : post.status === "publishing" ? "En cours de traitement" : post.status === "failed" ? "Échec" : "Brouillon"}</span>
+            <span className="text-muted-foreground">{post.error_code === "manual_consent_required" ? "Action requise dans TikTok" : post.status === "published" ? "Publié" : post.status === "publishing" ? "En cours de traitement" : post.status === "failed" ? "Échec" : "Brouillon"}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{post.caption}</span>
             {post.external_post_url && <a href={post.external_post_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted"><ExternalLink className="h-3 w-3" />{post.provider === "tiktok" ? "Voir sur TikTok" : "Voir la publication"}</a>}
             {post.error_code === "manual_consent_required" && post.provider === "tiktok" && <div className="w-full rounded-lg bg-muted/50 p-3">
