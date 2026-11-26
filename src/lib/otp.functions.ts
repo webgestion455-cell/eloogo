@@ -3,7 +3,7 @@ import { z } from "zod";
 import { sendResendEmail } from "@/lib/resend-email.server";
 
 /**
- * Sign-up email verification with a 4-digit code sent through Resend (RESEND_API_KEY).
+ * Sign-up email verification with a 4-digit code sent through the centralized ElooGo provider gateway (Brevo, Gmail, Sendpository).
  * Codes are hashed, expire after 10 minutes and allow 5 attempts. Responses never reveal
  * whether an email already has an account.
  */
@@ -13,7 +13,7 @@ const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   if (String(input) !== "https://api.resend.com/emails") return nativeFetch(input, init);
   const payload = JSON.parse(String(init?.body ?? "{}")) as { from?: string; to?: string[]; subject?: string; html?: string; text?: string };
   const from = String(payload.from || FROM());
-  const match = from.match(/^(.*?)\\s*<([^>]+)>$/);
+  const match = from.match(/^(.*?)\s*<([^>]+)>$/);
   const senderEmail = (match?.[2] || from).trim();
   const result = await sendResendEmail({
     to: String(payload.to?.[0] || ""),
@@ -236,7 +236,7 @@ export const verifySignup = createServerFn({ method: "POST" })
   });
 
 
-// Platform staff invitation: isolated from company invitations and using the same Resend OTP verification.
+// Platform staff invitation: isolated from company invitations and using the same centralized email OTP gateway.
 export const getPlatformStaffInvitation = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ token: z.string().min(32).max(128) }).parse(d))
   .handler(async ({ data }) => {
