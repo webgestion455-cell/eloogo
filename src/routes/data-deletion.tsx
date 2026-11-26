@@ -107,11 +107,11 @@ function DataDeletionPage() {
           <Reveal className="rounded-2xl border p-6 md:p-8">
             <div className="flex items-start gap-4">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Clock3 className="h-5 w-5" aria-hidden="true" /></span>
-              <div><h2 className="text-xl font-semibold">Délais et conservation légale</h2><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Nous accusons réception de votre demande sous 7 jours ouvrés et visons un traitement complet sous 30 jours à compter de la vérification de votre identité.</p></div>
+              <div><h2 className="text-xl font-semibold">Délais et conservation légale</h2><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Nous vous confirmons la réception de votre demande et vous tenons informé(e) de son traitement. Le délai dépend de la vérification nécessaire, de la portée de la demande et des obligations légales applicables.</p></div>
             </div>
             <ul className="mt-5 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
               <li>Les données actives du compte et les données personnelles supprimables sont effacées ou anonymisées au terme du traitement.</li>
-              <li>Les sauvegardes techniques résiduelles sont purgées au cours du cycle de rotation, dans un délai maximal de 90 jours.</li>
+              <li>Les copies techniques résiduelles sont supprimées selon les cycles de conservation et de rotation de l’infrastructure, sous réserve des contraintes techniques applicables.</li>
               <li>Les pièces comptables et transactions devant être conservées par la loi (notamment les factures) sont isolées et conservées uniquement pendant la durée légale applicable, puis supprimées.</li>
               <li>Si une demande est incomplète ou nécessite une vérification complémentaire, le délai peut être prolongé ; nous vous en expliquerons la raison.</li>
             </ul>
