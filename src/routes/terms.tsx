@@ -13,7 +13,7 @@ export const Route = createFileRoute("/terms")({
     ],
     links: [{ rel: "canonical", href: "https://eloogo.app/terms" }],
   }),
-  component: () => <LegalPage eyebrow="Légal" title="Conditions d'utilisation" intro={D} updated="7 octobre 2026" sections={SECTIONS} />,
+  component: () => <LegalPage eyebrow="Légal" title="Conditions d'utilisation" intro={D} updated="26 novembre 2026" sections={SECTIONS} />,
 });
 
 const SECTIONS: LegalSection[] = [
@@ -31,11 +31,11 @@ const SECTIONS: LegalSection[] = [
   ] },
   { title: "Abonnements, essai et paiement", body: [
     ["Le plan Essentiel est gratuit ; les plans Pro et Business sont payants, en mensuel ou annuel.",
-     "Un essai Pro de 14 jours est offert, sans carte bancaire. À son terme, l'espace revient au plan Essentiel sauf souscription.",
+     "Un essai gratuit de 14 jours est proposé pour les plans Pro et Business, selon les conditions d’éligibilité affichées lors de l’inscription. À son terme, l’espace revient au plan Essentiel sauf souscription payante confirmée.",
      "Les prix sont affichés selon votre région et devise ; le montant facturé est celui confirmé au moment du paiement.",
-     "Les paiements sont traités par Stripe, PayPal ou FedaPay. L'abonnement se renouvelle automatiquement à chaque période jusqu'à résiliation.",
+     "Les paiements en ligne sont traités par les prestataires effectivement proposés et activés dans le parcours de paiement, notamment FedaPay ou PayPal selon la région et la disponibilité. Le moyen de paiement, le montant, la devise et les éventuels frais du prestataire sont présentés avant confirmation. ElooGo ne garantit pas la disponibilité d’un prestataire dans tous les pays ou pour tous les moyens de paiement.",
      "En cas d'échec de paiement, un délai de grâce est accordé avant le retour au plan gratuit.",
-     "Une commission sur les ventes en ligne s'applique selon le plan (3 % Essentiel, 1,5 % Pro, 0 % Business)."],
+     "La commission ElooGo sur les ventes en ligne est de 1,5 % pour Pro et de 0 % pour Business. Le plan Essentiel n’inclut pas les paiements en ligne. Les paiements encaissés directement par l’entreprise via ses propres prestataires ne sont pas soumis à une commission ElooGo, sauf indication explicite avant activation."],
   ] },
   { title: "Résiliation et remboursement", body: [
     "Vous pouvez résilier à tout moment depuis la page Abonnement ; l'accès payant reste actif jusqu'à la fin de la période réglée. Les périodes entamées ne sont pas remboursées, sauf obligation légale.",
