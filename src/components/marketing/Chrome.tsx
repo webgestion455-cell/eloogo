@@ -10,9 +10,12 @@ import { PublicSupportChatWidget } from "@/components/support/PublicSupportChatW
 
 const LINKS = [
   { to: "/fonctionnalites", label: "Fonctionnalités" },
+  { to: "/a-propos", label: "À propos" },
   { to: "/secteurs", label: "Secteurs" },
   { to: "/tarifs", label: "Tarifs" },
   { to: "/securite", label: "Sécurité" },
+  { to: "/trust", label: "Trust Center" },
+  { to: "/status", label: "État des services" },
   { to: "/developers/", label: "Développeurs & API" },
   { to: "/assistance", label: "Assistance" },
   { to: "/carrieres", label: "Carrières" },
