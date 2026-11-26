@@ -1,7 +1,7 @@
 export type MethodKey = "card" | "paypal" | "mobile_money" | "fedapay";
 export type VisibleMethods = Record<MethodKey, boolean>;
 
-const ALL_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: true, fedapay: true };
+const ALL_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
 const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
 
 /**
