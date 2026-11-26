@@ -20,6 +20,9 @@ const SECTIONS: LegalSection[] = [
   { title: "Objet", body: [
     "Les présentes conditions régissent l'utilisation de la plateforme ElooGo, accessible sur https://eloogo.app et https://www.eloogo.app, ainsi que des sites d'entreprises publiés via ElooGo. En créant un compte, vous les acceptez.",
   ] },
+  { title: "Exploitant et contact", body: [
+    "ElooGo est le nom du service et de la plateforme accessibles sur eloogo.app. Le dépôt et les informations opérationnelles disponibles ne permettent pas de vérifier la dénomination légale complète, la forme juridique, le numéro d’immatriculation ni l’adresse professionnelle de l’entité exploitante. Ces éléments ne sont pas inventés et doivent être confirmés par l’exploitant avant validation juridique définitive. Contact opérationnel : contact@eloogo.app.",
+  ] },
   { title: "Le service", body: [
     "ElooGo fournit à chaque entreprise un espace isolé comprenant un site public multi-pages, un tableau de bord, des modules métier selon le secteur, la gestion d'équipe et de permissions, l'abonnement et la possibilité de connecter un domaine personnalisé.",
     "Les fonctionnalités disponibles dépendent du plan choisi (Essentiel, Pro, Business), décrites sur la page Tarifs.",
