@@ -17,13 +17,6 @@ async function probe(url: string, key?: string): Promise<Probe> {
   }
 }
 
-function combine(a: Probe, b: Probe): Probe {
-  const status: ServiceStatus = a.status === "major_outage" || b.status === "major_outage" ? "major_outage"
-    : a.status === "degraded" || b.status === "degraded" || a.status === "partial_outage" || b.status === "partial_outage" ? "partial_outage"
-    : a.status === "unknown" || b.status === "unknown" ? "unknown" : "operational";
-  return { status, latencyMs: a.latencyMs == null || b.latencyMs == null ? null : Math.max(a.latencyMs, b.latencyMs), checkedAt: new Date().toISOString() };
-}
-
 export const Route = createFileRoute("/api/public/status")({
   server: {
     handlers: {
