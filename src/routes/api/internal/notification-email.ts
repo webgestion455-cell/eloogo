@@ -89,7 +89,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
           actionUrl: path, eventKey: String(n.event_key || ""), logoUrl, primaryColor, locale,
         });
         const fromAddress = (!platformIdentity && tenantSenderSlug ? getTenantSenderAddress(tenantSenderSlug) : (process.env["EMAIL_FROM"] || "no-reply@eloogo.app")).trim();
-        if (!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(fromAddress)) {
+        if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) {
           return new Response("email_sender_not_configured", { status: 503 });
         }
         const fromName = companyName.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
