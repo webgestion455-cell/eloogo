@@ -50,8 +50,8 @@ function Page() {
           <Reveal key={p.name} delay={i * 100} className={`flex min-w-0 flex-col rounded-3xl p-5 sm:p-8 ${p.featured ? "bg-primary text-primary-foreground shadow-deep md:-translate-y-3" : "border"}`}>
             <p className="text-sm opacity-70">{p.tagline}</p>
             <p className="mt-1 text-xl font-semibold">{p.name}</p>
-            <p className="mt-6 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{(() => { const pr = priceOf(p.name); if (!pr) return `${yearly ? Math.round(p.yearly / 12 * 10) / 10 : p.monthly} €`; return formatPrice(yearly ? Math.round(pr.yearly / 12) : pr.monthly, pr.currency); })()}<span className="text-base font-normal opacity-60">/mois</span></p>
-            <p className="mt-1 text-xs opacity-60">{p.monthly === 0 ? "Gratuit pour toujours" : yearly ? `Facturé ${priceOf(p.name) ? formatPrice(priceOf(p.name)!.yearly, priceOf(p.name)!.currency) : p.yearly + " €"} par an` : "Facturé chaque mois, résiliable à tout moment"}</p>
+            <p className="mt-6 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{(() => { if (p.monthly === 0) return "Gratuit"; const pr = priceOf(p.name); if (!pr) return prices ? "Tarif indisponible" : "Chargement…"; return formatPrice(yearly ? Math.round(pr.yearly / 12) : pr.monthly, pr.currency); })()}<span className="text-base font-normal opacity-60">/mois</span></p>
+            <p className="mt-1 text-xs opacity-60">{p.monthly === 0 ? "Gratuit pour toujours" : yearly ? (priceOf(p.name) ? `Facturé ${formatPrice(priceOf(p.name)!.yearly, priceOf(p.name)!.currency)} par an` : "Tarif annuel indisponible") : "Facturé chaque mois, résiliable à tout moment"}</p>
             <ul className="mt-8 flex-1 space-y-3 text-sm">
               {p.items.map((it) => <li key={it} className="flex gap-2"><Check className="h-4 w-4 shrink-0" />{it}</li>)}
             </ul>
