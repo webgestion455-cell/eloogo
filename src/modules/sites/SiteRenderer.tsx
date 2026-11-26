@@ -1340,12 +1340,12 @@ function Checkout({
   const activeMethods = (serverMethods ?? []).filter((m) => rawMethods.includes(m));
   const activeMethodsKey = activeMethods.join("|");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "mobile_money" | "transfer">(
-    (activeMethods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash"
+    (activeMethods[0] as "cash" | "mobile_money" | "transfer" | undefined) ?? "cash"
   );
   useEffect(() => {
     const methods = activeMethodsKey ? activeMethodsKey.split("|") : [];
     if (!methods.includes(paymentMethod)) {
-      setPaymentMethod((methods[0] as "cash" | "mobile_money" | "card" | "transfer" | undefined) ?? "cash");
+      setPaymentMethod((methods[0] as "cash" | "mobile_money" | "transfer" | undefined) ?? "cash");
     }
   }, [activeMethodsKey, paymentMethod]);
 
