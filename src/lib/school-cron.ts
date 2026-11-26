@@ -3,7 +3,7 @@ import { sendResendEmail } from "@/lib/resend-email.server";
 
 function schoolEmailSender() {
   const configured = process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>";
-  const match = configured.match(/^(.*?)\\s*<([^>]+)>$/);
+  const match = configured.match(/^(.*?)\s*<([^>]+)>$/);
   return { name: (match?.[1] || "ElooGo").trim(), email: (match?.[2] || configured).trim() };
 }
 async function sendSchoolEmail(to: string, subject: string, htmlContent: string, idempotencyKey: string) {
