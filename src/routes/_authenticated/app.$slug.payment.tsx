@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { useTenant } from "@/modules/tenant-context";
 import { Button } from "@/components/ui/button";
 import { PaymentLogo, PaymentNetworkMarks } from "@/components/payments/PaymentLogos";
-import { paymentsConfigured, createAltCheckout, createSubscriptionCheckout } from "@/lib/payments.functions";
+import { paymentsConfigured, createAltCheckout } from "@/lib/payments.functions";
 import { quoteDomain, purchaseDomain } from "@/lib/domains.functions";
 import { createLiveMessageCheckout } from "@/lib/live-messages.functions";
 
@@ -30,7 +30,6 @@ export const Route = createFileRoute("/_authenticated/app/$slug/payment")({
 
 const providers = [
   { id: "fedapay", name: "FedaPay", subtitle: "Mobile Money et cartes bancaires", logo: "fedapay" },
-  { id: "stripe", name: "Carte bancaire", subtitle: "Visa, Mastercard et cartes compatibles", logo: "card" },
   { id: "paypal", name: "PayPal", subtitle: "Compte PayPal ou carte compatible", logo: "paypal" },
 ] as const;
 
@@ -39,7 +38,6 @@ function PaymentPage() {
   const params = Route.useSearch();
   const cfg = useServerFn(paymentsConfigured);
   const alt = useServerFn(createAltCheckout);
-  const stripeSubscription = useServerFn(createSubscriptionCheckout);
   const quote = useServerFn(quoteDomain);
   const buyDomain = useServerFn(purchaseDomain);
   const buyLive = useServerFn(createLiveMessageCheckout);
@@ -50,12 +48,11 @@ function PaymentPage() {
     enabled: params.purpose === "domain" && Boolean(params.domain),
     retry: false,
   });
-  const [selected, setSelected] = useState<"stripe" | "paypal" | "fedapay">("fedapay");
+  const [selected, setSelected] = useState<"paypal" | "fedapay">("fedapay");
   const [busy, setBusy] = useState(false);
 
   const ready: Record<string, boolean> = {
     fedapay: Boolean(config.data?.fedapay && params.region === "africa"),
-    stripe: Boolean(config.data?.stripe && params.purpose !== "live"),
     paypal: Boolean(config.data?.paypal && params.purpose !== "live"),
   };
   const availableProviders = providers.filter((provider) => ready[provider.id]);
@@ -73,12 +70,8 @@ function PaymentPage() {
       if (params.purpose === "subscription") {
         if (!params.plan) throw new Error("missing_plan");
         const base = { tenantId: tenant.id, plan: params.plan, cycle: params.cycle, region: params.region };
-        result = activeProvider.id === "stripe"
-          ? await stripeSubscription({ data: base })
-          : await alt({ data: {
-              ...base,
-              provider: activeProvider.id,
-            } });
+        if (activeProvider.id !== "paypal" && activeProvider.id !== "fedapay") throw new Error("provider_not_supported");
+        result = await alt({ data: { ...base, provider: activeProvider.id } });
       } else if (params.purpose === "domain") {
         if (!params.domain) throw new Error("missing_domain");
         result = await buyDomain({ data: { tenantId: tenant.id, domain: params.domain, years: params.years, provider: activeProvider.id } });
