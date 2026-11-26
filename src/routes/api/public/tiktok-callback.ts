@@ -40,11 +40,11 @@ export const Route = createFileRoute("/api/public/tiktok-callback")({
         }),
         signal: AbortSignal.timeout(12000),
       });
-      const tokenPayload = await tokenResponse.json() as { data?: { open_id?: string; access_token?: string }; error?: { code?: string; message?: string } };
-      const openId = tokenPayload.data?.open_id;
-      const accessToken = tokenPayload.data?.access_token;
+      const tokenPayload = await tokenResponse.json() as { open_id?: string; access_token?: string; error?: string; error_description?: string; log_id?: string };
+      const openId = tokenPayload.open_id;
+      const accessToken = tokenPayload.access_token;
       if (!tokenResponse.ok || !openId || !accessToken) {
-        console.error("TikTok OAuth token exchange failed", { status: tokenResponse.status, code: tokenPayload.error?.code || "unknown" });
+        console.error("TikTok OAuth token exchange failed", { status: tokenResponse.status, code: tokenPayload.error || "unknown" });
         return fail("exchange");
       }
 
