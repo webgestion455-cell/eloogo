@@ -56,7 +56,7 @@ const SECTIONS: LegalSection[] = [
     "L'accès interne est limité aux personnes habilitées et chaque action d'administration est journalisée.",
   ] },
   { title: "Partage avec des prestataires", body: [
-    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : hébergement et base de données, envoi d’emails transactionnels (Brevo, Gmail et Sendpository, selon le relais disponible), paiements (FedaPay ou PayPal uniquement lorsque le prestataire est configuré et proposé), cartographie (OpenStreetMap), authentification et publication sociale (Google, Meta/Facebook/Instagram et TikTok). Ils n'utilisent les données que pour fournir leur service.",
+    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : Cloudflare (exécution, réseau et routage des e-mails entrants), Supabase (authentification, base de données et stockage), envoi d’e-mails transactionnels (Brevo, Gmail et Sendpository, selon le relais disponible), paiements (FedaPay ou PayPal uniquement lorsque le prestataire est configuré et proposé), cartographie (OpenStreetMap), authentification et publication sociale (Google, Meta/Facebook/Instagram et TikTok). Ils n'utilisent les données que pour fournir leur service.",
     "Nous ne vendons aucune donnée personnelle.",
   ] },
   { title: "Durée de conservation", body: [
