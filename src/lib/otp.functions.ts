@@ -3,7 +3,7 @@ import { z } from "zod";
 import { sendResendEmail } from "@/lib/resend-email.server";
 
 /**
- * Sign-up email verification with a 4-digit code sent through Resend (RESEND_API_KEY).
+ * Sign-up email verification with a 4-digit code sent through the centralized ElooGo provider gateway (Brevo, Gmail, Sendpository).
  * Codes are hashed, expire after 10 minutes and allow 5 attempts. Responses never reveal
  * whether an email already has an account.
  */
