@@ -20,10 +20,10 @@ type ProviderOutcome =
   | { kind: "uncertain"; error: string };
 
 function cleanHeader(value: string, max: number) {
-  return value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
+  return value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
 }
 function validEmail(value: string) {
-  return /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value.trim());
+  return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim());
 }
 function base64(bytes: Uint8Array) {
   let binary = "";
@@ -35,7 +35,7 @@ function base64(bytes: Uint8Array) {
 function base64Utf8(value: string) { return base64(new TextEncoder().encode(value)); }
 function base64Url(bytes: Uint8Array) { return base64(bytes).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, ""); }
 function safeText(input: ResendEmailInput) {
-  return input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  return input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 async function stableIdempotencyKey(input: ResendEmailInput) {
   if (input.idempotencyKey) return input.idempotencyKey.slice(0, 240);
