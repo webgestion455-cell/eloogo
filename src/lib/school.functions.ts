@@ -165,7 +165,8 @@ export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST"
           }).eq("id",reminderId);
           sent++;
         } else {
-          if (previous) await ctx.supabaseAdmin.from("school_invoice_reminders").update({last_sent_at:previous.last_sent_at}).eq("id",reminderId);
+          if (delivery.error.includes("Delivery status is unknown") && reminderId) await ctx.supabaseAdmin.from("school_invoice_reminders").update({last_sent_at:new Date().toISOString()}).eq("id",reminderId);
+          else if (previous) await ctx.supabaseAdmin.from("school_invoice_reminders").update({last_sent_at:previous.last_sent_at}).eq("id",reminderId);
           else if (reminderId) await ctx.supabaseAdmin.from("school_invoice_reminders").delete().eq("id",reminderId);
           skipped++; console.error("school overdue reminder failed",delivery.error);
         }
