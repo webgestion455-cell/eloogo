@@ -229,7 +229,7 @@ function Track() {
     paymentStatus: data.payment_status,
     paymentMethod: data.payment_status === "paid"
       ? ({ cash: "Espèces", mobile_money: "Mobile Money", card: "Carte bancaire", transfer: "Virement" }[data.payment_method ?? ""] ?? "Paiement confirmé")
-      : ({ cash: "Espèces — à régler", mobile_money: "Mobile Money — non confirmé", card: "Carte bancaire — non confirmé", transfer: "Virement — à confirmer" }[data.payment_method ?? ""] ?? "Paiement non confirmé"),
+      : ({ cash: "Espèces — à régler", mobile_money: "Mobile Money — en attente de confirmation", card: "Carte bancaire — en attente de confirmation", transfer: "Virement — en attente de confirmation" }[data.payment_method ?? ""] ?? "Paiement en attente de confirmation"),
     transactionRef: data.payment_status === "paid" ? data.payment_reference ?? undefined : undefined,
     notes: data.delivery_address ? `Livraison à : ${data.delivery_address}` : undefined,
   };
