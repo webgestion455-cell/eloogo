@@ -229,7 +229,6 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
   }
   return { ok: false, error: failures.join(" | ").slice(0, 1000) || "All email providers failed" };
 }
-\n
 /** Use the dedicated verified tenant mail subdomain. Tenant branding stays in the From display name; replies go to the tenant's configured address. */
 export function getTenantSenderAddress(slug: string): string {
   const localPart = String(slug || "")
