@@ -67,6 +67,46 @@ function AuthPage() {
   }
   const navigate = useNavigate();
 
+  // TikTok uses its own Web OAuth flow; it does not require a Supabase custom provider.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get("tiktok_token");
+    const tiktokError = params.get("tiktok_error");
+    if (!tokenHash && !tiktokError) return;
+
+    window.history.replaceState({}, "", "/auth");
+    if (tiktokError) {
+      const messages: Record<string, string> = {
+        denied: "La connexion TikTok a été annulée.",
+        state: "La vérification de sécurité TikTok a échoué. Réessayez.",
+        config: "La connexion TikTok n'est pas configurée sur le serveur.",
+        exchange: "TikTok n'a pas pu valider l'autorisation. Réessayez.",
+        profile: "Impossible de récupérer votre profil TikTok.",
+        account: "Impossible de préparer votre compte ElooGo.",
+        session: "Impossible d'ouvrir votre session ElooGo.",
+        temporary: "La connexion TikTok est temporairement indisponible.",
+      };
+      toast.error(messages[tiktokError] || "La connexion TikTok a échoué.");
+      return;
+    }
+
+    let active = true;
+    setBusy(true);
+    supabase.auth.verifyOtp({ token_hash: tokenHash!, type: "magiclink" })
+      .then(({ error }) => {
+        if (!active) return;
+        if (error) toast.error("Impossible de finaliser la connexion TikTok. Réessayez.");
+        setBusy(false);
+      })
+      .catch(() => {
+        if (active) {
+          toast.error("Impossible de finaliser la connexion TikTok. Réessayez.");
+          setBusy(false);
+        }
+      });
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
     let routing = false;
     const routeUser = async (user: import("@supabase/supabase-js").User | null) => {
@@ -196,7 +236,7 @@ function AuthPage() {
     } catch { toast.error("La réinitialisation a échoué. Réessayez."); } finally { setBusy(false); }
   }
 
-  async function startSocialLogin(provider: "google" | "facebook" | "custom:instagram-login" | "custom:tiktok-login") {
+  async function startSocialLogin(provider: "google" | "facebook" | "custom:instagram-login") {
     setBusy(true);
     try {
       const redirect = new URL("/auth", window.location.origin);
@@ -212,7 +252,7 @@ function AuthPage() {
       });
       if (error) throw error;
     } catch (error) {
-      const providerLabel = provider === "custom:instagram-login" ? "Instagram" : provider === "custom:tiktok-login" ? "TikTok" : provider === "facebook" ? "Facebook" : "Google";
+      const providerLabel = provider === "custom:instagram-login" ? "Instagram" : provider === "facebook" ? "Facebook" : "Google";
       toast.error(`Connexion ${providerLabel} impossible. Vérifiez que le fournisseur est activé et configuré dans Supabase Authentication.`);
       setBusy(false);
     }
@@ -231,7 +271,8 @@ function AuthPage() {
   }
 
   async function tiktok() {
-    await startSocialLogin("custom:tiktok-login");
+    setBusy(true);
+    window.location.assign("/api/public/tiktok-auth");
   }
 
 

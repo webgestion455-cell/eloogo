@@ -43,6 +43,8 @@ import { Route as ApiInternalPaymentSmokeRouteImport } from './routes/api.intern
 import { Route as ApiPublicFedapayWebhookRouteImport } from './routes/api/public/fedapay-webhook'
 import { Route as ApiPublicPaypalReturnRouteImport } from './routes/api/public/paypal-return'
 import { Route as ApiPublicStripeWebhookRouteImport } from './routes/api/public/stripe-webhook'
+import { Route as ApiPublicTiktokAuthRouteImport } from './routes/api/public/tiktok-auth'
+import { Route as ApiPublicTiktokCallbackRouteImport } from './routes/api/public/tiktok-callback'
 import { Route as SSlugPageRouteImport } from './routes/s.$slug_.$page'
 import { Route as AuthenticatedAppSlugIndexRouteImport } from './routes/_authenticated/app.$slug.index'
 import { Route as AuthenticatedAppSlugAttendanceRouteImport } from './routes/_authenticated/app.$slug.attendance'
@@ -222,6 +224,16 @@ const ApiPublicPaypalReturnRoute = ApiPublicPaypalReturnRouteImport.update({
 const ApiPublicStripeWebhookRoute = ApiPublicStripeWebhookRouteImport.update({
   id: '/api/public/stripe-webhook',
   path: '/api/public/stripe-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicTiktokAuthRoute = ApiPublicTiktokAuthRouteImport.update({
+  id: '/api/public/tiktok-auth',
+  path: '/api/public/tiktok-auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicTiktokCallbackRoute = ApiPublicTiktokCallbackRouteImport.update({
+  id: '/api/public/tiktok-callback',
+  path: '/api/public/tiktok-callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SSlugPageRoute = SSlugPageRouteImport.update({
@@ -412,6 +424,10 @@ export interface FileRoutesByFullPath {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
+  '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
+  '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
+  '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -470,6 +486,8 @@ export interface FileRoutesByTo {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
+  '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -530,6 +548,8 @@ export interface FileRoutesById {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
+  '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
   '/s/$slug_/$page': typeof SSlugPageRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -591,6 +611,8 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/public/tiktok-auth'
+    | '/api/public/tiktok-callback'
     | '/s/$slug/$page'
     | '/app/'
     | '/app/$slug/attendance'
@@ -647,6 +669,8 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/public/tiktok-auth'
+    | '/api/public/tiktok-callback'
     | '/s/$slug/$page'
     | '/app'
     | '/app/$slug/attendance'
@@ -705,6 +729,8 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/public/tiktok-auth'
+    | '/api/public/tiktok-callback'
     | '/s/$slug_/$page'
     | '/_authenticated/app/'
     | '/_authenticated/app/$slug/attendance'
@@ -756,6 +782,8 @@ export interface RootRouteChildren {
   ApiPublicFedapayWebhookRoute: typeof ApiPublicFedapayWebhookRoute
   ApiPublicPaypalReturnRoute: typeof ApiPublicPaypalReturnRoute
   ApiPublicStripeWebhookRoute: typeof ApiPublicStripeWebhookRoute
+  ApiPublicTiktokAuthRoute: typeof ApiPublicTiktokAuthRoute
+  ApiPublicTiktokCallbackRoute: typeof ApiPublicTiktokCallbackRoute
   SSlugPageRoute: typeof SSlugPageRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
@@ -974,6 +1002,20 @@ declare module '@tanstack/react-router' {
       path: '/api/public/stripe-webhook'
       fullPath: '/api/public/stripe-webhook'
       preLoaderRoute: typeof ApiPublicStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/tiktok-auth': {
+      id: '/api/public/tiktok-auth'
+      path: '/api/public/tiktok-auth'
+      fullPath: '/api/public/tiktok-auth'
+      preLoaderRoute: typeof ApiPublicTiktokAuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/tiktok-callback': {
+      id: '/api/public/tiktok-callback'
+      path: '/api/public/tiktok-callback'
+      fullPath: '/api/public/tiktok-callback'
+      preLoaderRoute: typeof ApiPublicTiktokCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$slug_/$page': {
@@ -1255,6 +1297,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFedapayWebhookRoute: ApiPublicFedapayWebhookRoute,
   ApiPublicPaypalReturnRoute: ApiPublicPaypalReturnRoute,
   ApiPublicStripeWebhookRoute: ApiPublicStripeWebhookRoute,
+  ApiPublicTiktokAuthRoute: ApiPublicTiktokAuthRoute,
+  ApiPublicTiktokCallbackRoute: ApiPublicTiktokCallbackRoute,
   SSlugPageRoute: SSlugPageRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
