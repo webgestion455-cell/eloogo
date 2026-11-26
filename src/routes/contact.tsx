@@ -59,7 +59,7 @@ function Page() {
       <section className="mx-auto grid max-w-6xl gap-8 px-5 md:grid-cols-[1fr_1.6fr]">
         <Reveal className="space-y-4">
           <div className="rounded-3xl border p-7"><MailFly className="h-20 w-20 text-foreground" /><p className="mt-4 text-lg font-semibold">Écrivez-nous</p><a href="mailto:contact@eloogo.app" className="text-sm text-muted-foreground hover:text-foreground">contact@eloogo.app</a></div>
-          <div className="flex gap-3 rounded-3xl border p-6 text-sm"><Clock className="h-5 w-5 shrink-0 text-pink" /><div><p className="font-medium">Assistance 24 h/24 · 7 j/7</p><p className="text-muted-foreground">Nous traitons les demandes dans les meilleurs délais. Le temps de réponse dépend de la nature et de la complexité de chaque dossier.</p></div></div>
+          <div className="flex gap-3 rounded-3xl border p-6 text-sm"><Clock className="h-5 w-5 shrink-0 text-pink" /><div><p className="font-medium">Suivi de votre demande</p><p className="text-muted-foreground">Nous traitons les demandes dans les meilleurs délais. Le temps de réponse dépend de la nature et de la complexité de chaque dossier.</p></div></div>
           <div className="flex gap-3 rounded-3xl border p-6 text-sm"><ShieldCheck className="h-5 w-5 shrink-0 text-pink" /><div><p className="font-medium">Données protégées</p><p className="text-muted-foreground">Vos informations servent uniquement à vous répondre.</p></div></div>
         </Reveal>
         <Reveal delay={100} className="rounded-3xl border bg-card p-6 shadow-soft md:p-8">
