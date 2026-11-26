@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
+import { sendEmail, getTenantSenderAddress } from "@/lib/email-delivery.server";
 import { resolveCustomerDisplayName } from "@/lib/customer-email-identity";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
@@ -214,7 +214,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const recipientTimeZone = await resolveRecipientTimeZone(null, recipient, tenant.id);
       const tenantSettings = (tenant.settings && typeof tenant.settings === "object" ? tenant.settings : {}) as Record<string, any>;
       const emailLogo = [tenantSettings.email_logo_url,tenantSettings.logo_url,tenantSettings.logoUrl,tenantSettings.brand_logo_url,tenantSettings.branding?.logo_url].find((v:any)=>typeof v==="string"&&/^https:\/\//i.test(v)) as string|undefined;
-      const result=await sendResendEmail({
+      const result=await sendEmail({
         to:recipient,
         sender:{name:tenant.name,email:from},
         subject:safeSubject,
@@ -226,7 +226,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
         idempotencyKey:"eloogo-tenant-email-"+message.id,
       });
       if(!result.ok){
-        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec Resend").slice(0,500)}).eq("id",message.id);
+        await db.from("tenant_customer_email_messages").update({delivery_status:"failed",delivery_error:String(result.error||"Échec de l’envoi").slice(0,500)}).eq("id",message.id);
         return Response.json({error:"Le message est enregistré, mais l’envoi de l’e-mail a échoué."},{status:502});
       }
       await db.from("tenant_customer_email_messages").update({delivery_status:"sent",provider_message_id:result.id||null}).eq("id",message.id);
