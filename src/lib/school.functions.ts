@@ -1,6 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authorizeTenantPermission } from "@/lib/server/authorization";
+import { sendResendEmail } from "@/lib/resend-email.server";
+
+function schoolEmailSender() {
+  const configured = process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>";
+  const match = configured.match(/^(.*?)\\s*<([^>]+)>$/);
+  return { name: (match?.[1] || "ElooGo").trim(), email: (match?.[2] || configured).trim() };
+}
+async function sendSchoolEmail(to: string, subject: string, htmlContent: string, idempotencyKey: string) {
+  return sendResendEmail({ to, subject, htmlContent, sender: schoolEmailSender(), idempotencyKey });
+}
 
 const accessSchema = z.string().min(20).max(4096);
 const slugSchema = z.string().min(3).max(40).regex(/^[a-z0-9](-?[a-z0-9])*$/);
@@ -96,20 +106,9 @@ export const sendSchoolGuardianAccess = createServerFn({ method: "POST" })
     const { data: guardian, error } = await ctx.supabaseAdmin.from("school_guardians")
       .select("id,full_name,email").eq("id", data.guardianId).eq("tenant_id", data.tenantId).maybeSingle();
     if (error || !guardian) return { ok: false as const, reason: "guardian_not_found" as const };
-    const apiKey = process.env["RESEND_API_KEY"];
-    if (!apiKey) return { ok: false as const, reason: "email_not_configured" as const };
     const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>",
-        to: [guardian.email],
-        subject: "Votre accès au portail famille " + ctx.tenant.name,
-        html: `<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(ctx.tenant.name)}</p><h1 style="font-size:23px">Votre espace famille est prêt</h1><p>Bonjour ${escape(guardian.full_name)}, utilisez votre adresse e-mail et le code ci-dessous pour accéder aux informations de vos enfants :</p><p style="font-size:24px;font-weight:700;letter-spacing:4px">${escape(data.code)}</p><p><a href="https://eloogo.app/portail-famille/${encodeURIComponent(data.slug)}">Ouvrir le portail famille</a></p><p style="font-size:12px;color:#777">Ne partagez pas ce code. En cas de perte, demandez à l’établissement de le renouveler.</p></main></body></html>`,
-      }),
-    });
-    return response.ok ? { ok: true as const } : { ok: false as const, reason: "email_failed" as const };
+    const delivery = await sendSchoolEmail(guardian.email, "Votre accès au portail famille " + ctx.tenant.name, `<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(ctx.tenant.name)}</p><h1 style="font-size:23px">Votre espace famille est prêt</h1><p>Bonjour ${escape(guardian.full_name)}, utilisez votre adresse e-mail et le code ci-dessous pour accéder aux informations de vos enfants :</p><p style="font-size:24px;font-weight:700;letter-spacing:4px">${escape(data.code)}</p><p><a href="https://eloogo.app/portail-famille/${encodeURIComponent(data.slug)}">Ouvrir le portail famille</a></p><p style="font-size:12px;color:#777">Ne partagez pas ce code. En cas de perte, demandez à l’établissement de le renouveler.</p></main></body></html>`, "school-family-access-" + guardian.id + "-" + data.code);
+    return delivery.ok ? { ok: true as const } : { ok: false as const, reason: "email_failed" as const };
   });
 
 
@@ -123,8 +122,6 @@ export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST"
   .handler(async ({ data }) => {
     const ctx = await authorizeSchoolAdmin(data.accessToken, data.tenantId);
     if (!ctx) return { sent: 0, skipped: 0, reason: "forbidden" as const };
-    const apiKey = process.env["RESEND_API_KEY"];
-    if (!apiKey) return { sent: 0, skipped: 0, reason: "email_not_configured" as const };
     const today = new Date().toISOString().slice(0, 10);
     const { data: invoices, error: invoiceError } = await ctx.supabaseAdmin.from("school_invoices")
       .select("id,invoice_number,student_id,total,paid_total,currency,due_date")
@@ -161,16 +158,8 @@ export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST"
           reminderId = inserted.id;
         }
         const balance = Number(invoice.total) - Number(invoice.paid_total);
-        const response = await fetch("https://api.resend.com/emails", {
-          method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},
-          body:JSON.stringify({
-            from:process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>",
-            to:[recipient.email],
-            subject:"Rappel de scolarité — "+ctx.tenant.name,
-            html:`<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(ctx.tenant.name)}</p><h1 style="font-size:22px">Rappel de paiement</h1><p>Bonjour ${escape(recipient.name)}, un solde de scolarité reste à régler pour <b>${escape(student.title)}</b>.</p><p>Facture : <b>${escape(invoice.invoice_number)}</b></p><p>Montant restant : <b>${new Intl.NumberFormat("fr-FR").format(balance)} ${escape(invoice.currency)}</b></p><p>Date limite : ${escape(String(invoice.due_date ?? ""))}</p><p>Merci de contacter le service de scolarité si le règlement a déjà été effectué.</p></main></body></html>`,
-          }),
-        });
-        if (response.ok) {
+        const delivery = await sendSchoolEmail(recipient.email, "Rappel de scolarité — " + ctx.tenant.name, `<!doctype html><html lang="fr"><body style="margin:0;background:#f5f6f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><main style="max-width:560px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:28px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">${escape(ctx.tenant.name)}</p><h1 style="font-size:22px">Rappel de paiement</h1><p>Bonjour ${escape(recipient.name)}, un solde de scolarité reste à régler pour <b>${escape(student.title)}</b>.</p><p>Facture : <b>${escape(invoice.invoice_number)}</b></p><p>Montant restant : <b>${new Intl.NumberFormat("fr-FR").format(balance)} ${escape(invoice.currency)}</b></p><p>Date limite : ${escape(String(invoice.due_date ?? ""))}</p><p>Merci de contacter le service de scolarité si le règlement a déjà été effectué.</p></main></body></html>`, "school-invoice-reminder-" + String(reminderId));
+        if (delivery.ok) {
           if (previous) await ctx.supabaseAdmin.from("school_invoice_reminders").update({
             last_sent_at:new Date().toISOString(),reminder_count:Number(previous.reminder_count??0)+1,
           }).eq("id",reminderId);
@@ -178,7 +167,7 @@ export const sendSchoolOverdueInvoiceReminders = createServerFn({ method: "POST"
         } else {
           if (previous) await ctx.supabaseAdmin.from("school_invoice_reminders").update({last_sent_at:previous.last_sent_at}).eq("id",reminderId);
           else if (reminderId) await ctx.supabaseAdmin.from("school_invoice_reminders").delete().eq("id",reminderId);
-          skipped++; console.error("school overdue reminder failed",response.status,await response.text());
+          skipped++; console.error("school overdue reminder failed",delivery.error);
         }
       }
     }
