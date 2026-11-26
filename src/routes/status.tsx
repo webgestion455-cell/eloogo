@@ -23,7 +23,7 @@ const STATES: Record<ServiceStatus, { label: string; className: string }> = {
   degraded: { label: "Dégradation du service", className: "border-amber-600/30 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
   partial_outage: { label: "Interruption partielle", className: "border-amber-600/30 bg-amber-500/10 text-amber-700 dark:text-amber-300" },
   major_outage: { label: "Interruption majeure", className: "border-red-600/30 bg-red-500/10 text-red-700 dark:text-red-300" },
-  maintenance: { label: "Maintenance programmée", className: "border-blue-600/30 bg-blue-500/10 text-blue-700 dark:text-blue-300" },
+  maintenance: { label: "Maintenance en cours", className: "border-blue-600/30 bg-blue-500/10 text-blue-700 dark:text-blue-300" },
   unknown: { label: "Surveillance non disponible", className: "border-border bg-muted text-muted-foreground" },
 };
 
