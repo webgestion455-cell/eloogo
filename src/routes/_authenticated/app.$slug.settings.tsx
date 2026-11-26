@@ -47,7 +47,6 @@ const modulesFor = (sector: string) => [
 const CLIENT_PAYMENT_METHODS = [
   { id: "cash", label: "Espèces / sur place ou à la livraison", icon: Banknote, desc: "Paiement direct en main propre" },
   { id: "mobile_money", label: "Mobile Money (MTN, Moov, Wave)", icon: Smartphone, desc: "Paiement instantané par téléphone" },
-  { id: "card", label: "Carte bancaire (Visa, Mastercard)", icon: CreditCard, desc: "Paiement sécurisé en ligne" },
   { id: "transfer", label: "Virement bancaire direct", icon: Building2, desc: "Paiement par transfert bancaire" },
 ];
 
