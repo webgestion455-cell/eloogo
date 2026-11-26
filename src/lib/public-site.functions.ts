@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { buildPublicRequestNotification } from "@/lib/public-request-notifications";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendEmail } from "@/lib/email-delivery.server";
 import { resolvePublicPaymentMethods } from "@/lib/public-payment-methods";
 import { ensureCommerceProductsSection } from "@/modules/sites/commerce-catalog-integrity";
 import { isPublicRequestAllowedForSector, isValidNightCount } from "@/lib/public-request-policy";
@@ -235,7 +235,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
         date: data.date ?? undefined,
       });
       const configuredFrom = process.env["EMAIL_FROM"] || "no-reply@eloogo.app";
-      const delivery = await sendResendEmail({
+      const delivery = await sendEmail({
         to: tenantEmail,
         sender: { name: notification.senderName, email: configuredFrom },
         subject: notification.subject,
