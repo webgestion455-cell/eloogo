@@ -225,7 +225,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
 
     let notificationStatus = "no_recipient";
     const tenantEmail = String(tenant.email ?? "").trim();
-    if (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(tenantEmail)) {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail)) {
       const notification = buildPublicRequestNotification({
         companyName: String(tenant.name ?? "ElooGo"),
         slug,
