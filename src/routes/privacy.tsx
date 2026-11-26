@@ -21,7 +21,7 @@ const SECTIONS: LegalSection[] = [
     "ElooGo (https://eloogo.app) est une plateforme SaaS multi-entreprises qui permet à une entreprise de créer son site public, son tableau de bord, ses outils métier, son équipe et son abonnement.",
     "Pour les données de son compte et de son abonnement, ElooGo est responsable du traitement. Pour les données que chaque entreprise collecte sur son propre site (clients, élèves, patients, commandes, réservations), l'entreprise cliente est responsable du traitement et ElooGo agit comme sous-traitant, uniquement sur ses instructions.",
   ] },
-  { title: "Identité de l’exploitant", body: [
+  { title: "Service et contact", body: [
     "ElooGo est la marque de la plateforme accessible à l’adresse https://eloogo.app. Pour toute question relative au service ou à la protection des données personnelles, vous pouvez contacter l’équipe ElooGo à contact@eloogo.app.",
   ] },
   { title: "Données que nous collectons", body: [

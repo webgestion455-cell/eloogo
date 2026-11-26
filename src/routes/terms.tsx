@@ -20,7 +20,7 @@ const SECTIONS: LegalSection[] = [
   { title: "Objet", body: [
     "Les présentes conditions régissent l'utilisation de la plateforme ElooGo, accessible sur https://eloogo.app et https://www.eloogo.app, ainsi que des sites d'entreprises publiés via ElooGo. En créant un compte, vous les acceptez.",
   ] },
-  { title: "Exploitant et contact", body: [
+  { title: "Service et contact", body: [
     "ElooGo est la marque de la plateforme accessible à l’adresse https://eloogo.app. Pour toute question relative au service, aux abonnements ou à vos droits, contactez l’équipe ElooGo à contact@eloogo.app.",
   ] },
   { title: "Le service", body: [
