@@ -74,7 +74,7 @@ function DownloadPage() {
   const aabUrl = safeReleaseUrl(release?.aab?.url);
   const published = release?.publishedAt
     ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(release.publishedAt))
-    : "À confirmer";
+    : "—";
 
   return (
     <MarketingLayout>
@@ -91,9 +91,9 @@ function DownloadPage() {
           <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Version stable Android</p>
           <h2 className="mt-2 text-2xl font-semibold">ElooGo Mobile</h2>
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-            <span>Version {release?.version ?? "En préparation"}</span>
+            <span>Version {release?.version ?? "Non disponible"}</span>
             {release?.build ? <span>Build {release.build}</span> : null}
-            <span>{release ? formatSize(release.apk.sizeBytes) : "Taille à confirmer"}</span>
+            <span>{release ? formatSize(release.apk.sizeBytes) : "—"}</span>
             <span>Publié le {published}</span>
           </div>
           {apkUrl ? (
