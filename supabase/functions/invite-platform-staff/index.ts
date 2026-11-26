@@ -116,7 +116,7 @@ Deno.serve(async (req: Request) => {
 
   const inviteUrl = `https://eloogo.app/platform-staff-invite/${rawToken}`;
   const html = invitationEmail(displayName, professionalTitle, departments, inviteUrl);
-  const configuredFrom = Deno.env.get("EMAIL_FROM_NOREPLY") ?? "ElooGo <no-reply@eloogo.app>";
+  const configuredFrom = Deno.env.get("EMAIL_FROM_NOREPLY") ?? "ElooGo <no-reply@mail.eloogo.app>";
   const fromMatch = configuredFrom.match(/^(.*?)\s*<([^<>]+)>$/);
   const sender = {
     name: (fromMatch?.[1] || "ElooGo").trim().slice(0, 120),
