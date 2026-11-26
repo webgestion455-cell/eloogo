@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendEmail } from "@/lib/email-delivery.server";
 
 const attachmentSchema = z.object({
   name: z.string().trim().min(1).max(180),
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/internal/email-relay")({
         }
         const parsed = schema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return Response.json({ error: "invalid_payload" }, { status: 400 });
-        const result = await sendResendEmail(parsed.data);
+        const result = await sendEmail(parsed.data);
         if (!result.ok) return Response.json({ error: "email_delivery_failed", detail: result.error }, { status: 502 });
         return Response.json({ ok: true, id: result.id });
       },
