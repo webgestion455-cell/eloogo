@@ -70,7 +70,7 @@ export const startSignup = createServerFn({ method: "POST" })
     const hash = `${user.id}.${await sha(`${data.email}:${code}`)}`;
     await supabaseAdmin.from("email_otps").upsert({ email: data.email, code_hash: hash, attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600_000).toISOString(), updated_at: new Date().toISOString() });
     const response = await sendOtpEmail({ to: data.email, subject: `${code} est votre code ElooGo`, code, name: data.name, purpose: "signup" });
-    if (!r.ok) { console.error("resend otp", r.status, await r.text()); return { ok: false as const, reason: "provider_error" }; }
+    if (!response.ok) { console.error("signup OTP email gateway failed", response.status, await response.text()); return { ok: false as const, reason: "provider_error" }; }
     return { ok: true as const };
   });
 
@@ -151,7 +151,7 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
     const safeName = data.name.replace(/[<>&"']/g, "");
     const response = await sendOtpEmail({ to: email, subject: `${code} est votre code ElooGo`, code, name: safeName, purpose: "invitation-signup" });
     if (!response.ok) {
-      console.error("resend invitation OTP", response.status, await response.text());
+      console.error("invitation OTP email gateway failed", response.status, await response.text());
       await supabaseAdmin.from("email_otps").update({ updated_at: new Date(Date.now() - 31_000).toISOString() }).eq("email", email);
       return { ok: false as const, reason: "provider_error" as const };
     }
@@ -195,7 +195,7 @@ export const resendInvitationSignupCode = createServerFn({ method: "POST" })
     if (saveError) return { ok: false as const, reason: "provider_error" as const };
     const response = await sendOtpEmail({ to: email, subject: `${code} est votre code ElooGo`, code, name: "", purpose: "invitation-resend" });
     if (!response.ok) {
-      console.error("resend invitation OTP retry", response.status, await response.text());
+      console.error("invitation OTP email gateway retry failed", response.status, await response.text());
       await supabaseAdmin.from("email_otps").update({ updated_at: new Date(Date.now() - 31_000).toISOString() }).eq("email", email);
       return { ok: false as const, reason: "provider_error" as const };
     }
@@ -276,7 +276,7 @@ export const startPlatformStaffInvitationSignup = createServerFn({ method: "POST
     if (saveError) return { ok: false as const, reason: "provider_error" as const };
     const safe = data.name.replace(/[<>&"']/g, "");
     const response = await sendOtpEmail({ to: email, subject: `${code} est votre code ElooGo`, code, name: safe, purpose: "staff-invitation" });
-    if (!response.ok) { console.error("staff invitation OTP email failed",response.status,await response.text()); return {ok:false as const,reason:"provider_error" as const}; }
+    if (!response.ok) { console.error("staff invitation OTP email gateway failed",response.status,await response.text()); return {ok:false as const,reason:"provider_error" as const}; }
     return { ok: true as const };
   });
 
@@ -312,7 +312,7 @@ export const resendPlatformStaffInvitationSignupCode = createServerFn({ method: 
     if (saveError) return { ok: false as const, reason: "provider_error" as const };
     const response = await sendOtpEmail({ to: email, subject: code + " est votre code ElooGo", code, name: invite.display_name ?? "", purpose: "staff-invitation-resend" });
     if (!response.ok) {
-      console.error("resend platform staff OTP failed", response.status, await response.text());
+      console.error("platform staff OTP email gateway failed", response.status, await response.text());
       await supabaseAdmin.from("email_otps").update({ updated_at: new Date(Date.now() - 31000).toISOString() }).eq("email", email);
       return { ok: false as const, reason: "provider_error" as const };
     }
@@ -344,7 +344,7 @@ export const startInvitationPasswordReset = createServerFn({ method: "POST" })
     const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({ email, code_hash: account.id + "." + await sha(email + ":" + code), attempts: 0, sent_count: (prev?.sent_count ?? 0) + 1, expires_at: new Date(Date.now() + 600000).toISOString(), updated_at: new Date().toISOString() });
     if (saveError) { console.error("save invitation password reset OTP:", saveError); return { ok: false as const, reason: "provider_error" as const }; }
     const response = await sendOtpEmail({ to: email, subject: code + " est votre code de réinitialisation ElooGo", code, name: "", purpose: "invitation-password-reset" });
-    if (!response.ok) { console.error("invitation password reset OTP email failed", response.status, await response.text()); await supabaseAdmin.from("email_otps").delete().eq("email", email); return { ok: false as const, reason: "provider_error" as const }; }
+    if (!response.ok) { console.error("invitation password reset OTP gateway failed", response.status, await response.text()); await supabaseAdmin.from("email_otps").delete().eq("email", email); return { ok: false as const, reason: "provider_error" as const }; }
     return { ok: true as const };
   });
 
@@ -408,7 +408,7 @@ export const startPasswordReset = createServerFn({ method: "POST" })
     if (saveError) { console.error("save password reset OTP:", saveError); return { ok: false as const, reason: "provider_error" as const }; }
     const response = await sendOtpEmail({ to: data.email, subject: code + " est votre code de réinitialisation ElooGo", code, name: "", purpose: "password-reset" });
     if (!response.ok) {
-      console.error("send password reset OTP:", response.status, await response.text());
+      console.error("password reset OTP email gateway failed:", response.status, await response.text());
       await supabaseAdmin.from("email_otps").delete().eq("email", challengeEmail);
       return { ok: false as const, reason: "provider_error" as const };
     }
@@ -490,7 +490,7 @@ export const startSocialEmailOtp = createServerFn({ method: "POST" })
 
     const response = await sendOtpEmail({ to: data.email, subject: code + " est votre code de vérification ElooGo", code, name: String(user.user_metadata?.["full_name"] ?? user.user_metadata?.["name"] ?? ""), purpose: "social-email-verification" });
     if (!response.ok) {
-      console.error("send Facebook account email OTP:", response.status, await response.text());
+      console.error("social account OTP email gateway failed:", response.status, await response.text());
       await supabaseAdmin.from("email_otps").delete().eq("email", challengeKey);
       return { ok: false as const, reason: "provider_error" as const };
     }
