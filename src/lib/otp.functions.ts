@@ -13,7 +13,7 @@ const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   if (String(input) !== "https://api.resend.com/emails") return nativeFetch(input, init);
   const payload = JSON.parse(String(init?.body ?? "{}")) as { from?: string; to?: string[]; subject?: string; html?: string; text?: string };
   const from = String(payload.from || FROM());
-  const match = from.match(/^(.*?)\\s*<([^>]+)>$/);
+  const match = from.match(/^(.*?)\s*<([^>]+)>$/);
   const senderEmail = (match?.[2] || from).trim();
   const result = await sendResendEmail({
     to: String(payload.to?.[0] || ""),
