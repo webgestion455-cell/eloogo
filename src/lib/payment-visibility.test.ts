@@ -4,7 +4,7 @@ import { resolveVisibleMethods } from "./payment-visibility.server";
 describe("payment method visibility", () => {
   it("preserves the legacy defaults when no configuration exists", () => {
     expect(resolveVisibleMethods(null)).toEqual({
-      card: true, paypal: true, mobile_money: true, stripe: true, fedapay: true,
+      card: true, paypal: true, mobile_money: true, fedapay: true,
     });
   });
 
@@ -12,7 +12,7 @@ describe("payment method visibility", () => {
     expect(resolveVisibleMethods({
       card: false, paypal: true, mobile_money: true,
     })).toEqual({
-      card: false, paypal: true, mobile_money: true, stripe: false, fedapay: true,
+      card: false, paypal: true, mobile_money: true, fedapay: true,
     });
   });
 
