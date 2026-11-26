@@ -6,15 +6,15 @@ const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_
 
 /**
  * Resolve the platform's explicit payment-method configuration.
- * Missing configuration preserves the legacy default; explicit false always wins.
+ * Missing configuration fails closed: a payment method must be explicitly enabled.
  */
 export function resolveVisibleMethods(value: unknown): VisibleMethods {
   const pm = value && typeof value === "object" && !Array.isArray(value)
     ? value as Partial<Record<MethodKey, unknown>>
     : {};
-  const card = pm.card !== false;
-  const paypal = pm.paypal !== false;
-  const mobileMoney = pm.mobile_money !== false;
+  const card = pm.card === true;
+  const paypal = pm.paypal === true;
+  const mobileMoney = pm.mobile_money === true;
   return {
     card,
     paypal,
