@@ -108,7 +108,7 @@ export const Route=createFileRoute("/api/internal/platform-customer-email")({ser
   const text=plain(html);
   if(!text&&!imageFiles.length)return Response.json({error:"Le message est vide."},{status:400});
   const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
-  if(!process.env.RESEND_API_KEY||!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from))return Response.json({error:"Le service e-mail ElooGo n’est pas configuré."},{status:503});
+  if(!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from))return Response.json({error:"L’adresse d’expédition ElooGo n’est pas configurée."},{status:503});
   let conversation:any,recipient:string,subject:string;
   if(start.success){
    recipient=start.data.customerEmail.trim().toLowerCase();subject=start.data.subject.replace(/[\r\n]/g," ").slice(0,180);
