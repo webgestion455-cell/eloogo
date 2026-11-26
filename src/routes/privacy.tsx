@@ -13,7 +13,7 @@ export const Route = createFileRoute("/privacy")({
     ],
     links: [{ rel: "canonical", href: "https://eloogo.app/privacy" }],
   }),
-  component: () => <LegalPage eyebrow="Légal" title="Politique de confidentialité" intro={D} updated="7 octobre 2026" sections={SECTIONS} />,
+  component: () => <LegalPage eyebrow="Légal" title="Politique de confidentialité" intro={D} updated="26 novembre 2026" sections={SECTIONS} />,
 });
 
 const SECTIONS: LegalSection[] = [
@@ -22,10 +22,10 @@ const SECTIONS: LegalSection[] = [
     "Pour les données de son compte et de son abonnement, ElooGo est responsable du traitement. Pour les données que chaque entreprise collecte sur son propre site (clients, élèves, patients, commandes, réservations), l'entreprise cliente est responsable du traitement et ElooGo agit comme sous-traitant, uniquement sur ses instructions.",
   ] },
   { title: "Données que nous collectons", body: [
-    ["Compte : nom, adresse email, mot de passe (stocké chiffré, jamais lisible), photo de profil Google si vous vous connectez avec Google.",
+    ["Compte : nom, adresse email, mot de passe (géré par le service d’authentification et jamais affiché en clair par ElooGo), photo de profil Google si vous vous connectez avec Google.",
      "Entreprise : nom, secteur, pays, téléphone, adresse, devise, logo, contenu du site.",
      "Sécurité : appareils connectés, adresse IP, journal d'audit des actions sensibles, facteur de connexion en deux étapes.",
-     "Facturation : plan, cycle, factures. Les données de carte bancaire sont saisies chez nos prestataires de paiement (Stripe, PayPal, FedaPay) et ne transitent jamais par nos serveurs.",
+     "Facturation : plan, cycle, factures. Les informations de paiement sont saisies dans le parcours du prestataire lorsqu’un paiement hébergé est proposé. ElooGo conserve les références, montants, devises et statuts nécessaires au suivi, à la facturation et à la comptabilité ; les numéros complets de carte ne sont pas stockés par ElooGo.",
      "Données métier saisies par les entreprises : commandes, réservations, clients, fiches et documents.",
      "Visiteurs des sites : informations envoyées volontairement par formulaire (nom, téléphone, email, message, adresse de livraison, position si vous la partagez)."],
   ] },
@@ -53,7 +53,7 @@ const SECTIONS: LegalSection[] = [
     "L'accès interne est limité aux personnes habilitées et chaque action d'administration est journalisée.",
   ] },
   { title: "Partage avec des prestataires", body: [
-    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : hébergement et base de données, envoi d'emails (Resend), paiements (Stripe, PayPal, FedaPay), cartographie (OpenStreetMap), authentification et publication sociale (Google, Meta/Facebook/Instagram et TikTok). Ils n'utilisent les données que pour fournir leur service.",
+    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : hébergement et base de données, envoi d’emails transactionnels (Brevo, Gmail et Sendpository, selon le relais disponible), paiements (FedaPay ou PayPal uniquement lorsque le prestataire est configuré et proposé), cartographie (OpenStreetMap), authentification et publication sociale (Google, Meta/Facebook/Instagram et TikTok). Ils n'utilisent les données que pour fournir leur service.",
     "Nous ne vendons aucune donnée personnelle.",
   ] },
   { title: "Durée de conservation", body: [
