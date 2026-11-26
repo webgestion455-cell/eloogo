@@ -236,7 +236,7 @@ export const verifySignup = createServerFn({ method: "POST" })
   });
 
 
-// Platform staff invitation: isolated from company invitations and using the same Resend OTP verification.
+// Platform staff invitation: isolated from company invitations and using the same centralized email OTP gateway.
 export const getPlatformStaffInvitation = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ token: z.string().min(32).max(128) }).parse(d))
   .handler(async ({ data }) => {
