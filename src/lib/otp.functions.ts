@@ -32,7 +32,7 @@ function otpEmail(code: string, name: string) {
 
 async function sendOtpEmail(input: { to: string; subject: string; code: string; name?: string; purpose: string }): Promise<Response> {
   const configuredFrom = FROM();
-  const match = configuredFrom.match(/^(.*?)\\s*<([^>]+)>$/);
+  const match = configuredFrom.match(/^(.*?)\s*<([^>]+)>$/);
   const senderEmail = (match?.[2] || configuredFrom).trim();
   const senderName = (match?.[1] || "ElooGo").trim();
   const safeName = String(input.name || "").replace(/[<>&"']/g, "");
