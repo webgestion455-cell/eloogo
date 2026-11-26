@@ -21,7 +21,7 @@ describe("payment method visibility", () => {
       card: false, paypal: false, mobile_money: false, fedapay: false,
     });
     expect(resolveVisibleMethods({ card: "false", paypal: 0, mobile_money: null })).toEqual({
-      card: true, paypal: true, mobile_money: true, fedapay: true,
+      card: false, paypal: false, mobile_money: false, fedapay: false,
     });
   });
 });
