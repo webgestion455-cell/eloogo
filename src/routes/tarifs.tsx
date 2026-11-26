@@ -37,7 +37,7 @@ function Page() {
   const priceOf = (name: string) => prices?.find((x) => x.plan_code === code(name) && x.region === region);
   return (
     <MarketingLayout>
-      <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix adaptés à votre région. Essai gratuit de 14 jours sur Pro et Business, selon éligibilité." />
+      <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix adaptés à votre région. Essai gratuit de 14 jours sur Pro et Business, sans prélèvement automatique." />
       <div className="mb-10 flex justify-center px-4"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 transition ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 transition ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 py-0.5 text-[10px] font-semibold text-pink-foreground">2 mois offerts</span></button>
