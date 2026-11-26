@@ -109,7 +109,7 @@ function Billing() {
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
         {methods.map((m) => { const on = m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { paypal: "PayPal", mobile_money: "Mobile Money (FedaPay)" }[m]; return (
-          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-xl border border-border/80 bg-background p-3 text-left text-sm transition-all duration-200 hover:border-primary/40 hover:bg-accent/40 ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
+          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-xl border border-border/80 bg-background p-3 text-left text-sm transition-all duration-200 hover:border-primary/40 hover:bg-accent/40 ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m === "mobile_money" ? "fedapay" : m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
       </div>
       <div className="mt-6 grid min-w-0 gap-4 md:grid-cols-3">
         {data && data.plans.map((p) => {
