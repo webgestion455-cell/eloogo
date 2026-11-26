@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { sendResendEmail } from "@/lib/resend-email.server";
 
 /**
  * Sign-up email verification with a 4-digit code sent through Resend (RESEND_API_KEY).
@@ -7,6 +8,26 @@ import { z } from "zod";
  * whether an email already has an account.
  */
 const FROM = () => process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>";
+const nativeFetch = globalThis.fetch.bind(globalThis);
+const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  if (String(input) !== "https://api.resend.com/emails") return nativeFetch(input, init);
+  const payload = JSON.parse(String(init?.body ?? "{}")) as { from?: string; to?: string[]; subject?: string; html?: string; text?: string };
+  const from = String(payload.from || FROM());
+  const match = from.match(/^(.*?)\\s*<([^>]+)>$/);
+  const senderEmail = (match?.[2] || from).trim();
+  const result = await sendResendEmail({
+    to: String(payload.to?.[0] || ""),
+    subject: String(payload.subject || ""),
+    htmlContent: String(payload.html || ""),
+    textContent: String(payload.text || ""),
+    sender: { name: String(match?.[1] || "ElooGo").trim(), email: senderEmail },
+    idempotencyKey: "eloogo-otp-" + await sha([payload.to?.[0] || "", payload.subject || "", payload.html || ""].join("|")),
+  });
+  return new Response(JSON.stringify(result.ok ? { id: result.id } : { message: result.error }), {
+    status: result.ok ? 200 : 502,
+    headers: { "Content-Type": "application/json" },
+  });
+};
 
 async function sha(s: string) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -35,8 +56,7 @@ const startSchema = z.object({ email: z.string().trim().toLowerCase().email().ma
 export const startSignup = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => startSchema.parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: prev } = await supabaseAdmin.from("email_otps").select("sent_count, updated_at").eq("email", data.email).maybeSingle();
     if (prev && prev.sent_count >= 5 && Date.now() - new Date(prev.updated_at).getTime() < 3600_000) return { ok: false as const, reason: "rate_limited" };
@@ -68,8 +88,7 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
     name: z.string().trim().min(1).max(80),
   }).parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: invite, error: inviteError } = await supabaseAdmin
       .rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
@@ -153,8 +172,7 @@ export const startInvitationSignup = createServerFn({ method: "POST" })
 export const resendInvitationSignupCode = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ token: z.string().min(16).max(200) }).parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: invite } = await supabaseAdmin.rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
     if (!invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) {
@@ -235,8 +253,7 @@ export const getPlatformStaffInvitation = createServerFn({ method: "POST" })
 export const startPlatformStaffInvitationSignup = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ token: z.string().min(32).max(128), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80) }).parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const tokenHash = await sha(data.token);
     const { data: invite } = await supabaseAdmin.from("platform_staff_invitations").select("email,display_name,expires_at,accepted_at").eq("token_hash", tokenHash).maybeSingle();
@@ -282,8 +299,7 @@ export const startPlatformStaffInvitationSignup = createServerFn({ method: "POST
 export const resendPlatformStaffInvitationSignupCode = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ token: z.string().min(32).max(128) }).parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const tokenHash = await sha(data.token);
     const { data: invite } = await supabaseAdmin.from("platform_staff_invitations")
@@ -328,8 +344,7 @@ export const resendPlatformStaffInvitationSignupCode = createServerFn({ method: 
 export const startInvitationPasswordReset = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ token: z.string().min(16).max(200) }).parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: invite, error: inviteError } = await supabaseAdmin.rpc("get_invitation_by_token_hash", { p_token_hash: await sha(data.token) });
     if (inviteError || !invite || invite.accepted_at || new Date(invite.expires_at).getTime() <= Date.now()) return { ok: false as const, reason: "invalid_invitation" as const };
@@ -385,8 +400,7 @@ const resetOtpKey = (email: string) => "password-reset:" + email.trim().toLowerC
 export const startPasswordReset = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ email: z.string().trim().toLowerCase().email().max(200) }).parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const challengeEmail = resetOtpKey(data.email);
     const { data: prev, error: prevError } = await supabaseAdmin.from("email_otps")
@@ -465,8 +479,7 @@ export const startSocialEmailOtp = createServerFn({ method: "POST" })
     email: z.string().trim().toLowerCase().email().max(200),
   }).parse(d))
   .handler(async ({ data }) => {
-    const key = process.env["RESEND_API_KEY"];
-    if (!key) return { ok: false as const, reason: "not_configured" as const };
+    const key = "managed-by-eloogo-email-gateway";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
     const user = authData.user;
