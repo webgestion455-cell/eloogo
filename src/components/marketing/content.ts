@@ -31,8 +31,8 @@ export const SECTOR_PAGES: { icon: LucideIcon; name: string; status: "Disponible
 
 export const PLANS = [
   { name: "Essentiel", monthly: 0, yearly: 0, tagline: "Pour démarrer", items: ["Adresse eloogo.app/votre-nom", "Site public + dashboard", "Modules métier de base", "2 utilisateurs", "Commandes et ventes hors ligne", "Paiement en ligne non inclus"] },
-  { name: "Pro", monthly: 12, yearly: 120, tagline: "Pour grandir", featured: true, items: ["Tout Essentiel", "Domaine personnalisé", "Paiements en ligne (1,5 % de commission)", "Livraison suivie en direct", "5 utilisateurs", "Analytics"] },
-  { name: "Business", monthly: 39, yearly: 390, tagline: "Pour les équipes", items: ["Tout Pro", "Module fintech (portefeuille, rapprochement)", "0 % de commission", "Sans mention ElooGo", "25 utilisateurs", "Journal d'audit étendu", "Support prioritaire"] },
+  { name: "Pro", monthly: 12, yearly: 120, tagline: "Pour grandir", featured: true, items: ["Tout Essentiel", "Domaine personnalisé", "Paiements en ligne (commission ElooGo de 1,5 %)", "Livraison suivie en direct", "Module Finance", "Marketing et promotions", "Journal d’audit", "5 utilisateurs"] },
+  { name: "Business", monthly: 39, yearly: 390, tagline: "Pour les équipes", items: ["Tout Pro", "Commission ElooGo de 0 %", "Plusieurs espaces / sites", "Sans mention ElooGo", "25 utilisateurs", "Assistance prioritaire"] },
 ];
 
 import {

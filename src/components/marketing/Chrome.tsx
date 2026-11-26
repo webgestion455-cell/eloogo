@@ -10,9 +10,12 @@ import { PublicSupportChatWidget } from "@/components/support/PublicSupportChatW
 
 const LINKS = [
   { to: "/fonctionnalites", label: "Fonctionnalités" },
+  { to: "/a-propos", label: "À propos" },
   { to: "/secteurs", label: "Secteurs" },
   { to: "/tarifs", label: "Tarifs" },
   { to: "/securite", label: "Sécurité" },
+  { to: "/trust", label: "Trust Center" },
+  { to: "/status", label: "État des services" },
   { to: "/developers/", label: "Développeurs & API" },
   { to: "/assistance", label: "Assistance" },
   { to: "/carrieres", label: "Carrières" },
@@ -84,9 +87,9 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
 <a href="/developers/" className="block text-sm font-medium text-primary hover:underline">Développeurs &amp; API <span aria-hidden="true">↗</span></a>
           </div>
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8">
-            <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"]]} />
+            <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"], ["/trust", "Trust Center"], ["/status", "État des services"]]} />
             <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"], ["/secteurs", "Tous les secteurs"]]} />
-            <FooterCol title="Entreprise" items={[["/assistance", "Centre d’assistance"], ["/carrieres", "Carrières"], ["/partenaires", "Partenaires"], ["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
+            <FooterCol title="Entreprise" items={[["/a-propos", "À propos"], ["/assistance", "Centre d’assistance"], ["/carrieres", "Carrières"], ["/partenaires", "Partenaires"], ["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
           </div>
         </div>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">

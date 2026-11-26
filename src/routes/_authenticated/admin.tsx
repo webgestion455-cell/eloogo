@@ -642,16 +642,14 @@ function LogsView() {
 }
 
 const PM = [
-  { id: "stripe", label: "Stripe", desc: "Cartes bancaires · abonnements et domaines", logo: "card" },
   { id: "paypal", label: "PayPal", desc: "Compte PayPal ou carte · abonnements et domaines", logo: "paypal" },
   { id: "fedapay", label: "FedaPay", desc: "MTN MoMo, Moov, Orange, Wave… · abonnements, domaines et crédits Live", logo: "mobile_money" },
 ] as const;
 function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   const qc = useQueryClient();
   const cur = {
-    stripe: pm?.["stripe"] === undefined ? pm?.["card"] !== false : pm["stripe"] === true,
-    paypal: pm?.["paypal"] !== false,
-    fedapay: pm?.["fedapay"] === undefined ? pm?.["mobile_money"] !== false : pm["fedapay"] === true,
+    paypal: pm?.["paypal"] === true,
+    fedapay: pm?.["fedapay"] === undefined ? pm?.["mobile_money"] === true : pm["fedapay"] === true,
   };
   async function toggle(id: keyof typeof cur, on: boolean) {
     const { error } = await db.from("platform_settings").update({ payment_methods: { ...(pm ?? {}), [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);

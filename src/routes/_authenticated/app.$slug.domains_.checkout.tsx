@@ -25,7 +25,6 @@ const ERR: Record<string, string> = {
 };
 const METHODS = [
   { id: "fedapay" as const, logo: "mobile_money", label: "Mobile Money", desc: "MTN MoMo, Moov, Orange, Wave", key: "mobile_money" as const },
-  { id: "stripe" as const, logo: "card", label: "Carte bancaire", desc: "Visa, Mastercard", key: "card" as const },
   { id: "paypal" as const, logo: "paypal", label: "PayPal", desc: "Compte PayPal ou carte", key: "paypal" as const },
 ];
 
@@ -40,7 +39,7 @@ function Checkout() {
   const [busy, setBusy] = useState(false);
   if (!can("settings.manage")) return <Forbidden />;
 
-  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "stripe" ? pay.data?.stripe : m.id === "paypal" ? pay.data?.paypal : pay.data?.fedapay }));
+  const methods = METHODS.filter((m) => pay.data?.visible[m.key] !== false).map((m) => ({ ...m, on: m.id === "paypal" ? pay.data?.paypal : pay.data?.fedapay }));
   const chosen = method && methods.some((m) => m.id === method && m.on)
     ? method
     : methods.find((m) => m.on)?.id ?? null;
@@ -51,7 +50,7 @@ function Checkout() {
   async function submit() {
     if (!chosen) return toast.error("Choisissez un moyen de paiement.");
     setBusy(true);
-    window.location.assign(`/app/${tenant.slug}/payment?purpose=domain&domain=${encodeURIComponent(domain)}&years=${years}&region=africa`);
+    window.location.assign(`/app/${tenant.slug}/payment?purpose=domain&domain=${encodeURIComponent(domain)}&years=${years}&region=africa&provider=${chosen}`);
   }
 
   return (

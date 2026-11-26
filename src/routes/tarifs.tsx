@@ -23,7 +23,7 @@ export const Route = createFileRoute("/tarifs")({
 
 const FAQ = [
   ["Puis-je changer de plan ?", "Oui, à tout moment depuis votre dashboard, rubrique Abonnement."],
-  ["Le paiement en ligne est-il disponible ?", "Carte bancaire, PayPal et Mobile Money selon votre pays. Vos informations bancaires ne transitent jamais par ElooGo."],
+  ["Le paiement en ligne est-il disponible ?", "Mobile Money via FedaPay dans les régions prises en charge et PayPal uniquement lorsque ces moyens sont activés. Les disponibilités sont vérifiées au moment du paiement."],
   ["Puis-je utiliser mon propre domaine ?", "Oui, avec Pro et Business : connectez un domaine existant ou achetez-en un directement depuis votre dashboard."],
   ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée au niveau de la base de données."],
   ["Vous êtes un grand groupe ?", "Nous étudions vos volumes, vos sites et vos besoins d’intégration afin de proposer une offre sur devis."],
@@ -37,7 +37,7 @@ function Page() {
   const priceOf = (name: string) => prices?.find((x) => x.plan_code === code(name) && x.region === region);
   return (
     <MarketingLayout>
-      <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix adaptés à votre région. Essai Pro gratuit 14 jours, sans carte." />
+      <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix adaptés à votre région. Essai gratuit de 14 jours sur Pro et Business, sans prélèvement automatique." />
       <div className="mb-10 flex justify-center px-4"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 transition ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 transition ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 py-0.5 text-[10px] font-semibold text-pink-foreground">2 mois offerts</span></button>
@@ -50,8 +50,8 @@ function Page() {
           <Reveal key={p.name} delay={i * 100} className={`flex min-w-0 flex-col rounded-3xl p-5 sm:p-8 ${p.featured ? "bg-primary text-primary-foreground shadow-deep md:-translate-y-3" : "border"}`}>
             <p className="text-sm opacity-70">{p.tagline}</p>
             <p className="mt-1 text-xl font-semibold">{p.name}</p>
-            <p className="mt-6 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{(() => { const pr = priceOf(p.name); if (!pr) return `${yearly ? Math.round(p.yearly / 12 * 10) / 10 : p.monthly} €`; return formatPrice(yearly ? Math.round(pr.yearly / 12) : pr.monthly, pr.currency); })()}<span className="text-base font-normal opacity-60">/mois</span></p>
-            <p className="mt-1 text-xs opacity-60">{p.monthly === 0 ? "Gratuit pour toujours" : yearly ? `Facturé ${priceOf(p.name) ? formatPrice(priceOf(p.name)!.yearly, priceOf(p.name)!.currency) : p.yearly + " €"} par an` : "Facturé chaque mois, résiliable à tout moment"}</p>
+            <p className="mt-6 break-words text-4xl font-semibold tracking-tight sm:text-5xl">{(() => { if (p.monthly === 0) return "Gratuit"; const pr = priceOf(p.name); if (!pr) return prices ? "Tarif indisponible" : "Chargement…"; return formatPrice(yearly ? Math.round(pr.yearly / 12) : pr.monthly, pr.currency); })()}<span className="text-base font-normal opacity-60">/mois</span></p>
+            <p className="mt-1 text-xs opacity-60">{p.monthly === 0 ? "Gratuit pour toujours" : yearly ? (priceOf(p.name) ? `Facturé ${formatPrice(priceOf(p.name)!.yearly, priceOf(p.name)!.currency)} par an` : "Tarif annuel indisponible") : "Facturé chaque mois, résiliable à tout moment"}</p>
             <ul className="mt-8 flex-1 space-y-3 text-sm">
               {p.items.map((it) => <li key={it} className="flex gap-2"><Check className="h-4 w-4 shrink-0" />{it}</li>)}
             </ul>

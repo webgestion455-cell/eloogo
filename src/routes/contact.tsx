@@ -55,16 +55,16 @@ function Page() {
   }
   return (
     <MarketingLayout>
-      <PageHero eyebrow="Contact" title="Parlons de votre projet." text="Démonstration, partenariat, question sur un secteur : notre équipe vous répond sous 24 h ouvrées." />
+      <PageHero eyebrow="Contact" title="Parlons de votre projet." text="Démonstration, partenariat, question sur un secteur : notre équipe est disponible 24 h/24 et 7 j/7." />
       <section className="mx-auto grid max-w-6xl gap-8 px-5 md:grid-cols-[1fr_1.6fr]">
         <Reveal className="space-y-4">
           <div className="rounded-3xl border p-7"><MailFly className="h-20 w-20 text-foreground" /><p className="mt-4 text-lg font-semibold">Écrivez-nous</p><a href="mailto:contact@eloogo.app" className="text-sm text-muted-foreground hover:text-foreground">contact@eloogo.app</a></div>
-          <div className="flex gap-3 rounded-3xl border p-6 text-sm"><Clock className="h-5 w-5 shrink-0 text-pink" /><div><p className="font-medium">Réponse sous 24 h</p><p className="text-muted-foreground">Du lundi au vendredi.</p></div></div>
+          <div className="flex gap-3 rounded-3xl border p-6 text-sm"><Clock className="h-5 w-5 shrink-0 text-pink" /><div><p className="font-medium">Assistance 24 h/24 · 7 j/7</p><p className="text-muted-foreground">Les demandes sont suivies en continu. De nombreuses réponses et interventions sont réalisées en moins de 30 minutes ; ce délai dépend toutefois de la nature et de la complexité du dossier.</p></div></div>
           <div className="flex gap-3 rounded-3xl border p-6 text-sm"><ShieldCheck className="h-5 w-5 shrink-0 text-pink" /><div><p className="font-medium">Données protégées</p><p className="text-muted-foreground">Vos informations servent uniquement à vous répondre.</p></div></div>
         </Reveal>
         <Reveal delay={100} className="rounded-3xl border bg-card p-6 shadow-soft md:p-8">
           {done ? (
-            <div ref={resultRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="scroll-mt-24 py-10 text-center outline-none"><StatusAnim status="success" className="mx-auto h-32 w-32" /><h2 className="mt-4 text-2xl font-semibold">Message envoyé</h2><p className="mt-2 text-muted-foreground">Merci {f.name.split(" ")[0]}, nous revenons vers vous très vite.</p>
+            <div ref={resultRef} tabIndex={-1} role="status" aria-live="polite" data-submission-result className="scroll-mt-24 py-10 text-center outline-none"><StatusAnim status="success" className="mx-auto h-32 w-32" /><h2 className="mt-4 text-2xl font-semibold">Message envoyé</h2><p className="mt-2 text-muted-foreground">Merci {f.name.split(" ")[0]}, Votre demande a bien été enregistrée. Notre équipe d’assistance la prend en charge.</p>
               <Button variant="outline" className="mt-6 rounded-full" onClick={() => { setDone(false); setF({ ...f, message: "" }); }}>Envoyer un autre message</Button></div>
           ) : (
             <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">

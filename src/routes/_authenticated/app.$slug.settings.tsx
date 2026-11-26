@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, ShieldCheck, Zap, Building2, Smartphone, CreditCard, Banknote, AlertCircle } from "lucide-react";
+import { Check, ShieldCheck, Zap, Building2, Smartphone, Banknote, AlertCircle } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
@@ -47,7 +47,6 @@ const modulesFor = (sector: string) => [
 const CLIENT_PAYMENT_METHODS = [
   { id: "cash", label: "Espèces / sur place ou à la livraison", icon: Banknote, desc: "Paiement direct en main propre" },
   { id: "mobile_money", label: "Mobile Money (MTN, Moov, Wave)", icon: Smartphone, desc: "Paiement instantané par téléphone" },
-  { id: "card", label: "Carte bancaire (Visa, Mastercard)", icon: CreditCard, desc: "Paiement sécurisé en ligne" },
   { id: "transfer", label: "Virement bancaire direct", icon: Building2, desc: "Paiement par transfert bancaire" },
 ];
 
@@ -62,8 +61,6 @@ function Settings() {
   const [paymentSecrets, setPaymentSecrets] = useState({
     fedapaySecretKey: "",
     fedapayPublicKey: "",
-    stripeSecretKey: "",
-    stripePublishableKey: "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -82,8 +79,6 @@ function Settings() {
         p_tenant: tenant.id,
         p_fedapay_secret_key: paymentSecrets.fedapaySecretKey,
         p_fedapay_public_key: paymentSecrets.fedapayPublicKey,
-        p_stripe_secret_key: paymentSecrets.stripeSecretKey,
-        p_stripe_publishable_key: paymentSecrets.stripePublishableKey,
       });
       if (secretsError) {
         setSaving(false);
@@ -96,8 +91,6 @@ function Settings() {
       : [];
     delete safeSettings["direct_fedapay_secret_key"];
     delete safeSettings["direct_fedapay_public_key"];
-    delete safeSettings["direct_stripe_secret_key"];
-    delete safeSettings["direct_stripe_publishable_key"];
     delete safeSettings["mobile_money_number"];
     delete safeSettings["bank_details"];
 
@@ -121,7 +114,7 @@ function Settings() {
     setSaving(false);
     if (error) return toast.error(friendlyError(error));
     if (hasPaymentSecrets) {
-      setPaymentSecrets({ fedapaySecretKey: "", fedapayPublicKey: "", stripeSecretKey: "", stripePublishableKey: "" });
+      setPaymentSecrets({ fedapaySecretKey: "", fedapayPublicKey: "" });
     }
     setF((previous) => ({ ...previous, settings: safeSettings }));
     toast.success("Paramètres et coordonnées de paiement enregistrés !");
@@ -228,7 +221,7 @@ function Settings() {
                   {collectionMode === "direct" && <Check className="h-5 w-5 text-pink" />}
                 </div>
                 <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
-                  L'argent arrive directement sur vos comptes FedaPay ou Stripe. Nécessite d'avoir un compte marchand approuvé et de renseigner vos clés API privées ci-dessous.
+                  L’encaissement direct utilise les coordonnées et moyens marchands que votre entreprise a configurés et dont le fonctionnement a été vérifié. Les moyens proposés dépendent du pays et du prestataire.
                 </p>
               </div>
             </div>
@@ -330,7 +323,7 @@ function Settings() {
                 <h3 className="font-semibold text-sm">Vos clés marchandes personnelles</h3>
               </div>
               <p className="text-xs text-muted-foreground">
-                Renseignez ici vos clés API FedaPay (pour Mobile Money) et Stripe (pour cartes bancaires internationales).
+                Renseignez ici les clés API FedaPay de votre compte marchand si vous utilisez ce mode d’encaissement.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -348,23 +341,6 @@ function Settings() {
                     placeholder="Laissez vide pour conserver la clé actuelle"
                     value={paymentSecrets.fedapayPublicKey}
                     onChange={(e) => updatePaymentSecret("fedapayPublicKey", e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Stripe Clé Secrète (Live)</Label>
-                  <Input
-                    type="password"
-                    placeholder="Laissez vide pour conserver la clé actuelle"
-                    value={paymentSecrets.stripeSecretKey}
-                    onChange={(e) => updatePaymentSecret("stripeSecretKey", e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Stripe Clé Publique (Live)</Label>
-                  <Input
-                    placeholder="Laissez vide pour conserver la clé actuelle"
-                    value={paymentSecrets.stripePublishableKey}
-                    onChange={(e) => updatePaymentSecret("stripePublishableKey", e.target.value)}
                   />
                 </div>
               </div>

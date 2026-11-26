@@ -1,26 +1,24 @@
-export type MethodKey = "card" | "paypal" | "mobile_money" | "stripe" | "fedapay";
+export type MethodKey = "card" | "paypal" | "mobile_money" | "fedapay";
 export type VisibleMethods = Record<MethodKey, boolean>;
 
-const ALL_METHODS_VISIBLE: VisibleMethods = { card: true, paypal: true, mobile_money: true, stripe: true, fedapay: true };
-const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, stripe: false, fedapay: false };
+const ALL_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
+const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
 
 /**
  * Resolve the platform's explicit payment-method configuration.
- * Missing configuration preserves the legacy default; explicit false always wins.
+ * Missing configuration fails closed: a payment method must be explicitly enabled.
  */
 export function resolveVisibleMethods(value: unknown): VisibleMethods {
   const pm = value && typeof value === "object" && !Array.isArray(value)
     ? value as Partial<Record<MethodKey, unknown>>
     : {};
-  const card = pm.card !== false;
-  const paypal = pm.paypal !== false;
-  const mobileMoney = pm.mobile_money !== false;
+  const card = pm.card === true;
+  const paypal = pm.paypal === true;
+  const mobileMoney = pm.mobile_money === true;
   return {
     card,
     paypal,
     mobile_money: mobileMoney,
-    // Provider-level flags override legacy category flags without breaking existing settings.
-    stripe: pm.stripe === undefined ? card : pm.stripe === true,
     fedapay: pm.fedapay === undefined ? mobileMoney : pm.fedapay === true,
   };
 }

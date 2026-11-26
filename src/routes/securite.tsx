@@ -22,7 +22,7 @@ const ITEMS = [
   { icon: ScrollText, t: "Journal d'audit", d: "Connexions, changements de rôle, suppressions et exports sont enregistrés. Chaque entreprise ne voit que ses journaux." },
   { icon: UserCheck, t: "Comptes vérifiés", d: "Vérification email, réinitialisation sécurisée, déconnexion de tous les appareils." },
   { icon: ShieldAlert, t: "Protection des connexions", d: "Limitation des tentatives et messages d'erreur neutres qui ne révèlent jamais si un email existe." },
-  { icon: Lock, t: "Paiements conformes", d: "Les paiements sont proposés uniquement lorsque le prestataire et sa configuration serveur sont disponibles : Stripe pour les cartes, PayPal ou FedaPay selon le pays et les options activées. Les moyens non configurés ne doivent pas être affichés. ElooGo ne stocke pas les numéros complets de carte bancaire." },
+  { icon: Lock, t: "Paiements confiés aux prestataires", d: "Les paiements en ligne sont présentés uniquement lorsqu’un prestataire est configuré et activé dans le parcours concerné. La disponibilité varie selon la région et les options réellement activées. ElooGo conserve les références et statuts nécessaires au suivi, sans stocker les numéros complets de carte bancaire." },
 ];
 
 function Page() {

@@ -32,17 +32,17 @@ function Billing() {
   const cfg = useServerFn(paymentsConfigured);
   const [region, setRegion, regionReady] = useRegion();
   const { data: prices } = usePlanPrices();
-  const [method, setMethod] = useState<string>("card");
+  const [method, setMethod] = useState<string>("mobile_money");
   
   const { data } = useQuery({
     queryKey: ["billing", tenant.id],
     queryFn: async () => {
       const [s, p, inv, c] = await Promise.all([db.from("subscriptions").select("*").eq("tenant_id", tenant.id).maybeSingle(), db.from("plans").select("*").order("sort"), db.from("invoices").select("*").eq("tenant_id", tenant.id).order("created_at", { ascending: false }), cfg()]);
-      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], stripe: c.stripe, cfg: c };
+      return { sub: s.data, plans: p.data ?? [], invoices: inv.data ?? [], cfg: c };
     },
   });
 
-  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "card" | "paypal" | "mobile_money"] !== false && (m === "card" ? data.cfg.stripe : m === "paypal" ? data.cfg.paypal : data.cfg.fedapay)) : [];
+  const methods = data?.cfg ? methodsFor(region).filter((m) => data.cfg.visible[m as "paypal" | "mobile_money"] !== false && (m === "paypal" ? data.cfg.paypal : data.cfg.fedapay)) : [];
 
   const methodsKey = methods.join(",");
   useEffect(() => {
@@ -75,7 +75,7 @@ function Billing() {
   return (
     <>
       <PageHeader title="Abonnement" desc="Gérez votre plan, votre cycle de facturation et vos factures." />
-      {data && !data.stripe && !data.cfg.paypal && !data.cfg.fedapay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
+      {data && !data.cfg.paypal && !data.cfg.fedapay && <div className="mb-6 rounded-xl border border-pink/40 bg-pink/10 p-4 text-sm">Le paiement en ligne n'est pas encore activé. Dès que la plateforme connecte son prestataire, les boutons ci-dessous ouvriront la page de paiement sécurisée.</div>}
       <section aria-label="Détails de l’abonnement" className="rounded-2xl border border-border/80 bg-card px-4 shadow-sm sm:px-5">
         <dl className="grid gap-x-10 sm:grid-cols-2">
           <div className="flex min-w-0 items-center justify-between gap-4 border-b py-3.5 text-sm">
@@ -108,8 +108,8 @@ function Billing() {
         </div>
       )}
       <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-3">
-        {methods.map((m) => { const on = m === "card" ? data?.cfg.stripe : m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { card: "Carte bancaire", paypal: "PayPal", mobile_money: "Mobile Money (FedaPay)" }[m]; return (
-          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-xl border border-border/80 bg-background p-3 text-left text-sm transition-all duration-200 hover:border-primary/40 hover:bg-accent/40 ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
+        {methods.map((m) => { const on = m === "paypal" ? data?.cfg.paypal : data?.cfg.fedapay; const label = { paypal: "PayPal", mobile_money: "Mobile Money (FedaPay)" }[m]; return (
+          <button key={m} onClick={() => setMethod(m)} className={`group flex items-center gap-3 rounded-xl border border-border/80 bg-background p-3 text-left text-sm transition-all duration-200 hover:border-primary/40 hover:bg-accent/40 ${method === m ? "border-pink ring-2 ring-pink/30" : ""}`}><PaymentLogo method={m === "mobile_money" ? "fedapay" : m} className="h-10 w-14 shrink-0" /><span className="min-w-0"><span className="block font-semibold">{label}</span><span className={`text-xs ${on ? "text-success" : "text-muted-foreground"}`}>{on ? "Disponible" : "Pas encore activé"}</span></span></button>); })}
       </div>
       <div className="mt-6 grid min-w-0 gap-4 md:grid-cols-3">
         {data && data.plans.map((p) => {
