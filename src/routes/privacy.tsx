@@ -21,6 +21,9 @@ const SECTIONS: LegalSection[] = [
     "ElooGo (https://eloogo.app) est une plateforme SaaS multi-entreprises qui permet à une entreprise de créer son site public, son tableau de bord, ses outils métier, son équipe et son abonnement.",
     "Pour les données de son compte et de son abonnement, ElooGo est responsable du traitement. Pour les données que chaque entreprise collecte sur son propre site (clients, élèves, patients, commandes, réservations), l'entreprise cliente est responsable du traitement et ElooGo agit comme sous-traitant, uniquement sur ses instructions.",
   ] },
+  { title: "Identité de l’exploitant", body: [
+    "ElooGo est le nom du service et de la plateforme. Les informations actuellement vérifiables dans le projet ne permettent pas d’établir la dénomination légale complète, la forme juridique, le numéro d’immatriculation ni l’adresse professionnelle de l’entité exploitante. Ces renseignements doivent être confirmés par l’exploitant avant validation juridique définitive. Pour toute demande relative aux données personnelles : contact@eloogo.app.",
+  ] },
   { title: "Données que nous collectons", body: [
     ["Compte : nom, adresse email, mot de passe (géré par le service d’authentification et jamais affiché en clair par ElooGo), photo de profil Google si vous vous connectez avec Google.",
      "Entreprise : nom, secteur, pays, téléphone, adresse, devise, logo, contenu du site.",
@@ -57,10 +60,10 @@ const SECTIONS: LegalSection[] = [
     "Nous ne vendons aucune donnée personnelle.",
   ] },
   { title: "Durée de conservation", body: [
-    ["Compte et contenu : pendant toute la durée de l'abonnement, puis suppression sous 90 jours après la fermeture de l'espace.",
-     "Factures : 10 ans (obligation comptable).",
-     "Codes de vérification : 10 minutes maximum.",
-     "Journaux de sécurité : 12 mois."],
+    ["Compte et contenu : pendant la durée nécessaire à la fourniture du service et au traitement d’une demande de suppression. Les délais exacts de suppression des données secondaires et des sauvegardes doivent être confirmés avec les procédures opérationnelles.",
+     "Factures et justificatifs : pendant la durée imposée par les obligations comptables et fiscales applicables ; la durée légale exacte doit être validée selon l’entité exploitante et la juridiction concernée.",
+     "Codes de vérification : validité de 10 minutes ; un code expiré ne peut plus être utilisé.",
+     "Journaux de sécurité : durée limitée au besoin de sécurité, de prévention des abus et de traitement des incidents ; une durée fixe de purge n’est pas documentée dans le projet."],
   ] },
   { title: "Vos droits", body: [
     "Vous pouvez à tout moment accéder à vos données, les corriger, les exporter, vous opposer à un traitement ou demander leur suppression. Écrivez à contact@eloogo.app ; nous répondons sous 30 jours. Vous pouvez aussi saisir l'autorité de protection des données de votre pays.",
@@ -77,7 +80,7 @@ const SECTIONS: LegalSection[] = [
   ] },
   { title: "Suppression de votre compte et de vos données", body: [
     "Vous pouvez demander la suppression définitive de votre compte ElooGo et des données personnelles associées, y compris les données de profil et identifiants liés à Google Login ou Facebook Login. La demande peut être envoyée à contact@eloogo.app ; les étapes, informations à fournir et délais sont détaillés sur notre page dédiée.",
-    "Nous visons un traitement sous 30 jours après vérification de la demande. Les sauvegardes résiduelles sont purgées sous 90 jours. Les données soumises à une obligation légale de conservation, comme certaines pièces comptables, sont conservées séparément pendant la durée imposée puis supprimées.",
+    "Nous visons un traitement sous 30 jours après vérification de la demande. Les délais de purge des sauvegardes dépendent des politiques de l’infrastructure et doivent être confirmés avant d’annoncer une échéance ferme. Les données soumises à une obligation légale de conservation sont conservées séparément pendant la durée applicable puis supprimées.",
   ], link: { href: "/data-deletion", label: "Consulter la procédure de suppression des données" } },
   { title: "Modifications", body: [
     "Nous pouvons mettre à jour cette politique. Toute modification importante est annoncée par email ou dans le tableau de bord avant son entrée en vigueur.",
