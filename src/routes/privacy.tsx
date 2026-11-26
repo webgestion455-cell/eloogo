@@ -80,7 +80,7 @@ const SECTIONS: LegalSection[] = [
   ] },
   { title: "Suppression de votre compte et de vos données", body: [
     "Vous pouvez demander la suppression définitive de votre compte ElooGo et des données personnelles associées, y compris les données de profil et identifiants liés à Google Login ou Facebook Login. La demande peut être envoyée à contact@eloogo.app ; les étapes, informations à fournir et délais sont détaillés sur notre page dédiée.",
-    "Nous visons un traitement sous 30 jours après vérification de la demande. Les délais de purge des sauvegardes dépendent des politiques de l’infrastructure et doivent être confirmés avant d’annoncer une échéance ferme. Les données soumises à une obligation légale de conservation sont conservées séparément pendant la durée applicable puis supprimées.",
+    "Nous visons un traitement sous 30 jours après vérification de la demande. Les copies de sauvegarde suivent les cycles de conservation et de rotation de l’infrastructure. Les données soumises à une obligation légale de conservation sont conservées séparément pendant la durée applicable puis supprimées. Les données soumises à une obligation légale de conservation sont conservées séparément pendant la durée applicable puis supprimées.",
   ], link: { href: "/data-deletion", label: "Consulter la procédure de suppression des données" } },
   { title: "Modifications", body: [
     "Nous pouvons mettre à jour cette politique. Toute modification importante est annoncée par email ou dans le tableau de bord avant son entrée en vigueur.",
