@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-type Probe = { status: "operational" | "degraded" | "major_outage" | "unknown"; latencyMs: number | null; checkedAt: string; httpStatus?: number; reason?: string };
+type Probe = { status: "operational" | "degraded" | "partial_outage" | "major_outage" | "unknown"; latencyMs: number | null; checkedAt: string; httpStatus?: number; reason?: string };
 
 async function probe(url: string, key?: string): Promise<Probe> {
   const checkedAt = new Date().toISOString();
