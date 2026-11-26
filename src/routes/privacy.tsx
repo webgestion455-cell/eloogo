@@ -66,7 +66,7 @@ const SECTIONS: LegalSection[] = [
      "Journaux de sécurité : durée limitée au besoin de sécurité, de prévention des abus et de traitement des incidents ; les journaux sont conservés pendant la durée nécessaire à la sécurité et à la gestion des incidents, puis supprimés ou anonymisés."],
   ] },
   { title: "Vos droits", body: [
-    "Vous pouvez à tout moment accéder à vos données, les corriger, les exporter, vous opposer à un traitement ou demander leur suppression. Écrivez à contact@eloogo.app ; nous répondons sous 30 jours. Vous pouvez aussi saisir l'autorité de protection des données de votre pays.",
+    "Vous pouvez à tout moment accéder à vos données, les corriger, les exporter, vous opposer à un traitement ou demander leur suppression. Écrivez à contact@eloogo.app ; votre demande sera examinée dans les délais prévus par la réglementation applicable. Vous pouvez aussi saisir l'autorité de protection des données de votre pays.",
     "Les visiteurs d'un site d'entreprise peuvent exercer leurs droits directement auprès de cette entreprise ; nous l'aidons à y répondre.",
   ] },
   { title: "Cookies et stockage local", body: [
