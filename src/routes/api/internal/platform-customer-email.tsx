@@ -3,7 +3,7 @@ import { sendEmail } from "@/lib/email-delivery.server";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
-import { signInboundEmailAttachments } from "@/lib/server/store-inbound-email-attachments";
+import { signInboundEmailAttachments } from "@/lib/server/sign-inbound-email-attachments";
 import { createCustomerAttachmentLinks } from "@/lib/server/email-attachment-links";
 import { formatMessageDateInTimeZone } from "@/lib/message-date";
 import { resolveRecipientTimeZone } from "@/lib/server/recipient-timezone";
