@@ -20,10 +20,10 @@ type ProviderOutcome =
   | { kind: "uncertain"; error: string };
 
 function cleanHeader(value: string, max: number) {
-  return value.replace(/[\\r\\n<>"]/g, " ").trim().slice(0, max);
+  return value.replace(/[\r\n<>"]/g, " ").trim().slice(0, max);
 }
 function validEmail(value: string) {
-  return /^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value.trim());
+  return /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim());
 }
 function base64(bytes: Uint8Array) {
   let binary = "";
@@ -33,13 +33,13 @@ function base64(bytes: Uint8Array) {
   return btoa(binary);
 }
 function base64Utf8(value: string) { return base64(new TextEncoder().encode(value)); }
-function base64Url(bytes: Uint8Array) { return base64(bytes).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, ""); }
+function base64Url(bytes: Uint8Array) { return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""); }
 function safeText(input: ResendEmailInput) {
-  return input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  return input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 async function stableIdempotencyKey(input: ResendEmailInput) {
   if (input.idempotencyKey) return input.idempotencyKey.slice(0, 240);
-  const value = [input.to.trim().toLowerCase(), input.subject, input.htmlContent, safeText(input)].join("\\n");
+  const value = [input.to.trim().toLowerCase(), input.subject, input.htmlContent, safeText(input)].join("\n");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return "eloogo-email-" + Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -123,7 +123,7 @@ function buildGmailRaw(input: ResendEmailInput, senderEmail: string) {
     );
   }
   parts.push("--" + boundary + "--", "");
-  return base64Url(new TextEncoder().encode(headers.join("\\r\\n") + "\\r\\n\\r\\n" + parts.join("\\r\\n")));
+  return base64Url(new TextEncoder().encode(headers.join("\r\n") + "\r\n\r\n" + parts.join("\r\n")));
 }
 
 async function sendGmail(input: ResendEmailInput): Promise<ProviderOutcome> {
@@ -167,8 +167,11 @@ async function sendGmail(input: ResendEmailInput): Promise<ProviderOutcome> {
 async function sendSendpository(input: ResendEmailInput, idempotencyKey: string): Promise<ProviderOutcome> {
   const apiKey = process.env["SENDPOSITORY_API_KEY"];
   if (!apiKey) return { kind: "rejected", error: "SENDPOSITORY_API_KEY is not configured" };
+  const senderEmail = input.sender.email.trim().toLowerCase().endsWith("@mail.eloogo.app")
+    ? input.sender.email.trim()
+    : "no-reply@mail.eloogo.app";
   const payload = {
-    from: fromHeader(input.sender.name, input.sender.email),
+    from: fromHeader(input.sender.name, senderEmail),
     to: [input.to.trim()],
     subject: cleanHeader(input.subject, 998),
     html: input.htmlContent,
