@@ -1,6 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authorizeTenantPermission } from "@/lib/server/authorization";
+import { sendResendEmail } from "@/lib/resend-email.server";
+
+function schoolEmailSender() {
+  const configured = process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>";
+  const match = configured.match(/^(.*?)\\s*<([^>]+)>$/);
+  return { name: (match?.[1] || "ElooGo").trim(), email: (match?.[2] || configured).trim() };
+}
+async function sendSchoolEmail(to: string, subject: string, htmlContent: string, idempotencyKey: string) {
+  return sendResendEmail({ to, subject, htmlContent, sender: schoolEmailSender(), idempotencyKey });
+}
 
 /**
  * Sends a student's portal credentials to the legal guardian.
@@ -16,8 +26,6 @@ export const sendStudentPortalAccess = createServerFn({ method: "POST" })
     code: z.string().min(6).max(40),
   }).parse(input))
   .handler(async ({ data }) => {
-    const apiKey = process.env["RESEND_API_KEY"];
-    if (!apiKey) return { ok: false as const, reason: "email_not_configured" as const };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
@@ -71,13 +79,9 @@ export const sendStudentPortalAccess = createServerFn({ method: "POST" })
       <p style="font-size:12px;line-height:1.6;color:#777">Conservez ces informations de manière confidentielle. Si vous n’êtes pas le responsable légal de cet élève, contactez directement l’établissement et ne partagez pas ce message.</p>
       </td></tr><tr><td style="padding:18px 28px;border-top:1px solid #eee;color:#999;font-size:11px">Message automatique envoyé par ElooGo pour le compte de ${schoolName}.</td></tr>
       </table></td></tr></table></body></html>`;
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [parentEmail], subject: "Accès au portail scolaire — " + tenant.name, html }),
-    });
-    if (!response.ok) {
-      console.error("school portal credential email failed", response.status, await response.text());
+    const delivery = await sendSchoolEmail(parentEmail, "Accès au portail scolaire — " + tenant.name, html, "school-student-portal-access-" + student.id + "-" + data.code);
+    if (!delivery.ok) {
+      console.error("school portal credential email failed", delivery.error);
       return { ok: false as const, reason: "email_delivery_failed" as const };
     }
     return { ok: true as const };
@@ -100,8 +104,6 @@ const attendanceNotificationSchema = z.object({
 export const notifySchoolAttendanceParents = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => attendanceNotificationSchema.parse(input))
   .handler(async ({ data }) => {
-    const apiKey = process.env["RESEND_API_KEY"];
-    if (!apiKey) return { sent: 0, skipped: data.entries.length, reason: "email_not_configured" as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: auth, error: authError } = await supabaseAdmin.auth.getUser(data.accessToken);
     if (authError || !auth.user) return { sent: 0, skipped: data.entries.length, reason: "unauthorized" as const };
@@ -158,15 +160,12 @@ export const notifySchoolAttendanceParents = createServerFn({ method: "POST" })
       const safeClass = escape(classRecord.title);
       const safeReason = escape(entry.reason ?? "");
       const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#f7f7f8;padding:28px 12px;font-family:Arial,sans-serif;color:#171717"><table role="presentation" width="100%"><tr><td align="center"><table role="presentation" width="100%" style="max-width:520px;background:#fff;border:1px solid #e8e8eb;border-radius:18px;overflow:hidden"><tr><td style="background:#111;padding:22px 26px;color:#fff;font-size:19px;font-weight:700">${safeSchool}</td></tr><tr><td style="padding:28px 26px"><p style="font-size:12px;color:#777;text-transform:uppercase;letter-spacing:1px">Information de vie scolaire</p><h1 style="font-size:22px">Signalement de présence</h1><p style="font-size:15px;line-height:1.6;color:#555">Bonjour, nous vous informons que <b>${safeStudent}</b>, en classe de <b>${safeClass}</b>, a été enregistré(e) comme <b>${statusLabel}</b> le ${data.date}.</p>${safeReason ? `<p style="font-size:14px;color:#555">Précision : ${safeReason}</p>` : ""}<p style="font-size:12px;color:#888">Pour toute question, veuillez contacter directement l’établissement.</p></td></tr><tr><td style="padding:16px 26px;border-top:1px solid #eee;color:#999;font-size:11px">Notification automatique envoyée par ElooGo pour ${safeSchool}.</td></tr></table></td></tr></table></body></html>`;
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: [parentEmail], subject: `Information scolaire — ${student.title}`, html }),
-      });
-      if (response.ok) {
+      const delivery = await sendSchoolEmail(parentEmail, `Information scolaire — ${student.title}`, html, "school-attendance-" + entry.student_id + "-" + data.date + "-" + entry.status);
+      if (delivery.ok) {
         await supabaseAdmin.from("school_parent_notification_log").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", logId!);
         sent++;
       } else {
-        console.error("school attendance parent email failed", response.status, await response.text());
+        console.error("school attendance parent email failed", delivery.error);
         await supabaseAdmin.from("school_parent_notification_log").update({ status: "failed" }).eq("id", logId!);
         skipped++;
       }
