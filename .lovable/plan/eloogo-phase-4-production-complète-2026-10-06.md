@@ -12,7 +12,7 @@ Document de référence actualisé le 26 novembre 2026. Les tarifs et droits ci-
 | Entreprise | Sur devis | Sur devis | Sur devis | Sur devis |
 
 - La facturation annuelle correspond à 10 mensualités (2 mois offerts).
-- Les plans Pro et Business ouvrent droit à un essai de 14 jours à la création d’un espace éligible. Aucun prélèvement automatique n’est déclenché à la fin de l’essai ; l’espace revient au plan Essentiel si le client ne souscrit pas.
+- Les plans Pro et Business ouvrent droit à un essai gratuit de 14 jours à la création de l’espace. Aucun prélèvement automatique n’est déclenché à la fin de l’essai. Aucun prélèvement automatique n’est déclenché à la fin de l’essai ; l’espace revient au plan Essentiel si le client ne souscrit pas.
 - Essentiel : gratuit, 2 utilisateurs, paiements en ligne non inclus, commission ElooGo de 0 %.
 - Pro : 5 utilisateurs, domaine personnalisé, suivi de livraison, paiements en ligne, Finance, Marketing et Audit ; commission ElooGo de 1,5 %.
 - Business : 25 utilisateurs, fonctionnalités Pro, multi-sites, retrait de la marque ElooGo, assistance prioritaire ; commission ElooGo de 0 %.
