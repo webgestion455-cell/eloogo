@@ -123,7 +123,7 @@ function buildGmailRaw(input: ResendEmailInput, senderEmail: string) {
     );
   }
   parts.push("--" + boundary + "--", "");
-  return base64Url(new TextEncoder().encode(headers.join("\r\n") + "\\r\\n\\r\\n" + parts.join("\r\n")));
+  return base64Url(new TextEncoder().encode(headers.join("\r\n") + "\r\n\r\n" + parts.join("\r\n")));
 }
 
 async function sendGmail(input: ResendEmailInput): Promise<ProviderOutcome> {
@@ -167,8 +167,11 @@ async function sendGmail(input: ResendEmailInput): Promise<ProviderOutcome> {
 async function sendSendpository(input: ResendEmailInput, idempotencyKey: string): Promise<ProviderOutcome> {
   const apiKey = process.env["SENDPOSITORY_API_KEY"];
   if (!apiKey) return { kind: "rejected", error: "SENDPOSITORY_API_KEY is not configured" };
+  const senderEmail = input.sender.email.trim().toLowerCase().endsWith("@mail.eloogo.app")
+    ? input.sender.email.trim()
+    : "no-reply@mail.eloogo.app";
   const payload = {
-    from: fromHeader(input.sender.name, input.sender.email),
+    from: fromHeader(input.sender.name, senderEmail),
     to: [input.to.trim()],
     subject: cleanHeader(input.subject, 998),
     html: input.htmlContent,
