@@ -23,7 +23,7 @@ export const Route = createFileRoute("/tarifs")({
 
 const FAQ = [
   ["Puis-je changer de plan ?", "Oui, à tout moment depuis votre dashboard, rubrique Abonnement."],
-  ["Le paiement en ligne est-il disponible ?", "Carte bancaire, PayPal et Mobile Money selon votre pays. Vos informations bancaires ne transitent jamais par ElooGo."],
+  ["Le paiement en ligne est-il disponible ?", "Mobile Money via FedaPay dans les régions prises en charge et PayPal uniquement lorsque ces moyens sont activés. Les disponibilités sont vérifiées au moment du paiement."],
   ["Puis-je utiliser mon propre domaine ?", "Oui, avec Pro et Business : connectez un domaine existant ou achetez-en un directement depuis votre dashboard."],
   ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée au niveau de la base de données."],
   ["Vous êtes un grand groupe ?", "Nous étudions vos volumes, vos sites et vos besoins d’intégration afin de proposer une offre sur devis."],
@@ -37,7 +37,7 @@ function Page() {
   const priceOf = (name: string) => prices?.find((x) => x.plan_code === code(name) && x.region === region);
   return (
     <MarketingLayout>
-      <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix adaptés à votre région. Essai Pro gratuit 14 jours, sans carte." />
+      <PageHero eyebrow="Tarifs" title="Simple. Transparent. Sans engagement." text="Commencez gratuitement, passez au plan supérieur quand votre activité grandit. Prix adaptés à votre région. Essai gratuit de 14 jours sur Pro et Business, selon éligibilité." />
       <div className="mb-10 flex justify-center px-4"><div className="inline-flex max-w-full flex-wrap justify-center rounded-full border p-1 text-sm">
         <button onClick={() => setYearly(false)} className={`rounded-full px-4 py-1.5 transition ${!yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Mensuel</button>
         <button onClick={() => setYearly(true)} className={`rounded-full px-4 py-1.5 transition ${yearly ? "bg-foreground text-background" : "text-muted-foreground"}`}>Annuel <span className="ml-1 rounded-full bg-pink px-1.5 py-0.5 text-[10px] font-semibold text-pink-foreground">2 mois offerts</span></button>
