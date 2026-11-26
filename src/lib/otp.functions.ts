@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendEmail } from "@/lib/email-delivery.server";
 
 /**
  * Sign-up email verification with a 4-digit code sent through the centralized ElooGo provider gateway (Brevo, Gmail, Sendpository).
@@ -36,7 +36,7 @@ async function sendOtpEmail(input: { to: string; subject: string; code: string; 
   const senderEmail = (match?.[2] || configuredFrom).trim();
   const senderName = (match?.[1] || "ElooGo").trim();
   const safeName = String(input.name || "").replace(/[<>&"']/g, "");
-  const result = await sendResendEmail({
+  const result = await sendEmail({
     to: input.to,
     subject: input.subject,
     htmlContent: otpEmail(input.code, safeName),
