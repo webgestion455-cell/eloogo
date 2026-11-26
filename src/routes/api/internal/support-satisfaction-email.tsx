@@ -45,7 +45,7 @@ export const Route=createFileRoute("/api/internal/support-satisfaction-email")({
   }).select("id").single();
   if(insertError||!survey)return Response.json({error:"Impossible de créer l’invitation de satisfaction."},{status:500});
   const from=(process.env.EMAIL_FROM||"support@eloogo.app").trim();
-  if(!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(from)){await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);return Response.json({error:"L’adresse d’expédition ElooGo n’est pas configurée."},{status:503});}
+  if(!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)){await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);return Response.json({error:"L’adresse d’expédition ElooGo n’est pas configurée."},{status:503});}
   const link="https://eloogo.app/support-satisfaction/"+token;
   const {data:brandSettings}=await db.from("platform_settings").select("email_brand_logo_url,email_default_title,email_default_signoff").eq("id",1).maybeSingle();
   const logo=typeof brandSettings?.email_brand_logo_url==="string"&&/^https:\/\//i.test(brandSettings.email_brand_logo_url)?brandSettings.email_brand_logo_url:"https://eloogo.app/icon-512.png";
