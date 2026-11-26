@@ -47,7 +47,7 @@ export async function runSchoolDailyMaintenance() {
       const attempts=Number(message.attempts??0)+1;
       const delayMinutes=Math.min(24*60,Math.pow(2,Math.min(attempts,10))*5);
       await supabaseAdmin.from("school_student_access_outbox").update({
-        status:attempts>=8?"failed":"pending",attempts,
+        status:attempts>=8 || delivery.error.includes("Delivery status is unknown") ? "failed" : "pending",attempts,
         next_attempt_at:new Date(Date.now()+delayMinutes*60*1000).toISOString(),
         last_error:delivery.error.slice(0,500),
       }).eq("id",message.id);
