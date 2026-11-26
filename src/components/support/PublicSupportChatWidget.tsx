@@ -41,7 +41,11 @@ export function PublicSupportChatWidget() {
     } catch { /* Browser storage can be disabled. */ }
   }, []);
   useEffect(() => {
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("supportChat") === "1") setOpen(true);
+    if (typeof window === "undefined") return;
+    const openAssistant = () => setOpen(true);
+    window.addEventListener("eloogo:open-assistant", openAssistant);
+    if (new URLSearchParams(window.location.search).get("supportChat") === "1") setOpen(true);
+    return () => window.removeEventListener("eloogo:open-assistant", openAssistant);
   }, []);
   const messages = useQuery({
     queryKey: ["eloogo-public-support-messages", token],
@@ -136,7 +140,7 @@ export function PublicSupportChatWidget() {
   const rows = (messages.data?.messages ?? []) as PublicSupportMessage[];
   const conversation = messages.data?.conversation;
   return <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-[1100] sm:bottom-5 sm:right-5">
-    {open && <section aria-label="Discussion avec le support ElooGo" className="pointer-events-auto fixed inset-0 z-[1101] flex h-[100dvh] w-screen flex-col overflow-hidden bg-background shadow-2xl sm:inset-auto sm:bottom-20 sm:right-5 sm:h-[min(78dvh,650px)] sm:w-[min(94vw,410px)] sm:rounded-2xl sm:border">
+    {open && <section aria-label="Discussion avec le support ElooGo" className="pointer-events-auto fixed inset-0 z-[1101] flex h-[100dvh] w-screen flex-col overflow-hidden bg-background shadow-2xl animate-rise sm:inset-auto sm:bottom-20 sm:right-5 sm:h-[min(78dvh,650px)] sm:w-[min(94vw,410px)] sm:rounded-2xl sm:border">
       <header className="flex shrink-0 items-center gap-3 bg-sidebar px-4 py-3 text-sidebar-foreground">
         <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl"><svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full"><rect width="48" height="48" rx="12" fill="#f1f5f9"/><path d="M14 17h20M14 24h14M14 31h10" stroke="#475569" strokeWidth="3" strokeLinecap="round"/></svg></span>
         <div className="min-w-0 flex-1"><p className="font-semibold">Support ElooGo</p><p className="text-xs text-sidebar-foreground/70">Réponse de notre équipe</p></div>

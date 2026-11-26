@@ -1,7 +1,7 @@
 import { openCookieSettings } from "@/components/CookieConsent";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Menu, X, ArrowRight } from "lucide-react";
+import { Menu, X, ArrowRight, ShieldCheck, LockKeyhole, KeyRound, Database } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/lib/theme";
@@ -86,11 +86,18 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
             <p className="max-w-xs text-sm text-muted-foreground">L'infrastructure SaaS qui donne à chaque entreprise son site, son dashboard et ses outils métier.</p>
 <a href="/developers/" className="block text-sm font-medium text-primary hover:underline">Développeurs &amp; API <span aria-hidden="true">↗</span></a>
           </div>
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-8">
+          <div className="grid grid-cols-3 gap-3 sm:gap-6">
             <FooterCol title="Produit" items={[["/fonctionnalites", "Fonctionnalités"], ["/tarifs", "Tarifs"], ["/securite", "Sécurité"], ["/trust", "Trust Center"], ["/status", "État des services"]]} />
             <FooterCol title="Secteurs" items={[["/secteurs", "Restaurants"], ["/secteurs", "Écoles"], ["/secteurs", "Cliniques"], ["/secteurs", "Hôtels"], ["/secteurs", "Tous les secteurs"]]} />
             <FooterCol title="Entreprise" items={[["/a-propos", "À propos"], ["/assistance", "Centre d’assistance"], ["/carrieres", "Carrières"], ["/partenaires", "Partenaires"], ["/contact", "Contact"], ["/auth", "Connexion"], ["/privacy", "Confidentialité"], ["/terms", "Conditions"]]} />
           </div>
+        </div>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-5 pb-7">
+          <Link to="/trust" className="mr-1 inline-flex items-center gap-1.5 text-xs font-semibold text-foreground hover:text-primary"><ShieldCheck className="h-4 w-4 text-emerald-600" /> Sécurité &amp; confiance</Link>
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><LockKeyhole className="h-3.5 w-3.5 text-emerald-600" /> HTTPS</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><KeyRound className="h-3.5 w-3.5 text-emerald-600" /> OTP / MFA</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><Database className="h-3.5 w-3.5 text-emerald-600" /> RLS</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground sm:text-xs"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Accès contrôlés</span>
         </div>
         <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
           <p>© {new Date().getFullYear()} ElooGo. Tous droits réservés.</p>
@@ -113,8 +120,8 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
 function FooterCol({ title, items }: { title: string; items: [string, string][] }) {
   return (
     <div className="min-w-0">
-      <p className="text-sm font-semibold">{title}</p>
-      <ul className="mt-3 space-y-2 break-words text-xs text-muted-foreground sm:text-sm">
+      <p className="text-xs font-semibold tracking-wide sm:text-sm">{title}</p>
+      <ul className="mt-3 space-y-2 break-words text-[11px] leading-5 text-muted-foreground sm:text-sm">
         {items.map(([to, l]) => <li key={l}><Link to={to} className="hover:text-foreground">{l}</Link></li>)}
       </ul>
     </div>
