@@ -448,7 +448,7 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (!["unpaid", "pending", "failed", "cancelled"].includes(order.payment_status ?? "")) {
       return { status: "unavailable" as const };
     }
-    if (!["card", "mobile_money"].includes(order.payment_method ?? "")) return { status: "unavailable" as const };
+    if (order.payment_method !== "mobile_money") return { status: "unavailable" as const };
     const tenant = Array.isArray(order.tenant) ? order.tenant[0] : order.tenant;
     if (!tenant?.id || !tenant.slug) throw new Error("Établissement introuvable.");
     const settings = (tenant.settings ?? {}) as Record<string, unknown>;
@@ -460,13 +460,12 @@ export const resumeOrderPayment = createServerFn({ method: "POST" })
     if (!configured.includes(order.payment_method)) return { status: "provider_unavailable" as const };
     const collectionMode = (order.payment_mode ?? settings.payment_collection_mode ?? "platform") as "platform" | "direct";
     const { data: secrets } = await db.from("tenant_payment_secrets")
-      .select("fedapay_secret_key,stripe_secret_key")
+      .select("fedapay_secret_key")
       .eq("tenant_id", tenant.id).maybeSingle();
-    const stripeKey = collectionMode === "platform" ? process.env["STRIPE_SECRET_KEY"] : secrets?.stripe_secret_key;
     const fedapayKey = collectionMode === "platform" ? process.env["FEDAPAY_SECRET_KEY"] : secrets?.fedapay_secret_key;
     const origin = trustedAppOrigin();
     const track = `${origin}/track/${encodeURIComponent(data.trackingToken)}`;
-    const cancel = `${origin}/s/${encodeURIComponent(tenant.slug)}?payment_cancelled=1&provider=${"fedapay"}&order_id=${encodeURIComponent(order.id)}&tracking_token=${encodeURIComponent(data.trackingToken)}`;
+    const cancel = `${origin}/s/${encodeURIComponent(tenant.slug)}?payment_cancelled=1&provider=fedapay&order_id=${encodeURIComponent(order.id)}&tracking_token=${encodeURIComponent(data.trackingToken)}`;
 
     if (!fedapayKey) return { status: "provider_unavailable" as const };
     const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], fedapayKey);
