@@ -33,13 +33,13 @@ function base64(bytes: Uint8Array) {
   return btoa(binary);
 }
 function base64Utf8(value: string) { return base64(new TextEncoder().encode(value)); }
-function base64Url(bytes: Uint8Array) { return base64(bytes).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, ""); }
+function base64Url(bytes: Uint8Array) { return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""); }
 function safeText(input: ResendEmailInput) {
   return input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 async function stableIdempotencyKey(input: ResendEmailInput) {
   if (input.idempotencyKey) return input.idempotencyKey.slice(0, 240);
-  const value = [input.to.trim().toLowerCase(), input.subject, input.htmlContent, safeText(input)].join("\\n");
+  const value = [input.to.trim().toLowerCase(), input.subject, input.htmlContent, safeText(input)].join("\n");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return "eloogo-email-" + Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -123,7 +123,7 @@ function buildGmailRaw(input: ResendEmailInput, senderEmail: string) {
     );
   }
   parts.push("--" + boundary + "--", "");
-  return base64Url(new TextEncoder().encode(headers.join("\\r\\n") + "\\r\\n\\r\\n" + parts.join("\\r\\n")));
+  return base64Url(new TextEncoder().encode(headers.join("\r\n") + "\\r\\n\\r\\n" + parts.join("\r\n")));
 }
 
 async function sendGmail(input: ResendEmailInput): Promise<ProviderOutcome> {
