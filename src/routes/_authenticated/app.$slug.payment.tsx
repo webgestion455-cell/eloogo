@@ -17,6 +17,7 @@ const searchSchema = z.object({
   plan: z.enum(["pro", "business"]).optional(),
   cycle: z.enum(["monthly", "yearly"]).default("monthly"),
   region: z.enum(["africa", "europe", "north_america", "world"]).default("africa"),
+  provider: z.enum(["paypal", "fedapay"]).optional(),
   domain: z.string().max(253).optional(),
   years: z.coerce.number().int().min(1).max(5).default(1),
   quantity: z.coerce.number().int().min(1).max(1000000).optional(),
@@ -48,7 +49,7 @@ function PaymentPage() {
     enabled: params.purpose === "domain" && Boolean(params.domain),
     retry: false,
   });
-  const [selected, setSelected] = useState<"paypal" | "fedapay">("fedapay");
+  const [selected, setSelected] = useState<"paypal" | "fedapay">(params.provider ?? "fedapay");
   const [busy, setBusy] = useState(false);
 
   const ready: Record<string, boolean> = {
