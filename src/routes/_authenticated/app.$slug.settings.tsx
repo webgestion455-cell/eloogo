@@ -344,23 +344,6 @@ function Settings() {
                     onChange={(e) => updatePaymentSecret("fedapayPublicKey", e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Stripe Clé Secrète (Live)</Label>
-                  <Input
-                    type="password"
-                    placeholder="Laissez vide pour conserver la clé actuelle"
-                    value={paymentSecrets.stripeSecretKey}
-                    onChange={(e) => updatePaymentSecret("stripeSecretKey", e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Stripe Clé Publique (Live)</Label>
-                  <Input
-                    placeholder="Laissez vide pour conserver la clé actuelle"
-                    value={paymentSecrets.stripePublishableKey}
-                    onChange={(e) => updatePaymentSecret("stripePublishableKey", e.target.value)}
-                  />
-                </div>
               </div>
               <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
                 <section className="space-y-3 rounded-xl border bg-background p-4 sm:col-span-2">
