@@ -648,8 +648,8 @@ const PM = [
 function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   const qc = useQueryClient();
   const cur = {
-    paypal: pm?.["paypal"] !== false,
-    fedapay: pm?.["fedapay"] === undefined ? pm?.["mobile_money"] !== false : pm["fedapay"] === true,
+    paypal: pm?.["paypal"] === true,
+    fedapay: pm?.["fedapay"] === undefined ? pm?.["mobile_money"] === true : pm["fedapay"] === true,
   };
   async function toggle(id: keyof typeof cur, on: boolean) {
     const { error } = await db.from("platform_settings").update({ payment_methods: { ...(pm ?? {}), [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);
