@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authorizeTenantPermission } from "@/lib/server/authorization";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendEmail } from "@/lib/email-delivery.server";
 
 function schoolEmailSender() {
   const configured = process.env["EMAIL_FROM_NOREPLY"] ?? "ElooGo <no-reply@eloogo.app>";
@@ -9,7 +9,7 @@ function schoolEmailSender() {
   return { name: (match?.[1] || "ElooGo").trim(), email: (match?.[2] || configured).trim() };
 }
 async function sendSchoolEmail(to: string, subject: string, htmlContent: string, idempotencyKey: string) {
-  return sendResendEmail({ to, subject, htmlContent, sender: schoolEmailSender(), idempotencyKey });
+  return sendEmail({ to, subject, htmlContent, sender: schoolEmailSender(), idempotencyKey });
 }
 
 /**
