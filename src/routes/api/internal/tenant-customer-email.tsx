@@ -158,7 +158,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       const html=sanitizeCustomerEmailHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
       const from=getTenantSenderAddress(tenant.slug);
-      if(!process.env.RESEND_API_KEY||!validEmail(from)) return Response.json({error:"L’envoi d’e-mails n’est pas configuré."},{status:503});
+      if(!validEmail(from)) return Response.json({error:"L’adresse d’expédition ElooGo n’est pas configurée."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
       if(parsedStart.success){
         recipient=parsedStart.data.customerEmail.trim().toLowerCase(); if(!validEmail(recipient)) return Response.json({error:"Adresse e-mail invalide."},{status:422});
