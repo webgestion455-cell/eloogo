@@ -22,11 +22,9 @@ export const Route = createFileRoute("/api/public/status")({
     handlers: {
       GET: async ({ request }) => {
         const requestStarted = Date.now();
-        const origin = new URL(request.url).origin;
         const supabaseUrl = process.env["SUPABASE_URL"];
         const publicKey = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
-        const [website, auth, database, storage] = await Promise.all([
-          probe(`${origin}/`),
+        const [auth, database, storage] = await Promise.all([
           supabaseUrl && publicKey ? probe(`${supabaseUrl}/auth/v1/health`, publicKey) : Promise.resolve({ status: "unknown", latencyMs: null, checkedAt: new Date().toISOString(), reason: "Contrôle non configuré." } as Probe),
           supabaseUrl && publicKey ? probe(`${supabaseUrl}/rest/v1/`, publicKey) : Promise.resolve({ status: "unknown", latencyMs: null, checkedAt: new Date().toISOString(), reason: "Contrôle non configuré." } as Probe),
           supabaseUrl && publicKey ? probe(`${supabaseUrl}/storage/v1/`, publicKey) : Promise.resolve({ status: "unknown", latencyMs: null, checkedAt: new Date().toISOString(), reason: "Contrôle non configuré." } as Probe),
@@ -49,8 +47,10 @@ export const Route = createFileRoute("/api/public/status")({
           } catch { /* Maintenance is reported only when the setting can be read. */ }
         }
 
-        // The endpoint is executing this request, so this response is a real API liveness check.
-        const api: Probe = { status: "operational", latencyMs: Date.now() - requestStarted, checkedAt: new Date().toISOString(), httpStatus: 200, reason: "Le point de contrôle API répond à cette requête." };
+        // This request reached the public ElooGo domain and its Worker; no recursive self-fetch is needed.
+        const requestProbe: Probe = { status: "operational", latencyMs: Date.now() - requestStarted, checkedAt: new Date().toISOString(), httpStatus: 200, reason: "Le domaine ElooGo et son point de contrôle ont répondu à cette requête." };
+        const website: Probe = { ...requestProbe, reason: "La page d’état et le point de contrôle API ont été servis sur le domaine public." };
+        const api: Probe = { ...requestProbe, reason: "Le Worker a exécuté et répondu à cette requête API." };
         const services = { public_site: website, authentication: auth, api, database, storage };
         const critical = [website, auth, api, database, storage];
         const majorCount = critical.filter((item) => item.status === "major_outage").length;
