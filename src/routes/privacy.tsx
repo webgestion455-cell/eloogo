@@ -73,7 +73,7 @@ const SECTIONS: LegalSection[] = [
     "ElooGo utilise le stockage nécessaire au fonctionnement : session de connexion, thème clair/sombre, panier et région de prix. Aucun cookie publicitaire n'est utilisé. Des outils de mesure de performance Cloudflare peuvent être chargés au niveau de l'infrastructure et traiter des informations techniques de consultation ; ils sont distincts des traceurs optionnels contrôlés par le bandeau de préférences.",
   ] },
   { title: "Transferts internationaux", body: [
-    "Certains prestataires peuvent traiter des données hors de votre pays. Ces transferts sont encadrés par des garanties appropriées (clauses contractuelles types ou équivalent).",
+    "Certains prestataires peuvent traiter des données hors de votre pays. Les pays de traitement, les mécanismes juridiques de transfert et les garanties contractuelles applicables à chaque prestataire doivent être documentés et validés avant toute affirmation de conformité spécifique.",
   ] },
   { title: "Mineurs", body: [
     "Le service s'adresse aux entreprises et à leurs équipes adultes. Les données d'élèves saisies par une école restent sous la responsabilité de l'établissement.",
