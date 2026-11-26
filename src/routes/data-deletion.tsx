@@ -172,7 +172,7 @@ function DataDeletionPage() {
             <h2 className="text-xl font-semibold">Accusé de réception et suivi</h2>
             <ol className="mt-4 space-y-3 text-sm leading-relaxed text-muted-foreground">
               <li><strong className="text-foreground">Réception :</strong> un accusé de réception est visé sous 7 jours ouvrés à l’adresse de contact communiquée.</li>
-              <li><strong className="text-foreground">Vérification :</strong> si des informations manquent ou si le titulaire du compte doit être confirmé, nous vous contactons sans vous demander de secret d’authentification.</li>
+              <li><strong className="text-foreground">Vérification :</strong> si des précisions sont nécessaires pour vérifier que vous êtes titulaire du compte, nous vous contactons sans vous demander de secret d’authentification.</li>
               <li><strong className="text-foreground">Traitement :</strong> la demande est traitée après vérification des informations nécessaires, dans les délais prévus par la réglementation applicable.</li>
               <li><strong className="text-foreground">Prolongation :</strong> si la demande est complexe, concerne plusieurs espaces ou nécessite des vérifications supplémentaires, le délai peut être prolongé. Nous vous en informons avec le motif et le calendrier estimé.</li>
               <li><strong className="text-foreground">Clôture :</strong> une confirmation vous est envoyée lorsque les opérations applicables sont terminées, avec les éventuelles exceptions de conservation légale.</li>
