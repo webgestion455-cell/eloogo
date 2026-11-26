@@ -426,6 +426,8 @@ export interface FileRoutesByFullPath {
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
   '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
   '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
+  '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
+  '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -484,6 +486,8 @@ export interface FileRoutesByTo {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
+  '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
   '/s/$slug/$page': typeof SSlugPageRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -544,6 +548,8 @@ export interface FileRoutesById {
   '/api/public/fedapay-webhook': typeof ApiPublicFedapayWebhookRoute
   '/api/public/paypal-return': typeof ApiPublicPaypalReturnRoute
   '/api/public/stripe-webhook': typeof ApiPublicStripeWebhookRoute
+  '/api/public/tiktok-auth': typeof ApiPublicTiktokAuthRoute
+  '/api/public/tiktok-callback': typeof ApiPublicTiktokCallbackRoute
   '/s/$slug_/$page': typeof SSlugPageRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/$slug/attendance': typeof AuthenticatedAppSlugAttendanceRoute
@@ -605,6 +611,8 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/public/tiktok-auth'
+    | '/api/public/tiktok-callback'
     | '/s/$slug/$page'
     | '/app/'
     | '/app/$slug/attendance'
@@ -661,6 +669,8 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/public/tiktok-auth'
+    | '/api/public/tiktok-callback'
     | '/s/$slug/$page'
     | '/app'
     | '/app/$slug/attendance'
@@ -719,6 +729,8 @@ export interface FileRouteTypes {
     | '/api/public/fedapay-webhook'
     | '/api/public/paypal-return'
     | '/api/public/stripe-webhook'
+    | '/api/public/tiktok-auth'
+    | '/api/public/tiktok-callback'
     | '/s/$slug_/$page'
     | '/_authenticated/app/'
     | '/_authenticated/app/$slug/attendance'
