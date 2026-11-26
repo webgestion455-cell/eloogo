@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-type Probe = { status: "operational" | "degraded" | "partial_outage" | "major_outage" | "unknown"; latencyMs: number | null; checkedAt: string; httpStatus?: number; reason?: string };
+type Probe = { status: "operational" | "degraded" | "partial_outage" | "major_outage" | "maintenance" | "unknown"; latencyMs: number | null; checkedAt: string; httpStatus?: number; reason?: string };
 
 async function probe(url: string, key?: string): Promise<Probe> {
   const checkedAt = new Date().toISOString();
@@ -35,20 +35,40 @@ export const Route = createFileRoute("/api/public/status")({
             : a.status === "unknown" || b.status === "unknown" ? "unknown" : "partial_outage";
           return { status, latencyMs: a.latencyMs === null || b.latencyMs === null ? null : Math.max(a.latencyMs, b.latencyMs), checkedAt: new Date().toISOString() };
         };
+        let maintenanceMessage: string | null = null;
+        let maintenanceActive = false;
+        const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+        if (supabaseUrl && serviceRoleKey) {
+          try {
+            const maintenanceResponse = await fetch(
+              supabaseUrl + "/rest/v1/platform_settings?id=eq.1&select=maintenance,maintenance_message",
+              { headers: { apikey: serviceRoleKey, Authorization: "Bearer " + serviceRoleKey }, signal: AbortSignal.timeout(5000) },
+            );
+            if (maintenanceResponse.ok) {
+              const rows = await maintenanceResponse.json() as { maintenance?: boolean; maintenance_message?: string | null }[];
+              maintenanceActive = rows[0]?.maintenance === true;
+              maintenanceMessage = rows[0]?.maintenance_message ?? null;
+            }
+          } catch { /* Maintenance state is shown only when it can be verified. */ }
+        }
+        const applyMaintenance = (item: Probe): Probe => maintenanceActive
+          ? { ...item, status: "maintenance", reason: maintenanceMessage || "Une maintenance est signalée par la configuration de la plateforme." }
+          : item;
         const services = {
-          public_site: website,
+          public_site: applyMaintenance(website),
           authentication: auth,
-          dashboard: combine(website, database),
-          api: { status: "operational", latencyMs: 0, checkedAt: new Date().toISOString(), reason: "Le point de contrôle API répond." } as Probe,
+          dashboard: applyMaintenance(combine(website, database)),
+          api: applyMaintenance({ status: "operational", latencyMs: 0, checkedAt: new Date().toISOString(), reason: "Le point de contrôle API répond." } as Probe),
           live_messaging: { status: "unknown", latencyMs: null, checkedAt: new Date().toISOString(), reason: "Aucun contrôle synthétique indépendant n’est encore configuré." } as Probe,
           payments: { status: "unknown", latencyMs: null, checkedAt: new Date().toISOString(), reason: "La présence de clés ne prouve pas qu’un paiement réel serait accepté." } as Probe,
           notifications: { status: "unknown", latencyMs: null, checkedAt: new Date().toISOString(), reason: "Aucun contrôle de livraison indépendant n’est encore configuré." } as Probe,
           storage,
         };
         const hasMajor = Object.values(services).some((x) => x.status === "major_outage");
+        const hasMaintenance = Object.values(services).some((x) => x.status === "maintenance");
         const hasPartial = Object.values(services).some((x) => x.status === "partial_outage" || x.status === "degraded");
-        const overall = hasMajor ? "major_outage" : hasPartial ? "partial_outage" : "unknown";
-        return Response.json({ checkedAt: new Date().toISOString(), overall, services, monitoringNote: "Les services sans contrôle indépendant sont affichés comme non vérifiés, jamais comme opérationnels par défaut." }, { headers: { "Cache-Control": "no-store" } });
+        const overall = hasMajor ? "major_outage" : hasPartial ? "partial_outage" : hasMaintenance ? "maintenance" : "unknown";
+        return Response.json({ checkedAt: new Date().toISOString(), overall, maintenanceMessage, services, monitoringNote: "Les services sans contrôle indépendant sont affichés comme non vérifiés, jamais comme opérationnels par défaut." }, { headers: { "Cache-Control": "no-store" } });
       },
     },
   },
