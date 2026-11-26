@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, ShieldCheck, Zap, Building2, Smartphone, CreditCard, Banknote, AlertCircle } from "lucide-react";
+import { Check, ShieldCheck, Zap, Building2, Smartphone, Banknote, AlertCircle } from "lucide-react";
 import { db, friendlyError } from "@/lib/db";
 import { useTenant } from "@/modules/tenant-context";
 import { PageHeader, Forbidden } from "@/components/PageHeader";
