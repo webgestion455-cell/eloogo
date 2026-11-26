@@ -114,7 +114,8 @@ export async function runSchoolDailyMaintenance() {
             .eq("id", reminderId);
           sent++;
         } else {
-          if (!previous && reminderId) await supabaseAdmin.from("school_invoice_reminders").delete().eq("id", reminderId);
+          if (delivery.error.includes("Delivery status is unknown") && reminderId) await supabaseAdmin.from("school_invoice_reminders").update({ last_sent_at: new Date().toISOString() }).eq("id", reminderId);
+          else if (!previous && reminderId) await supabaseAdmin.from("school_invoice_reminders").delete().eq("id", reminderId);
           skipped++;
           console.error("[school-cron] reminder delivery failed", tenant.id, invoice.id, delivery.error);
         }
