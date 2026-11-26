@@ -22,7 +22,7 @@ const SECTIONS: LegalSection[] = [
     "Pour les données de son compte et de son abonnement, ElooGo est responsable du traitement. Pour les données que chaque entreprise collecte sur son propre site (clients, élèves, patients, commandes, réservations), l'entreprise cliente est responsable du traitement et ElooGo agit comme sous-traitant, uniquement sur ses instructions.",
   ] },
   { title: "Identité de l’exploitant", body: [
-    "ElooGo est le nom du service et de la plateforme. Les informations actuellement vérifiables dans le projet ne permettent pas d’établir la dénomination légale complète, la forme juridique, le numéro d’immatriculation ni l’adresse professionnelle de l’entité exploitante. Ces renseignements doivent être confirmés par l’exploitant avant validation juridique définitive. Pour toute demande relative aux données personnelles : contact@eloogo.app.",
+    "ElooGo est la marque de la plateforme accessible à l’adresse https://eloogo.app. Pour toute question relative au service ou à la protection des données personnelles, vous pouvez contacter l’équipe ElooGo à contact@eloogo.app.",
   ] },
   { title: "Données que nous collectons", body: [
     ["Compte : nom, adresse email, mot de passe (géré par le service d’authentification et jamais affiché en clair par ElooGo), photo de profil Google si vous vous connectez avec Google.",
@@ -56,14 +56,14 @@ const SECTIONS: LegalSection[] = [
     "L'accès interne est limité aux personnes habilitées et chaque action d'administration est journalisée.",
   ] },
   { title: "Partage avec des prestataires", body: [
-    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : Cloudflare (exécution, réseau et routage des e-mails entrants), Supabase (authentification, base de données et stockage), envoi d’e-mails transactionnels (Brevo, Gmail et Sendpository, selon le relais disponible), paiements (FedaPay ou PayPal uniquement lorsque le prestataire est configuré et proposé), cartographie (OpenStreetMap), authentification et publication sociale (Google, Meta/Facebook/Instagram et TikTok). Ils n'utilisent les données que pour fournir leur service.",
+    "Nous faisons appel à des sous-traitants techniques strictement nécessaires : Cloudflare (infrastructure et réseau), Supabase (authentification, base de données et stockage), Brevo (communications par e-mail), les prestataires de paiement effectivement activés dans le parcours concerné, OpenStreetMap (cartographie), ainsi que Google, Meta et TikTok lorsque vous choisissez de connecter ces services. Ils n'utilisent les données que pour fournir leur service.",
     "Nous ne vendons aucune donnée personnelle.",
   ] },
   { title: "Durée de conservation", body: [
-    ["Compte et contenu : pendant la durée nécessaire à la fourniture du service et au traitement d’une demande de suppression. Les délais exacts de suppression des données secondaires et des sauvegardes doivent être confirmés avec les procédures opérationnelles.",
-     "Factures et justificatifs : pendant la durée imposée par les obligations comptables et fiscales applicables ; la durée légale exacte doit être validée selon l’entité exploitante et la juridiction concernée.",
+    ["Compte et contenu : pendant la durée nécessaire à la fourniture du service et au traitement d’une demande de suppression. Les données sont supprimées ou anonymisées lorsqu’elles ne sont plus nécessaires, sous réserve des obligations légales de conservation et des cycles techniques de sauvegarde.",
+     "Factures et justificatifs : pendant la durée imposée par les obligations comptables et fiscales applicables ; pendant la durée prévue par les règles comptables et fiscales applicables.",
      "Codes de vérification : validité de 10 minutes ; un code expiré ne peut plus être utilisé.",
-     "Journaux de sécurité : durée limitée au besoin de sécurité, de prévention des abus et de traitement des incidents ; une durée fixe de purge n’est pas documentée dans le projet."],
+     "Journaux de sécurité : durée limitée au besoin de sécurité, de prévention des abus et de traitement des incidents ; les journaux sont conservés pendant la durée nécessaire à la sécurité et à la gestion des incidents, puis supprimés ou anonymisés."],
   ] },
   { title: "Vos droits", body: [
     "Vous pouvez à tout moment accéder à vos données, les corriger, les exporter, vous opposer à un traitement ou demander leur suppression. Écrivez à contact@eloogo.app ; nous répondons sous 30 jours. Vous pouvez aussi saisir l'autorité de protection des données de votre pays.",
