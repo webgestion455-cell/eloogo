@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { buildNotificationEmail, safeNotificationPath } from "@/lib/notification-email-template";
-import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
+import { sendEmail, getTenantSenderAddress } from "@/lib/email-delivery.server";
 
 const payloadSchema = z.object({ notificationId: z.string().uuid(), platform: z.boolean().optional().default(false) });
 const validEmailAddress = (value: string) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim());
@@ -93,7 +93,7 @@ export const Route = createFileRoute("/api/internal/notification-email")({
           return new Response("email_sender_not_configured", { status: 503 });
         }
         const fromName = companyName.replace(/[<>\\r\\n"]/g, " ").trim().slice(0, 90) || "ElooGo";
-        const delivery = await sendResendEmail({
+        const delivery = await sendEmail({
           to, sender: { name: fromName, email: fromAddress },
           ...(!platformIdentity && tenantReplyTo && validEmailAddress(tenantReplyTo) ? { replyTo: { email: tenantReplyTo.trim() } } : {}),
           subject: email.subject,

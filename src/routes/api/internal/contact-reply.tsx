@@ -3,7 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
 import { formatMessageDateUtc } from "@/lib/message-date";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendEmail } from "@/lib/email-delivery.server";
 
 const schema = z.object({
   contactMessageId: z.string().uuid(),
@@ -105,7 +105,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
         const threadRows = threadHtml;
         const threadHtmlTable = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">' + threadRows + '</table>';
         const emailHtml = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>' + escapeEmail(safeSubject) + '</title><style type="text/css">.eloogo-message-body p{display:block!important;position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0 0 14px!important;padding:0!important;line-height:24px!important}.eloogo-message-body div{position:static!important;max-height:none!important;overflow:visible!important}.eloogo-message-body img{max-width:100%!important;height:auto!important}</style></head><body style="margin:0;padding:0;background:#ffffff;color:#2b2e2f;font-family:Georgia,Times New Roman,serif;font-size:14px;line-height:1.65;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#ffffff;"><tr><td align="center" style="padding:20px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse;"><tr><td align="center" style="padding:0 0 22px;"><img src="' + escapeEmail(brandLogo) + '" width="48" height="48" alt="ElooGo" style="display:block;width:48px;height:48px;object-fit:contain;border:0;"></td></tr><tr><td style="padding:0 0 18px;">' + threadHtmlTable + '</td></tr></table></td></tr></table></body></html>';
-        const result = await sendResendEmail({
+        const result = await sendEmail({
           to: contact.email,
           sender: { name: "ElooGo", email: fromAddress },
           subject: safeSubject,
@@ -115,8 +115,8 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
           idempotencyKey: "eloogo-contact-reply-" + parsed.data.contactMessageId + "-" + Date.now(),
         });
         if (!result.ok) {
-          await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, delivery_status: "failed", delivery_error: String(result.error || "Échec Resend").slice(0, 500) });
-          return Response.json({ error: "Resend n’a pas pu envoyer l’e-mail. Vérifiez la configuration et réessayez." }, { status: 502 });
+          await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, delivery_status: "failed", delivery_error: String(result.error || "Échec de l’envoi").slice(0, 500) });
+          return Response.json({ error: "Le service d’envoi n’a pas pu envoyer l’e-mail. Vérifiez la configuration et réessayez." }, { status: 502 });
         }
         const { error: historyError } = await db.from("contact_message_replies").insert({ contact_message_id: contact.id, author_id: user.id, body_html: "[[ELOOGO_HTML_V1]]:" + htmlBody, body_text: textBody, author_name: senderName, author_avatar_url: senderAvatar, provider_message_id: result.id || null, delivery_status: "sent" });
         if (historyError) return Response.json({ error: "E-mail envoyé, mais l’enregistrement de l’historique a échoué. Contactez l’administrateur." }, { status: 502 });

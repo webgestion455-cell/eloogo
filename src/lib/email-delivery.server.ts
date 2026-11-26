@@ -1,16 +1,16 @@
-export type ResendAttachment = { name: string; content: string; type?: string };
-export type ResendEmailInput = {
+export type EmailAttachment = { name: string; content: string; type?: string };
+export type EmailInput = {
   to: string;
   subject: string;
   htmlContent: string;
   textContent?: string;
   sender: { name: string; email: string };
   replyTo?: { name?: string; email: string };
-  attachment?: ResendAttachment[];
+  attachment?: EmailAttachment[];
   headers?: Record<string, string>;
   idempotencyKey?: string;
 };
-export type ResendEmailResult =
+export type EmailResult =
   | { ok: true; id: string }
   | { ok: false; status?: number; error: string };
 
@@ -34,10 +34,10 @@ function base64(bytes: Uint8Array) {
 }
 function base64Utf8(value: string) { return base64(new TextEncoder().encode(value)); }
 function base64Url(bytes: Uint8Array) { return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""); }
-function safeText(input: ResendEmailInput) {
+function safeText(input: EmailInput) {
   return input.textContent || input.htmlContent.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
-async function stableIdempotencyKey(input: ResendEmailInput) {
+async function stableIdempotencyKey(input: EmailInput) {
   if (input.idempotencyKey) return input.idempotencyKey.slice(0, 240);
   const value = [input.to.trim().toLowerCase(), input.subject, input.htmlContent, safeText(input)].join("\n");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -54,7 +54,7 @@ async function responseError(response: Response) {
   } catch { return (raw || "provider_rejected").slice(0, 500); }
 }
 
-async function sendBrevo(input: ResendEmailInput, idempotencyKey: string): Promise<ProviderOutcome> {
+async function sendBrevo(input: EmailInput, idempotencyKey: string): Promise<ProviderOutcome> {
   const apiKey = process.env["BREVO_API_KEY"];
   if (!apiKey) return { kind: "rejected", error: "BREVO_API_KEY is not configured" };
   const senderEmail = input.sender.email.trim();
@@ -84,7 +84,7 @@ async function sendBrevo(input: ResendEmailInput, idempotencyKey: string): Promi
   }
 }
 
-function buildGmailRaw(input: ResendEmailInput, senderEmail: string) {
+function buildGmailRaw(input: EmailInput, senderEmail: string) {
   const boundary = "eloogo_" + crypto.randomUUID().replace(/-/g, "");
   const alt = boundary + "_alt";
   const headers = [
@@ -126,7 +126,7 @@ function buildGmailRaw(input: ResendEmailInput, senderEmail: string) {
   return base64Url(new TextEncoder().encode(headers.join("\r\n") + "\r\n\r\n" + parts.join("\r\n")));
 }
 
-async function sendGmail(input: ResendEmailInput): Promise<ProviderOutcome> {
+async function sendGmail(input: EmailInput): Promise<ProviderOutcome> {
   const clientId = process.env["GMAIL_CLIENT_ID"];
   const clientSecret = process.env["GMAIL_CLIENT_SECRET"];
   const refreshToken = process.env["GMAIL_REFRESH_TOKEN"];
@@ -164,7 +164,7 @@ async function sendGmail(input: ResendEmailInput): Promise<ProviderOutcome> {
   }
 }
 
-async function sendSendpository(input: ResendEmailInput, idempotencyKey: string): Promise<ProviderOutcome> {
+async function sendSendpository(input: EmailInput, idempotencyKey: string): Promise<ProviderOutcome> {
   const apiKey = process.env["SENDPOSITORY_API_KEY"];
   if (!apiKey) return { kind: "rejected", error: "SENDPOSITORY_API_KEY is not configured" };
   const senderEmail = input.sender.email.trim().toLowerCase().endsWith("@mail.eloogo.app")
@@ -201,7 +201,7 @@ async function sendSendpository(input: ResendEmailInput, idempotencyKey: string)
  * A provider's explicit rejection triggers the next provider. A network failure
  * after a send request is ambiguous, so failover stops to prevent duplicate OTPs.
  */
-export async function sendResendEmail(input: ResendEmailInput): Promise<ResendEmailResult> {
+export async function sendEmail(input: EmailInput): Promise<EmailResult> {
   const senderEmail = input.sender.email.trim();
   const recipient = input.to.trim();
   if (!validEmail(senderEmail) || !validEmail(recipient))
@@ -229,10 +229,6 @@ export async function sendResendEmail(input: ResendEmailInput): Promise<ResendEm
   }
   return { ok: false, error: failures.join(" | ").slice(0, 1000) || "All email providers failed" };
 }
-
-/** Legacy alias retained so existing SaaS call sites use the centralized failover gateway. */
-export const sendEmail = sendResendEmail;
-
 /** Use the dedicated verified tenant mail subdomain. Tenant branding stays in the From display name; replies go to the tenant's configured address. */
 export function getTenantSenderAddress(slug: string): string {
   const localPart = String(slug || "")

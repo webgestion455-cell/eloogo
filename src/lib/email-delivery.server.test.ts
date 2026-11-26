@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
+import { sendEmail, getTenantSenderAddress } from "@/lib/email-delivery.server";
 import { resolveCustomerDisplayName } from "@/lib/customer-email-identity";
 
 const input = () => ({
@@ -19,7 +19,7 @@ describe("central outbound email gateway", () => {
     vi.stubEnv("BREVO_API_KEY", "brevo_test_key");
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ messageId: "<brevo-123>" }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
-    const result = await sendResendEmail(input());
+    const result = await sendEmail(input());
     expect(result).toEqual({ ok: true, id: "<brevo-123>" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("https://api.brevo.com/v3/smtp/email");
@@ -45,7 +45,7 @@ describe("central outbound email gateway", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "gmail-access" }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ id: "gmail-message-1" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const result = await sendResendEmail(input());
+    const result = await sendEmail(input());
     expect(result).toEqual({ ok: true, id: "gmail-message-1" });
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
       "https://api.brevo.com/v3/smtp/email",
@@ -68,7 +68,7 @@ describe("central outbound email gateway", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ id: "sendpository-message-1" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const result = await sendResendEmail(input());
+    const result = await sendEmail(input());
     expect(result).toEqual({ ok: true, id: "sendpository-message-1" });
     expect(fetchMock.mock.calls[2][0]).toBe("https://api.sendpository.com/v1/emails");
     expect(fetchMock.mock.calls[2][1].headers).toMatchObject({
@@ -86,7 +86,7 @@ describe("central outbound email gateway", () => {
     vi.stubEnv("SENDPOSITORY_API_KEY", "sp_test_key");
     const fetchMock = vi.fn().mockRejectedValue(new Error("socket timeout"));
     vi.stubGlobal("fetch", fetchMock);
-    const result = await sendResendEmail(input());
+    const result = await sendEmail(input());
     expect(result.ok).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -95,7 +95,7 @@ describe("central outbound email gateway", () => {
     vi.stubEnv("BREVO_API_KEY", "brevo_test_key");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const result = await sendResendEmail({ ...input(), to: "invalid" });
+    const result = await sendEmail({ ...input(), to: "invalid" });
     expect(result).toEqual({ ok: false, error: "Invalid sender or recipient email address" });
     expect(fetchMock).not.toHaveBeenCalled();
   });

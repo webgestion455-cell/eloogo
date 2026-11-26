@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
-import { sendResendEmail, getTenantSenderAddress } from "@/lib/resend-email.server";
+import { sendEmail, getTenantSenderAddress } from "@/lib/email-delivery.server";
 
 type EmailPayload = { to: string; subject: string; html: string; senderName?: string; senderEmail?: string; replyTo?: string };
 function escapeHtml(value: unknown): string {
@@ -21,7 +21,7 @@ function safeHttpsUrl(value?: string | null): string | null {
 async function sendEmail({ to, subject, html, senderName, senderEmail, replyTo }: EmailPayload) {
   const fromAddress = senderEmail || process.env["EMAIL_FROM"] || "no-reply@eloogo.app";
   const fromName = (senderName ? senderName.trim() : "ElooGo").replace(/[\\r\\n<>"]/g, "").slice(0, 120);
-  const result = await sendResendEmail({
+  const result = await sendEmail({
     to, subject, htmlContent: html,
     sender: { name: fromName, email: fromAddress },
     ...(replyTo && validEmailAddress(replyTo) ? { replyTo: { email: replyTo.trim() } } : {}),

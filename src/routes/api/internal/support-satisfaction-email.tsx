@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { authorizePlatformSupport } from "@/lib/server/authorization";
-import { sendResendEmail } from "@/lib/resend-email.server";
+import { sendEmail } from "@/lib/email-delivery.server";
 
 const adminDb=db as any;
 const schema=z.object({conversationId:z.string().uuid().optional(),publicConversationId:z.string().uuid().optional()}).refine(v=>Boolean(v.conversationId)!==Boolean(v.publicConversationId));
@@ -52,7 +52,7 @@ export const Route=createFileRoute("/api/internal/support-satisfaction-email")({
   const senderTitle=String(brandSettings?.email_default_title||"Équipe ElooGo").slice(0,120);
   const signoff=String(brandSettings?.email_default_signoff||"Cordialement,").slice(0,120);
   const html='<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:28px 14px;background:#fff;color:#202124;font-family:Georgia,Times New Roman,serif"><main style="max-width:560px;margin:auto"><p style="text-align:center;margin:0 0 26px"><img src="'+esc(logo)+'" width="52" height="52" alt="ElooGo" style="width:52px;height:52px;object-fit:contain"></p><h1 style="font-size:22px;line-height:1.35;font-weight:600">Bonjour '+esc(recipientName)+',</h1><p style="font-size:15px;line-height:1.7">Votre demande « '+esc(subject.slice(0,180))+' » a été clôturée. Pour nous aider à améliorer notre accompagnement, pourriez-vous partager votre avis ?</p><p style="margin:28px 0"><a href="'+esc(link)+'" style="display:inline-block;padding:13px 22px;border-radius:7px;background:#6d4aff;color:#fff;text-decoration:none;font-family:Arial,sans-serif;font-weight:700">Évaluer mon expérience</a></p><p style="font-size:12px;line-height:1.6;color:#667085">Ce lien est personnel et valable 30 jours. Une seule réponse peut être envoyée.</p><p style="margin-top:28px;font-size:14px;line-height:1.7">'+esc(signoff)+'<br/>'+esc(senderTitle)+'<br/>ElooGo</p></main></body></html>';
-  const delivery=await sendResendEmail({to:recipient,sender:{name:"ElooGo Support",email:from},subject:"ElooGo | Votre avis sur notre assistance",htmlContent:html,textContent:"Bonjour "+recipientName+", votre demande a été clôturée. Partagez votre avis : "+link+" (lien valable 30 jours).",headers:{"X-ElooGo-Survey-ID":survey.id},idempotencyKey:"eloogo-support-survey-"+survey.id});
+  const delivery=await sendEmail({to:recipient,sender:{name:"ElooGo Support",email:from},subject:"ElooGo | Votre avis sur notre assistance",htmlContent:html,textContent:"Bonjour "+recipientName+", votre demande a été clôturée. Partagez votre avis : "+link+" (lien valable 30 jours).",headers:{"X-ElooGo-Survey-ID":survey.id},idempotencyKey:"eloogo-support-survey-"+survey.id});
   if(!delivery.ok){await adminDb.from("eloogo_support_satisfaction_surveys").delete().eq("id",survey.id);return Response.json({error:"Le système d’envoi ElooGo n’a pas pu envoyer l’invitation."},{status:502});}
   return Response.json({ok:true,sent:true,emailId:delivery.id||null});
  }}}

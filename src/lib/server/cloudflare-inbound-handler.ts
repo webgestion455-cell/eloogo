@@ -41,7 +41,7 @@ async function notifyPlatformEmailRecipients(conversationId: string, senderName:
     .in("user_id", rows.map((row) => row.user_id))
     .in("action_url", rows.map((row) => row.action_url));
   if (lookupError) {
-    console.error("[resend-inbound] platform email notification lookup failed", { error: lookupError.message, mailboxView, department });
+    console.error("[cloudflare-email-routing] platform email notification lookup failed", { error: lookupError.message, mailboxView, department });
     return false;
   }
   const existingKeys = new Set((existing || []).map((row) => row.user_id + "|" + row.action_url));
@@ -49,7 +49,7 @@ async function notifyPlatformEmailRecipients(conversationId: string, senderName:
   if (!pendingRows.length) return true;
   const { error } = await db.from("platform_notifications").insert(pendingRows);
   if (error) {
-    console.error("[resend-inbound] platform email notification insert failed", { error: error.message, mailboxView, department });
+    console.error("[cloudflare-email-routing] platform email notification insert failed", { error: error.message, mailboxView, department });
     return false;
   }
   return true;
@@ -65,14 +65,14 @@ async function notifyTenantCustomerEmailRecipients(
   const { data: tenant, error: tenantError } = await db.from("tenants")
     .select("id,slug,created_by").eq("id", tenantId).maybeSingle();
   if (tenantError || !tenant) {
-    console.error("[resend-inbound] tenant reply notification tenant lookup failed", { tenantId, error: tenantError?.message });
+    console.error("[cloudflare-email-routing] tenant reply notification tenant lookup failed", { tenantId, error: tenantError?.message });
     return false;
   }
 
   const { data: members, error: membersError } = await db.from("tenant_members")
     .select("user_id").eq("tenant_id", tenantId);
   if (membersError) {
-    console.error("[resend-inbound] tenant reply notification member lookup failed", { tenantId, error: membersError.message });
+    console.error("[cloudflare-email-routing] tenant reply notification member lookup failed", { tenantId, error: membersError.message });
     return false;
   }
 
@@ -90,7 +90,7 @@ async function notifyTenantCustomerEmailRecipients(
     .eq("entity_id", messageId)
     .in("user_id", userIds);
   if (lookupError) {
-    console.error("[resend-inbound] tenant reply notification dedupe lookup failed", { tenantId, messageId, error: lookupError.message });
+    console.error("[cloudflare-email-routing] tenant reply notification dedupe lookup failed", { tenantId, messageId, error: lookupError.message });
     return false;
   }
 
@@ -110,7 +110,7 @@ async function notifyTenantCustomerEmailRecipients(
 
   const { error: insertError } = await db.from("notifications").insert(rows);
   if (insertError) {
-    console.error("[resend-inbound] tenant reply notification insert failed", { tenantId, messageId, error: insertError.message });
+    console.error("[cloudflare-email-routing] tenant reply notification insert failed", { tenantId, messageId, error: insertError.message });
     return false;
   }
   return true;
@@ -136,7 +136,7 @@ async function storeParsedInboundEmailAttachments(files: any[], emailId: string,
     if (error) {
       // An inline signature image or one rejected by storage must never cause the
       // customer's entire email reply to be rejected. Keep the text and other files.
-      console.warn("[resend-inbound] attachment skipped; preserving email body", {
+      console.warn("[cloudflare-email-routing] attachment skipped; preserving email body", {
         emailId,
         scope,
         mime,
@@ -212,15 +212,15 @@ function safeEmailHtml(html: string, text: string) {
     .slice(0, 18000);
 }
 
-export async function handleResendInboundRequest(request: Request) {
+export async function handleCloudflareInboundRequest(request: Request) {
         const rawBody = new Uint8Array(await request.arrayBuffer());
-        const secret = process.env.RESEND_WEBHOOK_SECRET || "";
+        const secret = process.env.CLOUDFLARE_EMAIL_ROUTING_SECRET || "";
         const suppliedSecret = request.headers.get("x-eloogo-inbound-secret") || "";
         if (!secret || !constantTimeEqual(secret, suppliedSecret)) return Response.json({ error: "Unauthorized inbound email" }, { status: 401 });
         if (!rawBody.length || rawBody.length > 30 * 1024 * 1024) return Response.json({ error: "Invalid message size" }, { status: 413 });
         let parsed: any;
         try { parsed = await new PostalMime().parse(rawBody); }
-        catch (error) { console.error("[resend-inbound] MIME parse failed", error); return Response.json({ error: "Invalid MIME message" }, { status: 400 }); }
+        catch (error) { console.error("[cloudflare-email-routing] MIME parse failed", error); return Response.json({ error: "Invalid MIME message" }, { status: 400 }); }
         const envelopeTo = (request.headers.get("x-eloogo-envelope-to") || "").trim().toLowerCase();
         const envelopeFrom = (request.headers.get("x-eloogo-envelope-from") || "").trim().toLowerCase();
         const originalMessageId = String(parsed.messageId || "").trim();
@@ -264,7 +264,7 @@ export async function handleResendInboundRequest(request: Request) {
           const { data: conversation, error: lookupError } = await db.from("platform_customer_email_conversations").select("id,customer_name,customer_email,subject,department").eq("id", conversationId).maybeSingle();
           if (lookupError) return Response.json({ error: "Platform conversation lookup failed" }, { status: 500 });
           if (!conversation) {
-            console.warn("[resend-inbound] platform conversation not found", { emailId, conversationId });
+            console.warn("[cloudflare-email-routing] platform conversation not found", { emailId, conversationId });
             return Response.json({ ok: true, ignored: true, reason: "platform-conversation-not-found" });
           }
           const primaryEmail = String(conversation.customer_email || "").trim().toLowerCase();
@@ -276,7 +276,7 @@ export async function handleResendInboundRequest(request: Request) {
           // is explicitly present in CC and both addresses belong to the same domain.
           const authorizedDelegate = Boolean(primaryEmail && ccRecipients.includes(primaryEmail) && senderDomain && senderDomain === primaryDomain);
           if (primaryEmail !== sender && !authorizedDelegate) {
-            console.warn("[resend-inbound] platform reply sender not authorized", { emailId, conversationId, sender, primaryEmail, ccRecipients });
+            console.warn("[cloudflare-email-routing] platform reply sender not authorized", { emailId, conversationId, sender, primaryEmail, ccRecipients });
             return Response.json({ ok: true, ignored: true, reason: "platform-sender-not-authorized" });
           }
           const { data: duplicate } = await db.from("platform_customer_email_messages").select("id").eq("provider_message_id", emailId).maybeSingle();
@@ -289,7 +289,7 @@ export async function handleResendInboundRequest(request: Request) {
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
           let attachments:any[]=[];
           try { attachments=await storeParsedInboundEmailAttachments(received.attachments, emailId,"platform","eloogo",conversation.id); }
-          catch(error) { console.error("[resend-inbound] platform attachment processing failed; preserving email body", error); }
+          catch(error) { console.error("[cloudflare-email-routing] platform attachment processing failed; preserving email body", error); }
           if (!textBody.trim() && !attachments.length) return Response.json({ ok: true, ignored: true });
           if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
@@ -334,14 +334,14 @@ export async function handleResendInboundRequest(request: Request) {
             updated_at: now,
           }).select("id,customer_name,customer_email,subject").single();
           if (conversationError || !conversation) {
-            console.error("[resend-inbound] mailbox conversation creation failed", { emailId, mailbox: mailboxTarget.address, error: conversationError?.message });
+            console.error("[cloudflare-email-routing] mailbox conversation creation failed", { emailId, mailbox: mailboxTarget.address, error: conversationError?.message });
             return Response.json({ error: "Unable to create mailbox conversation" }, { status: 500 });
           }
           try {
             attachments = await storeParsedInboundEmailAttachments(received.attachments, emailId, "platform", "eloogo", conversation.id);
           } catch (error) {
             await db.from("platform_customer_email_conversations").delete().eq("id", conversation.id);
-            console.error("[resend-inbound] mailbox attachment persistence failed", error);
+            console.error("[cloudflare-email-routing] mailbox attachment persistence failed", error);
             return Response.json({ error: "Unable to store email attachments; retry delivery" }, { status: 502 });
           }
           if (!textBody.trim() && !attachments.length) {
@@ -364,7 +364,7 @@ export async function handleResendInboundRequest(request: Request) {
           });
           if (insertError) {
             await db.from("platform_customer_email_conversations").delete().eq("id", conversation.id);
-            console.error("[resend-inbound] mailbox message persistence failed", { emailId, error: insertError.message });
+            console.error("[cloudflare-email-routing] mailbox message persistence failed", { emailId, error: insertError.message });
             return Response.json({ error: "Unable to save inbound mailbox email" }, { status: 500 });
           }
           const notificationQueued = await notifyPlatformEmailRecipients(conversation.id, senderName, subject, mailboxTarget.department, true);
@@ -383,7 +383,7 @@ export async function handleResendInboundRequest(request: Request) {
           const primaryDomain = primaryEmail.split("@")[1] || "";
           const authorizedDelegate = Boolean(primaryEmail && ccRecipients.includes(primaryEmail) && senderDomain && senderDomain === primaryDomain);
           if (primaryEmail !== sender && !authorizedDelegate) {
-            console.warn("[resend-inbound] customer reply sender not authorized", { emailId, conversationId, sender, primaryEmail, ccRecipients });
+            console.warn("[cloudflare-email-routing] customer reply sender not authorized", { emailId, conversationId, sender, primaryEmail, ccRecipients });
             return Response.json({ ok: true, ignored: true, reason: "customer-sender-not-authorized" });
           }
           const { data: duplicate } = await db.from("tenant_customer_email_messages")
@@ -406,7 +406,7 @@ export async function handleResendInboundRequest(request: Request) {
           let textBody = stripQuotedReply(rawText || rawHtml.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/(p|div|li)\s*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " "));
           let attachments:any[]=[];
           try { attachments=await storeParsedInboundEmailAttachments(received.attachments, emailId,"tenant",conversation.tenant_id,conversation.id); }
-          catch(error) { console.error("[resend-inbound] tenant attachment processing failed; preserving email body", error); }
+          catch(error) { console.error("[cloudflare-email-routing] tenant attachment processing failed; preserving email body", error); }
           if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "") && !attachments.length) return Response.json({ ok: true, ignored: true, reason: "empty-after-quote-removal" });
           if (!textBody.trim()) textBody="Le client a envoyé "+attachments.length+" pièce(s) jointe(s).";
           const htmlBody = safeEmailHtml(rawHtml, textBody).slice(0, 18000);
@@ -456,7 +456,7 @@ export async function handleResendInboundRequest(request: Request) {
           }
           if (expectedEmail !== sender && !senderUserId) return Response.json({ ok: true, ignored: true });
           if (!senderUserId) return Response.json({ ok: true, ignored: true });
-          const marker = "<!--resend-inbound-id:" + emailId.replace(/[^a-zA-Z0-9_-]/g, "") + "-->";
+          const marker = "<!--cloudflare-email-routing-id:" + emailId.replace(/[^a-zA-Z0-9_-]/g, "") + "-->";
           const { data: duplicate } = await db.from("eloogo_support_messages").select("id").eq("conversation_id", conversationId).like("body", "%" + marker + "%").limit(1).maybeSingle();
           if (duplicate) return Response.json({ ok: true, duplicate: true });
           const rawText = String(received.text || "");
@@ -484,7 +484,7 @@ export async function handleResendInboundRequest(request: Request) {
         const contactDomain = contactEmail.split("@")[1] || "";
         const authorizedDelegate = Boolean(contactEmail && ccRecipients.includes(contactEmail) && senderDomain && senderDomain === contactDomain);
         if (contactEmail !== sender && !authorizedDelegate) {
-          console.warn("[resend-inbound] contact reply sender not authorized", { emailId, contactId, sender, contactEmail, ccRecipients });
+          console.warn("[cloudflare-email-routing] contact reply sender not authorized", { emailId, contactId, sender, contactEmail, ccRecipients });
           return Response.json({ ok: true, ignored: true, reason: "contact-sender-not-authorized" });
         }
 
