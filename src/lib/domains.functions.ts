@@ -46,7 +46,7 @@ export const quoteDomain = createServerFn({ method: "POST" })
 /** Re-checks server-side, creates a pending order row, then a payment session. Registration happens only after payment confirmation. */
 export const purchaseDomain = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["stripe", "paypal", "fedapay"]) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ tenantId: z.string().uuid(), domain: host, years: z.number().int().min(1).max(5).default(1), provider: z.enum(["paypal", "fedapay"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: ok } = await context.supabase.rpc("has_tenant_permission", { _tenant: data.tenantId, _perm: "settings.manage" });
     if (!ok) throw new Error("forbidden");
@@ -57,12 +57,10 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     if (!(feats as Record<string, unknown> | null)?.["custom_domain"]) return { status: "plan_required" as const };
     const { visibleMethods } = await import("./payment-visibility.server");
     const vis = await visibleMethods();
-    if (!(data.provider === "stripe" ? vis.stripe : data.provider === "paypal" ? vis.paypal : vis.fedapay)) return { status: "provider_not_configured" as const };
-    const providerConfigured = data.provider === "stripe"
-      ? Boolean(process.env["STRIPE_SECRET_KEY"] && process.env["STRIPE_WEBHOOK_SECRET"])
-      : data.provider === "paypal"
-        ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
-        : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
+    if (!(data.provider === "paypal" ? vis.paypal : vis.fedapay)) return { status: "provider_not_configured" as const };
+    const providerConfigured = data.provider === "paypal"
+      ? Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"])
+      : Boolean(process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]);
     if (!providerConfigured) return { status: "provider_not_configured" as const };
     const reg = await import("./registrar.server");
     if (!reg.registrarConfigured()) return { status: "not_configured" as const };
@@ -85,18 +83,6 @@ export const purchaseDomain = createServerFn({ method: "POST" })
     const email = (context.claims as { email?: string } | undefined)?.email;
     const fail = (where: string, status: number, body: unknown) => { const b = body && typeof body === "object" ? body as Record<string, any> : {}; const message = String(b.message ?? b.errors?.[0]?.message ?? "unknown").slice(0, 160); console.error(`${where} [${status}]`, { providerMessage: message }); return { status: "provider_error" as const }; };
 
-    if (data.provider === "stripe") {
-      const key = process.env["STRIPE_SECRET_KEY"]; if (!key) return { status: "provider_not_configured" as const };
-      const body = new URLSearchParams({ mode: "payment", "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
-        "line_items[0][price_data][unit_amount]": String(Math.round(total * 100)), "line_items[0][price_data][product_data][name]": label,
-        client_reference_id: data.tenantId, "metadata[type]": "domain", "metadata[tenant_id]": data.tenantId, "metadata[domain_id]": String(id), "metadata[price_usd]": String(total), "metadata[years]": String(data.years),
-        ...(email ? { customer_email: email } : {}),
-        success_url: `${origin}/paiement/succes?session_id={CHECKOUT_SESSION_ID}&retry_to=${encodeURIComponent(retryTo)}`, cancel_url: `${origin}/paiement/annule?retry_to=${encodeURIComponent(retryTo)}` });
-      const r = await fetch("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": `${ref}-${total}-${Math.floor(Date.now() / 60000)}` }, body });
-      const j = (await r.json().catch(() => ({}))) as { url?: string };
-      if (!r.ok || !j.url) return fail("stripe domain", r.status, j);
-      return { status: "redirect" as const, url: j.url };
-    }
     if (data.provider === "paypal") {
       const cid = process.env["PAYPAL_CLIENT_ID"], secret = process.env["PAYPAL_CLIENT_SECRET"]; if (!cid || !secret) return { status: "provider_not_configured" as const };
       const base = process.env["PAYPAL_ENV"] === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
