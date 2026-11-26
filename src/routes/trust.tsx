@@ -67,6 +67,7 @@ function Page() {
           <h2 className="text-xl font-semibold">Prestataires techniques</h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">L’infrastructure s’appuie notamment sur Cloudflare pour les services réseau et l’exécution du Worker, Supabase pour l’authentification, la base de données et le stockage, et Brevo, Gmail ou Sendpository pour le transport des e-mails selon le relais disponible. FedaPay et PayPal ne sont utilisés que dans les parcours activés. KkiaPay n’est pas actuellement confirmé comme une intégration opérationnelle du projet.</p>
           <p className="mt-4 text-sm leading-6 text-muted-foreground">ElooGo ne revendique pas de certification ISO 27001, SOC 2 ou d’audit externe qui n’aurait pas été vérifié. Les éléments techniques peuvent évoluer ; les engagements contractuels et les durées de conservation sont décrits dans les <Link to="/privacy" className="underline underline-offset-4">informations de confidentialité</Link>.</p>
+          <p className="mt-4 text-sm">Pour une demande d’accès ou de suppression de données, consultez la <Link to="/data-deletion" className="font-semibold text-primary underline underline-offset-4">procédure de suppression des données</Link>.</p>
           <p className="mt-4 text-sm">Signaler un problème de sécurité : <a className="font-semibold text-primary underline underline-offset-4" href="mailto:contact@eloogo.app">contact@eloogo.app</a>.</p>
         </div>
       </section>
