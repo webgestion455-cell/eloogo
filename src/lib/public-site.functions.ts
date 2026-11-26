@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { buildPublicRequestNotification } from "@/lib/public-request-notifications";
+import { sendResendEmail } from "@/lib/resend-email.server";
 import { resolvePublicPaymentMethods } from "@/lib/public-payment-methods";
 import { ensureCommerceProductsSection } from "@/modules/sites/commerce-catalog-integrity";
 import { isPublicRequestAllowedForSector, isValidNightCount } from "@/lib/public-request-policy";
@@ -224,8 +225,7 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
 
     let notificationStatus = "no_recipient";
     const tenantEmail = String(tenant.email ?? "").trim();
-    const resendKey = process.env["RESEND_API_KEY"];
-    if (tenantEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail) && resendKey) {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail)) {
       const notification = buildPublicRequestNotification({
         companyName: String(tenant.name ?? "ElooGo"),
         slug,
@@ -234,29 +234,16 @@ export const submitPublicRequest = createServerFn({ method: "POST" })
         phone: data.phone,
         date: data.date ?? undefined,
       });
-      try {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: `${notification.senderName} <${process.env["EMAIL_FROM"] || "no-reply@eloogo.app"}>`,
-            to: [tenantEmail],
-            subject: notification.subject,
-            html: notification.html,
-          }),
-          signal: AbortSignal.timeout(5000),
-        });
-        notificationStatus = response.ok ? "sent" : "failed";
-        if (!response.ok) console.error("Public request email failed with status", response.status);
-      } catch (error) {
-        notificationStatus = "failed";
-        console.error("Public request email could not be sent:", error);
-      }
-    } else if (!resendKey) {
-      notificationStatus = "not_configured";
+      const configuredFrom = process.env["EMAIL_FROM"] || "no-reply@eloogo.app";
+      const delivery = await sendResendEmail({
+        to: tenantEmail,
+        sender: { name: notification.senderName, email: configuredFrom },
+        subject: notification.subject,
+        htmlContent: notification.html,
+        idempotencyKey: "public-request-" + created.id,
+      });
+      notificationStatus = delivery.ok ? "sent" : "failed";
+      if (!delivery.ok) console.error("Public request email gateway failed", delivery.error);
     }
 
     const { error: notificationUpdateError } = await supabaseAdmin
