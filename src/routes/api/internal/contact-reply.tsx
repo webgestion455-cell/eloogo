@@ -54,7 +54,7 @@ export const Route = createFileRoute("/api/internal/contact-reply")({
         const textBody = plainText(htmlBody).slice(0, 18000);
         if (!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g, "")) return Response.json({ error: "Le message est vide. Rédigez votre réponse avant de l’envoyer." }, { status: 400 });
         const fromAddress = (process.env.EMAIL_FROM || "support@eloogo.app").trim();
-        if (!process.env.RESEND_API_KEY || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) return Response.json({ error: "L’envoi d’e-mails Resend n’est pas configuré sur le serveur." }, { status: 503 });
+        if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromAddress)) return Response.json({ error: "L’adresse d’expédition ElooGo n’est pas configurée." }, { status: 503 });
         const [{ data: authorProfile }, { data: platformSettings }, { data: platformStaff }] = await Promise.all([
           db.from("profiles").select("full_name,avatar_url").eq("id", user.id).maybeSingle(),
           db.from("platform_settings").select("email_brand_logo_url,email_default_title,email_default_signoff").eq("id", 1).maybeSingle(),
