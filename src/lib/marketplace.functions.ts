@@ -22,7 +22,9 @@ export const getMarketplaceCatalog = createServerFn({ method: "GET" })
     }
     return (products ?? []).map((item: Record<string, unknown>) => ({
       id: String(item.product_id),
-      tenantId: String(item.tenant_id),
+      tenantId: item.tenant_id == null ? null : String(item.tenant_id),
+      sellerId: item.seller_id == null ? null : String(item.seller_id),
+      sourceType: String(item.source_type ?? "eloogo"),
       tenantName: String(item.tenant_name ?? "Boutique ElooGo"),
       tenantSlug: String(item.tenant_slug ?? ""),
       title: String(item.title ?? "Produit"),
