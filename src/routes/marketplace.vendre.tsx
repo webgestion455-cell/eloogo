@@ -92,7 +92,7 @@ function SellerApplicationPage() {
 
   if (loading) return <main className="grid min-h-screen place-items-center bg-background text-foreground"><p className="text-sm text-muted-foreground">Chargement sécurisé…</p></main>;
   return (
-    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:py-12">
+    <main className="marketplace-shell min-h-screen bg-background px-4 py-8 text-foreground sm:py-12">
       <div className="mx-auto max-w-3xl">
         <Link to="/marketplace" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Retour au Marketplace</Link>
         <div className="mt-7 rounded-3xl border bg-card p-5 shadow-soft sm:p-9">
