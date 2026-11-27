@@ -49,16 +49,6 @@ function MarketplacePage() {
       && (category === "all" || p.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
   });
   const sortedVisible = [...visible].sort((a, b) => sort === "price-asc" ? Number(a.amount ?? Infinity) - Number(b.amount ?? Infinity) : sort === "price-desc" ? Number(b.amount ?? -Infinity) - Number(a.amount ?? -Infinity) : sort === "name" ? String(a.title).localeCompare(String(b.title), "fr") : 0);
-  async function refresh() {
-    setLoading(true);
-    try {
-      const result = await getMarketplaceCatalog({ data: { search: query, category: category === "all" ? "" : category } });
-      setProducts(result);
-      setHasMore(result.length >= 60);
-    } catch {
-      // Keep the last successful catalogue visible when a refresh fails.
-    } finally { setLoading(false); }
-  }
   async function loadMore() {
     setLoadingMore(true);
     try {
@@ -97,7 +87,7 @@ function MarketplacePage() {
       </section>
       <section id="catalogue" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
         <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Sélection ElooGo</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">À découvrir</h2><p className="mt-2 text-sm text-muted-foreground">{visible.length} produit(s) affiché(s)</p></div><label className="inline-flex items-center gap-2 text-sm text-muted-foreground"><SlidersHorizontal className="h-4 w-4" /><span className="sr-only">Trier les produits</span><select aria-label="Trier les produits" value={sort} onChange={(event) => setSort(event.target.value)} className="h-10 rounded-full border bg-card px-3 text-sm text-foreground"><option value="relevance">Pertinence</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option><option value="name">Nom A à Z</option></select></label></div>
-        {categories.length > 0 && <div className="mt-6 flex gap-2 overflow-x-auto pb-2">{["all", ...categories].map((item) => <button key={item} onClick={() => { setCategory(item); setLoading(true); void getMarketplaceCatalog({ data: { search: query, category: item === "all" ? "" : item, offset: 0 } }).then((result) => { setProducts(result); setHasMore(result.length >= 60); }).finally(() => setLoading(false)); }} className={`shrink-0 rounded-full border px-4 py-2 text-sm transition ${category === item ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}>{item === "all" ? "Tout voir" : item}</button>)}</div>}
+        {categories.length > 0 && <div className="mt-6 flex gap-2 overflow-x-auto pb-2">{["all", ...categories].map((item) => <button key={item} onClick={() => { setCategory(item); setLoading(true); void getMarketplaceCatalog({ data: { search: query, category: item === "all" ? "" : item, offset: 0 } }).then((result) => { setProducts(result); setHasMore(result.length >= 60); }).catch(() => {}).finally(() => setLoading(false)); }} className={`shrink-0 rounded-full border px-4 py-2 text-sm transition ${category === item ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}>{item === "all" ? "Tout voir" : item}</button>)}</div>}
         <div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
           {sortedVisible.map((p) => <article key={p.id} className="group min-w-0 overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
             <ProductLink product={p} className="block">
