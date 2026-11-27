@@ -1,6 +1,6 @@
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useEffect,useState} from "react";
-import {BadgeCheck,Store,ShoppingBag,ArrowLeft} from "lucide-react";
+import { BadgeCheck, Store, ShoppingBag, ArrowLeft } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {MarketplaceAddToCart} from "@/components/marketplace/AddToCartButton";
 import {supabase} from "@/integrations/supabase/client";
