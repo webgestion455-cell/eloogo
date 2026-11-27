@@ -123,7 +123,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   useEffect(() => {
     let active = true;
     setVideoPreviewSrc("");
-    if (!/\.(mp4|mov|webm)(?:[?#]|$)/i.test(value)) return () => { active = false; };
+    if (!Boolean(videoExtensionForFile(value))) return () => { active = false; };
     const prefix = "/api/public/media/";
     if (!value.startsWith(prefix)) {
       setVideoPreviewSrc(value.startsWith(tenantId + "/") ? prefix + value : value);
@@ -140,7 +140,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   // for editing, so users do not have to re-upload them to publish on Instagram.
   useEffect(() => {
     const prefix = "/api/public/media/";
-    if (!socialCompatible || !value.startsWith(prefix) || /\.(mp4|mov|webm)(?:[?#]|$)/i.test(value)) return;
+    if (!socialCompatible || !value.startsWith(prefix) || Boolean(videoExtensionForFile(value))) return;
     const path = value.slice(prefix.length);
     const [folder, filename, ...extra] = path.split("/");
     if (folder !== tenantId || !filename || extra.length || /\.jpe?g$/i.test(filename)) return;
@@ -180,7 +180,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
     const supportedVideoExtensions = ["mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "3g2", "mpeg", "mpg", "mpe", "ts", "mts", "m2ts", "ogv", "ogg", "wmv", "flv", "vob"];
     const isVideo = allowVideo && (file.type.startsWith("video/") || supportedVideoExtensions.includes(extension));
-    if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
+    if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : images courantes et formats vidéo pris en charge." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     const maxBytes = isVideo ? 256 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
     setBusy(true);
@@ -231,7 +231,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       </div>
       <div className="flex items-center gap-3">
         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">
-          {value ? (/\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) ? <span className="px-1 text-center text-[11px] font-semibold text-muted-foreground">VIDÉO</span> : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
+          {value ? (Boolean(videoExtensionForFile(value)) ? <span className="px-1 text-center text-[11px] font-semibold text-muted-foreground">VIDÉO</span> : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
@@ -250,7 +250,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
                 const jpegImage = /\.jpe?g$/i.test(pathname);
                 const videoFile = allowVideo && /\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)$/i.test(pathname);
                 if (!jpegImage && !videoFile) {
-                  toast.error(allowVideo ? "Utilisez un lien direct vers une photo JPG/JPEG ou une vidéo MP4, MOV ou WebM." : "Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
+                  toast.error(allowVideo ? "Utilisez un lien direct vers une photo JPG/JPEG ou une vidéo." : "Pour Facebook et Instagram, utilisez un lien direct vers une image JPG/JPEG ou importez la photo.");
                   return;
                 }
               } catch {
@@ -262,7 +262,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
-      {allowVideo && value && /\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) && (
+      {allowVideo && value && Boolean(videoExtensionForFile(value)) && (
         <div className="mt-3 space-y-2 rounded-xl border bg-muted/20 p-2 sm:p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-semibold">Aperçu vidéo</span>
