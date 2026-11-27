@@ -57,7 +57,7 @@ Ces ajouts sont poussés sur la branche dédiée. Ils n'ont pas été compilés 
 - Publier les artefacts stables dans Cloudflare R2, écrire le manifeste `latest.json`, puis publier `eloogo.app/download`.
 - Vérifier la procédure de mise à jour OTA et la conservation de la signature Android.
 - Compléter et comparer les workflows natifs des secteurs École, Clinique, Hôtel, Construction et Commerce avec chaque écran métier web ; les écrans CRUD génériques ne couvrent pas à eux seuls tous les parcours spécifiques.
-- Finaliser la création et l'envoi natifs des invitations d'équipe (la consultation, le changement de rôle et la révocation sont intégrés ; la création sécurisée et l'envoi doivent réutiliser le flux serveur existant).
+- Finaliser la création et l'envoi natifs des invitations d'équipe (la consultation, le changement de rôle et la révocation sont intégrés ; la création sécurisée et l'envoi utilisent actuellement le flux web existant, ouvert depuis l'app mobile).
 - Compléter les préférences du compte, la gestion des langues et la synchronisation hors ligne ; la révocation des autres sessions est intégrée.
 - Effectuer une matrice de tests de mise en page sur plusieurs dimensions, densités et versions Android.
 - Publier sur Palmstore uniquement après validation de son processus de distribution.
