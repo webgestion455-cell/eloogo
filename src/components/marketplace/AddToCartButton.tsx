@@ -18,7 +18,8 @@ export function MarketplaceAddToCart({ productId, quantity = 1, compact = false,
       if (!session.user) {
         try {
           const current = JSON.parse(sessionStorage.getItem("eloogo_marketplace_pending_cart") || "[]") as Array<{ productId: string; quantity: number }>;
-          const next = [...current.filter((item) => item.productId !== productId), { productId, quantity }];
+          const existing = current.find((item) => item.productId === productId);
+          const next = [...current.filter((item) => item.productId !== productId), { productId, quantity: Number(existing?.quantity ?? 0) + quantity }];
           sessionStorage.setItem("eloogo_marketplace_pending_cart", JSON.stringify(next));
         } catch { /* Private browsing may disable session storage; login still remains available. */ }
         await navigate({ to: "/auth", search: { mode: "signup", next: "/marketplace/panier?resume=1" } });
