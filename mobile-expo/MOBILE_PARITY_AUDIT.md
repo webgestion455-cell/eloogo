@@ -42,6 +42,7 @@ Dernière mise à jour : 9 novembre 2026
 
 - Espace Restaurant : gestion native de la carte (catégories, plats, disponibilité), commandes avec garde-fou sur les paiements non confirmés, réservations et plan de salle.
 - Restaurant : gestion des ingrédients, entrées/sorties/pertes de stock via le registre existant et rapprochement de caisse via la fonction SQL existante.
+- Commerce / Mode : suivi natif des commandes boutique, avec filtrage cohérent des paiements non confirmés et progression des statuts selon le type de commande.
 - Équipe : consultation des membres et invitations, changement des rôles et révocation des membres/invitations, sous contrôle de `team.manage`.
 - Compte : fermeture des autres sessions Supabase sans fermer la session de l'appareil courant.
 - Identité de marque : libellés mobiles harmonisés sur « ElooGo ».
