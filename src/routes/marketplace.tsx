@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ArrowRight, BadgeCheck, Search, ShoppingBag, Store, Truck, ShieldCheck, Heart, SlidersHorizontal } from "lucide-react";
+import { BadgeCheck, Search, ShoppingBag, Store, Truck, ShieldCheck, Heart, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getMarketplaceCatalog } from "@/lib/marketplace.functions";
@@ -39,6 +39,7 @@ function MarketplacePage() {
   const [category, setCategory] = useState("all");
   const [products, setProducts] = useState(initial);
   const [loading, setLoading] = useState(false);
+  const [sort, setSort] = useState("relevance");
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(initial.length >= 60);
   const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean))].slice(0, 12), [products]);
@@ -47,6 +48,7 @@ function MarketplacePage() {
     return (!q || [p.title, p.tenantName, p.description, p.category].join(" ").toLocaleLowerCase("fr").includes(q))
       && (category === "all" || p.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
   });
+  const sortedVisible = [...visible].sort((a, b) => sort === "price-asc" ? Number(a.amount ?? Infinity) - Number(b.amount ?? Infinity) : sort === "price-desc" ? Number(b.amount ?? -Infinity) - Number(a.amount ?? -Infinity) : sort === "name" ? String(a.title).localeCompare(String(b.title), "fr") : 0);
   async function refresh() {
     setLoading(true);
     try {
@@ -78,10 +80,7 @@ function MarketplacePage() {
             <span className="inline-flex items-center gap-2 rounded-full border bg-background/80 px-3 py-1.5 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-success" /> Le marché des entreprises ElooGo</span>
             <h1 className="mt-6 max-w-2xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Tout ce que vous cherchez. <span className="text-gradient">Au même endroit.</span></h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">Explorez les produits des boutiques et entreprises de notre réseau. Découvrez, comparez et contactez directement les vendeurs.</p>
-            <form className="marketplace-search mt-8 flex max-w-xl gap-2" onSubmit={(event) => { event.preventDefault(); void refresh(); }}>
-              <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Que recherchez-vous aujourd'hui ?" className="h-12 rounded-full bg-background pl-11" /></div>
-              <Button type="submit" disabled={loading} className="h-12 rounded-full px-6">{loading ? "Recherche…" : "Rechercher"}</Button>
-            </form>
+            <div className="marketplace-hero-actions mt-8 flex flex-wrap gap-3"><Button asChild className="h-12 rounded-full px-6"><Link to="/marketplace#catalogue">Explorer les produits</Link></Button><Button asChild variant="outline" className="h-12 rounded-full px-6"><Link to="/marketplace/vendre">Ouvrir ma boutique</Link></Button></div>
             <div className="mt-5 flex flex-wrap gap-4 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Boutiques du réseau ElooGo</span><span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-primary" /> Livraison selon vendeur</span></div>
           </div>
           <div className="relative mx-auto w-full max-w-lg">
@@ -97,10 +96,10 @@ function MarketplacePage() {
         </div>
       </section>
       <section id="catalogue" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
-        <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Sélection ElooGo</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">À découvrir</h2><p className="mt-2 text-sm text-muted-foreground">{visible.length} produit(s) affiché(s)</p></div><span className="inline-flex items-center gap-2 text-sm text-muted-foreground"><SlidersHorizontal className="h-4 w-4" /> Catalogue public</span></div>
+        <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Sélection ElooGo</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">À découvrir</h2><p className="mt-2 text-sm text-muted-foreground">{visible.length} produit(s) affiché(s)</p></div><label className="inline-flex items-center gap-2 text-sm text-muted-foreground"><SlidersHorizontal className="h-4 w-4" /><span className="sr-only">Trier les produits</span><select aria-label="Trier les produits" value={sort} onChange={(event) => setSort(event.target.value)} className="h-10 rounded-full border bg-card px-3 text-sm text-foreground"><option value="relevance">Pertinence</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option><option value="name">Nom A à Z</option></select></label></div>
         {categories.length > 0 && <div className="mt-6 flex gap-2 overflow-x-auto pb-2">{["all", ...categories].map((item) => <button key={item} onClick={() => { setCategory(item); setLoading(true); void getMarketplaceCatalog({ data: { search: query, category: item === "all" ? "" : item, offset: 0 } }).then((result) => { setProducts(result); setHasMore(result.length >= 60); }).finally(() => setLoading(false)); }} className={`shrink-0 rounded-full border px-4 py-2 text-sm transition ${category === item ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}>{item === "all" ? "Tout voir" : item}</button>)}</div>}
         <div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
-          {visible.map((p) => <article key={p.id} className="group min-w-0 overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
+          {sortedVisible.map((p) => <article key={p.id} className="group min-w-0 overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
             <ProductLink product={p} className="block">
               <div className="relative aspect-square overflow-hidden bg-muted">{p.image.startsWith("https://") ? <img src={p.image} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-gradient-to-br from-primary/10 via-muted to-accent/15"><ShoppingBag className="h-10 w-10 text-primary/50" /></div>}{p.category && <span className="absolute left-2 top-2 max-w-[80%] truncate rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-medium">{p.category}</span>}</div>
               <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{p.title}</h3><p className="mt-2 text-base font-semibold text-primary">{money(p.amount, p.currency)}</p><p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{p.tenantName}</p></div>
