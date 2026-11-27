@@ -638,7 +638,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money, productS
   }
   if (s.type === "reservation") return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><ReservationForm slug={site.tenant.slug} /></section>;
   if (s.type === "reviews") { const body = s.body !== undefined ? s.body : sectionDefaultBody(site.tenant.sector, s.type); return <section id={s.id} className="bg-muted/50"><div className={wrap}><h2 className={`text-3xl md:text-4xl ${headingFont}`}>{s.title}</h2>{body && <p className="mt-3 max-w-3xl whitespace-pre-line text-base leading-relaxed text-muted-foreground md:text-lg">{body}</p>}<Reviews site={site} /></div></section>; }
-if (s.type === "gallery") return (content.gallery.length || (content.videos?.some(Boolean) ?? false)) ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} /></section> : null;
+if (s.type === "gallery") return (content.gallery.length || (content.videos?.some(Boolean) ?? false)) ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} tenantId={site.tenant.id} /></section> : null;
   if (s.type === "contact") return (
     <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
       <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
