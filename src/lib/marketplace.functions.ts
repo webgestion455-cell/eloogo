@@ -11,7 +11,7 @@ export const getMarketplaceCatalog = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => inputSchema.parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: products, error } = await supabaseAdmin.rpc("get_marketplace_catalog", {
+    const { data: products, error } = await (supabaseAdmin as any).rpc("get_marketplace_catalog", {
       p_search: data.search || null,
       p_category: data.category || null,
       p_limit: 60,
