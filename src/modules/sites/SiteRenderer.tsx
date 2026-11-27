@@ -425,27 +425,45 @@ function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: {
 
 function PaginatedGallery({ images }: { images: string[] }) {
   const [page, setPage] = useState(1);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const perPage = 12;
   const pageCount = Math.max(1, Math.ceil(images.length / perPage));
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
+  useEffect(() => {
+    if (selectedIndex === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedIndex(null);
+      if (event.key === "ArrowRight") setSelectedIndex((current) => current === null ? null : Math.min(images.length - 1, current + 1));
+      if (event.key === "ArrowLeft") setSelectedIndex((current) => current === null ? null : Math.max(0, current - 1));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedIndex, images.length]);
   if (!images.length) return null;
   const start = (page - 1) * perPage;
   const visibleImages = images.slice(start, start + perPage);
+  const selected = selectedIndex === null ? "" : images[selectedIndex] ?? "";
   return (
     <div className="mt-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
         {visibleImages.map((src, index) => {
+          const absoluteIndex = start + index;
           const isVideo = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(src);
           return (
-            <div key={`${src}-${start + index}`} className={`group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm ${isVideo ? "" : "sm:aspect-square"}`}>
+            <div key={`${src}-${absoluteIndex}`} className="group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm">
               {isVideo ? (
                 <div className="space-y-2">
                   <video src={src} controls playsInline preload="metadata" controlsList="nodownload"
-                    className="aspect-video w-full bg-black object-contain" aria-label={`Vidéo ${start + index + 1}`} />
-                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">Vidéo {start + index + 1}</p>
+                    className="aspect-video w-full bg-black object-contain" aria-label={`Vidéo ${absoluteIndex + 1}`} />
+                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">Vidéo {absoluteIndex + 1}</p>
                 </div>
               ) : (
-                <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 100vw, 33vw" className="aspect-square h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                <button type="button" onClick={() => setSelectedIndex(absoluteIndex)}
+                  aria-label={`Agrandir la photo ${absoluteIndex + 1}`}
+                  className="block w-full cursor-zoom-in overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-site focus-visible:ring-inset">
+                  <SiteImage src={src} alt={`Photo ${absoluteIndex + 1}`} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                    className="aspect-square h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+                </button>
               )}
             </div>
           );
@@ -460,6 +478,21 @@ function PaginatedGallery({ images }: { images: string[] }) {
             <button type="button" disabled={page === pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))} className="inline-flex items-center gap-1 rounded-full border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40">Suivant <ChevronRight className="h-4 w-4" /></button>
           </div>
         </nav>
+      )}
+      {selected && (
+        <div role="dialog" aria-modal="true" aria-label="Aperçu de la galerie"
+          onClick={() => setSelectedIndex(null)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-3 sm:p-8">
+          <button type="button" onClick={() => setSelectedIndex(null)} aria-label="Fermer l’aperçu"
+            className="absolute right-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><X className="h-6 w-6" /></button>
+          <button type="button" disabled={selectedIndex === 0} onClick={(event) => { event.stopPropagation(); setSelectedIndex((current) => current === null ? null : Math.max(0, current - 1)); }}
+            aria-label="Photo précédente" className="absolute left-2 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white disabled:opacity-30 sm:left-5"><ChevronLeft className="h-7 w-7" /></button>
+          <img src={selected} alt={`Photo ${(selectedIndex ?? 0) + 1}`} onClick={(event) => event.stopPropagation()}
+            className="max-h-[86svh] max-w-[88vw] object-contain" />
+          <button type="button" disabled={selectedIndex === images.length - 1} onClick={(event) => { event.stopPropagation(); setSelectedIndex((current) => current === null ? null : Math.min(images.length - 1, current + 1)); }}
+            aria-label="Photo suivante" className="absolute right-2 top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white disabled:opacity-30 sm:right-5"><ChevronRight className="h-7 w-7" /></button>
+          <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-3 py-1 text-xs text-white">{(selectedIndex ?? 0) + 1} / {images.length}</span>
+        </div>
       )}
     </div>
   );
