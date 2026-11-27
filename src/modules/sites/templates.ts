@@ -13,6 +13,8 @@ export type SiteContent = {
   contact: { phone?: string; email?: string; address?: string; hours?: string };
   social: { instagram?: string; facebook?: string; whatsapp?: string; tiktok?: string };
   gallery: string[];
+  /** Optional videos published alongside the photo gallery. */
+  videos?: string[];
   footer: { text: string };
   seo: { title: string; description: string; ogImage?: string };
 };
@@ -159,7 +161,7 @@ export function defaultSiteContent(sector: string, input: { name: string; templa
     hero: { title: input.name, subtitle: copy.subtitle, image: input.heroImage, ctaLabel: copy.cta },
     sections: types.map((type) => ({ id: type, type, visible: true, title: type === "request" ? copy.request : SECTION_LABELS[type], body: type === "about" ? `${copy.about}${input.city ? ` Basés à ${input.city}.` : ""}` : sectionDefaultBody(sector, type) })),
     contact: { phone: input.phone, email: input.email, address: input.address, hours: "Lun–Ven : 8h – 18h" },
-    social: {}, gallery: [],
+    social: {}, gallery: [], videos: [],
     footer: { text: `© ${new Date().getFullYear()} ${input.name}` },
     seo: { title: `${input.name} — ${copy.seo}${input.city ? ` à ${input.city}` : ""}`, description: `${input.name} : ${copy.subtitle}` },
   };
@@ -181,6 +183,7 @@ export function defaultRestaurantContent(input: {
     contact: { phone: input.phone, email: input.email, address: input.address, hours: "Lun–Sam : 11h – 23h" },
     social: {},
     gallery: [],
+    videos: [],
     footer: { text: `© ${new Date().getFullYear()} ${input.name}` },
     seo: { title: `${input.name} — Restaurant${input.city ? ` à ${input.city}` : ""}`, description: `Découvrez la carte de ${input.name}, commandez en ligne et réservez votre table.` },
   };
