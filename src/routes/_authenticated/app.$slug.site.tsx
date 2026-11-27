@@ -162,7 +162,7 @@ function SiteEditor() {
               <div className="space-y-3 rounded-xl border p-3">
                 <div>
                   <Label>Vidéos du site public</Label>
-                  <p className="mt-1 text-xs text-muted-foreground">Ajoutez jusqu’à 20 vidéos MP4, MOV ou WebM. Elles seront visibles sur le site après publication.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Ajoutez jusqu’à 20 vidéos. Après l’envoi, cliquez sur « Publier » pour les rendre visibles sur le site public.</p>
                 </div>
                 {(c.videos ?? []).map((video, i) => {
                   const path = mediaPath(video, tenant.id);
@@ -176,7 +176,7 @@ function SiteEditor() {
                       {preview ? <video src={preview} controls playsInline preload="metadata" className="mb-3 aspect-video max-h-80 w-full rounded-lg bg-black object-contain" aria-label={`Aperçu vidéo ${i + 1}`} /> : <div className="mb-3 grid aspect-video w-full place-items-center rounded-lg bg-muted text-sm text-muted-foreground">Chargement de l’aperçu vidéo…</div>}
                       <ImageField
                         label="Fichier vidéo"
-                        hint="MP4 H.264/AAC recommandé. ElooGo optimise la vidéo si le moteur est disponible ; sinon le fichier original est envoyé sans bloquer l’import."
+                        hint="Les formats vidéo courants sont acceptés. Le fichier original est conservé ; MP4 H.264/AAC offre la meilleure compatibilité. Après l’envoi, publiez le site pour afficher la vidéo aux visiteurs."
                         tenantId={tenant.id}
                         value={video}
                         allowVideo
