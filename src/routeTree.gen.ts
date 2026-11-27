@@ -17,6 +17,7 @@ import { Route as MarketplaceVendeurRouteImport } from './routes/marketplace.ven
 import { Route as MarketplaceAdministrationRouteImport } from './routes/marketplace.administration'
 import { Route as MarketplaceProductRouteImport } from './routes/marketplace.p.$productId'
 import { Route as MarketplaceOrderRouteImport } from './routes/marketplace.commande.$orderId'
+import { Route as MarketplaceBoutiqueRouteImport } from './routes/marketplace.boutique.$slug'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -86,6 +87,7 @@ const MarketplaceVendeurRoute = MarketplaceVendeurRouteImport.update({ id: '/mar
 const MarketplaceAdministrationRoute = MarketplaceAdministrationRouteImport.update({ id: '/marketplace/administration', path: '/marketplace/administration', getParentRoute: () => rootRouteImport } as any)
 const MarketplaceProductRoute = MarketplaceProductRouteImport.update({ id: '/marketplace/p/$productId', path: '/marketplace/p/$productId', getParentRoute: () => rootRouteImport } as any)
 const MarketplaceOrderRoute = MarketplaceOrderRouteImport.update({ id: '/marketplace/commande/$orderId', path: '/marketplace/commande/$orderId', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceBoutiqueRoute = MarketplaceBoutiqueRouteImport.update({ id: '/marketplace/boutique/$slug', path: '/marketplace/boutique/$slug', getParentRoute: () => rootRouteImport } as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -413,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/marketplace/administration': typeof MarketplaceAdministrationRoute
   '/marketplace/p/$productId': typeof MarketplaceProductRoute
   '/marketplace/commande/$orderId': typeof MarketplaceOrderRoute
+  '/marketplace/boutique/$slug': typeof MarketplaceBoutiqueRoute
   '/marketplace/panier': typeof MarketplacePanierRoute
   '/marketplace/vendeur': typeof MarketplaceVendeurRoute
   '/marketplace/administration': typeof MarketplaceAdministrationRoute
@@ -619,6 +622,7 @@ export interface FileRouteTypes {
     | '/marketplace/administration'
     | '/marketplace/p/$productId'
     | '/marketplace/commande/$orderId'
+    | '/marketplace/boutique/$slug'
     | '/assistance'
     | '/carrieres'
     | '/partenaires'
@@ -687,6 +691,7 @@ export interface FileRouteTypes {
     | '/marketplace/administration'
     | '/marketplace/p/$productId'
     | '/marketplace/commande/$orderId'
+    | '/marketplace/boutique/$slug'
     | '/assistance'
     | '/carrieres'
     | '/partenaires'
@@ -813,6 +818,7 @@ export interface RootRouteChildren {
   MarketplaceAdministrationRoute: typeof MarketplaceAdministrationRoute
   MarketplaceProductRoute: typeof MarketplaceProductRoute
   MarketplaceOrderRoute: typeof MarketplaceOrderRoute
+  MarketplaceBoutiqueRoute: typeof MarketplaceBoutiqueRoute
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
@@ -891,6 +897,13 @@ declare module '@tanstack/react-router' {
       path: '/marketplace/commande/$orderId'
       fullPath: '/marketplace/commande/$orderId'
       preLoaderRoute: typeof MarketplaceOrderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/boutique/$slug': {
+      id: '/marketplace/boutique/$slug'
+      path: '/marketplace/boutique/$slug'
+      fullPath: '/marketplace/boutique/$slug'
+      preLoaderRoute: typeof MarketplaceBoutiqueRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -1379,6 +1392,7 @@ const rootRouteChildren: RootRouteChildren = {
   MarketplaceAdministrationRoute: MarketplaceAdministrationRoute,
   MarketplaceProductRoute: MarketplaceProductRoute,
   MarketplaceOrderRoute: MarketplaceOrderRoute,
+  MarketplaceBoutiqueRoute: MarketplaceBoutiqueRoute,
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
