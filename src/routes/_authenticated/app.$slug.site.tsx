@@ -23,9 +23,12 @@ export const Route = createFileRoute("/_authenticated/app/$slug/site")({
   component: SiteEditor,
 });
 
-function mediaPath(value: string) {
+function mediaPath(value: string, tenantId?: string) {
   const prefix = "/api/public/media/";
-  return value.startsWith(prefix) ? value.slice(prefix.length) : undefined;
+  if (value.startsWith(prefix)) return value.slice(prefix.length);
+  // Older uploads stored the private bucket path directly in site content.
+  if (tenantId && value.startsWith(tenantId + "/")) return value;
+  return undefined;
 }
 
 function SiteEditor() {
@@ -52,7 +55,7 @@ function SiteEditor() {
   const first = useRef(true);
 
   useEffect(() => {
-    const paths = [...new Set([...(c?.gallery ?? []), ...(c?.videos ?? [])].map(mediaPath).filter((path): path is string => Boolean(path)))];
+    const paths = [...new Set([...(c?.gallery ?? []), ...(c?.videos ?? [])].map((value) => mediaPath(value, tenant.id)).filter((path): path is string => Boolean(path)))];
     if (!paths.length) {
       setGalleryPreviews({});
       return;
@@ -133,7 +136,7 @@ function SiteEditor() {
                 {c.gallery.length < 100 ? <MultiImageField basePath={tenant.id} maxFiles={100 - c.gallery.length} label="Choisir plusieurs photos en une seule fois" onUploaded={(urls) => setC({ ...c, gallery: [...c.gallery, ...urls].slice(0, 100) })} /> : <p className="rounded-lg border p-3 text-sm text-muted-foreground">La galerie contient déjà 100 images. Retirez-en une pour en ajouter d’autres.</p>}
                 {c.gallery.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{c.gallery.map((g, i) => <div key={g + i} className="relative overflow-hidden rounded-xl border">
                   {(() => {
-                    const path = mediaPath(g);
+                    const path = mediaPath(g, tenant.id);
                     const preview = path ? galleryPreviews[path] : g;
                     return preview ? (
                       <button type="button" onClick={() => setSelectedGalleryImage(preview)} aria-label={`Agrandir la photo ${i + 1}`}
@@ -162,7 +165,7 @@ function SiteEditor() {
                   <p className="mt-1 text-xs text-muted-foreground">Ajoutez jusqu’à 20 vidéos MP4, MOV ou WebM. Elles seront visibles sur le site après publication.</p>
                 </div>
                 {(c.videos ?? []).map((video, i) => {
-                  const path = mediaPath(video);
+                  const path = mediaPath(video, tenant.id);
                   const preview = path ? galleryPreviews[path] : video;
                   return (
                     <div key={video || i} className="min-w-0 rounded-xl border bg-muted/20 p-3 sm:p-4">
