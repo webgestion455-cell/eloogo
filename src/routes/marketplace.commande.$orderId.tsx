@@ -67,7 +67,7 @@ function MarketplaceOrderPage() {
   const manualPayment = order?.payment_method === "manual_transfer" || order?.payment_method === "mobile_money";
   const awaiting = order?.payment_status === "awaiting_confirmation";
 
-  return <main className="min-h-screen bg-background px-4 py-12 text-foreground">
+  return <main className="marketplace-shell min-h-screen bg-background px-4 py-12 text-foreground">
     <div className="mx-auto max-w-2xl rounded-3xl border bg-card p-6 shadow-soft sm:p-10">
       {loading ? <p className="py-12 text-center text-sm text-muted-foreground">Chargement de votre commande…</p> : !order ? <>
         <PackageCheck className="mx-auto h-12 w-12 text-muted-foreground" />
