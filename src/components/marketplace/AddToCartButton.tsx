@@ -22,7 +22,7 @@ export function MarketplaceAddToCart({ productId, quantity = 1, compact = false,
           const next = [...current.filter((item) => item.productId !== productId), { productId, quantity: Number(existing?.quantity ?? 0) + quantity }];
           sessionStorage.setItem("eloogo_marketplace_pending_cart", JSON.stringify(next));
         } catch { /* Private browsing may disable session storage; login still remains available. */ }
-        await navigate({ to: "/auth", search: { mode: "signup", next: "/marketplace/panier?resume=1" } });
+        await navigate({ to: "/auth", search: { mode: "signin", next: "/marketplace/panier?resume=1" } });
         return;
       }
       const { error } = await (supabase as any).rpc("marketplace_cart_add", { p_product: productId, p_quantity: quantity });

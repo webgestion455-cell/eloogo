@@ -36,7 +36,7 @@ function SellerApplicationPage() {
     (async () => {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) {
-        await navigate({ to: "/auth", search: { mode: "signup", next: "/marketplace/vendre" } });
+        await navigate({ to: "/auth", search: { mode: "signin", next: "/marketplace/vendre" } });
         return;
       }
       const { data: memberships } = await supabase

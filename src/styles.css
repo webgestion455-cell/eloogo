@@ -842,3 +842,48 @@ img, video, svg, canvas { max-width: 100%; }
 }
 .marketplace-global-search input:focus-visible { outline:none; box-shadow:none; }
 .marketplace-global-search button:focus-visible,.marketplace-bottom-nav a:focus-visible,.marketplace-category-nav a:focus-visible { outline:3px solid hsl(var(--primary) / .55); outline-offset:3px; }
+
+
+/* Marketplace finish: fully opaque navigation surfaces, stronger hierarchy and active states. */
+.marketplace-global-header {
+  background: hsl(var(--background)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 8px 24px rgb(20 15 30 / .075);
+}
+.marketplace-category-nav {
+  background: hsl(var(--background)) !important;
+  box-shadow: 0 3px 12px rgb(20 15 30 / .035);
+}
+.marketplace-bottom-nav {
+  background: hsl(var(--background)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-top: 1px solid hsl(var(--border));
+  box-shadow: 0 -10px 32px rgb(20 15 30 / .12);
+}
+.marketplace-bottom-nav a[aria-current="page"] {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / .10);
+  box-shadow: inset 0 2px 0 hsl(var(--primary));
+}
+.marketplace-global-actions a[aria-current="page"],
+.marketplace-category-nav a[aria-current="page"] {
+  color: hsl(var(--primary));
+}
+.marketplace-category-nav a[aria-current="page"] { border-bottom-color: hsl(var(--primary)); }
+.marketplace-announcement { background: #211827 !important; color: #fff !important; }
+.marketplace-global-footer { background: hsl(var(--muted)) !important; }
+.marketplace-global-header-main { min-height: 4.85rem; }
+.marketplace-logo-word { letter-spacing: -.04em; }
+.marketplace-global-search { background: hsl(var(--muted)); }
+.marketplace-header-link:focus-visible,.marketplace-cart-link:focus-visible,.marketplace-account-link:focus-visible,
+.marketplace-bottom-nav a:focus-visible { outline: 3px solid hsl(var(--primary) / .65); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .marketplace-global-header { box-shadow: 0 5px 18px rgb(20 15 30 / .08); }
+  .marketplace-bottom-nav { padding-top: .5rem; }
+  .marketplace-bottom-nav a { min-height: 3.25rem; font-size: .68rem; }
+}
+@media (prefers-color-scheme: dark) {
+  .marketplace-global-header,.marketplace-category-nav,.marketplace-bottom-nav { background: hsl(var(--background)) !important; }
+}
