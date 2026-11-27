@@ -184,7 +184,7 @@ export default function RestaurantScreen() {
           return <Surface key={order.id} style={styles.orderCard}>
             <View style={styles.rowBetween}><Text style={[styles.rowTitle, { color: colors.foreground }]}>Commande #{order.number}</Text><Text style={[styles.meta, { color: colors.mutedForeground }]}>{ORDER_LABEL[order.status] ?? order.status}</Text></View>
             <Text style={[styles.meta, { color: colors.mutedForeground }]}>{order.customer_name} · {order.type === 'dine_in' ? 'Sur place' : order.type === 'takeaway' ? 'À emporter' : 'Livraison'}{order.table_label ? ' · Table '+order.table_label : ''}</Text>
-            <Text style={[styles.meta, { color: colors.mutedForeground }]}>{(order.items ?? []).map((i: any) => (i.qty ?? 1)+' × '+i.name).join(' · ')}</Text>
+            <Text style={[styles.meta, { color: colors.mutedForeground }]}>{(Array.isArray(order.items) ? order.items : []).map((i: any) => (i.qty ?? 1)+' × '+i.name).join(' · ')}</Text>
             <Text style={[styles.rowTitle, { color: colors.foreground }]}>{Number(order.total).toLocaleString('fr-FR')} {activeWorkspace.currency}</Text>
             {paymentPending ? <Text style={[styles.warning, { color: colors.destructive }]}>Paiement en attente de confirmation : ne préparez pas cette commande.</Text> : next && (hasPermission(activeWorkspace, 'kitchen.view') || hasPermission(activeWorkspace, 'orders.manage')) ? <ActionButton label={next === 'preparing' ? 'Commencer la préparation' : next === 'ready' ? 'Marquer prête' : next === 'delivered' ? 'Confirmer la livraison' : 'Terminer'} icon="check" onPress={() => void updateOrder(order.id, next)} /> : null}
           </Surface>;
