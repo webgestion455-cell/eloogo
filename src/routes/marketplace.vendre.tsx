@@ -28,6 +28,7 @@ function SellerApplicationPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +61,7 @@ function SellerApplicationPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (!termsAccepted) { toast.error("Veuillez accepter les conditions du Marketplace."); return; }
     if (sellerType === "eloogo" && !tenantId) {
       toast.error("Sélectionnez votre entreprise ElooGo.");
       return;
@@ -76,6 +78,7 @@ function SellerApplicationPage() {
         p_city: city || null,
         p_description: description || null,
         p_existing_tenant_id: sellerType === "eloogo" ? tenantId : null,
+        p_terms_accepted: termsAccepted,
       });
       if (error) throw error;
       setSubmitted(true);
@@ -123,6 +126,7 @@ function SellerApplicationPage() {
                   <div className="space-y-2"><Label>Ville</Label><Input value={city} onChange={e => setCity(e.target.value)} placeholder="Cotonou, Porto-Novo…" /></div>
                 </div>
                 <div className="space-y-2"><Label>Présentez votre activité</Label><Textarea value={description} onChange={e => setDescription(e.target.value)} maxLength={1200} rows={4} placeholder="Produits proposés, expérience, zone de livraison…" /></div>
+                <label className="flex items-start gap-3 rounded-xl border p-4 text-sm leading-5"><input type="checkbox" checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)} className="mt-1 h-4 w-4 accent-primary" required/><span>J’accepte les conditions vendeurs ElooGo Marketplace, les règles de publication, la politique de commissions affichée et les contrôles de sécurité et de conformité.</span></label>
                 <div className="rounded-xl bg-muted/50 p-4 text-xs leading-5 text-muted-foreground"><BadgeCheck className="mr-1 inline h-4 w-4 text-primary" /> Chaque demande est vérifiée avant activation. La validation protège les acheteurs et la qualité du Marketplace.</div>
                 <Button type="submit" disabled={saving} className="h-12 w-full rounded-full">{saving ? "Envoi en cours…" : "Soumettre ma demande vendeur"}</Button>
               </form>
