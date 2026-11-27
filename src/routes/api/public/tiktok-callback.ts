@@ -75,7 +75,8 @@ export const Route = createFileRoute("/api/public/tiktok-callback")({
       const alias = "tt-" + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("") + "@login.eloogo.invalid";
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const password = Array.from(crypto.getRandomValues(new Uint8Array(48)), b => b.toString(16).padStart(2, "0")).join("");
+      // Supabase Auth enforces a 72-character password limit; 32 random bytes produce 64 hex characters.
+      const password = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
       const { error: createError } = await supabaseAdmin.auth.admin.createUser({
         email: alias,
         password,
