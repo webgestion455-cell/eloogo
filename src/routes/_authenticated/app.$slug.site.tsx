@@ -51,7 +51,7 @@ function SiteEditor() {
   const first = useRef(true);
 
   useEffect(() => {
-    const paths = [...new Set((c?.gallery ?? []).map(mediaPath).filter((path): path is string => Boolean(path)))];
+    const paths = [...new Set([...(c?.gallery ?? []), ...(c?.videos ?? [])].map(mediaPath).filter((path): path is string => Boolean(path)))];
     if (!paths.length) {
       setGalleryPreviews({});
       return;
@@ -64,7 +64,7 @@ function SiteEditor() {
         if (active) setGalleryPreviews({});
       });
     return () => { active = false; };
-  }, [tenant.id, c?.gallery, resolveGalleryPreviews]);
+  }, [tenant.id, c?.gallery, c?.videos, resolveGalleryPreviews]);
 
   useEffect(() => {
     if (data && !c) {
@@ -107,15 +107,16 @@ function SiteEditor() {
   return (
     <>
       <PageHeader title="Site public" desc={`Brouillon ${saving === "saving" ? "· enregistrement…" : saving === "saved" ? "· enregistré" : ""} — dernière publication : ${data?.site.published_at ? formatDateTime(data.site.published_at) : "jamais"}`}
-        actions={<>
-          <Button variant="outline" asChild><a href={`/s/${tenant.slug}`} target="_blank" rel="noreferrer">Voir le site</a></Button>
-          <Button variant="outline" asChild><a href={`/s/${tenant.slug}?preview=draft`} target="_blank" rel="noreferrer">Aperçu brouillon</a></Button>
-          {can("site.publish") && <Button onClick={publish}>Publier</Button>}
-        </>} />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        actions={<div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <Button variant="outline" className="min-w-0 flex-1 sm:flex-none" asChild><a href={`/s/${tenant.slug}`} target="_blank" rel="noreferrer">Voir le site</a></Button>
+          <Button variant="outline" className="min-w-0 flex-1 sm:flex-none" asChild><a href={`/s/${tenant.slug}?preview=draft`} target="_blank" rel="noreferrer">Aperçu brouillon</a></Button>
+          {can("site.publish") && <Button className="min-w-0 flex-1 sm:flex-none" onClick={publish}>Publier</Button>}
+        </div>} />
+      <details className="mb-4 overflow-hidden rounded-xl border bg-card xl:hidden"><summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Aperçu du brouillon</summary><iframe title="Aperçu du site public" src={`/s/${tenant.slug}?preview=draft`} className="h-[55svh] min-h-[320px] w-full border-t bg-background" /></details>
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Tabs defaultValue="content" className="min-w-0">
-          <TabsList className="flex w-full flex-wrap justify-start"><TabsTrigger value="content">Contenu</TabsTrigger><TabsTrigger value="sections">Sections</TabsTrigger><TabsTrigger value="style">Style</TabsTrigger><TabsTrigger value="contact">Coordonnées</TabsTrigger><TabsTrigger value="seo">SEO</TabsTrigger><TabsTrigger value="versions">Versions</TabsTrigger></TabsList>
-          <div className="mt-4 rounded-xl border bg-card p-5 shadow-soft">
+          <TabsList className="sticky top-0 z-20 flex w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-lg bg-background/95 p-1 backdrop-blur supports-[backdrop-filter]:bg-background/80"><TabsTrigger value="content">Contenu</TabsTrigger><TabsTrigger value="sections">Sections</TabsTrigger><TabsTrigger value="style">Style</TabsTrigger><TabsTrigger value="contact">Coordonnées</TabsTrigger><TabsTrigger value="seo">SEO</TabsTrigger><TabsTrigger value="versions">Versions</TabsTrigger></TabsList>
+          <div className="mt-3 min-w-0 rounded-xl border bg-card p-3 shadow-soft sm:mt-4 sm:p-5">
             <TabsContent value="content" className="space-y-3">
               <F label="Nom affiché" v={c.brand.name} on={(v) => up("brand", { name: v })} />
               <F label="Slogan" v={c.brand.tagline} on={(v) => up("brand", { tagline: v })} />
@@ -139,26 +140,32 @@ function SiteEditor() {
                   <button type="button" aria-label={`Retirer la photo ${i + 1}`} onClick={() => setC({ ...c, gallery: c.gallery.filter((_, k) => k !== i) })} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-background/95 text-sm shadow">×</button>
                 </div>)}</div>}
               </div>
-              <div className="space-y-3 rounded-xl border p-3">
+              <div className="space-y-3 rounded-xl border p-3 sm:p-4">
                 <div>
                   <Label>Vidéos du site public</Label>
                   <p className="mt-1 text-xs text-muted-foreground">Ajoutez jusqu’à 20 vidéos MP4, MOV ou WebM. Elles seront visibles sur le site après publication.</p>
                 </div>
-                {(c.videos ?? []).map((video, i) => (
-                  <div key={i} className="flex items-start gap-2 rounded-lg bg-muted/30 p-2">
-                    <div className="min-w-0 flex-1">
+                {(c.videos ?? []).map((video, i) => {
+                  const path = mediaPath(video);
+                  const preview = path ? galleryPreviews[path] : video;
+                  return (
+                    <div key={video || i} className="min-w-0 rounded-xl border bg-muted/20 p-3 sm:p-4">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold">Vidéo {i + 1}</span>
+                        <Button type="button" size="sm" variant="ghost" className="shrink-0" aria-label={`Retirer la vidéo ${i + 1}`} onClick={() => setC({ ...c, videos: (c.videos ?? []).filter((_, index) => index !== i) })}>Retirer</Button>
+                      </div>
+                      {preview ? <video src={preview} controls playsInline preload="metadata" className="mb-3 aspect-video max-h-72 w-full rounded-lg bg-black object-contain" aria-label={`Aperçu vidéo ${i + 1}`} /> : <div className="mb-3 grid aspect-video w-full place-items-center rounded-lg bg-muted text-sm text-muted-foreground">Chargement de l’aperçu vidéo…</div>}
                       <ImageField
-                        label={`Vidéo ${i + 1}`}
-                        hint="Vidéo jusqu’à 48 Mo après optimisation. MP4 recommandé pour une lecture fluide sur mobile."
+                        label="Fichier vidéo"
+                        hint="MP4 H.264/AAC recommandé. ElooGo normalise automatiquement le codec pour la lecture sur mobile et ordinateur."
                         tenantId={tenant.id}
                         value={video}
                         allowVideo
                         onChange={(v) => setC({ ...c, videos: (c.videos ?? []).map((item, index) => index === i ? v : item) })}
                       />
                     </div>
-                    <Button type="button" size="icon" variant="ghost" aria-label={`Retirer la vidéo ${i + 1}`} onClick={() => setC({ ...c, videos: (c.videos ?? []).filter((_, index) => index !== i) })}>×</Button>
-                  </div>
-                ))}
+                  );
+                })}
                 {(c.videos ?? []).length < 20 && (
                   <Button type="button" variant="outline" className="w-full" onClick={() => setC({ ...c, videos: [...(c.videos ?? []), ""] })}>
                     Ajouter une vidéo
@@ -239,9 +246,9 @@ function SiteEditor() {
             </TabsContent>
           </div>
         </Tabs>
-        <div className="min-w-0">
+        <div className="sticky top-4 hidden min-w-0 self-start xl:block">
           <p className="mb-2 text-sm font-medium text-muted-foreground">Aperçu du brouillon</p>
-          <iframe key={frame + (saving === "saved" ? 1 : 0)} title="Aperçu" src={`/s/${tenant.slug}?preview=draft`} className="h-[70vh] w-full rounded-xl border bg-background" />
+          <iframe key={frame + (saving === "saved" ? 1 : 0)} title="Aperçu du site public" src={`/s/${tenant.slug}?preview=draft`} className="h-[calc(100svh-9rem)] min-h-[520px] w-full rounded-xl border bg-background" />
         </div>
       </div>
     </>
