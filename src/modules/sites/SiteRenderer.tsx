@@ -353,7 +353,7 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
 
         {(content.gallery.length > 0 || (content.videos?.some(Boolean) ?? false)) && (
           <section className="mx-auto max-w-6xl px-5 py-16">
-            <div className="mb-2"><p className="text-xs font-semibold uppercase tracking-widest text-site">En images</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>Notre galerie</h2></div>
+            <div className="mb-2"><p className="text-xs font-semibold uppercase tracking-widest text-site">Notre univers</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>Photos et vidéos</h2></div>
             <PaginatedGallery images={[...content.gallery, ...(content.videos ?? [])].filter(Boolean)} />
           </section>
         )}
@@ -433,15 +433,19 @@ function PaginatedGallery({ images }: { images: string[] }) {
   const visibleImages = images.slice(start, start + perPage);
   return (
     <div className="mt-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {visibleImages.map((src, index) => {
           const isVideo = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(src);
           return (
-            <div key={`${src}-${start + index}`} className="group aspect-square overflow-hidden rounded-2xl bg-muted">
+            <div key={`${src}-${start + index}`} className={`group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm ${isVideo ? "" : "sm:aspect-square"}`}>
               {isVideo ? (
-                <video src={src} controls playsInline preload="metadata" className="h-full w-full bg-black object-contain" aria-label={`Vidéo ${start + index + 1}`} />
+                <div className="space-y-2">
+                  <video src={src} controls playsInline preload="metadata" controlsList="nodownload"
+                    className="aspect-video w-full bg-black object-contain" aria-label={`Vidéo ${start + index + 1}`} />
+                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">Vidéo {start + index + 1}</p>
+                </div>
               ) : (
-                <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 50vw, 25vw" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 100vw, 33vw" className="aspect-square h-full w-full object-cover transition duration-500 group-hover:scale-105" />
               )}
             </div>
           );
@@ -525,23 +529,28 @@ function SectionView({ s, site, content, headingFont, add, cart, money, productS
             <div key={c.id ?? "x"} className="mt-10">
               <h3 className="text-sm font-semibold uppercase tracking-widest text-site">{c.name}</h3>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                {items.map((i) => (
-                  <div key={i.id} id={"menu-item-" + i.id} className="flex scroll-mt-28 gap-4 rounded-2xl border bg-card p-4">
-                    {i.image_url && <SiteImage src={i.image_url} alt={i.name} sizes="80px" className="h-20 w-20 shrink-0 rounded-xl object-cover" />}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex justify-between gap-2"><p className="font-semibold">{i.name}</p><p className="shrink-0 font-semibold text-site">{money(Number(i.price))}</p></div>
-                      {i.description && <p className="mt-1 text-sm text-muted-foreground">{i.description}</p>}
-                      {i.allergens?.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Allergènes : {i.allergens.join(", ")}</p>}
-                      <div className="mt-2 flex items-center justify-end gap-2">
-                        {cart[i.id] ? <>
-                          <button onClick={() => add(i.id, -1)} className="grid h-8 w-8 place-items-center rounded-full border" aria-label="Retirer"><Minus className="h-4 w-4" /></button>
-                          <span className="w-5 text-center font-semibold">{cart[i.id]}</span>
-                        </> : null}
-                        <button onClick={() => add(i.id)} className="grid h-8 w-8 place-items-center rounded-full bg-site text-on-site" aria-label="Ajouter"><Plus className="h-4 w-4" /></button>
+                {items.map((i) => {
+                  const isVideo = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(i.image_url ?? "");
+                  return (
+                    <div key={i.id} id={"menu-item-" + i.id} className={`min-w-0 scroll-mt-28 rounded-2xl border bg-card p-3 sm:p-4 ${isVideo ? "space-y-3" : "flex gap-4"}`}>
+                      {i.image_url && (isVideo
+                        ? <video src={i.image_url} controls playsInline preload="metadata" controlsList="nodownload" aria-label={`Vidéo de ${i.name}`} className="aspect-video max-h-72 w-full rounded-xl bg-black object-contain" />
+                        : <SiteImage src={i.image_url} alt={i.name} sizes="80px" className="h-20 w-20 shrink-0 rounded-xl object-cover" />)}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-start justify-between gap-2"><p className="min-w-0 font-semibold">{i.name}</p><p className="shrink-0 font-semibold text-site">{money(Number(i.price))}</p></div>
+                        {i.description && <p className="mt-1 text-sm text-muted-foreground">{i.description}</p>}
+                        {i.allergens?.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Allergènes : {i.allergens.join(", ")}</p>}
+                        <div className="mt-2 flex items-center justify-end gap-2">
+                          {cart[i.id] ? <>
+                            <button onClick={() => add(i.id, -1)} className="grid h-8 w-8 place-items-center rounded-full border" aria-label="Retirer"><Minus className="h-4 w-4" /></button>
+                            <span className="w-5 text-center font-semibold">{cart[i.id]}</span>
+                          </> : null}
+                          <button onClick={() => add(i.id)} className="grid h-8 w-8 place-items-center rounded-full bg-site text-on-site" aria-label="Ajouter"><Plus className="h-4 w-4" /></button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );

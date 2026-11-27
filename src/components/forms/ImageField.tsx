@@ -188,24 +188,17 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     setUploadProgress({ percent: 1, stage: isVideo ? "Initialisation de la vidéo" : "Préparation du fichier" });
     try {
       if (isVideo) {
-        // Camera-recorded MP4 is already the browser-friendly delivery format.
-        // Do not force a large WASM download/encode on Android for ordinary site uploads.
-        // MP4 screen recordings from Android are uploaded as-is, including social drafts.
-        // Avoid requiring a large WASM engine just to import a camera/screen recording.
-        // Non-MP4 formats still use FFmpeg for H.264/AAC normalization.
-        const sourceIsMp4 = file.type === "video/mp4" || extension === "mp4";
-        let uploadFile = file;
-        let converted = false;
-        if (!sourceIsMp4) {
-          setUploadProgress({ percent: 3, stage: "Initialisation de la préparation vidéo" });
-          const prepared = await prepareVideoForElooGo(file, (progress) => {
-            setUploadProgress({ percent: Math.min(79, Math.round(6 + progress * 73)), stage: "Conversion et optimisation vidéo" });
-          });
-          uploadFile = prepared.file;
-          converted = prepared.info.converted;
-        }
+        // Normalize every source, including files named .mp4: MP4 containers can still
+        // contain HEVC/H.265, which is not reliably playable in all mobile browsers.
+        // Store a predictable H.264/AAC MP4 with fast-start metadata for public streaming.
+        setUploadProgress({ percent: 3, stage: "Préparation de la vidéo pour tous les appareils" });
+        const prepared = await prepareVideoForElooGo(file, (progress) => {
+          setUploadProgress({ percent: Math.min(79, Math.round(6 + progress * 73)), stage: "Conversion et optimisation vidéo" });
+        });
+        const uploadFile = prepared.file;
+        const converted = prepared.info.converted;
         const mime = uploadFile.type;
-        const videoExt = mime === "video/mp4" ? "mp4" : mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : sourceIsMp4 ? "mp4" : "";
+        const videoExt = mime === "video/mp4" ? "mp4" : "";
         if (!videoExt) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
         if (uploadFile.size > 48 * 1024 * 1024) throw new Error("La vidéo dépasse 48 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
@@ -214,7 +207,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           setUploadProgress({ percent: Math.min(99, 80 + Math.round(progress * 19)), stage: "Envoi sécurisé vers ElooGo", speed });
         });
         onChange(`/api/public/media/${path}`);
-        toast.success(converted ? "Vidéo optimisée sur cet appareil et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
+        toast.success(converted ? "Vidéo convertie en MP4 H.264/AAC et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
         return;
       }
       const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
@@ -243,7 +236,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
       </div>
       <div className="flex items-center gap-3">
         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">
-          {value ? (/\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) ? (videoPreviewSrc ? <video src={videoPreviewSrc} className="h-full w-full object-cover" muted playsInline controls preload="metadata" /> : <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />) : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
+          {value ? (/\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) ? <span className="px-1 text-center text-[11px] font-semibold text-muted-foreground">VIDÉO</span> : <MediaPreviewImage src={value} tenantId={tenantId} alt="" className="h-full w-full object-cover" />) : <ImagePlus className="h-5 w-5 text-muted-foreground" />}
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
@@ -274,6 +267,23 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           }} /></div>
         )}
       </div>
+      {allowVideo && value && /\.(mp4|mov|webm|mkv|avi|3gp|mpeg|mpg|ts)(?:[?#]|$)/i.test(value) && (
+        <div className="mt-3 space-y-2 rounded-xl border bg-muted/20 p-2 sm:p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">Aperçu vidéo</span>
+            <span className="text-xs text-muted-foreground">Lecture et navigation disponibles</span>
+          </div>
+          {videoPreviewSrc ? (
+            <video key={videoPreviewSrc} src={videoPreviewSrc} controls playsInline preload="metadata"
+              className="aspect-video max-h-[420px] w-full rounded-lg bg-black object-contain"
+              aria-label={label + " — aperçu vidéo"} />
+          ) : (
+            <div className="grid aspect-video w-full place-items-center rounded-lg bg-muted text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Chargement de la vidéo…</span>
+            </div>
+          )}
+        </div>
+      )}
       {busy && uploadProgress && (
         <div className="space-y-1.5 rounded-xl border bg-muted/40 p-3" role="status" aria-live="polite">
           <div className="flex items-center justify-between gap-3 text-xs">
