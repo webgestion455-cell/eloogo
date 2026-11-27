@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const EXT = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "mp4", "mov", "webm"];
+const EXT = ["jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "3g2", "mpeg", "mpg", "mpe", "ts", "mts", "m2ts", "ogv", "ogg", "wmv", "flv", "vob"];
 
 /** Gives a member a one-time signed upload URL in media/<tenant>/..., creating the private bucket if missing. */
 export const createMediaUpload = createServerFn({ method: "POST" })
@@ -15,7 +15,7 @@ export const createMediaUpload = createServerFn({ method: "POST" })
     const { data: bucket } = await supabaseAdmin.storage.getBucket("media");
     const mediaOptions = {
       fileSizeLimit: 50 * 1024 * 1024,
-      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif", "video/mp4", "video/quicktime", "video/webm"],
+      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif", "video/*", "application/octet-stream"],
     };
     if (!bucket) {
       const { error: createError } = await supabaseAdmin.storage.createBucket("media", { public: false, ...mediaOptions });
@@ -23,7 +23,7 @@ export const createMediaUpload = createServerFn({ method: "POST" })
     } else if (
       Number(bucket.file_size_limit ?? 0) < mediaOptions.fileSizeLimit ||
       !Array.isArray(bucket.allowed_mime_types) ||
-      !["video/mp4", "video/quicktime", "video/webm"].every((type) => bucket.allowed_mime_types.includes(type))
+      !bucket.allowed_mime_types.includes("video/*")
     ) {
       const { error: updateError } = await supabaseAdmin.storage.updateBucket("media", mediaOptions);
       if (updateError) throw new Error("upload_unavailable");
