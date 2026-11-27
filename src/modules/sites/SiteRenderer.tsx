@@ -351,10 +351,10 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
 
         {visible.filter((s) => s.type !== "about" && HOME_TYPES.includes(s.type)).map((s) => <SectionView key={s.id} s={s} site={site} content={content} headingFont={headingFont} add={add} cart={cart} money={money} productSearch={productSearch} setProductSearch={setProductSearch} productCategory={productCategory} setProductCategory={setProductCategory} productSort={productSort} setProductSort={setProductSort} productHref={productHref} setOpen={setOpen} />)}
 
-        {content.gallery.length > 0 && (
+        {(content.gallery.length > 0 || (content.videos?.some(Boolean) ?? false)) && (
           <section className="mx-auto max-w-6xl px-5 py-16">
             <div className="mb-2"><p className="text-xs font-semibold uppercase tracking-widest text-site">En images</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>Notre galerie</h2></div>
-            <PaginatedGallery images={content.gallery} />
+            <PaginatedGallery images={[...content.gallery, ...(content.videos ?? [])].filter(Boolean)} />
           </section>
         )}
 
@@ -434,11 +434,18 @@ function PaginatedGallery({ images }: { images: string[] }) {
   return (
     <div className="mt-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {visibleImages.map((src, index) => (
-          <div key={`${src}-${start + index}`} className="group aspect-square overflow-hidden rounded-2xl bg-muted">
-            <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 50vw, 25vw" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-          </div>
-        ))}
+        {visibleImages.map((src, index) => {
+          const isVideo = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(src);
+          return (
+            <div key={`${src}-${start + index}`} className="group aspect-square overflow-hidden rounded-2xl bg-muted">
+              {isVideo ? (
+                <video src={src} controls playsInline preload="metadata" className="h-full w-full bg-black object-contain" aria-label={`Vidéo ${start + index + 1}`} />
+              ) : (
+                <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 50vw, 25vw" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              )}
+            </div>
+          );
+        })}
       </div>
       {pageCount > 1 && (
         <nav aria-label="Pagination de la galerie" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-3">
@@ -544,7 +551,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money, productS
   }
   if (s.type === "reservation") return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><ReservationForm slug={site.tenant.slug} /></section>;
   if (s.type === "reviews") { const body = s.body !== undefined ? s.body : sectionDefaultBody(site.tenant.sector, s.type); return <section id={s.id} className="bg-muted/50"><div className={wrap}><h2 className={`text-3xl md:text-4xl ${headingFont}`}>{s.title}</h2>{body && <p className="mt-3 max-w-3xl whitespace-pre-line text-base leading-relaxed text-muted-foreground md:text-lg">{body}</p>}<Reviews site={site} /></div></section>; }
-if (s.type === "gallery") return content.gallery.length ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={content.gallery} /></section> : null;
+if (s.type === "gallery") return (content.gallery.length || (content.videos?.some(Boolean) ?? false)) ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={[...content.gallery, ...(content.videos ?? [])].filter(Boolean)} /></section> : null;
   if (s.type === "contact") return (
     <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
       <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">

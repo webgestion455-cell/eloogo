@@ -123,7 +123,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   useEffect(() => {
     let active = true;
     setVideoPreviewSrc("");
-    if (!/\\.(mp4|mov|webm)(?:[?#]|$)/i.test(value)) return () => { active = false; };
+    if (!/\.(mp4|mov|webm)(?:[?#]|$)/i.test(value)) return () => { active = false; };
     const prefix = "/api/public/media/";
     if (!value.startsWith(prefix)) {
       setVideoPreviewSrc(value.startsWith(tenantId + "/") ? prefix + value : value);
