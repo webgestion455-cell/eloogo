@@ -90,9 +90,9 @@ function SellerApplicationPage() {
     } finally { setSaving(false); }
   }
 
-  if (loading) return <main className="grid min-h-screen place-items-center bg-background text-foreground"><p className="text-sm text-muted-foreground">Chargement sécurisé…</p></main>;
+  if (loading) return <main className="marketplace-shell grid min-h-screen place-items-center bg-background text-foreground"><nav className="marketplace-page-nav" aria-label="Navigation Marketplace"><Link to="/marketplace"><ShoppingBag className="h-5 w-5"/><span>Découvrir</span></Link><Link to="/marketplace/panier"><ShoppingBag className="h-5 w-5"/><span>Panier</span></Link><Link to="/marketplace/vendeur"><Store className="h-5 w-5"/><span>Espace vendeur</span></Link></nav><p className="text-sm text-muted-foreground">Chargement sécurisé…</p></main>;
   return (
-    <main className="marketplace-shell min-h-screen bg-background px-4 py-8 text-foreground sm:py-12">
+    <main className="marketplace-shell  min-h-screen bg-background px-4 py-8 text-foreground sm:py-12"><nav className="marketplace-page-nav" aria-label="Navigation Marketplace"><Link to="/marketplace"><ShoppingBag className="h-5 w-5"/><span>Découvrir</span></Link><Link to="/marketplace/panier"><ShoppingBag className="h-5 w-5"/><span>Panier</span></Link><Link to="/marketplace/vendeur"><Store className="h-5 w-5"/><span>Espace vendeur</span></Link></nav>
       <div className="mx-auto max-w-3xl">
         <Link to="/marketplace" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Retour au Marketplace</Link>
         <div className="mt-7 rounded-3xl border bg-card p-5 shadow-soft sm:p-9">
