@@ -208,7 +208,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           console.warn("FFmpeg indisponible ; conservation du fichier vidéo original.", conversionError);
           const fallbackTypes: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
           if (!fallbackTypes[extension]) throw conversionError;
-          if (file.type && file.type !== fallbackTypes[extension]) {
+          if (file.type !== fallbackTypes[extension]) {
             uploadFile = new File([file], file.name, { type: fallbackTypes[extension], lastModified: file.lastModified });
           }
           toast.info("La vidéo sera envoyée dans son format d’origine ; l’optimisation automatique est momentanément indisponible.");
