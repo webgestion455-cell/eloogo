@@ -49,7 +49,7 @@ function MarketplacePage() {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2 text-xl font-bold tracking-tight"><span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground"><ShoppingBag className="h-5 w-5" /></span><span>ElooGo<span className="text-primary"> Marketplace</span></span></Link>
           <nav className="hidden items-center gap-6 text-sm text-muted-foreground md:flex"><a href="#catalogue" className="hover:text-foreground">Découvrir</a><a href="#avantages" className="hover:text-foreground">Pourquoi ElooGo</a></nav>
-          <div className="flex items-center gap-2"><Button asChild variant="ghost" size="sm"><Link to="/auth" search={{ mode: "signup" }}>Devenir vendeur</Link></Button><Button asChild size="sm" className="rounded-full"><Link to="/auth">Connexion</Link></Button></div>
+          <div className="flex items-center gap-2"><Button asChild variant="ghost" size="sm"><Link to="/marketplace/vendre">Devenir vendeur</Link></Button><Button asChild size="sm" className="rounded-full"><Link to="/auth">Connexion</Link></Button></div>
         </div>
       </header>
       <section className="relative overflow-hidden border-b">
@@ -95,7 +95,7 @@ function MarketplacePage() {
       <section id="avantages" className="border-t bg-muted/30"><div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3 md:py-16">
         {[{icon:ShieldCheck,title:"Un réseau de boutiques",text:"Découvrez les entreprises qui développent leur activité avec ElooGo."},{icon:Truck,title:"Des options de livraison",text:"Les modalités et délais sont précisés par chaque vendeur."},{icon:Heart,title:"Une expérience simple",text:"Recherchez, découvrez et accédez directement aux boutiques."}].map((item) => <div key={item.title}><item.icon className="h-6 w-6 text-primary" /><h3 className="mt-4 font-semibold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.text}</p></div>)}
       </div></section>
-      <footer className="border-t"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-7 text-sm text-muted-foreground sm:px-6"><Link to="/" className="font-semibold text-foreground">ElooGo</Link><span>© {new Date().getFullYear()} ElooGo · Le commerce connecté</span><Link to="/auth" search={{ mode: "signup" }} className="inline-flex items-center gap-1 text-primary">Ouvrir ma boutique <ArrowRight className="h-4 w-4" /></Link></div></footer>
+      <footer className="border-t"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-7 text-sm text-muted-foreground sm:px-6"><Link to="/" className="font-semibold text-foreground">ElooGo</Link><span>© {new Date().getFullYear()} ElooGo · Le commerce connecté</span><Link to="/marketplace/vendre" className="inline-flex items-center gap-1 text-primary">Ouvrir ma boutique <ArrowRight className="h-4 w-4" /></Link></div></footer>
     </main>
   );
 }
