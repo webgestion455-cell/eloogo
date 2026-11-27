@@ -354,7 +354,7 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
         {(content.gallery.length > 0 || (content.videos?.some(Boolean) ?? false)) && (
           <section className="mx-auto max-w-6xl px-5 py-16">
             <div className="mb-2"><p className="text-xs font-semibold uppercase tracking-widest text-site">Notre univers</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>Photos et vidéos</h2></div>
-            <PaginatedGallery images={[...content.gallery, ...(content.videos ?? [])].filter(Boolean)} />
+            <PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} />
           </section>
         )}
 
@@ -423,9 +423,10 @@ function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: {
   return <img src={fallback ? src : mediaVariantUrl(src, preferredWidth, priority ? 78 : 74)} srcSet={srcSet} sizes={sizes} alt={alt} className={className} loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => { if (!fallback) setFallback(true); else setHidden(true); }} />;
 }
 
-function PaginatedGallery({ images }: { images: string[] }) {
+function PaginatedGallery({ images, videoImages = [] }: { images: string[]; videoImages?: string[] }) {
   const [page, setPage] = useState(1);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const videoSet = new Set(videoImages.filter(Boolean));
   const perPage = 12;
   const pageCount = Math.max(1, Math.ceil(images.length / perPage));
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
@@ -455,7 +456,7 @@ function PaginatedGallery({ images }: { images: string[] }) {
                 <div className="space-y-2">
                   <video src={src} controls playsInline preload="metadata" controlsList="nodownload"
                     className="aspect-video w-full bg-black object-contain" aria-label={`Vidéo ${absoluteIndex + 1}`} />
-                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">Vidéo {absoluteIndex + 1}</p>
+                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">Vidéo {absoluteIndex - images.length + 1}</p>
                 </div>
               ) : (
                 <button type="button" onClick={() => setSelectedIndex(absoluteIndex)}
