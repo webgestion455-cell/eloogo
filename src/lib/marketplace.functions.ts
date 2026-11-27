@@ -29,7 +29,7 @@ export const getMarketplaceCatalog = createServerFn({ method: "GET" })
       amount: item.amount == null ? null : Number(item.amount),
       currency: String(item.currency ?? "XOF"),
       category: String(item.category ?? ""),
-      image: typeof item.image_url === "string" ? item.image_url : "",
+      image: (() => { const raw = typeof item.image_url === "string" ? item.image_url.trim() : ""; const tenantId = String(item.tenant_id ?? ""); return raw.startsWith("https://") ? raw : raw.startsWith("/api/public/media/") ? "https://eloogo.app" + raw : tenantId && raw.startsWith(tenantId + "/") ? "https://eloogo.app/api/public/media/" + raw : ""; })(),
       description: String(item.description ?? ""),
       createdAt: String(item.created_at ?? ""),
     }));
