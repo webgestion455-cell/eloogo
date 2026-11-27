@@ -10,6 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as MarketplaceRouteImport } from './routes/marketplace'
+import { Route as MarketplaceVendreRouteImport } from './routes/marketplace.vendre'
+import { Route as MarketplacePanierRouteImport } from './routes/marketplace.panier'
+import { Route as MarketplaceVendeurRouteImport } from './routes/marketplace.vendeur'
+import { Route as MarketplaceAdministrationRouteImport } from './routes/marketplace.administration'
+import { Route as MarketplaceProductRouteImport } from './routes/marketplace.p.$productId'
+import { Route as MarketplaceOrderRouteImport } from './routes/marketplace.commande.$orderId'
+import { Route as MarketplaceBoutiqueRouteImport } from './routes/marketplace.boutique.$slug'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -72,6 +80,14 @@ import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/med
 import { Route as AuthenticatedAppSlugDomainsCheckoutRouteImport } from './routes/_authenticated/app.$slug.domains_.checkout'
 import { Route as AuthenticatedAppSlugMKindRouteImport } from './routes/_authenticated/app.$slug.m.$kind'
 
+const MarketplaceRoute = MarketplaceRouteImport.update({ id: '/marketplace', path: '/marketplace', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceVendreRoute = MarketplaceVendreRouteImport.update({ id: '/marketplace/vendre', path: '/marketplace/vendre', getParentRoute: () => rootRouteImport } as any)
+const MarketplacePanierRoute = MarketplacePanierRouteImport.update({ id: '/marketplace/panier', path: '/marketplace/panier', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceVendeurRoute = MarketplaceVendeurRouteImport.update({ id: '/marketplace/vendeur', path: '/marketplace/vendeur', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceAdministrationRoute = MarketplaceAdministrationRouteImport.update({ id: '/marketplace/administration', path: '/marketplace/administration', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceProductRoute = MarketplaceProductRouteImport.update({ id: '/marketplace/p/$productId', path: '/marketplace/p/$productId', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceOrderRoute = MarketplaceOrderRouteImport.update({ id: '/marketplace/commande/$orderId', path: '/marketplace/commande/$orderId', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceBoutiqueRoute = MarketplaceBoutiqueRouteImport.update({ id: '/marketplace/boutique/$slug', path: '/marketplace/boutique/$slug', getParentRoute: () => rootRouteImport } as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -392,6 +408,19 @@ const AuthenticatedAppSlugMKindRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/marketplace': typeof MarketplaceRoute
+  '/marketplace/vendre': typeof MarketplaceVendreRoute
+  '/marketplace/panier': typeof MarketplacePanierRoute
+  '/marketplace/vendeur': typeof MarketplaceVendeurRoute
+  '/marketplace/administration': typeof MarketplaceAdministrationRoute
+  '/marketplace/p/$productId': typeof MarketplaceProductRoute
+  '/marketplace/commande/$orderId': typeof MarketplaceOrderRoute
+  '/marketplace/boutique/$slug': typeof MarketplaceBoutiqueRoute
+  '/marketplace/panier': typeof MarketplacePanierRoute
+  '/marketplace/vendeur': typeof MarketplaceVendeurRoute
+  '/marketplace/administration': typeof MarketplaceAdministrationRoute
+  '/marketplace/p/$productId': typeof MarketplaceProductRoute
+  '/marketplace/commande/$orderId': typeof MarketplaceOrderRoute
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
@@ -516,6 +545,14 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/marketplace': typeof MarketplaceRoute
+  '/marketplace/vendre': typeof MarketplaceVendreRoute
+  '/marketplace/panier': typeof MarketplacePanierRoute
+  '/marketplace/vendeur': typeof MarketplaceVendeurRoute
+  '/marketplace/administration': typeof MarketplaceAdministrationRoute
+  '/marketplace/p/$productId': typeof MarketplaceProductRoute
+  '/marketplace/commande/$orderId': typeof MarketplaceOrderRoute
+  '/marketplace/boutique/$slug': typeof MarketplaceBoutiqueRoute
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
@@ -579,6 +616,14 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/marketplace'
+    | '/marketplace/vendre'
+    | '/marketplace/panier'
+    | '/marketplace/vendeur'
+    | '/marketplace/administration'
+    | '/marketplace/p/$productId'
+    | '/marketplace/commande/$orderId'
+    | '/marketplace/boutique/$slug'
     | '/assistance'
     | '/carrieres'
     | '/partenaires'
@@ -640,6 +685,14 @@ export interface FileRouteTypes {
     | '/app/$slug/m/$kind'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/marketplace'
+    | '/marketplace/vendre'
+    | '/marketplace/panier'
+    | '/marketplace/vendeur'
+    | '/marketplace/administration'
+    | '/marketplace/p/$productId'
+    | '/marketplace/commande/$orderId'
+    | '/marketplace/boutique/$slug'
     | '/assistance'
     | '/carrieres'
     | '/partenaires'
@@ -759,6 +812,14 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  MarketplaceRoute: typeof MarketplaceRoute
+  MarketplaceVendreRoute: typeof MarketplaceVendreRoute
+  MarketplacePanierRoute: typeof MarketplacePanierRoute
+  MarketplaceVendeurRoute: typeof MarketplaceVendeurRoute
+  MarketplaceAdministrationRoute: typeof MarketplaceAdministrationRoute
+  MarketplaceProductRoute: typeof MarketplaceProductRoute
+  MarketplaceOrderRoute: typeof MarketplaceOrderRoute
+  MarketplaceBoutiqueRoute: typeof MarketplaceBoutiqueRoute
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
@@ -790,6 +851,62 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/marketplace': {
+      id: '/marketplace'
+      path: '/marketplace'
+      fullPath: '/marketplace'
+      preLoaderRoute: typeof MarketplaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/vendre': {
+      id: '/marketplace/vendre'
+      path: '/marketplace/vendre'
+      fullPath: '/marketplace/vendre'
+      preLoaderRoute: typeof MarketplaceVendreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/panier': {
+      id: '/marketplace/panier'
+      path: '/marketplace/panier'
+      fullPath: '/marketplace/panier'
+      preLoaderRoute: typeof MarketplacePanierRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/vendeur': {
+      id: '/marketplace/vendeur'
+      path: '/marketplace/vendeur'
+      fullPath: '/marketplace/vendeur'
+      preLoaderRoute: typeof MarketplaceVendeurRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/administration': {
+      id: '/marketplace/administration'
+      path: '/marketplace/administration'
+      fullPath: '/marketplace/administration'
+      preLoaderRoute: typeof MarketplaceAdministrationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/p/$productId': {
+      id: '/marketplace/p/$productId'
+      path: '/marketplace/p/$productId'
+      fullPath: '/marketplace/p/$productId'
+      preLoaderRoute: typeof MarketplaceProductRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/commande/$orderId': {
+      id: '/marketplace/commande/$orderId'
+      path: '/marketplace/commande/$orderId'
+      fullPath: '/marketplace/commande/$orderId'
+      preLoaderRoute: typeof MarketplaceOrderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/boutique/$slug': {
+      id: '/marketplace/boutique/$slug'
+      path: '/marketplace/boutique/$slug'
+      fullPath: '/marketplace/boutique/$slug'
+      preLoaderRoute: typeof MarketplaceBoutiqueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -1269,6 +1386,14 @@ const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  MarketplaceRoute: MarketplaceRoute,
+  MarketplaceVendreRoute: MarketplaceVendreRoute,
+  MarketplacePanierRoute: MarketplacePanierRoute,
+  MarketplaceVendeurRoute: MarketplaceVendeurRoute,
+  MarketplaceAdministrationRoute: MarketplaceAdministrationRoute,
+  MarketplaceProductRoute: MarketplaceProductRoute,
+  MarketplaceOrderRoute: MarketplaceOrderRoute,
+  MarketplaceBoutiqueRoute: MarketplaceBoutiqueRoute,
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
