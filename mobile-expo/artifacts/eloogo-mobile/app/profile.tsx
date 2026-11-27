@@ -143,7 +143,7 @@ export default function ProfileScreen() {
         />
       )}
       <Text style={[styles.version, { color: colors.mutedForeground }]}>
-        ElooGo Mobile · 1.0
+        ElooGo · 1.0
       </Text>
     </AppScreen>
   );
