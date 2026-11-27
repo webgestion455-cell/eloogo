@@ -498,7 +498,7 @@ function PaginatedGallery({ images, videoImages = [], tenantId }: { images: stri
                 <div className="space-y-2">
                   <PublicVideoPlayer src={src} title={`Vidéo ${normalizedVideoImages.indexOf(src) + 1}`} />
                   <div className="flex items-center justify-between gap-2 px-3 pb-2">
-                    <p className="text-xs font-medium text-muted-foreground">Vidéo {videoImages.indexOf(src) + 1}</p>
+                    <p className="text-xs font-medium text-muted-foreground">Vidéo {normalizedVideoImages.indexOf(src) + 1}</p>
                     <span className="text-[11px] text-muted-foreground">Lecteur vidéo ElooGo</span>
                   </div>
                 </div>
