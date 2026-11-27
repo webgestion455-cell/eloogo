@@ -193,28 +193,25 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
         if (file.size > 50 * 1024 * 1024) {
           throw new Error("La vidéo dépasse la limite de stockage de 50 Mo. Choisissez un fichier plus léger.");
         }
-        let uploadFile = file;
-        let videoExt = extension;
-        let converted = false;
-        setUploadProgress({ percent: 3, stage: "Préparation de la vidéo" });
+        setUploadProgress({ percent: 3, stage: "Vérification de la vidéo sur cet appareil" });
         const prepared = await prepareVideoForElooGo(file, (progress) => {
-          setUploadProgress({ percent: Math.min(69, Math.round(4 + progress * 65)), stage: "Conversion en MP4 compatible (H.264/AAC)" });
+          setUploadProgress({ percent: Math.min(20, Math.round(3 + progress * 17)), stage: "Vérification de la vidéo sur cet appareil" });
         });
-        uploadFile = prepared.file;
-        videoExt = "mp4";
-        converted = prepared.info.converted;
-        if (!converted || uploadFile.type !== "video/mp4") {
-          throw new Error("La vidéo n’a pas pu être convertie dans un format compatible. Aucun fichier non vérifié n’a été publié.");
+        // Keep the original file and its real extension. Never relabel an
+        // unconverted MOV/WebM/HEVC file as MP4: that breaks playback.
+        const uploadFile = prepared.file;
+        const videoExt = extension;
+        if (!["mp4", "mov", "webm"].includes(videoExt)) {
+          throw new Error("Format non pris en charge pour le site public. Utilisez MP4, MOV ou WebM.");
         }
-        if (!["mp4", "mov", "webm"].includes(videoExt)) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
-        if (uploadFile.size > 50 * 1024 * 1024) throw new Error("La vidéo dépasse 50 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
+        if (uploadFile.size > 50 * 1024 * 1024) throw new Error("La vidéo dépasse 50 Mo. Réduisez sa durée puis réessayez.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
         setUploadProgress({ percent: 72, stage: "Envoi sécurisé vers ElooGo" });
         await uploadWithProgress(path, token, uploadFile, (progress, speed) => {
           setUploadProgress({ percent: Math.min(99, 72 + Math.round(progress * 27)), stage: "Envoi sécurisé vers ElooGo", speed });
         });
         onChange(`/api/public/media/${path}`);
-        toast.success(converted ? "Vidéo optimisée en MP4 et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
+        toast.success("Vidéo vérifiée et enregistrée dans ElooGo.");
         return;
       }
       const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
@@ -306,7 +303,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           </div>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (50 Mo maximum). L’optimisation automatique est appliquée lorsqu’elle est disponible." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (50 Mo maximum). Le fichier original est conservé sans conversion trompeuse." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }

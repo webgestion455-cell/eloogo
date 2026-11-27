@@ -354,7 +354,7 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
         {(content.gallery.length > 0 || (content.videos?.some(Boolean) ?? false)) && (
           <section className="mx-auto max-w-6xl px-5 py-16">
             <div className="mb-2"><p className="text-xs font-semibold uppercase tracking-widest text-site">Notre univers</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>Photos et vidéos</h2></div>
-            <PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} />
+            <PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} tenantId={site.tenant.id} />
           </section>
         )}
 
@@ -424,89 +424,51 @@ function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: {
 }
 
 function PublicVideoPlayer({ src, title }: { src: string; title: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [muted, setMuted] = useState(false);
   const [error, setError] = useState(false);
-  const formatTime = (value: number) => {
-    if (!Number.isFinite(value)) return "0:00";
-    const seconds = Math.floor(value);
-    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-  };
-  const togglePlayback = async () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      try { await video.play(); setError(false); }
-      catch { setError(true); }
-    } else video.pause();
-  };
-  const toggleFullscreen = async () => {
-    const container = containerRef.current;
-    if (!container) return;
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await container.requestFullscreen();
-    } catch { /* Fullscreen may be restricted by the browser. */ }
-  };
   return (
-    <div ref={containerRef} className="relative aspect-video w-full overflow-hidden bg-[#090909] text-white">
-      <video ref={videoRef} src={src} playsInline preload="metadata"
-        className="absolute inset-0 h-full w-full object-contain"
+    <div className="w-full overflow-hidden bg-black">
+      <video
+        key={src}
+        src={src}
+        controls
+        playsInline
+        preload="metadata"
+        controlsList="nodownload"
+        className="block aspect-video max-h-[min(72vh,720px)] w-full bg-black object-contain"
         aria-label={title}
-        onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration || 0); setError(false); }}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onError={(event) => { setPlaying(false); setError(true); console.error("Lecture vidéo publique impossible", { src, code: event.currentTarget.error?.code, message: event.currentTarget.error?.message }); }} />
-      {error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#202020] to-black px-5 text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-full bg-white/10 text-white/80"><Play className="h-6 w-6" /></span>
-          <p className="text-sm font-medium">Cette vidéo ne peut pas être lue</p>
-          <button type="button" onClick={() => { const video = videoRef.current; if (video) { setError(false); video.load(); void video.play().catch(() => setError(true)); } }}
-            className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black">Réessayer</button>
-        </div>
-      ) : !playing ? (
-        <button type="button" onClick={() => void togglePlayback()} aria-label={"Lire " + title}
-          className="absolute inset-0 grid place-items-center bg-gradient-to-b from-black/10 via-transparent to-black/35">
-          <span className="grid h-16 w-16 place-items-center rounded-full bg-white/90 text-black shadow-xl transition-transform hover:scale-105 sm:h-20 sm:w-20"><Play className="ml-1 h-7 w-7 sm:h-8 sm:w-8" fill="currentColor" /></span>
-        </button>
-      ) : (
-        <button type="button" onClick={() => void togglePlayback()} aria-label={"Mettre en pause " + title}
-          className="absolute inset-0 cursor-pointer bg-transparent" />
-      )}
-      {!error && (
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pb-3 pt-10 sm:px-4 sm:pb-4">
-          <input aria-label="Position dans la vidéo" type="range" min={0} max={Math.max(duration, 0.01)} step="0.1" value={Math.min(currentTime, duration || 0)}
-            onChange={(event) => { const next = Number(event.target.value); if (videoRef.current) videoRef.current.currentTime = next; setCurrentTime(next); }}
-            className="h-1.5 w-full cursor-pointer accent-white" />
-          <div className="flex items-center gap-3 text-xs">
-            <button type="button" onClick={() => void togglePlayback()} aria-label={playing ? "Pause" : "Lecture"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-white/15">
-              {playing ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="h-5 w-5" fill="currentColor" />}
-            </button>
-            <span className="min-w-[74px] tabular-nums">{formatTime(currentTime)} / {formatTime(duration)}</span>
-            <button type="button" onClick={() => { const next = !muted; setMuted(next); if (videoRef.current) videoRef.current.muted = next; }}
-              aria-label={muted ? "Activer le son" : "Couper le son"} className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/15">
-              {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-            </button>
-            <span className="flex-1" />
-            <button type="button" onClick={() => void toggleFullscreen()} aria-label="Plein écran" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/15"><Maximize className="h-5 w-5" /></button>
-          </div>
+        onLoadedMetadata={() => setError(false)}
+        onError={(event) => {
+          setError(true);
+          console.error("Lecture vidéo publique impossible", {
+            src,
+            code: event.currentTarget.error?.code,
+            message: event.currentTarget.error?.message,
+          });
+        }}
+      />
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/15 bg-neutral-950 px-3 py-3 text-sm text-white">
+          <span>Format non pris en charge par ce navigateur.</span>
+          <a href={src} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-lg bg-white px-4 font-semibold text-black">
+            Ouvrir ou télécharger
+          </a>
         </div>
       )}
     </div>
   );
 }
 
-function PaginatedGallery({ images, videoImages = [] }: { images: string[]; videoImages?: string[] }) {
+function PaginatedGallery({ images, videoImages = [], tenantId }: { images: string[]; videoImages?: string[]; tenantId?: string }) {
+  const normalizedVideoImages = videoImages.filter(Boolean).map((src) => {
+    if (/^https?:\/\//i.test(src) || src.startsWith("/")) return src;
+    // Older site records stored private Storage paths instead of the public media proxy URL.
+    if (tenantId && src.startsWith(tenantId + "/")) return "/api/public/media/" + src;
+    return src;
+  });
   const [page, setPage] = useState(1);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const videoSet = new Set(videoImages.filter(Boolean));
-  const allMedia = [...images.filter(Boolean), ...videoImages.filter(Boolean)];
+  const videoSet = new Set(normalizedVideoImages);
+  const allMedia = [...images.filter(Boolean), ...normalizedVideoImages];
   const perPage = 12;
   const pageCount = Math.max(1, Math.ceil(allMedia.length / perPage));
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
@@ -534,9 +496,9 @@ function PaginatedGallery({ images, videoImages = [] }: { images: string[]; vide
             <div key={`${src}-${absoluteIndex}`} className="group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm">
               {isVideo ? (
                 <div className="space-y-2">
-                  <PublicVideoPlayer src={src} title={`Vidéo ${videoImages.indexOf(src) + 1}`} />
+                  <PublicVideoPlayer src={src} title={`Vidéo ${normalizedVideoImages.indexOf(src) + 1}`} />
                   <div className="flex items-center justify-between gap-2 px-3 pb-2">
-                    <p className="text-xs font-medium text-muted-foreground">Vidéo {videoImages.indexOf(src) + 1}</p>
+                    <p className="text-xs font-medium text-muted-foreground">Vidéo {normalizedVideoImages.indexOf(src) + 1}</p>
                     <span className="text-[11px] text-muted-foreground">Lecteur vidéo ElooGo</span>
                   </div>
                 </div>
@@ -676,7 +638,7 @@ function SectionView({ s, site, content, headingFont, add, cart, money, productS
   }
   if (s.type === "reservation") return <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><ReservationForm slug={site.tenant.slug} /></section>;
   if (s.type === "reviews") { const body = s.body !== undefined ? s.body : sectionDefaultBody(site.tenant.sector, s.type); return <section id={s.id} className="bg-muted/50"><div className={wrap}><h2 className={`text-3xl md:text-4xl ${headingFont}`}>{s.title}</h2>{body && <p className="mt-3 max-w-3xl whitespace-pre-line text-base leading-relaxed text-muted-foreground md:text-lg">{body}</p>}<Reviews site={site} /></div></section>; }
-if (s.type === "gallery") return (content.gallery.length || (content.videos?.some(Boolean) ?? false)) ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} /></section> : null;
+if (s.type === "gallery") return (content.gallery.length || (content.videos?.some(Boolean) ?? false)) ? <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} /><PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} tenantId={site.tenant.id} /></section> : null;
   if (s.type === "contact") return (
     <section id={s.id} className={wrap}><SectionIntro s={s} sector={site.tenant.sector} headingFont={headingFont} />
       <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
