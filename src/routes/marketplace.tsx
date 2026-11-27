@@ -35,6 +35,8 @@ function MarketplacePage() {
   const [category, setCategory] = useState("all");
   const [products, setProducts] = useState(initial);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(initial.length >= 60);
   const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean))].slice(0, 12), [products]);
   const visible = products.filter((p) => {
     const q = query.trim().toLocaleLowerCase("fr");
@@ -46,9 +48,20 @@ function MarketplacePage() {
     try {
       const result = await getMarketplaceCatalog({ data: { search: query, category: category === "all" ? "" : category } });
       setProducts(result);
+      setHasMore(result.length >= 60);
     } catch {
       // Keep the last successful catalogue visible when a refresh fails.
     } finally { setLoading(false); }
+  }
+  async function loadMore() {
+    setLoadingMore(true);
+    try {
+      const result = await getMarketplaceCatalog({ data: { search: query, category: category === "all" ? "" : category, offset: products.length } });
+      setProducts((current) => [...current, ...result]);
+      setHasMore(result.length >= 60);
+    } catch {
+      // Keep the current catalogue intact if the next page cannot be loaded.
+    } finally { setLoadingMore(false); }
   }
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -97,6 +110,7 @@ function MarketplacePage() {
             <div className="border-t px-3 py-2.5"><div className="mb-2 flex items-center justify-between"><span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><BadgeCheck className="h-3.5 w-3.5 text-primary" /> Vendeur vérifié</span>{p.sourceType === "eloogo" ? <Link to="/s/$slug" params={{ slug: p.tenantSlug }} className="text-xs font-medium text-primary hover:underline">Boutique</Link> : <Link to="/marketplace/boutique/$slug" params={{slug:p.tenantSlug}} className="text-xs font-medium text-primary hover:underline">Boutique partenaire</Link>}</div><MarketplaceAddToCart productId={p.id} compact /></div>
           </article>)}
         </div>
+        {hasMore && visible.length > 0 && <div className="mt-8 text-center"><Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()} className="rounded-full px-8">{loadingMore ? "Chargement…" : "Afficher plus de produits"}</Button></div>}
         {visible.length === 0 && <div className="mt-8 rounded-2xl border border-dashed p-10 text-center"><Search className="mx-auto h-8 w-8 text-muted-foreground" /><h3 className="mt-3 font-semibold">Aucun produit trouvé</h3><p className="mt-1 text-sm text-muted-foreground">Essayez un autre terme ou une autre catégorie.</p><Button variant="outline" className="mt-4 rounded-full" onClick={() => { setQuery(""); setCategory("all"); void getMarketplaceCatalog({ data: { search: "", category: "" } }).then(setProducts); }}>Réinitialiser</Button></div>}
       </section>
       <section id="avantages" className="border-t bg-muted/30"><div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3 md:py-16">
