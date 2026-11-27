@@ -40,19 +40,14 @@ async function getFfmpeg(): Promise<FfmpegApi> {
       let coreURL = "";
       let wasmURL = "";
       try {
-        const classWorkerURL = await toLocalBlobUrl(
-          "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js",
-          "text/javascript",
-        );
+        // Browsers reject a Worker created from a cross-origin CDN URL.
+        // Serve the pinned module worker from ElooGo's own origin instead.
+        const classWorkerURL = new URL("/ffmpeg/worker.js", window.location.origin).href;
         [coreURL, wasmURL] = await Promise.all([
           toLocalBlobUrl(coreBase + "/ffmpeg-core.js", "text/javascript"),
           toLocalBlobUrl(coreBase + "/ffmpeg-core.wasm", "application/wasm"),
         ]);
-        try {
-          await ffmpeg.load({ coreURL, wasmURL, classWorkerURL });
-        } finally {
-          URL.revokeObjectURL(classWorkerURL);
-        }
+        await ffmpeg.load({ coreURL, wasmURL, classWorkerURL });
       } finally {
         if (coreURL) URL.revokeObjectURL(coreURL);
         if (wasmURL) URL.revokeObjectURL(wasmURL);
