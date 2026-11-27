@@ -99,7 +99,7 @@ function MarketplaceOrderPage() {
           </form>}
           <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />Le statut « payé » ne sera attribué qu’après contrôle humain par l’équipe financière.</p>
         </section>}
-        {order.payment_method === "cash_on_delivery" && <p className="mt-5 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Vous avez choisi le paiement à la livraison. Réglez directement lors de la réception de votre commande.</p>}
+        {order.payment_method === "cash_on_delivery" && <p className="mt-5 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Vous pouvez conserver le paiement à la livraison ou déclarer un paiement manuel à l’aide du formulaire ci-dessus.</p>}
         {order.payment_reference && <p className="mt-3 text-xs text-muted-foreground">Référence déclarée : {order.payment_reference}</p>}
         {order.payment_proof_url && <a href={order.payment_proof_url} target="_blank" rel="noreferrer" className="mt-2 block text-xs text-primary underline">Consulter la preuve de paiement</a>}
         <div className="mt-7 text-center"><Button asChild className="rounded-full"><Link to="/marketplace">Continuer mes achats</Link></Button></div>
