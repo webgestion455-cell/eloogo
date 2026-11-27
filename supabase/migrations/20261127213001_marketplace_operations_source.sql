@@ -93,7 +93,7 @@ grant select on public.marketplace_orders,public.marketplace_seller_orders,publi
 grant select on public.marketplace_reviews,public.marketplace_promotions to anon;
 
 create or replace function public.marketplace_is_staff(p_permission text default 'marketplace.manage')
-returns boolean language sql stable security definer set search_path=public as $ select public.claim_platform_admin() or public.claim_platform_staff_permission(p_permission); $;
+returns boolean language sql stable security definer set search_path=public as $$ select public.claim_platform_admin() or public.claim_platform_staff_permission(p_permission); $$;
 revoke all on function public.marketplace_is_staff(text) from public,anon;
 grant execute on function public.marketplace_is_staff(text) to authenticated;
 
