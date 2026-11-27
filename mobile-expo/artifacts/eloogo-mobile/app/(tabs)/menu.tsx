@@ -85,6 +85,10 @@ export default function MenuScreen() {
             <MenuRow icon="users" title="Équipe & collaborateurs" subtitle="Gérer les membres, rôles et accès" onPress={() => router.push('/team' as any)} testID="menu-team" />
             <View style={[styles.separator, { backgroundColor: colors.border }]} />
           </> : null}
+          {activeWorkspace && ['commerce','fashion','retail','shop'].includes(activeWorkspace.sector) && hasPermission(activeWorkspace, 'orders.view') ? <>
+            <MenuRow icon="shopping-bag" title="Commandes clients" subtitle="Suivre les commandes de la boutique" onPress={() => router.push('/orders' as any)} testID="menu-orders" />
+            <View style={[styles.separator, { backgroundColor: colors.border }]} />
+          </> : null}
           <MenuRow
             icon="file-text"
             title="Activité et dossiers"
