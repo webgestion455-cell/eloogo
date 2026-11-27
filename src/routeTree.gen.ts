@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
+import { Route as MarketplaceVendreRouteImport } from './routes/marketplace.vendre'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -74,6 +75,7 @@ import { Route as AuthenticatedAppSlugDomainsCheckoutRouteImport } from './route
 import { Route as AuthenticatedAppSlugMKindRouteImport } from './routes/_authenticated/app.$slug.m.$kind'
 
 const MarketplaceRoute = MarketplaceRouteImport.update({ id: '/marketplace', path: '/marketplace', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceVendreRoute = MarketplaceVendreRouteImport.update({ id: '/marketplace/vendre', path: '/marketplace/vendre', getParentRoute: () => rootRouteImport } as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -394,6 +396,8 @@ const AuthenticatedAppSlugMKindRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/marketplace': typeof MarketplaceRoute
+  '/marketplace/vendre': typeof MarketplaceVendreRoute
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
@@ -518,6 +522,8 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/marketplace': typeof MarketplaceRoute
+  '/marketplace/vendre': typeof MarketplaceVendreRoute
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
@@ -581,6 +587,8 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/marketplace'
+    | '/marketplace/vendre'
     | '/assistance'
     | '/carrieres'
     | '/partenaires'
@@ -762,6 +770,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   MarketplaceRoute: typeof MarketplaceRoute
+  MarketplaceVendreRoute: typeof MarketplaceVendreRoute
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
@@ -798,6 +807,13 @@ declare module '@tanstack/react-router' {
       path: '/marketplace'
       fullPath: '/marketplace'
       preLoaderRoute: typeof MarketplaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/vendre': {
+      id: '/marketplace/vendre'
+      path: '/marketplace/vendre'
+      fullPath: '/marketplace/vendre'
+      preLoaderRoute: typeof MarketplaceVendreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -1280,6 +1296,7 @@ const AuthenticatedRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   MarketplaceRoute: MarketplaceRoute,
+  MarketplaceVendreRoute: MarketplaceVendreRoute,
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
