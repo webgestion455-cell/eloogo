@@ -12,11 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as MarketplaceVendreRouteImport } from './routes/marketplace.vendre'
-import { Route as MarketplacePanierRouteImport } from '/routes/marketplace.panier'
-import { Route as MarketplaceVendeurRouteImport } from '/routes/marketplace.vendeur'
-import { Route as MarketplaceAdministrationRouteImport } from '/routes/marketplace.administration'
-import { Route as MarketplaceProductRouteImport } from '/routes/marketplace.p.$productId'
-import { Route as MarketplaceOrderRouteImport } from '/routes/marketplace.commande.$orderId'
+import { Route as MarketplacePanierRouteImport } from './routes/marketplace.panier'
+import { Route as MarketplaceVendeurRouteImport } from './routes/marketplace.vendeur'
+import { Route as MarketplaceAdministrationRouteImport } from './routes/marketplace.administration'
+import { Route as MarketplaceProductRouteImport } from './routes/marketplace.p.$productId'
+import { Route as MarketplaceOrderRouteImport } from './routes/marketplace.commande.$orderId'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -544,6 +544,11 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/marketplace': typeof MarketplaceRoute
   '/marketplace/vendre': typeof MarketplaceVendreRoute
+  '/marketplace/panier': typeof MarketplacePanierRoute
+  '/marketplace/vendeur': typeof MarketplaceVendeurRoute
+  '/marketplace/administration': typeof MarketplaceAdministrationRoute
+  '/marketplace/p/$productId': typeof MarketplaceProductRoute
+  '/marketplace/commande/$orderId': typeof MarketplaceOrderRoute
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
@@ -675,6 +680,13 @@ export interface FileRouteTypes {
     | '/app/$slug/m/$kind'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/marketplace'
+    | '/marketplace/vendre'
+    | '/marketplace/panier'
+    | '/marketplace/vendeur'
+    | '/marketplace/administration'
+    | '/marketplace/p/$productId'
+    | '/marketplace/commande/$orderId'
     | '/assistance'
     | '/carrieres'
     | '/partenaires'
