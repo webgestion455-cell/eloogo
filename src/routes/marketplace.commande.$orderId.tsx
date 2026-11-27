@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { useEffect, useState } from "react";
 import { CheckCircle2, PackageCheck, ShieldCheck, ShoppingBag, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -67,7 +68,7 @@ function MarketplaceOrderPage() {
   const manualPayment = order?.payment_method === "manual_transfer" || order?.payment_method === "mobile_money";
   const awaiting = order?.payment_status === "awaiting_confirmation";
 
-  return <main className="marketplace-shell  min-h-screen bg-background px-4 py-12 text-foreground"><nav className="marketplace-page-nav" aria-label="Navigation Marketplace"><Link to="/marketplace"><ShoppingBag className="h-5 w-5"/><span>Découvrir</span></Link><Link to="/marketplace/panier"><ShoppingBag className="h-5 w-5"/><span>Panier</span></Link><Link to="/marketplace/vendeur"><Store className="h-5 w-5"/><span>Espace vendeur</span></Link></nav>
+  return <main className="marketplace-shell  min-h-screen bg-background px-4 py-12 text-foreground"><MarketplaceHeader />
     <div className="mx-auto max-w-2xl rounded-3xl border bg-card p-6 shadow-soft sm:p-10">
       {loading ? <p className="py-12 text-center text-sm text-muted-foreground">Chargement de votre commande…</p> : !order ? <>
         <PackageCheck className="mx-auto h-12 w-12 text-muted-foreground" />
@@ -105,5 +106,5 @@ function MarketplaceOrderPage() {
         <div className="mt-7 text-center"><Button asChild className="rounded-full"><Link to="/marketplace">Continuer mes achats</Link></Button></div>
       </>}
     </div>
-  </main>;
+  <MarketplaceFooter /></main>;
 }
