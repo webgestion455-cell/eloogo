@@ -66,7 +66,7 @@ function SellerApplicationPage() {
     }
     setSaving(true);
     try {
-      const { data, error } = await supabase.rpc("submit_marketplace_seller_application", {
+      const { data, error } = await (supabase as any).rpc("submit_marketplace_seller_application", {
         p_seller_type: sellerType,
         p_business_name: businessName,
         p_contact_name: contactName,
