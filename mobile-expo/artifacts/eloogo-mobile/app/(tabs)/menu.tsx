@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { AppScreen, PageHeading, Surface } from '@/src/components/ui';
-import { roleLabel, sectorLabel } from '@/src/lib/data';
+import { hasPermission, roleLabel, sectorLabel } from '@/src/lib/data';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useWorkspace } from '@/src/providers/workspace-provider';
 import { useColors } from '@/hooks/useColors';
@@ -81,6 +81,10 @@ export default function MenuScreen() {
           ACCÈS RAPIDES
         </Text>
         <Surface style={styles.menuCard}>
+          {activeWorkspace && hasPermission(activeWorkspace, 'team.manage') ? <>
+            <MenuRow icon="users" title="Équipe & collaborateurs" subtitle="Gérer les membres, rôles et accès" onPress={() => router.push('/team' as any)} testID="menu-team" />
+            <View style={[styles.separator, { backgroundColor: colors.border }]} />
+          </> : null}
           <MenuRow
             icon="file-text"
             title="Activité et dossiers"
