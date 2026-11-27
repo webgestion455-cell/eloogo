@@ -831,3 +831,14 @@ img, video, svg, canvas { max-width: 100%; }
 @media (prefers-reduced-motion:reduce) {
   .marketplace-global-search,.marketplace-header-link,.marketplace-cart-link,.marketplace-account-link { transition:none; }
 }
+
+@media (min-width:1024px) {
+  .marketplace-cart-summary { position:sticky; top:8rem; }
+}
+@media (max-width:640px) {
+  .marketplace-cart-summary { position:static; margin-top:1.25rem; }
+  .marketplace-home .marketplace-hero-actions > a { flex:1 1 10rem; }
+  .marketplace-home .marketplace-hero-actions > a button { width:100%; }
+}
+.marketplace-global-search input:focus-visible { outline:none; box-shadow:none; }
+.marketplace-global-search button:focus-visible,.marketplace-bottom-nav a:focus-visible,.marketplace-category-nav a:focus-visible { outline:3px solid hsl(var(--primary) / .55); outline-offset:3px; }
