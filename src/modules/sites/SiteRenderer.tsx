@@ -424,78 +424,34 @@ function SiteImage({ src, alt, className, sizes = "100vw", priority = false }: {
 }
 
 function PublicVideoPlayer({ src, title }: { src: string; title: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [muted, setMuted] = useState(false);
   const [error, setError] = useState(false);
-  const formatTime = (value: number) => {
-    if (!Number.isFinite(value)) return "0:00";
-    const seconds = Math.floor(value);
-    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-  };
-  const togglePlayback = async () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      try { await video.play(); setError(false); }
-      catch { setError(true); }
-    } else video.pause();
-  };
-  const toggleFullscreen = async () => {
-    const container = containerRef.current;
-    if (!container) return;
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await container.requestFullscreen();
-    } catch { /* Fullscreen may be restricted by the browser. */ }
-  };
   return (
-    <div ref={containerRef} className="relative aspect-video w-full overflow-hidden bg-[#090909] text-white">
-      <video ref={videoRef} src={src} playsInline preload="metadata"
-        className="absolute inset-0 h-full w-full object-contain"
+    <div className="w-full overflow-hidden bg-black">
+      <video
+        key={src}
+        src={src}
+        controls
+        playsInline
+        preload="metadata"
+        controlsList="nodownload"
+        className="block aspect-video max-h-[min(72vh,720px)] w-full bg-black object-contain"
         aria-label={title}
-        onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration || 0); setError(false); }}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onError={(event) => { setPlaying(false); setError(true); console.error("Lecture vidéo publique impossible", { src, code: event.currentTarget.error?.code, message: event.currentTarget.error?.message }); }} />
-      {error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#202020] to-black px-5 text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-full bg-white/10 text-white/80"><Play className="h-6 w-6" /></span>
-          <p className="text-sm font-medium">Cette vidéo ne peut pas être lue</p>
-          <button type="button" onClick={() => { const video = videoRef.current; if (video) { setError(false); video.load(); void video.play().catch(() => setError(true)); } }}
-            className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black">Réessayer</button>
-        </div>
-      ) : !playing ? (
-        <button type="button" onClick={() => void togglePlayback()} aria-label={"Lire " + title}
-          className="absolute inset-0 grid place-items-center bg-gradient-to-b from-black/10 via-transparent to-black/35">
-          <span className="grid h-16 w-16 place-items-center rounded-full bg-white/90 text-black shadow-xl transition-transform hover:scale-105 sm:h-20 sm:w-20"><Play className="ml-1 h-7 w-7 sm:h-8 sm:w-8" fill="currentColor" /></span>
-        </button>
-      ) : (
-        <button type="button" onClick={() => void togglePlayback()} aria-label={"Mettre en pause " + title}
-          className="absolute inset-0 cursor-pointer bg-transparent" />
-      )}
-      {!error && (
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pb-3 pt-10 sm:px-4 sm:pb-4">
-          <input aria-label="Position dans la vidéo" type="range" min={0} max={Math.max(duration, 0.01)} step="0.1" value={Math.min(currentTime, duration || 0)}
-            onChange={(event) => { const next = Number(event.target.value); if (videoRef.current) videoRef.current.currentTime = next; setCurrentTime(next); }}
-            className="h-1.5 w-full cursor-pointer accent-white" />
-          <div className="flex items-center gap-3 text-xs">
-            <button type="button" onClick={() => void togglePlayback()} aria-label={playing ? "Pause" : "Lecture"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-white/15">
-              {playing ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="h-5 w-5" fill="currentColor" />}
-            </button>
-            <span className="min-w-[74px] tabular-nums">{formatTime(currentTime)} / {formatTime(duration)}</span>
-            <button type="button" onClick={() => { const next = !muted; setMuted(next); if (videoRef.current) videoRef.current.muted = next; }}
-              aria-label={muted ? "Activer le son" : "Couper le son"} className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/15">
-              {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-            </button>
-            <span className="flex-1" />
-            <button type="button" onClick={() => void toggleFullscreen()} aria-label="Plein écran" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/15"><Maximize className="h-5 w-5" /></button>
-          </div>
+        onLoadedMetadata={() => setError(false)}
+        onError={(event) => {
+          setError(true);
+          console.error("Lecture vidéo publique impossible", {
+            src,
+            code: event.currentTarget.error?.code,
+            message: event.currentTarget.error?.message,
+          });
+        }}
+      />
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/15 bg-neutral-950 px-3 py-3 text-sm text-white">
+          <span>Format non pris en charge par ce navigateur.</span>
+          <a href={src} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-lg bg-white px-4 font-semibold text-black">
+            Ouvrir ou télécharger
+          </a>
         </div>
       )}
     </div>
