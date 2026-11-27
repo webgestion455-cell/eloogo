@@ -139,6 +139,32 @@ function SiteEditor() {
                   <button type="button" aria-label={`Retirer la photo ${i + 1}`} onClick={() => setC({ ...c, gallery: c.gallery.filter((_, k) => k !== i) })} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-background/95 text-sm shadow">×</button>
                 </div>)}</div>}
               </div>
+              <div className="space-y-3 rounded-xl border p-3">
+                <div>
+                  <Label>Vidéos du site public</Label>
+                  <p className="mt-1 text-xs text-muted-foreground">Ajoutez jusqu’à 20 vidéos MP4, MOV ou WebM. Elles seront visibles sur le site après publication.</p>
+                </div>
+                {(c.videos ?? []).map((video, i) => (
+                  <div key={i} className="flex items-start gap-2 rounded-lg bg-muted/30 p-2">
+                    <div className="min-w-0 flex-1">
+                      <ImageField
+                        label={`Vidéo ${i + 1}`}
+                        hint="Vidéo jusqu’à 48 Mo après optimisation. MP4 recommandé pour une lecture fluide sur mobile."
+                        tenantId={tenant.id}
+                        value={video}
+                        allowVideo
+                        onChange={(v) => setC({ ...c, videos: (c.videos ?? []).map((item, index) => index === i ? v : item) })}
+                      />
+                    </div>
+                    <Button type="button" size="icon" variant="ghost" aria-label={`Retirer la vidéo ${i + 1}`} onClick={() => setC({ ...c, videos: (c.videos ?? []).filter((_, index) => index !== i) })}>×</Button>
+                  </div>
+                ))}
+                {(c.videos ?? []).length < 20 && (
+                  <Button type="button" variant="outline" className="w-full" onClick={() => setC({ ...c, videos: [...(c.videos ?? []), ""] })}>
+                    Ajouter une vidéo
+                  </Button>
+                )}
+              </div>
               <F label="Pied de page" v={c.footer.text} on={(v) => up("footer", { text: v })} />
             </TabsContent>
             <TabsContent value="sections" className="space-y-3">
