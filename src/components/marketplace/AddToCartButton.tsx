@@ -5,7 +5,28 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
-export function MarketplaceAddToCart({ productId, quantity = 1, compact = false, disabled = false }: { productId: string; quantity?: number; compact?: boolean; disabled?: boolean }) {
+export type MarketplaceGuestCartItem = {
+  product_id: string;
+  tenant_id: string | null;
+  seller_id: string | null;
+  title: string;
+  price: number;
+  currency: string;
+  image: string;
+  seller_name: string;
+  seller_slug: string;
+  source_type: string;
+  shipping_fee: number;
+};
+const GUEST_CART_KEY = "eloogo_marketplace_guest_cart";
+
+export function MarketplaceAddToCart({ productId, quantity = 1, compact = false, disabled = false, cartItem }: {
+  productId: string;
+  quantity?: number;
+  compact?: boolean;
+  disabled?: boolean;
+  cartItem: MarketplaceGuestCartItem;
+}) {
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   async function add(event: React.MouseEvent<HTMLButtonElement>) {
@@ -16,13 +37,18 @@ export function MarketplaceAddToCart({ productId, quantity = 1, compact = false,
     try {
       const { data: session } = await supabase.auth.getUser();
       if (!session.user) {
-        try {
-          const current = JSON.parse(sessionStorage.getItem("eloogo_marketplace_pending_cart") || "[]") as Array<{ productId: string; quantity: number }>;
-          const existing = current.find((item) => item.productId === productId);
-          const next = [...current.filter((item) => item.productId !== productId), { productId, quantity: Number(existing?.quantity ?? 0) + quantity }];
-          sessionStorage.setItem("eloogo_marketplace_pending_cart", JSON.stringify(next));
-        } catch { /* Private browsing may disable session storage; login still remains available. */ }
-        await navigate({ to: "/auth", search: { mode: "signin", next: "/marketplace/panier?resume=1" } });
+        const current = JSON.parse(localStorage.getItem(GUEST_CART_KEY) || "[]") as Array<MarketplaceGuestCartItem & { quantity: number }>;
+        const existing = current.find((item) => item.product_id === productId);
+        const next = [...current.filter((item) => item.product_id !== productId), {
+          ...cartItem,
+          product_id: productId,
+          quantity: Number(existing?.quantity ?? 0) + quantity,
+        }];
+        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(next));
+        window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
+        toast.success("Produit ajouté au panier.", {
+          action: { label: "Voir le panier", onClick: () => { void navigate({ to: "/marketplace/panier" }); } },
+        });
         return;
       }
       const { error } = await (supabase as any).rpc("marketplace_cart_add", { p_product: productId, p_quantity: quantity });
