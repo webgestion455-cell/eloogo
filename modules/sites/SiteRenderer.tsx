@@ -435,7 +435,7 @@ function PaginatedGallery({ images }: { images: string[] }) {
     <div className="mt-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleImages.map((src, index) => {
-          const isVideo = /\\.(mp4|mov|webm)(?:[?#]|$)/i.test(src);
+          const isVideo = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(src);
           return (
             <div key={`${src}-${start + index}`} className="group aspect-square overflow-hidden rounded-2xl bg-muted">
               {isVideo ? (
