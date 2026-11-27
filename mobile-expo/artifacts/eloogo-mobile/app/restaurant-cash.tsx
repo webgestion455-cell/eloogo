@@ -58,7 +58,7 @@ export default function RestaurantCashScreen() {
     const { data, error } = await requireSupabase().rpc('close_restaurant_cash_shift', { p_shift_id: query.data.active.id, p_closing_cash: value, p_notes: notes.trim() });
     if (error) Alert.alert('Clôture impossible', error.message);
     else {
-      const result = data as { expected_cash?: number; difference?: number } | null;
+      const result = data as unknown as { expected_cash?: number; difference?: number } | null;
       Alert.alert('Caisse clôturée', 'Solde théorique : '+Number(result?.expected_cash ?? 0).toLocaleString('fr-FR')+' · Écart : '+Number(result?.difference ?? 0).toLocaleString('fr-FR'));
       setClosing(''); setNotes(''); refresh();
     }
