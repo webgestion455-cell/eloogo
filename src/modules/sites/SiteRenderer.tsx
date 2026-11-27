@@ -433,22 +433,33 @@ function PaginatedGallery({ images }: { images: string[] }) {
   const visibleImages = images.slice(start, start + perPage);
   return (
     <div className="mt-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {visibleImages.map((src, index) => {
           const isVideo = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(src);
           return (
-            <div key={`${src}-${start + index}`} className="group aspect-square overflow-hidden rounded-2xl bg-muted">
+            <div key={`${src}-${start + index}`} className={`group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm ${isVideo ? "" : "sm:aspect-square"}`}>
               {isVideo ? (
-                <video src={src} controls playsInline preload="metadata" className="h-full w-full bg-black object-contain" aria-label={`Vidéo ${start + index + 1}`} />
+                <div className="space-y-2">
+                  <video
+                    src={src}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    controlsList="nodownload"
+                    className="aspect-video w-full bg-black object-contain"
+                    aria-label={`Vidéo ${start + index + 1}`}
+                  />
+                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">Vidéo {start + index + 1}</p>
+                </div>
               ) : (
-                <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 50vw, 25vw" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                <SiteImage src={src} alt={`Photo ${start + index + 1}`} sizes="(max-width: 768px) 100vw, 33vw" className="aspect-square h-full w-full object-cover transition duration-500 group-hover:scale-105" />
               )}
             </div>
           );
         })}
       </div>
       {pageCount > 1 && (
-        <nav aria-label="Pagination de la galerie" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-3">
+        <nav aria-label="Pagination de la galerie" className="mt-6 flex flex-col flex-wrap items-stretch justify-between gap-3 rounded-2xl border bg-card p-3 sm:flex-row sm:items-center">
           <p className="text-xs text-muted-foreground">Photos {start + 1}–{Math.min(start + perPage, images.length)} sur {images.length}</p>
           <div className="flex items-center gap-2">
             <button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="inline-flex items-center gap-1 rounded-full border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="h-4 w-4" /> Précédent</button>
