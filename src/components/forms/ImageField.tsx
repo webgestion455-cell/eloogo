@@ -197,21 +197,14 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
         let videoExt = extension;
         let converted = false;
         setUploadProgress({ percent: 3, stage: "Préparation de la vidéo" });
-        try {
-          const prepared = await prepareVideoForElooGo(file, (progress) => {
-            setUploadProgress({ percent: Math.min(69, Math.round(4 + progress * 65)), stage: "Optimisation vidéo (facultative)" });
-          });
-          uploadFile = prepared.file;
-          videoExt = "mp4";
-          converted = prepared.info.converted;
-        } catch (conversionError) {
-          console.warn("FFmpeg indisponible ; conservation du fichier vidéo original.", conversionError);
-          const fallbackTypes: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
-          if (!fallbackTypes[extension]) throw conversionError;
-          if (file.type !== fallbackTypes[extension]) {
-            uploadFile = new File([file], file.name, { type: fallbackTypes[extension], lastModified: file.lastModified });
-          }
-          toast.info("La vidéo sera envoyée dans son format d’origine ; l’optimisation automatique est momentanément indisponible.");
+        const prepared = await prepareVideoForElooGo(file, (progress) => {
+          setUploadProgress({ percent: Math.min(69, Math.round(4 + progress * 65)), stage: "Conversion en MP4 compatible (H.264/AAC)" });
+        });
+        uploadFile = prepared.file;
+        videoExt = "mp4";
+        converted = prepared.info.converted;
+        if (!converted || uploadFile.type !== "video/mp4") {
+          throw new Error("La vidéo n’a pas pu être convertie dans un format compatible. Aucun fichier non vérifié n’a été publié.");
         }
         if (!["mp4", "mov", "webm"].includes(videoExt)) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
         if (uploadFile.size > 50 * 1024 * 1024) throw new Error("La vidéo dépasse 50 Mo. Réduisez sa durée ou sa qualité puis réessayez.");

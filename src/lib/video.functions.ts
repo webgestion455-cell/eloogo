@@ -40,15 +40,19 @@ async function getFfmpeg(): Promise<FfmpegApi> {
       let coreURL = "";
       let wasmURL = "";
       try {
+        const classWorkerURL = await toLocalBlobUrl(
+          "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js",
+          "text/javascript",
+        );
         [coreURL, wasmURL] = await Promise.all([
           toLocalBlobUrl(coreBase + "/ffmpeg-core.js", "text/javascript"),
           toLocalBlobUrl(coreBase + "/ffmpeg-core.wasm", "application/wasm"),
         ]);
-        await ffmpeg.load({
-          coreURL,
-          wasmURL,
-          classWorkerURL: new URL("/ffmpeg/worker.js", window.location.origin).href,
-        });
+        try {
+          await ffmpeg.load({ coreURL, wasmURL, classWorkerURL });
+        } finally {
+          URL.revokeObjectURL(classWorkerURL);
+        }
       } finally {
         if (coreURL) URL.revokeObjectURL(coreURL);
         if (wasmURL) URL.revokeObjectURL(wasmURL);
