@@ -54,7 +54,7 @@ export default function RestaurantScreen() {
     queryFn: async () => {
       const { data, error } = await requireSupabase().from('orders').select('id,number,type,status,customer_name,customer_phone,table_label,items,total,payment_status,payment_mode,payment_flow,payment_method,created_at,notes').eq('tenant_id', tenantId!).in('status', ['received','preparing','ready','out_for_delivery','delivered','completed','cancelled']).order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
-      return (data ?? []).filter((o: any) => o.status === 'cancelled' || o.payment_flow === 'cash' || o.payment_mode === 'direct' && ['cash','transfer'].includes(o.payment_method) || o.payment_status === 'paid');
+      return (data ?? []).filter((o: any) => o.status === 'cancelled' || (o.payment_flow ? o.payment_flow === 'cash' : o.payment_method === 'cash') || o.payment_status === 'paid');
     },
     staleTime: 10000,
     refetchInterval: 20000,
@@ -182,7 +182,8 @@ export default function RestaurantScreen() {
       {currentTab === 'orders' && ordersAllowed && ordersQuery.data ? <View style={styles.section}>
         {ordersQuery.data.length === 0 ? <StatePanel icon="inbox" title="Aucune commande" message="Les nouvelles commandes apparaîtront ici." /> : ordersQuery.data.map(order => {
           const next = ORDER_NEXT[order.status];
-          const paymentPending = order.payment_status !== 'paid' && order.payment_flow !== 'cash' && order.payment_mode !== 'direct';
+          const isCashOrder = order.payment_flow ? order.payment_flow === 'cash' : order.payment_method === 'cash';
+          const paymentPending = !isCashOrder && order.payment_status !== 'paid' && order.status !== 'cancelled';
           return <Surface key={order.id} style={styles.orderCard}>
             <View style={styles.rowBetween}><Text style={[styles.rowTitle, { color: colors.foreground }]}>Commande #{order.number}</Text><Text style={[styles.meta, { color: colors.mutedForeground }]}>{ORDER_LABEL[order.status] ?? order.status}</Text></View>
             <Text style={[styles.meta, { color: colors.mutedForeground }]}>{order.customer_name} · {order.type === 'dine_in' ? 'Sur place' : order.type === 'takeaway' ? 'À emporter' : 'Livraison'}{order.table_label ? ' · Table '+order.table_label : ''}</Text>
