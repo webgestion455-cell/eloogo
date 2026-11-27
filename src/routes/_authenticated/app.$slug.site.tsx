@@ -33,6 +33,7 @@ function SiteEditor() {
   const qc = useQueryClient();
   const resolveGalleryPreviews = useServerFn(createMediaPreviewUrls);
   const [galleryPreviews, setGalleryPreviews] = useState<Record<string, string>>({});
+  const [selectedGalleryImage, setSelectedGalleryImage] = useState<string | null>(null);
 
   const { data } = useQuery({
     queryKey: ["site", tenant.id],
@@ -134,11 +135,26 @@ function SiteEditor() {
                   {(() => {
                     const path = mediaPath(g);
                     const preview = path ? galleryPreviews[path] : g;
-                    return preview ? <img src={preview} alt={`Photo ${i + 1}`} className="aspect-square w-full object-cover" /> : <div className="aspect-square w-full animate-pulse bg-muted" aria-label="Chargement de l’aperçu" />;
+                    return preview ? (
+                      <button type="button" onClick={() => setSelectedGalleryImage(preview)} aria-label={`Agrandir la photo ${i + 1}`}
+                        className="block aspect-square w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <img src={preview} alt={`Photo ${i + 1}`} className="h-full w-full object-cover transition duration-200 hover:scale-[1.03]" />
+                      </button>
+                    ) : <div className="aspect-square w-full animate-pulse bg-muted" aria-label="Chargement de l’aperçu" />;
                   })()}
                   <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1.5 py-0.5 text-[10px]">{i + 1}</span>
                   <button type="button" aria-label={`Retirer la photo ${i + 1}`} onClick={() => setC({ ...c, gallery: c.gallery.filter((_, k) => k !== i) })} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-background/95 text-sm shadow">×</button>
                 </div>)}</div>}
+                {selectedGalleryImage && (
+                  <div role="dialog" aria-modal="true" aria-label="Aperçu de la photo"
+                    onClick={() => setSelectedGalleryImage(null)}
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-3 sm:p-8">
+                    <button type="button" onClick={() => setSelectedGalleryImage(null)} aria-label="Fermer l’aperçu"
+                      className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-2xl text-white hover:bg-white/25">×</button>
+                    <img src={selectedGalleryImage} alt="Photo agrandie" onClick={(event) => event.stopPropagation()}
+                      className="max-h-[88svh] max-w-[94vw] object-contain" />
+                  </div>
+                )}
               </div>
               <div className="space-y-3 rounded-xl border p-3">
                 <div>
