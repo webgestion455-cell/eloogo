@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter, Redirect } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { ActionButton, AppScreen, PageHeading, Surface } from '@/src/components/ui';
@@ -19,6 +19,24 @@ export default function ProfileScreen() {
     user?.user_metadata?.full_name?.toString().trim() || user?.email || 'Compte ElooGo';
 
   if (!isLoading && !user) return <Redirect href="/auth" />;
+
+  const signOutOtherSessions = () => {
+    Alert.alert(
+      'Déconnecter les autres appareils ?',
+      'Les autres sessions de votre compte seront fermées. Cet appareil restera connecté.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Déconnecter', style: 'destructive', onPress: () => {
+          void (async () => {
+            setError('');
+            const { error: sessionError } = await requireSupabase().auth.signOut({ scope: 'others' });
+            if (sessionError) setError('Impossible de fermer les autres sessions. Réessayez.');
+            else Alert.alert('Sessions mises à jour', 'Les autres appareils ont été déconnectés.');
+          })();
+        } },
+      ],
+    );
+  };
 
   const signOut = async () => {
     setError('');
@@ -106,6 +124,7 @@ export default function ProfileScreen() {
               </Text>
             </View>
           </View>
+          <View style={{ paddingBottom: 12 }}><ActionButton label="Déconnecter les autres appareils" icon="log-out" variant="quiet" onPress={signOutOtherSessions} /></View>
         </Surface>
       </View>
 
