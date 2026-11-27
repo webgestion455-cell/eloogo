@@ -121,7 +121,7 @@ export default function MenuScreen() {
         </View>
         <View style={styles.aboutCopy}>
           <Text style={[styles.aboutTitle, { color: colors.foreground }]}>
-            ElooGo Mobile
+            ElooGo
           </Text>
           <Text style={[styles.aboutSubtitle, { color: colors.mutedForeground }]}>
             Version {Constants.expoConfig?.version ?? '1.0.0'}
