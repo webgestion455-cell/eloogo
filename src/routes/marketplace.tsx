@@ -4,6 +4,7 @@ import { ArrowRight, BadgeCheck, Search, ShoppingBag, Store, Truck, ShieldCheck,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getMarketplaceCatalog } from "@/lib/marketplace.functions";
+import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 
 export const Route = createFileRoute("/marketplace")({
   loader: () => getMarketplaceCatalog({ data: { search: "", category: "" } }),
@@ -21,6 +22,12 @@ export const Route = createFileRoute("/marketplace")({
 const money = (amount: number | null, currency: string) => amount == null
   ? "Prix sur demande"
   : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(amount) + " " + currency;
+
+function ProductLink({ product, children, className }: { product: any; children: React.ReactNode; className?: string }) {
+  return product.sourceType === "external"
+    ? <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className={className}>{children}</Link>
+    : <Link to="/s/$slug/produit/$productId" params={{ slug: product.tenantSlug, productId: product.id }} className={className}>{children}</Link>;
+}
 
 function MarketplacePage() {
   const initial = Route.useLoaderData();
@@ -49,7 +56,7 @@ function MarketplacePage() {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2 text-xl font-bold tracking-tight"><span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground"><ShoppingBag className="h-5 w-5" /></span><span>ElooGo<span className="text-primary"> Marketplace</span></span></Link>
           <nav className="hidden items-center gap-6 text-sm text-muted-foreground md:flex"><a href="#catalogue" className="hover:text-foreground">Découvrir</a><a href="#avantages" className="hover:text-foreground">Pourquoi ElooGo</a></nav>
-          <div className="flex items-center gap-2"><Button asChild variant="ghost" size="sm"><Link to="/marketplace/vendre">Devenir vendeur</Link></Button><Button asChild size="sm" className="rounded-full"><Link to="/auth">Connexion</Link></Button></div>
+          <div className="flex items-center gap-2"><Button asChild variant="ghost" size="sm"><Link to="/marketplace/vendeur">Espace vendeur</Link></Button><Button asChild variant="outline" size="sm" className="rounded-full"><Link to="/marketplace/panier">Panier</Link></Button><Button asChild size="sm" className="rounded-full"><Link to="/auth">Connexion</Link></Button></div>
         </div>
       </header>
       <section className="relative overflow-hidden border-b">
@@ -69,10 +76,10 @@ function MarketplacePage() {
           <div className="relative mx-auto w-full max-w-lg">
             <div className="absolute -inset-5 rounded-[2rem] bg-primary/10 blur-2xl" />
             <div className="relative grid grid-cols-2 gap-3">
-              {products.slice(0, 4).map((p, i) => <Link key={p.id} to="/s/$slug/produit/$productId" params={{ slug: p.tenantSlug, productId: p.id }} className={`group overflow-hidden rounded-2xl border bg-card shadow-soft transition hover:-translate-y-1 ${i === 1 ? "mt-7" : ""}`}>
+              {products.slice(0, 4).map((p, i) => <ProductLink key={p.id} product={p} className={`group overflow-hidden rounded-2xl border bg-card shadow-soft transition hover:-translate-y-1 ${i === 1 ? "mt-7" : ""}`}>
                 <div className="aspect-[4/3] overflow-hidden bg-muted">{p.image.startsWith("https://") ? <img src={p.image} alt={p.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-gradient-to-br from-primary/15 via-muted to-accent/20"><ShoppingBag className="h-9 w-9 text-primary/60" /></div>}</div>
                 <div className="p-3"><p className="line-clamp-1 text-sm font-semibold">{p.title}</p><p className="mt-1 text-xs text-muted-foreground">{p.tenantName}</p></div>
-              </Link>)}
+              </ProductLink>)}
               {products.length === 0 && <div className="col-span-2 rounded-2xl border bg-card p-8 text-center"><Store className="mx-auto h-8 w-8 text-primary" /><p className="mt-3 font-medium">Vos prochaines découvertes commencent ici</p></div>}
             </div>
           </div>
@@ -83,11 +90,11 @@ function MarketplacePage() {
         {categories.length > 0 && <div className="mt-6 flex gap-2 overflow-x-auto pb-2">{["all", ...categories].map((item) => <button key={item} onClick={() => setCategory(item)} className={`shrink-0 rounded-full border px-4 py-2 text-sm transition ${category === item ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}>{item === "all" ? "Tout voir" : item}</button>)}</div>}
         <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
           {visible.map((p) => <article key={p.id} className="group min-w-0 overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
-            <Link to="/s/$slug/produit/$productId" params={{ slug: p.tenantSlug, productId: p.id }} className="block">
+            <ProductLink product={p} className="block">
               <div className="relative aspect-square overflow-hidden bg-muted">{p.image.startsWith("https://") ? <img src={p.image} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-gradient-to-br from-primary/10 via-muted to-accent/15"><ShoppingBag className="h-10 w-10 text-primary/50" /></div>}{p.category && <span className="absolute left-2 top-2 max-w-[80%] truncate rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-medium">{p.category}</span>}</div>
               <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{p.title}</h3><p className="mt-2 text-base font-semibold text-primary">{money(p.amount, p.currency)}</p><p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{p.tenantName}</p></div>
-            </Link>
-            <div className="flex items-center justify-between border-t px-3 py-2.5"><span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><BadgeCheck className="h-3.5 w-3.5 text-primary" /> Boutique ElooGo</span><Link to="/s/$slug" params={{ slug: p.tenantSlug }} className="text-xs font-medium text-primary hover:underline">Voir boutique</Link></div>
+            </ProductLink>
+            <div className="border-t px-3 py-2.5"><div className="mb-2 flex items-center justify-between"><span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><BadgeCheck className="h-3.5 w-3.5 text-primary" /> Vendeur vérifié</span>{p.sourceType === "eloogo" ? <Link to="/s/$slug" params={{ slug: p.tenantSlug }} className="text-xs font-medium text-primary hover:underline">Boutique</Link> : <span className="text-xs text-muted-foreground">Boutique partenaire</span>}</div><MarketplaceAddToCart productId={p.id} compact /></div>
           </article>)}
         </div>
         {visible.length === 0 && <div className="mt-8 rounded-2xl border border-dashed p-10 text-center"><Search className="mx-auto h-8 w-8 text-muted-foreground" /><h3 className="mt-3 font-semibold">Aucun produit trouvé</h3><p className="mt-1 text-sm text-muted-foreground">Essayez un autre terme ou une autre catégorie.</p><Button variant="outline" className="mt-4 rounded-full" onClick={() => { setQuery(""); setCategory("all"); void getMarketplaceCatalog({ data: { search: "", category: "" } }).then(setProducts); }}>Réinitialiser</Button></div>}
