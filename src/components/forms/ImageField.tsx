@@ -8,10 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { MediaPreviewImage } from "@/components/forms/MediaPreviewImage";
+import { videoExtensionForFile, videoMimeTypeForFile } from "@/lib/video-mime";
 
 type UploadProgress = { percent: number; stage: string; speed?: number };
 
-async function uploadWithProgress(path: string, token: string, file: File, onProgress: (progress: number, speed: number) => void): Promise<void> {
+async function uploadWithProgress(path: string, token: string, file: File, onProgress: (progress: number, speed: number) => void, contentType = file.type || "application/octet-stream"): Promise<void> {
   const { data } = await db.auth.getSession();
   const accessToken = data.session?.access_token;
   const apiKey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
@@ -24,7 +25,7 @@ async function uploadWithProgress(path: string, token: string, file: File, onPro
     xhr.open("PUT", endpoint);
     xhr.setRequestHeader("apikey", apiKey);
     xhr.setRequestHeader("Authorization", "Bearer " + accessToken);
-    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("Content-Type", contentType);
     xhr.setRequestHeader("Cache-Control", "max-age=31536000");
     xhr.setRequestHeader("x-upsert", "false");
     xhr.upload.onprogress = (event) => {
@@ -193,15 +194,15 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
         // Do not ask the phone to decode the source before upload: valid files
         // using HEVC, MKV, AVI, 3GP and other codecs must not be rejected here.
         const uploadFile = file;
-        const videoExt = supportedVideoExtensions.includes(extension) ? extension : (file.type.split("/")[1]?.split(";")[0] || "mp4").replace(/[^a-z0-9]/gi, "").toLowerCase();
-        if (!videoExt || videoExt.length > 8) throw new Error("Extension vidéo non reconnue.");
+        const videoExt = videoExtensionForFile(file.name, file.type);
+        if (!videoExt || !supportedVideoExtensions.includes(videoExt)) throw new Error("Format vidéo non reconnu. Choisissez un fichier vidéo avec une extension prise en charge.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
         setUploadProgress({ percent: 72, stage: "Envoi sécurisé vers ElooGo" });
         await uploadWithProgress(path, token, uploadFile, (progress, speed) => {
           setUploadProgress({ percent: Math.min(99, 72 + Math.round(progress * 27)), stage: "Envoi sécurisé vers ElooGo", speed });
-        });
+        }, videoMimeTypeForFile(videoExt, file.type || "application/octet-stream"));
         onChange(`/api/public/media/${path}`);
-        toast.success("Vidéo vérifiée et enregistrée dans ElooGo.");
+        toast.success("Vidéo envoyée dans le brouillon. Cliquez sur « Publier » pour l’afficher sur le site public.");
         return;
       }
       const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
@@ -293,7 +294,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           </div>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (50 Mo maximum). Le fichier original est conservé sans conversion trompeuse." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : formats courants jusqu’à 50 Mo. Après l’envoi, publiez le site pour rendre la vidéo visible aux visiteurs." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
