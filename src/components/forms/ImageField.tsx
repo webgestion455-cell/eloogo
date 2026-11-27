@@ -188,24 +188,17 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     setUploadProgress({ percent: 1, stage: isVideo ? "Initialisation de la vidéo" : "Préparation du fichier" });
     try {
       if (isVideo) {
-        // Camera-recorded MP4 is already the browser-friendly delivery format.
-        // Do not force a large WASM download/encode on Android for ordinary site uploads.
-        // MP4 screen recordings from Android are uploaded as-is, including social drafts.
-        // Avoid requiring a large WASM engine just to import a camera/screen recording.
-        // Non-MP4 formats still use FFmpeg for H.264/AAC normalization.
-        const sourceIsMp4 = file.type === "video/mp4" || extension === "mp4";
-        let uploadFile = file;
-        let converted = false;
-        if (!sourceIsMp4) {
-          setUploadProgress({ percent: 3, stage: "Initialisation de la préparation vidéo" });
-          const prepared = await prepareVideoForElooGo(file, (progress) => {
-            setUploadProgress({ percent: Math.min(79, Math.round(6 + progress * 73)), stage: "Conversion et optimisation vidéo" });
-          });
-          uploadFile = prepared.file;
-          converted = prepared.info.converted;
-        }
+        // Normalize every source (including files already named .mp4): an MP4 may contain
+        // HEVC/H.265 or another profile that browsers on Android cannot decode. ElooGo
+        // stores one predictable H.264/AAC MP4 profile for public playback and social sharing.
+        setUploadProgress({ percent: 3, stage: "Initialisation de la préparation vidéo" });
+        const prepared = await prepareVideoForElooGo(file, (progress) => {
+          setUploadProgress({ percent: Math.min(79, Math.round(6 + progress * 73)), stage: "Conversion et optimisation vidéo" });
+        });
+        const uploadFile = prepared.file;
+        const converted = prepared.info.converted;
         const mime = uploadFile.type;
-        const videoExt = mime === "video/mp4" ? "mp4" : mime === "video/quicktime" ? "mov" : mime === "video/webm" ? "webm" : sourceIsMp4 ? "mp4" : "";
+        const videoExt = mime === "video/mp4" ? "mp4" : "";
         if (!videoExt) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
         if (uploadFile.size > 48 * 1024 * 1024) throw new Error("La vidéo dépasse 48 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
@@ -214,7 +207,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           setUploadProgress({ percent: Math.min(99, 80 + Math.round(progress * 19)), stage: "Envoi sécurisé vers ElooGo", speed });
         });
         onChange(`/api/public/media/${path}`);
-        toast.success(converted ? "Vidéo optimisée sur cet appareil et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
+        toast.success(converted ? "Vidéo convertie en MP4 H.264/AAC et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
         return;
       }
       const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
