@@ -177,10 +177,9 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
   }, [socialCompatible, value, tenantId]);
   async function upload(file: File) {
     const imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/avif"];
-    const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
-    const supportedVideoExtensions = ["mp4", "mov", "webm"];
-    const isVideo = allowVideo && (videoTypes.includes(file.type) || supportedVideoExtensions.includes(extension));
+    const supportedVideoExtensions = ["mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "3g2", "mpeg", "mpg", "mpe", "ts", "mts", "m2ts", "ogv", "ogg", "wmv", "flv", "vob"];
+    const isVideo = allowVideo && (file.type.startsWith("video/") || supportedVideoExtensions.includes(extension));
     if (!imageTypes.includes(file.type) && !isVideo) return toast.error(allowVideo ? "Formats acceptés : JPG, PNG, WebP, AVIF, SVG, MP4, MOV et WebM." : "Choisissez une image JPG, PNG, WebP, GIF, AVIF ou SVG.");
     const maxBytes = isVideo ? 256 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxBytes) return toast.error(isVideo ? "Vidéo source trop lourde (256 Mo maximum)." : "Image trop lourde (5 Mo maximum).");
@@ -188,23 +187,15 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     setUploadProgress({ percent: 1, stage: isVideo ? "Initialisation de la vidéo" : "Préparation du fichier" });
     try {
       if (isVideo) {
-        // FFmpeg/WASM is an optional enhancement, never a prerequisite for uploading.
-        // External CDN or browser-worker restrictions must not block a normal video upload.
         if (file.size > 50 * 1024 * 1024) {
-          throw new Error("La vidéo dépasse la limite de stockage de 50 Mo. Choisissez un fichier plus léger.");
+          throw new Error("La vidéo dépasse la limite de stockage de 50 Mo.");
         }
-        setUploadProgress({ percent: 3, stage: "Vérification de la vidéo sur cet appareil" });
-        const prepared = await prepareVideoForElooGo(file, (progress) => {
-          setUploadProgress({ percent: Math.min(20, Math.round(3 + progress * 17)), stage: "Vérification de la vidéo sur cet appareil" });
-        });
-        // Keep the original file and its real extension. Never relabel an
-        // unconverted MOV/WebM/HEVC file as MP4: that breaks playback.
-        const uploadFile = prepared.file;
-        const videoExt = extension;
-        if (!["mp4", "mov", "webm"].includes(videoExt)) {
-          throw new Error("Format non pris en charge pour le site public. Utilisez MP4, MOV ou WebM.");
-        }
-        if (uploadFile.size > 50 * 1024 * 1024) throw new Error("La vidéo dépasse 50 Mo. Réduisez sa durée puis réessayez.");
+        setUploadProgress({ percent: 3, stage: "Préparation de la vidéo" });
+        // Do not ask the phone to decode the source before upload: valid files
+        // using HEVC, MKV, AVI, 3GP and other codecs must not be rejected here.
+        const uploadFile = file;
+        const videoExt = supportedVideoExtensions.includes(extension) ? extension : (file.type.split("/")[1]?.split(";")[0] || "mp4").replace(/[^a-z0-9]/gi, "").toLowerCase();
+        if (!videoExt || videoExt.length > 8) throw new Error("Extension vidéo non reconnue.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
         setUploadProgress({ percent: 72, stage: "Envoi sécurisé vers ElooGo" });
         await uploadWithProgress(path, token, uploadFile, (progress, speed) => {
@@ -244,7 +235,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
         </div>
         {mode === "upload" ? (
           <div className="flex flex-1 gap-2">
-            <input ref={ref} type="file" accept={allowVideo ? "image/*,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+            <input ref={ref} type="file" accept={allowVideo ? "image/*,video/*,.mp4,.m4v,.mov,.webm,.mkv,.avi,.3gp,.3g2,.mpeg,.mpg,.ts,.mts,.m2ts,.ogv,.ogg,.wmv,.flv,.vob" : "image/*"} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
             <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => ref.current?.click()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-2 h-4 w-4" />}{value ? (allowVideo ? "Remplacer le média" : "Remplacer l'image") : (allowVideo ? "Choisir une photo ou vidéo" : "Choisir une image")}
             </Button>
