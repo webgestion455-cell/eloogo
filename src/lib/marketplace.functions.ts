@@ -4,6 +4,7 @@ import { z } from "zod";
 const inputSchema = z.object({
   search: z.string().trim().max(100).optional().default(""),
   category: z.string().trim().max(80).optional().default(""),
+  offset: z.number().int().min(0).max(10000).optional().default(0),
 });
 
 export const getMarketplaceCatalog = createServerFn({ method: "GET" })
@@ -14,7 +15,7 @@ export const getMarketplaceCatalog = createServerFn({ method: "GET" })
       p_search: data.search || null,
       p_category: data.category || null,
       p_limit: 60,
-      p_offset: 0,
+      p_offset: data.offset,
     });
     if (error) {
       console.error("Marketplace catalogue lookup failed:", error);
