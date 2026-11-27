@@ -427,8 +427,9 @@ function PaginatedGallery({ images, videoImages = [] }: { images: string[]; vide
   const [page, setPage] = useState(1);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const videoSet = new Set(videoImages.filter(Boolean));
+  const allMedia = [...images.filter(Boolean), ...videoImages.filter(Boolean)];
   const perPage = 12;
-  const pageCount = Math.max(1, Math.ceil(images.length / perPage));
+  const pageCount = Math.max(1, Math.ceil(allMedia.length / perPage));
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
   useEffect(() => {
     if (selectedIndex === null) return;
@@ -440,30 +441,35 @@ function PaginatedGallery({ images, videoImages = [] }: { images: string[]; vide
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedIndex, images.length]);
-  if (!images.length) return null;
+  if (!allMedia.length) return null;
   const start = (page - 1) * perPage;
-  const visibleImages = images.slice(start, start + perPage);
+  const visibleMedia = allMedia.slice(start, start + perPage);
   const selected = selectedIndex === null ? "" : images[selectedIndex] ?? "";
   return (
     <div className="mt-6">
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-        {visibleImages.map((src, index) => {
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-2">
+        {visibleMedia.map((src, index) => {
           const absoluteIndex = start + index;
-          const isVideo = /\.(mp4|mov|webm)(?:[?#]|$)/i.test(src);
+          const isVideo = videoSet.has(src);
           return (
             <div key={`${src}-${absoluteIndex}`} className="group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm">
               {isVideo ? (
                 <div className="space-y-2">
-                  <video src={src} controls playsInline preload="metadata" controlsList="nodownload"
-                    className="aspect-video w-full bg-black object-contain" aria-label={`Vidéo ${absoluteIndex + 1}`} />
-                  <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">Vidéo {absoluteIndex - images.length + 1}</p>
+                  <video src={src} controls playsInline preload="metadata"
+                    className="aspect-video w-full bg-black object-contain"
+                    aria-label={`Vidéo ${videoImages.indexOf(src) + 1}`}
+                    onError={(event) => { const video = event.currentTarget; console.error("Lecture vidéo publique impossible", { src, code: video.error?.code, message: video.error?.message }); }} />
+                  <div className="flex items-center justify-between gap-2 px-3 pb-2">
+                    <p className="text-xs font-medium text-muted-foreground">Vidéo {videoImages.indexOf(src) + 1}</p>
+                    <span className="text-[11px] text-muted-foreground">Lecture · Pause · Plein écran</span>
+                  </div>
                 </div>
               ) : (
-                <button type="button" onClick={() => setSelectedIndex(absoluteIndex)}
-                  aria-label={`Agrandir la photo ${absoluteIndex + 1}`}
+                <button type="button" onClick={() => setSelectedIndex(images.indexOf(src))}
+                  aria-label={`Agrandir la photo ${images.indexOf(src) + 1}`}
                   className="block w-full cursor-zoom-in overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-site focus-visible:ring-inset">
-                  <SiteImage src={src} alt={`Photo ${absoluteIndex + 1}`} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                    className="aspect-square h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+                  <SiteImage src={src} alt={`Photo ${images.indexOf(src) + 1}`} sizes="(max-width: 640px) 100vw, 50vw"
+                    className="aspect-video h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
                 </button>
               )}
             </div>
@@ -472,7 +478,7 @@ function PaginatedGallery({ images, videoImages = [] }: { images: string[]; vide
       </div>
       {pageCount > 1 && (
         <nav aria-label="Pagination de la galerie" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-3">
-          <p className="text-xs text-muted-foreground">Photos {start + 1}–{Math.min(start + perPage, images.length)} sur {images.length}</p>
+          <p className="text-xs text-muted-foreground">Médias {start + 1}–{Math.min(start + perPage, allMedia.length)} sur {allMedia.length}</p>
           <div className="flex items-center gap-2">
             <button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="inline-flex items-center gap-1 rounded-full border px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="h-4 w-4" /> Précédent</button>
             <span aria-live="polite" className="min-w-20 text-center text-xs font-medium">Page {page} / {pageCount}</span>
