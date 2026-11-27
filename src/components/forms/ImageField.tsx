@@ -188,26 +188,40 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
     setUploadProgress({ percent: 1, stage: isVideo ? "Initialisation de la vidéo" : "Préparation du fichier" });
     try {
       if (isVideo) {
-        // Normalize every source, including files named .mp4: MP4 containers can still
-        // contain HEVC/H.265, which is not reliably playable in all mobile browsers.
-        // Store a predictable H.264/AAC MP4 with fast-start metadata for public streaming.
-        setUploadProgress({ percent: 3, stage: "Préparation de la vidéo pour tous les appareils" });
-        const prepared = await prepareVideoForElooGo(file, (progress) => {
-          setUploadProgress({ percent: Math.min(79, Math.round(6 + progress * 73)), stage: "Conversion et optimisation vidéo" });
-        });
-        const uploadFile = prepared.file;
-        const converted = prepared.info.converted;
-        const mime = uploadFile.type;
-        const videoExt = mime === "video/mp4" ? "mp4" : "";
-        if (!videoExt) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
-        if (uploadFile.size > 48 * 1024 * 1024) throw new Error("La vidéo dépasse 48 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
+        // FFmpeg/WASM is an optional enhancement, never a prerequisite for uploading.
+        // External CDN or browser-worker restrictions must not block a normal video upload.
+        if (file.size > 50 * 1024 * 1024) {
+          throw new Error("La vidéo dépasse la limite de stockage de 50 Mo. Choisissez un fichier plus léger.");
+        }
+        let uploadFile = file;
+        let videoExt = extension;
+        let converted = false;
+        setUploadProgress({ percent: 3, stage: "Préparation de la vidéo" });
+        try {
+          const prepared = await prepareVideoForElooGo(file, (progress) => {
+            setUploadProgress({ percent: Math.min(69, Math.round(4 + progress * 65)), stage: "Optimisation vidéo (facultative)" });
+          });
+          uploadFile = prepared.file;
+          videoExt = "mp4";
+          converted = prepared.info.converted;
+        } catch (conversionError) {
+          console.warn("FFmpeg indisponible ; conservation du fichier vidéo original.", conversionError);
+          const fallbackTypes: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+          if (!fallbackTypes[extension]) throw conversionError;
+          if (file.type && file.type !== fallbackTypes[extension]) {
+            uploadFile = new File([file], file.name, { type: fallbackTypes[extension], lastModified: file.lastModified });
+          }
+          toast.info("La vidéo sera envoyée dans son format d’origine ; l’optimisation automatique est momentanément indisponible.");
+        }
+        if (!["mp4", "mov", "webm"].includes(videoExt)) throw new Error("Format vidéo non pris en charge. Utilisez MP4, MOV ou WebM.");
+        if (uploadFile.size > 50 * 1024 * 1024) throw new Error("La vidéo dépasse 50 Mo. Réduisez sa durée ou sa qualité puis réessayez.");
         const { path, token } = await sign({ data: { tenantId, ext: videoExt } });
-        setUploadProgress({ percent: 80, stage: "Envoi sécurisé vers ElooGo" });
+        setUploadProgress({ percent: 72, stage: "Envoi sécurisé vers ElooGo" });
         await uploadWithProgress(path, token, uploadFile, (progress, speed) => {
-          setUploadProgress({ percent: Math.min(99, 80 + Math.round(progress * 19)), stage: "Envoi sécurisé vers ElooGo", speed });
+          setUploadProgress({ percent: Math.min(99, 72 + Math.round(progress * 27)), stage: "Envoi sécurisé vers ElooGo", speed });
         });
         onChange(`/api/public/media/${path}`);
-        toast.success(converted ? "Vidéo convertie en MP4 H.264/AAC et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
+        toast.success(converted ? "Vidéo optimisée en MP4 et enregistrée dans ElooGo." : "Vidéo enregistrée dans ElooGo.");
         return;
       }
       const optimized = socialCompatible ? await optimizeImage(file, true) : await optimizeImage(file);
@@ -299,7 +313,7 @@ export function ImageField({ label, hint, value, onChange, tenantId, socialCompa
           </div>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (256 Mo maximum avant préparation, 48 Mo après conversion H.264/AAC). Les vidéos importées sont converties en MP4 lisible sur mobile." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
+      <p className="text-xs text-muted-foreground">{hint ?? (allowVideo ? "Photo : JPG, PNG, WebP, AVIF ou SVG (5 Mo). Vidéo : MP4, MOV ou WebM (50 Mo maximum). L’optimisation automatique est appliquée lorsqu’elle est disponible." : "JPG, PNG, WebP, AVIF ou SVG — 5 Mo maximum.")}</p>
     </div>
   );
 }
