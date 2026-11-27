@@ -354,7 +354,7 @@ export function SiteRenderer({ site, content, table, page, productId, productRec
         {(content.gallery.length > 0 || (content.videos?.some(Boolean) ?? false)) && (
           <section className="mx-auto max-w-6xl px-5 py-16">
             <div className="mb-2"><p className="text-xs font-semibold uppercase tracking-widest text-site">Notre univers</p><h2 className={`mt-2 text-3xl md:text-4xl ${headingFont}`}>Photos et vidéos</h2></div>
-            <PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} />
+            <PaginatedGallery images={content.gallery.filter(Boolean)} videoImages={(content.videos ?? []).filter(Boolean)} tenantId={site.tenant.id} />
           </section>
         )}
 
@@ -458,11 +458,17 @@ function PublicVideoPlayer({ src, title }: { src: string; title: string }) {
   );
 }
 
-function PaginatedGallery({ images, videoImages = [] }: { images: string[]; videoImages?: string[] }) {
+function PaginatedGallery({ images, videoImages = [], tenantId }: { images: string[]; videoImages?: string[]; tenantId?: string }) {
+  const normalizedVideoImages = videoImages.filter(Boolean).map((src) => {
+    if (/^https?:\/\//i.test(src) || src.startsWith("/")) return src;
+    // Older site records stored private Storage paths instead of the public media proxy URL.
+    if (tenantId && src.startsWith(tenantId + "/")) return "/api/public/media/" + src;
+    return src;
+  });
   const [page, setPage] = useState(1);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const videoSet = new Set(videoImages.filter(Boolean));
-  const allMedia = [...images.filter(Boolean), ...videoImages.filter(Boolean)];
+  const videoSet = new Set(normalizedVideoImages);
+  const allMedia = [...images.filter(Boolean), ...normalizedVideoImages];
   const perPage = 12;
   const pageCount = Math.max(1, Math.ceil(allMedia.length / perPage));
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
@@ -490,7 +496,7 @@ function PaginatedGallery({ images, videoImages = [] }: { images: string[]; vide
             <div key={`${src}-${absoluteIndex}`} className="group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm">
               {isVideo ? (
                 <div className="space-y-2">
-                  <PublicVideoPlayer src={src} title={`Vidéo ${videoImages.indexOf(src) + 1}`} />
+                  <PublicVideoPlayer src={src} title={`Vidéo ${normalizedVideoImages.indexOf(src) + 1}`} />
                   <div className="flex items-center justify-between gap-2 px-3 pb-2">
                     <p className="text-xs font-medium text-muted-foreground">Vidéo {videoImages.indexOf(src) + 1}</p>
                     <span className="text-[11px] text-muted-foreground">Lecteur vidéo ElooGo</span>
