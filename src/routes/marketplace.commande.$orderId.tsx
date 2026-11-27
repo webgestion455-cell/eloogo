@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { useEffect, useState } from "react";
 import { CheckCircle2, PackageCheck, ShieldCheck, ShoppingBag, Store } from "lucide-react";
@@ -18,6 +18,7 @@ export const Route = createFileRoute("/marketplace/commande/$orderId")({ compone
 
 function MarketplaceOrderPage() {
   const { orderId } = Route.useParams();
+  const navigate = useNavigate();
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,19 @@ function MarketplaceOrderPage() {
     setLoading(false);
   }
 
-  useEffect(() => { void load(); }, [orderId]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!active) return;
+      if (!data.user) {
+        await navigate({ to: "/auth", search: { mode: "signin", next: `/marketplace/commande/${orderId}` } });
+        return;
+      }
+      await load();
+    })();
+    return () => { active = false; };
+  }, [orderId, navigate]);
 
   async function submitPayment(e: React.FormEvent) {
     e.preventDefault();
