@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { AppScreen, PageHeading, Surface, StatePanel } from '@/src/components/ui';
+import { ActionButton, AppScreen, PageHeading, Surface, StatePanel } from '@/src/components/ui';
 import { kindsFor } from '@/src/lib/kinds';
 import { hasPermission, moduleLabel } from '@/src/lib/data';
 import { useWorkspace } from '@/src/providers/workspace-provider';
@@ -30,6 +30,7 @@ export default function ModulesScreen() {
   return (
     <AppScreen>
       <PageHeading eyebrow={activeWorkspace.name} title="Modules métier" subtitle="Accédez aux outils de gestion activés pour votre espace et autorisés par votre rôle." />
+      {activeWorkspace.sector === 'restaurant' ? <ActionButton label="Gestion du restaurant" icon="coffee" onPress={() => router.push('/restaurant' as any)} /> : null}
       {groups.length === 0 ? (
         <StatePanel icon="grid" title="Aucun module accessible" message="Les modules disponibles dépendent des options activées et des autorisations de votre espace." />
       ) : groups.map((group) => (
