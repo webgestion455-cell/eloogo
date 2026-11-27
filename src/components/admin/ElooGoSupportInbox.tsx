@@ -42,9 +42,24 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
     queryKey: ["admin-eloogo-support-threads"],
     meta: { liveUpdates: true },
     queryFn: async () => {
-      const { data, error } = await dbAny.from("eloogo_support_conversations").select("id,tenant_id,subject,status,category,priority,assigned_to,last_message_at,last_message_preview,tenant:tenants(name,slug,sector)").order("last_message_at", { ascending: false }).limit(300);
+      const { data, error } = await dbAny.from("eloogo_support_conversations")
+        .select("id,tenant_id,subject,status,category,priority,assigned_to,last_message_at,last_message_preview")
+        .order("last_message_at", { ascending: false }).limit(300);
       if (error) throw error;
-      return (data ?? []) as Thread[];
+
+      // Resolve company identities explicitly by tenant_id. The nested PostgREST
+      // relation can be null when its FK relationship is not exposed to the API;
+      // never display the generic "Entreprise" label for every conversation.
+      const tenantIds = [...new Set((data ?? []).map((thread: { tenant_id: string }) => thread.tenant_id).filter(Boolean))];
+      const { data: tenantRows, error: tenantError } = tenantIds.length
+        ? await dbAny.from("tenants").select("id,name,slug,sector").in("id", tenantIds)
+        : { data: [], error: null };
+      if (tenantError) throw tenantError;
+      const tenantById = new Map((tenantRows ?? []).map((tenant: { id: string; name: string; slug: string; sector: string }) => [tenant.id, tenant]));
+      return (data ?? []).map((thread: Omit<Thread, "tenant">) => ({
+        ...thread,
+        tenant: tenantById.get(thread.tenant_id) ?? null,
+      })) as Thread[];
     },
   });
   const tenantChoices = useQuery({
