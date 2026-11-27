@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Feather } from '@expo/vector-icons';
 import { AppScreen, ActionButton, LoadingPanel, PageHeading, StatePanel, Surface } from '@/src/components/ui';
@@ -58,6 +58,7 @@ export default function TeamScreen() {
   if (!allowed) return <AppScreen><StatePanel icon="lock" title="Accès non autorisé" message="La gestion des collaborateurs nécessite l’autorisation team.manage." /></AppScreen>;
   return <AppScreen refreshControl={<RefreshControl refreshing={query.isFetching} onRefresh={() => void refresh()} tintColor={colors.accentForeground} />}>
     <PageHeading eyebrow={activeWorkspace.name} title="Équipe & accès" subtitle="Consultez les membres, ajustez leurs rôles et révoquez les accès devenus inutiles." />
+    <ActionButton label="Créer une invitation sécurisée" icon="user-plus" onPress={() => { void Linking.openURL('https://eloogo.app/app/'+encodeURIComponent(activeWorkspace.slug)+'/team').catch(() => Alert.alert('Ouverture impossible','Impossible d’ouvrir la gestion des invitations ElooGo.')); }} />
     {query.isLoading ? <LoadingPanel label="Chargement de l’équipe…" /> : null}
     {query.error ? <StatePanel icon="wifi-off" title="Équipe indisponible" message="Vérifiez votre connexion et réessayez." action={<ActionButton label="Réessayer" icon="refresh-cw" onPress={() => void refresh()} />} /> : null}
     {query.data ? <>
