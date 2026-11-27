@@ -114,7 +114,6 @@ function SocialCommercePage() {
   const selectedSourceType = selectedProduct.startsWith("menu:") ? "menu_item" : selectedProduct.startsWith("room:") ? "room" : selectedProduct.startsWith("service:") ? "service" : selectedProduct === "__site__" ? "site" : "product";
   const eligibleAccounts = activeAccounts.filter((account) => account.account_type !== "facebook_profile");
   const chosenAccount = eligibleAccounts.find((a) => a.id === selectedAccount);
-  const tiktokAuditRequired = (accountsQuery.data?.publications ?? []).some((post) => post.provider === "tiktok" && Boolean(post.error_code?.includes("unaudited_client_can_only_post_to_private_accounts")));
   const selectedMediaValue = chosenMenuItem?.image_url || chosenRoom?.data?.image || chosenRoom?.data?.image_url || chosenService?.data?.image || chosenService?.data?.image_url || chosenProduct?.data?.image || chosenProduct?.data?.image_url || "";
   const selectedMediaIsVideo = typeof selectedMediaValue === "string" && /\.(mp4|mov|webm)(?:[?#]|$)/i.test(selectedMediaValue);
   useEffect(() => {
@@ -364,9 +363,6 @@ function SocialCommercePage() {
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
         
         <div className="mt-4 grid gap-4">
-            {chosenAccount?.provider === "tiktok" && tiktokAuditRequired && <div role="status" className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
-              <div className="flex items-start gap-2"><span className="mt-0.5 text-amber-600">●</span><div className="min-w-0"><p className="font-semibold">Audit TikTok Direct Post requis</p><p className="mt-1 text-sm text-muted-foreground">ElooGo Social Commerce est bien en statut Live, mais TikTok n’a pas encore validé l’audit du Content Posting API. Jusqu’à cette validation, TikTok refuse les publications publiques. Ce blocage vient de TikTok et ne peut pas être levé par un changement de code dans ElooGo.</p><p className="mt-2 text-sm text-muted-foreground">Pour un test temporaire, le compte TikTok doit être privé et la visibilité « Moi uniquement » doit être proposée par TikTok. Les publications publiques seront disponibles après validation de l’audit.</p><a className="inline-flex min-h-9 items-center gap-1 font-semibold text-primary underline underline-offset-4" href="https://developers.tiktok.com/app/7706994680197744661/live" target="_blank" rel="noopener noreferrer">Ouvrir ElooGo Social Commerce dans TikTok Developer <ExternalLink className="h-3.5 w-3.5" /></a></div></div>
-            </div>}
             <div className="space-y-1.5">
               <Label>Contenu à publier</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
@@ -438,7 +434,7 @@ function SocialCommercePage() {
                 <Label>Confidentialité de la publication</Label>
                 <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={privacyLevel} onChange={(e) => setPrivacyLevel(e.target.value)} disabled={!chosenAccount.privacy_level_options?.length}>
                   <option value="">Choisir la visibilité…</option>
-                  {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option} disabled={(tiktokAuditRequired && option !== "SELF_ONLY") || (brandContentToggle && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(option))}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
+                  {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option} disabled={brandContentToggle && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(option)}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
                 </select>
                 {!chosenAccount.privacy_level_options?.length && <p className="text-xs text-muted-foreground">Impossible de récupérer les options TikTok. Reconnectez le compte puis réessayez.</p>}
               </div>
