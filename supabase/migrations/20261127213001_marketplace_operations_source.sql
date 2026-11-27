@@ -416,6 +416,7 @@ end; $$;
 revoke all on function public.marketplace_request_payout(numeric,text,text,jsonb) from public,anon;
 grant execute on function public.marketplace_request_payout(numeric,text,text,jsonb) to authenticated;
 
+drop function if exists public.marketplace_seller_update_profile(text,numeric,text,jsonb);
 create or replace function public.marketplace_seller_update_profile(p_description text,p_shipping_fee numeric,p_phone text,p_payout_details jsonb,p_logo_url text default null,p_banner_url text default null)
 returns boolean language plpgsql security definer set search_path=public as $$
 begin
