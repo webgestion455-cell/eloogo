@@ -4,7 +4,6 @@ import { ImagePlus, Link2, Loader2, X } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { db } from "@/lib/db";
 import { createMediaPreviewUrls, createMediaUpload } from "@/lib/media.functions";
-import { prepareVideoForElooGo } from "@/lib/video.functions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
