@@ -41,7 +41,8 @@ function SellerApplicationPage() {
       const { data: memberships } = await supabase
         .from("tenant_members")
         .select("tenant_id, tenants!inner(id,name,slug)")
-        .eq("user_id", userData.user.id);
+        .eq("user_id", userData.user.id)
+        .eq("role", "owner");
       if (!active) return;
       const options = (memberships ?? []).flatMap((row: any) => {
         const tenant = Array.isArray(row.tenants) ? row.tenants[0] : row.tenants;
