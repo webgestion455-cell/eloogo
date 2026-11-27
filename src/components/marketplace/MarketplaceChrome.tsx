@@ -38,7 +38,7 @@ export function MarketplaceHeader({ query = "" }: { query?: string }) {
               <ShoppingCart className="h-5 w-5" /><span className="marketplace-cart-label">Panier</span>
               {cartCount > 0 && <span className="marketplace-cart-count">{cartCount > 99 ? "99+" : cartCount}</span>}
             </Link>
-            <Link to="/auth" className="marketplace-account-link"><UserRound className="h-4 w-4" /><span>Connexion</span></Link>
+            <Link to="/auth" search={{ mode: "signin", next: "/marketplace" }} className="marketplace-account-link"><UserRound className="h-4 w-4" /><span>Connexion</span></Link>
           </nav>
         </div>
         <form action="/marketplace" method="get" className="marketplace-global-search marketplace-search-mobile" role="search">
@@ -62,7 +62,7 @@ export function MarketplaceFooter() {
           <div className="marketplace-footer-brand"><Link to="/marketplace" className="marketplace-logo"><span className="marketplace-logo-mark"><ShoppingBag className="h-5 w-5" /></span><span className="marketplace-logo-word">ElooGo <b>Marketplace</b></span></Link><p>Un espace de découverte et de commerce qui rassemble les boutiques ElooGo et les vendeurs indépendants.</p></div>
           <div><h3>Découvrir</h3><Link to="/marketplace">Explorer les produits</Link><Link to="/marketplace/panier">Mon panier</Link></div>
           <div><h3>Vendre</h3><Link to="/marketplace/vendre">Ouvrir une boutique</Link><Link to="/marketplace/vendeur">Espace vendeur</Link></div>
-          <div><h3>ElooGo</h3><Link to="/">Plateforme ElooGo</Link><Link to="/auth">Mon compte</Link></div>
+          <div><h3>ElooGo</h3><Link to="/">Plateforme ElooGo</Link><Link to="/auth" search={{ mode: "signin", next: "/marketplace" }}>Mon compte</Link></div>
         </div>
         <div className="marketplace-footer-bottom"><span>© {new Date().getFullYear()} ElooGo. Tous droits réservés.</span><span>Le commerce connecté.</span></div>
       </footer>
