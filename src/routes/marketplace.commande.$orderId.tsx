@@ -88,7 +88,7 @@ function MarketplaceOrderPage() {
           </div>)}
         </div>
 
-        {order.payment_status !== "paid" && order.status !== "cancelled" && order.payment_method !== "cash_on_delivery" && <section className="mt-7 rounded-2xl border p-5">
+        {order.payment_status !== "paid" && order.status !== "cancelled" && <section className="mt-7 rounded-2xl border p-5">
           <h2 className="font-semibold">Déclarer votre paiement manuel</h2>
           {awaiting ? <p className="mt-2 text-sm text-muted-foreground">Votre déclaration a été reçue. L’équipe financière ElooGo doit vérifier le paiement avant de le marquer comme reçu.</p> : <p className="mt-2 text-sm text-muted-foreground">Après avoir effectué le règlement par les coordonnées officielles qui vous ont été communiquées, renseignez la référence de transaction. Aucune confirmation automatique n’est effectuée.</p>}
           {!awaiting && <form onSubmit={submitPayment} className="mt-4 space-y-4">
