@@ -552,6 +552,7 @@ export interface FileRoutesById {
   '/marketplace/administration': typeof MarketplaceAdministrationRoute
   '/marketplace/p/$productId': typeof MarketplaceProductRoute
   '/marketplace/commande/$orderId': typeof MarketplaceOrderRoute
+  '/marketplace/boutique/$slug': typeof MarketplaceBoutiqueRoute
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
