@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppScreen, ActionButton, LoadingPanel, PageHeading, StatePanel, Surface } from '@/src/components/ui';
 import { hasPermission } from '@/src/lib/data';
@@ -69,7 +69,7 @@ export default function OrdersScreen() {
         <Text style={[styles.total,{color:colors.foreground}]}>{Number(order.total).toLocaleString('fr-FR')} {activeWorkspace.currency}</Text>
         <Text style={[styles.meta,{color:paymentPending?colors.destructive:colors.success}]}>{paymentPending?'Paiement non confirmé — traitement bloqué':'Paiement : '+(order.payment_status==='paid'?'confirmé':isCash?'à encaisser':'confirmé')}</Text>
         {order.notes ? <Text style={[styles.meta,{color:colors.mutedForeground}]}>Note : {order.notes}</Text> : null}
-        {paymentPending ? <Text style={[styles.warning,{color:colors.destructive}]}>Ne préparez pas et n’expédiez pas cette commande avant confirmation effective du paiement.</Text> : canManage && next ? <ActionButton label={next==='preparing'?'Préparer la commande':next==='ready'?'Marquer prête':next==='out_for_delivery'?'Confirmer la prise en charge':'Confirmer la livraison'} icon="check" onPress={()=>void updateStatus(order.id,next).catch(e=>require('react-native').Alert.alert('Mise à jour impossible',e.message))} /> : null}
+        {paymentPending ? <Text style={[styles.warning,{color:colors.destructive}]}>Ne préparez pas et n’expédiez pas cette commande avant confirmation effective du paiement.</Text> : canManage && next ? <ActionButton label={next==='preparing'?'Préparer la commande':next==='ready'?'Marquer prête':next==='out_for_delivery'?'Confirmer la prise en charge':'Confirmer la livraison'} icon="check" onPress={()=>void updateStatus(order.id,next).catch(e=>Alert.alert('Mise à jour impossible',e instanceof Error ? e.message : 'Réessayez dans un instant.'))} /> : null}
       </Surface>;
     })}</View>
   </AppScreen>;
