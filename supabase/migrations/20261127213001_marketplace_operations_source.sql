@@ -89,6 +89,8 @@ alter table public.marketplace_shipments enable row level security;
 alter table public.marketplace_reviews enable row level security;
 alter table public.marketplace_promotions enable row level security;
 alter table public.marketplace_payouts enable row level security;
+grant select on public.marketplace_orders,public.marketplace_seller_orders,public.marketplace_order_items,public.marketplace_shipments,public.marketplace_reviews,public.marketplace_promotions,public.marketplace_payouts to authenticated;
+grant select on public.marketplace_reviews,public.marketplace_promotions to anon;
 
 drop policy if exists marketplace_buyer_orders_read on public.marketplace_orders;
 create policy marketplace_buyer_orders_read on public.marketplace_orders for select to authenticated using(buyer_user_id=auth.uid());
@@ -413,7 +415,7 @@ create or replace function public.marketplace_seller_update_profile(p_descriptio
 returns boolean language plpgsql security definer set search_path=public as $$
 begin
  if p_shipping_fee<0 or p_shipping_fee>1000000 then raise exception 'invalid_shipping_fee'; end if;
- if (nullif(trim(coalesce(p_logo_url,'')) is not null and trim(p_logo_url)!~* '^https://') or (nullif(trim(coalesce(p_banner_url,'')) is not null and trim(p_banner_url)!~* '^https://') then raise exception 'store_images_must_use_https'; end if;
+ if (nullif(trim(coalesce(p_logo_url,'')),'') is not null and trim(p_logo_url)!~* '^https://') or (nullif(trim(coalesce(p_banner_url,'')),'') is not null and trim(p_banner_url)!~* '^https://') then raise exception 'store_images_must_use_https'; end if;
  update public.marketplace_sellers set description=left(coalesce(p_description,''),1500),shipping_fee=p_shipping_fee,contact_phone=nullif(trim(coalesce(p_phone,'')),''),
  payout_details=coalesce(p_payout_details,'{}'::jsonb),logo_url=nullif(trim(coalesce(p_logo_url,'')),''),banner_url=nullif(trim(coalesce(p_banner_url,'')),''),
  updated_at=now() where owner_user_id=auth.uid() and status='active';
