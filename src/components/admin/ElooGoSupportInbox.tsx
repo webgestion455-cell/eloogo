@@ -47,15 +47,16 @@ export function ElooGoSupportInbox({ initialConversationId, initialTab = "busine
         .order("last_message_at", { ascending: false }).limit(300);
       if (error) throw error;
 
-      // Resolve company identities explicitly by tenant_id. The nested PostgREST
-      // relation can be null when its FK relationship is not exposed to the API;
-      // never display the generic "Entreprise" label for every conversation.
-      const tenantIds = [...new Set((data ?? []).map((thread: { tenant_id: string }) => thread.tenant_id).filter(Boolean))];
-      const { data: tenantRows, error: tenantError } = tenantIds.length
-        ? await dbAny.from("tenants").select("id,name,slug,sector").in("id", tenantIds)
-        : { data: [], error: null };
+      // Resolve company identities through the SECURITY DEFINER support RPC.
+      // Direct browser reads from tenants are restricted by RLS for staff roles,
+      // which silently returned no rows and caused every thread to display "Entreprise".
+      // The RPC enforces platform-support authorization and returns only identity fields.
+      const { data: tenantRows, error: tenantError } = await db.rpc("list_support_contact_tenants");
       if (tenantError) throw tenantError;
-      const tenantById = new Map((tenantRows ?? []).map((tenant: { id: string; name: string; slug: string; sector: string }) => [tenant.id, tenant]));
+      const tenantById = new Map(
+        ((tenantRows ?? []) as { id: string; name: string; slug: string; sector: string }[])
+          .map((tenant) => [tenant.id, tenant]),
+      );
       return (data ?? []).map((thread: Omit<Thread, "tenant">) => ({
         ...thread,
         tenant: tenantById.get(thread.tenant_id) ?? null,
