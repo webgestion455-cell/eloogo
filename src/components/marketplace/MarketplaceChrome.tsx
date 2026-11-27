@@ -11,7 +11,7 @@ export function MarketplaceHeader({ query = "" }: { query?: string }) {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) { let guestCount = 0; try { guestCount = (JSON.parse(localStorage.getItem("eloogo_marketplace_guest_cart") || "[]") as Array<{quantity:number}>).reduce((sum, line) => sum + Number(line.quantity || 0), 0); } catch { /* Ignore invalid local cart data. */ } if (active) setCartCount(guestCount); return; }
       const { data } = await (supabase as any).rpc("marketplace_cart_get");
-      if (active) setCartCount((data ?? []).reduce((sum: number, line: any) => sum + Number(line.quantity ?? 0), 0));
+      if (active) setCartCount(guestCount + (data ?? []).reduce((sum: number, line: any) => sum + Number(line.quantity ?? 0), 0));
     };
     void refresh();
     const onCart = () => void refresh();
