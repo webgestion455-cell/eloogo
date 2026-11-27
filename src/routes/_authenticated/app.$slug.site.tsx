@@ -173,7 +173,7 @@ function SiteEditor() {
                       {preview ? <video src={preview} controls playsInline preload="metadata" className="mb-3 aspect-video max-h-80 w-full rounded-lg bg-black object-contain" aria-label={`Aperçu vidéo ${i + 1}`} /> : <div className="mb-3 grid aspect-video w-full place-items-center rounded-lg bg-muted text-sm text-muted-foreground">Chargement de l’aperçu vidéo…</div>}
                       <ImageField
                         label="Fichier vidéo"
-                        hint="MP4 H.264/AAC recommandé. ElooGo convertit les vidéos importées pour la lecture sur mobile et ordinateur."
+                        hint="MP4 H.264/AAC recommandé. ElooGo optimise la vidéo si le moteur est disponible ; sinon le fichier original est envoyé sans bloquer l’import."
                         tenantId={tenant.id}
                         value={video}
                         allowVideo
