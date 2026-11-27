@@ -3,6 +3,8 @@
 -- are created by 20261127213000_marketplace_seller_cart_foundation.sql.
 
 alter table public.marketplace_seller_applications add column if not exists terms_accepted_at timestamptz;
+alter table public.marketplace_sellers alter column commission_rate set default 0;
+update public.marketplace_sellers set commission_rate=0 where seller_type='eloogo';
 alter table public.marketplace_sellers add column if not exists shipping_fee numeric(14,2) not null default 0 check(shipping_fee>=0);
 alter table public.marketplace_sellers add column if not exists payout_details jsonb not null default '{}'::jsonb;
 alter table public.marketplace_sellers add column if not exists verified_at timestamptz;
@@ -149,7 +151,7 @@ end; $$;
 revoke all on function public.submit_marketplace_seller_application(text,text,text,text,text,text,text,text,uuid,boolean) from public,anon;
 grant execute on function public.submit_marketplace_seller_application(text,text,text,text,text,text,text,text,uuid,boolean) to authenticated;
 
-create or replace function public.marketplace_review_seller_application(p_application uuid,p_decision text,p_note text default null,p_commission numeric default 5)
+create or replace function public.marketplace_review_seller_application(p_application uuid,p_decision text,p_note text default null,p_commission numeric default 0)
 returns uuid language plpgsql security definer set search_path=public as $$
 declare a public.marketplace_seller_applications%rowtype; sid uuid; base_slug text; final_slug text; n int:=0;
 begin
@@ -279,7 +281,7 @@ begin
  insert into public.marketplace_orders(buyer_user_id,currency,payment_method,payment_status,status,buyer_name,buyer_phone,buyer_email,shipping_address,buyer_note)
  values(u,cur,'cash_on_delivery','pending','pending',trim(p_name),trim(p_phone),nullif(trim(coalesce(p_email,'')),''),coalesce(p_address,'{}'::jsonb),nullif(trim(coalesce(p_note,'')),'')) returning id into oid;
  for grp in
-  select r.tenant_id,coalesce(ep.seller_id,es.id) seller_id,coalesce(nullif(upper(trim(t.currency)),''),upper(ep.currency),'XOF') currency,coalesce(es.commission_rate,5) commission_rate,coalesce(es.shipping_fee,0) shipping_fee
+  select r.tenant_id,coalesce(ep.seller_id,es.id) seller_id,coalesce(nullif(upper(trim(t.currency)),''),upper(ep.currency),'XOF') currency,coalesce(es.commission_rate,0) commission_rate,coalesce(es.shipping_fee,0) shipping_fee
   from jsonb_array_elements(p_items) i left join public.records r on r.id=(i->>'product_id')::uuid and r.kind='product'
   left join public.tenants t on t.id=r.tenant_id and t.status='active'
   left join public.marketplace_external_products ep on ep.id=(i->>'product_id')::uuid and ep.status='published'
@@ -516,7 +518,7 @@ create policy marketplace_admin_payouts_read on public.marketplace_payouts for s
 insert into public.marketplace_sellers(owner_user_id,tenant_id,seller_type,store_name,store_slug,description,country,city,contact_phone,status,commission_rate,verified_at)
 select t.created_by,t.id,'eloogo',t.name,
  case when not exists(select 1 from public.marketplace_sellers x where x.store_slug=t.slug) then t.slug else left(t.slug,32)||'-'||substr(t.id::text,1,6) end,
- null,t.country,t.city,t.phone,'active',5,now()
+ null,t.country,t.city,t.phone,'active',0,now()
 from public.tenants t where t.status='active' and t.created_by is not null
  and exists(select 1 from public.sites st where st.tenant_id=t.id and st.published is not null)
  and not exists(select 1 from public.marketplace_sellers x where x.tenant_id=t.id)
