@@ -114,6 +114,7 @@ function SocialCommercePage() {
   const selectedSourceType = selectedProduct.startsWith("menu:") ? "menu_item" : selectedProduct.startsWith("room:") ? "room" : selectedProduct.startsWith("service:") ? "service" : selectedProduct === "__site__" ? "site" : "product";
   const eligibleAccounts = activeAccounts.filter((account) => account.account_type !== "facebook_profile");
   const chosenAccount = eligibleAccounts.find((a) => a.id === selectedAccount);
+  const tiktokAuditRequired = (accountsQuery.data?.publications ?? []).some((post) => post.provider === "tiktok" && Boolean(post.error_code?.includes("unaudited_client_can_only_post_to_private_accounts")));
   const selectedMediaValue = chosenMenuItem?.image_url || chosenRoom?.data?.image || chosenRoom?.data?.image_url || chosenService?.data?.image || chosenService?.data?.image_url || chosenProduct?.data?.image || chosenProduct?.data?.image_url || "";
   const selectedMediaIsVideo = typeof selectedMediaValue === "string" && /\.(mp4|mov|webm)(?:[?#]|$)/i.test(selectedMediaValue);
   useEffect(() => {
@@ -291,7 +292,10 @@ function SocialCommercePage() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Publication impossible.";
       if (message.includes("url_ownership_unverified")) toast.error("TikTok exige la vérification du domaine eloogo.app dans les paramètres de l’application développeur avant de récupérer les photos/vidéos hébergées par ElooGo.");
-      else if (message.includes("unaudited_client_can_only_post_to_private_accounts")) toast.error("TikTok limite encore cette application aux publications privées. Un audit est nécessaire pour publier publiquement.");
+      else if (message.includes("unaudited_client_can_only_post_to_private_accounts")) {
+        toast.error("TikTok confirme que l’audit Direct Post d’ElooGo est encore requis. Les publications publiques sont bloquées par TikTok.");
+        await queryClient.invalidateQueries({ queryKey: ["social-accounts", tenant.id] });
+      }
       else if (message.includes("tiktok_privacy_level_not_allowed")) toast.error("Ce niveau de confidentialité n’est pas disponible pour ce compte TikTok.");
       else if (message.includes("product_image_required")) toast.error("Ajoutez une image publique au produit avant de publier sur Instagram ou TikTok.");
       else toast.error(message);
@@ -360,6 +364,9 @@ function SocialCommercePage() {
         <div className="flex items-center gap-2"><Send className="h-5 w-5 text-primary" /><h2 className="font-semibold">Publier sur les réseaux</h2></div>
         
         <div className="mt-4 grid gap-4">
+            {chosenAccount?.provider === "tiktok" && tiktokAuditRequired && <div role="status" className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
+              <div className="flex items-start gap-2"><span className="mt-0.5 text-amber-600">●</span><div className="min-w-0"><p className="font-semibold">Audit TikTok Direct Post requis</p><p className="mt-1 text-sm text-muted-foreground">ElooGo Social Commerce est bien en statut Live, mais TikTok n’a pas encore validé l’audit du Content Posting API. Jusqu’à cette validation, TikTok refuse les publications publiques. Ce blocage vient de TikTok et ne peut pas être levé par un changement de code dans ElooGo.</p><p className="mt-2 text-sm text-muted-foreground">Pour un test temporaire, le compte TikTok doit être privé et la visibilité « Moi uniquement » doit être proposée par TikTok. Les publications publiques seront disponibles après validation de l’audit.</p><a className="inline-flex min-h-9 items-center gap-1 font-semibold text-primary underline underline-offset-4" href="https://developers.tiktok.com/app/7706994680197744661/live" target="_blank" rel="noopener noreferrer">Ouvrir ElooGo Social Commerce dans TikTok Developer <ExternalLink className="h-3.5 w-3.5" /></a></div></div>
+            </div>}
             <div className="space-y-1.5">
               <Label>Contenu à publier</Label>
               <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={selectedProduct} onChange={(e) => setSelectedProduct(e.target.value)}>
@@ -431,7 +438,7 @@ function SocialCommercePage() {
                 <Label>Confidentialité de la publication</Label>
                 <select className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={privacyLevel} onChange={(e) => setPrivacyLevel(e.target.value)} disabled={!chosenAccount.privacy_level_options?.length}>
                   <option value="">Choisir la visibilité…</option>
-                  {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option} disabled={brandContentToggle && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(option)}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
+                  {(chosenAccount.privacy_level_options ?? []).map((option) => <option key={option} value={option} disabled={(tiktokAuditRequired && option !== "SELF_ONLY") || (brandContentToggle && ["SELF_ONLY", "FOLLOWER_OF_CREATOR"].includes(option))}>{option === "PUBLIC_TO_EVERYONE" ? "Public" : option === "MUTUAL_FOLLOW_FRIENDS" ? "Amis mutuels" : option === "FOLLOWER_OF_CREATOR" ? "Abonnés" : "Moi uniquement"}</option>)}
                 </select>
                 {!chosenAccount.privacy_level_options?.length && <p className="text-xs text-muted-foreground">Impossible de récupérer les options TikTok. Reconnectez le compte puis réessayez.</p>}
               </div>
@@ -471,7 +478,7 @@ function SocialCommercePage() {
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" checked={tiktokConsent} onChange={(e) => setTiktokConsent(e.target.checked)} /><span>{brandContentToggle
                 ? "En publiant, j’accepte la politique TikTok sur le contenu de marque et la confirmation d’utilisation de la musique. (By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation.)"
                 : "En publiant, j’accepte la confirmation d’utilisation de la musique TikTok. (By posting, you agree to TikTok's Music Usage Confirmation.)"} Je confirme être autorisé à partager ce contenu et j’autorise son envoi au compte TikTok sélectionné.</span></label>
-              <p className="text-xs text-muted-foreground">Après l’envoi, TikTok peut prendre quelques minutes pour traiter le contenu. Une application non auditée peut limiter la publication à « Moi uniquement ».</p>
+              <p className="text-xs text-muted-foreground">Après l’envoi, TikTok peut prendre quelques minutes pour traiter le contenu. La visibilité proposée ici respecte les options renvoyées en temps réel par TikTok.</p>
             </div>}
             <Button onClick={() => void publish()} disabled={!selectedAccount || !selectedProduct || busyProvider !== null || !chosenAccount || (selectedProduct !== "__site__" && !chosenProduct && !chosenMenuItem && !chosenRoom && !chosenService) || (chosenAccount.provider === "tiktok" && (!chosenAccount.privacy_level_options?.length || !privacyLevel || !tiktokConsent || chosenAccount.creator_info?.creator_can_post === false || (commercialDisclosure && !brandOrganicToggle && !brandContentToggle) || (selectedMediaIsVideo && !videoFile)))}>
               {busyProvider === "publish" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Publier maintenant
