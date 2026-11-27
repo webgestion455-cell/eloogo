@@ -19,6 +19,8 @@ export const Route = createFileRoute("/api/public/tiktok-auth")({
       scope: "user.info.basic",
       redirect_uri: REDIRECT_URI,
       state,
+      // Reuse an existing TikTok browser session when available instead of forcing a fresh login.
+      disable_auto_auth: "0",
     }).toString();
 
     return new Response(null, { status: 302, headers: {
