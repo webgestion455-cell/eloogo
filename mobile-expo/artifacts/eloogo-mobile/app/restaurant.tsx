@@ -26,6 +26,7 @@ export default function RestaurantScreen() {
   const [itemPrice, setItemPrice] = useState('');
   const [itemDescription, setItemDescription] = useState('');
   const [itemCategoryId, setItemCategoryId] = useState<string | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [tableName, setTableName] = useState('');
   const [tableSeats, setTableSeats] = useState('4');
   const tenantId = activeWorkspace?.id;
@@ -93,12 +94,15 @@ export default function RestaurantScreen() {
       Alert.alert('Informations incomplètes', 'Renseignez le nom du plat et un prix valide.');
       return;
     }
-    const { error } = await requireSupabase().from('menu_items').insert({
+    const payload = {
       tenant_id: tenantId, category_id: itemCategoryId, name: itemName.trim(), description: itemDescription.trim(),
       price, available: true, allergens: [], sort: menuQuery.data?.items.length ?? 0,
-    });
-    if (error) return Alert.alert('Enregistrement impossible', error.message);
-    setItemName(''); setItemPrice(''); setItemDescription('');
+    };
+    const result = editingItemId
+      ? await requireSupabase().from('menu_items').update(payload).eq('id', editingItemId).eq('tenant_id', tenantId!)
+      : await requireSupabase().from('menu_items').insert(payload);
+    if (result.error) return Alert.alert('Enregistrement impossible', result.error.message);
+    setItemName(''); setItemPrice(''); setItemDescription(''); setItemCategoryId(null); setEditingItemId(null);
     invalidate('mobile-restaurant-menu');
   };
   const toggleItem = async (id: string, available: boolean) => {
@@ -160,12 +164,13 @@ export default function RestaurantScreen() {
           <ActionButton label="Ajouter la catégorie" icon="plus" onPress={() => void createCategory()} disabled={!categoryName.trim()} />
         </Surface>
         <Surface style={styles.form}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Ajouter un plat</Text>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{editingItemId ? "Modifier le plat" : "Ajouter un plat"}</Text>
           <TextInput value={itemName} onChangeText={setItemName} placeholder="Nom du plat" placeholderTextColor={colors.mutedForeground} style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
           <TextInput value={itemPrice} onChangeText={setItemPrice} placeholder="Prix" keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
           <TextInput value={itemDescription} onChangeText={setItemDescription} placeholder="Description (facultatif)" placeholderTextColor={colors.mutedForeground} multiline style={[styles.input, styles.multiline, { color: colors.foreground, borderColor: colors.border }]} />
           <View style={styles.tabs}><Pressable onPress={() => setItemCategoryId(null)} style={[styles.option,{borderColor:itemCategoryId===null?colors.accentForeground:colors.border,backgroundColor:itemCategoryId===null?colors.accent:colors.card}]}><Text style={{color:itemCategoryId===null?colors.accentForeground:colors.foreground,fontSize:11}}>Sans catégorie</Text></Pressable>{menuQuery.data.categories.map(category => <Pressable key={category.id} onPress={() => setItemCategoryId(category.id)} style={[styles.option,{borderColor:itemCategoryId===category.id?colors.accentForeground:colors.border,backgroundColor:itemCategoryId===category.id?colors.accent:colors.card}]}><Text style={{color:itemCategoryId===category.id?colors.accentForeground:colors.foreground,fontSize:11}}>{category.name}</Text></Pressable>)}</View>
-          <ActionButton label="Enregistrer le plat" icon="plus" onPress={() => void createItem()} disabled={!itemName.trim() || !itemPrice.trim()} />
+          <ActionButton label={editingItemId ? "Enregistrer les modifications" : "Enregistrer le plat"} icon="check" onPress={() => void createItem()} disabled={!itemName.trim() || !itemPrice.trim()} />
+          {editingItemId ? <ActionButton label="Annuler la modification" variant="quiet" onPress={() => { setEditingItemId(null); setItemName(""); setItemPrice(""); setItemDescription(""); setItemCategoryId(null); }} /> : null}
         </Surface>
         {(menuQuery.data.categories.length ? menuQuery.data.categories : [{ id: null, name: 'Carte complète' }]).map(category => {
           const items = menuQuery.data.items.filter(item => !category.id || item.category_id === category.id);
@@ -173,7 +178,7 @@ export default function RestaurantScreen() {
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{category.name} · {items.length}</Text>
             {items.map(item => <Surface key={item.id} style={styles.row}>
               <View style={styles.rowCopy}><Text style={[styles.rowTitle, { color: colors.foreground }]}>{item.name}</Text><Text style={[styles.meta, { color: colors.mutedForeground }]}>{Number(item.price).toLocaleString('fr-FR')} {activeWorkspace.currency} · {item.available ? 'Disponible' : 'Indisponible'}</Text>{item.description ? <Text style={[styles.meta, { color: colors.mutedForeground }]}>{item.description}</Text> : null}</View>
-              <ActionButton label={item.available ? 'Désactiver' : 'Activer'} variant="quiet" onPress={() => void toggleItem(item.id, item.available)} />
+              <View style={{ gap: 6 }}><ActionButton label="Modifier" icon="edit-2" variant="quiet" onPress={() => { setEditingItemId(item.id); setItemName(item.name); setItemPrice(String(item.price)); setItemDescription(item.description ?? ""); setItemCategoryId(item.category_id); }} /><ActionButton label={item.available ? 'Désactiver' : 'Activer'} variant="quiet" onPress={() => void toggleItem(item.id, item.available)} /></View>
             </Surface>)}
           </View>;
         })}
