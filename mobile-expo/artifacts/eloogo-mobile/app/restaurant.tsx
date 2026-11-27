@@ -25,6 +25,7 @@ export default function RestaurantScreen() {
   const [itemName, setItemName] = useState('');
   const [itemPrice, setItemPrice] = useState('');
   const [itemDescription, setItemDescription] = useState('');
+  const [itemCategoryId, setItemCategoryId] = useState<string | null>(null);
   const [tableName, setTableName] = useState('');
   const [tableSeats, setTableSeats] = useState('4');
   const tenantId = activeWorkspace?.id;
@@ -93,7 +94,7 @@ export default function RestaurantScreen() {
       return;
     }
     const { error } = await requireSupabase().from('menu_items').insert({
-      tenant_id: tenantId, name: itemName.trim(), description: itemDescription.trim(),
+      tenant_id: tenantId, category_id: itemCategoryId, name: itemName.trim(), description: itemDescription.trim(),
       price, available: true, allergens: [], sort: menuQuery.data?.items.length ?? 0,
     });
     if (error) return Alert.alert('Enregistrement impossible', error.message);
@@ -163,6 +164,7 @@ export default function RestaurantScreen() {
           <TextInput value={itemName} onChangeText={setItemName} placeholder="Nom du plat" placeholderTextColor={colors.mutedForeground} style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
           <TextInput value={itemPrice} onChangeText={setItemPrice} placeholder="Prix" keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
           <TextInput value={itemDescription} onChangeText={setItemDescription} placeholder="Description (facultatif)" placeholderTextColor={colors.mutedForeground} multiline style={[styles.input, styles.multiline, { color: colors.foreground, borderColor: colors.border }]} />
+          <View style={styles.tabs}><Pressable onPress={() => setItemCategoryId(null)} style={[styles.option,{borderColor:itemCategoryId===null?colors.accentForeground:colors.border,backgroundColor:itemCategoryId===null?colors.accent:colors.card}]}><Text style={{color:itemCategoryId===null?colors.accentForeground:colors.foreground,fontSize:11}}>Sans catégorie</Text></Pressable>{menuQuery.data.categories.map(category => <Pressable key={category.id} onPress={() => setItemCategoryId(category.id)} style={[styles.option,{borderColor:itemCategoryId===category.id?colors.accentForeground:colors.border,backgroundColor:itemCategoryId===category.id?colors.accent:colors.card}]}><Text style={{color:itemCategoryId===category.id?colors.accentForeground:colors.foreground,fontSize:11}}>{category.name}</Text></Pressable>)}</View>
           <ActionButton label="Enregistrer le plat" icon="plus" onPress={() => void createItem()} disabled={!itemName.trim() || !itemPrice.trim()} />
         </Surface>
         {(menuQuery.data.categories.length ? menuQuery.data.categories : [{ id: null, name: 'Carte complète' }]).map(category => {
