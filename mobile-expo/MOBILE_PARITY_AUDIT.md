@@ -38,6 +38,16 @@ Dernière mise à jour : 9 novembre 2026
 - Contrôle TypeScript de la branche : réussi.
 - Build Cloudflare Pages de prévisualisation de la branche : réussi.
 
+## Travaux natifs ajoutés sur `mobile/eloogo-full-parity`
+
+- Espace Restaurant : gestion native de la carte (catégories, plats, disponibilité), commandes avec garde-fou sur les paiements non confirmés, réservations et plan de salle.
+- Restaurant : gestion des ingrédients, entrées/sorties/pertes de stock via le registre existant et rapprochement de caisse via la fonction SQL existante.
+- Équipe : consultation des membres et invitations, changement des rôles et révocation des membres/invitations, sous contrôle de `team.manage`.
+- Compte : fermeture des autres sessions Supabase sans fermer la session de l'appareil courant.
+- Identité de marque : libellés mobiles harmonisés sur « ElooGo ».
+
+Ces ajouts sont poussés sur la branche dédiée. Ils n'ont pas été compilés ni testés sur appareil à ce stade, conformément à la demande de différer les tests.
+
 ## Points restant à valider ou à développer avant de déclarer la parité complète
 
 - Vérifier et, si nécessaire, configurer les identifiants Firebase/FCM V1 dans EAS ; tester une notification réelle application ouverte, en arrière-plan et arrêtée.
@@ -45,9 +55,9 @@ Dernière mise à jour : 9 novembre 2026
 - Construire et tester l'APK final et l'AAB.
 - Publier les artefacts stables dans Cloudflare R2, écrire le manifeste `latest.json`, puis publier `eloogo.app/download`.
 - Vérifier la procédure de mise à jour OTA et la conservation de la signature Android.
-- Compléter les écrans natifs métier propres aux six secteurs ; les listes génériques d'espaces et de dossiers ne constituent pas encore la parité fonctionnelle avec tous les backoffices web.
-- Ajouter les fonctions natives de gestion des membres, rôles et invitations si elles sont utilisées dans le SaaS.
-- Compléter les préférences du compte, la gestion des langues, des sessions/appareils et la synchronisation hors ligne.
+- Compléter et comparer les workflows natifs des secteurs École, Clinique, Hôtel, Construction et Commerce avec chaque écran métier web ; les écrans CRUD génériques ne couvrent pas à eux seuls tous les parcours spécifiques.
+- Finaliser la création et l'envoi natifs des invitations d'équipe (la consultation, le changement de rôle et la révocation sont intégrés ; la création sécurisée et l'envoi doivent réutiliser le flux serveur existant).
+- Compléter les préférences du compte, la gestion des langues et la synchronisation hors ligne ; la révocation des autres sessions est intégrée.
 - Effectuer une matrice de tests de mise en page sur plusieurs dimensions, densités et versions Android.
 - Publier sur Palmstore uniquement après validation de son processus de distribution.
 
