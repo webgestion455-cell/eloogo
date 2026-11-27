@@ -92,6 +92,11 @@ alter table public.marketplace_payouts enable row level security;
 grant select on public.marketplace_orders,public.marketplace_seller_orders,public.marketplace_order_items,public.marketplace_shipments,public.marketplace_reviews,public.marketplace_promotions,public.marketplace_payouts to authenticated;
 grant select on public.marketplace_reviews,public.marketplace_promotions to anon;
 
+create or replace function public.marketplace_is_staff(p_permission text default 'marketplace.manage')
+returns boolean language sql stable security definer set search_path=public as $ select public.claim_platform_admin() or public.claim_platform_staff_permission(p_permission); $;
+revoke all on function public.marketplace_is_staff(text) from public,anon;
+grant execute on function public.marketplace_is_staff(text) to authenticated;
+
 drop policy if exists marketplace_buyer_orders_read on public.marketplace_orders;
 create policy marketplace_buyer_orders_read on public.marketplace_orders for select to authenticated using(buyer_user_id=auth.uid());
 drop policy if exists marketplace_admin_orders_read on public.marketplace_orders;
