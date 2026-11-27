@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { AppScreen, ActionButton, LoadingPanel, PageHeading, StatePanel, Surface } from '@/src/components/ui';
 import { hasPermission } from '@/src/lib/data';
@@ -16,6 +17,7 @@ const TABLE_LABEL: Record<string, string> = { available: 'Disponible', occupied:
 
 export default function RestaurantScreen() {
   const colors = useColors();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { activeWorkspace } = useWorkspace();
   const [tab, setTab] = useState<Tab>('menu');
@@ -145,6 +147,7 @@ export default function RestaurantScreen() {
   return (
     <AppScreen refreshControl={<RefreshControl refreshing={menuQuery.isFetching || ordersQuery.isFetching || reservationsQuery.isFetching} onRefresh={() => void refresh()} tintColor={colors.accentForeground} />}>
       <PageHeading eyebrow={activeWorkspace.name} title="Gestion du restaurant" subtitle="Carte, commandes et réservations synchronisées avec votre espace ElooGo." />
+      <View style={styles.tabs}>{hasPermission(activeWorkspace, 'inventory.manage') ? <ActionButton label="Stocks & ingrédients" icon="package" variant="secondary" onPress={() => router.push('/restaurant-stock' as any)} /> : null}{hasPermission(activeWorkspace, 'cash.manage') ? <ActionButton label="Caisse & clôture" icon="dollar-sign" variant="secondary" onPress={() => router.push('/restaurant-cash' as any)} /> : null}</View>
       {visibleTabs.length > 0 ? <View style={styles.tabs}>{visibleTabs.map(t => <Pressable key={t.id} onPress={() => setTab(t.id)} style={[styles.tab, { backgroundColor: currentTab === t.id ? colors.accent : colors.card, borderColor: colors.border }]}><Feather name={t.icon} size={15} color={currentTab === t.id ? colors.accentForeground : colors.foreground} /><Text style={{ color: currentTab === t.id ? colors.accentForeground : colors.foreground, fontFamily: 'Inter_600SemiBold', fontSize: 12 }}>{t.label}</Text></Pressable>)}</View> : <StatePanel icon="lock" title="Aucun accès opérationnel" message="Votre rôle ne dispose pas des autorisations Carte, Commandes ou Réservations." />}
       {currentTab && loading ? <LoadingPanel label="Chargement des opérations…" /> : null}
       {error ? <StatePanel icon="wifi-off" title="Données indisponibles" message="Vérifiez la connexion et actualisez pour réessayer." action={<ActionButton label="Réessayer" icon="refresh-cw" variant="quiet" onPress={() => void refresh()} />} /> : null}
