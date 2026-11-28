@@ -92,7 +92,7 @@ function MarketplaceOrderPage() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) { setOrder(null); setLoading(false); return; }
     const { data, error } = await (supabase as any).from("marketplace_orders")
-      .select("id,order_number,total,currency,status,payment_status,payment_method,payment_reference,payment_proof_url,buyer_phone,buyer_email,shipping_address,created_at,marketplace_seller_orders(id,order_number,status,subtotal,shipping_fee,marketplace_shipments(carrier,tracking_number,tracking_url,status,estimated_delivery_at,events),marketplace_order_items(product_id,product_title,product_image,quantity,unit_price))")
+      .select("id,order_number,subtotal,shipping_total,discount_total,total,currency,status,payment_status,payment_method,payment_reference,payment_proof_url,buyer_name,buyer_phone,buyer_email,shipping_address,created_at,marketplace_seller_orders(id,order_number,status,subtotal,shipping_fee,marketplace_shipments(carrier,tracking_number,tracking_url,status,estimated_delivery_at,events),marketplace_order_items(product_id,product_title,product_image,quantity,unit_price))")
       .eq("id", orderId).maybeSingle();
     setOrder(error ? null : data);
     if (data) { setPayPhone(data.buyer_phone ?? ""); setPayCountry(data.shipping_address?.country ?? "Bénin"); }
@@ -170,6 +170,23 @@ function MarketplaceOrderPage() {
           </section>
         ) : (
           <div className="rounded-3xl border bg-card p-5 shadow-soft sm:p-9">
+            <style>{`@media print { body * { visibility: hidden !important; } .marketplace-print-only, .marketplace-print-only * { visibility: visible !important; } .marketplace-print-only { display: block !important; position: absolute !important; inset: 0 !important; width: 100% !important; padding: 28px !important; background: #fff !important; color: #111 !important; } }`}</style>
+            <section className="marketplace-print-only hidden" aria-label="Reçu de commande ElooGo">
+              <div style={{fontFamily:"Georgia,serif",color:"#17263d"}}>
+                <div style={{display:"flex",justifyContent:"space-between",borderBottom:"2px solid #17263d",paddingBottom:"18px"}}>
+                  <div><h1 style={{fontSize:"26px",fontWeight:700}}>ElooGo Marketplace</h1><p style={{fontSize:"12px",marginTop:"4px"}}>Reçu de commande · Document commercial, non fiscal</p></div>
+                  <div style={{textAlign:"right",fontSize:"12px"}}><strong>Référence #{order.order_number}</strong><p>{new Date(order.created_at).toLocaleString("fr-FR")}</p></div>
+                </div>
+                <h2 style={{fontSize:"18px",marginTop:"22px"}}>Acheteur</h2>
+                <p style={{fontSize:"13px"}}>{order.buyer_name ?? "Acheteur"} · {order.buyer_phone ?? ""} · {order.buyer_email ?? ""}</p>
+                <p style={{fontSize:"13px"}}>{[order.shipping_address?.address,order.shipping_address?.city,order.shipping_address?.region,order.shipping_address?.country].filter(Boolean).join(", ")}</p>
+                <table style={{width:"100%",borderCollapse:"collapse",marginTop:"22px",fontSize:"12px"}}><thead><tr><th style={{textAlign:"left",borderBottom:"1px solid #bbb",padding:"8px"}}>Article</th><th style={{textAlign:"right",borderBottom:"1px solid #bbb",padding:"8px"}}>Qté</th><th style={{textAlign:"right",borderBottom:"1px solid #bbb",padding:"8px"}}>Prix unitaire</th><th style={{textAlign:"right",borderBottom:"1px solid #bbb",padding:"8px"}}>Sous-total</th></tr></thead><tbody>{(order.marketplace_seller_orders??[]).flatMap((sellerOrder:any)=>(sellerOrder.marketplace_order_items??[]).map((item:any)=><tr key={item.id}><td style={{borderBottom:"1px solid #ddd",padding:"8px"}}>{item.product_title}</td><td style={{textAlign:"right",borderBottom:"1px solid #ddd",padding:"8px"}}>{item.quantity}</td><td style={{textAlign:"right",borderBottom:"1px solid #ddd",padding:"8px"}}>{Number(item.unit_price).toLocaleString("fr-FR")} {order.currency}</td><td style={{textAlign:"right",borderBottom:"1px solid #ddd",padding:"8px"}}>{(Number(item.unit_price)*Number(item.quantity)).toLocaleString("fr-FR")} {order.currency}</td></tr>))}</tbody></table>
+                <div style={{marginTop:"18px",marginLeft:"auto",maxWidth:"300px",fontSize:"13px"}}><p style={{display:"flex",justifyContent:"space-between"}}><span>Sous-total</span><strong>{Number(order.subtotal??0).toLocaleString("fr-FR")} {order.currency}</strong></p><p style={{display:"flex",justifyContent:"space-between",marginTop:"6px"}}><span>Livraison</span><strong>{Number(order.shipping_total??0).toLocaleString("fr-FR")} {order.currency}</strong></p><p style={{display:"flex",justifyContent:"space-between",marginTop:"6px"}}><span>Remise</span><strong>{Number(order.discount_total??0).toLocaleString("fr-FR")} {order.currency}</strong></p><p style={{display:"flex",justifyContent:"space-between",borderTop:"2px solid #17263d",paddingTop:"10px",marginTop:"10px",fontSize:"17px"}}><strong>Total</strong><strong>{Number(order.total).toLocaleString("fr-FR")} {order.currency}</strong></p></div>
+                <p style={{fontSize:"12px",marginTop:"18px"}}>Paiement : {order.payment_status==="paid"?"Paiement vérifié":order.payment_status==="refunded"?"Remboursé":order.payment_status==="awaiting_confirmation"?"En attente de vérification":"En attente"} · Statut : {marketplaceStatus(order.status)}</p>
+                <p style={{fontSize:"11px",marginTop:"30px",borderTop:"1px solid #ddd",paddingTop:"12px"}}>Ce document est un reçu récapitulatif de commande et ne constitue pas une facture fiscale.</p>
+              </div>
+            </section>
+            <div className="mb-5 flex justify-end print:hidden"><Button type="button" variant="outline" className="rounded-full" onClick={()=>window.print()}>Télécharger / imprimer le reçu PDF</Button></div>
             <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary/10 text-primary"><CheckCircle2 className="h-8 w-8" /></div>
             <p className="mt-5 text-center text-sm font-medium text-primary">Commande enregistrée</p>
             <h1 className="mt-2 text-center text-3xl font-semibold">Merci pour votre achat !</h1>
