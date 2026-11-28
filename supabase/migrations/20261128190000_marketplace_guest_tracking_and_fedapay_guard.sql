@@ -111,3 +111,44 @@ BEGIN
   EXECUTE v_definition;
 END
 $guest_payment$;
+
+-- Service-role-only lookup for creating a guest FedaPay intent. The bearer token
+-- is verified inside PostgreSQL; only the minimum order fields are returned.
+CREATE OR REPLACE FUNCTION public.marketplace_guest_order_payment_details(
+  p_order_id uuid,
+  p_guest_token text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_order public.marketplace_orders%rowtype;
+BEGIN
+  IF p_order_id IS NULL OR length(trim(COALESCE(p_guest_token, ''))) < 36
+    OR length(trim(COALESCE(p_guest_token, ''))) > 120
+  THEN RETURN NULL; END IF;
+
+  SELECT * INTO v_order
+  FROM public.marketplace_orders
+  WHERE id = p_order_id AND buyer_user_id IS NULL
+    AND guest_token_hash = md5(trim(p_guest_token))
+  LIMIT 1;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_order.id,
+    'order_number', v_order.order_number,
+    'total', v_order.total,
+    'currency', v_order.currency,
+    'payment_method', v_order.payment_method,
+    'payment_status', v_order.payment_status,
+    'payment_reference', v_order.payment_reference,
+    'status', v_order.status,
+    'buyer_name', v_order.buyer_name,
+    'guest_token_hash', v_order.guest_token_hash
+  );
+END;
+$$;
+REVOKE ALL ON FUNCTION public.marketplace_guest_order_payment_details(uuid,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.marketplace_guest_order_payment_details(uuid,text) TO service_role;
