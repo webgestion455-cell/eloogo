@@ -7,7 +7,7 @@ create unique index if not exists mp_refunds_return_request_unique on public.mp_
 
 create or replace function public.mp_finalize_refund(p_refund_id uuid,p_actor_user_id uuid,p_provider_reference text)
 returns boolean language plpgsql security definer set search_path=pg_catalog,public as $$
-declare v_refund public.mp_refunds;v_order public.mp_orders;v_seller_order public.mp_seller_orders;v_total_refunded bigint;
+declare v_refund public.mp_refunds;v_order public.mp_orders;v_seller_order public.mp_seller_orders;v_total_refunded bigint;v_seller_refunded bigint;
 begin
  if auth.role()<>'service_role' then raise exception 'marketplace_service_role_required';end if;
  if p_provider_reference is null or length(trim(p_provider_reference))<3 or length(p_provider_reference)>180 then raise exception 'marketplace_refund_reference_invalid';end if;
@@ -37,6 +37,9 @@ begin
  select coalesce(sum(amount_minor),0) into v_total_refunded from public.mp_refunds where order_id=v_order.id and status='succeeded';
  if v_total_refunded>=v_order.grand_total_minor then update public.mp_orders set status='refunded',updated_at=now() where id=v_order.id;
  else update public.mp_orders set status='partially_refunded',updated_at=now() where id=v_order.id;end if;
+ select coalesce(sum(amount_minor),0) into v_seller_refunded from public.mp_refunds where seller_order_id=v_seller_order.id and status='succeeded';
+ if v_seller_refunded>=v_seller_order.subtotal_minor then update public.mp_seller_orders set status='refunded',updated_at=now() where id=v_seller_order.id;
+ else update public.mp_seller_orders set status='partially_refunded',updated_at=now() where id=v_seller_order.id;end if;
  return true;
 end;$$;
 revoke all on function public.mp_finalize_refund(uuid,uuid,text) from public,anon,authenticated;
