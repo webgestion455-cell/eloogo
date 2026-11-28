@@ -39,16 +39,18 @@ export async function getMarketplaceCart(request: Request) {
   if (!cart) return { cart: null, items: [], subtotalMinor: 0, currency: null };
 
   const { data, error } = await db.from("mp_cart_items")
-    .select("id,variant_id,quantity,variant:mp_product_variants!inner(id,sku,title,price_minor,active,product:mp_products!inner(id,slug,title,currency,price_minor,product_status,store:mp_stores!inner(id,slug,name,status,seller:mp_seller_accounts!inner(status,verification_status))))")
+    .select("id,variant_id,quantity,variant:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory!inner(quantity_available,quantity_reserved),product:mp_products!inner(id,slug,title,currency,price_minor,product_status,store:mp_stores!inner(id,slug,name,status,seller:mp_seller_accounts!inner(status,verification_status))))")
     .eq("cart_id", cart.id).order("created_at", { ascending: true });
   if (error) throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");
 
   const items = (data ?? []).map((item: any) => {
     const variant = Array.isArray(item.variant) ? item.variant[0] : item.variant;
     const product = Array.isArray(variant?.product) ? variant.product[0] : variant?.product;
+    const inventory = Array.isArray(variant?.inventory) ? variant.inventory[0] : variant?.inventory;
+    const stockAvailable = Math.max(0, Number(inventory?.quantity_available ?? 0) - Number(inventory?.quantity_reserved ?? 0));
     const store = Array.isArray(product?.store) ? product.store[0] : product?.store;
     const seller = Array.isArray(store?.seller) ? store.seller[0] : store?.seller;
-    const eligible = Boolean(variant?.active && product?.product_status === "published"
+    const eligible = Boolean(variant?.active && stockAvailable >= item.quantity && product?.product_status === "published"
       && store?.status === "published" && seller?.status === "active"
       && seller?.verification_status === "verified" && product?.currency === cart.currency);
     const unitPriceMinor = BigInt(String(variant?.price_minor ?? product?.price_minor ?? 0));
@@ -67,6 +69,7 @@ export async function getMarketplaceCart(request: Request) {
       lineTotalMinor: lineTotalMinor.toString(),
       currency: cart.currency,
       available: eligible,
+      stockAvailable,
     };
   });
   const subtotalMinor = items.reduce((sum: bigint, item: any) => sum + (item.available ? BigInt(item.lineTotalMinor) : 0n), 0n).toString();
