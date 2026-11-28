@@ -42,7 +42,13 @@ function MarketplaceCartPage(){
   if(draft){setName(draft.name??"");setPhone(draft.phone??"");setEmail(draft.email??user.user?.email??"");setAddress(draft.address??"");setCity(draft.city??"");setCountry(draft.country??"Bénin");setNote(draft.note??"");if(user.user)sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);}
   if(!user.user){setLines(readGuestCart());return;}
   let guest=readGuestCart();
-  while(guest.length){const item=guest[0];const {error}=await (supabase as any).rpc("marketplace_cart_add",{p_product:item.product_id,p_quantity:item.quantity});if(error){toast.error("Un article invité n’a pas pu être synchronisé. Vérifiez sa disponibilité.");break;}guest=guest.slice(1);writeGuestCart(guest);}
+  while(guest.length){
+    const item=guest[0];
+    const {error}=await (supabase as any).rpc("marketplace_cart_add",{p_product:item.product_id,p_quantity:item.quantity});
+    if(error) toast.error(item.title+" n’a pas été ajouté : stock ou disponibilité à vérifier.");
+    guest=guest.slice(1);
+    writeGuestCart(guest);
+  }
   let pending:Array<{productId:string;quantity:number}>=[];try{pending=JSON.parse(sessionStorage.getItem("eloogo_marketplace_pending_cart")||"[]");}catch{}
   if(pending.length){let remaining=[...pending];try{while(remaining.length){const item=remaining[0];const {error:pendingError}=await (supabase as any).rpc("marketplace_cart_add",{p_product:item.productId,p_quantity:item.quantity});if(pendingError)throw pendingError;remaining=remaining.slice(1);sessionStorage.setItem("eloogo_marketplace_pending_cart",JSON.stringify(remaining));}sessionStorage.removeItem("eloogo_marketplace_pending_cart");window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));toast.success("Votre sélection a été ajoutée au panier.");}catch{toast.error("Un produit de votre sélection n’est plus disponible. Vérifiez le panier.");}}
   const {data,error}=await (supabase as any).rpc("marketplace_cart_get");if(error)throw error;setLines((data??[]) as CartLine[]);setEmail(user.user.email??"");
