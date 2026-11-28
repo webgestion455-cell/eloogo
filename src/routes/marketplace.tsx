@@ -122,7 +122,7 @@ function MarketplacePage() {
               <Button asChild variant="outline" className="h-12 rounded-full px-6"><Link to="/marketplace/vendre">Présenter ma boutique</Link></Button>
             </div>
             <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Vendeurs identifiés</span>
+              <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Boutiques actives</span>
               <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-primary" /> Livraison selon vendeur</span>
               <span className="inline-flex items-center gap-1.5"><Store className="h-4 w-4 text-primary" /> Boutiques ElooGo et partenaires</span>
             </div>
@@ -241,7 +241,7 @@ function MarketplacePage() {
       <section id="avantages" className="border-t border-border bg-card">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-11 sm:px-6 sm:py-14 md:grid-cols-3">
           {[
-            { icon: ShieldCheck, title: "Des vendeurs identifiés", text: "Les boutiques du réseau et les vendeurs partenaires disposent d’un espace commercial dédié." },
+            { icon: ShieldCheck, title: "Des boutiques actives", text: "Les boutiques du réseau et les vendeurs partenaires disposent d’un espace commercial dédié." },
             { icon: Truck, title: "Des conditions transparentes", text: "Les modalités de livraison et de paiement sont précisées au fil du parcours de commande." },
             { icon: Heart, title: "Une découverte plus simple", text: "Recherchez un produit, explorez les boutiques et retrouvez votre panier au même endroit." },
           ].map((item) => <div key={item.title}><item.icon className="h-6 w-6 text-primary" /><h3 className="mt-4 font-semibold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.text}</p></div>)}
