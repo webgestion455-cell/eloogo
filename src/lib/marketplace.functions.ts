@@ -334,3 +334,111 @@ export const getMarketplaceStats = createServerFn({ method: "GET" })
       categories: Number(row?.category_count ?? 0),
     };
   });
+
+
+const savedProductsInputSchema = z.object({
+  productIds: z.array(z.string().uuid()).max(100),
+});
+
+export const getMarketplaceSavedProducts = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => savedProductsInputSchema.parse(input))
+  .handler(async ({ data }) => {
+    if (!data.productIds.length) return [];
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const ids = [...new Set(data.productIds)];
+    const [{ data: externalRows, error: externalError }, { data: tenantRows, error: tenantError }] = await Promise.all([
+      (supabaseAdmin as any).from("marketplace_external_products")
+        .select("id,title,description,category,price,compare_at_price,currency,image_urls,quantity,sku,weight_grams,created_at,seller_id")
+        .in("id", ids).eq("status", "published"),
+      (supabaseAdmin as any).from("records")
+        .select("id,tenant_id,title,amount,data,status,created_at")
+        .in("id", ids).eq("kind", "product").eq("is_public", true),
+    ]);
+    if (externalError || tenantError) throw new Error("marketplace_favourites_unavailable");
+
+    const sellerIds = [...new Set((externalRows ?? []).map((row: any) => String(row.seller_id)))];
+    const tenantIds = [...new Set((tenantRows ?? []).map((row: any) => String(row.tenant_id)))];
+    const [externalSellerResult, tenantSellerResult, tenantResult, siteResult] = await Promise.all([
+      sellerIds.length ? (supabaseAdmin as any).from("marketplace_sellers").select("id,store_name,store_slug,description,city,country,contact_phone,shipping_fee,logo_url,verified_at,status").in("id", sellerIds).eq("status", "active") : Promise.resolve({ data: [], error: null }),
+      tenantIds.length ? (supabaseAdmin as any).from("marketplace_sellers").select("id,tenant_id,store_name,store_slug,description,city,country,contact_phone,shipping_fee,logo_url,verified_at,status").in("tenant_id", tenantIds).eq("status", "active") : Promise.resolve({ data: [], error: null }),
+      tenantIds.length ? (supabaseAdmin as any).from("tenants").select("id,name,slug,currency,status,city,country").in("id", tenantIds).eq("status", "active") : Promise.resolve({ data: [], error: null }),
+      tenantIds.length ? (supabaseAdmin as any).from("sites").select("tenant_id").in("tenant_id", tenantIds).not("published", "is", null) : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (externalSellerResult.error || tenantSellerResult.error || tenantResult.error || siteResult.error) throw new Error("marketplace_favourites_unavailable");
+
+    const publicImage = (value: unknown, tenantId?: string) => {
+      if (typeof value !== "string") return "";
+      const raw = value.trim();
+      if (raw.startsWith("https://")) return raw;
+      if (raw.startsWith("/api/public/media/")) return "https://eloogo.app" + raw;
+      if (tenantId && raw.startsWith(tenantId + "/")) return "https://eloogo.app/api/public/media/" + raw;
+      return "";
+    };
+    const externalSellers = new Map((externalSellerResult.data ?? []).map((seller: any) => [String(seller.id), seller]));
+    const tenantSellers = new Map((tenantSellerResult.data ?? []).map((seller: any) => [String(seller.tenant_id), seller]));
+    const tenants = new Map((tenantResult.data ?? []).map((tenant: any) => [String(tenant.id), tenant]));
+    const publishedTenants = new Set((siteResult.data ?? []).map((site: any) => String(site.tenant_id)));
+    const byId = new Map<string, any>();
+
+    for (const row of externalRows ?? []) {
+      const seller = externalSellers.get(String(row.seller_id));
+      if (!seller) continue;
+      const images = Array.isArray(row.image_urls) ? [...new Set(row.image_urls.map((url: unknown) => publicImage(url)).filter(Boolean))] : [];
+      const quantity = Number(row.quantity ?? 0);
+      byId.set(String(row.id), {
+        id: String(row.id), sourceType: "external", tenantId: null, sellerId: String(seller.id),
+        title: String(row.title ?? "Produit"), description: String(row.description ?? ""), category: String(row.category ?? ""),
+        amount: Number(row.price), compareAtPrice: row.compare_at_price == null ? null : Number(row.compare_at_price),
+        currency: String(row.currency ?? "XOF"), image: images[0] ?? "", images, quantity, available: quantity > 0,
+        tenantName: String(seller.store_name), tenantSlug: String(seller.store_slug), sellerName: String(seller.store_name),
+        seller: { id: String(seller.id), storeName: String(seller.store_name), storeSlug: String(seller.store_slug), city: String(seller.city ?? ""), country: String(seller.country ?? ""), verifiedAt: seller.verified_at ?? null, shippingFee: Number(seller.shipping_fee ?? 0) },
+      });
+    }
+
+    for (const row of tenantRows ?? []) {
+      const tenantId = String(row.tenant_id);
+      const tenant = tenants.get(tenantId);
+      const seller = tenantSellers.get(tenantId);
+      if (!tenant || !seller || !publishedTenants.has(tenantId)) continue;
+      const fields = row.data && typeof row.data === "object" && !Array.isArray(row.data) ? row.data : {};
+      const imageValues = Array.isArray(fields.image_urls) ? fields.image_urls : Array.isArray(fields.images) ? fields.images : [fields.image_url ?? fields.image];
+      const images = [...new Set(imageValues.map((url: unknown) => publicImage(url, tenantId)).filter(Boolean))];
+      const rawQuantity = fields.quantity;
+      const quantity = rawQuantity == null || rawQuantity === "" ? null : Number(rawQuantity);
+      const status = String(row.status ?? "").toLocaleLowerCase("fr");
+      const available = quantity == null ? ["en stock", "disponible"].includes(status) : Number.isFinite(quantity) && quantity > 0;
+      const price = row.amount ?? fields.price ?? null;
+      byId.set(String(row.id), {
+        id: String(row.id), sourceType: "eloogo", tenantId, sellerId: null,
+        title: String(row.title ?? "Produit"), description: String(fields.description ?? ""), category: String(fields.category ?? ""),
+        amount: price == null ? null : Number(price), compareAtPrice: fields.compare_at_price == null ? null : Number(fields.compare_at_price),
+        currency: String(fields.currency ?? tenant.currency ?? "XOF"), image: images[0] ?? "", images, quantity, available,
+        tenantName: String(tenant.name), tenantSlug: String(tenant.slug), sellerName: String(seller.store_name ?? tenant.name),
+        seller: { id: String(seller.id), storeName: String(seller.store_name ?? tenant.name), storeSlug: String(seller.store_slug ?? tenant.slug), city: String(seller.city ?? tenant.city ?? ""), country: String(seller.country ?? tenant.country ?? ""), verifiedAt: seller.verified_at ?? null, shippingFee: Number(seller.shipping_fee ?? 0) },
+      });
+    }
+
+    return ids.map((id) => byId.get(id)).filter(Boolean);
+  });
+
+const productReviewsInputSchema = z.object({
+  productId: z.string().uuid(),
+  limit: z.number().int().min(1).max(20).optional().default(12),
+});
+
+export const getMarketplaceProductReviews = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => productReviewsInputSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: reviews, error } = await (supabaseAdmin as any).from("marketplace_reviews")
+      .select("id,rating,title,body,created_at")
+      .eq("product_id", data.productId)
+      .eq("status", "published")
+      .order("created_at", { ascending: false })
+      .limit(data.limit);
+    if (error) {
+      console.error("Marketplace product reviews lookup failed:", error);
+      throw new Error("marketplace_reviews_unavailable");
+    }
+    return reviews ?? [];
+  });
