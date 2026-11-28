@@ -14,16 +14,25 @@ type CartLine = { product_id:string; quantity:number; tenant_id:string|null; sel
 const GUEST_CART_KEY = "eloogo_marketplace_guest_cart";
 const CHECKOUT_DRAFT_KEY = "eloogo_marketplace_checkout_draft";
 const CHECKOUT_IDEMPOTENCY_KEY = "eloogo_marketplace_checkout_idempotency";
+function createCheckoutUuid() {
+ if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+ const bytes = new Uint8Array(16);
+ crypto.getRandomValues(bytes);
+ bytes[6] = (bytes[6] & 0x0f) | 0x40;
+ bytes[8] = (bytes[8] & 0x3f) | 0x80;
+ const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0"));
+ return hex.slice(0,4).join("")+"-"+hex.slice(4,6).join("")+"-"+hex.slice(6,8).join("")+"-"+hex.slice(8,10).join("")+"-"+hex.slice(10).join("");
+}
 function checkoutKey(lines: CartLine[]) {
  const fingerprint = lines.map((line) => line.product_id + ":" + line.quantity).sort().join("|");
  try {
   const saved = JSON.parse(sessionStorage.getItem(CHECKOUT_IDEMPOTENCY_KEY) || "null");
   if (saved?.fingerprint === fingerprint && typeof saved?.key === "string") return saved.key as string;
-  const key = crypto.randomUUID();
+  const key = createCheckoutUuid();
   sessionStorage.setItem(CHECKOUT_IDEMPOTENCY_KEY, JSON.stringify({ fingerprint, key }));
   return key;
  } catch {
-  return crypto.randomUUID();
+  return createCheckoutUuid();
  }
 }
 function readGuestCart(): CartLine[] { try { return JSON.parse(localStorage.getItem(GUEST_CART_KEY) || "[]") as CartLine[]; } catch { return []; } }
