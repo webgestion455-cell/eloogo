@@ -11,7 +11,8 @@ Last updated: 2026-11-28
 - Server-only published-catalogue read service.
 - Server-only seller onboarding using an atomic, service-role-only database RPC.
 - Server-only product draft creation with verified ownership and category checks.
-- Atomic inventory reservation, retry idempotency and reservation finalization RPCs.
+- Atomic inventory reservation, retry idempotency (including concurrent first-attempt races via transaction advisory lock) and reservation finalization RPCs.
+- Four uniquely versioned migrations after the repository's existing migration history.
 - Tests authored for commission calculation, country readiness and currency formatting.
 
 ## Not yet production-ready
