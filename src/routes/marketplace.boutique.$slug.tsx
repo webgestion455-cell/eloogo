@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ArrowLeft, BadgeCheck, MapPin, Package, ShoppingBag, Store, Truck } from "lucide-react";
+import { ArrowLeft, BadgeCheck, MapPin, ShoppingBag, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketplacePublicLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
-import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
+import { MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 import { getMarketplaceStorefront } from "@/lib/marketplace.functions";
 
 export const Route = createFileRoute("/marketplace/boutique/$slug")({
@@ -100,7 +100,7 @@ function MarketplaceStorePage() {
 
               {visibleProducts.length ? (
                 <div className="marketplace-product-grid mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
-                  {visibleProducts.map((product) => <MarketplaceProductCard key={product.id} product={product} sellerName={seller.storeName} sellerSlug={seller.storeSlug} shippingFee={Number(seller.shippingFee ?? 0)} />)})}
+                  {visibleProducts.map((product) => <MarketplaceProductCard key={product.id} product={product} sellerName={seller.storeName} sellerSlug={seller.storeSlug} shippingFee={Number(seller.shippingFee ?? 0)} />)}
                 </div>
               ) : (
                 <div className="mt-6 rounded-3xl border border-dashed bg-card px-6 py-14 text-center">
