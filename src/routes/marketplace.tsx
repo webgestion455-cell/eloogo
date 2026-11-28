@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, BadgeCheck, ChevronRight, Heart, Search, ShoppingBag, Sparkles, Store, Truck, ShieldCheck, Zap } from "lucide-react";
 import { MARKETPLACE_DEMO_CATEGORIES, MARKETPLACE_DEMO_PRODUCTS, type MarketplaceDemoProduct } from "@/modules/marketplace/demo-catalog";
+import { marketplaceGuestToken } from "@/modules/marketplace/guest";
 
 type LiveProduct = {
   id:string; slug:string; title:string; description:string; brand:string|null; currency:string;
@@ -16,14 +17,7 @@ type CardProduct = {
   storeName:string; storeSlug:string; badge:string; demo:boolean; live?:LiveProduct;
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
-function guestCredential(){const key="eloogo_marketplace_guest";let token="";try{token=localStorage.getItem(key)||"";}catch{}if(!/^[A-Za-z0-9_-]{32,160}$/.test(token)){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");try{localStorage.setItem(key,token);}catch{}}return token;}
-const demoCards:CardProduct[]=MARKETPLACE_DEMO_PRODUCTS.map(p=>({...p,priceMinor:p.priceMinor,compareAtPriceMinor:p.compareAtPriceMinor,image:p.image,demo:true}));
-export const Route=createFileRoute("/marketplace")({head:()=>({meta:[{title:"ElooGo Marketplace — Le shopping, autrement"},{name:"description",content:"Découvrez une sélection de produits, explorez des boutiques et trouvez vos essentiels sur ElooGo Marketplace."}]}),component:MarketplacePage});
-function MarketplacePage(){
- const location=useLocation();
- if(location.pathname!=="/marketplace"&&location.pathname!=="/marketplace/")return <Outlet/>;
- return <MarketplaceHomePage/>;
-}
+function guestCredential(){return marketplaceGuestToken();}
 
 function MarketplaceHomePage(){
  const [live,setLive]=useState<LiveProduct[]>([]),[query,setQuery]=useState(()=>typeof window!=="undefined"?new URLSearchParams(window.location.search).get("q")||"":"");
