@@ -70,5 +70,7 @@ export async function getMarketplaceProductBySlug(slug: string) {
     .eq("store.seller.verification_status", "verified").eq("variants.active", true)
     .maybeSingle();
   if (error) throw new Error("MARKETPLACE_PRODUCT_UNAVAILABLE");
-  return data;
+  if (!data) return null;
+  const [product] = await withSignedMedia([data] as any[]);
+  return product;
 }
