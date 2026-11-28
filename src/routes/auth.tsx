@@ -12,6 +12,7 @@ import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startSignup, verifySignup, startPasswordReset, completePasswordReset, startSocialEmailOtp, completeSocialEmailOtp } from "@/lib/otp.functions";
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
+import { MarketplaceAuthLayout } from "@/components/marketplace/MarketplaceLayouts";
 
 const search = z.object({ mode: z.enum(["signin", "signup", "forgot"]).optional(), next: z.string().optional() });
 
@@ -34,6 +35,7 @@ function safeNext(n?: string) {
 
 function AuthPage() {
   const { mode: m, next } = Route.useSearch();
+  const isMarketplaceFlow = Boolean(next?.startsWith("/marketplace"));
   const [mode, setMode] = useState(m ?? "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -278,9 +280,9 @@ function AuthPage() {
 
   const title = mode === "signup" ? "Créer votre compte" : mode === "forgot" ? "Mot de passe oublié" : "Bon retour";
 
-  return (
-    <div className="grid min-h-[100svh] md:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between dark:text-foreground">
+  const authContent = (
+    <div className={isMarketplaceFlow ? "w-full" : "grid min-h-[100svh] md:grid-cols-2"}>
+      <div className={isMarketplaceFlow ? "hidden" : "relative hidden overflow-hidden bg-hero p-10 text-primary-foreground md:flex md:flex-col md:justify-between dark:text-foreground"}>
         <div className="pointer-events-none absolute inset-0 bg-pink-glow opacity-60" />
         <div className="relative"><Logo inverted /></div>
         <div className="relative">
@@ -293,7 +295,7 @@ function AuthPage() {
         </div>
         <p className="relative text-xs opacity-60">© ElooGo</p>
       </div>
-      <div className="flex items-start justify-center px-4 py-3 sm:items-center sm:p-6">
+      <div className={isMarketplaceFlow ? "w-full" : "flex items-start justify-center px-4 py-3 sm:items-center sm:p-6"}>
         <div className="w-full max-w-sm">
           <div className="flex items-center justify-between"><span className="md:hidden"><Logo /></span><ThemeToggle className="ml-auto" /></div>
           <div className="mt-2 flex justify-center text-foreground sm:mt-6">{sent || mode === "forgot" ? <MailFly className="h-14 w-14 sm:h-24 sm:w-24" /> : <AuthOrb className="h-14 w-14 sm:h-24 sm:w-24" />}</div>
@@ -386,4 +388,5 @@ function AuthPage() {
       </div>
     </div>
   );
+  return isMarketplaceFlow ? <MarketplaceAuthLayout>{authContent}</MarketplaceAuthLayout> : authContent;
 }
