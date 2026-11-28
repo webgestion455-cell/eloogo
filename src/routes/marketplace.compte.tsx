@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Heart, LogOut, PackageCheck, ShoppingBag, UserRound, MapPin, Trash2 } from "lucide-react";
+import { ArrowRight, Heart, LogOut, PackageCheck, ShoppingBag, UserRound, MapPin, Trash2, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketplacePrivateLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
@@ -44,6 +44,7 @@ function MarketplaceBuyerAccount() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [orders, setOrders] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
   const [favourites, setFavourites] = useState<any[]>([]);
   const [addresses, setAddresses] = useState<any[]>([]);
   const [addressLabel, setAddressLabel] = useState("Domicile");
@@ -65,6 +66,8 @@ function MarketplaceBuyerAccount() {
         return;
       }
       setEmail(auth.user.email ?? "");
+      const { data: notificationRows } = await (supabase as any).from("marketplace_notifications").select("id,event_type,title,message,action_url,created_at,read_at").eq("recipient_user_id", auth.user.id).eq("recipient_role","buyer").order("created_at",{ascending:false}).limit(12);
+      setNotifications(notificationRows ?? []);
       const [{ data: orderRows, error: orderError }, { data: savedRows, error: savedError }, { data: addressRows, error: addressError }] = await Promise.all([
         (supabase as any).from("marketplace_orders")
           .select("id,order_number,total,currency,status,payment_status,payment_method,created_at,marketplace_seller_orders(id,order_number,status,subtotal,shipping_fee,marketplace_shipments(carrier,tracking_number,tracking_url,status,estimated_delivery_at))")
@@ -184,6 +187,7 @@ function MarketplaceBuyerAccount() {
             <div className="mt-8 grid gap-4 md:grid-cols-3"><div className="h-28 animate-pulse rounded-2xl bg-muted" /><div className="h-28 animate-pulse rounded-2xl bg-muted" /><div className="h-28 animate-pulse rounded-2xl bg-muted" /></div>
           ) : (
             <>
+              <section aria-label="Notifications de commandes" className="mt-7 rounded-2xl border bg-card p-4 sm:p-5"><div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Notifications de commande</h2><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{notifications.filter((n:any)=>!n.read_at).length} nouvelle(s)</span></div>{notifications.length?<div className="mt-3 divide-y">{notifications.map((n:any)=><div key={n.id} className="flex items-start gap-3 py-3"><span className={"mt-1 h-2.5 w-2.5 shrink-0 rounded-full "+(n.read_at?"bg-muted-foreground/25":"bg-primary")}/><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{n.title}</p><p className="mt-1 text-sm text-muted-foreground">{n.message}</p><p className="mt-1 text-[11px] text-muted-foreground">{new Date(n.created_at).toLocaleString("fr-FR")}</p></div><div className="flex shrink-0 flex-col items-end gap-2"><Link to="/marketplace/commande/$orderId" params={{orderId:String(n.order_id ?? "")}} className="text-xs font-semibold text-primary">Suivre</Link>{!n.read_at&&<button type="button" aria-label="Marquer comme lu" onClick={async()=>{const {error}=await (supabase as any).from("marketplace_notifications").update({read_at:new Date().toISOString()}).eq("id",n.id);if(!error)setNotifications((current:any[])=>current.map((item:any)=>item.id===n.id?{...item,read_at:new Date().toISOString()}:item));}} className="rounded-full border p-2 text-muted-foreground hover:bg-muted"><CheckCheck className="h-4 w-4"/></button>}</div></div>)}</div>:<p className="mt-3 text-sm text-muted-foreground">Les confirmations et changements de statut de vos commandes apparaîtront ici.</p>}</section>
               <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
                 <article className="rounded-2xl border bg-card p-4 sm:p-5"><ShoppingBag className="h-5 w-5 text-primary" /><p className="mt-4 text-xs text-muted-foreground">Commandes passées</p><p className="mt-1 text-2xl font-semibold tabular-nums">{orders.length}</p></article>
                 <article className="rounded-2xl border bg-card p-4 sm:p-5"><PackageCheck className="h-5 w-5 text-primary" /><p className="mt-4 text-xs text-muted-foreground">Commandes livrées</p><p className="mt-1 text-2xl font-semibold tabular-nums">{deliveredCount}</p></article>
