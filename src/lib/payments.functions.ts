@@ -177,7 +177,7 @@ export const createMarketplaceFedaPayCheckout = createServerFn({ method: "POST" 
         amount,
         currency: { iso: "XOF" },
         callback_url: callback,
-        customer: { email, firstname: String(order.buyer_name ?? "Client").split(/\\s+/)[0], lastname: "Marketplace", phone_number: phone },
+        customer: { email, firstname: String(order.buyer_name ?? "Client").split(/\s+/)[0], lastname: "Marketplace", phone_number: phone },
         custom_metadata: { type: "marketplace_order", marketplace_order_id: order.id, buyer_user_id: buyerId, amount, currency: "XOF" },
       }),
     });
@@ -197,7 +197,7 @@ export const createMarketplaceFedaPayCheckout = createServerFn({ method: "POST" 
     const tokenRoot = tokenJson?.["v1/token"] ?? (typeof tokenJson?.token === "object" ? tokenJson.token : undefined) ?? tokenJson?.data?.token;
     const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
     const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
-    if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\\/\\//i.test(paymentUrl)) {
+    if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\/\///i.test(paymentUrl)) {
       console.error("Marketplace FedaPay token creation failed", { status: tokenResponse.status });
       throw new Error("payment_provider_error");
     }
