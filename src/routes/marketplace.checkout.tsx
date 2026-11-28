@@ -95,8 +95,14 @@ function MarketplaceCheckoutPage() {
       if (!current.length) throw new Error("empty_cart");
       const signature = (items: CartLine[]) => JSON.stringify(items.map((item) => [item.product_id, Number(item.quantity), Number(item.price), item.currency, Number(item.shipping_fee ?? 0), item.available !== false]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
       if (signature(current) !== signature(lines)) { setLines(current); toast.info("Les prix, stocks ou frais ont changé. Vérifiez le récapitulatif avant de confirmer."); return; }
-      const key = sessionStorage.getItem(IDEMPOTENCY_KEY) || uuid();
-      sessionStorage.setItem(IDEMPOTENCY_KEY, key);
+      const fingerprint = JSON.stringify({
+        items: current.map((item) => [item.product_id, Number(item.quantity)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+        buyer: [name.trim(), phone.trim(), email.trim(), address.trim(), city.trim(), country.trim()],
+      });
+      let saved: { fingerprint?: string; key?: string } | null = null;
+      try { saved = JSON.parse(sessionStorage.getItem(IDEMPOTENCY_KEY) || "null"); } catch { saved = null; }
+      const key = saved?.fingerprint === fingerprint && saved.key ? saved.key : uuid();
+      sessionStorage.setItem(IDEMPOTENCY_KEY, JSON.stringify({ fingerprint, key }));
       const { data: result, error } = await (supabase as any).rpc("marketplace_checkout_manual_idempotent", {
         p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
         p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
