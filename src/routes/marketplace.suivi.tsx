@@ -76,7 +76,7 @@ function GuestOrderTrackingPage() {
 
   return (
     <MarketplacePublicLayout>
-      <main className="min-h-[70vh] bg-background px-4 py-10 sm:px-6 sm:py-14">
+      <main className="min-h-[70vh] bg-background px-4 py-10 pb-32 sm:px-6 sm:py-14 sm:pb-14">
         <div className="mx-auto max-w-3xl">
           <Link to="/marketplace" className="text-sm text-muted-foreground hover:text-foreground">← Retour à la Marketplace</Link>
           <div className="mt-7 text-center">
