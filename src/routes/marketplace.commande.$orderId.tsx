@@ -1,6 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { createMarketplaceFedaPayCheckout } from "@/lib/payments.functions";
 import { BadgeCheck, CheckCircle2, PackageCheck, ShieldCheck, ShoppingBag, Star, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +76,9 @@ function OrderItemReview({ sellerOrderId, item, existing, delivered, onSubmitted
 function MarketplaceOrderPage() {
   const { orderId } = Route.useParams();
   const navigate = useNavigate();
+  const startFedaPay = useServerFn(createMarketplaceFedaPayCheckout);
+  const [payPhone, setPayPhone] = useState("");
+  const [payCountry, setPayCountry] = useState("Bénin");
   const [order, setOrder] = useState<any>(null);
   const [reviews, setReviews] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,9 +92,10 @@ function MarketplaceOrderPage() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) { setOrder(null); setLoading(false); return; }
     const { data, error } = await (supabase as any).from("marketplace_orders")
-      .select("id,order_number,total,currency,status,payment_status,payment_method,payment_reference,payment_proof_url,created_at,marketplace_seller_orders(id,order_number,status,subtotal,shipping_fee,marketplace_shipments(carrier,tracking_number,tracking_url,status,estimated_delivery_at,events),marketplace_order_items(product_id,product_title,product_image,quantity,unit_price))")
+      .select("id,order_number,total,currency,status,payment_status,payment_method,payment_reference,payment_proof_url,buyer_phone,buyer_email,shipping_address,created_at,marketplace_seller_orders(id,order_number,status,subtotal,shipping_fee,marketplace_shipments(carrier,tracking_number,tracking_url,status,estimated_delivery_at,events),marketplace_order_items(product_id,product_title,product_image,quantity,unit_price))")
       .eq("id", orderId).maybeSingle();
     setOrder(error ? null : data);
+    if (data) { setPayPhone(data.buyer_phone ?? ""); setPayCountry(data.shipping_address?.country ?? "Bénin"); }
     if (data?.payment_method === "manual_transfer" || data?.payment_method === "mobile_money") setMethod(data.payment_method);
     setReference(data?.payment_reference ?? "");
     setProofUrl(data?.payment_proof_url ?? "");
@@ -117,6 +123,19 @@ function MarketplaceOrderPage() {
     })();
     return () => { active = false; };
   }, [orderId, navigate]);
+
+  async function retryFedaPay() {
+    if (payPhone.trim().length < 8) { toast.error("Renseignez un numéro de téléphone valide."); return; }
+    setBusy(true);
+    try {
+      const payment = await startFedaPay({ data: { orderId, phone: payPhone.trim(), country: payCountry, email: order?.buyer_email || undefined } });
+      if (payment.status !== "redirect" || !payment.url) throw new Error("payment_provider_error");
+      window.location.assign(payment.url);
+    } catch (error) {
+      const message = String((error as any)?.message ?? "");
+      toast.error(message.includes("payment_phone_required") ? "Vérifiez le numéro et le pays." : message.includes("payment_not_configured") ? "FedaPay est momentanément indisponible." : "Impossible d’ouvrir le paiement. Réessayez.");
+    } finally { setBusy(false); }
+  }
 
   async function submitPayment(e: React.FormEvent) {
     e.preventDefault();
@@ -158,7 +177,7 @@ function MarketplaceOrderPage() {
 
             <div className="mt-7 rounded-2xl bg-muted/50 p-4 sm:p-5">
               <div className="flex justify-between text-sm"><span className="text-muted-foreground">Total</span><strong>{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(order.total))} {order.currency}</strong></div>
-              <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Mode de paiement</span><span>{order.payment_method === "cash_on_delivery" ? "À la livraison" : order.payment_method === "mobile_money" ? "Mobile Money manuel" : order.payment_method === "manual_transfer" ? "Virement manuel" : "À confirmer"}</span></div>
+              <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Mode de paiement</span><span>{order.payment_method === "fedapay" ? "FedaPay" : order.payment_method === "cash_on_delivery" ? "À la livraison" : order.payment_method === "mobile_money" ? "Mobile Money manuel" : order.payment_method === "manual_transfer" ? "Virement manuel" : "À confirmer"}</span></div>
               <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Paiement</span><strong>{order.payment_status === "paid" ? "Reçu et vérifié" : awaiting ? "En attente de vérification" : order.payment_status === "failed" ? "Non confirmé" : "En attente"}</strong></div>
               <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Commande</span><span>{marketplaceStatus(order.status)}</span></div>
               {order.marketplace_seller_orders?.map((sellerOrder: any) => (
@@ -173,6 +192,18 @@ function MarketplaceOrderPage() {
               ))}
             </div>
 
+            {order.payment_method === "fedapay" && order.payment_status !== "paid" && order.status !== "cancelled" && (!order.payment_reference || order.payment_status === "failed") && (
+              <section className="mt-7 rounded-2xl border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
+                <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10"><ShieldCheck className="h-5 w-5 text-primary" /></div><div><h2 className="font-semibold">Paiement sécurisé FedaPay</h2><p className="text-xs text-muted-foreground">Votre commande sera confirmée après validation du paiement.</p></div></div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr]">
+                  <div className="space-y-1.5"><Label htmlFor="marketplace-pay-phone">Téléphone Mobile Money</Label><Input id="marketplace-pay-phone" value={payPhone} onChange={e => setPayPhone(e.target.value)} placeholder="+229…" /></div>
+                  <div className="space-y-1.5"><Label htmlFor="marketplace-pay-country">Pays</Label><Input id="marketplace-pay-country" value={payCountry} onChange={e => setPayCountry(e.target.value)} /></div>
+                </div>
+                <Button type="button" disabled={busy} onClick={() => void retryFedaPay()} className="mt-4 w-full rounded-full">{busy ? "Ouverture de FedaPay…" : order.payment_status === "failed" ? "Réessayer le paiement" : "Continuer le paiement"}</Button>
+                <p className="mt-3 text-xs text-muted-foreground">La commande ne passe au statut « payé » qu’après réception et vérification du webhook signé FedaPay.</p>
+              </section>
+            )}
+            {order.payment_method === "fedapay" && order.payment_status === "pending" && order.payment_reference && <p className="mt-5 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Une transaction FedaPay est en cours de traitement. Évitez de relancer un second paiement ; actualisez cette page après validation.</p>}
             {manualPayment && order.payment_status !== "paid" && order.status !== "cancelled" && (
               <section className="mt-7 rounded-2xl border p-4 sm:p-5">
                 <h2 className="font-semibold">Déclarer votre paiement manuel</h2>
