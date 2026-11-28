@@ -37,6 +37,7 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
               price_usd?: number;
               marketplace_order_id?: string;
               buyer_user_id?: string;
+              guest_token_hash?: string;
               amount?: number;
               currency?: string;
             };
@@ -79,19 +80,27 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
           if (meta.type === "marketplace_order" && meta.marketplace_order_id) {
             const orderId = String(meta.marketplace_order_id);
             const buyerId = String(meta.buyer_user_id ?? "");
-            if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[0-9a-f-]{36}$/i.test(buyerId)) return new Response("invalid marketplace metadata", { status: 400 });
+            const guestHash = String(meta.guest_token_hash ?? "");
+            const isAuthenticatedBuyer = /^[0-9a-f-]{36}$/i.test(buyerId);
+            const isGuestBuyer = /^[a-f0-9]{32}$/i.test(guestHash);
+            if (!/^[0-9a-f-]{36}$/i.test(orderId) || (!isAuthenticatedBuyer && !isGuestBuyer)) return new Response("invalid marketplace metadata", { status: 400 });
             const eventId = `fedapay_${ev.entity.id}`;
             const { error: eventError } = await db.from("payment_events").insert({ id: eventId, type: "fedapay.transaction.approved.marketplace", payload: ev as never });
             if (eventError) { if (eventError.code === "23505") return new Response("ok"); console.error("Marketplace FedaPay event persistence failed", eventError.message); return new Response("retry", { status: 500 }); }
-            const { data: order, error: orderError } = await db.from("marketplace_orders").select("id,buyer_user_id,total,currency,payment_method,payment_status,status").eq("id", orderId).maybeSingle();
+            const { data: order, error: orderError } = await db.from("marketplace_orders").select("id,buyer_user_id,guest_token_hash,total,currency,payment_method,payment_status,status").eq("id", orderId).maybeSingle();
             if (orderError || !order) { await db.from("payment_events").delete().eq("id", eventId); return new Response("marketplace order not found", { status: 404 }); }
             const amount = Number(ev.entity.amount);
             const currency = String(meta.currency ?? "XOF").toUpperCase();
-            if (order.buyer_user_id !== buyerId || order.payment_method !== "fedapay" || order.status === "cancelled" || order.currency !== "XOF" || currency !== "XOF" || !Number.isSafeInteger(amount) || amount !== Math.round(Number(order.total))) {
+            const identityMatches = isAuthenticatedBuyer
+              ? order.buyer_user_id === buyerId
+              : order.buyer_user_id === null && order.guest_token_hash === guestHash;
+            if (!identityMatches || order.payment_method !== "fedapay" || order.status === "cancelled" || order.currency !== "XOF" || currency !== "XOF" || !Number.isSafeInteger(amount) || amount !== Math.round(Number(order.total))) {
               console.error("Marketplace FedaPay payment mismatch", { orderId, currency, amount }); await db.from("payment_events").delete().eq("id", eventId); return new Response("marketplace payment mismatch", { status: 400 });
             }
             if (order.payment_status !== "paid") {
-              const { data: updated, error: updateError } = await db.from("marketplace_orders").update({ payment_status: "paid", payment_reference: eventId, updated_at: new Date().toISOString() }).eq("id", orderId).eq("buyer_user_id", buyerId).eq("payment_method", "fedapay").in("payment_status", ["pending", "failed"]).select("id").maybeSingle();
+              let updateQuery: any = db.from("marketplace_orders").update({ payment_status: "paid", payment_reference: eventId, updated_at: new Date().toISOString() }).eq("id", orderId).eq("payment_method", "fedapay").in("payment_status", ["pending", "failed"]);
+              updateQuery = isAuthenticatedBuyer ? updateQuery.eq("buyer_user_id", buyerId) : updateQuery.is("buyer_user_id", null).eq("guest_token_hash", guestHash);
+              const { data: updated, error: updateError } = await updateQuery.select("id").maybeSingle();
               if (updateError || !updated) { await db.from("payment_events").delete().eq("id", eventId); console.error("Marketplace FedaPay paid-state update failed", updateError?.message ?? "no row updated"); return new Response("retry", { status: 500 }); }
             }
             return new Response("ok");
@@ -239,11 +248,18 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
           // Échec de tentative uniquement : la commande reste visible et payable par une nouvelle tentative.
           const meta = ev.entity.custom_metadata!;
           const reference = `fedapay_${ev.entity.id}`;
-          const failureUpdate = meta.type === "marketplace_order"
-            ? await db.from("marketplace_orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
-                .eq("id", meta.marketplace_order_id!).eq("payment_reference", reference).neq("payment_status", "paid").neq("status", "cancelled")
-            : await db.from("orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
-                .eq("id", meta.order_id!).eq("payment_reference", reference).neq("payment_status", "paid").neq("status", "cancelled");
+          let failureUpdate: any;
+          if (meta.type === "marketplace_order") {
+            let query: any = db.from("marketplace_orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
+              .eq("id", meta.marketplace_order_id!).eq("payment_reference", reference).neq("payment_status", "paid").neq("status", "cancelled");
+            if (meta.buyer_user_id) query = query.eq("buyer_user_id", meta.buyer_user_id);
+            else if (meta.guest_token_hash) query = query.is("buyer_user_id", null).eq("guest_token_hash", meta.guest_token_hash);
+            else return new Response("invalid marketplace failure metadata", { status: 400 });
+            failureUpdate = await query;
+          } else {
+            failureUpdate = await db.from("orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
+              .eq("id", meta.order_id!).eq("payment_reference", reference).neq("payment_status", "paid").neq("status", "cancelled");
+          }
           if (failureUpdate.error) { console.error("FedaPay order failure update failed:", failureUpdate.error); return new Response("retry", { status: 500 }); }
         }
 

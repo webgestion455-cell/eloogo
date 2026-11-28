@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { MarketplaceCheckoutLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { ArrowLeft, CheckCircle2, LockKeyhole, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { createMarketplaceFedaPayCheckout } from "@/lib/payments.functions";
+import { createGuestMarketplaceFedaPayCheckout, getMarketplacePaymentOptions } from "@/lib/marketplace-payments.functions";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/marketplace/checkout")({
@@ -20,17 +23,23 @@ const DRAFT_KEY = "eloogo_marketplace_checkout_draft";
 const IDEMPOTENCY_KEY = "eloogo_marketplace_checkout_idempotency";
 const GUEST_TOKEN_KEY = "eloogo_marketplace_guest_checkout_token";
 const GUEST_ORDER_RESULT_KEY = "eloogo_marketplace_guest_checkout_result";
+const GUEST_TRACKING_KEY = "eloogo_marketplace_guest_tracking";
 const money = (n: number, c: string) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n) + " " + c;
 function uuid() { return crypto.randomUUID(); }
 function guestLines(): CartLine[] { try { const value = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } }
 
 function MarketplaceCheckoutPage() {
   const navigate = useNavigate();
+  const loadPaymentOptions = useServerFn(getMarketplacePaymentOptions);
+  const startAuthenticatedFedaPay = useServerFn(createMarketplaceFedaPayCheckout);
+  const startGuestFedaPay = useServerFn(createGuestMarketplaceFedaPayCheckout);
   const lock = useRef(false);
   const [lines, setLines] = useState<CartLine[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
+  const [paymentMethods, setPaymentMethods] = useState<string[]>(["cash_on_delivery"]);
+  const [paymentMethod, setPaymentMethod] = useState<"cash_on_delivery" | "fedapay">("cash_on_delivery");
   const [orderResult, setOrderResult] = useState<any>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -49,6 +58,16 @@ function MarketplaceCheckoutPage() {
     for (const item of bySeller.values()) { const current = totals.get(item.currency) ?? { subtotal: 0, shipping: 0 }; current.shipping += item.fee; totals.set(item.currency, current); }
     return [...totals.entries()].map(([code, values]) => ({ currency: code, ...values }));
   }, [lines]);
+
+  useEffect(() => {
+    let active = true;
+    void loadPaymentOptions().then((result) => {
+      if (!active) return;
+      const methods = Array.isArray(result?.methods) ? result.methods.filter((method: string) => method === "cash_on_delivery" || method === "fedapay") : ["cash_on_delivery"];
+      setPaymentMethods(methods.includes("cash_on_delivery") ? methods : ["cash_on_delivery"]);
+    }).catch(() => { if (active) setPaymentMethods(["cash_on_delivery"]); });
+    return () => { active = false; };
+  }, [loadPaymentOptions]);
 
   useEffect(() => {
     try {
@@ -114,6 +133,8 @@ function MarketplaceCheckoutPage() {
     if (lock.current || busy) return;
     if (!lines.length) { toast.error("Votre panier est vide."); return; }
     if (!name.trim() || !phone.trim() || !address.trim() || !city.trim() || !country.trim()) { toast.error("Complétez vos coordonnées et l’adresse de livraison."); return; }
+    if (paymentMethod === "fedapay" && (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) { toast.error("Une adresse e-mail valide est nécessaire pour le paiement sécurisé."); return; }
+    if (!paymentMethods.includes(paymentMethod)) { toast.error("Ce moyen de paiement n’est plus disponible. Actualisez le checkout."); return; }
     if (mixed) { toast.error("Plusieurs devises sont présentes. Séparez les achats par devise."); return; }
     lock.current = true; setBusy(true);
     try {
@@ -138,12 +159,19 @@ function MarketplaceCheckoutPage() {
       sessionStorage.setItem(IDEMPOTENCY_KEY, JSON.stringify({ fingerprint, key }));
       let result: any;
       if (authenticated) {
-        const response = await (supabase as any).rpc("marketplace_checkout_manual_idempotent", {
-          p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
-          p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
-          p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
-          p_note: note.trim() || null, p_idempotency_key: key,
-        });
+        const response = paymentMethod === "fedapay"
+          ? await (supabase as any).rpc("marketplace_checkout_fedapay_idempotent", {
+              p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+              p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim(),
+              p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
+              p_note: note.trim() || null, p_idempotency_key: key,
+            })
+          : await (supabase as any).rpc("marketplace_checkout_manual_idempotent", {
+              p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+              p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
+              p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
+              p_note: note.trim() || null, p_idempotency_key: key,
+            });
         if (response.error) throw response.error;
         result = response.data;
       } else {
@@ -156,24 +184,49 @@ function MarketplaceCheckoutPage() {
           p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
           p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
           p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
-          p_payment_method: "cash_on_delivery", p_guest_token: guestToken,
+          p_payment_method: paymentMethod, p_guest_token: guestToken,
           p_idempotency_key: key, p_note: note.trim() || null,
         });
         if (response.error) throw response.error;
         result = response.data;
       }
       if (!result?.order_id) throw new Error("checkout_result_missing");
+      if (!authenticated) {
+        sessionStorage.removeItem(GUEST_TOKEN_KEY);
+        sessionStorage.removeItem(DRAFT_KEY);
+        const guestTracking = { order_number: result.order_number, token: guestToken };
+        localStorage.setItem(GUEST_TRACKING_KEY, JSON.stringify(guestTracking));
+        const confirmedResult = { ...result, tracking_token: guestToken };
+        sessionStorage.setItem(GUEST_ORDER_RESULT_KEY, JSON.stringify(confirmedResult));
+        if (paymentMethod === "fedapay") {
+          const payment = await startGuestFedaPay({ data: { orderId: result.order_id, guestToken: guestToken!, phone: phone.trim(), country: country.trim(), email: email.trim() } });
+          if (payment.status !== "redirect" || !payment.url) throw new Error("payment_provider_error");
+          sessionStorage.removeItem(IDEMPOTENCY_KEY);
+          localStorage.removeItem(CART_KEY);
+          window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
+          window.location.assign(payment.url);
+          return;
+        }
+        sessionStorage.removeItem(IDEMPOTENCY_KEY);
+        localStorage.removeItem(CART_KEY);
+        window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
+        toast.success("Votre commande a été enregistrée.");
+        setOrderResult(confirmedResult);
+        return;
+      }
+      if (paymentMethod === "fedapay") {
+        const payment = await startAuthenticatedFedaPay({ data: { orderId: result.order_id, phone: phone.trim(), country: country.trim(), email: email.trim() || undefined } });
+        if (payment.status !== "redirect" || !payment.url) throw new Error("payment_provider_error");
+        sessionStorage.removeItem(IDEMPOTENCY_KEY);
+        localStorage.removeItem(CART_KEY);
+        window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
+        window.location.assign(payment.url);
+        return;
+      }
       sessionStorage.removeItem(IDEMPOTENCY_KEY);
       localStorage.removeItem(CART_KEY);
       window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
       toast.success("Votre commande a été enregistrée.");
-      if (!authenticated) {
-        sessionStorage.removeItem(GUEST_TOKEN_KEY);
-        sessionStorage.removeItem(DRAFT_KEY);
-        sessionStorage.setItem(GUEST_ORDER_RESULT_KEY, JSON.stringify(result));
-        setOrderResult(result);
-        return;
-      }
       await navigate({ to: "/marketplace/commande/$orderId", params: { orderId: result.order_id } });
     } catch (error) {
       const message = String((error as any)?.message ?? "");
@@ -195,8 +248,15 @@ function MarketplaceCheckoutPage() {
             <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Total confirmé</span><strong>{money(Number(orderResult.total), String(orderResult.currency))}</strong></div>
             <div className="mt-2 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Paiement</span><strong>À la livraison · En attente</strong></div>
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">Conservez votre numéro de commande. Les vendeurs vous contacteront pour la préparation et la livraison.</p>
-          <Button asChild className="mt-6 h-11 rounded-full px-6"><Link to="/marketplace" onClick={() => { sessionStorage.removeItem(GUEST_ORDER_RESULT_KEY); }}>Continuer mes achats</Link></Button>
+          <p className="mt-4 text-xs text-muted-foreground">Votre accès privé au suivi est enregistré sur cet appareil. Conservez également ce code si vous souhaitez retrouver votre commande depuis un autre appareil.</p>
+          {orderResult.tracking_token && <div className="mx-auto mt-4 max-w-lg rounded-xl border bg-muted/40 p-3 text-left">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Code privé de suivi</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 break-all text-xs">{orderResult.tracking_token}</code><Button type="button" variant="outline" size="sm" onClick={() => { void navigator.clipboard?.writeText(String(orderResult.tracking_token)).then(() => toast.success("Code de suivi copié."), () => toast.error("Copie impossible sur cet appareil.")); }}>Copier</Button></div>
+          </div>}
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button asChild className="h-11 rounded-full px-6"><Link to="/marketplace/suivi">Suivre ma commande</Link></Button>
+            <Button asChild variant="outline" className="h-11 rounded-full px-6"><Link to="/marketplace" onClick={() => { sessionStorage.removeItem(GUEST_ORDER_RESULT_KEY); }}>Continuer mes achats</Link></Button>
+          </div>
         </section> : loading ? <div className="mt-8 rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">Préparation du checkout…</div>
           : !lines.length ? <div className="mt-8 rounded-3xl border bg-card px-6 py-14 text-center"><ShoppingBag className="mx-auto h-11 w-11 text-primary/70" /><h2 className="mt-4 text-xl font-semibold">Votre panier est vide</h2><Button asChild className="mt-6 rounded-full"><Link to="/marketplace">Retourner au catalogue</Link></Button></div>
           : <form onSubmit={submit} className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
@@ -207,9 +267,19 @@ function MarketplaceCheckoutPage() {
               <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">2</span><div><h2 className="font-semibold">Adresse de livraison</h2><p className="text-xs text-muted-foreground">Les frais sont établis par boutique et revérifiés au moment de la commande.</p></div></div>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2"><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="shipping-address">Adresse</Label><Input id="shipping-address" required autoComplete="street-address" maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Quartier, rue, repère…" /></div><div className="space-y-1.5"><Label htmlFor="shipping-city">Ville</Label><Input id="shipping-city" required autoComplete="address-level2" maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Cotonou" /></div><div className="space-y-1.5"><Label htmlFor="shipping-country">Pays</Label><Input id="shipping-country" required autoComplete="country-name" maxLength={100} value={country} onChange={(e) => setCountry(e.target.value)} /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="delivery-note">Instructions (facultatif)</Label><Textarea id="delivery-note" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Repères, horaires ou consignes pour la livraison…" /></div></div>
               </section>
-              <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">3</span><div><h2 className="font-semibold">Paiement à la livraison</h2><p className="text-xs text-muted-foreground">Aucun paiement en ligne n’est déclenché. Le règlement est organisé avec le vendeur à la réception.</p></div></div><div className="mt-5 flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/[.04] p-4"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" /><div><p className="text-sm font-semibold">Paiement manuel — à la réception</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Votre commande reste en attente jusqu’à confirmation selon les modalités du vendeur. ElooGo ne marque jamais un paiement comme reçu sans vérification.</p></div></div></section>
+              <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">3</span><div><h2 className="font-semibold">Mode de paiement</h2><p className="text-xs text-muted-foreground">Seuls les moyens réellement activés et vérifiés par ElooGo sont proposés.</p></div></div>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <button type="button" aria-pressed={paymentMethod === "cash_on_delivery"} onClick={() => setPaymentMethod("cash_on_delivery")} className={"rounded-2xl border p-4 text-left transition " + (paymentMethod === "cash_on_delivery" ? "border-primary bg-primary/[.04] ring-1 ring-primary/20" : "hover:border-primary/40")}>
+                    <span className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 className="h-4 w-4 text-primary" /> Paiement à la livraison</span><span className="mt-2 block text-xs leading-5 text-muted-foreground">Règlement au moment de la réception, selon les modalités du vendeur.</span>
+                  </button>
+                  {paymentMethods.includes("fedapay") && <button type="button" aria-pressed={paymentMethod === "fedapay"} onClick={() => setPaymentMethod("fedapay")} className={"rounded-2xl border p-4 text-left transition " + (paymentMethod === "fedapay" ? "border-primary bg-primary/[.04] ring-1 ring-primary/20" : "hover:border-primary/40")}>
+                    <span className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" /> Mobile Money sécurisé · FedaPay</span><span className="mt-2 block text-xs leading-5 text-muted-foreground">Redirection vers le prestataire. La commande n’est marquée payée qu’après webhook signé.</span>
+                  </button>}
+                </div>
+                {paymentMethod === "fedapay" && <p className="mt-3 text-xs text-muted-foreground">Un e-mail et un numéro de téléphone valides sont requis pour ouvrir la session de paiement.</p>}
+              </section>
             </div>
-            <aside className="h-fit rounded-3xl border bg-card p-5 sm:p-6 lg:sticky lg:top-28"><h2 className="text-lg font-semibold">Votre commande</h2><div className="mt-5 max-h-72 space-y-3 overflow-y-auto">{lines.map((line) => <div key={line.product_id} className="flex gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-muted">{line.image?.startsWith("https://") ? <img src={line.image} alt={line.title} className="h-full w-full object-cover" /> : null}</div><div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-medium">{line.title}</p><p className="mt-1 text-xs text-muted-foreground">{line.seller_name} · Qté {line.quantity}</p><p className="mt-1 text-sm font-semibold">{money(Number(line.price) * line.quantity, line.currency)}</p></div></div>)}</div><div className="my-5 border-t" /><div className="space-y-3">{totalsByCurrency.map((total) => <div key={total.currency} className="rounded-xl border p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{total.currency}</p><div className="mt-2 flex justify-between text-sm"><span className="text-muted-foreground">Sous-total</span><strong>{money(total.subtotal, total.currency)}</strong></div><div className="mt-2 flex justify-between text-sm"><span className="text-muted-foreground">Livraison estimée</span><strong>{money(total.shipping, total.currency)}</strong></div><div className="mt-3 flex justify-between border-t pt-3 text-sm"><strong>Total estimé</strong><strong className="text-primary">{money(total.subtotal + total.shipping, total.currency)}</strong></div></div>)}</div>{mixed && <p className="mt-3 text-xs text-destructive">Les devises doivent être identiques pour une commande unique.</p>}<div className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted-foreground"><Truck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> Le montant final est calculé et verrouillé côté serveur, par vendeur.</div><Button type="submit" disabled={busy || loading || mixed || !lines.length || lines.some((line) => line.available === false)} className="mt-6 h-12 w-full rounded-full">{busy ? "Enregistrement…" : "Confirmer la commande"}</Button><p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> Pas de débit en ligne · Confirmation contrôlée</p></aside>
+            <aside className="h-fit rounded-3xl border bg-card p-5 sm:p-6 lg:sticky lg:top-28"><h2 className="text-lg font-semibold">Votre commande</h2><div className="mt-5 max-h-72 space-y-3 overflow-y-auto">{lines.map((line) => <div key={line.product_id} className="flex gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-muted">{line.image?.startsWith("https://") ? <img src={line.image} alt={line.title} className="h-full w-full object-cover" /> : null}</div><div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-medium">{line.title}</p><p className="mt-1 text-xs text-muted-foreground">{line.seller_name} · Qté {line.quantity}</p><p className="mt-1 text-sm font-semibold">{money(Number(line.price) * line.quantity, line.currency)}</p></div></div>)}</div><div className="my-5 border-t" /><div className="space-y-3">{totalsByCurrency.map((total) => <div key={total.currency} className="rounded-xl border p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{total.currency}</p><div className="mt-2 flex justify-between text-sm"><span className="text-muted-foreground">Sous-total</span><strong>{money(total.subtotal, total.currency)}</strong></div><div className="mt-2 flex justify-between text-sm"><span className="text-muted-foreground">Livraison estimée</span><strong>{money(total.shipping, total.currency)}</strong></div><div className="mt-3 flex justify-between border-t pt-3 text-sm"><strong>Total estimé</strong><strong className="text-primary">{money(total.subtotal + total.shipping, total.currency)}</strong></div></div>)}</div>{mixed && <p className="mt-3 text-xs text-destructive">Les devises doivent être identiques pour une commande unique.</p>}<div className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted-foreground"><Truck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> Le montant final est calculé et verrouillé côté serveur, par vendeur.</div><Button type="submit" disabled={busy || loading || mixed || !lines.length || lines.some((line) => line.available === false) || !paymentMethods.includes(paymentMethod)} className="mt-6 h-12 w-full rounded-full">{busy ? "Enregistrement…" : "Confirmer la commande"}</Button><p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> {paymentMethod === "fedapay" ? "Confirmation uniquement après webhook signé" : "Pas de débit en ligne · Confirmation contrôlée"}</p></aside>
           </form>}
       </div>
     </MarketplaceCheckoutLayout>
