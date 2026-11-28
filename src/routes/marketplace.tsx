@@ -7,7 +7,7 @@ type Variant = { id: string; sku: string; title: string; price_minor: number | n
 type Product = {
   id: string; slug: string; title: string; description: string; brand: string | null;
   currency: string; price_minor: number; compare_at_price_minor: number | null; condition: string;
-  category_id: string; variants: Variant[]; store: { name: string; slug: string; country_code: string };
+  category_id: string; variants: Variant[]; media?: Array<{url:string|null;alt_text:string;media_type:string}>; store: { name: string; slug: string; country_code: string };
 };
 
 function money(amountMinor: number, currency: string) {
