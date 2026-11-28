@@ -171,7 +171,7 @@ function MarketplacePage() {
             return <article key={product.id} className="group overflow-hidden rounded-2xl border border-zinc-200/90 bg-white transition duration-200 hover:-translate-y-1 hover:border-[#d9bfd0] hover:shadow-[0_16px_38px_-22px_rgba(66,28,54,.35)]">
               <a href={`/marketplace/products/${encodeURIComponent(product.id)}`} className="block">
                 <div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-gradient-to-br from-[#f4edf2] via-[#f8f6f7] to-[#ece7ec]">
-                  <div className="grid h-16 w-16 place-items-center rounded-[22px] border border-white/80 bg-white/75 text-[#8a416b] shadow-sm"><ShoppingBag className="h-7 w-7" /></div>
+                  {product.media?.find(m=>m.media_type==="image"&&m.url)?.url ? <img src={product.media.find(m=>m.media_type==="image"&&m.url)!.url!} alt={product.media.find(m=>m.media_type==="image"&&m.url)?.alt_text||product.title} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105"/> : <div className="grid h-16 w-16 place-items-center rounded-[22px] border border-white/80 bg-white/75 text-[#8a416b] shadow-sm"><ShoppingBag className="h-7 w-7" /></div>}
                   <span className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-zinc-600">{product.condition === "used" ? "Seconde main" : product.condition === "refurbished" ? "Reconditionné" : "Neuf"}</span>
                 </div>
                 <div className="p-3 sm:p-3.5">
