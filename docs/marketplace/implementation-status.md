@@ -10,7 +10,10 @@ Branch: `feature/eloogo-marketplace-foundation`
 - French/English initial message dictionary and currency formatting utilities.
 - Dedicated `mp_*` schema for sellers, stores, categories, products, variants, inventory, carts, orders, seller suborders, payment attempts, append-only ledger, shipments, tracking events and refunds.
 - Country checkout and seller-onboarding readiness gates are separate.
-- Public read-only catalogue API.
+- Public read-only catalogue API with bounded filters, bilingual category API and public product-detail API using immutable product IDs.
+- Responsive public Marketplace landing/catalogue page with mobile search, category filters, product cards, stock-aware add-to-cart, and local saved-product actions.
+- Product detail, cart review/removal, saved products and seller launch-information pages.
+- Initial bilingual category taxonomy seeded in Supabase; commission rates intentionally remain unset until approved.
 - Authenticated seller onboarding and seller product draft APIs.
 - Atomic product creation creates default variant and inventory row.
 - Authenticated and guest cart item APIs, hashed guest session credentials, buyer-scoped cart read/removal, database-sourced prices and exact integer totals.
@@ -34,15 +37,15 @@ All provisioned launch countries (BJ, CI, FR, GB, SN, TG, US) remain disabled fo
 
 ## Not yet deployed / remaining implementation
 
-- The application Worker bundle has not been built or deployed with the new Marketplace routes.
-- Public Marketplace pages and responsive buyer UI are not yet implemented.
+- The application Worker bundle has not been built or deployed with the new Marketplace routes and pages.
+- The first responsive public buyer pages are committed, but they are not yet built or deployed. The product detail image delivery pipeline and richer media presentation remain outstanding.
 - Seller workspace and product management UI are not yet implemented.
 - Checkout quote, atomic order creation and full order lifecycle are not yet implemented.
 - Payment provider adapter, signed/idempotent webhook verification, refunds and reconciliation are not yet implemented.
 - Ledger posting, seller payout workflow and dispute operations are not yet implemented.
 - Seller-managed shipping rates, address book, delivery tracking, proof of delivery and returns are not yet implemented.
 - Superadmin moderation, country readiness controls, seller verification and audit interfaces are not yet implemented.
-- Tests, lint, TypeScript and production build have not been run; generated database types and end-to-end tests remain outstanding.
+- Supabase TypeScript types have been regenerated and committed. Tests, lint, TypeScript and production build have not been run; end-to-end tests remain outstanding.
 
 ## Release safety
 
