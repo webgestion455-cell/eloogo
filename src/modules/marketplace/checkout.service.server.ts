@@ -1,5 +1,8 @@
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
+import {resolveFedaPayBase} from "@/lib/fedapay-environment";
+import {resolveFedaPayPhone} from "@/lib/fedapay-customer";
+import {trustedAppOrigin} from "@/lib/trusted-origin.server";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function identity(request:Request,db:SupabaseClient<any>){
  const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
@@ -11,17 +14,23 @@ async function identity(request:Request,db:SupabaseClient<any>){
  return {buyerId:null,email:null,guestHash};
 }
 const checkoutSchema=z.object({
- currency:z.string().regex(/^[A-Z]{3}$/),buyerEmail:z.string().email().max(254),idempotencyKey:z.string().min(16).max(160),
- shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(6).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.string().regex(/^[A-Z]{2}$/)}),
- paymentMethod:z.enum(["cash_on_delivery"])
+ currency:z.literal("XOF"),buyerEmail:z.string().email().max(254),idempotencyKey:z.string().min(16).max(160),
+ shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","TG","CI","SN"])}),
+ paymentMethod:z.literal("fedapay")
 });
+function transactionObject(payload:any){return payload?.["v1/transaction"]??payload?.transaction??payload;}
+function tokenObject(payload:any){return payload?.["v1/token"]??payload?.token??payload;}
 export async function createMarketplaceCheckout(request:Request,input:unknown){
  const v=checkoutSchema.parse(input),db=await admin(),buyer=await identity(request,db);
  if(buyer.buyerId&&buyer.email?.toLowerCase()!==v.buyerEmail.toLowerCase())throw new Error("MARKETPLACE_BUYER_EMAIL_MISMATCH");
- const {data:country,error:ce}=await db.from("mp_countries").select("enabled,payments_ready,shipping_ready,compliance_reviewed").eq("country_code",v.shippingAddress.countryCode).maybeSingle();
+ const key=process.env["FEDAPAY_SECRET_KEY"],webhookSecret=process.env["FEDAPAY_WEBHOOK_SECRET"];
+ if(!key||!webhookSecret)throw new Error("MARKETPLACE_PAYMENT_PROVIDER_NOT_CONFIGURED");
+ const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
+ const phone=resolveFedaPayPhone(v.shippingAddress.phone,v.shippingAddress.countryCode);
+ if(!phone||phone.country!==v.shippingAddress.countryCode.toLowerCase())throw new Error("MARKETPLACE_PHONE_INVALID");
+ const {data:country,error:ce}=await db.from("mp_countries").select("enabled,payments_ready,shipping_ready,compliance_reviewed,default_currency").eq("country_code",v.shippingAddress.countryCode).maybeSingle();
  if(ce)throw new Error("MARKETPLACE_COUNTRY_LOOKUP_FAILED");
- if(!country?.enabled||!country.payments_ready||!country.shipping_ready||!country.compliance_reviewed)throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
- if(v.paymentMethod!=="cash_on_delivery")throw new Error("MARKETPLACE_PAYMENT_METHOD_UNAVAILABLE");
+ if(!country?.enabled||!country.payments_ready||!country.shipping_ready||!country.compliance_reviewed||country.default_currency!=="XOF")throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
  let cartQuery=db.from("mp_carts").select("id,currency").eq("status","active");
  cartQuery=buyer.buyerId?cartQuery.eq("buyer_user_id",buyer.buyerId):cartQuery.eq("guest_session_hash",buyer.guestHash);
  const {data:cart,error:cartError}=await cartQuery.maybeSingle();
@@ -29,7 +38,38 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  const {data:items,error:itemError}=await db.from("mp_cart_items").select("id,quantity").eq("cart_id",cart.id);
  if(itemError)throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");if(!items?.length)throw new Error("MARKETPLACE_CART_EMPTY");
  const address=buyer.guestHash?{...v.shippingAddress,guestTokenHash:buyer.guestHash}:v.shippingAddress;
- const {data,error:rpcError}=await db.rpc("mp_create_checkout_order",{p_buyer_user_id:buyer.buyerId,p_buyer_email:v.buyerEmail,p_cart_id:cart.id,p_currency:v.currency,p_idempotency_key:v.idempotencyKey,p_shipping_address:address,p_payment_provider:"cash_on_delivery"});
- if(rpcError||!data){const message=rpcError?.message||"";if(message.includes("guest_access"))throw new Error("MARKETPLACE_GUEST_TOKEN_REQUIRED");if(message.includes("commission"))throw new Error("MARKETPLACE_COMMISSION_NOT_CONFIGURED");if(message.includes("shipping_rate"))throw new Error("MARKETPLACE_SHIPPING_RATE_MISSING");if(message.includes("stock"))throw new Error("MARKETPLACE_INSUFFICIENT_STOCK");if(message.includes("country"))throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");if(message.includes("currency"))throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");console.error("[marketplace/checkout] order transaction failed",rpcError);throw new Error("MARKETPLACE_CHECKOUT_FAILED");}
- return data;
+ const {data:order,error:rpcError}=await db.rpc("mp_create_checkout_order",{p_buyer_user_id:buyer.buyerId,p_buyer_email:v.buyerEmail,p_cart_id:cart.id,p_currency:v.currency,p_idempotency_key:v.idempotencyKey,p_shipping_address:address,p_payment_provider:"fedapay"});
+ if(rpcError||!order){const message=rpcError?.message||"";if(message.includes("guest_access"))throw new Error("MARKETPLACE_GUEST_TOKEN_REQUIRED");if(message.includes("commission"))throw new Error("MARKETPLACE_COMMISSION_NOT_CONFIGURED");if(message.includes("shipping_rate"))throw new Error("MARKETPLACE_SHIPPING_RATE_MISSING");if(message.includes("stock"))throw new Error("MARKETPLACE_INSUFFICIENT_STOCK");if(message.includes("country"))throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");if(message.includes("currency"))throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");console.error("[marketplace/checkout] order transaction failed",rpcError);throw new Error("MARKETPLACE_CHECKOUT_FAILED");}
+ const paymentKey=v.idempotencyKey+":payment";
+ const {data:attempt,error:attemptError}=await db.from("mp_payment_attempts").select("id,provider_reference,status,provider_payload").eq("order_id",order.order_id).eq("idempotency_key",paymentKey).maybeSingle();
+ if(attemptError||!attempt)throw new Error("MARKETPLACE_PAYMENT_ATTEMPT_MISSING");
+ let paymentUrl=typeof attempt.provider_payload?.payment_url==="string"?attempt.provider_payload.payment_url:"";
+ let transactionId=attempt.provider_reference;
+ try{
+  if(!transactionId){
+   const [firstName,...lastParts]=v.shippingAddress.fullName.split(/\s+/);
+   const lastName=lastParts.join(" ")||"Client";
+   const callbackUrl=new URL("/api/public/fedapay-return",trustedAppOrigin());callbackUrl.searchParams.set("mp_order",order.order_number);
+   const createResponse=await fetch(base+"/v1/transactions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({description:"ElooGo Marketplace - "+order.order_number,amount:Number(order.grand_total_minor),currency:{iso:"XOF"},callback_url:callbackUrl.toString(),customer:{firstname:firstName,lastname:lastName,email:v.buyerEmail,phone_number:{number:phone.number,country:phone.country}},custom_metadata:{type:"mp_marketplace_order",mp_order_id:order.order_id,mp_payment_attempt_id:attempt.id,buyer_user_id:buyer.buyerId??"",guest_token_hash:buyer.guestHash??"",currency:"XOF",idempotency_key:v.idempotencyKey}}),signal:AbortSignal.timeout(15000)});
+   const createPayload=await createResponse.json().catch(()=>({}));
+   const tx=transactionObject(createPayload);
+   if(!createResponse.ok||!tx?.id)throw new Error("FEDAPAY_TRANSACTION_CREATE_FAILED");
+   transactionId=String(tx.id);
+   const {error:updateError}=await db.from("mp_payment_attempts").update({provider_reference:transactionId,provider_payload:{transaction_id:transactionId,provider_status:tx.status??"pending"}}).eq("id",attempt.id);
+   if(updateError)throw new Error("MARKETPLACE_PAYMENT_REFERENCE_SAVE_FAILED");
+  }
+  if(!paymentUrl){
+   const tokenResponse=await fetch(base+"/v1/transactions/"+encodeURIComponent(transactionId)+"/token",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000)});
+   const tokenPayload=await tokenResponse.json().catch(()=>({}));const paymentToken=tokenObject(tokenPayload);
+   if(!tokenResponse.ok||typeof paymentToken?.url!=="string"||!/^https:\/\//i.test(paymentToken.url))throw new Error("FEDAPAY_PAYMENT_LINK_FAILED");
+   paymentUrl=paymentToken.url;
+   const {error:updateError}=await db.from("mp_payment_attempts").update({provider_payload:{transaction_id:transactionId,payment_url:paymentUrl}}).eq("id",attempt.id);
+   if(updateError)throw new Error("MARKETPLACE_PAYMENT_LINK_SAVE_FAILED");
+  }
+ }catch(error){
+  console.error("[marketplace/payment] FedaPay initiation failed",error instanceof Error?error.message:"unknown");
+  if(error instanceof Error&&error.message.startsWith("FEDAPAY_"))throw error;
+  throw new Error("MARKETPLACE_PAYMENT_INITIATION_FAILED");
+ }
+ return {order_id:order.order_id,order_number:order.order_number,status:order.status,grand_total_minor:order.grand_total_minor,currency:order.currency,payment_provider:"fedapay",checkout_url:paymentUrl};
 }
