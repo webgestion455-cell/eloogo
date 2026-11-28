@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, LifeBuoy, LockKeyhole, ShoppingBag } from "lucide-react";
+import { ArrowLeft, LifeBuoy, LockKeyhole, ShoppingBag, UserRound } from "lucide-react";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 
 function Brand({ compact = false }: { compact?: boolean }) {
@@ -25,7 +25,7 @@ export function MarketplaceCartLayout({ children }: { children: ReactNode }) {
         <Brand />
         <nav className="flex items-center gap-2 sm:gap-4">
           <Link to="/marketplace" className="inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"><ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Retour aux achats</span><span className="sm:hidden">Achats</span></Link>
-          <Link to="/marketplace/compte" aria-label="Mon compte" className="grid h-10 w-10 place-items-center rounded-full border text-sm font-medium transition hover:bg-muted"> <span className="text-xs">Compte</span> </Link>
+          <Link to="/marketplace/compte" aria-label="Mon compte" className="inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-sm font-medium transition hover:bg-muted"><UserRound className="h-4 w-4" /><span className="hidden sm:inline">Mon compte</span></Link>
         </nav>
       </div>
     </header>
