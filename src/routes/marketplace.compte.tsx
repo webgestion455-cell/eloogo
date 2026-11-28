@@ -66,7 +66,7 @@ function MarketplaceBuyerAccount() {
         return;
       }
       setEmail(auth.user.email ?? "");
-      const { data: notificationRows } = await (supabase as any).from("marketplace_notifications").select("id,event_type,title,message,action_url,created_at,read_at").eq("recipient_user_id", auth.user.id).eq("recipient_role","buyer").order("created_at",{ascending:false}).limit(12);
+      const { data: notificationRows } = await (supabase as any).from("marketplace_notifications").select("id,order_id,event_type,title,message,action_url,created_at,read_at").eq("recipient_user_id", auth.user.id).eq("recipient_role","buyer").order("created_at",{ascending:false}).limit(12);
       setNotifications(notificationRows ?? []);
       const [{ data: orderRows, error: orderError }, { data: savedRows, error: savedError }, { data: addressRows, error: addressError }] = await Promise.all([
         (supabase as any).from("marketplace_orders")
@@ -103,7 +103,19 @@ function MarketplaceBuyerAccount() {
     }
   }, [navigate]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let channel: any = null;
+    let active = true;
+    void (async () => {
+      await load();
+      const { data: auth } = await supabase.auth.getUser();
+      if (!active || !auth.user) return;
+      channel = supabase.channel("marketplace-buyer-notifications-" + auth.user.id)
+        .on("postgres_changes", { event: "*", schema: "public", table: "marketplace_notifications", filter: "recipient_user_id=eq." + auth.user.id }, () => { void load(); })
+        .subscribe();
+    })();
+    return () => { active = false; if (channel) void supabase.removeChannel(channel); };
+  }, [load]);
 
   async function saveAddress(event: React.FormEvent) {
     event.preventDefault();
