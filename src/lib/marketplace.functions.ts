@@ -301,3 +301,18 @@ export const getMarketplaceProductDetails = createServerFn({ method: "GET" })
       },
     };
   });
+
+
+export const getMarketplaceCategories = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await (supabaseAdmin as any).rpc("get_marketplace_categories");
+    if (error) {
+      console.error("Marketplace categories lookup failed:", error);
+      throw new Error("marketplace_categories_unavailable");
+    }
+    return (data ?? []).map((row: any) => ({
+      name: String(row.category),
+      count: Number(row.product_count ?? 0),
+    }));
+  });
