@@ -97,6 +97,9 @@ begin
     raise exception 'marketplace_reservation_ttl_invalid';
   end if;
 
+  -- Serialize retries for the same checkout item, including the first insert race.
+  perform pg_advisory_xact_lock(hashtextextended(p_checkout_key || ':' || p_variant_id::text, 0));
+
   select * into v_existing from public.mp_inventory_reservations
   where checkout_key = p_checkout_key and variant_id = p_variant_id
   for update;
