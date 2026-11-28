@@ -301,13 +301,19 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
           }
         } else if (
           ["transaction.canceled", "transaction.cancelled", "transaction.declined", "transaction.failed"].includes(ev.name) &&
-          ((ev.entity.custom_metadata?.type === "order" && ev.entity.custom_metadata.order_id) || (ev.entity.custom_metadata?.type === "marketplace_order" && ev.entity.custom_metadata.marketplace_order_id))
+          ((ev.entity.custom_metadata?.type === "order" && ev.entity.custom_metadata.order_id) || (ev.entity.custom_metadata?.type === "marketplace_order" && ev.entity.custom_metadata.marketplace_order_id) || (ev.entity.custom_metadata?.type === "mp_marketplace_order" && ev.entity.custom_metadata.mp_order_id && ev.entity.custom_metadata.mp_payment_attempt_id))
         ) {
           // Échec de tentative uniquement : la commande reste visible et payable par une nouvelle tentative.
           const meta = ev.entity.custom_metadata!;
           const reference = `fedapay_${ev.entity.id}`;
           let failureUpdate: any;
-          if (meta.type === "marketplace_order") {
+          if (meta.type === "mp_marketplace_order") {
+            const { error: cancelError } = await db.rpc("mp_cancel_pending_order", {
+              p_order_id: meta.mp_order_id!, p_payment_attempt_id: meta.mp_payment_attempt_id!,
+              p_provider_reference: String(ev.entity.id), p_reason: ev.name,
+            });
+            if (cancelError) { console.error("Marketplace v2 cancellation failed:", cancelError.message); return new Response("retry", { status: 500 }); }
+          } else if (meta.type === "marketplace_order") {
             let query: any = db.from("marketplace_orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
               .eq("id", meta.marketplace_order_id!).eq("payment_reference", reference).neq("payment_status", "paid").neq("status", "cancelled");
             if (meta.buyer_user_id) query = query.eq("buyer_user_id", meta.buyer_user_id);
