@@ -2,7 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { createMarketplaceFedaPayCheckout } from "@/lib/payments.functions";
+import { createMarketplaceFedaPayCheckout, paymentsConfigured } from "@/lib/payments.functions";
+import { PaymentLogo } from "@/components/payments/PaymentLogos";
 import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2, Truck, ShieldCheck, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,7 @@ function writeGuestCart(lines: CartLine[]) { localStorage.setItem(GUEST_CART_KEY
 const money=(n:number,c:string)=>new Intl.NumberFormat("fr-FR",{maximumFractionDigits:0}).format(n)+" "+c;
 
 function MarketplaceCartPage(){
- const navigate=useNavigate(); const startFedaPay=useServerFn(createMarketplaceFedaPayCheckout); const checkoutLock=useRef(false); const [lines,setLines]=useState<CartLine[]>([]); const [loading,setLoading]=useState(true); const [busy,setBusy]=useState(false); const [isAuthenticated,setIsAuthenticated]=useState(false); const [updatingId,setUpdatingId]=useState<string|null>(null);
+ const navigate=useNavigate(); const startFedaPay=useServerFn(createMarketplaceFedaPayCheckout); const checkPayments=useServerFn(paymentsConfigured); const checkoutLock=useRef(false); const [lines,setLines]=useState<CartLine[]>([]); const [loading,setLoading]=useState(true); const [busy,setBusy]=useState(false); const [isAuthenticated,setIsAuthenticated]=useState(false); const [updatingId,setUpdatingId]=useState<string|null>(null);
  const [name,setName]=useState(""); const [phone,setPhone]=useState(""); const [email,setEmail]=useState(""); const [address,setAddress]=useState(""); const [city,setCity]=useState(""); const [country,setCountry]=useState("Bénin"); const [note,setNote]=useState("");
  const currency=lines[0]?.currency??"XOF"; const mixed=lines.some(x=>x.currency!==currency);
  const subtotal=useMemo(()=>lines.reduce((s,x)=>s+x.price*x.quantity,0),[lines]); const shippingTotal=useMemo(()=>{const sellers=new Map<string,number>();for(const x of lines)sellers.set(x.seller_id??x.tenant_id??x.seller_slug,Number(x.shipping_fee??0));return [...sellers.values()].reduce((a,b)=>a+b,0);},[lines]);
@@ -69,7 +70,7 @@ function MarketplaceCartPage(){
   }
  }catch{toast.error("Impossible de charger votre panier.");}finally{setLoading(false);}}
  useEffect(()=>{void load();},[]);
- async function quantity(id:string,q:number){if(updatingId)return;setUpdatingId(id);try{const {data:user}=await supabase.auth.getUser();if(!user.user){const current=readGuestCart();const item=current.find(x=>x.product_id===id);if(q>0&&item){if(item.available===false){toast.error("Ce produit n’est plus disponible.");return;}if(item.available_quantity!=null&&q>item.available_quantity){toast.error("Stock disponible : "+item.available_quantity+" unité(s).");return;}}const next=current.map(x=>x.product_id===id?{...x,quantity:q}:x).filter(x=>x.quantity>0);writeGuestCart(next);setLines(next);return;}const {error}=await (supabase as any).rpc("marketplace_cart_update",{p_product:id,p_quantity:q});if(error)throw error;setLines(prev=>q===0?prev.filter(x=>x.product_id!==id):prev.map(x=>x.product_id===id?{...x,quantity:q}:x));window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));}catch(err){const msg=String((err as any)?.message??"");toast.error(msg.includes("insufficient_stock")?"La quantité dépasse le stock disponible.":msg.includes("product_unavailable")?"Ce produit n’est plus disponible.":"Mise à jour impossible. Réessayez.");}finally{setUpdatingId(null);}}
+ async function quantity(id:string,q:number){if(updatingId)return;setUpdatingId(id);try{const {data:user}=await supabase.auth.getUser();if(!user.user){const current=readGuestCart();const item=current.find(x=>x.product_id===id);if(q>0&&item){if(item.available===false){toast.error("Ce produit n’est plus disponible.");return;}if(item.available_quantity!=null&&q>item.available_quantity){toast.error("Stock disponible : "+item.available_quantity+" unité(s).");return;}}const next=current.map(x=>x.product_id===id?{...x,quantity:q}:x).filter(x=>x.quantity>0);writeGuestCart(next);setLines(next);return;}const {error}=await (supabase as any).rpc("marketplace_cart_update",{p_product:id,p_quantity:q});if(error)throw error;setLines(prev=>q===0?prev.filter(x=>x.product_id!==id):prev.map(x=>x.product_id===id?{...x,quantity:q}:x));window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));}catch(err){const msg=String((err as any)?.message??"");toast.error(msg.includes("payment_not_configured")?"Le paiement FedaPay est temporairement désactivé. Réessayez plus tard.":msg.includes("insufficient_stock")?"La quantité dépasse le stock disponible.":msg.includes("product_unavailable")?"Ce produit n’est plus disponible.":"Mise à jour impossible. Réessayez.");}finally{setUpdatingId(null);}}
  async function checkout(e:React.FormEvent){
   e.preventDefault();
   if(checkoutLock.current||busy)return;
@@ -80,6 +81,8 @@ function MarketplaceCartPage(){
   checkoutLock.current=true;
   setBusy(true);
   try{
+    const paymentConfig=await checkPayments();
+    if(!paymentConfig.fedapay)throw new Error("payment_not_configured");
     const {data:latest,error:latestError}=await (supabase as any).rpc("marketplace_cart_get");
     if(latestError)throw latestError;
     const latestLines=(latest??[]) as CartLine[];
