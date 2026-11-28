@@ -68,7 +68,7 @@ begin
    return jsonb_build_object('order_id',v_existing.id,'order_number',v_existing.order_number,'status',v_existing.status,'grand_total_minor',v_existing.grand_total_minor,'currency',v_existing.currency,'idempotent_replay',true);
  end if;
  select * into v_country from public.mp_countries where country_code=(p_shipping_address->>'countryCode')::char(2) for share;
- if not found or not v_country.enabled or not v_country.payments_ready or not v_country.shipping_ready or not v_country.compliance_reviewed then raise exception 'marketplace_checkout_country_closed'; end if;
+ if not found or not v_country.enabled or not v_country.payments_ready or not v_country.seller_payouts_ready or not v_country.shipping_ready or not v_country.compliance_reviewed then raise exception 'marketplace_checkout_country_closed'; end if;
  select * into v_cart from public.mp_carts where id=p_cart_id and status='active' and ((p_buyer_user_id is not null and buyer_user_id=p_buyer_user_id) or (p_buyer_user_id is null and guest_session_hash=p_shipping_address->>'guestTokenHash')) for update;
  if not found or v_cart.currency<>p_currency then raise exception 'marketplace_cart_currency_mismatch'; end if;
  if not exists(select 1 from public.mp_cart_items where cart_id=v_cart.id) then raise exception 'marketplace_cart_empty'; end if;
