@@ -1295,3 +1295,95 @@ img, video, svg, canvas { max-width: 100%; }
 @keyframes marketplace-view-in { from{opacity:0;filter:blur(7px);transform:scale(1.015)} to{opacity:1;filter:blur(0);transform:scale(1)} }
 @media(max-width:767px) { .marketplace-shell .marketplace-premium-hero { min-height:0; } .marketplace-shell .marketplace-hero-overlay { background:linear-gradient(90deg,rgba(31,13,27,.92),rgba(49,19,39,.66)),linear-gradient(0deg,rgba(30,12,25,.2),transparent); } .marketplace-shell .marketplace-hero-showcase { display:none; } .marketplace-shell .marketplace-category-tile { min-height:8.2rem; padding:.85rem; } .marketplace-shell .marketplace-benefit { padding:.9rem; } .marketplace-shell .marketplace-product-card:hover { transform:none; } }
 @media(prefers-reduced-motion:reduce) { .marketplace-shell *, .marketplace-shell *::before, .marketplace-shell *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; } ::view-transition-old(marketplace-page),::view-transition-new(marketplace-page) { animation:none!important; } }
+
+
+/* Marketplace responsive hardening: narrow phones, tablets, safe areas and touch. */
+.marketplace-shell {
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  overflow-x:clip;
+  overflow-wrap:anywhere;
+}
+.marketplace-shell :where(main,header,footer,section,article,aside,nav,form,fieldset,div) {
+  min-width:0;
+}
+.marketplace-shell :where(img,video,iframe,canvas,svg) { max-width:100%; }
+.marketplace-shell :where(input,select,textarea) { width:100%; min-width:0; max-width:100%; }
+.marketplace-shell :where(button,a) { touch-action:manipulation; }
+.marketplace-shell :where(button,input,select,textarea) { font:inherit; }
+.marketplace-home { padding-bottom:calc(5.25rem + env(safe-area-inset-bottom)); }
+.marketplace-shell .marketplace-bottom-nav {
+  padding-bottom:calc(.5rem + env(safe-area-inset-bottom));
+  min-height:4.1rem;
+  background:rgba(255,255,255,.98);
+  border-top:1px solid var(--border);
+  backdrop-filter:blur(16px);
+}
+.marketplace-shell .marketplace-bottom-nav a {
+  min-width:0;
+  min-height:2.75rem;
+  justify-content:center;
+  white-space:nowrap;
+}
+.marketplace-shell .marketplace-global-search input { width:100%; min-width:0; }
+.marketplace-shell .marketplace-product-grid,
+.marketplace-shell .marketplace-category-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.marketplace-shell .marketplace-product-card,
+.marketplace-shell .marketplace-category-tile { min-width:0; }
+.marketplace-shell .marketplace-product-card :where(h2,h3,p,strong,span) { overflow-wrap:anywhere; }
+.marketplace-shell :where(button,a[role="button"],input[type="submit"]) { min-height:2.65rem; }
+.marketplace-shell :where(button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible) {
+  outline:3px solid color-mix(in srgb,var(--primary) 55%,transparent);
+  outline-offset:2px;
+}
+@media (max-width:767px) {
+  .marketplace-shell .marketplace-premium-hero { min-height:0; }
+  .marketplace-shell .marketplace-global-header { padding-top:env(safe-area-inset-top); }
+  .marketplace-shell .marketplace-global-header > div { gap:.5rem; }
+  .marketplace-shell .marketplace-global-actions { gap:.15rem; }
+  .marketplace-shell .marketplace-category-nav { top:0; }
+  .marketplace-shell .marketplace-showcase-card { animation:none; }
+  .marketplace-shell .marketplace-product-card { border-radius:.9rem; }
+  .marketplace-shell .marketplace-product-card > div:last-child { gap:.35rem; }
+  .marketplace-shell .marketplace-product-card > div:last-child button,
+  .marketplace-shell .marketplace-product-card > div:last-child a { min-width:0; }
+  .marketplace-shell :where(.rounded-3xl) { border-radius:1.15rem; }
+  .marketplace-shell :where(.rounded-2xl) { border-radius:.95rem; }
+  .marketplace-shell :where(input,select,textarea) { min-height:2.75rem; }
+  .marketplace-shell :where(.grid.grid-cols-2) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (min-width:640px) and (max-width:1023px) {
+  .marketplace-shell .marketplace-product-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .marketplace-shell .marketplace-category-tiles { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:380px) {
+  .marketplace-shell .marketplace-product-grid,
+  .marketplace-shell .marketplace-category-tiles,
+  .marketplace-shell :where(.grid.grid-cols-2) {
+    grid-template-columns:minmax(0,1fr) !important;
+  }
+  .marketplace-shell .marketplace-bottom-nav { grid-template-columns:repeat(5,minmax(0,1fr)); padding-inline:.25rem; }
+  .marketplace-shell .marketplace-bottom-nav a { font-size:9px; }
+  .marketplace-shell .marketplace-bottom-nav svg { width:1.1rem; height:1.1rem; }
+  .marketplace-shell :where(h1) { font-size:clamp(1.55rem,8vw,2.1rem); line-height:1.12; }
+  .marketplace-shell :where(.p-12) { padding:1.5rem; }
+  .marketplace-shell :where(.p-10) { padding:1.25rem; }
+}
+@media (max-width:320px) {
+  .marketplace-shell .marketplace-brand { gap:.4rem; }
+  .marketplace-shell .marketplace-global-actions > a { padding-inline:.45rem; }
+  .marketplace-shell .marketplace-product-information { padding:.7rem; }
+  .marketplace-shell .marketplace-bottom-nav a { letter-spacing:-.02em; }
+}
+@media (min-width:1600px) {
+  .marketplace-shell .marketplace-home > section,
+  .marketplace-shell .marketplace-global-header > div,
+  .marketplace-shell .marketplace-category-nav > div,
+  .marketplace-shell .marketplace-global-footer > div { max-width:1560px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .marketplace-shell .marketplace-hero-orb,
+  .marketplace-shell .marketplace-showcase-card,
+  .marketplace-shell .marketplace-premium-hero > img { animation:none !important; }
+}
