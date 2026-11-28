@@ -95,6 +95,12 @@ function MarketplaceCheckoutPage() {
     return () => { alive = false; };
   }, [navigate]);
 
+  useEffect(() => {
+    if (authenticated || loading || orderResult) return;
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name, phone, email, address, city, country, note })); }
+    catch { /* Session storage may be unavailable. */ }
+  }, [authenticated, loading, orderResult, name, phone, email, address, city, country, note]);
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (lock.current || busy) return;
@@ -155,6 +161,7 @@ function MarketplaceCheckoutPage() {
       toast.success("Votre commande a été enregistrée.");
       if (!authenticated) {
         sessionStorage.removeItem(GUEST_TOKEN_KEY);
+        sessionStorage.removeItem(DRAFT_KEY);
         setOrderResult(result);
         return;
       }
@@ -180,7 +187,7 @@ function MarketplaceCheckoutPage() {
             <div className="mt-2 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Paiement</span><strong>À la livraison · En attente</strong></div>
           </div>
           <p className="mt-4 text-xs text-muted-foreground">Conservez votre numéro de commande. Les vendeurs vous contacteront pour la préparation et la livraison.</p>
-          <Button asChild className="mt-6 h-11 rounded-full px-6"><Link to="/marketplace">Continuer mes achats</Link></Button>
+          <Button asChild className="mt-6 h-11 rounded-full px-6"><Link to="/marketplace" onClick={() => { sessionStorage.removeItem("eloogo_marketplace_guest_checkout_result"); }}>Continuer mes achats</Link></Button>
         </section> : loading ? <div className="mt-8 rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">Préparation du checkout…</div>
           : !lines.length ? <div className="mt-8 rounded-3xl border bg-card px-6 py-14 text-center"><ShoppingBag className="mx-auto h-11 w-11 text-primary/70" /><h2 className="mt-4 text-xl font-semibold">Votre panier est vide</h2><Button asChild className="mt-6 rounded-full"><Link to="/marketplace">Retourner au catalogue</Link></Button></div>
           : <form onSubmit={submit} className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
