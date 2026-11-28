@@ -78,7 +78,7 @@ function MarketplaceBuyerAccount() {
       const externalProductIds = saved.filter((row: any) => row.seller_id).map((row: any) => String(row.product_id));
       const [tenantProducts, externalProducts] = await Promise.all([
         tenantProductIds.length
-          ? (supabase as any).from("records").select("id,tenant_id,title,amount,data,tenants!inner(name,slug,currency)").in("id", tenantProductIds).eq("kind", "product").eq("is_public", true)
+          ? (supabase as any).from("records").select("id,tenant_id,title,amount,data,status,tenants!inner(name,slug,currency)").in("id", tenantProductIds).eq("kind", "product").eq("is_public", true)
           : Promise.resolve({ data: [], error: null }),
         externalProductIds.length
           ? (supabase as any).from("marketplace_external_products").select("id,title,description,category,price,currency,image_urls,quantity,marketplace_sellers!inner(id,store_name,store_slug)").in("id", externalProductIds).eq("status", "published")
@@ -97,7 +97,7 @@ function MarketplaceBuyerAccount() {
         const available = quantity == null ? ["en stock", "disponible"].includes(String(row.status ?? "").toLocaleLowerCase("fr")) : Number.isFinite(quantity) && quantity > 0;
         return [String(row.id), {
           id: String(row.id), sourceType: "eloogo", tenantId: String(row.tenant_id), sellerId: null,
-          title: String(row.title ?? "Produit"), amount: row.amount == null ? null : Number(row.amount),
+          title: String(row.title ?? "Produit"), amount: row.amount == null && data.price == null ? null : Number(row.amount ?? data.price),
           currency: String(data.currency ?? tenant?.currency ?? "XOF"), image,
           tenantName: String(tenant?.name ?? "Boutique ElooGo"), tenantSlug: String(tenant?.slug ?? ""),
           category: String(data.category ?? ""), quantity, available,
