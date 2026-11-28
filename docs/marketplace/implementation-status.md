@@ -8,7 +8,8 @@ Last updated: 2026-11-28
 - French/English initial message dictionary and currency formatting utilities.
 - Isolated seller/store/catalogue/inventory/cart/order/payment/ledger/shipping/refund schema.
 - Country launch and seller-onboarding gates are separate; sample countries are provisioned closed.
-- Server-only published-catalogue read service.
+- Server-only published-catalogue read service exposed through a public read-only API route.
+- Authenticated API routes for seller onboarding and seller product draft creation.
 - Server-only seller onboarding using an atomic, service-role-only database RPC.
 - Server-only product draft creation with verified ownership and category checks.
 - Atomic inventory reservation, retry idempotency (including concurrent first-attempt races via transaction advisory lock) and reservation finalization RPCs.
