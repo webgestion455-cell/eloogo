@@ -12,8 +12,10 @@ Last updated: 2026-11-28
 - Authenticated API routes for seller onboarding and seller product draft creation.
 - Server-only seller onboarding using an atomic, service-role-only database RPC.
 - Server-only product draft creation with verified ownership and category checks.
+- Server-only cart item API for authenticated buyers and guests, with hashed guest session credentials, single active cart per buyer, currency consistency, product/seller eligibility checks and atomic item upserts.
+- Atomic cart-item database RPC checks published product/store state and available inventory; no client-supplied prices are accepted.
 - Atomic inventory reservation, retry idempotency (including concurrent first-attempt races via transaction advisory lock) and reservation finalization RPCs.
-- Four uniquely versioned migrations after the repository's existing migration history.
+- Five uniquely versioned migrations after the repository's existing migration history, including atomic cart writes.
 - Tests authored for commission calculation, country readiness and currency formatting.
 
 ## Not yet production-ready
