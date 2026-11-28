@@ -1,29 +1,25 @@
-export type MethodKey = "card" | "paypal" | "mobile_money" | "fedapay";
+export type MethodKey = "card" | "paypal" | "mobile_money" | "fedapay" | "kkiapay";
 export type VisibleMethods = Record<MethodKey, boolean>;
 
-const ALL_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
-const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
+const ALL_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false, kkiapay: false };
+const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false, kkiapay: false };
 
-/**
- * Resolve the platform's explicit payment-method configuration.
- * Missing configuration fails closed: a payment method must be explicitly enabled.
- */
+/** Resolve explicit provider visibility; FedaPay keeps legacy Mobile Money channel compatibility. */
 export function resolveVisibleMethods(value: unknown): VisibleMethods {
   const pm = value && typeof value === "object" && !Array.isArray(value)
     ? value as Partial<Record<MethodKey, unknown>>
     : {};
-  const card = pm.card === true;
-  const paypal = pm.paypal === true;
   const mobileMoney = pm.mobile_money === true;
   return {
-    card,
-    paypal,
+    card: pm.card === true,
+    paypal: pm.paypal === true,
     mobile_money: mobileMoney,
     fedapay: pm.fedapay === undefined ? mobileMoney : pm.fedapay === true,
+    kkiapay: pm.kkiapay === true,
   };
 }
 
-/** Super Admin can hide a payment method platform-wide (platform_settings.payment_methods). */
+/** Super Admin controls platform-wide provider visibility. */
 export async function visibleMethods(): Promise<VisibleMethods> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -35,7 +31,6 @@ export async function visibleMethods(): Promise<VisibleMethods> {
     return data ? resolveVisibleMethods(data.payment_methods) : ALL_METHODS_VISIBLE;
   } catch (error) {
     console.error("Unable to load platform payment visibility settings", error);
-    // Fail closed on infrastructure errors: never expose methods based on stale/default assumptions.
     return NO_METHODS_VISIBLE;
   }
 }
