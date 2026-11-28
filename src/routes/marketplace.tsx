@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { getMarketplaceCatalog, getMarketplaceCategories, getMarketplaceStats, getMarketplaceStores } from "@/lib/marketplace.functions";
 import { MarketplacePublicLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
-import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
+import { MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 
 export const Route = createFileRoute("/marketplace")({
   validateSearch: (search: Record<string, unknown>) => ({
