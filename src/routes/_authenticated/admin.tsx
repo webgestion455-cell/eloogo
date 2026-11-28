@@ -643,13 +643,15 @@ function LogsView() {
 
 const PM = [
   { id: "paypal", label: "PayPal", desc: "Compte PayPal ou carte · abonnements et domaines", logo: "paypal" },
-  { id: "fedapay", label: "FedaPay", desc: "MTN MoMo, Moov, Orange, Wave… · abonnements, domaines et crédits Live", logo: "mobile_money" },
+  { id: "fedapay", label: "FedaPay", desc: "MTN MoMo, Moov, Orange, Wave… · abonnements, domaines et crédits Live", logo: "fedapay" },
+  { id: "kkiapay", label: "KKiaPay", desc: "Mobile Money et cartes bancaires · activation après configuration des clés API", logo: "kkiapay" },
 ] as const;
 function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   const qc = useQueryClient();
   const cur = {
     paypal: pm?.["paypal"] === true,
-    fedapay: pm?.["fedapay"] === undefined ? pm?.["mobile_money"] === true : pm["fedapay"] === true,
+    fedapay: pm?.["fedapay"] === true,
+    kkiapay: pm?.["kkiapay"] === true,
   };
   async function toggle(id: keyof typeof cur, on: boolean) {
     const { error } = await db.from("platform_settings").update({ payment_methods: { ...(pm ?? {}), [id]: on }, updated_at: new Date().toISOString() }).eq("id", 1);
