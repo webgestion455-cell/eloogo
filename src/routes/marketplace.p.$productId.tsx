@@ -129,7 +129,7 @@ function ExternalProductPage() {
                     </div>
                   </div>
                   <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    <MarketplaceAddToCart productId={product.id} quantity={quantity} disabled={Number(product.quantity) <= 0} cartItem={{ product_id: product.id, tenant_id: null, seller_id: seller?.id ?? null, title: product.title, price: Number(product.price), currency: product.currency, image: images[0] ?? "", seller_name: seller?.store_name ?? "Boutique partenaire", seller_slug: seller?.store_slug ?? "", source_type: "external", shipping_fee: Number(seller?.shipping_fee ?? 0) }} />
+                    <MarketplaceAddToCart productId={product.id} quantity={quantity} disabled={Number(product.quantity) <= 0} cartItem={{ product_id: product.id, tenant_id: null, seller_id: seller?.id ?? null, title: product.title, price: Number(product.price), currency: product.currency, image: images[0] ?? "", seller_name: seller?.store_name ?? "Boutique partenaire", seller_slug: seller?.store_slug ?? "", source_type: "external", shipping_fee: Number(seller?.shipping_fee ?? 0), available_quantity: Number(product.quantity), available: Number(product.quantity) > 0 }} />
                     <Button asChild variant="outline" className="h-11 rounded-full"><Link to="/marketplace/panier">Voir mon panier</Link></Button>
                   </div>
                   <div className="mt-4 grid gap-2 border-t pt-4 text-xs text-muted-foreground sm:grid-cols-2">
