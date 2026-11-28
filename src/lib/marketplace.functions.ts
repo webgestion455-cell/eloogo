@@ -60,7 +60,7 @@ export const getMarketplaceCatalog = createServerFn({ method: "GET" })
 
 
 const storeListInputSchema = z.object({
-  limit: z.number().int().min(1).max(12).optional().default(8),
+  limit: z.number().int().min(1).max(30).optional().default(8),
 });
 
 export const getMarketplaceStores = createServerFn({ method: "GET" })
