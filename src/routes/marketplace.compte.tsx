@@ -4,6 +4,7 @@ import { ArrowRight, Heart, LogOut, PackageCheck, ShoppingBag, UserRound, MapPin
 import { Button } from "@/components/ui/button";
 import { MarketplacePrivateLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
+import { MarketplaceCountryField, getMarketplaceCallingCode } from "@/components/marketplace/MarketplaceCountryField";
 import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 import { supabase } from "@/integrations/supabase/client";
 import { getMarketplaceSavedProducts } from "@/lib/marketplace.functions";
@@ -265,7 +266,7 @@ function MarketplaceBuyerAccount() {
                     <div><Label htmlFor="buyer-recipient">Nom du destinataire</Label><Input id="buyer-recipient" value={recipientName} onChange={event=>setRecipientName(event.target.value)} maxLength={120} required /></div>
                     <div><Label htmlFor="buyer-phone">Téléphone</Label><Input id="buyer-phone" type="tel" value={addressPhone} onChange={event=>setAddressPhone(event.target.value)} maxLength={30} required /></div>
                     <div><Label htmlFor="buyer-street">Adresse complète</Label><Input id="buyer-street" value={streetAddress} onChange={event=>setStreetAddress(event.target.value)} maxLength={300} required /></div>
-                    <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="buyer-city">Ville</Label><Input id="buyer-city" value={addressCity} onChange={event=>setAddressCity(event.target.value)} maxLength={100} required /></div><div><Label htmlFor="buyer-country">Pays</Label><Input id="buyer-country" value={addressCountry} onChange={event=>setAddressCountry(event.target.value)} maxLength={100} required /></div></div>
+                    <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="buyer-city">Ville</Label><Input id="buyer-city" value={addressCity} onChange={event=>setAddressCity(event.target.value)} maxLength={100} required /></div><div><Label htmlFor="buyer-country">Pays</Label><MarketplaceCountryField id="buyer-country" value={addressCountry} onChange={(next)=>{setAddressCountry(next);const dial=getMarketplaceCallingCode(next);if(dial&&!addressPhone.trim())setAddressPhone(dial+" ");}} /></div></div>
                     <Button type="submit" disabled={refreshing} className="min-h-11 w-full rounded-full">Enregistrer l’adresse</Button>
                   </form>
                   <div className="space-y-3">
