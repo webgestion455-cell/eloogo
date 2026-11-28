@@ -1,0 +1,149 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
+import { ArrowLeft, CheckCircle2, LockKeyhole, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/marketplace/checkout")({
+  head: () => ({ meta: [{ title: "Finaliser ma commande — ElooGo Marketplace" }, { name: "robots", content: "noindex" }] }),
+  component: MarketplaceCheckoutPage,
+});
+
+type CartLine = { product_id: string; quantity: number; title: string; price: number; currency: string; image: string; seller_name: string; seller_id: string | null; tenant_id: string | null; shipping_fee: number; available?: boolean; available_quantity?: number | null };
+const CART_KEY = "eloogo_marketplace_guest_cart";
+const DRAFT_KEY = "eloogo_marketplace_checkout_draft";
+const IDEMPOTENCY_KEY = "eloogo_marketplace_checkout_idempotency";
+const money = (n: number, c: string) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n) + " " + c;
+function uuid() { return crypto.randomUUID(); }
+function guestLines(): CartLine[] { try { const value = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } }
+
+function MarketplaceCheckoutPage() {
+  const navigate = useNavigate();
+  const lock = useRef(false);
+  const [lines, setLines] = useState<CartLine[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [country, setCountry] = useState("Bénin");
+  const [note, setNote] = useState("");
+  const currency = lines[0]?.currency ?? "XOF";
+  const mixed = lines.some((line) => line.currency !== currency);
+  const subtotal = useMemo(() => lines.reduce((sum, line) => sum + Number(line.price) * line.quantity, 0), [lines]);
+  const shipping = useMemo(() => { const bySeller = new Map<string, number>(); for (const line of lines) bySeller.set(line.seller_id ?? line.tenant_id ?? line.product_id, Number(line.shipping_fee ?? 0)); return [...bySeller.values()].reduce((sum, fee) => sum + fee, 0); }, [lines]);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const { data: auth } = await supabase.auth.getUser();
+        if (!alive) return;
+        setAuthenticated(Boolean(auth.user));
+        if (!auth.user) {
+          const draft = { name, phone, email, address, city, country, note };
+          try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* Storage may be unavailable. */ }
+          await navigate({ to: "/auth", search: { mode: "signin", next: "/marketplace/checkout" } });
+          return;
+        }
+        let pending = guestLines();
+        while (pending.length) {
+          const item = pending[0];
+          const { error: mergeError } = await (supabase as any).rpc("marketplace_cart_add", { p_product: item.product_id, p_quantity: item.quantity });
+          if (mergeError) {
+            toast.error("Un article invité n’a pas pu être synchronisé. Vérifiez votre panier.");
+            break;
+          }
+          pending = pending.slice(1);
+          localStorage.setItem(CART_KEY, JSON.stringify(pending));
+        }
+        if (!pending.length) window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
+        const { data, error } = await (supabase as any).rpc("marketplace_cart_get");
+        if (error) throw error;
+        if (!alive) return;
+        setLines((data ?? []) as CartLine[]);
+        setEmail(auth.user.email ?? "");
+        const { data: saved } = await (supabase as any).from("marketplace_buyer_addresses").select("recipient_name,phone,address,city,country").eq("user_id", auth.user.id).eq("is_default", true).maybeSingle();
+        if (!alive) return;
+        if (saved) { setName(saved.recipient_name ?? ""); setPhone(saved.phone ?? ""); setAddress(saved.address ?? ""); setCity(saved.city ?? ""); setCountry(saved.country ?? "Bénin"); }
+        try { const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null"); if (draft) { setName(draft.name ?? ""); setPhone(draft.phone ?? ""); setEmail(draft.email ?? auth.user.email ?? ""); setAddress(draft.address ?? ""); setCity(draft.city ?? ""); setCountry(draft.country ?? "Bénin"); setNote(draft.note ?? ""); sessionStorage.removeItem(DRAFT_KEY); } } catch { /* Ignore an invalid draft. */ }
+      } catch { toast.error("Impossible de charger les informations de commande."); }
+      finally { if (alive) setLoading(false); }
+    })();
+    return () => { alive = false; };
+  }, [navigate]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (lock.current || busy) return;
+    if (!lines.length) { toast.error("Votre panier est vide."); return; }
+    if (!name.trim() || !phone.trim() || !address.trim() || !city.trim() || !country.trim()) { toast.error("Complétez vos coordonnées et l’adresse de livraison."); return; }
+    if (mixed) { toast.error("Plusieurs devises sont présentes. Séparez les achats par devise."); return; }
+    lock.current = true; setBusy(true);
+    try {
+      const { data: latest, error: latestError } = await (supabase as any).rpc("marketplace_cart_get");
+      if (latestError) throw latestError;
+      const current = (latest ?? []) as CartLine[];
+      if (!current.length) throw new Error("empty_cart");
+      const signature = (items: CartLine[]) => JSON.stringify(items.map((item) => [item.product_id, Number(item.quantity), Number(item.price), item.currency, Number(item.shipping_fee ?? 0), item.available !== false]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+      if (signature(current) !== signature(lines)) { setLines(current); toast.info("Les prix, stocks ou frais ont changé. Vérifiez le récapitulatif avant de confirmer."); return; }
+      const fingerprint = JSON.stringify({
+        items: current.map((item) => [item.product_id, Number(item.quantity)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+        buyer: [name.trim(), phone.trim(), email.trim(), address.trim(), city.trim(), country.trim()],
+      });
+      let saved: { fingerprint?: string; key?: string } | null = null;
+      try { saved = JSON.parse(sessionStorage.getItem(IDEMPOTENCY_KEY) || "null"); } catch { saved = null; }
+      const key = saved?.fingerprint === fingerprint && saved.key ? saved.key : uuid();
+      sessionStorage.setItem(IDEMPOTENCY_KEY, JSON.stringify({ fingerprint, key }));
+      const { data: result, error } = await (supabase as any).rpc("marketplace_checkout_manual_idempotent", {
+        p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+        p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
+        p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
+        p_note: note.trim() || null, p_idempotency_key: key,
+      });
+      if (error) throw error;
+      if (!result?.order_id) throw new Error("checkout_result_missing");
+      sessionStorage.removeItem(IDEMPOTENCY_KEY);
+      localStorage.removeItem(CART_KEY);
+      window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
+      toast.success("Votre commande a été enregistrée.");
+      await navigate({ to: "/marketplace/commande/$orderId", params: { orderId: result.order_id } });
+    } catch (error) {
+      const message = String((error as any)?.message ?? "");
+      toast.error(message.includes("insufficient_stock") ? "Le stock disponible a changé. Actualisez le panier." : message.includes("item_unavailable") ? "Un produit n’est plus disponible." : message.includes("invalid_address") ? "Vérifiez l’adresse, la ville et le pays." : message.includes("buyer_contact_required") ? "Vérifiez votre nom et votre numéro de téléphone." : message.includes("empty_cart") ? "Votre panier est vide." : "La commande n’a pas pu être enregistrée. Vous pouvez réessayer sans créer de doublon.");
+    } finally { lock.current = false; setBusy(false); }
+  }
+
+  return (
+    <main className="marketplace-shell min-h-screen bg-background text-foreground">
+      <MarketplaceHeader />
+      <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
+        <Link to="/marketplace/panier" className="inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Retour au panier</Link>
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Commande sécurisée</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Finaliser ma commande</h1><p className="mt-2 text-sm text-muted-foreground">Vos informations, la livraison et le récapitulatif au même endroit.</p></div><div className="flex items-center gap-2 rounded-full border bg-card px-3 py-2 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-primary" /> Validation serveur</div></div>
+        {loading ? <div className="mt-8 rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">Préparation du checkout…</div>
+          : !lines.length ? <div className="mt-8 rounded-3xl border bg-card px-6 py-14 text-center"><ShoppingBag className="mx-auto h-11 w-11 text-primary/70" /><h2 className="mt-4 text-xl font-semibold">Votre panier est vide</h2><Button asChild className="mt-6 rounded-full"><Link to="/marketplace">Retourner au catalogue</Link></Button></div>
+          : <form onSubmit={submit} className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
+            <div className="space-y-5">
+              <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">1</span><div><h2 className="font-semibold">Informations client</h2><p className="text-xs text-muted-foreground">Coordonnées nécessaires au suivi et à la livraison.</p></div></div>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="buyer-name">Nom complet</Label><Input id="buyer-name" required autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Votre nom et prénom" /></div><div className="space-y-1.5"><Label htmlFor="buyer-phone">Téléphone</Label><Input id="buyer-phone" required autoComplete="tel" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+229…" /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="buyer-email">E-mail</Label><Input id="buyer-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="vous@exemple.com" /></div></div>
+              </section>
+              <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">2</span><div><h2 className="font-semibold">Adresse de livraison</h2><p className="text-xs text-muted-foreground">Les frais sont établis par boutique et revérifiés au moment de la commande.</p></div></div>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2"><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="shipping-address">Adresse</Label><Input id="shipping-address" required autoComplete="street-address" maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Quartier, rue, repère…" /></div><div className="space-y-1.5"><Label htmlFor="shipping-city">Ville</Label><Input id="shipping-city" required autoComplete="address-level2" maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Cotonou" /></div><div className="space-y-1.5"><Label htmlFor="shipping-country">Pays</Label><Input id="shipping-country" required autoComplete="country-name" maxLength={100} value={country} onChange={(e) => setCountry(e.target.value)} /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="delivery-note">Instructions (facultatif)</Label><Textarea id="delivery-note" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Repères, horaires ou consignes pour la livraison…" /></div></div>
+              </section>
+              <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">3</span><div><h2 className="font-semibold">Paiement à la livraison</h2><p className="text-xs text-muted-foreground">Aucun paiement en ligne n’est déclenché. Le règlement est organisé avec le vendeur à la réception.</p></div></div><div className="mt-5 flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/[.04] p-4"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" /><div><p className="text-sm font-semibold">Paiement manuel — à la réception</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Votre commande reste en attente jusqu’à confirmation selon les modalités du vendeur. ElooGo ne marque jamais un paiement comme reçu sans vérification.</p></div></div></section>
+            </div>
+            <aside className="h-fit rounded-3xl border bg-card p-5 sm:p-6 lg:sticky lg:top-28"><h2 className="text-lg font-semibold">Votre commande</h2><div className="mt-5 max-h-72 space-y-3 overflow-y-auto">{lines.map((line) => <div key={line.product_id} className="flex gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-muted">{line.image?.startsWith("https://") ? <img src={line.image} alt={line.title} className="h-full w-full object-cover" /> : null}</div><div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-medium">{line.title}</p><p className="mt-1 text-xs text-muted-foreground">{line.seller_name} · Qté {line.quantity}</p><p className="mt-1 text-sm font-semibold">{money(Number(line.price) * line.quantity, line.currency)}</p></div></div>)}</div><div className="my-5 border-t" /><div className="flex justify-between text-sm"><span className="text-muted-foreground">Sous-total estimé</span><strong>{money(subtotal, currency)}</strong></div><div className="mt-3 flex justify-between text-sm"><span className="text-muted-foreground">Livraison estimée</span><strong>{money(shipping, currency)}</strong></div><div className="my-5 border-t" /><div className="flex justify-between text-base"><strong>Total estimé</strong><strong className="text-primary">{money(subtotal + shipping, currency)}</strong></div>{mixed && <p className="mt-3 text-xs text-destructive">Les devises doivent être identiques pour une commande unique.</p>}<div className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted-foreground"><Truck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> Le montant final est calculé et verrouillé côté serveur, par vendeur.</div><Button type="submit" disabled={busy || loading || mixed || !lines.length || lines.some((line) => line.available === false)} className="mt-6 h-12 w-full rounded-full">{busy ? "Enregistrement…" : "Confirmer la commande"}</Button><p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> Pas de débit en ligne · Confirmation contrôlée</p></aside>
+          </form>}
+      </div>
+      <MarketplaceFooter />
+    </main>
+  );
+}

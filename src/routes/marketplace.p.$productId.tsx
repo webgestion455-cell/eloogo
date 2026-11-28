@@ -137,6 +137,7 @@ function MarketplaceProductPage() {
                   <MarketplaceAddToCart
                     productId={product.id}
                     quantity={quantity}
+                    buyNow
                     disabled={!product.available || product.price == null}
                     cartItem={{
                       product_id: product.id,
