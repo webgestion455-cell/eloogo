@@ -99,7 +99,7 @@ begin
    order by (cr.country_code is null) asc,cr.effective_from desc limit 1;
   if v_rate is null then raise exception 'marketplace_commission_not_configured'; end if;
   v_line_total:=coalesce(v_item.variant_price,v_item.product_price)*v_item.quantity;
-  v_commission_line:=floor((v_line_total::numeric*v_rate+5000)/10000)::bigint;
+  v_commission_line:=floorfloor((v_line_total::numeric*v_rate+5000)/10000)::bigint;
   v_subtotal:=v_subtotal+v_line_total;
   v_commission:=v_commission+v_commission_line;
  end loop;
@@ -153,7 +153,7 @@ begin
   loop
    select cr.rate_bps into v_rate from public.mp_commission_rules cr where cr.category_id=v_item.category_id and cr.enabled=true and cr.effective_from<=now() and (cr.effective_until is null or cr.effective_until>now()) and (cr.country_code=(p_shipping_address->>'countryCode')::char(2) or cr.country_code is null) order by (cr.country_code is null) asc,cr.effective_from desc limit 1;
    v_line_total:=coalesce(v_item.variant_price,v_item.product_price)*v_item.quantity;
-   v_commission_line:=((v_line_total::numeric*v_rate+5000)/10000)::bigint;
+   v_commission_line:=floor((v_line_total::numeric*v_rate+5000)/10000)::bigint;
    insert into public.mp_order_items(seller_order_id,product_id,variant_id,product_title_snapshot,sku_snapshot,quantity,unit_price_minor,line_total_minor,currency,category_id_snapshot,commission_rate_bps,commission_minor,seller_net_minor)
    values(v_seller_order.id,v_item.product_id,v_item.variant_id,v_item.title,v_item.sku,v_item.quantity,coalesce(v_item.variant_price,v_item.product_price),v_line_total,p_currency,v_item.category_id,v_rate,v_commission_line,v_line_total-v_commission_line);
    update public.mp_inventory set quantity_available=quantity_available-v_item.quantity,updated_at=now() where variant_id=v_item.variant_id and quantity_available-quantity_reserved>=v_item.quantity;
