@@ -17,6 +17,8 @@ export type MarketplaceGuestCartItem = {
   seller_slug: string;
   source_type: string;
   shipping_fee: number;
+  available_quantity: number | null;
+  available: boolean;
 };
 const GUEST_CART_KEY = "eloogo_marketplace_guest_cart";
 
@@ -39,10 +41,21 @@ export function MarketplaceAddToCart({ productId, quantity = 1, compact = false,
       if (!session.user) {
         const current = JSON.parse(localStorage.getItem(GUEST_CART_KEY) || "[]") as Array<MarketplaceGuestCartItem & { quantity: number }>;
         const existing = current.find((item) => item.product_id === productId);
+        const nextQuantity = Number(existing?.quantity ?? 0) + quantity;
+        const availableQuantity = cartItem.available_quantity ?? existing?.available_quantity ?? null;
+        if (!cartItem.available) {
+          toast.error("Ce produit est actuellement indisponible.");
+          return;
+        }
+        if (availableQuantity !== null && nextQuantity > availableQuantity) {
+          toast.error("Stock disponible : " + availableQuantity + " unité(s).");
+          return;
+        }
         const next = [...current.filter((item) => item.product_id !== productId), {
           ...cartItem,
           product_id: productId,
-          quantity: Number(existing?.quantity ?? 0) + quantity,
+          available_quantity: availableQuantity,
+          quantity: nextQuantity,
         }];
         localStorage.setItem(GUEST_CART_KEY, JSON.stringify(next));
         window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
