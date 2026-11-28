@@ -8,8 +8,12 @@ export const Route = createFileRoute("/api/public/fedapay-return")({
     handlers: {
       GET: async ({ request }) => {
         const url = new URL(request.url);
-        const retryTo = safePaymentRetryPath(url.searchParams.get("retry_to")) ?? "/app";
+        const marketplaceOrder = url.searchParams.get("mp_order");
         const origin = trustedAppOrigin();
+        if (marketplaceOrder && /^EGM-[0-9]{6}-[A-F0-9]{10}$/.test(marketplaceOrder)) {
+          return Response.redirect(`${origin}/marketplace/orders/${encodeURIComponent(marketplaceOrder)}?payment_return=1`, 302);
+        }
+        const retryTo = safePaymentRetryPath(url.searchParams.get("retry_to")) ?? "/app";
         const go = (status: "attente" | "echec") => Response.redirect(
           `${origin}/paiement/${status}?retry_to=${encodeURIComponent(retryTo)}`, 302,
         );
