@@ -59,12 +59,14 @@ declare
  v_existing public.mp_orders;
 begin
  if auth.role() <> 'service_role' then raise exception 'marketplace_service_role_required'; end if;
- if p_buyer_user_id is null or p_buyer_email is null or length(p_buyer_email)>254 then raise exception 'marketplace_buyer_required'; end if;
+ if p_buyer_email is null or length(p_buyer_email)>254 then raise exception 'marketplace_buyer_required'; end if;
+ if p_buyer_user_id is null and coalesce(length(p_shipping_address->>'guestTokenHash'),0)<>64 then raise exception 'marketplace_guest_access_required'; end if;
+ if p_payment_provider<>'fedapay' then raise exception 'marketplace_payment_method_unavailable'; end if;
  if p_idempotency_key is null or length(p_idempotency_key) not between 16 and 160 then raise exception 'marketplace_idempotency_key_invalid'; end if;
  if jsonb_typeof(p_shipping_address)<>'object' or p_shipping_address->>'countryCode' is null then raise exception 'marketplace_shipping_address_invalid'; end if;
  select * into v_existing from public.mp_orders where idempotency_key=p_idempotency_key;
  if found then
-   if v_existing.buyer_user_id<>p_buyer_user_id then raise exception 'marketplace_idempotency_conflict'; end if;
+   if (p_buyer_user_id is not null and v_existing.buyer_user_id<>p_buyer_user_id) or (p_buyer_user_id is null and v_existing.guest_access_token_hash is distinct from p_shipping_address->>'guestTokenHash') then raise exception 'marketplace_idempotency_conflict'; end if;
    return jsonb_build_object('order_id',v_existing.id,'order_number',v_existing.order_number,'status',v_existing.status,'grand_total_minor',v_existing.grand_total_minor,'currency',v_existing.currency,'idempotent_replay',true);
  end if;
  select * into v_country from public.mp_countries where country_code=(p_shipping_address->>'countryCode')::char(2) for share;
