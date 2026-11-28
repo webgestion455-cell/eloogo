@@ -52,8 +52,8 @@ export async function updateMarketplaceShipment(request:Request,input:unknown){
 const orderActionSchema=z.object({sellerOrderId:z.string().uuid(),action:z.enum(["confirm","prepare","mark_delivered"])});
 export async function updateMarketplaceSellerOrder(request:Request,input:unknown){
  const v=orderActionSchema.parse(input),db=await adminClient(),userId=await authenticate(request,db);
- const {data:seller,error}=await db.from("mp_seller_accounts").select("id,status,verification_status").eq("owner_user_id",userId).maybeSingle();
- if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");
+ const {data:seller,error:sellerError}=await db.from("mp_seller_accounts").select("id,status,verification_status").eq("owner_user_id",userId).maybeSingle();
+ if(sellerError)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");
  if(!seller||seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
  const {data:order,error:orderError}=await db.from("mp_seller_orders").select("id,status").eq("id",v.sellerOrderId).eq("seller_account_id",seller.id).maybeSingle();
  if(orderError)throw new Error("MARKETPLACE_ORDER_LOOKUP_FAILED");if(!order)throw new Error("MARKETPLACE_ORDER_FORBIDDEN");
@@ -61,8 +61,8 @@ export async function updateMarketplaceSellerOrder(request:Request,input:unknown
   const allowed=v.action==="confirm"?order.status==="paid":order.status==="confirmed";
   if(!allowed)throw new Error("MARKETPLACE_ORDER_STATUS_INVALID");
   const status=v.action==="confirm"?"confirmed":"preparing";
-  const {data,error}=await db.from("mp_seller_orders").update({status,updated_at:new Date().toISOString()}).eq("id",order.id).eq("seller_account_id",seller.id).select("id,status").single();
-  if(error)throw new Error("MARKETPLACE_ORDER_STATUS_UPDATE_FAILED");return data;
+  const {data:updatedOrder,error:statusUpdateError}=await db.from("mp_seller_orders").update({status,updated_at:new Date().toISOString()}).eq("id",order.id).eq("seller_account_id",seller.id).select("id,status").single();
+  if(statusUpdateError)throw new Error("MARKETPLACE_ORDER_STATUS_UPDATE_FAILED");return updatedOrder;
  }
  const {data:shipment,error:shipmentError}=await db.from("mp_shipments").select("id,status").eq("seller_order_id",order.id).maybeSingle();
  if(shipmentError)throw new Error("MARKETPLACE_SHIPMENT_LOOKUP_FAILED");
@@ -72,8 +72,8 @@ export async function updateMarketplaceSellerOrder(request:Request,input:unknown
  if(updateShipment)throw new Error("MARKETPLACE_SHIPMENT_STATUS_UPDATE_FAILED");
  const {error:eventError}=await db.from("mp_shipment_events").insert({shipment_id:shipment.id,event_code:"delivered",event_label:"Commande livrée",event_at:now,source:"seller"});
  if(eventError)throw new Error("MARKETPLACE_SHIPMENT_EVENT_FAILED");
- const {data,error}=await db.from("mp_seller_orders").update({status:"delivered",updated_at:now}).eq("id",order.id).eq("seller_account_id",seller.id).select("id,status").single();
- if(error)throw new Error("MARKETPLACE_ORDER_STATUS_UPDATE_FAILED");return data;
+ const {data:deliveredOrder,error:deliveryUpdateError}=await db.from("mp_seller_orders").update({status:"delivered",updated_at:now}).eq("id",order.id).eq("seller_account_id",seller.id).select("id,status").single();
+ if(deliveryUpdateError)throw new Error("MARKETPLACE_ORDER_STATUS_UPDATE_FAILED");return deliveredOrder;
 }
 
 const inventorySchema=z.object({variantId:z.string().uuid(),quantityAvailable:z.number().int().min(0).max(10000000)});
