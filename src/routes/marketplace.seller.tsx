@@ -2,7 +2,7 @@ import { useEffect,useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowLeft,Boxes,PackageCheck,Plus,RefreshCw,Store,Truck,Wallet,ShieldCheck } from "lucide-react";
-type Workspace={seller:any;stores:any[];products:any[];orders:any[];summary:{products:number;orders:number;pendingOrders:number}};
+type Workspace={seller:any;application?:any;stores:any[];products:any[];orders:any[];summary:{products:number;orders:number;pendingOrders:number}};
 type Category={id:string;name_fr:string;name_en:string};
 function toMinor(value:string,currency:string){const digits=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return Math.round(Number(value)*(10**digits));}
 export const Route=createFileRoute("/marketplace/seller")({component:SellerWorkspace,head:()=>({meta:[{title:"Espace vendeur — ElooGo Marketplace"}]})});
