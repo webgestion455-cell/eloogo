@@ -15,9 +15,7 @@ export const Route = createFileRoute("/marketplace/p/$productId")({
 const money = (value: number, currency: string) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value) + " " + currency;
 
 function RelatedProductLink({ item, children }: { item: any; children: React.ReactNode }) {
-  return item.sourceType === "external"
-    ? <Link to="/marketplace/p/$productId" params={{ productId: item.id }} className="block">{children}</Link>
-    : <Link to="/s/$slug/produit/$productId" params={{ slug: item.tenantSlug, productId: item.id }} className="block">{children}</Link>;
+  return <Link to="/marketplace/p/$productId" params={{ productId: item.id }} className="block">{children}</Link>;
 }
 
 function ExternalProductPage() {
