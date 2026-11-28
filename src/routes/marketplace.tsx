@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, BadgeCheck, Heart, MapPin, Package, Search, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { getMarketplaceCatalog, getMarketplaceCategories, getMarketplaceStores } from "@/lib/marketplace.functions";
+import { getMarketplaceCatalog, getMarketplaceCategories, getMarketplaceStats, getMarketplaceStores } from "@/lib/marketplace.functions";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/marketplace")({
   }),
   loaderDeps: ({ search }) => ({ q: search.q, category: search.category, sort: search.sort, minPrice: search.minPrice, maxPrice: search.maxPrice, available: search.available, seller: search.seller, location: search.location }),
   loader: async ({ deps }) => {
-    const [products, stores, categories] = await Promise.all([
+    const [products, stores, categories, stats] = await Promise.all([
       getMarketplaceCatalog({ data: {
         search: deps.q, category: deps.category, sort: deps.sort,
         minPrice: deps.minPrice ? Number(deps.minPrice) : undefined,
@@ -32,8 +32,9 @@ export const Route = createFileRoute("/marketplace")({
       } }),
       getMarketplaceStores({ data: { limit: 12 } }),
       getMarketplaceCategories(),
+      getMarketplaceStats(),
     ]);
-    return { products, stores, categories };
+    return { products, stores, categories, stats };
   },
   head: () => ({
     meta: [
@@ -63,6 +64,7 @@ function MarketplacePage() {
   const [products, setProducts] = useState(initial.products);
   const [stores, setStores] = useState(initial.stores);
   const [categories, setCategories] = useState(initial.categories);
+  const [stats, setStats] = useState(initial.stats);
   const [hasMore, setHasMore] = useState(initial.products.length >= 60);
   const [loadingMore, setLoadingMore] = useState(false);
   const [minPrice, setMinPrice] = useState(routeSearch.minPrice);
@@ -78,8 +80,9 @@ function MarketplacePage() {
     setProducts(initial.products);
     setStores(initial.stores);
     setCategories(initial.categories);
+    setStats(initial.stats);
     setHasMore(initial.products.length >= 60);
-  }, [initial.products, initial.stores, initial.categories]);
+  }, [initial.products, initial.stores, initial.categories, initial.stats]);
   useEffect(() => {
     setMinPrice(routeSearch.minPrice);
     setMaxPrice(routeSearch.maxPrice);
@@ -148,10 +151,15 @@ function MarketplacePage() {
               <Button asChild className="h-12 rounded-full px-6"><Link to="/marketplace#catalogue">Explorer le catalogue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
               <Button asChild variant="outline" className="h-12 rounded-full px-6"><Link to="/marketplace/vendre">Présenter ma boutique</Link></Button>
             </div>
-            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Boutiques actives</span>
+            <div className="mt-8 grid max-w-lg grid-cols-3 gap-3 border-y border-border/70 py-4">
+              <div><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{stats.products.toLocaleString("fr-FR")}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">Produits publiés</p></div>
+              <div><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{stats.verifiedSellers.toLocaleString("fr-FR")}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">Vendeurs vérifiés</p></div>
+              <div><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{stats.categories.toLocaleString("fr-FR")}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">Catégories</p></div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Vendeurs contrôlés</span>
               <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-primary" /> Livraison selon vendeur</span>
-              <span className="inline-flex items-center gap-1.5"><Store className="h-4 w-4 text-primary" /> Boutiques ElooGo et partenaires</span>
+              <span className="inline-flex items-center gap-1.5"><Store className="h-4 w-4 text-primary" /> Entreprises et boutiques partenaires</span>
             </div>
           </div>
 
