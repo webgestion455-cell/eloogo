@@ -28,9 +28,9 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
  const phone=resolveFedaPayPhone(v.shippingAddress.phone,v.shippingAddress.countryCode);
  if(!phone||phone.country!==v.shippingAddress.countryCode.toLowerCase())throw new Error("MARKETPLACE_PHONE_INVALID");
- const {data:country,error:ce}=await db.from("mp_countries").select("enabled,payments_ready,shipping_ready,compliance_reviewed,default_currency").eq("country_code",v.shippingAddress.countryCode).maybeSingle();
+ const {data:country,error:ce}=await db.from("mp_countries").select("enabled,payments_ready,seller_payouts_ready,shipping_ready,compliance_reviewed,default_currency").eq("country_code",v.shippingAddress.countryCode).maybeSingle();
  if(ce)throw new Error("MARKETPLACE_COUNTRY_LOOKUP_FAILED");
- if(!country?.enabled||!country.payments_ready||!country.shipping_ready||!country.compliance_reviewed||country.default_currency!=="XOF")throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
+ if(!country?.enabled||!country.payments_ready||!country.seller_payouts_ready||!country.shipping_ready||!country.compliance_reviewed||country.default_currency!=="XOF")throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");
  let cartQuery=db.from("mp_carts").select("id,currency").eq("status","active");
  cartQuery=buyer.buyerId?cartQuery.eq("buyer_user_id",buyer.buyerId):cartQuery.eq("guest_session_hash",buyer.guestHash);
  const {data:cart,error:cartError}=await cartQuery.maybeSingle();
