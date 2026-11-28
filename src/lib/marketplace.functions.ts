@@ -5,17 +5,32 @@ const inputSchema = z.object({
   search: z.string().trim().max(100).optional().default(""),
   category: z.string().trim().max(80).optional().default(""),
   offset: z.number().int().min(0).max(10000).optional().default(0),
+  minPrice: z.number().nonnegative().optional(),
+  maxPrice: z.number().nonnegative().optional(),
+  availableOnly: z.boolean().optional().default(false),
+  sellerId: z.string().uuid().optional(),
+  location: z.string().trim().max(80).optional().default(""),
+  sort: z.enum(["newest", "price-asc", "price-desc", "name"]).optional().default("newest"),
 });
 
 export const getMarketplaceCatalog = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => inputSchema.parse(input))
   .handler(async ({ data }) => {
+    if (data.minPrice !== undefined && data.maxPrice !== undefined && data.minPrice > data.maxPrice) {
+      throw new Error("invalid_price_range");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: products, error } = await (supabaseAdmin as any).rpc("get_marketplace_catalog", {
+    const { data: products, error } = await (supabaseAdmin as any).rpc("get_marketplace_catalog_v2", {
       p_search: data.search || null,
       p_category: data.category || null,
       p_limit: 60,
       p_offset: data.offset,
+      p_min_price: data.minPrice ?? null,
+      p_max_price: data.maxPrice ?? null,
+      p_available_only: data.availableOnly,
+      p_seller_id: data.sellerId ?? null,
+      p_location: data.location || null,
+      p_sort: data.sort,
     });
     if (error) {
       console.error("Marketplace catalogue lookup failed:", error);
@@ -35,6 +50,11 @@ export const getMarketplaceCatalog = createServerFn({ method: "GET" })
       image: (() => { const raw = typeof item.image_url === "string" ? item.image_url.trim() : ""; const tenantId = String(item.tenant_id ?? ""); return raw.startsWith("https://") ? raw : raw.startsWith("/api/public/media/") ? "https://eloogo.app" + raw : tenantId && raw.startsWith(tenantId + "/") ? "https://eloogo.app/api/public/media/" + raw : ""; })(),
       description: String(item.description ?? ""),
       createdAt: String(item.created_at ?? ""),
+      quantity: item.quantity == null ? null : Number(item.quantity),
+      available: Boolean(item.available),
+      sellerVerified: Boolean(item.seller_verified),
+      sellerCity: String(item.seller_city ?? ""),
+      sellerCountry: String(item.seller_country ?? ""),
     }));
   });
 
