@@ -54,6 +54,18 @@ function MarketplaceCheckoutPage() {
           await navigate({ to: "/auth", search: { mode: "signin", next: "/marketplace/checkout" } });
           return;
         }
+        let pending = guestLines();
+        while (pending.length) {
+          const item = pending[0];
+          const { error: mergeError } = await (supabase as any).rpc("marketplace_cart_add", { p_product: item.product_id, p_quantity: item.quantity });
+          if (mergeError) {
+            toast.error("Un article invité n’a pas pu être synchronisé. Vérifiez votre panier.");
+            break;
+          }
+          pending = pending.slice(1);
+          localStorage.setItem(CART_KEY, JSON.stringify(pending));
+        }
+        if (!pending.length) window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
         const { data, error } = await (supabase as any).rpc("marketplace_cart_get");
         if (error) throw error;
         if (!alive) return;
