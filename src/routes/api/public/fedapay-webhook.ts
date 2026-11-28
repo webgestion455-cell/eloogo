@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
               price_usd?: number;
               marketplace_order_id?: string;
               buyer_user_id?: string;
-              guest_token_hash?: string;
+              guest_token_hash?: string;\n              mp_order_id?: string;\n              mp_payment_attempt_id?: string;\n              guest_access_token_hash?: string;
               amount?: number;
               currency?: string;
             };
@@ -71,6 +71,61 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
             });
             if (creditError) {
               console.error("FedaPay live message credit failed", creditError.message);
+              return new Response("retry", { status: 500 });
+            }
+            return new Response("ok");
+          }
+
+          // New independent Marketplace v2: settle only the mp_* order model.
+          if (meta.type === "mp_marketplace_order" && meta.mp_order_id && meta.mp_payment_attempt_id) {
+            const orderId = String(meta.mp_order_id);
+            const attemptId = String(meta.mp_payment_attempt_id);
+            const buyerId = String(meta.buyer_user_id ?? "");
+            const guestHash = String(meta.guest_token_hash ?? "");
+            const authenticatedBuyer = /^[0-9a-f-]{36}$/i.test(buyerId);
+            const guestBuyer = /^[a-f0-9]{64}$/i.test(guestHash);
+            if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[0-9a-f-]{36}$/i.test(attemptId) || (!authenticatedBuyer && !guestBuyer)) {
+              return new Response("invalid Marketplace v2 metadata", { status: 400 });
+            }
+            const { data: order, error: orderError } = await db.from("mp_orders")
+              .select("id,buyer_user_id,guest_access_token_hash,grand_total_minor,currency,status")
+              .eq("id", orderId).maybeSingle();
+            if (orderError || !order) return new Response("Marketplace v2 order not found", { status: 404 });
+            const identityMatches = authenticatedBuyer
+              ? order.buyer_user_id === buyerId
+              : order.buyer_user_id === null && order.guest_access_token_hash === guestHash;
+            const amount = Number(ev.entity.amount);
+            const currency = String(meta.currency ?? "").toUpperCase();
+            if (!identityMatches || order.currency !== "XOF" || currency !== "XOF"
+              || !Number.isSafeInteger(amount) || amount !== Number(order.grand_total_minor)
+              || order.status === "cancelled" || order.status === "refunded") {
+              console.error("Marketplace v2 FedaPay amount or buyer mismatch", { orderId, currency, amount });
+              return new Response("Marketplace v2 payment mismatch", { status: 400 });
+            }
+            const { data: attempt, error: attemptError } = await db.from("mp_payment_attempts")
+              .select("id,provider,provider_reference,amount_minor,currency,status")
+              .eq("id", attemptId).eq("order_id", orderId).maybeSingle();
+            if (attemptError || !attempt || attempt.provider !== "fedapay"
+              || attempt.provider_reference !== String(ev.entity.id)
+              || Number(attempt.amount_minor) !== amount || attempt.currency !== "XOF") {
+              return new Response("Marketplace v2 payment attempt mismatch", { status: 400 });
+            }
+            const eventId = `fedapay_${ev.entity.id}`;
+            const { error: eventError } = await db.from("payment_events").insert({
+              id: eventId, type: "fedapay.transaction.approved.marketplace_v2", payload: ev as never,
+            });
+            if (eventError && eventError.code !== "23505") {
+              console.error("Marketplace v2 event persistence failed", eventError.message);
+              return new Response("retry", { status: 500 });
+            }
+            const { error: settleError } = await db.rpc("mp_finalize_fedapay_payment", {
+              p_order_id: orderId, p_payment_attempt_id: attemptId,
+              p_provider_reference: String(ev.entity.id), p_amount_minor: amount,
+              p_currency: "XOF", p_event_id: eventId,
+            });
+            if (settleError) {
+              if (!eventError) await db.from("payment_events").delete().eq("id", eventId);
+              console.error("Marketplace v2 settlement failed", settleError.message);
               return new Response("retry", { status: 500 });
             }
             return new Response("ok");
