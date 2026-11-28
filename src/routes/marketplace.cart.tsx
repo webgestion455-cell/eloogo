@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { marketplaceGuestToken } from "@/modules/marketplace/guest";
 import { ArrowLeft, ShoppingBag, Trash2 } from "lucide-react";
 type CartData={items:Array<{id:string;productSlug:string|null;productTitle:string;storeName:string|null;quantity:number;unitPriceMinor:string;lineTotalMinor:string;currency:string;available:boolean}>;subtotalMinor:string|number;currency:string|null};
-function guestToken(){const key="eloogo_marketplace_guest";let token=localStorage.getItem(key)||"";if(!/^[A-Za-z0-9_-]{32,160}$/.test(token)){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(key,token);}return token;}
+function guestToken(){return marketplaceGuestToken();}$/.test(token)){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(key,token);}return token;}
 function money(amount:string|number,currency:string){const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(Number(amount)/(10**d));}
 export const Route=createFileRoute("/marketplace/cart")({component:CartPage,head:()=>({meta:[{title:"Mon panier — ElooGo Marketplace"}]})});
 function CartPage(){const [data,setData]=useState<CartData>({items:[],subtotalMinor:0,currency:null});const [loading,setLoading]=useState(true);const [error,setError]=useState("");
