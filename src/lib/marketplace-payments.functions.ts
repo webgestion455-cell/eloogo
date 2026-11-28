@@ -26,7 +26,12 @@ async function marketplaceFedaPayReady() {
       headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
       signal: AbortSignal.timeout(8000),
     });
-    return response.ok;
+    if (!response.ok) return false;
+    // Keep the shared provider registry in sync with this successful read-only check.
+    await supabaseAdmin.from("payment_providers")
+      .update({ api_status: "connected", last_error: null })
+      .eq("id", "fedapay");
+    return true;
   } catch {
     return false;
   }
