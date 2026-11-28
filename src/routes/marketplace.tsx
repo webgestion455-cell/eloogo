@@ -79,7 +79,7 @@ function MarketplacePage() {
     setStores(initial.stores);
     setCategories(initial.categories);
     setHasMore(initial.products.length >= 60);
-  }, [initial.products, initial.stores]);
+  }, [initial.products, initial.stores, initial.categories]);
   useEffect(() => {
     setMinPrice(routeSearch.minPrice);
     setMaxPrice(routeSearch.maxPrice);
