@@ -13,9 +13,11 @@ Last updated: 2026-11-28
 - Server-only seller onboarding using an atomic, service-role-only database RPC.
 - Server-only product draft creation with verified ownership and category checks.
 - Server-only cart item API for authenticated buyers and guests, with hashed guest session credentials, single active cart per buyer, currency consistency, product/seller eligibility checks and atomic item upserts.
+- Cart read and item removal APIs scoped to the authenticated buyer or hashed guest session; prices are re-read from the database and totals use exact integer arithmetic.
 - Atomic cart-item database RPC checks published product/store state and available inventory; no client-supplied prices are accepted.
+- Atomic product creation creates a default variant and inventory row together, so newly created products can be stocked and added to carts.
 - Atomic inventory reservation, retry idempotency (including concurrent first-attempt races via transaction advisory lock) and reservation finalization RPCs.
-- Five uniquely versioned migrations after the repository's existing migration history, including atomic cart writes.
+- Six uniquely versioned migrations after the repository's existing migration history, including atomic cart writes and product/variant/inventory creation.
 - Tests authored for commission calculation, country readiness and currency formatting.
 
 ## Not yet production-ready
@@ -23,6 +25,7 @@ Last updated: 2026-11-28
 - The migration set has not been applied to Supabase.
 - Tests, lint, TypeScript and production build have not been executed.
 - Public marketplace routes and responsive UI have not yet been implemented.
+- Checkout quote/commit flow and atomic parent-order/seller-order creation have not yet been implemented.
 - Checkout orchestration, provider payment adapters and verified webhook processing remain outstanding.
 - Ledger posting and payout settlement workflow remain outstanding.
 - Carrier adapters, buyer address book, delivery pricing and proof of delivery remain outstanding.
