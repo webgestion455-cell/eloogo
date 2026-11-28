@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BadgeCheck, Heart, MapPin, Package, Search, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { getMarketplaceCatalog, getMarketplaceStores } from "@/lib/marketplace.functions";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
@@ -191,6 +192,7 @@ function MarketplacePage() {
 
         <form onSubmit={(event) => {
           event.preventDefault();
+          if (minPrice.trim() && maxPrice.trim() && Number(minPrice) > Number(maxPrice)) { toast.error("Le prix minimum doit être inférieur au prix maximum."); return; }
           updateSearch({
             minPrice: minPrice.trim(), maxPrice: maxPrice.trim(),
             available: availableOnly ? "1" : "",
@@ -245,6 +247,7 @@ function MarketplacePage() {
                 <div className="p-3 sm:p-4">
                   <h3 className="line-clamp-2 min-h-10 text-sm font-medium leading-5">{product.title}</h3>
                   <p className="mt-2 text-base font-semibold text-primary">{money(product.amount, product.currency)}</p>
+                  <p className={"mt-1 text-xs font-medium " + (product.available ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>{product.available ? "Disponible" : "Indisponible"}</p>
                   <p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{product.tenantName}</p>
                 </div>
               </ProductLink>
@@ -256,7 +259,7 @@ function MarketplacePage() {
                     ? <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>
                     : <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>}
                 </div>
-                <MarketplaceAddToCart productId={product.id} compact disabled={product.amount == null} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0 }} />
+                <MarketplaceAddToCart productId={product.id} compact disabled={product.amount == null || !product.available} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0 }} />
               </div>
             </article>
           ))}
