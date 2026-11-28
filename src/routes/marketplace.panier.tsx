@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-export const Route = createFileRoute("/marketplace/panier")({ component: MarketplaceCartPage });
+export const Route = createFileRoute("/marketplace/panier")({ head: () => ({ meta: [{ title: "Mon panier — ElooGo Marketplace" }, { name: "robots", content: "noindex" }] }), component: MarketplaceCartPage });
 type CartLine = { product_id:string; quantity:number; tenant_id:string|null; seller_id:string|null; title:string; price:number; currency:string; image:string; seller_name:string; seller_slug:string; source_type:string; shipping_fee:number; available_quantity?:number|null; available?:boolean };
 const GUEST_CART_KEY = "eloogo_marketplace_guest_cart";
 const CHECKOUT_DRAFT_KEY = "eloogo_marketplace_checkout_draft";
