@@ -5,7 +5,7 @@ export async function getMarketplaceAdminOverview(request:Request){const db=awai
  db.from("mp_seller_accounts").select("id,display_name,seller_kind,country_code,status,verification_status,created_at,store:mp_stores(id,name,slug,status)").order("created_at",{ascending:false}).limit(100),
  db.from("mp_seller_applications").select("id,user_id,seller_kind,country_code,display_name,legal_name,store_name,store_slug,description,status,created_at").order("created_at",{ascending:false}).limit(100),
  db.from("mp_products").select("id,title,slug,product_status,price_minor,currency,created_at,store:mp_stores(id,name,seller:mp_seller_accounts(id,display_name,status,verification_status))").in("product_status",["draft","pending_review","suspended"]).order("created_at",{ascending:false}).limit(100),
- db.from("mp_orders").select("id,order_number,buyer_email,currency,grand_total_minor,status,placed_at").order("placed_at",{ascending:false}).limit(100),
+ db.from("mp_orders").select("id,order_number,buyer_email,currency,grand_total_minor,status,placed_at,payment_attempts:mp_payment_attempts(status,provider_reference)").order("placed_at",{ascending:false}).limit(100),
  db.from("mp_seller_payouts").select("id,seller_account_id,currency,amount_minor,status,payout_method,requested_at").order("requested_at",{ascending:false}).limit(100),
  db.from("mp_return_requests").select("id,order_id,seller_order_id,reason_code,buyer_message,status,created_at").order("created_at",{ascending:false}).limit(100),
  db.from("mp_refunds").select("id,order_id,seller_order_id,return_request_id,amount_minor,currency,status,provider_reference,reason_code,created_at").order("created_at",{ascending:false}).limit(100),
