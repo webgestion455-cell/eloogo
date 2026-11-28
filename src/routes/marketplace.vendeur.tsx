@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 const nextOrderActions:Record<string,string[]>={pending:["confirmed","cancelled"],confirmed:["processing","cancelled"],processing:["ready_to_ship","cancelled"],ready_to_ship:["shipped","cancelled"],shipped:["delivered"],delivered:[],cancelled:[]};
 const marketplaceStatus=(s:string)=>({pending:"En attente",confirmed:"Confirmée",processing:"En préparation",ready_to_ship:"Prête à expédier",shipped:"Expédiée",delivered:"Livrée",cancelled:"Annulée",disputed:"En litige",draft:"Brouillon",published:"En ligne",rejected:"Refusé",archived:"Archivé"} as Record<string,string>)[s]??s;
-export const Route=createFileRoute("/marketplace/vendeur")({component:SellerWorkspace});
+export const Route=createFileRoute("/marketplace/vendeur")({head:()=>({meta:[{title:"Espace vendeur — ElooGo Marketplace"},{name:"robots",content:"noindex"}]}),component:SellerWorkspace});
 function SellerWorkspace(){
  const navigate=useNavigate();
  const [dashboard,setDashboard]=useState<any>(null),[application,setApplication]=useState<any>(null),[products,setProducts]=useState<any[]>([]),[orders,setOrders]=useState<any[]>([]),[reviews,setReviews]=useState<any[]>([]),[tab,setTab]=useState("overview"),[busy,setBusy]=useState(false);
