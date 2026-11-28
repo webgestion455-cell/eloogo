@@ -28,10 +28,10 @@ async function marketplaceFedaPayReady() {
     });
     if (!response.ok) return false;
     // Keep the shared provider registry in sync with this successful read-only check.
-    await supabaseAdmin.from("payment_providers")
+    const { error: registryError } = await supabaseAdmin.from("payment_providers")
       .update({ api_status: "connected", last_error: null })
       .eq("id", "fedapay");
-    return true;
+    return !registryError;
   } catch {
     return false;
   }
