@@ -92,12 +92,15 @@ function MarketplaceBuyerAccount() {
         const tenant = row.tenants;
         const rawImage = String(data.image_url ?? data.image ?? "");
         const image = rawImage.startsWith("https://") ? rawImage : rawImage.startsWith("/api/public/media/") ? "https://eloogo.app" + rawImage : rawImage.startsWith(String(row.tenant_id) + "/") ? "https://eloogo.app/api/public/media/" + rawImage : "";
+        const rawQuantity = data.quantity;
+        const quantity = rawQuantity == null || rawQuantity === "" ? null : Number(rawQuantity);
+        const available = quantity == null ? ["en stock", "disponible"].includes(String(row.status ?? "").toLocaleLowerCase("fr")) : Number.isFinite(quantity) && quantity > 0;
         return [String(row.id), {
           id: String(row.id), sourceType: "eloogo", tenantId: String(row.tenant_id), sellerId: null,
           title: String(row.title ?? "Produit"), amount: row.amount == null ? null : Number(row.amount),
           currency: String(data.currency ?? tenant?.currency ?? "XOF"), image,
           tenantName: String(tenant?.name ?? "Boutique ElooGo"), tenantSlug: String(tenant?.slug ?? ""),
-          category: String(data.category ?? ""), available: true,
+          category: String(data.category ?? ""), quantity, available,
         }];
       }));
       const externalById = new Map((externalProducts.data ?? []).map((row: any) => {
@@ -107,7 +110,7 @@ function MarketplaceBuyerAccount() {
           id: String(row.id), sourceType: "external", tenantId: null, sellerId: String(seller?.id ?? ""),
           title: String(row.title ?? "Produit"), amount: Number(row.price), currency: String(row.currency ?? "XOF"), image,
           tenantName: String(seller?.store_name ?? "Boutique partenaire"), tenantSlug: String(seller?.store_slug ?? ""),
-          category: String(row.category ?? ""), available: Number(row.quantity ?? 0) > 0,
+          category: String(row.category ?? ""), quantity: Number(row.quantity ?? 0), available: Number(row.quantity ?? 0) > 0,
         }];
       }));
       const mapped = saved.map((row: any) => tenantById.get(String(row.product_id)) ?? externalById.get(String(row.product_id))).filter(Boolean);
