@@ -46,7 +46,7 @@ export function MarketplaceFavouritesProvider({ children }: { children: ReactNod
       if (!insertError) remoteIds.add(row.productId);
     }
     const remaining = local.filter((row) => !remoteIds.has(row.productId));
-    if (remaining.length) writeGuestFavourites(remaining);
+    if (remaining.length) localStorage.setItem(GUEST_FAVOURITES_KEY, JSON.stringify(remaining));
     else localStorage.removeItem(GUEST_FAVOURITES_KEY);
     setIds(remoteIds);
   }, []);
