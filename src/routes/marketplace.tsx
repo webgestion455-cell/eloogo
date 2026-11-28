@@ -52,9 +52,7 @@ const money = (amount: number | null, currency: string) => amount == null
   : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(amount) + " " + currency;
 
 function ProductLink({ product, children, className }: { product: any; children: React.ReactNode; className?: string }) {
-  return product.sourceType === "external"
-    ? <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className={className}>{children}</Link>
-    : <Link to="/s/$slug/produit/$productId" params={{ slug: product.tenantSlug, productId: product.id }} className={className}>{children}</Link>;
+  return <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className={className}>{children}</Link>;
 }
 
 function MarketplacePage() {
