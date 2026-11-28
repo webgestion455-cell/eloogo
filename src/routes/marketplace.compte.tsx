@@ -201,7 +201,7 @@ function MarketplaceBuyerAccount() {
                           </Link>
                         )}
                         <MarketplaceFavouriteButton productId={product.id} tenantId={product.tenantId} sellerId={product.sellerId} onToggle={() => void load()} />
-                        <div className="border-t p-3"><MarketplaceAddToCart productId={product.id} compact disabled={!product.available || product.amount == null} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0 }} /></div>
+                        <div className="border-t p-3"><MarketplaceAddToCart productId={product.id} compact disabled={!product.available || product.amount == null} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0, available_quantity: product.quantity, available: product.available }} /></div>
                       </article>
                     ))}
                   </div>
