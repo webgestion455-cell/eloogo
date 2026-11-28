@@ -69,26 +69,36 @@ export const getMarketplaceStores = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: sellers, error } = await (supabaseAdmin as any)
       .from("marketplace_sellers")
-      .select("id,tenant_id,seller_type,store_name,store_slug,description,logo_url,banner_url,country,city,verified_at,created_at")
+      .select("id,tenant_id,seller_type,store_name,store_slug,description,logo_url,banner_url,country,city,verified_at,created_at,status")
       .eq("status", "active")
       .order("created_at", { ascending: false })
-      .limit(40);
+      .limit(100);
     if (error) {
       console.error("Marketplace storefront discovery failed:", error);
       throw new Error("marketplace_stores_unavailable");
     }
     const tenantIds = [...new Set((sellers ?? []).filter((seller: any) => seller.seller_type === "eloogo" && seller.tenant_id).map((seller: any) => String(seller.tenant_id)))];
-    let visibleTenantIds = new Set<string>();
-    if (tenantIds.length) {
-      const [{ data: tenants }, { data: sites }] = await Promise.all([
-        (supabaseAdmin as any).from("tenants").select("id").in("id", tenantIds).eq("status", "active"),
-        (supabaseAdmin as any).from("sites").select("tenant_id").in("tenant_id", tenantIds).not("published", "is", null),
-      ]);
-      const publishedIds = new Set((sites ?? []).map((site: any) => String(site.tenant_id)));
-      visibleTenantIds = new Set((tenants ?? []).map((tenant: any) => String(tenant.id)).filter((id: string) => publishedIds.has(id)));
+    const externalSellerIds = (sellers ?? []).filter((seller: any) => seller.seller_type === "external").map((seller: any) => String(seller.id));
+    const [tenantResult, siteResult, tenantProductsResult, externalProductsResult] = await Promise.all([
+      tenantIds.length ? (supabaseAdmin as any).from("tenants").select("id,sector,status").in("id", tenantIds).eq("status", "active") : Promise.resolve({ data: [], error: null }),
+      tenantIds.length ? (supabaseAdmin as any).from("sites").select("tenant_id").in("tenant_id", tenantIds).not("published", "is", null) : Promise.resolve({ data: [], error: null }),
+      tenantIds.length ? (supabaseAdmin as any).from("records").select("tenant_id").in("tenant_id", tenantIds).eq("kind", "product").eq("is_public", true) : Promise.resolve({ data: [], error: null }),
+      externalSellerIds.length ? (supabaseAdmin as any).from("marketplace_external_products").select("seller_id").in("seller_id", externalSellerIds).eq("status", "published") : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (tenantResult.error || siteResult.error || tenantProductsResult.error || externalProductsResult.error) {
+      throw new Error("marketplace_stores_unavailable");
     }
+    const activeTenants = new Set((tenantResult.data ?? []).map((row: any) => String(row.id)));
+    const publishedSites = new Set((siteResult.data ?? []).map((row: any) => String(row.tenant_id)));
+    const publicCatalogs = new Set((tenantProductsResult.data ?? []).map((row: any) => String(row.tenant_id)));
+    const externalCatalogs = new Set((externalProductsResult.data ?? []).map((row: any) => String(row.seller_id)));
     return (sellers ?? [])
-      .filter((seller: any) => seller.seller_type === "external" || visibleTenantIds.has(String(seller.tenant_id)))
+      .filter((seller: any) => seller.seller_type === "external"
+        ? externalCatalogs.has(String(seller.id))
+        : seller.seller_type === "eloogo" && seller.tenant_id
+          && activeTenants.has(String(seller.tenant_id))
+          && publishedSites.has(String(seller.tenant_id))
+          && publicCatalogs.has(String(seller.tenant_id)))
       .slice(0, data.limit)
       .map((seller: any) => ({
         id: String(seller.id),
@@ -175,6 +185,7 @@ export const getMarketplaceStorefront = createServerFn({ method: "GET" })
           status: String(row.status ?? ""), createdAt: String(row.created_at ?? ""),
         };
       });
+      if (!products.length) return null;
       return { seller: safeSeller, products };
     }
 
@@ -197,6 +208,7 @@ export const getMarketplaceStorefront = createServerFn({ method: "GET" })
       quantity: Number(row.quantity ?? 0), available: Number(row.quantity ?? 0) > 0,
       status: String(row.status ?? ""), createdAt: String(row.created_at ?? ""),
     }));
+    if (!products.length) return null;
     return { seller: safeSeller, products };
   });
 
