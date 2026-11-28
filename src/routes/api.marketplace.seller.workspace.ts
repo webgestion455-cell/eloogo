@@ -1,0 +1,3 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { getMarketplaceSellerWorkspace } from "@/modules/marketplace/seller.workspace.service.server";
+export const Route=createFileRoute("/api/marketplace/seller/workspace")({server:{handlers:{GET:async({request})=>{try{return Response.json(await getMarketplaceSellerWorkspace(request),{headers:{"Cache-Control":"no-store"}});}catch(e){const code=e instanceof Error?e.message:"MARKETPLACE_SELLER_WORKSPACE_FAILED";const status=code==="MARKETPLACE_AUTH_REQUIRED"||code==="MARKETPLACE_AUTH_INVALID"?401:503;return Response.json({error:code},{status,headers:{"Cache-Control":"no-store"}});}}}}});
