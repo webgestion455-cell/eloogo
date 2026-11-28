@@ -5,8 +5,6 @@ async function identity(request:Request,db:SupabaseClient<any>){const token=/^Be
 async function sellerFor(userId:string,db:SupabaseClient<any>){const {data,error}=await db.from("mp_seller_accounts").select("id,status,verification_status").eq("owner_user_id",userId).maybeSingle();if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");if(!data)throw new Error("MARKETPLACE_SELLER_NOT_FOUND");return data;}
 const payoutSchema=z.object({amountMinor:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),currency:z.string().regex(/^[A-Z]{3}$/),payoutMethod:z.string().trim().min(2).max(40),idempotencyKey:z.string().min(16).max(160)});
 export async function requestMarketplacePayout(request:Request,input:unknown){const v=payoutSchema.parse(input),db=await admin(),userId=await identity(request,db),seller=await sellerFor(userId,db);if(seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
- const {data:entries,error}=await db.from("mp_ledger_entries").select("direction,amount_minor,currency,account_kind").eq("seller_order_id","00000000-0000-0000-0000-000000000000"); // replaced below with seller-order scoped balance
- if(error)throw new Error("MARKETPLACE_BALANCE_LOOKUP_FAILED");
  const {data:orders,error:oe}=await db.from("mp_seller_orders").select("id,currency,seller_net_minor,status").eq("seller_account_id",seller.id).eq("currency",v.currency).in("status",["delivered"]);
  if(oe)throw new Error("MARKETPLACE_BALANCE_LOOKUP_FAILED");
  const orderIds=(orders??[]).map((o:any)=>o.id);if(!orderIds.length)throw new Error("MARKETPLACE_NO_AVAILABLE_BALANCE");
