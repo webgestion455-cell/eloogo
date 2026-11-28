@@ -3,7 +3,7 @@ begin;
 create or replace function public.mp_finalize_fedapay_payment(
  p_order_id uuid,p_payment_attempt_id uuid,p_provider_reference text,p_amount_minor bigint,p_currency char(3),p_event_id text
 ) returns boolean
-language plpgsql security definer set search_path=pg_catalog,public as $$
+language plpgsql security definer set search_path=pg_catalog,public as $mp$
 declare v_order public.mp_orders;v_attempt public.mp_payment_attempts;v_seller_order public.mp_seller_orders;
 begin
  if auth.role()<>'service_role' then raise exception 'marketplace_service_role_required';end if;
@@ -44,7 +44,7 @@ begin
     from public.mp_order_items oi join public.mp_seller_orders so on so.id=oi.seller_order_id join public.mp_stores st on st.id=so.store_id where so.order_id=v_order.id)))
  on conflict(order_id) do nothing;
  return true;
-end;$;
+end;$mp$;
 revoke all on function public.mp_finalize_fedapay_payment(uuid,uuid,text,bigint,char,text) from public,anon,authenticated;
 grant execute on function public.mp_finalize_fedapay_payment(uuid,uuid,text,bigint,char,text) to service_role;
 commit;
