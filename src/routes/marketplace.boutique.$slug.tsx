@@ -101,15 +101,10 @@ function MarketplaceStorePage() {
               {visibleProducts.length ? (
                 <div className="marketplace-product-grid mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
                   {visibleProducts.map((product) => {
-                    const productLink = product.sourceType === "external"
-                      ? <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className="block">
-                          <div className="aspect-square overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-9 w-9 text-muted-foreground/50" /></div>}</div>
-                          <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-base font-semibold text-primary">{product.price == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.price) + " " + product.currency}</p><p className="mt-2 text-xs text-muted-foreground">{product.available ? "Disponible" : "Indisponible"}</p></div>
-                        </Link>
-                      : <Link to="/s/$slug/produit/$productId" params={{ slug: seller.storeSlug, productId: product.id }} className="block">
-                          <div className="aspect-square overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-9 w-9 text-muted-foreground/50" /></div>}</div>
-                          <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-base font-semibold text-primary">{product.price == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.price) + " " + product.currency}</p><p className="mt-2 text-xs text-muted-foreground">{product.available ? "Disponible" : "Indisponible"}</p></div>
-                        </Link>;
+                    const productLink = <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className="block">
+                      <div className="aspect-square overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-9 w-9 text-muted-foreground/50" /></div>}</div>
+                      <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-base font-semibold text-primary">{product.price == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.price) + " " + product.currency}</p><p className="mt-2 text-xs text-muted-foreground">{product.available ? "Disponible" : "Indisponible"}</p></div>
+                    </Link>
                     return (
                       <article key={product.id} className="group relative min-w-0 overflow-hidden rounded-2xl border bg-card shadow-soft">
                         {productLink}
