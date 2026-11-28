@@ -180,6 +180,12 @@ function MarketplaceBuyerAccount() {
                         <div><p className="text-xs text-muted-foreground">Total de la commande</p><p className="mt-1 text-lg font-semibold text-primary">{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Number(order.total))} {order.currency}</p><p className="mt-1 text-xs text-muted-foreground">{order.marketplace_seller_orders?.length ?? 0} boutique(s)</p></div>
                         <Button asChild variant="outline" className="min-h-10 rounded-full"><Link to="/marketplace/commande/$orderId" params={{ orderId: order.id }}>Détails et suivi <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
                       </div>
+                      {(order.marketplace_seller_orders ?? []).flatMap((sellerOrder: any) => sellerOrder.marketplace_shipments ?? []).filter((shipment: any) => shipment.tracking_number).map((shipment: any, index: number) => (
+                        <div key={order.id + "-tracking-" + index} className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs">
+                          <PackageCheck className="h-4 w-4 text-primary" /><span className="font-medium">{shipment.carrier || "Transporteur"} · {shipment.tracking_number}</span>
+                          {shipment.tracking_url && <a href={shipment.tracking_url} target="_blank" rel="noreferrer" className="font-semibold text-primary underline">Suivre le colis</a>}
+                        </div>
+                      ))}
                     </article>
                   ))}
                   {!orders.length && <div className="rounded-3xl border border-dashed bg-card px-6 py-14 text-center"><PackageCheck className="mx-auto h-9 w-9 text-muted-foreground" /><h2 className="mt-4 font-semibold">Aucune commande pour le moment</h2><p className="mt-2 text-sm text-muted-foreground">Vos commandes et leurs informations de suivi apparaîtront ici.</p><Button asChild className="mt-5 rounded-full"><Link to="/marketplace">Explorer le catalogue</Link></Button></div>}
