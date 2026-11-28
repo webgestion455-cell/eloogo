@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as MarketplaceVendreRouteImport } from './routes/marketplace.vendre'
 import { Route as MarketplacePanierRouteImport } from './routes/marketplace.panier'
+import { Route as MarketplaceCheckoutRouteImport } from './routes/marketplace.checkout'
+import { Route as MarketplaceCompteRouteImport } from './routes/marketplace.compte'
 import { Route as MarketplaceVendeurRouteImport } from './routes/marketplace.vendeur'
 import { Route as MarketplaceAdministrationRouteImport } from './routes/marketplace.administration'
 import { Route as MarketplaceProductRouteImport } from './routes/marketplace.p.$productId'
@@ -83,6 +85,8 @@ import { Route as AuthenticatedAppSlugMKindRouteImport } from './routes/_authent
 const MarketplaceRoute = MarketplaceRouteImport.update({ id: '/marketplace', path: '/marketplace', getParentRoute: () => rootRouteImport } as any)
 const MarketplaceVendreRoute = MarketplaceVendreRouteImport.update({ id: '/marketplace/vendre', path: '/marketplace/vendre', getParentRoute: () => rootRouteImport } as any)
 const MarketplacePanierRoute = MarketplacePanierRouteImport.update({ id: '/marketplace/panier', path: '/marketplace/panier', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceCheckoutRoute = MarketplaceCheckoutRouteImport.update({ id: '/marketplace/checkout', path: '/marketplace/checkout', getParentRoute: () => rootRouteImport } as any)
+const MarketplaceCompteRoute = MarketplaceCompteRouteImport.update({ id: '/marketplace/compte', path: '/marketplace/compte', getParentRoute: () => rootRouteImport } as any)
 const MarketplaceVendeurRoute = MarketplaceVendeurRouteImport.update({ id: '/marketplace/vendeur', path: '/marketplace/vendeur', getParentRoute: () => rootRouteImport } as any)
 const MarketplaceAdministrationRoute = MarketplaceAdministrationRouteImport.update({ id: '/marketplace/administration', path: '/marketplace/administration', getParentRoute: () => rootRouteImport } as any)
 const MarketplaceProductRoute = MarketplaceProductRouteImport.update({ id: '/marketplace/p/$productId', path: '/marketplace/p/$productId', getParentRoute: () => rootRouteImport } as any)
@@ -411,6 +415,8 @@ export interface FileRoutesByFullPath {
   '/marketplace': typeof MarketplaceRoute
   '/marketplace/vendre': typeof MarketplaceVendreRoute
   '/marketplace/panier': typeof MarketplacePanierRoute
+  '/marketplace/checkout': typeof MarketplaceCheckoutRoute
+  '/marketplace/compte': typeof MarketplaceCompteRoute
   '/marketplace/vendeur': typeof MarketplaceVendeurRoute
   '/marketplace/administration': typeof MarketplaceAdministrationRoute
   '/marketplace/p/$productId': typeof MarketplaceProductRoute
@@ -484,6 +490,16 @@ export interface FileRoutesByFullPath {
   '/app/$slug/m/$kind': typeof AuthenticatedAppSlugMKindRoute
 }
 export interface FileRoutesByTo {
+  '/marketplace': typeof MarketplaceRoute
+  '/marketplace/vendre': typeof MarketplaceVendreRoute
+  '/marketplace/panier': typeof MarketplacePanierRoute
+  '/marketplace/checkout': typeof MarketplaceCheckoutRoute
+  '/marketplace/compte': typeof MarketplaceCompteRoute
+  '/marketplace/vendeur': typeof MarketplaceVendeurRoute
+  '/marketplace/administration': typeof MarketplaceAdministrationRoute
+  '/marketplace/p/$productId': typeof MarketplaceProductRoute
+  '/marketplace/commande/$orderId': typeof MarketplaceOrderRoute
+  '/marketplace/boutique/$slug': typeof MarketplaceBoutiqueRoute
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/contact': typeof ContactRoute
@@ -545,6 +561,8 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/marketplace/checkout': typeof MarketplaceCheckoutRoute
+  '/marketplace/compte': typeof MarketplaceCompteRoute
   '/marketplace': typeof MarketplaceRoute
   '/marketplace/vendre': typeof MarketplaceVendreRoute
   '/marketplace/panier': typeof MarketplacePanierRoute
@@ -617,6 +635,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/marketplace'
+    | '/marketplace/checkout'
+    | '/marketplace/compte'
     | '/marketplace/vendre'
     | '/marketplace/panier'
     | '/marketplace/vendeur'
@@ -686,6 +706,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/marketplace'
+    | '/marketplace/checkout'
+    | '/marketplace/compte'
     | '/marketplace/vendre'
     | '/marketplace/panier'
     | '/marketplace/vendeur'
@@ -813,6 +835,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   MarketplaceRoute: typeof MarketplaceRoute
+  MarketplaceCheckoutRoute: typeof MarketplaceCheckoutRoute
+  MarketplaceCompteRoute: typeof MarketplaceCompteRoute
   MarketplaceVendreRoute: typeof MarketplaceVendreRoute
   MarketplacePanierRoute: typeof MarketplacePanierRoute
   MarketplaceVendeurRoute: typeof MarketplaceVendeurRoute
@@ -870,6 +894,20 @@ declare module '@tanstack/react-router' {
       path: '/marketplace/panier'
       fullPath: '/marketplace/panier'
       preLoaderRoute: typeof MarketplacePanierRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/checkout': {
+      id: '/marketplace/checkout'
+      path: '/marketplace/checkout'
+      fullPath: '/marketplace/checkout'
+      preLoaderRoute: typeof MarketplaceCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace/compte': {
+      id: '/marketplace/compte'
+      path: '/marketplace/compte'
+      fullPath: '/marketplace/compte'
+      preLoaderRoute: typeof MarketplaceCompteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/marketplace/vendeur': {
@@ -1387,6 +1425,8 @@ const AuthenticatedRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   MarketplaceRoute: MarketplaceRoute,
+  MarketplaceCheckoutRoute: MarketplaceCheckoutRoute,
+  MarketplaceCompteRoute: MarketplaceCompteRoute,
   MarketplaceVendreRoute: MarketplaceVendreRoute,
   MarketplacePanierRoute: MarketplacePanierRoute,
   MarketplaceVendeurRoute: MarketplaceVendeurRoute,
