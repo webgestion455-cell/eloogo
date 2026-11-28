@@ -199,3 +199,105 @@ export const getMarketplaceStorefront = createServerFn({ method: "GET" })
     }));
     return { seller: safeSeller, products };
   });
+
+
+const productDetailsInputSchema = z.object({
+  productId: z.string().uuid(),
+});
+
+export const getMarketplaceProductDetails = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => productDetailsInputSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const publicImage = (value: unknown, tenantId?: string | null) => {
+      if (typeof value !== "string") return "";
+      const raw = value.trim();
+      if (raw.startsWith("https://")) return raw;
+      if (raw.startsWith("/api/public/media/")) return "https://eloogo.app" + raw;
+      if (tenantId && raw.startsWith(tenantId + "/")) return "https://eloogo.app/api/public/media/" + raw;
+      return "";
+    };
+
+    const { data: external, error: externalError } = await (supabaseAdmin as any)
+      .from("marketplace_external_products")
+      .select("id,title,description,category,price,compare_at_price,currency,image_urls,quantity,sku,weight_grams,created_at,seller_id")
+      .eq("id", data.productId)
+      .eq("status", "published")
+      .maybeSingle();
+    if (externalError) {
+      console.error("Marketplace product lookup failed:", externalError);
+      throw new Error("marketplace_product_unavailable");
+    }
+
+    if (external) {
+      const { data: seller, error: sellerError } = await (supabaseAdmin as any)
+        .from("marketplace_sellers")
+        .select("id,store_name,store_slug,description,city,country,contact_phone,shipping_fee,logo_url,verified_at,status")
+        .eq("id", external.seller_id)
+        .eq("status", "active")
+        .maybeSingle();
+      if (sellerError || !seller) return null;
+      const images = Array.isArray(external.image_urls) ? [...new Set(external.image_urls.map((url: unknown) => publicImage(url)).filter(Boolean))] : [];
+      const quantity = Number(external.quantity ?? 0);
+      return {
+        id: String(external.id), sourceType: "external", tenantId: null, sellerId: String(seller.id),
+        title: String(external.title ?? "Produit"), description: String(external.description ?? ""),
+        category: String(external.category ?? ""), price: Number(external.price),
+        compareAtPrice: external.compare_at_price == null ? null : Number(external.compare_at_price),
+        currency: String(external.currency ?? "XOF"), images, quantity, available: quantity > 0,
+        sku: String(external.sku ?? ""), weightGrams: external.weight_grams == null ? null : Number(external.weight_grams),
+        createdAt: String(external.created_at ?? ""),
+        seller: {
+          id: String(seller.id), storeName: String(seller.store_name), storeSlug: String(seller.store_slug),
+          description: String(seller.description ?? ""), city: String(seller.city ?? ""), country: String(seller.country ?? ""),
+          contactPhone: String(seller.contact_phone ?? ""), shippingFee: Number(seller.shipping_fee ?? 0),
+          logoUrl: publicImage(seller.logo_url), verifiedAt: seller.verified_at == null ? null : String(seller.verified_at),
+          sellerType: "external",
+        },
+      };
+    }
+
+    const { data: record, error: recordError } = await (supabaseAdmin as any)
+      .from("records")
+      .select("id,tenant_id,title,amount,data,status,created_at")
+      .eq("id", data.productId)
+      .eq("kind", "product")
+      .eq("is_public", true)
+      .maybeSingle();
+    if (recordError) {
+      console.error("Marketplace ElooGo product lookup failed:", recordError);
+      throw new Error("marketplace_product_unavailable");
+    }
+    if (!record) return null;
+
+    const [{ data: tenant }, { data: site }, { data: seller }] = await Promise.all([
+      (supabaseAdmin as any).from("tenants").select("id,name,slug,currency,status,city,country").eq("id", record.tenant_id).eq("status", "active").maybeSingle(),
+      (supabaseAdmin as any).from("sites").select("id").eq("tenant_id", record.tenant_id).not("published", "is", null).limit(1).maybeSingle(),
+      (supabaseAdmin as any).from("marketplace_sellers").select("id,store_name,store_slug,description,city,country,contact_phone,shipping_fee,logo_url,verified_at,status").eq("tenant_id", record.tenant_id).eq("status", "active").maybeSingle(),
+    ]);
+    if (!tenant || !site || !seller) return null;
+    const fields = record.data && typeof record.data === "object" && !Array.isArray(record.data) ? record.data : {};
+    const imageValues = Array.isArray(fields.image_urls) ? fields.image_urls : Array.isArray(fields.images) ? fields.images : [fields.image_url ?? fields.image];
+    const images = [...new Set(imageValues.map((url: unknown) => publicImage(url, String(tenant.id))).filter(Boolean))];
+    const rawQuantity = fields.quantity;
+    const quantity = rawQuantity == null || rawQuantity === "" ? null : Number(rawQuantity);
+    const status = String(record.status ?? "").toLocaleLowerCase("fr");
+    const available = quantity == null ? ["en stock", "disponible"].includes(status) : Number.isFinite(quantity) && quantity > 0;
+    const rawPrice = record.amount ?? fields.price ?? null;
+    return {
+      id: String(record.id), sourceType: "eloogo", tenantId: String(tenant.id), sellerId: null,
+      title: String(record.title ?? "Produit"), description: String(fields.description ?? ""),
+      category: String(fields.category ?? ""), price: rawPrice == null ? null : Number(rawPrice),
+      compareAtPrice: fields.compare_at_price == null ? null : Number(fields.compare_at_price),
+      currency: String(fields.currency ?? tenant.currency ?? "XOF"), images, quantity, available,
+      sku: String(fields.sku ?? ""), weightGrams: fields.weight_grams == null ? null : Number(fields.weight_grams),
+      createdAt: String(record.created_at ?? ""),
+      seller: {
+        id: String(seller.id), storeName: String(seller.store_name ?? tenant.name), storeSlug: String(seller.store_slug ?? tenant.slug),
+        description: String(seller.description ?? ""), city: String(seller.city ?? tenant.city ?? ""), country: String(seller.country ?? tenant.country ?? ""),
+        contactPhone: String(seller.contact_phone ?? ""), shippingFee: Number(seller.shipping_fee ?? 0),
+        logoUrl: publicImage(seller.logo_url), verifiedAt: seller.verified_at == null ? null : String(seller.verified_at),
+        sellerType: "eloogo",
+      },
+    };
+  });
