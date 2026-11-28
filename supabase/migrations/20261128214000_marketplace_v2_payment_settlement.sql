@@ -35,8 +35,16 @@ begin
    on conflict(idempotency_key) do nothing;
   end if;
  end loop;
+ insert into public.mp_order_receipts(order_id,receipt_number,amount_minor,currency,receipt_data)
+ values(v_order.id,'EGR-'||to_char(now(),'YYMMDD')||'-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10)),v_order.grand_total_minor,v_order.currency,
+  jsonb_build_object('order_number',v_order.order_number,'buyer_email',v_order.buyer_email,'shipping_address',v_order.shipping_address,
+   'subtotal_minor',v_order.subtotal_minor,'shipping_total_minor',v_order.shipping_total_minor,'tax_total_minor',v_order.tax_total_minor,
+   'discount_total_minor',v_order.discount_total_minor,'grand_total_minor',v_order.grand_total_minor,'currency',v_order.currency,
+   'issued_at',now(),'items',(select coalesce(jsonb_agg(jsonb_build_object('store_name',st.name,'title',oi.product_title_snapshot,'sku',oi.sku_snapshot,'quantity',oi.quantity,'unit_price_minor',oi.unit_price_minor,'line_total_minor',oi.line_total_minor,'commission_rate_bps',oi.commission_rate_bps,'commission_minor',oi.commission_minor,'seller_net_minor',oi.seller_net_minor) order by oi.created_at), '[]'::jsonb)
+    from public.mp_order_items oi join public.mp_seller_orders so on so.id=oi.seller_order_id join public.mp_stores st on st.id=so.store_id where so.order_id=v_order.id)))
+ on conflict(order_id) do nothing;
  return true;
-end;$$;
+end;$;
 revoke all on function public.mp_finalize_fedapay_payment(uuid,uuid,text,bigint,char,text) from public,anon,authenticated;
 grant execute on function public.mp_finalize_fedapay_payment(uuid,uuid,text,bigint,char,text) to service_role;
 commit;
