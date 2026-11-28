@@ -45,6 +45,10 @@ function MarketplaceCheckoutPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [addressComplement, setAddressComplement] = useState("");
+  const [region, setRegion] = useState("");
+  const [addressSuggestions, setAddressSuggestions] = useState<any[]>([]);
+  const [addressSuggestBusy, setAddressSuggestBusy] = useState(false);
   const [city, setCity] = useState("");
   const [country, setCountry] = useState("Bénin");
   const [note, setNote] = useState("");
@@ -89,7 +93,7 @@ function MarketplaceCheckoutPage() {
             const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
             if (draft) {
               setName(draft.name ?? ""); setPhone(draft.phone ?? ""); setEmail(draft.email ?? "");
-              setAddress(draft.address ?? ""); setCity(draft.city ?? ""); setCountry(draft.country ?? "Bénin");
+              setAddress(draft.address ?? ""); setCity(draft.city ?? ""); setCountry(draft.country ?? "Bénin"); setAddressComplement(draft.addressComplement ?? ""); setRegion(draft.region ?? "");
               setNote(draft.note ?? ""); sessionStorage.removeItem(DRAFT_KEY);
             }
           } catch { /* Ignore an invalid guest draft. */ }
@@ -123,8 +127,23 @@ function MarketplaceCheckoutPage() {
   }, [navigate]);
 
   useEffect(() => {
+    if (address.trim().length < 3) { setAddressSuggestions([]); setAddressSuggestBusy(false); return; }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setAddressSuggestBusy(true);
+      try {
+        const response = await fetch("/api/geocode?q=" + encodeURIComponent(address.trim()) + "&lang=fr", { headers: { Accept: "application/geo+json, application/json" } });
+        if (!response.ok) throw new Error("geocoding_unavailable");
+        const payload = await response.json();
+        if (active) setAddressSuggestions(Array.isArray(payload.features) ? payload.features.slice(0,6) : []);
+      } catch { if (active) setAddressSuggestions([]); }
+      finally { if (active) setAddressSuggestBusy(false); }
+    }, 450);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [address]);
+  useEffect(() => {
     if (authenticated || loading || orderResult) return;
-    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name, phone, email, address, city, country, note })); }
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name, phone, email, address, addressComplement, region, city, country, note })); }
     catch { /* Session storage may be unavailable. */ }
   }, [authenticated, loading, orderResult, name, phone, email, address, city, country, note]);
 
@@ -163,7 +182,7 @@ function MarketplaceCheckoutPage() {
           ? await (supabase as any).rpc("marketplace_checkout_fedapay_idempotent", {
               p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
               p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim(),
-              p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
+              p_address: { address: address.trim(), complement: addressComplement.trim() || null, region: region.trim() || null, city: city.trim(), country: country.trim() },
               p_note: note.trim() || null, p_idempotency_key: key,
             })
           : await (supabase as any).rpc("marketplace_checkout_manual_idempotent", {
@@ -265,7 +284,7 @@ function MarketplaceCheckoutPage() {
                 <div className="mt-5 grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="buyer-name">Nom complet</Label><Input id="buyer-name" required autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Votre nom et prénom" /></div><div className="space-y-1.5"><Label htmlFor="buyer-phone">Téléphone</Label><Input id="buyer-phone" required autoComplete="tel" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+229…" /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="buyer-email">E-mail</Label><Input id="buyer-email" type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="vous@exemple.com" /></div></div>
               </section>
               <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">2</span><div><h2 className="font-semibold">Adresse de livraison</h2><p className="text-xs text-muted-foreground">Les frais sont établis par boutique et revérifiés au moment de la commande.</p></div></div>
-                <div className="mt-5 grid gap-4 sm:grid-cols-2"><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="shipping-address">Adresse</Label><Input id="shipping-address" required autoComplete="street-address" maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Quartier, rue, repère…" /></div><div className="space-y-1.5"><Label htmlFor="shipping-city">Ville</Label><Input id="shipping-city" required autoComplete="address-level2" maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Cotonou" /></div><div className="space-y-1.5"><Label htmlFor="shipping-country">Pays</Label><Input id="shipping-country" required autoComplete="country-name" maxLength={100} value={country} onChange={(e) => setCountry(e.target.value)} /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="delivery-note">Instructions (facultatif)</Label><Textarea id="delivery-note" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Repères, horaires ou consignes pour la livraison…" /></div></div>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2"><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="shipping-address">Adresse, quartier ou repère</Label><Input id="shipping-address" required autoComplete="street-address" maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Quartier, rue, repère géographique…" aria-autocomplete="list" aria-controls="shipping-address-suggestions" />{(addressSuggestBusy||addressSuggestions.length>0)&&<div id="shipping-address-suggestions" role="listbox" aria-label="Suggestions d’adresse" className="overflow-hidden rounded-xl border bg-card shadow-lg">{addressSuggestBusy&&<p className="px-3 py-2 text-xs text-muted-foreground">Recherche de localités…</p>}{addressSuggestions.map((feature:any,index:number)=>{const p=feature.properties??{};const line=[p.housenumber,p.street??p.name].filter(Boolean).join(" ");const locality=p.city??p.town??p.village??p.municipality??p.district??"";const label=[line||p.name,locality,p.state,p.country].filter(Boolean).join(", ");return <button key={String(p.osm_id??index)} type="button" role="option" onClick={()=>{setAddress(line||p.name||label);if(locality)setCity(locality);if(p.state)setRegion(p.state);if(p.country)setCountry(p.country);setAddressSuggestions([]);}} className="block min-h-11 w-full border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-muted">{label}</button>;})}</div>}<p className="text-[11px] text-muted-foreground">Suggestions géographiques gratuites lorsqu’elles sont disponibles. Vous pouvez toujours saisir l’adresse librement.</p></div><div className="space-y-1.5"><Label htmlFor="shipping-complement">Complément d’adresse</Label><Input id="shipping-complement" maxLength={180} value={addressComplement} onChange={(e)=>setAddressComplement(e.target.value)} placeholder="Immeuble, étage, repère…" /></div><div className="space-y-1.5"><Label htmlFor="shipping-region">Département / région</Label><Input id="shipping-region" maxLength={100} value={region} onChange={(e)=>setRegion(e.target.value)} placeholder="Littoral, Atlantique…" /></div><div className="space-y-1.5"><Label htmlFor="shipping-city">Ville / commune</Label><Input id="shipping-city" required autoComplete="address-level2" maxLength={100} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Cotonou" /></div><div className="space-y-1.5"><Label htmlFor="shipping-country">Pays</Label><Input id="shipping-country" required autoComplete="country-name" maxLength={100} value={country} onChange={(e) => setCountry(e.target.value)} /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="delivery-note">Instructions (facultatif)</Label><Textarea id="delivery-note" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Repères, horaires ou consignes pour la livraison…" /></div></div>
               </section>
               <section className="rounded-3xl border bg-card p-5 sm:p-7"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-sm font-bold text-primary">3</span><div><h2 className="font-semibold">Mode de paiement</h2><p className="text-xs text-muted-foreground">Seuls les moyens réellement activés et vérifiés par ElooGo sont proposés.</p></div></div>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
