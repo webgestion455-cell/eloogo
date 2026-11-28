@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Search, ShoppingCart, Store, UserRound, ShoppingBag, ArrowRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
-export function MarketplaceHeader({ query = "" }: { query?: string }) {
+export function MarketplaceHeader({ query = "", suggestions = [] }: { query?: string; suggestions?: string[] }) {
   const [cartCount, setCartCount] = useState(0);
   useEffect(() => {
     let active = true;
@@ -31,7 +31,7 @@ export function MarketplaceHeader({ query = "" }: { query?: string }) {
           </Link>
           <form action="/marketplace" method="get" className="marketplace-global-search marketplace-search-desktop" role="search">
             <Search className="h-4 w-4" aria-hidden="true" />
-            <input type="search" name="q" defaultValue={query} placeholder="Rechercher un produit, une boutique…" aria-label="Rechercher dans le Marketplace" />
+            <input type="search" name="q" list="marketplace-search-suggestions" defaultValue={query} placeholder="Rechercher un produit, une boutique…" aria-label="Rechercher dans le Marketplace" />
             <button type="submit">Rechercher</button>
           </form>
           <nav className="marketplace-global-actions" aria-label="Compte et achats">
@@ -45,9 +45,10 @@ export function MarketplaceHeader({ query = "" }: { query?: string }) {
         </div>
         <form action="/marketplace" method="get" className="marketplace-global-search marketplace-search-mobile" role="search">
           <Search className="h-4 w-4" aria-hidden="true" />
-          <input type="search" name="q" defaultValue={query} placeholder="Que recherchez-vous ?" aria-label="Rechercher dans le Marketplace" />
+          <input type="search" name="q" list="marketplace-search-suggestions" defaultValue={query} placeholder="Que recherchez-vous ?" aria-label="Rechercher dans le Marketplace" />
           <button type="submit" aria-label="Rechercher"><Search className="h-4 w-4" /></button>
         </form>
+        {suggestions.length > 0 && <datalist id="marketplace-search-suggestions">{[...new Set(suggestions.filter(Boolean))].slice(0, 20).map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>}
       </header>
       <nav className="marketplace-category-nav" aria-label="Navigation Marketplace">
         <div><Link to="/marketplace">Découvrir</Link><Link to="/marketplace#catalogue">Tous les produits</Link><Link to="/marketplace/vendre">Devenir vendeur</Link></div>
