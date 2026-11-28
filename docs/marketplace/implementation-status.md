@@ -2,43 +2,50 @@
 
 Last updated: 2026-11-28
 
-## Committed on feature/eloogo-marketplace-foundation
+## New Marketplace foundation committed
 
-- Domain contracts, category commission calculator, global staged launch policy.
+Branch: `feature/eloogo-marketplace-foundation`
+
+- Domain contracts, category commission calculator (basis points), staged international launch policy.
 - French/English initial message dictionary and currency formatting utilities.
-- Isolated seller/store/catalogue/inventory/cart/order/payment/ledger/shipping/refund schema.
-- Country launch and seller-onboarding gates are separate; sample countries are provisioned closed.
-- Server-only published-catalogue read service exposed through a public read-only API route.
-- Authenticated API routes for seller onboarding and seller product draft creation.
-- Server-only seller onboarding using an atomic, service-role-only database RPC.
-- Server-only product draft creation with verified ownership and category checks.
-- Server-only cart item API for authenticated buyers and guests, with hashed guest session credentials, single active cart per buyer, currency consistency, product/seller eligibility checks and atomic item upserts.
-- Cart read and item removal APIs scoped to the authenticated buyer or hashed guest session; prices are re-read from the database and totals use exact integer arithmetic.
-- Atomic cart-item database RPC checks published product/store state and available inventory; no client-supplied prices are accepted.
-- Atomic product creation creates a default variant and inventory row together, so newly created products can be stocked and added to carts.
-- Atomic inventory reservation, retry idempotency (including concurrent first-attempt races via transaction advisory lock) and reservation finalization RPCs.
-- Six uniquely versioned migrations after the repository's existing migration history, including atomic cart writes and product/variant/inventory creation.
-- Tests authored for commission calculation, country readiness and currency formatting.
+- Dedicated `mp_*` schema for sellers, stores, categories, products, variants, inventory, carts, orders, seller suborders, payment attempts, append-only ledger, shipments, tracking events and refunds.
+- Country checkout and seller-onboarding readiness gates are separate.
+- Public read-only catalogue API.
+- Authenticated seller onboarding and seller product draft APIs.
+- Atomic product creation creates default variant and inventory row.
+- Authenticated and guest cart item APIs, hashed guest session credentials, buyer-scoped cart read/removal, database-sourced prices and exact integer totals.
+- Atomic cart writes, inventory reservation and reservation finalization RPCs.
+- Unit tests authored for commission calculation, country readiness and currency formatting.
 
-## Not yet production-ready
+## Supabase production database — applied
 
-- The migration set has not been applied to Supabase.
-- Tests, lint, TypeScript and production build have not been executed.
-- Public marketplace routes and responsive UI have not yet been implemented.
-- Checkout quote/commit flow and atomic parent-order/seller-order creation have not yet been implemented.
-- Checkout orchestration, provider payment adapters and verified webhook processing remain outstanding.
-- Ledger posting and payout settlement workflow remain outstanding.
-- Carrier adapters, buyer address book, delivery pricing and proof of delivery remain outstanding.
-- Audited admin APIs for country readiness, seller verification, product publication and disputes remain outstanding.
-- Rate limiting, abuse controls, operational dashboards and end-to-end tests remain outstanding.
-- Generated Supabase types need regeneration after schema review and migration application.
+On 2026-11-28, the six Marketplace v2 migrations were successfully applied to Supabase project `oibvuplacrxpycqcfwmy`:
 
-## Release policy
+1. `marketplace_v2_foundation`
+2. `marketplace_v2_commerce_finance`
+3. `marketplace_v2_country_staging`
+4. `marketplace_v2_atomic_primitives`
+5. `marketplace_v2_cart_atomic`
+6. `marketplace_v2_product_atomic`
 
-Do not enable a country for buyer checkout until payment collection, seller payouts,
-shipping and compliance have each been tested and approved for that country.
-Never deploy or apply migrations to production merely to make an incomplete UI visible.
+Post-migration verification confirmed the core tables and inventory-reservation table exist. RLS is enabled on all 20 `mp_*` tables. Anonymous and authenticated roles have no direct SELECT privilege on these tables. Marketplace write RPCs are executable by `service_role`, not by anon/authenticated.
 
-## Critical architecture finding (2026-11-28)
+All provisioned launch countries (BJ, CI, FR, GB, SN, TG, US) remain disabled for buyer checkout and seller onboarding; payment, payout, shipping and compliance readiness flags are false. No seller or buyer activation was performed.
 
-The repository also contains an existing Marketplace implementation under the `marketplace_*` schema, including checkout/payment, guest orders, tracking, address book and moderation migrations. The new `mp_*` foundation is a separate model, not a compatible extension of those tables. A reviewed data migration, dual-write/cutover plan, payment continuity review and rollback procedure are required before the new model can replace or serve production Marketplace traffic. See [architecture-decision.md](./architecture-decision.md). Existing Marketplace data and payment flows must remain untouched until that gate is satisfied.
+## Not yet deployed / remaining implementation
+
+- The application Worker bundle has not been built or deployed with the new Marketplace routes.
+- Public Marketplace pages and responsive buyer UI are not yet implemented.
+- Seller workspace and product management UI are not yet implemented.
+- Checkout quote, atomic order creation and full order lifecycle are not yet implemented.
+- Payment provider adapter, signed/idempotent webhook verification, refunds and reconciliation are not yet implemented.
+- Ledger posting, seller payout workflow and dispute operations are not yet implemented.
+- Seller-managed shipping rates, address book, delivery tracking, proof of delivery and returns are not yet implemented.
+- Superadmin moderation, country readiness controls, seller verification and audit interfaces are not yet implemented.
+- Tests, lint, TypeScript and production build have not been run; generated database types and end-to-end tests remain outstanding.
+
+## Release safety
+
+The database foundation is deployed, but the Marketplace application is not live. Do not enable seller onboarding or checkout in any country until the full buyer/seller/admin flows, payment and payout controls, shipping, tests and production build have been completed and verified.
+
+No GitHub Actions workflow was launched. No Cloudflare Worker production deployment was performed.
