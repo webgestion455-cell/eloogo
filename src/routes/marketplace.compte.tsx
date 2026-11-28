@@ -195,7 +195,7 @@ function MarketplaceBuyerAccount() {
                             <div className="p-3"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-sm font-semibold text-primary">{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.amount)} {product.currency}</p></div>
                           </Link>
                         ) : (
-                          <Link to="/s/$slug/produit/$productId" params={{ slug: product.tenantSlug, productId: product.id }} className="block">
+                          <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className="block">
                             <div className="aspect-square bg-muted">{product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center"><ShoppingBag className="h-8 w-8 text-muted-foreground/40" /></div>}</div>
                             <div className="p-3"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-sm font-semibold text-primary">{product.amount == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.amount) + " " + product.currency}</p></div>
                           </Link>
