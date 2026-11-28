@@ -1000,3 +1000,38 @@ img, video, svg, canvas { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .marketplace-hero-product { transition: none; }
 }
+
+
+.marketplace-favourite-button {
+  position: absolute;
+  z-index: 12;
+  top: .75rem;
+  right: .75rem;
+  display: grid;
+  width: 2.4rem;
+  height: 2.4rem;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 6px 18px -12px color-mix(in oklab, var(--foreground) 45%, transparent);
+  transition: color .18s ease, background-color .18s ease, transform .18s ease, border-color .18s ease;
+}
+.marketplace-favourite-button:hover {
+  color: var(--primary);
+  border-color: color-mix(in oklab, var(--primary) 38%, var(--border));
+  transform: translateY(-1px);
+}
+.marketplace-favourite-button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--card);
+}
+.marketplace-favourite-button:disabled { opacity: .55; cursor: wait; }
+.marketplace-favourite-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .marketplace-favourite-button { top: .55rem; right: .55rem; width: 2.2rem; height: 2.2rem; }
+}
