@@ -1,17 +1,17 @@
 import {z} from "zod";import type {SupabaseClient} from "@supabase/supabase-js";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function requireAdmin(request:Request,db:SupabaseClient<any>){const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");const {data,error}=await db.auth.getUser(token);const id=data.user?.id;if(error||!id)throw new Error("MARKETPLACE_AUTH_INVALID");const [{data:role,error:re},{data:staff,error:se}]=await Promise.all([db.from("user_roles").select("role").eq("user_id",id).eq("role","admin").maybeSingle(),db.from("platform_staff").select("active,departments,permissions").eq("user_id",id).maybeSingle()]);if(re||se)throw new Error("MARKETPLACE_ADMIN_CHECK_FAILED");if(!role||!staff?.active)throw new Error("MARKETPLACE_ADMIN_FORBIDDEN");return id;}
-export async function getMarketplaceAdminOverview(request:Request){const db=await admin();await requireAdmin(request,db);const [sellers,products,orders,payouts,returns,countries,categories]=await Promise.all([
+export async function getMarketplaceAdminOverview(request:Request){const db=await admin();await requireAdmin(request,db);const [sellers,products,orders,payouts,returns,refunds,countries,categories]=await Promise.all([
  db.from("mp_seller_accounts").select("id,display_name,seller_kind,country_code,status,verification_status,created_at,store:mp_stores(id,name,slug,status)").order("created_at",{ascending:false}).limit(100),
  db.from("mp_products").select("id,title,slug,product_status,price_minor,currency,created_at,store:mp_stores(id,name,seller:mp_seller_accounts(id,display_name,status,verification_status))").in("product_status",["draft","pending_review","suspended"]).order("created_at",{ascending:false}).limit(100),
  db.from("mp_orders").select("id,order_number,buyer_email,currency,grand_total_minor,status,placed_at").order("placed_at",{ascending:false}).limit(100),
  db.from("mp_seller_payouts").select("id,seller_account_id,currency,amount_minor,status,payout_method,requested_at").order("requested_at",{ascending:false}).limit(100),
- db.from("mp_return_requests").select("id,order_id,seller_order_id,reason_code,buyer_message,status,created_at").order("created_at",{ascending:false}).limit(100),
+ db.from("mp_return_requests").select("id,order_id,seller_order_id,reason_code,buyer_message,status,created_at").order("created_at",{ascending:false}).limit(100),\n db.from("mp_refunds").select("id,order_id,seller_order_id,return_request_id,amount_minor,currency,status,provider_reference,reason_code,created_at").order("created_at",{ascending:false}).limit(100),
  db.from("mp_countries").select("*").order("country_code"),
  db.from("mp_categories").select("id,slug,name_fr,name_en,enabled,commission_rate_bps").order("sort_order")
 ]);
-for(const x of [sellers,products,orders,payouts,returns,countries,categories])if(x.error)throw new Error("MARKETPLACE_ADMIN_DATA_FAILED");
-return {sellers:sellers.data??[],products:products.data??[],orders:orders.data??[],payouts:payouts.data??[],returns:returns.data??[],countries:countries.data??[],categories:categories.data??[]};}
+for(const x of [sellers,products,orders,payouts,returns,refunds,countries,categories])if(x.error)throw new Error("MARKETPLACE_ADMIN_DATA_FAILED");
+return {sellers:sellers.data??[],products:products.data??[],orders:orders.data??[],payouts:payouts.data??[],returns:returns.data??[],refunds:refunds.data??[],countries:countries.data??[],categories:categories.data??[]};}
 const actionSchema=z.discriminatedUnion("action",[
  z.object({action:z.literal("product_status"),productId:z.string().uuid(),status:z.enum(["pending_review","published","suspended","archived"]),reason:z.string().trim().min(5).max(1000)}),
  z.object({action:z.literal("seller_status"),sellerId:z.string().uuid(),status:z.enum(["pending","active","suspended","closed"]),verificationStatus:z.enum(["pending","in_review","verified","rejected","suspended"]),reason:z.string().trim().min(5).max(1000)}),
@@ -19,7 +19,8 @@ const actionSchema=z.discriminatedUnion("action",[
  z.object({action:z.literal("commission_rule"),categoryId:z.string().uuid(),countryCode:z.string().regex(/^[A-Z]{2}$/).nullable(),rateBps:z.number().int().min(0).max(10000),reason:z.string().trim().min(5).max(1000)}),
  z.object({action:z.literal("return_review"),returnId:z.string().uuid(),status:z.enum(["approved","rejected"]),resolution:z.enum(["refund","replacement","store_credit"]).optional(),reason:z.string().trim().min(5).max(1000)}),
  z.object({action:z.literal("payout_review"),payoutId:z.string().uuid(),status:z.enum(["approved","rejected"]),reason:z.string().trim().min(5).max(1000)}),
- z.object({action:z.literal("payout_paid"),payoutId:z.string().uuid(),payoutReference:z.string().trim().min(3).max(180),reason:z.string().trim().min(5).max(1000)}),\n z.object({action:z.literal("refund_paid"),refundId:z.string().uuid(),providerReference:z.string().trim().min(3).max(180),reason:z.string().trim().min(5).max(1000)}),
+ z.object({action:z.literal("payout_paid"),payoutId:z.string().uuid(),payoutReference:z.string().trim().min(3).max(180),reason:z.string().trim().min(5).max(1000)}),
+ z.object({action:z.literal("refund_paid"),refundId:z.string().uuid(),providerReference:z.string().trim().min(3).max(180),reason:z.string().trim().min(5).max(1000)}),
  z.object({action:z.literal("country_readiness"),countryCode:z.string().regex(/^[A-Z]{2}$/),enabled:z.boolean(),sellerOnboardingEnabled:z.boolean(),paymentsReady:z.boolean(),sellerPayoutsReady:z.boolean(),shippingReady:z.boolean(),complianceReviewed:z.boolean(),reason:z.string().trim().min(5).max(1000)})
 ]);
 export async function executeMarketplaceAdminAction(request:Request,input:unknown){const v=actionSchema.parse(input),db=await admin(),actor=await requireAdmin(request,db);let entityType="",entityId="",before:any=null,after:any=null;
