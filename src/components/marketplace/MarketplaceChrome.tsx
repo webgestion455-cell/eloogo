@@ -47,7 +47,7 @@ export function MarketplaceHeader({ query = "", suggestions = [] }: { query?: st
         </div>
         <form action="/marketplace" method="get" className="marketplace-global-search marketplace-search-mobile" role="search">
           <Search className="h-4 w-4" aria-hidden="true" />
-          <input type="search" name="q" list="marketplace-search-suggestions" defaultValue={query} placeholder="Que recherchez-vous ?" aria-label="Rechercher dans le Marketplace" />
+          <input type="search" name="q" list="marketplace-search-suggestions" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Que recherchez-vous ?" aria-label="Rechercher dans le Marketplace" />
           <button type="submit" aria-label="Rechercher"><Search className="h-4 w-4" /></button>
         </form>
         {suggestions.length > 0 && <datalist id="marketplace-search-suggestions">{[...new Set(suggestions.filter(Boolean))].slice(0, 20).map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>}
@@ -64,7 +64,7 @@ export function MarketplaceFooter() {
     <>
       <footer className="marketplace-global-footer">
         <div className="marketplace-footer-grid">
-          <div className="marketplace-footer-brand"><Link to="/marketplace" className="marketplace-logo"><span className="marketplace-logo-mark"><ShoppingBag className="h-5 w-5" /></span><span className="marketplace-logo-word">ElooGo <b>Marketplace</b></span></Link><p>Un espace de découverte et de commerce qui rassemble les boutiques ElooGo et les vendeurs indépendants.</p></div>
+          <div className="marketplace-footer-brand"><Link to="/marketplace" className="marketplace-logo"><span className="marketplace-logo-mark"><ShoppingBag className="h-5 w-5" /></span><span className="marketplace-logo-word">ElooGo <b>Marketplace</b></span></Link><p>Un espace de découverte et de commerce qui rassemble les boutiques du réseau ElooGo et accueille les vendeurs partenaires.</p></div>
           <div><h3>Découvrir</h3><Link to="/marketplace">Explorer les produits</Link><Link to="/marketplace/panier">Mon panier</Link></div>
           <div><h3>Vendre</h3><Link to="/marketplace/vendre">Ouvrir une boutique</Link><Link to="/marketplace/vendeur">Espace vendeur</Link></div>
           <div><h3>ElooGo</h3><Link to="/">Plateforme ElooGo</Link><Link to="/marketplace/compte">Mon compte</Link></div>
