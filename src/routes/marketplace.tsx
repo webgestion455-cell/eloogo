@@ -100,6 +100,7 @@ function MarketplacePage() {
       && (category === "all" || product.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
   });
   const sortedVisible = visible; // The loader applies the selected server-side sort before local text/category filtering.
+  const heroProduct = products.find((product: any) => typeof product.image === "string" && product.image.startsWith("https://")) ?? products[0];
 
   function updateSearch(next: Record<string, string>) {
     void navigate({ search: (previous) => ({ ...previous, ...next }) });
@@ -136,52 +137,48 @@ function MarketplacePage() {
     <MarketplacePublicLayout query={query} suggestions={[...categories.map((item: any) => item.name), ...products.slice(0, 6).map((item: any) => item.title)]}>
     <main className="marketplace-home bg-background text-foreground">
 
-      <section className="marketplace-editorial-hero relative isolate overflow-hidden border-b">
-        {products[0]?.image && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[58%] opacity-[.10] lg:block"><img src={products[0].image} alt="" className="h-full w-full object-cover object-center" /><div className="absolute inset-0 bg-gradient-to-r from-background via-background/70 to-transparent" /></div>}
-        <div className="mx-auto grid max-w-7xl items-center gap-9 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14 lg:py-20">
+      <section className="marketplace-premium-hero relative isolate min-h-[520px] overflow-hidden bg-[#171316] text-white sm:min-h-[590px] lg:min-h-[640px]">
+        {heroProduct?.image && <img aria-hidden="true" src={heroProduct.image} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover object-center" />}
+        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(90deg,rgba(18,14,17,.94)_0%,rgba(18,14,17,.78)_42%,rgba(18,14,17,.24)_100%)]" />
+        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(0deg,rgba(18,14,17,.64)_0%,transparent_52%)]" />
+        <div className="relative mx-auto grid min-h-[520px] max-w-7xl items-center gap-8 px-4 py-14 sm:min-h-[590px] sm:px-6 sm:py-16 lg:min-h-[640px] lg:grid-cols-[minmax(0,1.08fr)_minmax(260px,.72fr)] lg:gap-12 lg:py-20">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-card px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.16em] text-primary">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Le commerce ElooGo
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[.2em] text-white/90 backdrop-blur-md">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#e8c9a7]" /> ElooGo Marketplace · Découvrir autrement
             </span>
-            <h1 className="mt-6 text-4xl font-semibold leading-[1.04] tracking-[-.045em] sm:text-5xl lg:text-[3.7rem]">
-              Le bon produit.
-              <span className="block text-primary">La bonne boutique.</span>
-              <span className="block">Au même endroit.</span>
+            <h1 className="mt-7 max-w-2xl font-display text-[2.65rem] font-medium leading-[1.02] tracking-[-.055em] sm:text-6xl lg:text-[4.35rem]">
+              Le commerce,
+              <span className="mt-1 block text-[#e8c9a7]">avec du caractère.</span>
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
-              Découvrez les produits des entreprises ElooGo et des vendeurs indépendants. Une expérience claire pour explorer, choisir et acheter en toute simplicité.
+            <p className="mt-6 max-w-xl text-sm leading-7 text-white/80 sm:text-base sm:leading-8">
+              Des produits choisis parmi les boutiques actives et les vendeurs indépendants. Explorez, comparez et commandez en toute simplicité.
             </p>
-            <div className="marketplace-hero-actions mt-8 flex flex-wrap gap-3">
-              <Button asChild className="h-12 rounded-full px-6"><Link to="/marketplace#catalogue">Explorer le catalogue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
-              <Button asChild variant="outline" className="h-12 rounded-full px-6"><Link to="/marketplace/vendre">Présenter ma boutique</Link></Button>
+            <form action="/marketplace" method="get" role="search" className="mt-8 flex max-w-xl items-center gap-2 rounded-2xl border border-white/20 bg-white p-2 shadow-2xl shadow-black/20 sm:rounded-full">
+              <Search className="ml-3 h-5 w-5 shrink-0 text-slate-500" />
+              <input type="search" name="q" placeholder="Que recherchez-vous aujourd’hui ?" aria-label="Rechercher un produit ou une boutique" className="h-11 min-w-0 flex-1 bg-transparent px-1 text-sm text-slate-900 outline-none placeholder:text-slate-500" />
+              <button type="submit" className="h-11 shrink-0 rounded-xl bg-[#211a1f] px-5 text-sm font-semibold text-white transition hover:bg-[#392b34] sm:rounded-full">Rechercher</button>
+            </form>
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-white/75">
+              <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#e8c9a7]" /> Boutiques actives</span>
+              <span className="inline-flex items-center gap-2"><Truck className="h-4 w-4 text-[#e8c9a7]" /> Livraison selon vendeur</span>
+              <span className="inline-flex items-center gap-2"><Heart className="h-4 w-4 text-[#e8c9a7]" /> Favoris sans compte</span>
             </div>
-            <div className="mt-8 grid max-w-lg grid-cols-3 gap-3 border-y border-border/70 py-4">
-              <div><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{stats.products.toLocaleString("fr-FR")}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">Produits publiés</p></div>
-              <div><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{stats.verifiedSellers.toLocaleString("fr-FR")}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">Vendeurs vérifiés</p></div>
-              <div><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{stats.categories.toLocaleString("fr-FR")}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs">Catégories</p></div>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Vendeurs contrôlés</span>
-              <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-primary" /> Livraison selon vendeur</span>
-              <span className="inline-flex items-center gap-1.5"><Store className="h-4 w-4 text-primary" /> Entreprises et boutiques partenaires</span>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button asChild className="h-12 rounded-full bg-[#e8c9a7] px-7 font-semibold text-[#211a1f] hover:bg-[#f0d8bc]"><Link to="/marketplace#catalogue">Explorer la sélection <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+              <Button asChild variant="outline" className="h-12 rounded-full border-white/35 bg-white/5 px-7 text-white hover:bg-white/15 hover:text-white"><Link to="/marketplace/vendre">Ouvrir une boutique</Link></Button>
             </div>
           </div>
-
-          <div className="marketplace-hero-editorial-grid">
-            {products.slice(0, 4).map((product, index) => (
-              <ProductLink key={product.id} product={product} className={"marketplace-hero-product marketplace-hero-product-" + index}>
-                <div className="aspect-[4/3] overflow-hidden bg-muted">
-                  {product.image ? <img src={product.image} alt={product.title} loading={index < 2 ? "eager" : "lazy"} className="h-full w-full object-cover transition duration-500 hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-8 w-8 text-muted-foreground/45" /></div>}
-                </div>
-                <div className="p-3"><p className="line-clamp-1 text-sm font-semibold">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{product.tenantName}</p></div>
-              </ProductLink>
-            ))}
-            {!products.length && (
-              <div className="col-span-2 grid min-h-56 place-items-center rounded-3xl border bg-card p-8 text-center">
-                <div><ShoppingBag className="mx-auto h-9 w-9 text-primary/70" /><p className="mt-3 font-semibold">Votre prochaine découverte commence ici</p><p className="mt-1 text-sm text-muted-foreground">Le catalogue évolue avec les boutiques du réseau.</p></div>
+          {heroProduct && <aside className="hidden justify-self-end lg:block">
+            <Link to="/marketplace/p/$productId" params={{ productId: heroProduct.id }} className="group block w-[290px] overflow-hidden rounded-[1.75rem] border border-white/25 bg-white/10 p-2 shadow-2xl shadow-black/35 backdrop-blur-md transition duration-500 hover:-translate-y-1 xl:w-[340px]">
+              <div className="aspect-[4/5] overflow-hidden rounded-[1.25rem] bg-black/20">
+                {heroProduct.image && <img src={heroProduct.image} alt={heroProduct.title} className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" />}
               </div>
-            )}
-          </div>
+              <div className="flex items-end justify-between gap-3 p-3">
+                <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#e8c9a7]">À découvrir</p><p className="mt-1 line-clamp-2 text-sm font-semibold text-white">{heroProduct.title}</p><p className="mt-1 truncate text-xs text-white/65">{heroProduct.tenantName}</p></div>
+                <span className="shrink-0 text-sm font-semibold text-[#e8c9a7]">{money(heroProduct.amount ?? null, heroProduct.currency)}</span>
+              </div>
+            </Link>
+          </aside>}
         </div>
       </section>
 
