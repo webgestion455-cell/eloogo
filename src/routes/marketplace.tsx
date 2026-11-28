@@ -49,6 +49,7 @@ function MarketplacePage() {
   const navigate = useNavigate({ from: "/marketplace" });
   const [products, setProducts] = useState(initial.products);
   const [stores, setStores] = useState(initial.stores);
+  const [availableCategories, setAvailableCategories] = useState<string[]>([...new Set(initial.products.map((product: any) => product.category).filter(Boolean))]);
   const [hasMore, setHasMore] = useState(initial.products.length >= 60);
   const [loadingMore, setLoadingMore] = useState(false);
   const query = routeSearch.q;
@@ -58,10 +59,11 @@ function MarketplacePage() {
   useEffect(() => {
     setProducts(initial.products);
     setStores(initial.stores);
+    setAvailableCategories((current) => [...new Set([...current, ...initial.products.map((product: any) => product.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "fr")));
     setHasMore(initial.products.length >= 60);
   }, [initial.products, initial.stores]);
 
-  const categories = useMemo(() => [...new Set(products.map((product) => product.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [products]);
+  const categories = useMemo(() => availableCategories, [availableCategories]);
   const visible = products.filter((product) => {
     const q = query.trim().toLocaleLowerCase("fr");
     return (!q || [product.title, product.tenantName, product.description, product.category].join(" ").toLocaleLowerCase("fr").includes(q))
