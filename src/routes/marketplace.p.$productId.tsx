@@ -41,7 +41,7 @@ function MarketplaceProductPage() {
     if (!product) return;
     let live = true;
     void (async () => {
-      const [{ data: publishedReviews }, catalogue] = await Promise.all([
+      const [publishedReviews, catalogue] = await Promise.all([
         getMarketplaceProductReviews({ data: { productId: product.id, limit: 12 } }).catch(() => []),
         product.category ? getMarketplaceCatalog({ data: { search: "", category: product.category } }).catch(() => []) : Promise.resolve([]),
       ]);
