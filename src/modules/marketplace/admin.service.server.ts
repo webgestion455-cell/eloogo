@@ -18,7 +18,8 @@ const actionSchema=z.discriminatedUnion("action",[
  z.object({action:z.literal("store_status"),storeId:z.string().uuid(),status:z.enum(["draft","pending_review","published","suspended","closed"]),reason:z.string().trim().min(5).max(1000)}),
  z.object({action:z.literal("commission_rule"),categoryId:z.string().uuid(),countryCode:z.string().regex(/^[A-Z]{2}$/).nullable(),rateBps:z.number().int().min(0).max(10000),reason:z.string().trim().min(5).max(1000)}),
  z.object({action:z.literal("return_review"),returnId:z.string().uuid(),status:z.enum(["approved","rejected"]),resolution:z.enum(["refund","replacement","store_credit"]).optional(),reason:z.string().trim().min(5).max(1000)}),
- z.object({action:z.literal("payout_review"),payoutId:z.string().uuid(),status:z.enum(["approved","rejected"]),reason:z.string().trim().min(5).max(1000)}),\n z.object({action:z.literal("payout_paid"),payoutId:z.string().uuid(),payoutReference:z.string().trim().min(3).max(180),reason:z.string().trim().min(5).max(1000)}),
+ z.object({action:z.literal("payout_review"),payoutId:z.string().uuid(),status:z.enum(["approved","rejected"]),reason:z.string().trim().min(5).max(1000)}),
+ z.object({action:z.literal("payout_paid"),payoutId:z.string().uuid(),payoutReference:z.string().trim().min(3).max(180),reason:z.string().trim().min(5).max(1000)}),
  z.object({action:z.literal("country_readiness"),countryCode:z.string().regex(/^[A-Z]{2}$/),enabled:z.boolean(),sellerOnboardingEnabled:z.boolean(),paymentsReady:z.boolean(),sellerPayoutsReady:z.boolean(),shippingReady:z.boolean(),complianceReviewed:z.boolean(),reason:z.string().trim().min(5).max(1000)})
 ]);
 export async function executeMarketplaceAdminAction(request:Request,input:unknown){const v=actionSchema.parse(input),db=await admin(),actor=await requireAdmin(request,db);let entityType="",entityId="",before:any=null,after:any=null;
