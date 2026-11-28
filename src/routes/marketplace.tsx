@@ -30,7 +30,7 @@ export const Route = createFileRoute("/marketplace")({
         sellerId: deps.seller || undefined,
         location: deps.location,
       } }),
-      getMarketplaceStores({ data: { limit: 12 } }),
+      getMarketplaceStores({ data: { limit: 30 } }),
       getMarketplaceCategories(),
       getMarketplaceStats(),
     ]);
@@ -294,7 +294,7 @@ function MarketplacePage() {
               <Link to="/marketplace/vendre" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary">Devenir vendeur <ArrowRight className="h-4 w-4" /></Link>
             </div>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-              {stores.map((store) => (
+              {stores.slice(0, 8).map((store) => (
                 <Link key={store.id} to="/marketplace/boutique/$slug" params={{ slug: store.storeSlug }} className="group min-w-0 overflow-hidden rounded-2xl border border-border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
                   <div className="aspect-[16/8] overflow-hidden bg-muted">{store.bannerUrl ? <img src={store.bannerUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Store className="h-7 w-7 text-muted-foreground/45" /></div>}</div>
                   <div className="p-3 sm:p-4">
