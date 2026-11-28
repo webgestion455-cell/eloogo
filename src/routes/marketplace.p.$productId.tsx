@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, MapPin, Package, ShieldCheck, ShoppingBag, Star, Store, Truck, X, ZoomIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
-import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
+import { MarketplacePublicLayout } from "@/components/marketplace/MarketplaceLayouts";
+import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
 import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 import { getMarketplaceCatalog, getMarketplaceProductDetails, getMarketplaceProductReviews } from "@/lib/marketplace.functions";
 
@@ -62,23 +63,23 @@ function MarketplaceProductPage() {
 
   if (!product) {
     return (
-      <main className="marketplace-shell min-h-screen bg-background text-foreground">
-        <MarketplaceHeader />
+      <MarketplacePublicLayout>
+      <main className="bg-background text-foreground">
         <section className="mx-auto my-16 max-w-xl rounded-3xl border bg-card px-6 py-14 text-center shadow-soft">
           <ShoppingBag className="mx-auto h-11 w-11 text-muted-foreground" />
           <h1 className="mt-4 text-2xl font-semibold">Produit indisponible</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">Ce produit n’est plus publié ou sa boutique n’est plus accessible.</p>
           <Button asChild className="mt-6 rounded-full"><Link to="/marketplace">Découvrir les produits</Link></Button>
         </section>
-        <MarketplaceFooter />
       </main>
+      </MarketplacePublicLayout>
     );
   }
 
   return (
     <MarketplaceFavouritesProvider>
-      <main className="marketplace-shell min-h-screen bg-background text-foreground">
-        <MarketplaceHeader />
+      <MarketplacePublicLayout>
+      <main className="bg-background text-foreground">
         <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
           <Link to="/marketplace" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Retour au Marketplace</Link>
 
@@ -177,11 +178,11 @@ function MarketplaceProductPage() {
             {reviews.length ? <div className="mt-5 grid gap-3 md:grid-cols-2">{reviews.map((review) => <article key={review.id} className="rounded-2xl border bg-card p-5"><div className="flex items-center justify-between gap-3"><div className="flex gap-0.5 text-amber-600">{Array.from({ length: 5 }, (_, index) => <Star key={index} className="h-4 w-4" fill={index < Number(review.rating) ? "currentColor" : "none"} />)}</div><span className="text-xs text-muted-foreground">{new Date(review.created_at).toLocaleDateString("fr-FR")}</span></div>{review.title && <h3 className="mt-3 font-semibold">{review.title}</h3>}{review.body && <p className="mt-2 text-sm leading-6 text-muted-foreground">{review.body}</p>}<p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-primary">Achat vérifié</p></article>)}</div> : <div className="mt-5 rounded-2xl border border-dashed bg-card px-6 py-9 text-center"><Star className="mx-auto h-7 w-7 text-muted-foreground/60" /><p className="mt-3 text-sm font-medium">Aucun avis publié pour ce produit.</p><p className="mt-1 text-xs text-muted-foreground">Les avis apparaîtront après un achat livré et vérifié.</p></div>}
           </section>
 
-          {related.length > 0 && <section className="mt-12 border-t pt-9"><p className="text-xs font-semibold uppercase tracking-[.15em] text-primary">À explorer ensuite</p><h2 className="mt-2 text-2xl font-semibold">Produits similaires</h2><div className="marketplace-product-grid mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{related.map((item) => <article key={item.id} className="group relative overflow-hidden rounded-2xl border bg-card"><RelatedProductLink item={item}><div className="aspect-square bg-muted">{item.image ? <img src={item.image} alt={item.title} loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center"><Package className="h-8 w-8 text-muted-foreground/40" /></div>}</div><div className="p-3"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{item.title}</h3><p className="mt-2 text-sm font-semibold text-primary">{item.amount == null ? "Prix sur demande" : money(Number(item.amount), item.currency)}</p></div></RelatedProductLink></article>)}</div></section>}
+          {related.length > 0 && <section className="mt-12 border-t pt-9"><p className="text-xs font-semibold uppercase tracking-[.15em] text-primary">À explorer ensuite</p><h2 className="mt-2 text-2xl font-semibold">Produits similaires</h2><div className="marketplace-product-grid mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{related.map((item) => <MarketplaceProductCard key={item.id} product={item} />)}</div></section>}
         </div>
-        <MarketplaceFooter />
         {zoomOpen && images[activeImage] && <div role="dialog" aria-modal="true" aria-label="Aperçu agrandi du produit" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4" onClick={() => setZoomOpen(false)}><button type="button" aria-label="Fermer l’aperçu" onClick={() => setZoomOpen(false)} className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white text-black"><X className="h-5 w-5" /></button><img src={images[activeImage]} alt={product.title} className="max-h-[90vh] max-w-full object-contain" /></div>}
       </main>
+      </MarketplacePublicLayout>
     </MarketplaceFavouritesProvider>
   );
 }
