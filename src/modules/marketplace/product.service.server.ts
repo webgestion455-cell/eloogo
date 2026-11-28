@@ -64,3 +64,27 @@ export async function createMarketplaceProduct(request: Request, input: Marketpl
   }
   return data;
 }
+
+const productUpdateSchema=z.object({
+ categoryId:z.string().uuid(),slug:z.string().trim().toLowerCase().regex(/^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$/).min(3).max(100),
+ title:z.string().trim().min(2).max(180),description:z.string().trim().max(20000).default(""),
+ brand:z.string().trim().max(100).optional(),priceMinor:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+ compareAtPriceMinor:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),condition:z.enum(["new","used","refurbished"])
+});
+export async function updateMarketplaceProduct(request:Request,productId:string,input:unknown){
+ const parsed=productUpdateSchema.parse(input);if(parsed.compareAtPriceMinor!==undefined&&parsed.compareAtPriceMinor<parsed.priceMinor)throw new Error("MARKETPLACE_COMPARE_PRICE_INVALID");
+ const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");
+ const {supabaseAdmin}=await import("@/integrations/supabase/client.server");const db=supabaseAdmin as unknown as SupabaseClient<any>;
+ const {data:auth,error:authError}=await db.auth.getUser(token);const userId=auth.user?.id;if(authError||!userId)throw new Error("MARKETPLACE_AUTH_INVALID");
+ const {data:product,error:productError}=await db.from("mp_products").select("id,store_id,product_status,currency,store:mp_stores!inner(seller:mp_seller_accounts!inner(owner_user_id,status,verification_status))").eq("id",productId).maybeSingle();
+ if(productError)throw new Error("MARKETPLACE_PRODUCT_LOOKUP_FAILED");const store=Array.isArray(product?.store)?product.store[0]:product?.store;const seller=Array.isArray(store?.seller)?store.seller[0]:store?.seller;
+ if(!product||seller?.owner_user_id!==userId)throw new Error("MARKETPLACE_PRODUCT_FORBIDDEN");
+ if(seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
+ if(["suspended","archived"].includes(product.product_status))throw new Error("MARKETPLACE_PRODUCT_NOT_EDITABLE");
+ const {data:category,error:categoryError}=await db.from("mp_categories").select("id,enabled").eq("id",parsed.categoryId).maybeSingle();if(categoryError||!category?.enabled)throw new Error("MARKETPLACE_CATEGORY_UNAVAILABLE");
+ const nextStatus=product.product_status==="published"?"pending_review":product.product_status;
+ const {data:updated,error:updateError}=await db.from("mp_products").update({category_id:parsed.categoryId,slug:parsed.slug,title:parsed.title,description:parsed.description,brand:parsed.brand??null,price_minor:parsed.priceMinor,compare_at_price_minor:parsed.compareAtPriceMinor??null,condition:parsed.condition,product_status:nextStatus,updated_at:new Date().toISOString()}).eq("id",productId).select("id,slug,title,product_status,price_minor,currency").single();
+ if(updateError)throw new Error("MARKETPLACE_PRODUCT_UPDATE_FAILED");
+ await db.from("mp_product_variants").update({price_minor:null,updated_at:new Date().toISOString()}).eq("product_id",productId).is("price_minor",null);
+ return updated;
+}
