@@ -54,7 +54,12 @@ function MarketplaceCartPage(){
   while(guest.length){
     const item=guest[0];
     const {error}=await (supabase as any).rpc("marketplace_cart_add",{p_product:item.product_id,p_quantity:item.quantity});
-    if(error) toast.error(item.title+" n’a pas été ajouté : stock ou disponibilité à vérifier.");
+    if(error) {
+      // Never discard a guest item until the server confirms that it was added.
+      // Keep the failed item and all following items locally for a safe retry.
+      toast.error(item.title+" n’a pas été synchronisé. Il reste dans votre panier pour une nouvelle tentative.");
+      break;
+    }
     guest=guest.slice(1);
     writeGuestCart(guest);
   }
