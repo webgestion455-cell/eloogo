@@ -1,0 +1,44 @@
+import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+function adminClient(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
+async function authenticate(request:Request,db:SupabaseClient<any>){
+ const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
+ if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");
+ const {data,error}=await db.auth.getUser(token);if(error||!data.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");
+ return data.user.id;
+}
+export async function getMarketplaceSellerWorkspace(request:Request){
+ const db=await adminClient(),userId=await authenticate(request,db);
+ const {data:seller,error}=await db.from("mp_seller_accounts").select("id,display_name,legal_name,seller_kind,country_code,status,verification_status,created_at").eq("owner_user_id",userId).maybeSingle();
+ if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");
+ if(!seller)return {seller:null,stores:[],products:[],orders:[],summary:{products:0,orders:0,pendingOrders:0}};
+ const {data:stores,error:storeError}=await db.from("mp_stores").select("id,name,slug,status,country_code,description").eq("seller_account_id",seller.id).order("created_at",{ascending:true});
+ if(storeError)throw new Error("MARKETPLACE_SELLER_STORES_FAILED");
+ const storeIds=(stores??[]).map((s:any)=>s.id);
+ let products:any[]=[];let orders:any[]=[];
+ if(storeIds.length){
+  const {data:p,error:pe}=await db.from("mp_products").select("id,store_id,slug,title,product_status,currency,price_minor,condition,created_at,variants:mp_product_variants(id,sku,title,active,inventory:mp_inventory(quantity_available,quantity_reserved))").in("store_id",storeIds).order("created_at",{ascending:false}).limit(100);
+  if(pe)throw new Error("MARKETPLACE_SELLER_PRODUCTS_FAILED");products=p??[];
+ }
+ const {data:so,error:oe}=await db.from("mp_seller_orders").select("id,order_id,store_id,currency,subtotal_minor,shipping_minor,commission_minor,seller_net_minor,status,created_at,items:mp_order_items(id,product_title_snapshot,sku_snapshot,quantity,unit_price_minor,line_total_minor,commission_minor,seller_net_minor),shipment:mp_shipments(id,status,carrier_code,tracking_number,tracking_url,shipped_at,delivered_at)").eq("seller_account_id",seller.id).order("created_at",{ascending:false}).limit(100);
+ if(oe)throw new Error("MARKETPLACE_SELLER_ORDERS_FAILED");orders=so??[];
+ return {seller,stores:stores??[],products,orders,summary:{products:products.length,orders:orders.length,pendingOrders:orders.filter((o:any)=>["paid","confirmed","preparing"].includes(o.status)).length}};
+}
+const shipmentSchema=z.object({sellerOrderId:z.string().uuid(),carrierCode:z.string().trim().min(2).max(40),trackingNumber:z.string().trim().min(3).max(100),trackingUrl:z.string().url().max(500).optional()});
+export async function updateMarketplaceShipment(request:Request,input:unknown){
+ const parsed=shipmentSchema.parse(input),db=await adminClient(),userId=await authenticate(request,db);
+ const {data:seller,error}=await db.from("mp_seller_accounts").select("id,status,verification_status").eq("owner_user_id",userId).maybeSingle();
+ if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");
+ if(!seller||seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
+ const {data:order,error:orderError}=await db.from("mp_seller_orders").select("id,status").eq("id",parsed.sellerOrderId).eq("seller_account_id",seller.id).maybeSingle();
+ if(orderError)throw new Error("MARKETPLACE_ORDER_LOOKUP_FAILED");if(!order)throw new Error("MARKETPLACE_ORDER_FORBIDDEN");
+ if(!["paid","confirmed","preparing"].includes(order.status))throw new Error("MARKETPLACE_ORDER_STATUS_INVALID");
+ const {data:shipment,error:shipmentError}=await db.from("mp_shipments").upsert({seller_order_id:order.id,management_mode:"seller",carrier_code:parsed.carrierCode,tracking_number:parsed.trackingNumber,tracking_url:parsed.trackingUrl??null,status:"shipped",shipped_at:new Date().toISOString()},{onConflict:"seller_order_id"}).select("id,status,carrier_code,tracking_number,tracking_url,shipped_at").single();
+ if(shipmentError)throw new Error("MARKETPLACE_SHIPMENT_UPDATE_FAILED");
+ const {error:eventError}=await db.from("mp_shipment_events").insert({shipment_id:shipment.id,event_code:"seller_shipped",event_label:"Colis expédié par le vendeur",event_at:new Date().toISOString(),source:"seller"});
+ if(eventError)throw new Error("MARKETPLACE_SHIPMENT_EVENT_FAILED");
+ const {error:updateError}=await db.from("mp_seller_orders").update({status:"shipped",updated_at:new Date().toISOString()}).eq("id",order.id).eq("seller_account_id",seller.id);
+ if(updateError)throw new Error("MARKETPLACE_ORDER_STATUS_UPDATE_FAILED");
+ return shipment;
+}
