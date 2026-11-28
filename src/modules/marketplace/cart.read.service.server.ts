@@ -51,7 +51,8 @@ export async function getMarketplaceCart(request: Request) {
     const eligible = Boolean(variant?.active && product?.product_status === "published"
       && store?.status === "published" && seller?.status === "active"
       && seller?.verification_status === "verified" && product?.currency === cart.currency);
-    const unitPriceMinor = variant?.price_minor ?? product?.price_minor ?? 0;
+    const unitPriceMinor = BigInt(String(variant?.price_minor ?? product?.price_minor ?? 0));
+    const lineTotalMinor = unitPriceMinor * BigInt(item.quantity);
     return {
       id: item.id,
       variantId: item.variant_id,
@@ -62,13 +63,13 @@ export async function getMarketplaceCart(request: Request) {
       variantTitle: variant?.title ?? null,
       sku: variant?.sku ?? null,
       storeName: store?.name ?? null,
-      unitPriceMinor,
-      lineTotalMinor: unitPriceMinor * item.quantity,
+      unitPriceMinor: unitPriceMinor.toString(),
+      lineTotalMinor: lineTotalMinor.toString(),
       currency: cart.currency,
       available: eligible,
     };
   });
-  const subtotalMinor = items.reduce((sum: number, item: any) => sum + (item.available ? item.lineTotalMinor : 0), 0);
+  const subtotalMinor = items.reduce((sum: bigint, item: any) => sum + (item.available ? BigInt(item.lineTotalMinor) : 0n), 0n).toString();
   return { cart, items, subtotalMinor, currency: cart.currency };
 }
 
