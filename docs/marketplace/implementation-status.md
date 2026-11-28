@@ -13,7 +13,7 @@ Branch: `feature/eloogo-marketplace-foundation`
 - Public read-only catalogue API with bounded filters, bilingual category API and public product-detail API using immutable product IDs.
 - Responsive public Marketplace landing/catalogue page with mobile search, category filters, product cards, stock-aware add-to-cart, and local saved-product actions.
 - Product detail, cart review/removal, saved products and seller launch-information pages.
-- Initial bilingual category taxonomy seeded in Supabase; commission rates intentionally remain unset until approved.
+- Initial bilingual category taxonomy (10 categories) seeded in Supabase; commission rates intentionally remain unset until approved.
 - Authenticated seller onboarding and seller product draft APIs.
 - Atomic product creation creates default variant and inventory row.
 - Authenticated and guest cart item APIs, hashed guest session credentials, buyer-scoped cart read/removal, database-sourced prices and exact integer totals.
@@ -22,7 +22,7 @@ Branch: `feature/eloogo-marketplace-foundation`
 
 ## Supabase production database — applied
 
-On 2026-11-28, the six Marketplace v2 migrations were successfully applied to Supabase project `oibvuplacrxpycqcfwmy`:
+On 2026-11-28, the six Marketplace v2 foundation migrations plus the category seed migration were successfully applied to Supabase project `oibvuplacrxpycqcfwmy`:
 
 1. `marketplace_v2_foundation`
 2. `marketplace_v2_commerce_finance`
@@ -30,6 +30,7 @@ On 2026-11-28, the six Marketplace v2 migrations were successfully applied to Su
 4. `marketplace_v2_atomic_primitives`
 5. `marketplace_v2_cart_atomic`
 6. `marketplace_v2_product_atomic`
+7. `marketplace_v2_seed_categories`
 
 Post-migration verification confirmed the core tables and inventory-reservation table exist. RLS is enabled on all 20 `mp_*` tables. Anonymous and authenticated roles have no direct SELECT privilege on these tables. Marketplace write RPCs are executable by `service_role`, not by anon/authenticated.
 
