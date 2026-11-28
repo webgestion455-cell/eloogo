@@ -101,6 +101,18 @@ function MarketplacePage() {
   });
   const sortedVisible = visible; // The loader applies the selected server-side sort before local text/category filtering.
   const heroProduct = products.find((product: any) => typeof product.image === "string" && product.image.startsWith("https://")) ?? products[0];
+  const discoveryMode = !query.trim() && category === "all" && sort === "newest";
+  const editorialProducts = discoveryMode ? products.slice(1, 4) : [];
+  const editorialIds = new Set(editorialProducts.map((product: any) => product.id));
+  const promotionalProducts = discoveryMode ? products.filter((product: any) => {
+    const oldPrice = Number(product.compareAtPrice ?? product.compare_at_price ?? 0);
+    const currentPrice = Number(product.amount ?? product.price ?? 0);
+    return product.id !== heroProduct?.id && !editorialIds.has(product.id) && oldPrice > currentPrice && currentPrice > 0;
+  }).slice(0, 4) : [];
+  const promotionalIds = new Set(promotionalProducts.map((product: any) => product.id));
+  const catalogueProducts = discoveryMode
+    ? visible.filter((product: any) => !editorialIds.has(product.id) && !promotionalIds.has(product.id))
+    : visible;
 
   function updateSearch(next: Record<string, string>) {
     void navigate({ search: (previous) => ({ ...previous, ...next }) });
@@ -182,6 +194,15 @@ function MarketplacePage() {
         </div>
       </section>
 
+      {editorialProducts.length > 0 && <section className="border-b border-border bg-background">
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
+          <div className="grid items-end gap-5 lg:grid-cols-[.72fr_1.28fr] lg:gap-12">
+            <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-primary">La sélection ElooGo</p><h2 className="mt-3 max-w-md font-display text-3xl font-medium leading-tight tracking-tight sm:text-4xl">Les nouveautés à découvrir</h2><p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">Une sélection issue des derniers produits réellement publiés par les boutiques éligibles.</p></div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">{editorialProducts.map((product: any) => <MarketplaceProductCard key={product.id} product={product} />)}</div>
+          </div>
+        </div>
+      </section>}
+
       <section id="catalogue" className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-15">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -234,17 +255,23 @@ function MarketplacePage() {
         </form>
 
         {categories.length > 0 && (
-          <div className="marketplace-category-tiles mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Explorer les catégories">
-            {[{ name: "all", count: 0 }, ...categories].map((item: any) => (
-              <button type="button" key={item.name} aria-pressed={category === item.name} onClick={() => updateSearch({ category: item.name === "all" ? "" : item.name })} className={"marketplace-category-tile min-h-[5.25rem] rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition " + (category === item.name ? "is-active border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-muted/60")}>
-                <span className="block leading-snug">{item.name === "all" ? "Toutes les catégories" : item.name}</span><span className="mt-2 block text-[11px] font-medium opacity-70">{item.name === "all" ? `${stats.products} produits` : `${item.count} produits`}</span>
-              </button>
-            ))}
+          <div className="marketplace-category-tiles mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Explorer les univers">
+            {[{ name: "all", count: 0 }, ...categories].map((item: any) => {
+              const representative = item.name === "all" ? heroProduct : products.find((product: any) => product.category?.toLocaleLowerCase("fr") === item.name.toLocaleLowerCase("fr") && product.image);
+              return <button type="button" key={item.name} aria-pressed={category === item.name} onClick={() => updateSearch({ category: item.name === "all" ? "" : item.name })} className={"marketplace-category-tile group relative min-h-[7.5rem] overflow-hidden rounded-2xl border text-left text-sm font-semibold transition sm:min-h-[9rem] " + (category === item.name ? "is-active border-primary ring-2 ring-primary/30" : "border-border hover:border-primary/50")}>
+                {representative?.image && <img src={representative.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />}
+                <span className="absolute inset-0 bg-gradient-to-t from-[#171316]/90 via-[#171316]/30 to-[#171316]/5" />
+                <span className="relative flex h-full min-h-[7.5rem] flex-col justify-end p-3 text-white sm:min-h-[9rem] sm:p-4">
+                  <span className="block leading-snug">{item.name === "all" ? "Tous les univers" : item.name}</span>
+                  <span className="mt-1 block text-[11px] font-medium text-white/75">{item.name === "all" ? `${stats.products} produits` : `${item.count} produits`}</span>
+                </span>
+              </button>;
+            })}
           </div>
         )}
 
         <div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
-          {sortedVisible.map((product) => <MarketplaceProductCard key={product.id} product={product} />)}
+          {catalogueProducts.map((product) => <MarketplaceProductCard key={product.id} product={product} />)}
         </div>
 
         {hasMore && visible.length > 0 && (
@@ -259,6 +286,13 @@ function MarketplacePage() {
           </div>
         )}
       </section>
+
+      {promotionalProducts.length > 0 && <section className="border-y border-[#e9ded2] bg-[#f5f0eb] text-[#292126]">
+        <div className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-14">
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#8b5b46]">Offres publiées par les vendeurs</p><h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Prix remisés, pour de vrai.</h2><p className="mt-2 text-sm text-[#665b60]">Uniquement les réductions calculées à partir des prix réellement enregistrés.</p></div><span className="text-xs font-semibold text-[#8b5b46]">{promotionalProducts.length} offre(s)</span></div>
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">{promotionalProducts.map((product: any) => <MarketplaceProductCard key={product.id} product={product} />)}</div>
+        </div>
+      </section>}
 
       {stores.length > 0 && (
         <section className="marketplace-stores-section border-y border-border bg-muted/45">
