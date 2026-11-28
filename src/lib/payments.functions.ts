@@ -149,7 +149,7 @@ export const createMarketplaceFedaPayCheckout = createServerFn({ method: "POST" 
     if (!buyerId) throw new Error("authentication_required");
     const { data: order, error } = await context.supabase
       .from("marketplace_orders")
-      .select("id,buyer_user_id,total,currency,payment_method,payment_status,status,buyer_name")
+      .select("id,buyer_user_id,total,currency,payment_method,payment_status,payment_reference,status,buyer_name")
       .eq("id", data.orderId)
       .eq("buyer_user_id", buyerId)
       .maybeSingle();
@@ -157,6 +157,7 @@ export const createMarketplaceFedaPayCheckout = createServerFn({ method: "POST" 
     if (order.payment_method !== "fedapay" || !["pending", "failed"].includes(order.payment_status) || order.status === "cancelled") {
       throw new Error("order_not_payable");
     }
+    if (order.payment_status === "pending" && order.payment_reference) throw new Error("payment_already_processing");
     const currency = String(order.currency ?? "").toUpperCase();
     const amount = Number(order.total);
     if (currency !== "XOF" || !Number.isSafeInteger(amount) || amount <= 0) throw new Error("unsupported_marketplace_currency");
