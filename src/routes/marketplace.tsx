@@ -267,7 +267,7 @@ function MarketplacePage() {
                     ? <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>
                     : <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>}
                 </div>
-                <MarketplaceAddToCart productId={product.id} compact disabled={product.amount == null || !product.available} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0, available_quantity: product.quantity, available: product.available }} />
+                <MarketplaceAddToCart productId={product.id} compact disabled={product.amount == null || !product.available} cartItem={{ product_id: product.id, tenant_id: product.sourceType === "eloogo" ? product.tenantId : null, seller_id: product.sourceType === "external" ? product.sellerId : null, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0, available_quantity: product.quantity, available: product.available }} />
               </div>
             </article>
           ))}
