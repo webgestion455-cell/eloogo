@@ -35,11 +35,18 @@ function MarketplaceCartPage() {
   const [authenticated, setAuthenticated] = useState(false);
   const currency = lines[0]?.currency ?? "XOF";
   const mixed = lines.some((line) => line.currency !== currency);
-  const subtotal = useMemo(() => lines.reduce((sum, line) => sum + Number(line.price) * line.quantity, 0), [lines]);
-  const shipping = useMemo(() => {
-    const sellers = new Map<string, number>();
-    for (const line of lines) sellers.set(line.seller_id ?? line.tenant_id ?? line.seller_slug, Number(line.shipping_fee ?? 0));
-    return [...sellers.values()].reduce((sum, fee) => sum + fee, 0);
+  const totalsByCurrency = useMemo(() => {
+    const totals = new Map<string, { subtotal: number; shipping: number }>();
+    for (const line of lines) {
+      const currencyCode = line.currency || "XOF";
+      const current = totals.get(currencyCode) ?? { subtotal: 0, shipping: 0 };
+      current.subtotal += Number(line.price) * line.quantity;
+      totals.set(currencyCode, current);
+    }
+    const shippingBySeller = new Map<string, { currency: string; fee: number }>();
+    for (const line of lines) shippingBySeller.set((line.seller_id ?? line.tenant_id ?? line.seller_slug) + ":" + line.currency, { currency: line.currency || "XOF", fee: Number(line.shipping_fee ?? 0) });
+    for (const { currency: code, fee } of shippingBySeller.values()) { const current = totals.get(code) ?? { subtotal: 0, shipping: 0 }; current.shipping += fee; totals.set(code, current); }
+    return [...totals.entries()].map(([code, values]) => ({ currency: code, ...values }));
   }, [lines]);
 
   async function load() {
@@ -124,11 +131,8 @@ function MarketplaceCartPage() {
           </section>
           <aside className="marketplace-cart-summary h-fit rounded-3xl border bg-card p-5 sm:p-6">
             <h2 className="text-lg font-semibold">Résumé de la commande</h2>
-            <div className="mt-5 flex justify-between text-sm"><span className="text-muted-foreground">Sous-total</span><strong>{money(subtotal, currency)}</strong></div>
-            <div className="mt-3 flex justify-between text-sm"><span className="text-muted-foreground">Livraison estimée</span><strong>{authenticated ? money(shipping, currency) : "À confirmer"}</strong></div>
-            <div className="my-5 border-t" />
-            <div className="flex justify-between text-base"><strong>Total estimé</strong><strong className="text-primary">{money(subtotal + (authenticated ? shipping : 0), currency)}</strong></div>
-            {mixed && <p className="mt-3 text-sm text-destructive">Plusieurs devises sont présentes : effectuez des paniers séparés.</p>}
+            <div className="mt-5 space-y-4">{totalsByCurrency.map((total) => <div key={total.currency} className="rounded-xl border p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Récapitulatif · {total.currency}</p><div className="mt-3 flex justify-between text-sm"><span className="text-muted-foreground">Sous-total</span><strong>{money(total.subtotal, total.currency)}</strong></div><div className="mt-2 flex justify-between text-sm"><span className="text-muted-foreground">Livraison estimée</span><strong>{authenticated ? money(total.shipping, total.currency) : "À confirmer"}</strong></div><div className="mt-3 flex justify-between border-t pt-3 text-sm"><strong>Total estimé</strong><strong className="text-primary">{money(total.subtotal + (authenticated ? total.shipping : 0), total.currency)}</strong></div></div>)}</div>
+            {mixed && <p className="mt-3 text-sm text-destructive">Plusieurs devises sont présentes. Séparez les articles par devise pour passer une commande.</p>}
             <p className="mt-4 text-xs leading-5 text-muted-foreground"><Truck className="mr-1 inline h-4 w-4 text-primary" /> Les frais définitifs sont recalculés par boutique au moment de la commande.</p>
             <div className="mt-5 flex items-start gap-2 rounded-xl bg-muted/70 p-3 text-xs leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> Les prix et stocks sont revérifiés côté serveur avant validation.</div>
             <Button asChild disabled={loading || lines.length === 0 || mixed || lines.some((line) => line.available === false)} className="mt-6 h-12 w-full rounded-full"><Link to="/marketplace/checkout">Passer à la caisse</Link></Button>
