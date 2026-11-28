@@ -13,11 +13,12 @@ const sellerRegistrationSchema = z.object({
 export type SellerRegistrationInput = z.input<typeof sellerRegistrationSchema>;
 
 function readBearerToken(request: Request): string {
-  const match = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
+  const match = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
   if (!match?.[1]) throw new Error("MARKETPLACE_AUTH_REQUIRED");
   return match[1];
 }
 
+/** Creates seller and initial store in one database transaction via a restricted RPC. */
 export async function registerMarketplaceSeller(request: Request, input: SellerRegistrationInput) {
   const parsed = sellerRegistrationSchema.parse(input);
   const token = readBearerToken(request);
@@ -27,35 +28,23 @@ export async function registerMarketplaceSeller(request: Request, input: SellerR
   const userId = authData.user?.id;
   if (authError || !userId) throw new Error("MARKETPLACE_AUTH_INVALID");
 
-  const { data: country, error: countryError } = await db.from("mp_countries")
-    .select("country_code,seller_onboarding_enabled").eq("country_code", parsed.countryCode).maybeSingle();
-  if (countryError) throw new Error("MARKETPLACE_COUNTRY_LOOKUP_FAILED");
-  if (!country?.seller_onboarding_enabled) throw new Error("MARKETPLACE_SELLER_COUNTRY_NOT_OPEN");
-
-  const { data: existing, error: existingError } = await db.from("mp_seller_accounts")
-    .select("id").eq("owner_user_id", userId).maybeSingle();
-  if (existingError) throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");
-  if (existing) throw new Error("MARKETPLACE_SELLER_ALREADY_REGISTERED");
-
-  const { data: seller, error: sellerError } = await db.from("mp_seller_accounts").insert({
-    owner_user_id: userId, seller_kind: parsed.sellerKind, country_code: parsed.countryCode,
-    display_name: parsed.displayName, legal_name: parsed.legalName || null,
-  }).select("id,seller_kind,country_code,display_name,verification_status,status").single();
-  if (sellerError || !seller) {
-    console.error("[marketplace/seller] seller creation failed", sellerError);
+  const { data, error } = await db.rpc("mp_create_seller_and_store", {
+    p_owner_user_id: userId,
+    p_seller_kind: parsed.sellerKind,
+    p_country_code: parsed.countryCode,
+    p_display_name: parsed.displayName,
+    p_legal_name: parsed.legalName ?? null,
+    p_store_name: parsed.storeName,
+    p_store_slug: parsed.storeSlug,
+    p_description: parsed.description ?? null,
+  });
+  if (error || !data) {
+    console.error("[marketplace/seller] atomic onboarding failed", error);
+    if (error?.message?.includes("marketplace_seller_country_not_open")) {
+      throw new Error("MARKETPLACE_SELLER_COUNTRY_NOT_OPEN");
+    }
+    if (error?.code === "23505") throw new Error("MARKETPLACE_SELLER_ALREADY_REGISTERED_OR_SLUG_TAKEN");
     throw new Error("MARKETPLACE_SELLER_CREATE_FAILED");
   }
-
-  const { data: store, error: storeError } = await db.from("mp_stores").insert({
-    seller_account_id: seller.id, country_code: parsed.countryCode, slug: parsed.storeSlug,
-    name: parsed.storeName, description: parsed.description || null, status: "draft",
-  }).select("id,slug,name,status").single();
-
-  if (storeError || !store) {
-    const { error: rollbackError } = await db.from("mp_seller_accounts")
-      .delete().eq("id", seller.id).eq("owner_user_id", userId);
-    console.error("[marketplace/seller] store creation failed", { storeError, rollbackError });
-    throw new Error("MARKETPLACE_STORE_CREATE_FAILED");
-  }
-  return { seller, store };
+  return data as { seller: Record<string, unknown>; store: Record<string, unknown> };
 }
