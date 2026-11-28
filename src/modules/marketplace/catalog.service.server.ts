@@ -55,11 +55,12 @@ export async function listMarketplaceCategories() {
 }
 
 export async function getMarketplaceProductBySlug(slug: string) {
-  const parsed = z.string().trim().min(1).max(180).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).parse(slug);
+  // Product slugs are unique per store, so public detail routes use the immutable UUID.
+  const parsed = z.string().uuid().parse(slug);
   const db = await database();
   const { data, error } = await db.from("mp_products")
     .select("id,slug,title,description,brand,currency,price_minor,compare_at_price_minor,condition,category_id,media:mp_product_media(id,object_key,media_type,alt_text,sort_order),variants:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory(quantity_available,quantity_reserved)),store:mp_stores!inner(id,slug,name,description,country_code,seller:mp_seller_accounts!inner(status,verification_status))")
-    .eq("slug", parsed).eq("product_status", "published")
+    .eq("id", parsed).eq("product_status", "published")
     .eq("store.status", "published").eq("store.seller.status", "active")
     .eq("store.seller.verification_status", "verified").eq("variants.active", true)
     .maybeSingle();
