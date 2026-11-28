@@ -1,0 +1,90 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+function adminClient() {
+  return import("@/integrations/supabase/client.server").then(({ supabaseAdmin }) =>
+    supabaseAdmin as unknown as SupabaseClient<any>,
+  );
+}
+
+async function sha256(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function resolveIdentity(request: Request, db: SupabaseClient<any>) {
+  const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (token) {
+    const { data, error } = await db.auth.getUser(token);
+    if (error || !data.user?.id) throw new Error("MARKETPLACE_AUTH_INVALID");
+    return { buyerId: data.user.id, guestHash: null as string | null };
+  }
+  const guestToken = request.headers.get("x-marketplace-guest-token");
+  if (!guestToken || !/^[A-Za-z0-9_-]{32,160}$/.test(guestToken)) {
+    throw new Error("MARKETPLACE_CART_ACCESS_REQUIRED");
+  }
+  return { buyerId: null, guestHash: await sha256(guestToken) };
+}
+
+/** Returns current server prices; cart contents are never trusted as a price quote. */
+export async function getMarketplaceCart(request: Request) {
+  const db = await adminClient();
+  const identity = await resolveIdentity(request, db);
+  let query = db.from("mp_carts").select("id,currency,status,expires_at,updated_at")
+    .eq("status", "active").limit(1);
+  query = identity.buyerId
+    ? query.eq("buyer_user_id", identity.buyerId)
+    : query.eq("guest_session_hash", identity.guestHash);
+  const { data: cart, error: cartError } = await query.maybeSingle();
+  if (cartError) throw new Error("MARKETPLACE_CART_LOOKUP_FAILED");
+  if (!cart) return { cart: null, items: [], subtotalMinor: 0, currency: null };
+
+  const { data, error } = await db.from("mp_cart_items")
+    .select("id,variant_id,quantity,variant:mp_product_variants!inner(id,sku,title,price_minor,active,product:mp_products!inner(id,slug,title,currency,price_minor,product_status,store:mp_stores!inner(id,slug,name,status,seller:mp_seller_accounts!inner(status,verification_status))))")
+    .eq("cart_id", cart.id).order("created_at", { ascending: true });
+  if (error) throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");
+
+  const items = (data ?? []).map((item: any) => {
+    const variant = Array.isArray(item.variant) ? item.variant[0] : item.variant;
+    const product = Array.isArray(variant?.product) ? variant.product[0] : variant?.product;
+    const store = Array.isArray(product?.store) ? product.store[0] : product?.store;
+    const seller = Array.isArray(store?.seller) ? store.seller[0] : store?.seller;
+    const eligible = Boolean(variant?.active && product?.product_status === "published"
+      && store?.status === "published" && seller?.status === "active"
+      && seller?.verification_status === "verified" && product?.currency === cart.currency);
+    const unitPriceMinor = variant?.price_minor ?? product?.price_minor ?? 0;
+    return {
+      id: item.id,
+      variantId: item.variant_id,
+      quantity: item.quantity,
+      productId: product?.id ?? null,
+      productSlug: product?.slug ?? null,
+      productTitle: product?.title ?? "Unavailable product",
+      variantTitle: variant?.title ?? null,
+      sku: variant?.sku ?? null,
+      storeName: store?.name ?? null,
+      unitPriceMinor,
+      lineTotalMinor: unitPriceMinor * item.quantity,
+      currency: cart.currency,
+      available: eligible,
+    };
+  });
+  const subtotalMinor = items.reduce((sum: number, item: any) => sum + (item.available ? item.lineTotalMinor : 0), 0);
+  return { cart, items, subtotalMinor, currency: cart.currency };
+}
+
+export async function removeMarketplaceCartItem(request: Request, itemId: string) {
+  const db = await adminClient();
+  const identity = await resolveIdentity(request, db);
+  let query = db.from("mp_carts").select("id").eq("status", "active").limit(1);
+  query = identity.buyerId
+    ? query.eq("buyer_user_id", identity.buyerId)
+    : query.eq("guest_session_hash", identity.guestHash);
+  const { data: cart, error: cartError } = await query.maybeSingle();
+  if (cartError) throw new Error("MARKETPLACE_CART_LOOKUP_FAILED");
+  if (!cart) return { removed: false };
+
+  const { data, error } = await db.from("mp_cart_items").delete()
+    .eq("id", itemId).eq("cart_id", cart.id).select("id").maybeSingle();
+  if (error) throw new Error("MARKETPLACE_CART_ITEM_REMOVE_FAILED");
+  return { removed: Boolean(data) };
+}
