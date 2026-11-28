@@ -1,202 +1,63 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, Heart, PackageCheck, Search, ShoppingBag, ShieldCheck, Store, Truck, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, ChevronRight, Heart, Search, ShoppingBag, Sparkles, Store, Truck, ShieldCheck, Zap } from "lucide-react";
+import { MARKETPLACE_DEMO_CATEGORIES, MARKETPLACE_DEMO_PRODUCTS, type MarketplaceDemoProduct } from "@/modules/marketplace/demo-catalog";
 
-type Category = { id: string; slug: string; name_fr: string; name_en: string };
-type Variant = { id: string; sku: string; title: string; price_minor: number | null; active: boolean; inventory?: { quantity_available: number; quantity_reserved: number } | null };
-type Product = {
-  id: string; slug: string; title: string; description: string; brand: string | null;
-  currency: string; price_minor: number; compare_at_price_minor: number | null; condition: string;
-  category_id: string; variants: Variant[]; media?: Array<{url:string|null;alt_text:string;media_type:string}>; store: { name: string; slug: string; country_code: string };
+type LiveProduct = {
+  id:string; slug:string; title:string; description:string; brand:string|null; currency:string;
+  price_minor:number; compare_at_price_minor:number|null; condition:string; category_id:string;
+  variants:Array<{id:string;sku:string;title:string;price_minor:number|null;active:boolean;inventory?:{quantity_available:number;quantity_reserved:number}|null}>;
+  media?:Array<{url:string|null;alt_text:string;media_type:string}>;
+  store:{name:string;slug:string;country_code:string};
 };
-
-function money(amountMinor: number, currency: string) {
-  const digits = new Intl.NumberFormat("fr-FR", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
-  return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(amountMinor / (10 ** digits));
-}
-function guestCredential() {
-  const key = "eloogo_marketplace_guest";
-  let token = "";
-  try { token = window.localStorage.getItem(key) ?? ""; } catch { /* storage may be disabled */ }
-  if (!/^[A-Za-z0-9_-]{32,160}$/.test(token)) {
-    const bytes = crypto.getRandomValues(new Uint8Array(32));
-    token = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    try { window.localStorage.setItem(key, token); } catch { /* request can be retried after storage permission */ }
-  }
-  return token;
-}
-
-export const Route = createFileRoute("/marketplace")({
-  head: () => ({
-    meta: [
-      { title: "ElooGo Marketplace — Découvrez, comparez et achetez" },
-      { name: "description", content: "Découvrez des produits et boutiques sélectionnés sur ElooGo Marketplace." },
-      { property: "og:title", content: "ElooGo Marketplace" },
-      { property: "og:description", content: "Une nouvelle façon de découvrir les boutiques et produits." },
-    ],
-  }),
-  component: MarketplacePage,
-});
-
-function MarketplacePage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [adding, setAdding] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("eloogo_marketplace_favorites") || "[]");
-      if (Array.isArray(saved)) setFavorites(saved.filter((x): x is string => typeof x === "string"));
-    } catch { /* ignore invalid local preference data */ }
-    void fetch("/api/marketplace/categories").then(async r => r.ok ? r.json() : { items: [] })
-      .then(data => setCategories(Array.isArray(data.items) ? data.items : []))
-      .catch(() => setCategories([]));
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    setLoading(true); setError("");
-    const params = new URLSearchParams({ limit: "36" });
-    if (query.trim()) params.set("q", query.trim());
-    if (category) params.set("category", category);
-    const timer = window.setTimeout(() => {
-      void fetch(`/api/marketplace/products?${params.toString()}`)
-        .then(async r => { const data = await r.json(); if (!r.ok) throw new Error(data.error || "Catalogue indisponible"); return data; })
-        .then(data => { if (alive) setProducts(Array.isArray(data.items) ? data.items : []); })
-        .catch(() => { if (alive) setError("Le catalogue est momentanément indisponible. Réessayez dans quelques instants."); })
-        .finally(() => { if (alive) setLoading(false); });
-    }, 220);
-    return () => { alive = false; window.clearTimeout(timer); };
-  }, [query, category]);
-
-  const totalFavorites = favorites.length;
-  function toggleFavorite(id: string) {
-    setFavorites(current => {
-      const next = current.includes(id) ? current.filter(x => x !== id) : [...current, id];
-      try { localStorage.setItem("eloogo_marketplace_favorites", JSON.stringify(next)); } catch { /* local preference only */ }
-      return next;
-    });
-  }
-  async function addToCart(product: Product) {
-    const variant = product.variants?.find(v => v.active && ((v.inventory?.quantity_available ?? 0) - (v.inventory?.quantity_reserved ?? 0)) > 0);
-    if (!variant) { setNotice("Ce produit n'est pas disponible actuellement."); return; }
-    setAdding(product.id); setNotice("");
-    try {
-      const response = await fetch("/api/marketplace/cart/items", {
-        method: "PUT", headers: { "content-type": "application/json", "x-marketplace-guest-token": guestCredential() },
-        body: JSON.stringify({ variantId: variant.id, quantity: 1, currency: product.currency }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "CART_UPDATE_FAILED");
-      setNotice("Produit ajouté à votre panier.");
-    } catch (e) {
-      setNotice(e instanceof Error && e.message === "MARKETPLACE_INSUFFICIENT_STOCK" ? "Stock insuffisant." : "Impossible d'ajouter ce produit. Vérifiez sa disponibilité et réessayez.");
-    } finally { setAdding(null); }
-  }
-
-  const availableCount = useMemo(() => products.filter(p => p.variants?.some(v => v.active && ((v.inventory?.quantity_available ?? 0) - (v.inventory?.quantity_reserved ?? 0)) > 0)).length, [products]);
-
-  return (
-    <main className="min-h-screen bg-[#f7f7f8] text-[#18181b]">
-      <header className="sticky top-0 z-40 border-b border-black/5 bg-white/95 backdrop-blur-xl">
-        <div className="mx-auto flex h-[72px] max-w-[1440px] items-center gap-4 px-4 sm:px-6 lg:px-8">
-          <a href="/marketplace" className="flex shrink-0 items-center gap-2.5" aria-label="ElooGo Marketplace accueil">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#6d234d] text-lg font-black text-white">E</span>
-            <span className="leading-tight"><span className="block text-lg font-extrabold tracking-tight">ElooGo</span><span className="block text-[10px] font-semibold uppercase tracking-[.2em] text-[#8a416b]">Marketplace</span></span>
-          </a>
-          <div className="mx-auto hidden w-full max-w-2xl items-center rounded-2xl border border-[#e6e3e7] bg-[#f8f7f9] px-4 focus-within:border-[#8a416b] md:flex">
-            <Search className="h-4 w-4 text-zinc-400" />
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher un produit, une marque, une boutique…" className="h-11 w-full bg-transparent px-3 text-sm outline-none placeholder:text-zinc-400" aria-label="Rechercher dans le catalogue" />
-            {query && <button onClick={() => setQuery("")} className="rounded-full p-1 text-zinc-400 hover:bg-zinc-200" aria-label="Effacer la recherche"><X className="h-4 w-4" /></button>}
-          </div>
-          <nav className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-            <a href="/marketplace/orders" className="hidden h-10 items-center gap-2 rounded-xl px-2 text-sm font-semibold hover:bg-zinc-100 sm:flex"><PackageCheck className="h-5 w-5"/><span>Commandes</span></a><a href="/marketplace/favorites" className="relative flex h-10 items-center gap-2 rounded-xl px-2 text-sm font-semibold hover:bg-zinc-100" aria-label={`Favoris, ${totalFavorites}`}><Heart className="h-5 w-5" /><span className="hidden lg:inline">Favoris</span>{totalFavorites > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#8a416b] px-1 text-[10px] text-white">{totalFavorites}</span>}</a>
-            <a href="/marketplace/cart" className="flex h-10 items-center gap-2 rounded-xl bg-[#6d234d] px-3 text-sm font-semibold text-white hover:bg-[#57203f]"><ShoppingBag className="h-4 w-4" /><span className="hidden sm:inline">Panier</span></a>
-          </nav>
-        </div>
-        <div className="border-t border-black/5 px-4 py-2 md:hidden">
-          <div className="mx-auto flex max-w-3xl items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3"><Search className="h-4 w-4 text-zinc-400" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher un produit…" className="h-10 w-full bg-transparent px-2 text-sm outline-none" /></div>
-        </div>
-      </header>
-
-      <section className="mx-auto max-w-[1440px] px-4 pb-7 pt-6 sm:px-6 lg:px-8 lg:pt-10">
-        <div className="relative overflow-hidden rounded-[28px] bg-[#211522] px-6 py-9 text-white sm:px-10 sm:py-12 lg:px-14">
-          <div className="pointer-events-none absolute -right-20 -top-36 h-96 w-96 rounded-full bg-[#9c4d7a]/35 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-40 right-1/3 h-72 w-72 rounded-full bg-[#d0a2bd]/15 blur-3xl" />
-          <div className="relative max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[.18em] text-[#f1d5e5]"><span className="h-1.5 w-1.5 rounded-full bg-[#e5a5cb]" /> Le commerce prend une nouvelle dimension</span>
-            <h1 className="mt-5 max-w-xl text-3xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl">Trouvez ce que vous aimez. <span className="text-[#e8b8d4]">Soutenez les bonnes boutiques.</span></h1>
-            <p className="mt-4 max-w-lg text-sm leading-6 text-white/70 sm:text-base">Explorez les produits et découvrez des vendeurs vérifiés sur ElooGo Marketplace.</p>
-            <a href="#catalogue" className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#371c30] transition hover:-translate-y-0.5 hover:bg-[#f8eaf2]">Explorer le catalogue <ArrowRight className="h-4 w-4" /></a>
-          </div>
-          <div className="relative mt-8 grid max-w-xl grid-cols-3 gap-3 border-t border-white/15 pt-5 sm:absolute sm:bottom-9 sm:right-10 sm:mt-0 sm:w-[390px] sm:border-0 sm:pt-0">
-            <div><div className="text-xl font-bold">Vendeurs</div><div className="mt-1 text-[11px] text-white/60">indépendants & pros</div></div>
-            <div><div className="text-xl font-bold">FR / EN</div><div className="mt-1 text-[11px] text-white/60">deux langues</div></div>
-            <div><div className="text-xl font-bold">Sécurisé</div><div className="mt-1 text-[11px] text-white/60">parcours encadré</div></div>
-          </div>
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="flex items-center gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4"><ShieldCheck className="h-5 w-5 shrink-0 text-[#8a416b]" /><div><div className="text-sm font-bold">Vendeurs vérifiés</div><div className="text-xs text-zinc-500">Statut contrôlé avant publication</div></div></div>
-          <div className="flex items-center gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4"><ShoppingBag className="h-5 w-5 shrink-0 text-[#8a416b]" /><div><div className="text-sm font-bold">Panier protégé</div><div className="text-xs text-zinc-500">Prix et stock revérifiés côté serveur</div></div></div>
-          <div className="flex items-center gap-3 rounded-2xl border border-zinc-200/80 bg-white p-4"><Truck className="h-5 w-5 shrink-0 text-[#8a416b]" /><div><div className="text-sm font-bold">Livraison vendeur</div><div className="text-xs text-zinc-500">Modalités affichées selon disponibilité</div></div></div>
-        </div>
-      </section>
-
-      <section id="catalogue" className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#8a416b]">Découvrir</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Le catalogue</h2><p className="mt-1 text-sm text-zinc-500">{loading ? "Chargement des produits…" : `${products.length} produit(s) affiché(s) · ${availableCount} disponible(s)`}</p></div>
-          <a href="/marketplace/seller" className="inline-flex items-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-bold hover:border-[#8a416b] hover:text-[#8a416b]"><Store className="h-4 w-4" /> Vendre sur ElooGo</a>
-        </div>
-        <div className="mt-5 flex gap-2 overflow-x-auto pb-2">
-          <button onClick={() => setCategory("")} className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${!category ? "bg-[#6d234d] text-white" : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400"}`}>Tout voir</button>
-          {categories.map(c => <button key={c.id} onClick={() => setCategory(c.id)} className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${category === c.id ? "bg-[#6d234d] text-white" : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400"}`}>{c.name_fr}</button>)}
-        </div>
-        {notice && <div role="status" className="mt-4 flex items-center justify-between rounded-xl border border-[#e8d5e1] bg-[#fff8fc] px-4 py-3 text-sm text-[#6d234d]">{notice}<button onClick={() => setNotice("")} aria-label="Fermer"><X className="h-4 w-4" /></button></div>}
-        {error && <div role="alert" className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">{error}</div>}
-        {loading && <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{Array.from({length:10},(_,i)=><div key={i} className="overflow-hidden rounded-2xl border border-zinc-200 bg-white"><div className="aspect-[4/3] animate-pulse bg-zinc-100" /><div className="space-y-2 p-3"><div className="h-3 w-2/3 animate-pulse rounded bg-zinc-100" /><div className="h-4 w-1/2 animate-pulse rounded bg-zinc-100" /></div></div>)}</div>}
-        {!loading && !error && products.length === 0 && <div className="mt-8 rounded-3xl border border-dashed border-zinc-300 bg-white px-5 py-16 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#f6edf2] text-[#8a416b]"><ShoppingBag className="h-6 w-6" /></div><h3 className="mt-4 text-lg font-bold">Aucun produit pour le moment</h3><p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">Essayez une autre recherche ou revenez plus tard. Les nouvelles boutiques apparaîtront ici dès leur validation.</p><button onClick={() => {setQuery("");setCategory("");}} className="mt-5 rounded-xl bg-[#6d234d] px-4 py-2.5 text-sm font-bold text-white">Réinitialiser les filtres</button></div>}
-        {!loading && !error && products.length > 0 && <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
-          {products.map(product => {
-            const variant = product.variants?.find(v => v.active);
-            const price = variant?.price_minor ?? product.price_minor;
-            const stock = product.variants?.reduce((n,v)=>n+Math.max(0,(v.inventory?.quantity_available ?? 0)-(v.inventory?.quantity_reserved ?? 0)),0) ?? 0;
-            const saved = favorites.includes(product.id);
-            return <article key={product.id} className="group overflow-hidden rounded-2xl border border-zinc-200/90 bg-white transition duration-200 hover:-translate-y-1 hover:border-[#d9bfd0] hover:shadow-[0_16px_38px_-22px_rgba(66,28,54,.35)]">
-              <a href={`/marketplace/products/${encodeURIComponent(product.id)}`} className="block">
-                <div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-gradient-to-br from-[#f4edf2] via-[#f8f6f7] to-[#ece7ec]">
-                  {product.media?.find(m=>m.media_type==="image"&&m.url)?.url ? <img src={product.media.find(m=>m.media_type==="image"&&m.url)!.url!} alt={product.media.find(m=>m.media_type==="image"&&m.url)?.alt_text||product.title} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105"/> : <div className="grid h-16 w-16 place-items-center rounded-[22px] border border-white/80 bg-white/75 text-[#8a416b] shadow-sm"><ShoppingBag className="h-7 w-7" /></div>}
-                  <span className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-zinc-600">{product.condition === "used" ? "Seconde main" : product.condition === "refurbished" ? "Reconditionné" : "Neuf"}</span>
-                </div>
-                <div className="p-3 sm:p-3.5">
-                  <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{product.brand || product.store?.name || "Boutique ElooGo"}</p>
-                  <h3 className="mt-1 line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-zinc-800">{product.title}</h3>
-                  <div className="mt-2 text-base font-extrabold tracking-tight text-[#6d234d]">{money(price, product.currency)}</div>
-                  {product.compare_at_price_minor && product.compare_at_price_minor > price && <div className="text-xs text-zinc-400 line-through">{money(product.compare_at_price_minor, product.currency)}</div>}
-                  <div className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-500"><Store className="h-3 w-3" /><span className="truncate">{product.store?.name}</span></div>
-                </div>
-              </a>
-              <div className="flex items-center gap-2 border-t border-zinc-100 p-2.5">
-                <a href={`/marketplace/stores/${encodeURIComponent(product.store?.slug||"")}`} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-zinc-200 text-zinc-500 hover:border-[#d9bfd0] hover:text-[#8a416b]" aria-label="Voir la boutique"><Store className="h-4 w-4"/></a>
-                <button onClick={() => void addToCart(product)} disabled={adding === product.id || stock <= 0} className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6d234d] px-2 text-xs font-bold text-white transition hover:bg-[#57203f] disabled:cursor-not-allowed disabled:bg-zinc-300">{adding === product.id ? "Ajout…" : stock > 0 ? "Ajouter" : "Indisponible"}</button>
-                <button onClick={() => toggleFavorite(product.id)} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border transition ${saved ? "border-[#e6c6d8] bg-[#fbf1f7] text-[#8a416b]" : "border-zinc-200 text-zinc-500 hover:border-[#d9bfd0] hover:text-[#8a416b]"}`} aria-label={saved ? "Retirer des favoris" : "Ajouter aux favoris"}><Heart className={`h-4 w-4 ${saved ? "fill-current" : ""}`} /></button>
-              </div>
-            </article>;
-          })}
-        </div>}
-      </section>
-      <footer className="border-t border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-8 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <div><div className="font-extrabold">ElooGo Marketplace</div><p className="mt-1 text-xs text-zinc-500">Découvrez des boutiques. Achetez en toute confiance.</p></div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-zinc-500"><a href="/marketplace/seller" className="hover:text-[#8a416b]">Devenir vendeur</a><a href="/terms" className="hover:text-[#8a416b]">Conditions</a><a href="/privacy" className="hover:text-[#8a416b]">Confidentialité</a><a href="/" className="hover:text-[#8a416b]">ElooGo</a></div>
-        </div>
-      </footer>
-    </main>
-  );
+type CardProduct = {
+  id:string; slug:string; title:string; brand:string; categorySlug:string; categoryName:string;
+  currency:string; priceMinor:number; compareAtPriceMinor:number|null; image:string|null;
+  storeName:string; storeSlug:string; badge:string; demo:boolean; live?:LiveProduct;
+};
+const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
+function guestCredential(){const key="eloogo_marketplace_guest";let token="";try{token=localStorage.getItem(key)||"";}catch{}if(!/^[A-Za-z0-9_-]{32,160}$/.test(token)){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");try{localStorage.setItem(key,token);}catch{}}return token;}
+const demoCards:CardProduct[]=MARKETPLACE_DEMO_PRODUCTS.map(p=>({...p,priceMinor:p.priceMinor,compareAtPriceMinor:p.compareAtPriceMinor,image:p.image,demo:true}));
+export const Route=createFileRoute("/marketplace")({head:()=>({meta:[{title:"ElooGo Marketplace — Le shopping, autrement"},{name:"description",content:"Découvrez une sélection de produits, explorez des boutiques et trouvez vos essentiels sur ElooGo Marketplace."}]}),component:MarketplacePage});
+function MarketplacePage(){
+ const [live,setLive]=useState<LiveProduct[]>([]),[query,setQuery]=useState(()=>typeof window!=="undefined"?new URLSearchParams(window.location.search).get("q")||"":"");
+ const [favorites,setFavorites]=useState<string[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[adding,setAdding]=useState<string|null>(null);
+ useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("eloogo_marketplace_favorites")||"[]");if(Array.isArray(saved))setFavorites(saved.filter((x):x is string=>typeof x==="string"));}catch{}let alive=true;void fetch("/api/marketplace/products?limit=48").then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Catalogue indisponible");return d;}).then(d=>{if(alive)setLive(Array.isArray(d.items)?d.items:[]);}).catch(()=>{if(alive)setError("Le catalogue vendeur est momentanément indisponible. La sélection de démonstration reste consultable.");}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[]);
+ const liveCards:CardProduct[]=live.map(p=>({id:p.id,slug:p.slug,title:p.title,brand:p.brand||p.store?.name||"Boutique ElooGo",categorySlug:"",categoryName:"Sélection",currency:p.currency,priceMinor:p.price_minor,compareAtPriceMinor:p.compare_at_price_minor,image:p.media?.find(m=>m.media_type==="image"&&m.url)?.url||null,storeName:p.store?.name||"Boutique",storeSlug:p.store?.slug||"",badge:"Vendeur",demo:false,live:p}));
+ const all=liveCards.length?[...liveCards,...demoCards]:demoCards;
+ const visible=useMemo(()=>all.filter(p=>!query.trim()||[p.title,p.brand,p.categoryName,p.storeName].join(" ").toLowerCase().includes(query.trim().toLowerCase())),[all,query]);
+ function toggleFavorite(id:string){setFavorites(old=>{const next=old.includes(id)?old.filter(x=>x!==id):[...old,id];try{localStorage.setItem("eloogo_marketplace_favorites",JSON.stringify(next));}catch{}return next;});}
+ async function addToCart(p:CardProduct){if(!p.live)return;if(!p.live.variants?.length){setNotice("Ce produit ne possède pas de variante disponible.");return;}const variant=p.live.variants.find(v=>v.active&&((v.inventory?.quantity_available??0)-(v.inventory?.quantity_reserved??0))>0);if(!variant){setNotice("Ce produit n'est pas disponible actuellement.");return;}setAdding(p.id);setNotice("");try{const r=await fetch("/api/marketplace/cart/items",{method:"PUT",headers:{"content-type":"application/json","x-marketplace-guest-token":guestCredential()},body:JSON.stringify({variantId:variant.id,quantity:1,currency:p.currency})});const d=await r.json();if(!r.ok)throw new Error(d.error||"CART_UPDATE_FAILED");setNotice("Produit ajouté au panier.");}catch{setNotice("Ajout impossible. Vérifiez la disponibilité du produit.");}finally{setAdding(null);}}
+ return <main className="marketplace-shell marketplace-home min-h-screen">
+  <div className="marketplace-announcement"><div className="mx-auto flex max-w-[1440px] items-center justify-center gap-2 px-4 py-2 text-center text-[11px] font-semibold tracking-wide sm:text-xs"><Sparkles className="h-3.5 w-3.5 text-pink-300"/>Une nouvelle expérience shopping signée ElooGo <span className="hidden sm:inline">·</span><a href="/marketplace/sell" className="hidden underline underline-offset-2 sm:inline">Ouvrir ma boutique <ArrowUpRight className="ml-1 inline h-3 w-3"/></a></div></div>
+  <header className="marketplace-global-header sticky top-0 z-40 border-b">
+   <div className="marketplace-global-header-main mx-auto flex max-w-[1440px] items-center gap-4 px-4 sm:px-6 lg:px-8">
+    <a href="/marketplace" className="marketplace-brand flex shrink-0 items-center gap-2.5" aria-label="ElooGo Marketplace accueil"><span className="marketplace-logo-mark grid h-10 w-10 place-items-center rounded-2xl text-lg font-black">E</span><span className="leading-tight"><span className="marketplace-logo-word block text-lg font-extrabold tracking-tight">ElooGo</span><span className="block text-[9px] font-bold uppercase tracking-[.24em] text-primary">Marketplace</span></span></a>
+    <form className="marketplace-global-search mx-auto hidden w-full max-w-2xl items-center rounded-full px-4 md:flex" onSubmit={e=>{e.preventDefault();document.getElementById("marketplace-products")?.scrollIntoView({behavior:"smooth"});}}><Search className="h-4 w-4 shrink-0 text-muted-foreground"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Que recherchez-vous aujourd'hui ?" aria-label="Rechercher des produits" className="h-11 w-full bg-transparent px-3 text-sm outline-none"/>{query&&<button type="button" onClick={()=>setQuery("")} className="rounded-full px-2 text-xs text-muted-foreground">Effacer</button>}<button className="rounded-full px-5 py-2 text-xs font-bold">Rechercher</button></form>
+    <nav className="marketplace-global-actions ml-auto flex shrink-0 items-center gap-1 sm:gap-2"><a href="/marketplace/orders/" className="marketplace-header-link hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold sm:flex"><ShoppingBag className="h-4 w-4"/>Commandes</a><a href="/marketplace/favorites" className="marketplace-header-link relative flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-semibold" aria-label="Mes favoris"><Heart className="h-5 w-5"/><span className="hidden lg:inline">Favoris</span>{favorites.length>0&&<span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] text-primary-foreground">{favorites.length}</span>}</a><a href="/marketplace/cart" className="marketplace-cart-link flex items-center gap-2 rounded-full px-3.5 py-2.5 text-sm font-bold"><ShoppingBag className="h-4 w-4"/><span className="hidden sm:inline">Panier</span></a></nav>
+   </div>
+   <div className="border-t border-border/70 px-4 py-2 md:hidden"><form className="marketplace-global-search mx-auto flex max-w-3xl items-center rounded-full px-3" onSubmit={e=>{e.preventDefault();document.getElementById("marketplace-products")?.scrollIntoView({behavior:"smooth"});}}><Search className="h-4 w-4 text-muted-foreground"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Rechercher un produit…" aria-label="Rechercher des produits" className="h-10 w-full bg-transparent px-2 text-sm outline-none"/><button className="px-2 text-xs font-bold">OK</button></form></div>
+  </header>
+  <nav className="marketplace-category-nav sticky top-[64px] z-30 hidden overflow-x-auto border-b md:block"><div className="mx-auto flex max-w-[1440px] items-center justify-center gap-7 px-6">{MARKETPLACE_DEMO_CATEGORIES.map(c=><a key={c.slug} href={"/marketplace/categories/"+c.slug} className="whitespace-nowrap border-b-2 border-transparent py-3 text-xs font-semibold text-muted-foreground transition hover:text-primary">{c.name}</a>)}<a href="/marketplace/sell" className="whitespace-nowrap py-3 text-xs font-bold text-primary">Devenir vendeur <ArrowUpRight className="inline h-3 w-3"/></a></div></nav>
+  <section className="marketplace-premium-hero relative isolate overflow-hidden">
+   <img src="https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=2200&q=90" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover"/>
+   <div className="marketplace-hero-overlay absolute inset-0"/>
+   <div className="marketplace-hero-orb marketplace-hero-orb-one"/>
+   <div className="marketplace-hero-orb marketplace-hero-orb-two"/>
+   <div className="relative mx-auto grid max-w-[1440px] items-center gap-8 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[1.05fr_.95fr] lg:px-14 lg:py-24">
+    <div className="marketplace-hero-copy max-w-2xl"><div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-[10px] font-bold uppercase tracking-[.2em] text-white shadow-lg backdrop-blur-md"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-pink-300"/>L'art de bien choisir</div><h1 className="mt-6 text-4xl font-extrabold leading-[1.02] tracking-[-.055em] text-white sm:text-6xl lg:text-7xl">Le plaisir de <span className="marketplace-hero-highlight">découvrir.</span><br/>La liberté de choisir.</h1><p className="mt-5 max-w-xl text-sm leading-7 text-white/80 sm:text-base">Explorez des univers inspirants, découvrez de nouvelles boutiques et trouvez les pièces qui vous ressemblent.</p><div className="mt-8 flex flex-wrap gap-3"><a href="#marketplace-products" className="marketplace-hero-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold">Explorer la sélection <ArrowRight className="h-4 w-4"/></a><a href="/marketplace/sell" className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white/20"><Store className="h-4 w-4"/>Vendre sur ElooGo</a></div><div className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-xs font-medium text-white/75"><span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-pink-200"/>Vendeurs contrôlés</span><span className="inline-flex items-center gap-2"><Truck className="h-4 w-4 text-pink-200"/>Suivi des commandes</span><span className="inline-flex items-center gap-2"><BadgeCheck className="h-4 w-4 text-pink-200"/>Expérience ElooGo</span></div></div>
+    <div className="marketplace-hero-showcase relative mx-auto hidden w-full max-w-[560px] lg:block"><div className="marketplace-showcase-glass absolute inset-5 rounded-[2rem] border border-white/25 bg-white/10 backdrop-blur-xl"/><div className="marketplace-showcase-card marketplace-showcase-card-a"><img src={demoCards[0].image!} alt="Smartphone, sélection démonstration"/><span>TECH & INNOVATION</span></div><div className="marketplace-showcase-card marketplace-showcase-card-b"><img src={demoCards[2].image!} alt="Sneakers, sélection démonstration"/><span>STYLE & EXPRESSION</span></div><div className="marketplace-showcase-card marketplace-showcase-card-c"><img src={demoCards[4].image!} alt="Mobilier, sélection démonstration"/><span>MAISON & DESIGN</span></div><div className="marketplace-showcase-note"><Sparkles className="h-4 w-4"/>Une sélection à découvrir</div></div>
+   </div>
+  </section>
+  <section className="mx-auto grid max-w-[1440px] grid-cols-1 gap-3 px-4 py-7 sm:grid-cols-3 sm:px-6 lg:px-8"><div className="marketplace-benefit"><ShieldCheck/><div><strong>Un environnement encadré</strong><span>Les vendeurs sont soumis à vérification.</span></div></div><div className="marketplace-benefit"><Zap/><div><strong>Une expérience fluide</strong><span>Recherche, favoris et panier réunis.</span></div></div><div className="marketplace-benefit"><Truck/><div><strong>Des commandes suivies</strong><span>Suivi et retours depuis votre espace.</span></div></div></section>
+  <section className="mx-auto max-w-[1440px] px-4 pb-8 pt-4 sm:px-6 lg:px-8"><div className="mb-5 flex items-end justify-between gap-4"><div><p className="marketplace-eyebrow">Explorer par univers</p><h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">Trouvez votre inspiration</h2></div><a href="#marketplace-products" className="hidden items-center gap-1 text-sm font-bold text-primary sm:flex">Tout explorer <ArrowRight className="h-4 w-4"/></a></div><div className="marketplace-category-tiles grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{MARKETPLACE_DEMO_CATEGORIES.map((c,i)=><a key={c.slug} href={"/marketplace/categories/"+c.slug} className={"marketplace-category-tile marketplace-category-tile-"+i}><span className="marketplace-category-index">0{i+1}</span><span className="mt-4 text-sm font-bold">{c.name}</span><span className="mt-1 text-[11px] opacity-70">{c.description}</span><ArrowUpRight className="mt-4 h-4 w-4"/></a>)}</div></section>
+  <section id="marketplace-products" className="mx-auto max-w-[1440px] scroll-mt-32 px-4 pb-16 pt-8 sm:px-6 lg:px-8"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="marketplace-eyebrow">La sélection ElooGo</p><h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{query?"Résultats de recherche":"Des trouvailles qui font la différence"}</h2><p className="mt-2 text-sm text-muted-foreground">{loading?"Chargement du catalogue…":visible.length+" article(s) à découvrir"}</p></div><div className="marketplace-demo-note"><Sparkles className="h-3.5 w-3.5"/>Sélection de démonstration</div></div>
+   {notice&&<div role="status" className="mt-5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-primary">{notice}<button className="float-right font-bold" onClick={()=>setNotice("")}>Fermer</button></div>}
+   {error&&<p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
+   {loading?<div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">{Array.from({length:10},(_,i)=><div key={i} className="aspect-[4/5] animate-pulse rounded-2xl bg-muted"/>)}</div>:visible.length===0?<div className="mt-7 rounded-3xl border border-dashed border-border bg-card p-12 text-center"><Search className="mx-auto h-8 w-8 text-muted-foreground"/><h3 className="mt-3 font-bold">Aucun résultat trouvé</h3><p className="mt-1 text-sm text-muted-foreground">Essayez un autre terme de recherche.</p><button onClick={()=>setQuery("")} className="mt-4 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground">Effacer la recherche</button></div>:<div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">{visible.map((p,i)=><article key={p.id} className="marketplace-product-card group overflow-hidden rounded-2xl border border-border bg-card" style={{"--card-index":i} as React.CSSProperties}><a href={"/marketplace/products/"+encodeURIComponent(p.slug)} className="block"><div className="marketplace-product-image relative aspect-[4/4.5] overflow-hidden bg-muted">{p.image&&<img src={p.image} alt={p.title} loading="lazy" className="h-full w-full object-cover"/>}<span className="marketplace-product-badge absolute left-3 top-3 rounded-full px-3 py-1.5 text-[9px] font-extrabold uppercase tracking-wider">{p.badge}</span>{p.demo&&<span className="absolute bottom-3 left-3 rounded-full bg-black/65 px-2.5 py-1 text-[9px] font-bold text-white backdrop-blur">DÉMO</span>}</div><div className="marketplace-product-information p-3.5 sm:p-4"><p className="truncate text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">{p.brand}</p><h3 className="mt-1.5 line-clamp-2 min-h-10 text-sm font-bold leading-5">{p.title}</h3><div className="mt-3 flex flex-wrap items-baseline gap-2"><strong className="text-base font-extrabold text-primary">{money(p.priceMinor,p.currency)}</strong>{p.compareAtPriceMinor&&<span className="text-xs text-muted-foreground line-through">{money(p.compareAtPriceMinor,p.currency)}</span>}</div><p className="mt-2 text-[10px] text-muted-foreground">{p.storeName}</p></div></a><div className="flex items-center gap-2 border-t border-border/70 p-2.5"><a href={"/marketplace/stores/"+encodeURIComponent(p.storeSlug)} className="grid h-9 w-9 place-items-center rounded-xl border border-border text-muted-foreground hover:text-primary" aria-label={"Voir "+p.storeName}><Store className="h-4 w-4"/></a>{p.demo?<a href={"/marketplace/products/"+encodeURIComponent(p.slug)} className="flex h-9 flex-1 items-center justify-center gap-1 rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">Découvrir <ArrowRight className="h-3.5 w-3.5"/></a>:<button onClick={()=>void addToCart(p)} disabled={adding===p.id} className="flex h-9 flex-1 items-center justify-center rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground disabled:opacity-50">{adding===p.id?"Ajout…":"Ajouter au panier"}</button>}<button onClick={()=>toggleFavorite(p.id)} aria-label="Ajouter aux favoris" aria-pressed={favorites.includes(p.id)} className={"grid h-9 w-9 place-items-center rounded-xl border border-border "+(favorites.includes(p.id)?"text-primary":"text-muted-foreground")}><Heart className={"h-4 w-4 "+(favorites.includes(p.id)?"fill-current":"")}/></button></div></article>)}</div>}
+  </section>
+  <section className="marketplace-seller-cta mx-4 mb-16 overflow-hidden rounded-[2rem] sm:mx-6 lg:mx-auto lg:max-w-[1392px]"><div className="relative grid gap-6 px-6 py-10 sm:px-10 lg:grid-cols-[1fr_auto] lg:items-center lg:px-14"><div><p className="text-[10px] font-extrabold uppercase tracking-[.22em] text-white/65">Vous avez une marque ou une boutique ?</p><h2 className="mt-3 max-w-2xl text-2xl font-extrabold leading-tight text-white sm:text-4xl">Votre prochain chapitre commercial commence ici.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-white/75">Présentez votre catalogue et préparez votre boutique pour l'ouverture de votre marché.</p></div><a href="/marketplace/sell" className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3.5 text-sm font-extrabold text-primary transition hover:-translate-y-1">Devenir vendeur <ArrowUpRight className="h-4 w-4"/></a></div></section>
+  <footer className="marketplace-global-footer"><div className="mx-auto grid max-w-[1440px] gap-9 px-5 py-12 sm:grid-cols-2 sm:px-8 lg:grid-cols-[1.3fr_1fr_1fr_1fr] lg:px-10"><div><a href="/marketplace" className="text-xl font-extrabold">ElooGo<span className="ml-1 text-primary">.</span></a><p className="mt-3 max-w-xs text-sm leading-6 opacity-65">Un univers de boutiques et de découvertes, au même endroit.</p></div><div><h3 className="text-xs font-extrabold uppercase tracking-widest">Découvrir</h3><div className="mt-4 grid gap-3 text-sm opacity-75"><a href="/marketplace">Accueil Marketplace</a><a href="/marketplace/categories/electronics">Électronique</a><a href="/marketplace/categories/fashion">Mode & accessoires</a><a href="/marketplace/categories/home-living">Maison & décoration</a></div></div><div><h3 className="text-xs font-extrabold uppercase tracking-widest">Mon espace</h3><div className="mt-4 grid gap-3 text-sm opacity-75"><a href="/marketplace/cart">Mon panier</a><a href="/marketplace/favorites">Mes favoris</a><a href="/marketplace/orders/">Mes commandes</a></div></div><div><h3 className="text-xs font-extrabold uppercase tracking-widest">Vendeurs</h3><div className="mt-4 grid gap-3 text-sm opacity-75"><a href="/marketplace/sell">Devenir vendeur</a><a href="/marketplace/seller">Espace vendeur</a></div></div></div><div className="marketplace-footer-bottom mx-auto flex max-w-[1440px] flex-wrap justify-between gap-3 border-t border-white/15 px-5 py-5 text-xs opacity-60 sm:px-8 lg:px-10"><span>© {new Date().getFullYear()} ElooGo Marketplace. Tous droits réservés.</span><span>Une expérience ElooGo</span></div></footer>
+  <nav className="marketplace-bottom-nav fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 gap-1 px-3 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 md:hidden"><a href="/marketplace" aria-current="page" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold"><Store className="h-5 w-5"/>Accueil</a><a href="/marketplace/favorites" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold"><Heart className="h-5 w-5"/>Favoris</a><a href="/marketplace/cart" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold"><ShoppingBag className="h-5 w-5"/>Panier</a><a href="/marketplace/sell" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold"><Store className="h-5 w-5"/>Vendre</a></nav>
+ </main>;
 }
