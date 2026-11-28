@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BadgeCheck, Heart, Package, ShoppingCart, Store } from "lucide-react";
+import { BadgeCheck, Package, Store } from "lucide-react";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceFavouriteButton } from "@/components/marketplace/MarketplaceFavourites";
 
