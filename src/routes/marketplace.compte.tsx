@@ -6,6 +6,7 @@ import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/M
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 import { supabase } from "@/integrations/supabase/client";
+import { getMarketplaceSavedProducts } from "@/lib/marketplace.functions";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/marketplace/compte")({
@@ -74,47 +75,9 @@ function MarketplaceBuyerAccount() {
       setOrders(orderRows ?? []);
 
       const saved = savedRows ?? [];
-      const tenantProductIds = saved.filter((row: any) => row.tenant_id).map((row: any) => String(row.product_id));
-      const externalProductIds = saved.filter((row: any) => row.seller_id).map((row: any) => String(row.product_id));
-      const [tenantProducts, externalProducts] = await Promise.all([
-        tenantProductIds.length
-          ? (supabase as any).from("records").select("id,tenant_id,title,amount,data,status,tenants!inner(name,slug,currency)").in("id", tenantProductIds).eq("kind", "product").eq("is_public", true)
-          : Promise.resolve({ data: [], error: null }),
-        externalProductIds.length
-          ? (supabase as any).from("marketplace_external_products").select("id,title,description,category,price,currency,image_urls,quantity,marketplace_sellers!inner(id,store_name,store_slug)").in("id", externalProductIds).eq("status", "published")
-          : Promise.resolve({ data: [], error: null }),
-      ]);
-      if (tenantProducts.error) throw tenantProducts.error;
-      if (externalProducts.error) throw externalProducts.error;
+      const savedProducts = await getMarketplaceSavedProducts({ data: { productIds: saved.map((row: any) => String(row.product_id)) } });
+      setFavourites(savedProducts);
 
-      const tenantById = new Map((tenantProducts.data ?? []).map((row: any) => {
-        const data = row.data && typeof row.data === "object" ? row.data : {};
-        const tenant = row.tenants;
-        const rawImage = String(data.image_url ?? data.image ?? "");
-        const image = rawImage.startsWith("https://") ? rawImage : rawImage.startsWith("/api/public/media/") ? "https://eloogo.app" + rawImage : rawImage.startsWith(String(row.tenant_id) + "/") ? "https://eloogo.app/api/public/media/" + rawImage : "";
-        const rawQuantity = data.quantity;
-        const quantity = rawQuantity == null || rawQuantity === "" ? null : Number(rawQuantity);
-        const available = quantity == null ? ["en stock", "disponible"].includes(String(row.status ?? "").toLocaleLowerCase("fr")) : Number.isFinite(quantity) && quantity > 0;
-        return [String(row.id), {
-          id: String(row.id), sourceType: "eloogo", tenantId: String(row.tenant_id), sellerId: null,
-          title: String(row.title ?? "Produit"), amount: row.amount == null && data.price == null ? null : Number(row.amount ?? data.price),
-          currency: String(data.currency ?? tenant?.currency ?? "XOF"), image,
-          tenantName: String(tenant?.name ?? "Boutique ElooGo"), tenantSlug: String(tenant?.slug ?? ""),
-          category: String(data.category ?? ""), quantity, available,
-        }];
-      }));
-      const externalById = new Map((externalProducts.data ?? []).map((row: any) => {
-        const seller = row.marketplace_sellers;
-        const image = Array.isArray(row.image_urls) && typeof row.image_urls[0] === "string" && row.image_urls[0].startsWith("https://") ? row.image_urls[0] : "";
-        return [String(row.id), {
-          id: String(row.id), sourceType: "external", tenantId: null, sellerId: String(seller?.id ?? ""),
-          title: String(row.title ?? "Produit"), amount: Number(row.price), currency: String(row.currency ?? "XOF"), image,
-          tenantName: String(seller?.store_name ?? "Boutique partenaire"), tenantSlug: String(seller?.store_slug ?? ""),
-          category: String(row.category ?? ""), quantity: Number(row.quantity ?? 0), available: Number(row.quantity ?? 0) > 0,
-        }];
-      }));
-      const mapped = saved.map((row: any) => tenantById.get(String(row.product_id)) ?? externalById.get(String(row.product_id))).filter(Boolean);
-      setFavourites(mapped);
     } catch {
       toast.error("Impossible de charger votre espace acheteur.");
     } finally {
