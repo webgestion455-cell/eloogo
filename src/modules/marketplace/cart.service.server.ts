@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -29,8 +28,10 @@ function guestTokenFromRequest(request: Request) {
   return token;
 }
 
-function sha256(value: string) {
-  return createHash("sha256").update(value).digest("hex");
+async function sha256(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /**
@@ -48,7 +49,7 @@ export async function setMarketplaceCartItem(request: Request, input: CartInput)
     .eq("status", "active").limit(1);
   cartQuery = buyerId
     ? cartQuery.eq("buyer_user_id", buyerId)
-    : cartQuery.eq("guest_session_hash", sha256(guestToken!));
+    : cartQuery.eq("guest_session_hash", await sha256(guestToken!));
   const { data: existing, error: lookupError } = await cartQuery.maybeSingle();
   if (lookupError) throw new Error("MARKETPLACE_CART_LOOKUP_FAILED");
 
@@ -57,7 +58,7 @@ export async function setMarketplaceCartItem(request: Request, input: CartInput)
     const { data: created, error: createError } = await db.from("mp_carts")
       .insert({
         buyer_user_id: buyerId,
-        guest_session_hash: guestToken ? sha256(guestToken) : null,
+        guest_session_hash: guestToken ? await sha256(guestToken) : null,
         currency: parsed.currency,
         status: "active",
         expires_at: buyerId ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
@@ -93,6 +94,3 @@ export async function setMarketplaceCartItem(request: Request, input: CartInput)
   };
 }
 
-export function createMarketplaceGuestToken() {
-  return randomBytes(32).toString("base64url");
-}
