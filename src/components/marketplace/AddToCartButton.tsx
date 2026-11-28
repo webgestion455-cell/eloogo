@@ -22,11 +22,12 @@ export type MarketplaceGuestCartItem = {
 };
 const GUEST_CART_KEY = "eloogo_marketplace_guest_cart";
 
-export function MarketplaceAddToCart({ productId, quantity = 1, compact = false, disabled = false, cartItem }: {
+export function MarketplaceAddToCart({ productId, quantity = 1, compact = false, disabled = false, buyNow = false, cartItem }: {
   productId: string;
   quantity?: number;
   compact?: boolean;
   disabled?: boolean;
+  buyNow?: boolean;
   cartItem: MarketplaceGuestCartItem;
 }) {
   const [busy, setBusy] = useState(false);
@@ -62,6 +63,7 @@ export function MarketplaceAddToCart({ productId, quantity = 1, compact = false,
         toast.success("Produit ajouté au panier.", {
           action: { label: "Voir le panier", onClick: () => { void navigate({ to: "/marketplace/panier" }); } },
         });
+        if (buyNow) await navigate({ to: "/marketplace/checkout" });
         return;
       }
       const { error } = await (supabase as any).rpc("marketplace_cart_add", { p_product: productId, p_quantity: quantity });
@@ -70,6 +72,7 @@ export function MarketplaceAddToCart({ productId, quantity = 1, compact = false,
       toast.success("Produit ajouté au panier.", {
         action: { label: "Voir le panier", onClick: () => { void navigate({ to: "/marketplace/panier" }); } },
       });
+      if (buyNow) await navigate({ to: "/marketplace/checkout" });
     } catch (error) {
       const message = String((error as any)?.message ?? "");
       toast.error(message.includes("insufficient_stock") ? "La quantité demandée n’est plus disponible." : message.includes("product_unavailable") ? "Ce produit n’est plus disponible." : "Impossible d’ajouter ce produit au panier. Réessayez.");
