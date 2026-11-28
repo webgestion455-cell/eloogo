@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
-import { getMarketplaceCatalog, getMarketplaceProductDetails } from "@/lib/marketplace.functions";
-import { supabase } from "@/integrations/supabase/client";
+import { getMarketplaceCatalog, getMarketplaceProductDetails, getMarketplaceProductReviews } from "@/lib/marketplace.functions";
 
 export const Route = createFileRoute("/marketplace/p/$productId")({
   loader: ({ params }) => getMarketplaceProductDetails({ data: { productId: params.productId } }),
@@ -43,12 +42,7 @@ function MarketplaceProductPage() {
     let live = true;
     void (async () => {
       const [{ data: publishedReviews }, catalogue] = await Promise.all([
-        (supabase as any).from("marketplace_reviews")
-          .select("id,rating,title,body,created_at")
-          .eq("product_id", product.id)
-          .eq("status", "published")
-          .order("created_at", { ascending: false })
-          .limit(12),
+        getMarketplaceProductReviews({ data: { productId: product.id, limit: 12 } }).catch(() => []),
         product.category ? getMarketplaceCatalog({ data: { search: "", category: product.category } }).catch(() => []) : Promise.resolve([]),
       ]);
       if (!live) return;
