@@ -83,7 +83,7 @@ function MarketplaceProductPage() {
           <Link to="/marketplace" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Retour au Marketplace</Link>
 
           <div className="mt-6 grid gap-8 lg:grid-cols-[1.05fr_.95fr] lg:gap-12">
-            <section className="min-w-0">
+            <section className="marketplace-product-gallery min-w-0">
               <div className="relative overflow-hidden rounded-[1.5rem] border bg-muted">
                 <div className="aspect-square">
                   {images[activeImage] ? (
@@ -100,7 +100,7 @@ function MarketplaceProductPage() {
                   <button type="button" aria-label="Image suivante" onClick={() => setActiveImage((activeImage + 1) % images.length)} className="absolute right-3 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border bg-card/95 shadow-soft"><ChevronRight className="h-5 w-5" /></button>
                 </>}
               </div>
-              {images.length > 1 && <div className="mt-3 flex gap-2 overflow-x-auto pb-1">{images.map((image: string, index: number) => <button key={image} type="button" aria-label={"Afficher l’image " + (index + 1)} aria-pressed={activeImage === index} onClick={() => setActiveImage(index)} className={"h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-muted " + (activeImage === index ? "border-primary" : "border-border")}><img src={image} alt="" loading="lazy" className="h-full w-full object-cover" /></button>)}</div>}
+              {images.length > 1 && <div className="marketplace-product-thumbnails mt-3 flex gap-2 overflow-x-auto pb-1">{images.map((image: string, index: number) => <button key={image} type="button" aria-label={"Afficher l’image " + (index + 1)} aria-pressed={activeImage === index} onClick={() => setActiveImage(index)} className={"h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-muted " + (activeImage === index ? "border-primary" : "border-border")}><img src={image} alt="" loading="lazy" className="h-full w-full object-cover" /></button>)}</div>}
               <div className="mt-4 flex flex-wrap gap-2 text-xs text-muted-foreground">
                 {product.category && <span className="rounded-full border px-3 py-1.5">{product.category}</span>}
                 {product.sku && <span className="rounded-full border px-3 py-1.5">Réf. {product.sku}</span>}
@@ -108,7 +108,7 @@ function MarketplaceProductPage() {
               </div>
             </section>
 
-            <section className="flex min-w-0 flex-col">
+            <section className="marketplace-product-information flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[.14em] text-muted-foreground">
                 <span>{product.category || "Produit"}</span><span className="text-border">/</span><span className="normal-case tracking-normal">{seller.storeName}</span>
               </div>
@@ -124,7 +124,7 @@ function MarketplaceProductPage() {
               </p>
               {product.description && <p className="mt-5 whitespace-pre-line text-sm leading-7 text-muted-foreground">{product.description}</p>}
 
-              <div className="mt-7 rounded-2xl border bg-card p-4 sm:p-5">
+              <div className="marketplace-purchase-panel mt-7 rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-medium">Quantité</span>
                   <div className="inline-flex h-11 items-center overflow-hidden rounded-full border">
@@ -157,7 +157,7 @@ function MarketplaceProductPage() {
                 </div>
               </div>
 
-              <div className="mt-5 rounded-2xl border bg-card p-5">
+              <div className="marketplace-seller-panel mt-5 rounded-2xl border bg-card p-5">
                 <div className="flex items-center gap-3">
                   <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border bg-muted">{seller.logoUrl ? <img src={seller.logoUrl} alt="" className="h-full w-full object-cover" /> : <Store className="h-5 w-5 text-primary" />}</div>
                   <div className="min-w-0 flex-1">

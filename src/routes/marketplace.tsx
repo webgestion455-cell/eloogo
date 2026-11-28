@@ -96,7 +96,7 @@ function MarketplacePage() {
     return (!q || [product.title, product.tenantName, product.description, product.category].join(" ").toLocaleLowerCase("fr").includes(q))
       && (category === "all" || product.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
   });
-  const sortedVisible = visible;
+  const sortedVisible = visible; // The loader applies the selected server-side sort before local text/category filtering.
 
   function updateSearch(next: Record<string, string>) {
     void navigate({ search: (previous) => ({ ...previous, ...next }) });
@@ -233,10 +233,10 @@ function MarketplacePage() {
         </form>
 
         {categories.length > 0 && (
-          <div className="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrer par catégorie">
+          <div className="marketplace-category-tiles mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Explorer les catégories">
             {[{ name: "all", count: 0 }, ...categories].map((item: any) => (
-              <button type="button" key={item.name} aria-pressed={category === item.name} onClick={() => updateSearch({ category: item.name === "all" ? "" : item.name })} className={"min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition " + (category === item.name ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
-                {item.name === "all" ? "Toutes les catégories" : item.name}<span className="ml-1.5 text-[11px] opacity-70">{item.name === "all" ? "" : item.count}</span>
+              <button type="button" key={item.name} aria-pressed={category === item.name} onClick={() => updateSearch({ category: item.name === "all" ? "" : item.name })} className={"marketplace-category-tile min-h-[5.25rem] rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition " + (category === item.name ? "is-active border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-muted/60")}>
+                <span className="block leading-snug">{item.name === "all" ? "Toutes les catégories" : item.name}</span><span className="mt-2 block text-[11px] font-medium opacity-70">{item.name === "all" ? `${stats.products} produits` : `${item.count} produits`}</span>
               </button>
             ))}
           </div>
@@ -244,9 +244,9 @@ function MarketplacePage() {
 
         <div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
           {sortedVisible.map((product) => (
-            <article key={product.id} className="group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+            <article key={product.id} className="marketplace-product-card group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
               <ProductLink product={product} className="block">
-                <div className="relative aspect-square overflow-hidden bg-muted">
+                <div className="marketplace-product-image relative aspect-square overflow-hidden bg-muted">
                   {product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><ShoppingBag className="h-10 w-10 text-muted-foreground/45" /></div>}
                   {product.category && <span className="absolute left-2 top-2 max-w-[80%] truncate rounded-full border border-border/70 bg-card/95 px-2.5 py-1 text-[10px] font-semibold text-foreground">{product.category}</span>}
                 </div>
@@ -293,7 +293,7 @@ function MarketplacePage() {
               <div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Rencontres commerciales</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Boutiques à découvrir</h2><p className="mt-2 text-sm text-muted-foreground">Des boutiques actives et vérifiées du réseau ElooGo.</p></div>
               <Link to="/marketplace/vendre" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary">Devenir vendeur <ArrowRight className="h-4 w-4" /></Link>
             </div>
-            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            <div className="marketplace-store-grid mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
               {stores.slice(0, 8).map((store) => (
                 <Link key={store.id} to="/marketplace/boutique/$slug" params={{ slug: store.storeSlug }} className="group min-w-0 overflow-hidden rounded-2xl border border-border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
                   <div className="aspect-[16/8] overflow-hidden bg-muted">{store.bannerUrl ? <img src={store.bannerUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Store className="h-7 w-7 text-muted-foreground/45" /></div>}</div>
