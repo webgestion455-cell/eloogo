@@ -1,22 +1,34 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { BadgeCheck, Search, ShoppingBag, Store, Truck, ShieldCheck, Heart, SlidersHorizontal } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, BadgeCheck, Heart, MapPin, Package, Search, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getMarketplaceCatalog } from "@/lib/marketplace.functions";
+import { getMarketplaceCatalog, getMarketplaceStores } from "@/lib/marketplace.functions";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 
 export const Route = createFileRoute("/marketplace")({
-  validateSearch: (search: Record<string, unknown>) => ({ q: typeof search.q === "string" ? search.q : "" }),
-  loaderDeps: ({ search }) => ({ q: search.q }),
-  loader: ({ deps }) => getMarketplaceCatalog({ data: { search: deps.q, category: "" } }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    q: typeof search.q === "string" ? search.q : "",
+    category: typeof search.category === "string" ? search.category : "",
+    sort: typeof search.sort === "string" && ["relevance", "price-asc", "price-desc", "name"].includes(search.sort) ? search.sort : "relevance",
+  }),
+  loaderDeps: ({ search }) => ({ q: search.q, category: search.category }),
+  loader: async ({ deps }) => {
+    const [products, stores] = await Promise.all([
+      getMarketplaceCatalog({ data: { search: deps.q, category: deps.category } }),
+      getMarketplaceStores({ data: { limit: 8 } }),
+    ]);
+    return { products, stores };
+  },
   head: () => ({
     meta: [
-      { title: "ElooGo Marketplace — Achetez auprès des meilleures boutiques" },
-      { name: "description", content: "Découvrez des produits proposés par les entreprises et vendeurs de l'écosystème ElooGo." },
+      { title: "ElooGo Marketplace — Les boutiques et produits de notre réseau" },
+      { name: "description", content: "Explorez les produits des entreprises ElooGo et des vendeurs indépendants. Découvrez les boutiques, comparez les offres et commandez simplement." },
       { property: "og:title", content: "ElooGo Marketplace" },
-      { property: "og:description", content: "Toutes vos boutiques, un seul marché." },
+      { property: "og:description", content: "Les boutiques et produits de notre réseau, réunis au même endroit." },
+      { property: "og:type", content: "website" },
     ],
+    links: [{ rel: "canonical", href: "https://eloogo.app/marketplace" }],
   }),
   component: MarketplacePage,
 });
@@ -34,73 +46,205 @@ function ProductLink({ product, children, className }: { product: any; children:
 function MarketplacePage() {
   const initial = Route.useLoaderData();
   const routeSearch = Route.useSearch();
-  const [query, setQuery] = useState(routeSearch.q);
-  const [category, setCategory] = useState("all");
-  const [products, setProducts] = useState(initial);
-  const [sort, setSort] = useState("relevance");
+  const navigate = useNavigate({ from: "/marketplace" });
+  const [products, setProducts] = useState(initial.products);
+  const [stores, setStores] = useState(initial.stores);
+  const [hasMore, setHasMore] = useState(initial.products.length >= 60);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(initial.length >= 60);
-  const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean))].slice(0, 12), [products]);
-  const visible = products.filter((p) => {
+  const query = routeSearch.q;
+  const category = routeSearch.category || "all";
+  const sort = routeSearch.sort;
+
+  useEffect(() => {
+    setProducts(initial.products);
+    setStores(initial.stores);
+    setHasMore(initial.products.length >= 60);
+  }, [initial.products, initial.stores]);
+
+  const categories = useMemo(() => [...new Set(products.map((product) => product.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [products]);
+  const visible = products.filter((product) => {
     const q = query.trim().toLocaleLowerCase("fr");
-    return (!q || [p.title, p.tenantName, p.description, p.category].join(" ").toLocaleLowerCase("fr").includes(q))
-      && (category === "all" || p.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
+    return (!q || [product.title, product.tenantName, product.description, product.category].join(" ").toLocaleLowerCase("fr").includes(q))
+      && (category === "all" || product.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
   });
-  const sortedVisible = [...visible].sort((a, b) => sort === "price-asc" ? Number(a.amount ?? Infinity) - Number(b.amount ?? Infinity) : sort === "price-desc" ? Number(b.amount ?? -Infinity) - Number(a.amount ?? -Infinity) : sort === "name" ? String(a.title).localeCompare(String(b.title), "fr") : 0);
+  const sortedVisible = [...visible].sort((a, b) =>
+    sort === "price-asc" ? Number(a.amount ?? Infinity) - Number(b.amount ?? Infinity)
+      : sort === "price-desc" ? Number(b.amount ?? -Infinity) - Number(a.amount ?? -Infinity)
+        : sort === "name" ? String(a.title).localeCompare(String(b.title), "fr")
+          : 0,
+  );
+
+  function updateSearch(next: { category?: string; sort?: string }) {
+    void navigate({ search: (previous) => ({ ...previous, ...next }) });
+  }
+
   async function loadMore() {
+    if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const result = await getMarketplaceCatalog({ data: { search: query, category: "", offset: products.length } });
-      setProducts((current) => [...current, ...result]);
+      const result = await getMarketplaceCatalog({
+        data: { search: query, category: category === "all" ? "" : category, offset: products.length },
+      });
+      setProducts((current) => {
+        const seen = new Set(current.map((product) => product.id));
+        return [...current, ...result.filter((product: any) => !seen.has(product.id))];
+      });
       setHasMore(result.length >= 60);
     } catch {
-      // Keep the current catalogue intact if the next page cannot be loaded.
-    } finally { setLoadingMore(false); }
+      // Preserve the current catalogue and allow a safe retry.
+    } finally {
+      setLoadingMore(false);
+    }
   }
+
   return (
     <main className="marketplace-shell marketplace-home min-h-screen bg-background text-foreground">
       <MarketplaceHeader query={query} />
-      <section className="relative overflow-hidden border-b">
-        <div className="pointer-events-none absolute inset-0 bg-aurora opacity-60" />
-        <div className="bg-grid absolute inset-0 opacity-40" />
-        <div className="relative mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.1fr_.9fr] lg:items-center">
-          <div>
-            <span className="inline-flex items-center gap-2 rounded-full border bg-background/80 px-3 py-1.5 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-success" /> Le marché des entreprises ElooGo</span>
-            <h1 className="mt-6 max-w-2xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">Tout ce que vous cherchez. <span className="text-gradient">Au même endroit.</span></h1>
-            <p className="mt-5 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">Explorez les produits des boutiques et entreprises de notre réseau. Découvrez, comparez et contactez directement les vendeurs.</p>
-            <div className="marketplace-hero-actions mt-8 flex flex-wrap gap-3"><Button asChild className="h-12 rounded-full px-6"><Link to="/marketplace#catalogue">Explorer les produits</Link></Button><Button asChild variant="outline" className="h-12 rounded-full px-6"><Link to="/marketplace/vendre">Ouvrir ma boutique</Link></Button></div>
-            <div className="mt-5 flex flex-wrap gap-4 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Boutiques du réseau ElooGo</span><span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-primary" /> Livraison selon vendeur</span></div>
-          </div>
-          <div className="relative mx-auto w-full max-w-lg">
-            <div className="absolute -inset-5 rounded-[2rem] bg-primary/10 blur-2xl" />
-            <div className="relative grid grid-cols-2 gap-3">
-              {products.slice(0, 4).map((p, i) => <ProductLink key={p.id} product={p} className={`group overflow-hidden rounded-2xl border bg-card shadow-soft transition hover:-translate-y-1 ${i === 1 ? "mt-7" : ""}`}>
-                <div className="aspect-[4/3] overflow-hidden bg-muted">{p.image.startsWith("https://") ? <img src={p.image} alt={p.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-gradient-to-br from-primary/15 via-muted to-accent/20"><ShoppingBag className="h-9 w-9 text-primary/60" /></div>}</div>
-                <div className="p-3"><p className="line-clamp-1 text-sm font-semibold">{p.title}</p><p className="mt-1 text-xs text-muted-foreground">{p.tenantName}</p></div>
-              </ProductLink>)}
-              {products.length === 0 && <div className="col-span-2 rounded-2xl border bg-card p-8 text-center"><Store className="mx-auto h-8 w-8 text-primary" /><p className="mt-3 font-medium">Vos prochaines découvertes commencent ici</p></div>}
+
+      <section className="marketplace-editorial-hero border-b">
+        <div className="mx-auto grid max-w-7xl items-center gap-9 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14 lg:py-20">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-card px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.16em] text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Le commerce ElooGo
+            </span>
+            <h1 className="mt-6 text-4xl font-semibold leading-[1.04] tracking-[-.045em] sm:text-5xl lg:text-[3.7rem]">
+              Le bon produit.
+              <span className="block text-primary">La bonne boutique.</span>
+              <span className="block">Au même endroit.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
+              Découvrez les produits des entreprises ElooGo et des vendeurs indépendants. Une expérience claire pour explorer, choisir et acheter en toute simplicité.
+            </p>
+            <div className="marketplace-hero-actions mt-8 flex flex-wrap gap-3">
+              <Button asChild className="h-12 rounded-full px-6"><Link to="/marketplace#catalogue">Explorer le catalogue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+              <Button asChild variant="outline" className="h-12 rounded-full px-6"><Link to="/marketplace/vendre">Présenter ma boutique</Link></Button>
+            </div>
+            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-primary" /> Vendeurs identifiés</span>
+              <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-primary" /> Livraison selon vendeur</span>
+              <span className="inline-flex items-center gap-1.5"><Store className="h-4 w-4 text-primary" /> Boutiques ElooGo et partenaires</span>
             </div>
           </div>
+
+          <div className="marketplace-hero-editorial-grid">
+            {products.slice(0, 4).map((product, index) => (
+              <ProductLink key={product.id} product={product} className={"marketplace-hero-product marketplace-hero-product-" + index}>
+                <div className="aspect-[4/3] overflow-hidden bg-muted">
+                  {product.image ? <img src={product.image} alt={product.title} loading={index < 2 ? "eager" : "lazy"} className="h-full w-full object-cover transition duration-500 hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-8 w-8 text-muted-foreground/45" /></div>}
+                </div>
+                <div className="p-3"><p className="line-clamp-1 text-sm font-semibold">{product.title}</p><p className="mt-1 text-xs text-muted-foreground">{product.tenantName}</p></div>
+              </ProductLink>
+            ))}
+            {!products.length && (
+              <div className="col-span-2 grid min-h-56 place-items-center rounded-3xl border bg-card p-8 text-center">
+                <div><ShoppingBag className="mx-auto h-9 w-9 text-primary/70" /><p className="mt-3 font-semibold">Votre prochaine découverte commence ici</p><p className="mt-1 text-sm text-muted-foreground">Le catalogue évolue avec les boutiques du réseau.</p></div>
+              </div>
+            )}
+          </div>
         </div>
       </section>
-      <section id="catalogue" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
-        <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Sélection ElooGo</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">À découvrir</h2><p className="mt-2 text-sm text-muted-foreground">{visible.length} produit(s) affiché(s)</p></div><label className="inline-flex items-center gap-2 text-sm text-muted-foreground"><SlidersHorizontal className="h-4 w-4" /><span className="sr-only">Trier les produits</span><select aria-label="Trier les produits" value={sort} onChange={(event) => setSort(event.target.value)} className="h-10 rounded-full border bg-card px-3 text-sm text-foreground"><option value="relevance">Pertinence</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option><option value="name">Nom A à Z</option></select></label></div>
-        {categories.length > 0 && <div className="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrer par catégorie">{["all", ...categories].map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)} className={`shrink-0 rounded-full border px-4 py-2 text-sm transition ${category === item ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}>{item === "all" ? "Tout voir" : item}</button>)}</div>}
+
+      <section id="catalogue" className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-15">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">La sélection du moment</p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Explorer les produits</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{visible.length} produit{visible.length > 1 ? "s" : ""} affiché{visible.length > 1 ? "s" : ""}</p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <span className="sr-only">Trier les produits</span>
+            <select aria-label="Trier les produits" value={sort} onChange={(event) => updateSearch({ sort: event.target.value })} className="h-10 rounded-full border border-border bg-card px-3 text-sm text-foreground">
+              <option value="relevance">Nouveautés</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option><option value="name">Nom A à Z</option>
+            </select>
+          </label>
+        </div>
+
+        {categories.length > 0 && (
+          <div className="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrer par catégorie">
+            {["all", ...categories].map((item) => (
+              <button type="button" key={item} aria-pressed={category === item} onClick={() => updateSearch({ category: item === "all" ? "" : item })} className={"min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition " + (category === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
+                {item === "all" ? "Toutes les catégories" : item}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
-          {sortedVisible.map((p) => <article key={p.id} className="group min-w-0 overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
-            <ProductLink product={p} className="block">
-              <div className="relative aspect-square overflow-hidden bg-muted">{p.image.startsWith("https://") ? <img src={p.image} alt={p.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid h-full place-items-center bg-gradient-to-br from-primary/10 via-muted to-accent/15"><ShoppingBag className="h-10 w-10 text-primary/50" /></div>}{p.category && <span className="absolute left-2 top-2 max-w-[80%] truncate rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-medium">{p.category}</span>}</div>
-              <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{p.title}</h3><p className="mt-2 text-base font-semibold text-primary">{money(p.amount, p.currency)}</p><p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{p.tenantName}</p></div>
-            </ProductLink>
-            <div className="border-t px-3 py-2.5"><div className="mb-2 flex items-center justify-between"><span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><BadgeCheck className="h-3.5 w-3.5 text-primary" /> Vendeur vérifié</span>{p.sourceType === "eloogo" ? <Link to="/s/$slug" params={{ slug: p.tenantSlug }} className="text-xs font-medium text-primary hover:underline">Boutique</Link> : <Link to="/marketplace/boutique/$slug" params={{slug:p.tenantSlug}} className="text-xs font-medium text-primary hover:underline">Boutique partenaire</Link>}</div><MarketplaceAddToCart productId={p.id} compact disabled={p.amount == null} cartItem={{product_id:p.id,tenant_id:p.tenantId,seller_id:p.sellerId,title:p.title,price:Number(p.amount??0),currency:p.currency,image:p.image,seller_name:p.tenantName,seller_slug:p.tenantSlug,source_type:p.sourceType,shipping_fee:0}} /></div>
-          </article>)}
+          {sortedVisible.map((product) => (
+            <article key={product.id} className="group min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+              <ProductLink product={product} className="block">
+                <div className="relative aspect-square overflow-hidden bg-muted">
+                  {product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><ShoppingBag className="h-10 w-10 text-muted-foreground/45" /></div>}
+                  {product.category && <span className="absolute left-2 top-2 max-w-[80%] truncate rounded-full border border-border/70 bg-card/95 px-2.5 py-1 text-[10px] font-semibold text-foreground">{product.category}</span>}
+                </div>
+                <div className="p-3 sm:p-4">
+                  <h3 className="line-clamp-2 min-h-10 text-sm font-medium leading-5">{product.title}</h3>
+                  <p className="mt-2 text-base font-semibold text-primary">{money(product.amount, product.currency)}</p>
+                  <p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{product.tenantName}</p>
+                </div>
+              </ProductLink>
+              <div className="border-t border-border px-3 py-2.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="truncate text-[11px] font-medium text-muted-foreground">{product.sourceType === "eloogo" ? "Boutique ElooGo" : "Vendeur partenaire"}</span>
+                  {product.sourceType === "eloogo"
+                    ? <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>
+                    : <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>}
+                </div>
+                <MarketplaceAddToCart productId={product.id} compact disabled={product.amount == null} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0 }} />
+              </div>
+            </article>
+          ))}
         </div>
-        {hasMore && visible.length > 0 && <div className="mt-8 text-center"><Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()} className="rounded-full px-8">{loadingMore ? "Chargement…" : "Afficher plus de produits"}</Button></div>}
-        {visible.length === 0 && <div className="mt-8 rounded-2xl border border-dashed p-10 text-center"><Search className="mx-auto h-8 w-8 text-muted-foreground" /><h3 className="mt-3 font-semibold">Aucun produit trouvé</h3><p className="mt-1 text-sm text-muted-foreground">Essayez un autre terme ou une autre catégorie.</p><Button variant="outline" className="mt-4 rounded-full" onClick={() => { setQuery(""); setCategory("all"); void getMarketplaceCatalog({ data: { search: "", category: "" } }).then((result) => { setProducts(result); setHasMore(result.length >= 60); }); }}>Réinitialiser</Button></div>}
+
+        {hasMore && visible.length > 0 && (
+          <div className="mt-9 text-center"><Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()} className="min-h-11 rounded-full px-8">{loadingMore ? "Chargement…" : "Afficher plus de produits"}</Button></div>
+        )}
+        {visible.length === 0 && (
+          <div className="mt-8 rounded-3xl border border-dashed bg-card px-6 py-12 text-center">
+            <Search className="mx-auto h-8 w-8 text-muted-foreground" />
+            <h3 className="mt-3 font-semibold">Aucun produit trouvé</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Essayez un autre terme ou une autre catégorie.</p>
+            <Button variant="outline" className="mt-4 rounded-full" onClick={() => void navigate({ search: { q: "", category: "", sort: "relevance" } })}>Réinitialiser les filtres</Button>
+          </div>
+        )}
       </section>
-      <section id="avantages" className="border-t bg-muted/30"><div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3 md:py-16">
-        {[{icon:ShieldCheck,title:"Un réseau de boutiques",text:"Découvrez les entreprises qui développent leur activité avec ElooGo."},{icon:Truck,title:"Des options de livraison",text:"Les modalités et délais sont précisés par chaque vendeur."},{icon:Heart,title:"Une expérience simple",text:"Recherchez, découvrez et accédez directement aux boutiques."}].map((item) => <div key={item.title}><item.icon className="h-6 w-6 text-primary" /><h3 className="mt-4 font-semibold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.text}</p></div>)}
-      </div></section>
+
+      {stores.length > 0 && (
+        <section className="marketplace-stores-section border-y border-border bg-muted/45">
+          <div className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-14">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Rencontres commerciales</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Boutiques à découvrir</h2><p className="mt-2 text-sm text-muted-foreground">Des entreprises et vendeurs actifs de l’écosystème ElooGo.</p></div>
+              <Link to="/marketplace/vendre" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary">Devenir vendeur <ArrowRight className="h-4 w-4" /></Link>
+            </div>
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {stores.map((store) => (
+                <Link key={store.id} to="/marketplace/boutique/$slug" params={{ slug: store.storeSlug }} className="group min-w-0 overflow-hidden rounded-2xl border border-border bg-card transition hover:-translate-y-0.5 hover:shadow-soft">
+                  <div className="aspect-[16/8] overflow-hidden bg-muted">{store.bannerUrl ? <img src={store.bannerUrl} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Store className="h-7 w-7 text-muted-foreground/45" /></div>}</div>
+                  <div className="p-3 sm:p-4">
+                    <div className="flex items-center gap-2">
+                      <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-background">{store.logoUrl ? <img src={store.logoUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Store className="h-4 w-4 text-muted-foreground" />}</div>
+                      <p className="min-w-0 flex-1 truncate text-sm font-semibold">{store.storeName}</p>
+                      {store.verifiedAt && <BadgeCheck className="h-4 w-4 shrink-0 text-primary" aria-label="Vendeur vérifié" />}
+                    </div>
+                    <p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" />{[store.city, store.country].filter(Boolean).join(", ") || (store.sellerType === "eloogo" ? "Entreprise ElooGo" : "Vendeur partenaire")}</p>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">Voir la boutique <ArrowRight className="h-3 w-3" /></span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section id="avantages" className="border-t border-border bg-card">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-11 sm:px-6 sm:py-14 md:grid-cols-3">
+          {[
+            { icon: ShieldCheck, title: "Des vendeurs identifiés", text: "Les boutiques du réseau et les vendeurs partenaires disposent d’un espace commercial dédié." },
+            { icon: Truck, title: "Des conditions transparentes", text: "Les modalités de livraison et de paiement sont précisées au fil du parcours de commande." },
+            { icon: Heart, title: "Une découverte plus simple", text: "Recherchez un produit, explorez les boutiques et retrouvez votre panier au même endroit." },
+          ].map((item) => <div key={item.title}><item.icon className="h-6 w-6 text-primary" /><h3 className="mt-4 font-semibold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.text}</p></div>)}
+        </div>
+      </section>
       <MarketplaceFooter />
     </main>
   );
