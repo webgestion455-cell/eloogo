@@ -9,6 +9,7 @@ const productInputSchema = z.object({
   priceMinor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   compareAtPriceMinor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   condition: z.enum(["new", "used", "refurbished"]).default("new"),
+  initialQuantity: z.number().int().min(0).max(10_000_000).default(0),
 });
 export type MarketplaceProductInput = z.input<typeof productInputSchema>;
 
@@ -41,15 +42,24 @@ export async function createMarketplaceProduct(request: Request, input: Marketpl
   if (categoryError) throw new Error("MARKETPLACE_CATEGORY_LOOKUP_FAILED");
   if (!category?.enabled) throw new Error("MARKETPLACE_CATEGORY_UNAVAILABLE");
 
-  const { data, error } = await db.from("mp_products").insert({
-    store_id: parsed.storeId, category_id: parsed.categoryId, slug: parsed.slug,
-    title: parsed.title, description: parsed.description, brand: parsed.brand || null,
-    currency: parsed.currency, price_minor: parsed.priceMinor,
-    compare_at_price_minor: parsed.compareAtPriceMinor ?? null,
-    condition: parsed.condition, product_status: "draft",
-  }).select("id,slug,title,product_status,price_minor,currency").single();
+  const { data, error } = await db.rpc("mp_create_product_with_default_variant", {
+    p_store_id: parsed.storeId,
+    p_category_id: parsed.categoryId,
+    p_slug: parsed.slug,
+    p_title: parsed.title,
+    p_description: parsed.description,
+    p_brand: parsed.brand ?? null,
+    p_currency: parsed.currency,
+    p_price_minor: parsed.priceMinor,
+    p_compare_at_price_minor: parsed.compareAtPriceMinor ?? null,
+    p_condition: parsed.condition,
+    p_initial_quantity: parsed.initialQuantity,
+  });
   if (error || !data) {
-    console.error("[marketplace/product] product creation failed", error);
+    console.error("[marketplace/product] atomic product creation failed", error);
+    if (error?.message?.includes("marketplace_category_unavailable")) throw new Error("MARKETPLACE_CATEGORY_UNAVAILABLE");
+    if (error?.message?.includes("marketplace_seller_not_eligible")) throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
+    if (error?.message?.includes("marketplace_initial_stock_invalid")) throw new Error("MARKETPLACE_INITIAL_STOCK_INVALID");
     throw new Error("MARKETPLACE_PRODUCT_CREATE_FAILED");
   }
   return data;
