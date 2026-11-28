@@ -32,7 +32,7 @@ export async function listMarketplaceProducts(input: MarketplaceProductFilters =
   if (filters.ids?.length) query = query.in("id", filters.ids);
   if (filters.query) {
     const escaped = filters.query.replace(/[,%()]/g, " ").trim();
-    if (escaped) query = query.or(`title.ilike.%${escaped}%,description.ilike.%${escaped}%,brand.ilike.%${escaped}%`);
+    if (escaped) query = query.ilike("title", `%${escaped}%`);
   }
   const { data, error, count } = await query;
   if (error) {
