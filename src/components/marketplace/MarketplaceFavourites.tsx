@@ -54,7 +54,7 @@ export function MarketplaceFavouritesProvider({ children }: { children: ReactNod
   useEffect(() => {
     void refresh();
     const { data } = supabase.auth.onAuthStateChange(() => { void Promise.resolve().then(refresh); });
-    const onLocalChange = () => { if (!supabase.auth.getSession) return; void refresh(); };
+    const onLocalChange = () => { void refresh(); };
     window.addEventListener("eloogo:favourites-updated", onLocalChange);
     return () => { data.subscription.unsubscribe(); window.removeEventListener("eloogo:favourites-updated", onLocalChange); };
   }, [refresh]);
