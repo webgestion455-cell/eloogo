@@ -18,7 +18,7 @@ begin
  if v_payout.amount_minor>v_balance then raise exception 'marketplace_payout_balance_changed';end if;
  update public.mp_seller_payouts set status='paid',payout_reference=p_provider_reference,processed_by=p_actor_user_id,processed_at=now(),updated_at=now() where id=p_payout_id;
  insert into public.mp_ledger_entries(seller_order_id,account_kind,direction,amount_minor,currency,source_type,source_id,idempotency_key,metadata)
- values(null,'payout_clearing','debit',v_payout.amount_minor,v_payout.currency,'seller_payout',p_payout_id::text,'mp-payout:'||p_payout_id::text||':clearing',jsonb_build_object('seller_account_id',v_payout.seller_account_id,'provider_reference',p_provider_reference));
+ values(null,'payout_clearing','credit',v_payout.amount_minor,v_payout.currency,'seller_payout',p_payout_id::text,'mp-payout:'||p_payout_id::text||':clearing',jsonb_build_object('seller_account_id',v_payout.seller_account_id,'provider_reference',p_provider_reference));
  -- Allocate the payout debit against seller payable ledger balances, oldest delivered orders first.
  with balances as (
   select so.id seller_order_id,
