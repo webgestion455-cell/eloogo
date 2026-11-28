@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { marketplaceGuestToken } from "@/modules/marketplace/guest";
 import { ArrowLeft, ShoppingBag, Trash2 } from "lucide-react";
 type CartData={items:Array<{id:string;productSlug:string|null;productTitle:string;storeName:string|null;quantity:number;unitPriceMinor:string;lineTotalMinor:string;currency:string;available:boolean}>;subtotalMinor:string|number;currency:string|null};
-function guestToken(){return marketplaceGuestToken();}$/.test(token)){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(key,token);}return token;}
+function guestToken(){return marketplaceGuestToken();}
 function money(amount:string|number,currency:string){const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(Number(amount)/(10**d));}
 export const Route=createFileRoute("/marketplace/cart")({component:CartPage,head:()=>({meta:[{title:"Mon panier — ElooGo Marketplace"}]})});
 function CartPage(){const [data,setData]=useState<CartData>({items:[],subtotalMinor:0,currency:null});const [loading,setLoading]=useState(true);const [error,setError]=useState("");
