@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, BadgeCheck, ChevronRight, Heart, Search, ShoppingBag, Sparkles, Store, Truck, ShieldCheck, Zap } from "lucide-react";
 import { MARKETPLACE_DEMO_CATEGORIES, MARKETPLACE_DEMO_PRODUCTS, type MarketplaceDemoProduct } from "@/modules/marketplace/demo-catalog";
 
@@ -20,6 +20,12 @@ function guestCredential(){const key="eloogo_marketplace_guest";let token="";try
 const demoCards:CardProduct[]=MARKETPLACE_DEMO_PRODUCTS.map(p=>({...p,priceMinor:p.priceMinor,compareAtPriceMinor:p.compareAtPriceMinor,image:p.image,demo:true}));
 export const Route=createFileRoute("/marketplace")({head:()=>({meta:[{title:"ElooGo Marketplace — Le shopping, autrement"},{name:"description",content:"Découvrez une sélection de produits, explorez des boutiques et trouvez vos essentiels sur ElooGo Marketplace."}]}),component:MarketplacePage});
 function MarketplacePage(){
+ const location=useLocation();
+ if(location.pathname!=="/marketplace"&&location.pathname!=="/marketplace/")return <Outlet/>;
+ return <MarketplaceHomePage/>;
+}
+
+function MarketplaceHomePage(){
  const [live,setLive]=useState<LiveProduct[]>([]),[query,setQuery]=useState(()=>typeof window!=="undefined"?new URLSearchParams(window.location.search).get("q")||"":"");
  const [favorites,setFavorites]=useState<string[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[adding,setAdding]=useState<string|null>(null);
  useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("eloogo_marketplace_favorites")||"[]");if(Array.isArray(saved))setFavorites(saved.filter((x):x is string=>typeof x==="string"));}catch{}let alive=true;void fetch("/api/marketplace/products?limit=48").then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Catalogue indisponible");return d;}).then(d=>{if(alive)setLive(Array.isArray(d.items)?d.items:[]);}).catch(()=>{if(alive)setError("Le catalogue vendeur est momentanément indisponible. La sélection de démonstration reste consultable.");}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[]);
