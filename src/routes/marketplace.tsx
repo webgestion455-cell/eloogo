@@ -99,7 +99,6 @@ function MarketplacePage() {
     return (!q || [product.title, product.tenantName, product.description, product.category].join(" ").toLocaleLowerCase("fr").includes(q))
       && (category === "all" || product.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
   });
-  const sortedVisible = visible; // The loader applies the selected server-side sort before local text/category filtering.
   const heroProduct = products.find((product: any) => typeof product.image === "string" && product.image.startsWith("https://")) ?? products[0];
   const discoveryMode = !query.trim() && category === "all" && sort === "newest";
   const editorialProducts = discoveryMode ? products.slice(1, 4) : [];
