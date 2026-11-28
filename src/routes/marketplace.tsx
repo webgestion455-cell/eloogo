@@ -4,9 +4,9 @@ import { ArrowRight, BadgeCheck, Heart, MapPin, Package, Search, ShieldCheck, Sh
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { getMarketplaceCatalog, getMarketplaceCategories, getMarketplaceStats, getMarketplaceStores } from "@/lib/marketplace.functions";
-import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
-import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
-import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
+import { MarketplacePublicLayout } from "@/components/marketplace/MarketplaceLayouts";
+import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
+import { MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 
 export const Route = createFileRoute("/marketplace")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -133,10 +133,11 @@ function MarketplacePage() {
 
   return (
     <MarketplaceFavouritesProvider>
-    <main className="marketplace-shell marketplace-home min-h-screen bg-background text-foreground">
-      <MarketplaceHeader query={query} suggestions={[...categories.map((item: any) => item.name), ...products.slice(0, 6).map((item: any) => item.title)]} />
+    <MarketplacePublicLayout query={query} suggestions={[...categories.map((item: any) => item.name), ...products.slice(0, 6).map((item: any) => item.title)]}>
+    <main className="marketplace-home bg-background text-foreground">
 
-      <section className="marketplace-editorial-hero border-b">
+      <section className="marketplace-editorial-hero relative isolate overflow-hidden border-b">
+        {products[0]?.image && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[58%] opacity-[.10] lg:block"><img src={products[0].image} alt="" className="h-full w-full object-cover object-center" /><div className="absolute inset-0 bg-gradient-to-r from-background via-background/70 to-transparent" /></div>}
         <div className="mx-auto grid max-w-7xl items-center gap-9 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14 lg:py-20">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-card px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.16em] text-primary">
@@ -246,34 +247,7 @@ function MarketplacePage() {
         )}
 
         <div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
-          {sortedVisible.map((product) => (
-            <article key={product.id} className="marketplace-product-card group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
-              <ProductLink product={product} className="block">
-                <div className="marketplace-product-image relative aspect-square overflow-hidden bg-muted">
-                  {product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><ShoppingBag className="h-10 w-10 text-muted-foreground/45" /></div>}
-                  {product.category && <span className="absolute left-2 top-2 max-w-[80%] truncate rounded-full border border-border/70 bg-card/95 px-2.5 py-1 text-[10px] font-semibold text-foreground">{product.category}</span>}
-                </div>
-                <div className="p-3 sm:p-4">
-                  <h3 className="line-clamp-2 min-h-10 text-sm font-medium leading-5">{product.title}</h3>
-                  <p className="mt-2 text-base font-semibold text-primary">{money(product.amount, product.currency)}</p>
-                  <p className={"mt-1 text-xs font-medium " + (product.available ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>{product.available ? "Disponible" : "Indisponible"}</p>
-                  <p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{product.tenantName}</p>
-                  {(product.sellerCity || product.sellerCountry) && <p className="mt-1 truncate text-[11px] text-muted-foreground">{[product.sellerCity, product.sellerCountry].filter(Boolean).join(", ")}</p>}
-                  {product.sellerVerified && <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-primary"><BadgeCheck className="h-3 w-3" /> Vendeur vérifié</span>}
-                </div>
-              </ProductLink>
-              <MarketplaceFavouriteButton productId={product.id} tenantId={product.sourceType === "eloogo" ? product.tenantId : null} sellerId={product.sourceType === "external" ? product.sellerId : null} />
-              <div className="border-t border-border px-3 py-2.5">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="truncate text-[11px] font-medium text-muted-foreground">{product.sourceType === "eloogo" ? "Boutique ElooGo" : "Vendeur partenaire"}</span>
-                  {product.sourceType === "eloogo"
-                    ? <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>
-                    : <Link to="/marketplace/boutique/$slug" params={{ slug: product.tenantSlug }} className="shrink-0 text-xs font-semibold text-primary hover:underline">Boutique</Link>}
-                </div>
-                <MarketplaceAddToCart productId={product.id} compact disabled={product.amount == null || !product.available} cartItem={{ product_id: product.id, tenant_id: product.sourceType === "eloogo" ? product.tenantId : null, seller_id: product.sourceType === "external" ? product.sellerId : null, title: product.title, price: Number(product.amount ?? 0), currency: product.currency, image: product.image, seller_name: product.tenantName, seller_slug: product.tenantSlug, source_type: product.sourceType, shipping_fee: 0, available_quantity: product.quantity, available: product.available }} />
-              </div>
-            </article>
-          ))}
+          {sortedVisible.map((product) => <MarketplaceProductCard key={product.id} product={product} />)}
         </div>
 
         {hasMore && visible.length > 0 && (
@@ -325,8 +299,8 @@ function MarketplacePage() {
           ].map((item) => <div key={item.title}><item.icon className="h-6 w-6 text-primary" /><h3 className="mt-4 font-semibold">{item.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.text}</p></div>)}
         </div>
       </section>
-      <MarketplaceFooter />
     </main>
+    </MarketplacePublicLayout>
     </MarketplaceFavouritesProvider>
   );
 }

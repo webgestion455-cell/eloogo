@@ -292,6 +292,13 @@ export const getMarketplaceProductDetails = createServerFn({ method: "GET" })
       currency: String(fields.currency ?? tenant.currency ?? "XOF"), images, quantity, available,
       sku: String(fields.sku ?? ""), weightGrams: fields.weight_grams == null ? null : Number(fields.weight_grams),
       createdAt: String(record.created_at ?? ""),
+      shippingNote: typeof fields.shipping_note === "string" ? fields.shipping_note : "",
+      returnPolicy: typeof fields.return_policy === "string" ? fields.return_policy : "",
+      brand: typeof fields.brand === "string" ? fields.brand : "",
+      unit: typeof fields.unit === "string" ? fields.unit : "",
+      warranty: typeof fields.warranty === "string" ? fields.warranty : "",
+      barcode: typeof fields.barcode === "string" ? fields.barcode : "",
+      variants: Array.isArray(fields.variants) ? fields.variants.filter((item: unknown) => typeof item === "string" || (item && typeof item === "object")) : [],
       seller: {
         id: String(seller.id), storeName: String(seller.store_name ?? tenant.name), storeSlug: String(seller.store_slug ?? tenant.slug),
         description: String(seller.description ?? ""), city: String(seller.city ?? tenant.city ?? ""), country: String(seller.country ?? tenant.country ?? ""),

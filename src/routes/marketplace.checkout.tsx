@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
+import { MarketplaceCheckoutLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { ArrowLeft, CheckCircle2, LockKeyhole, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -129,9 +129,8 @@ function MarketplaceCheckoutPage() {
   }
 
   return (
-    <main className="marketplace-shell min-h-screen bg-background text-foreground">
-      <MarketplaceHeader />
-      <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
+    <MarketplaceCheckoutLayout step={2}>
+      <div className="mx-auto w-full max-w-7xl px-0 py-2 sm:px-0 sm:py-4">
         <Link to="/marketplace/panier" className="inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Retour au panier</Link>
         <div className="mt-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Commande sécurisée</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Finaliser ma commande</h1><p className="mt-2 text-sm text-muted-foreground">Vos informations, la livraison et le récapitulatif au même endroit.</p></div><div className="flex items-center gap-2 rounded-full border bg-card px-3 py-2 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-primary" /> Validation serveur</div></div>
         {loading ? <div className="mt-8 rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">Préparation du checkout…</div>
@@ -149,7 +148,6 @@ function MarketplaceCheckoutPage() {
             <aside className="h-fit rounded-3xl border bg-card p-5 sm:p-6 lg:sticky lg:top-28"><h2 className="text-lg font-semibold">Votre commande</h2><div className="mt-5 max-h-72 space-y-3 overflow-y-auto">{lines.map((line) => <div key={line.product_id} className="flex gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-muted">{line.image?.startsWith("https://") ? <img src={line.image} alt={line.title} className="h-full w-full object-cover" /> : null}</div><div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-medium">{line.title}</p><p className="mt-1 text-xs text-muted-foreground">{line.seller_name} · Qté {line.quantity}</p><p className="mt-1 text-sm font-semibold">{money(Number(line.price) * line.quantity, line.currency)}</p></div></div>)}</div><div className="my-5 border-t" /><div className="space-y-3">{totalsByCurrency.map((total) => <div key={total.currency} className="rounded-xl border p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{total.currency}</p><div className="mt-2 flex justify-between text-sm"><span className="text-muted-foreground">Sous-total</span><strong>{money(total.subtotal, total.currency)}</strong></div><div className="mt-2 flex justify-between text-sm"><span className="text-muted-foreground">Livraison estimée</span><strong>{money(total.shipping, total.currency)}</strong></div><div className="mt-3 flex justify-between border-t pt-3 text-sm"><strong>Total estimé</strong><strong className="text-primary">{money(total.subtotal + total.shipping, total.currency)}</strong></div></div>)}</div>{mixed && <p className="mt-3 text-xs text-destructive">Les devises doivent être identiques pour une commande unique.</p>}<div className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted-foreground"><Truck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> Le montant final est calculé et verrouillé côté serveur, par vendeur.</div><Button type="submit" disabled={busy || loading || mixed || !lines.length || lines.some((line) => line.available === false)} className="mt-6 h-12 w-full rounded-full">{busy ? "Enregistrement…" : "Confirmer la commande"}</Button><p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> Pas de débit en ligne · Confirmation contrôlée</p></aside>
           </form>}
       </div>
-      <MarketplaceFooter />
-    </main>
+    </MarketplaceCheckoutLayout>
   );
 }

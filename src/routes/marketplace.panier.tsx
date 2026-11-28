@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
+import { MarketplaceCartLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2, Truck, ShieldCheck, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -98,8 +98,8 @@ function MarketplaceCartPage() {
   }
 
   return (
-    <main className="marketplace-shell min-h-screen bg-background text-foreground">
-      <MarketplaceHeader />
+    <MarketplaceCartLayout>
+    <main className="min-h-[70vh] bg-background text-foreground">
       <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
         <Link to="/marketplace" className="inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Continuer mes achats</Link>
         <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -140,7 +140,7 @@ function MarketplaceCartPage() {
           </aside>
         </div>
       </div>
-      <MarketplaceFooter />
     </main>
+    </MarketplaceCartLayout>
   );
 }
