@@ -316,3 +316,21 @@ export const getMarketplaceCategories = createServerFn({ method: "GET" })
       count: Number(row.product_count ?? 0),
     }));
   });
+
+
+export const getMarketplaceStats = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await (supabaseAdmin as any).rpc("get_marketplace_stats");
+    if (error) {
+      console.error("Marketplace statistics lookup failed:", error);
+      throw new Error("marketplace_stats_unavailable");
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return {
+      products: Number(row?.product_count ?? 0),
+      sellers: Number(row?.seller_count ?? 0),
+      verifiedSellers: Number(row?.verified_seller_count ?? 0),
+      categories: Number(row?.category_count ?? 0),
+    };
+  });
