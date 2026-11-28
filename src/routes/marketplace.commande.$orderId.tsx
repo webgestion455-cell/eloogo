@@ -192,7 +192,7 @@ function MarketplaceOrderPage() {
               ))}
             </div>
 
-            {order.payment_method === "fedapay" && order.payment_status !== "paid" && order.status !== "cancelled" && (
+            {order.payment_method === "fedapay" && order.payment_status !== "paid" && order.status !== "cancelled" && (!order.payment_reference || order.payment_status === "failed") && (
               <section className="mt-7 rounded-2xl border border-primary/25 bg-primary/[0.03] p-4 sm:p-5">
                 <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10"><ShieldCheck className="h-5 w-5 text-primary" /></div><div><h2 className="font-semibold">Paiement sécurisé FedaPay</h2><p className="text-xs text-muted-foreground">Votre commande sera confirmée après validation du paiement.</p></div></div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr]">
@@ -203,6 +203,7 @@ function MarketplaceOrderPage() {
                 <p className="mt-3 text-xs text-muted-foreground">La commande ne passe au statut « payé » qu’après réception et vérification du webhook signé FedaPay.</p>
               </section>
             )}
+            {order.payment_method === "fedapay" && order.payment_status === "pending" && order.payment_reference && <p className="mt-5 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Une transaction FedaPay est en cours de traitement. Évitez de relancer un second paiement ; actualisez cette page après validation.</p>}
             {manualPayment && order.payment_status !== "paid" && order.status !== "cancelled" && (
               <section className="mt-7 rounded-2xl border p-4 sm:p-5">
                 <h2 className="font-semibold">Déclarer votre paiement manuel</h2>
