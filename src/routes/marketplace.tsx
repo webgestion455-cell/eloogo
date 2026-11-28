@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, BadgeCheck, Heart, MapPin, Package, Search, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { getMarketplaceCatalog, getMarketplaceStores } from "@/lib/marketplace.functions";
+import { getMarketplaceCatalog, getMarketplaceCategories, getMarketplaceStores } from "@/lib/marketplace.functions";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/marketplace")({
   }),
   loaderDeps: ({ search }) => ({ q: search.q, category: search.category, sort: search.sort, minPrice: search.minPrice, maxPrice: search.maxPrice, available: search.available, seller: search.seller, location: search.location }),
   loader: async ({ deps }) => {
-    const [products, stores] = await Promise.all([
+    const [products, stores, categories] = await Promise.all([
       getMarketplaceCatalog({ data: {
         search: deps.q, category: deps.category, sort: deps.sort,
         minPrice: deps.minPrice ? Number(deps.minPrice) : undefined,
@@ -31,8 +31,9 @@ export const Route = createFileRoute("/marketplace")({
         location: deps.location,
       } }),
       getMarketplaceStores({ data: { limit: 12 } }),
+      getMarketplaceCategories(),
     ]);
-    return { products, stores };
+    return { products, stores, categories };
   },
   head: () => ({
     meta: [
@@ -61,7 +62,7 @@ function MarketplacePage() {
   const navigate = useNavigate({ from: "/marketplace" });
   const [products, setProducts] = useState(initial.products);
   const [stores, setStores] = useState(initial.stores);
-  const [availableCategories, setAvailableCategories] = useState<string[]>([...new Set(initial.products.map((product: any) => product.category).filter(Boolean))]);
+  const [categories, setCategories] = useState(initial.categories);
   const [hasMore, setHasMore] = useState(initial.products.length >= 60);
   const [loadingMore, setLoadingMore] = useState(false);
   const [minPrice, setMinPrice] = useState(routeSearch.minPrice);
@@ -76,7 +77,7 @@ function MarketplacePage() {
   useEffect(() => {
     setProducts(initial.products);
     setStores(initial.stores);
-    setAvailableCategories((current) => [...new Set([...current, ...initial.products.map((product: any) => product.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "fr")));
+    setCategories(initial.categories);
     setHasMore(initial.products.length >= 60);
   }, [initial.products, initial.stores]);
   useEffect(() => {
@@ -87,7 +88,6 @@ function MarketplacePage() {
     setLocationFilter(routeSearch.location);
   }, [routeSearch.minPrice, routeSearch.maxPrice, routeSearch.available, routeSearch.seller, routeSearch.location]);
 
-  const categories = useMemo(() => availableCategories, [availableCategories]);
   const visible = products.filter((product) => {
     const q = query.trim().toLocaleLowerCase("fr");
     return (!q || [product.title, product.tenantName, product.description, product.category].join(" ").toLocaleLowerCase("fr").includes(q))
@@ -128,7 +128,7 @@ function MarketplacePage() {
   return (
     <MarketplaceFavouritesProvider>
     <main className="marketplace-shell marketplace-home min-h-screen bg-background text-foreground">
-      <MarketplaceHeader query={query} />
+      <MarketplaceHeader query={query} suggestions={[...categories.map((item: any) => item.name), ...products.slice(0, 6).map((item: any) => item.title)]} />
 
       <section className="marketplace-editorial-hero border-b">
         <div className="mx-auto grid max-w-7xl items-center gap-9 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14 lg:py-20">
@@ -226,9 +226,9 @@ function MarketplacePage() {
 
         {categories.length > 0 && (
           <div className="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrer par catégorie">
-            {["all", ...categories].map((item) => (
-              <button type="button" key={item} aria-pressed={category === item} onClick={() => updateSearch({ category: item === "all" ? "" : item })} className={"min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition " + (category === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
-                {item === "all" ? "Toutes les catégories" : item}
+            {[{ name: "all", count: 0 }, ...categories].map((item: any) => (
+              <button type="button" key={item.name} aria-pressed={category === item.name} onClick={() => updateSearch({ category: item.name === "all" ? "" : item.name })} className={"min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition " + (category === item.name ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
+                {item.name === "all" ? "Toutes les catégories" : item.name}<span className="ml-1.5 text-[11px] opacity-70">{item.name === "all" ? "" : item.count}</span>
               </button>
             ))}
           </div>
