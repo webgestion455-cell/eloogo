@@ -11,13 +11,25 @@ export const Route = createFileRoute("/marketplace")({
   validateSearch: (search: Record<string, unknown>) => ({
     q: typeof search.q === "string" ? search.q : "",
     category: typeof search.category === "string" ? search.category : "",
-    sort: typeof search.sort === "string" && ["relevance", "price-asc", "price-desc", "name"].includes(search.sort) ? search.sort : "relevance",
+    sort: typeof search.sort === "string" && ["newest", "price-asc", "price-desc", "name"].includes(search.sort) ? search.sort : "newest",
+    minPrice: typeof search.minPrice === "string" && /^\\d+(?:\\.\\d+)?$/.test(search.minPrice) ? search.minPrice : "",
+    maxPrice: typeof search.maxPrice === "string" && /^\\d+(?:\\.\\d+)?$/.test(search.maxPrice) ? search.maxPrice : "",
+    available: search.available === "1" ? "1" : "",
+    seller: typeof search.seller === "string" && /^[0-9a-f-]{36}$/i.test(search.seller) ? search.seller : "",
+    location: typeof search.location === "string" ? search.location.slice(0, 80) : "",
   }),
-  loaderDeps: ({ search }) => ({ q: search.q, category: search.category }),
+  loaderDeps: ({ search }) => ({ q: search.q, category: search.category, sort: search.sort, minPrice: search.minPrice, maxPrice: search.maxPrice, available: search.available, seller: search.seller, location: search.location }),
   loader: async ({ deps }) => {
     const [products, stores] = await Promise.all([
-      getMarketplaceCatalog({ data: { search: deps.q, category: deps.category } }),
-      getMarketplaceStores({ data: { limit: 8 } }),
+      getMarketplaceCatalog({ data: {
+        search: deps.q, category: deps.category, sort: deps.sort,
+        minPrice: deps.minPrice ? Number(deps.minPrice) : undefined,
+        maxPrice: deps.maxPrice ? Number(deps.maxPrice) : undefined,
+        availableOnly: deps.available === "1",
+        sellerId: deps.seller || undefined,
+        location: deps.location,
+      } }),
+      getMarketplaceStores({ data: { limit: 12 } }),
     ]);
     return { products, stores };
   },
@@ -53,6 +65,11 @@ function MarketplacePage() {
   const [availableCategories, setAvailableCategories] = useState<string[]>([...new Set(initial.products.map((product: any) => product.category).filter(Boolean))]);
   const [hasMore, setHasMore] = useState(initial.products.length >= 60);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [minPrice, setMinPrice] = useState(routeSearch.minPrice);
+  const [maxPrice, setMaxPrice] = useState(routeSearch.maxPrice);
+  const [availableOnly, setAvailableOnly] = useState(routeSearch.available === "1");
+  const [sellerFilter, setSellerFilter] = useState(routeSearch.seller);
+  const [locationFilter, setLocationFilter] = useState(routeSearch.location);
   const query = routeSearch.q;
   const category = routeSearch.category || "all";
   const sort = routeSearch.sort;
@@ -63,6 +80,13 @@ function MarketplacePage() {
     setAvailableCategories((current) => [...new Set([...current, ...initial.products.map((product: any) => product.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "fr")));
     setHasMore(initial.products.length >= 60);
   }, [initial.products, initial.stores]);
+  useEffect(() => {
+    setMinPrice(routeSearch.minPrice);
+    setMaxPrice(routeSearch.maxPrice);
+    setAvailableOnly(routeSearch.available === "1");
+    setSellerFilter(routeSearch.seller);
+    setLocationFilter(routeSearch.location);
+  }, [routeSearch.minPrice, routeSearch.maxPrice, routeSearch.available, routeSearch.seller, routeSearch.location]);
 
   const categories = useMemo(() => availableCategories, [availableCategories]);
   const visible = products.filter((product) => {
@@ -70,14 +94,9 @@ function MarketplacePage() {
     return (!q || [product.title, product.tenantName, product.description, product.category].join(" ").toLocaleLowerCase("fr").includes(q))
       && (category === "all" || product.category.toLocaleLowerCase("fr") === category.toLocaleLowerCase("fr"));
   });
-  const sortedVisible = [...visible].sort((a, b) =>
-    sort === "price-asc" ? Number(a.amount ?? Infinity) - Number(b.amount ?? Infinity)
-      : sort === "price-desc" ? Number(b.amount ?? -Infinity) - Number(a.amount ?? -Infinity)
-        : sort === "name" ? String(a.title).localeCompare(String(b.title), "fr")
-          : 0,
-  );
+  const sortedVisible = visible;
 
-  function updateSearch(next: { category?: string; sort?: string }) {
+  function updateSearch(next: Record<string, string>) {
     void navigate({ search: (previous) => ({ ...previous, ...next }) });
   }
 
@@ -86,7 +105,14 @@ function MarketplacePage() {
     setLoadingMore(true);
     try {
       const result = await getMarketplaceCatalog({
-        data: { search: query, category: category === "all" ? "" : category, offset: products.length },
+        data: {
+          search: query, category: category === "all" ? "" : category, offset: products.length, sort,
+          minPrice: routeSearch.minPrice ? Number(routeSearch.minPrice) : undefined,
+          maxPrice: routeSearch.maxPrice ? Number(routeSearch.maxPrice) : undefined,
+          availableOnly: routeSearch.available === "1",
+          sellerId: routeSearch.seller || undefined,
+          location: routeSearch.location,
+        },
       });
       setProducts((current) => {
         const seen = new Set(current.map((product) => product.id));
@@ -158,10 +184,45 @@ function MarketplacePage() {
           <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
             <span className="sr-only">Trier les produits</span>
             <select aria-label="Trier les produits" value={sort} onChange={(event) => updateSearch({ sort: event.target.value })} className="h-10 rounded-full border border-border bg-card px-3 text-sm text-foreground">
-              <option value="relevance">Nouveautés</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option><option value="name">Nom A à Z</option>
+              <option value="newest">Nouveautés</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option><option value="name">Nom A à Z</option>
             </select>
           </label>
         </div>
+
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          updateSearch({
+            minPrice: minPrice.trim(), maxPrice: maxPrice.trim(),
+            available: availableOnly ? "1" : "",
+            seller: sellerFilter, location: locationFilter.trim(),
+          });
+        }} className="mt-5 grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.3fr_1.3fr_auto_auto] lg:items-end">
+          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Prix minimum
+            <input type="number" min="0" step="1" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} placeholder="0" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+          </label>
+          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Prix maximum
+            <input type="number" min="0" step="1" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="Sans limite" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+          </label>
+          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Boutique
+            <select value={sellerFilter} onChange={(event) => setSellerFilter(event.target.value)} className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground">
+              <option value="">Toutes les boutiques</option>
+              {stores.map((store) => <option key={store.id} value={store.id}>{store.storeName}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Localisation
+            <input value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)} maxLength={80} placeholder="Ville ou pays" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+          </label>
+          <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" checked={availableOnly} onChange={(event) => setAvailableOnly(event.target.checked)} className="h-4 w-4 accent-[var(--primary)]" /> En stock
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" className="h-10 rounded-full px-4">Filtrer</Button>
+            <Button type="button" variant="outline" className="h-10 rounded-full px-4" onClick={() => {
+              setMinPrice(""); setMaxPrice(""); setAvailableOnly(false); setSellerFilter(""); setLocationFilter("");
+              void navigate({ search: (previous) => ({ ...previous, minPrice: "", maxPrice: "", available: "", seller: "", location: "" }) });
+            }}>Effacer</Button>
+          </div>
+        </form>
 
         {categories.length > 0 && (
           <div className="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrer par catégorie">
@@ -209,7 +270,7 @@ function MarketplacePage() {
             <Search className="mx-auto h-8 w-8 text-muted-foreground" />
             <h3 className="mt-3 font-semibold">Aucun produit trouvé</h3>
             <p className="mt-1 text-sm text-muted-foreground">Essayez un autre terme ou une autre catégorie.</p>
-            <Button variant="outline" className="mt-4 rounded-full" onClick={() => void navigate({ search: { q: "", category: "", sort: "relevance" } })}>Réinitialiser les filtres</Button>
+            <Button variant="outline" className="mt-4 rounded-full" onClick={() => void navigate({ search: { q: "", category: "", sort: "newest", minPrice: "", maxPrice: "", available: "", seller: "", location: "" } })}>Réinitialiser les filtres</Button>
           </div>
         )}
       </section>
