@@ -136,7 +136,8 @@ function MarketplacePage() {
     <MarketplacePublicLayout query={query} suggestions={[...categories.map((item: any) => item.name), ...products.slice(0, 6).map((item: any) => item.title)]}>
     <main className="marketplace-home bg-background text-foreground">
 
-      <section className="marketplace-editorial-hero border-b">
+      <section className="marketplace-editorial-hero relative isolate overflow-hidden border-b">
+        {products[0]?.image && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[58%] opacity-[.10] lg:block"><img src={products[0].image} alt="" className="h-full w-full object-cover object-center" /><div className="absolute inset-0 bg-gradient-to-r from-background via-background/70 to-transparent" /></div>}
         <div className="mx-auto grid max-w-7xl items-center gap-9 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14 lg:py-20">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-card px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[.16em] text-primary">
