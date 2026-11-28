@@ -290,7 +290,7 @@ function MarketplacePage() {
         <section className="marketplace-stores-section border-y border-border bg-muted/45">
           <div className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-14">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Rencontres commerciales</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Boutiques à découvrir</h2><p className="mt-2 text-sm text-muted-foreground">Des entreprises et vendeurs actifs de l’écosystème ElooGo.</p></div>
+              <div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Rencontres commerciales</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Boutiques à découvrir</h2><p className="mt-2 text-sm text-muted-foreground">Des boutiques actives et vérifiées du réseau ElooGo.</p></div>
               <Link to="/marketplace/vendre" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary">Devenir vendeur <ArrowRight className="h-4 w-4" /></Link>
             </div>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
