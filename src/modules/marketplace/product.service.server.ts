@@ -85,6 +85,5 @@ export async function updateMarketplaceProduct(request:Request,productId:string,
  const nextStatus=product.product_status==="published"?"pending_review":product.product_status;
  const {data:updated,error:updateError}=await db.from("mp_products").update({category_id:parsed.categoryId,slug:parsed.slug,title:parsed.title,description:parsed.description,brand:parsed.brand??null,price_minor:parsed.priceMinor,compare_at_price_minor:parsed.compareAtPriceMinor??null,condition:parsed.condition,product_status:nextStatus,updated_at:new Date().toISOString()}).eq("id",productId).select("id,slug,title,product_status,price_minor,currency").single();
  if(updateError)throw new Error("MARKETPLACE_PRODUCT_UPDATE_FAILED");
- await db.from("mp_product_variants").update({price_minor:null,updated_at:new Date().toISOString()}).eq("product_id",productId).is("price_minor",null);
  return updated;
 }
