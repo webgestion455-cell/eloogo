@@ -61,7 +61,7 @@ export function MarketplaceCheckoutLayout({ children, step = 2 }: { children: Re
     <div className="border-t bg-card/60">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-muted-foreground sm:px-6">
         <span>Besoin d’aide pendant votre commande ?</span>
-        <a href="mailto:support@eloogo.app" className="inline-flex min-h-9 items-center gap-2 font-semibold text-primary"><LifeBuoy className="h-4 w-4" /> Assistance ElooGo</a>
+        <a href="/assistance" className="inline-flex min-h-9 items-center gap-2 font-semibold text-primary"><LifeBuoy className="h-4 w-4" /> Assistance ElooGo</a>
       </div>
     </div>
   </div>;
