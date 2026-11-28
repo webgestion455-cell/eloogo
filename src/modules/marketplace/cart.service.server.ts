@@ -46,7 +46,7 @@ export async function setMarketplaceCartItem(request: Request, input: CartInput)
   if (!buyerId && !guestToken) throw new Error("MARKETPLACE_GUEST_TOKEN_REQUIRED");
 
   let cartQuery = db.from("mp_carts").select("id,currency,status")
-    .eq("status", "active").limit(1);
+    .eq("status", "active").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).limit(1);
   cartQuery = buyerId
     ? cartQuery.eq("buyer_user_id", buyerId)
     : cartQuery.eq("guest_session_hash", await sha256(guestToken!));
