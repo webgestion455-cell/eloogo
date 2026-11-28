@@ -14,7 +14,7 @@ const marketplaceStatus = (s: string) => ({
   cancelled: "Annulée", disputed: "En litige",
 } as Record<string, string>)[s] ?? s;
 
-export const Route = createFileRoute("/marketplace/commande/$orderId")({ component: MarketplaceOrderPage });
+export const Route = createFileRoute("/marketplace/commande/$orderId")({ head: () => ({ meta: [{ title: "Suivi de commande — ElooGo Marketplace" }, { name: "robots", content: "noindex" }] }), component: MarketplaceOrderPage });
 
 function OrderItemReview({ sellerOrderId, item, existing, delivered, onSubmitted }: {
   sellerOrderId: string; item: any; existing: any; delivered: boolean; onSubmitted: () => Promise<void>;
