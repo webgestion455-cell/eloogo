@@ -15,6 +15,7 @@ export const Route = createFileRoute("/api/marketplace/products")({
             query: url.searchParams.get("q") || undefined,
             limit,
             offset,
+            ids: url.searchParams.get("ids")?.split(",").filter(Boolean),
           });
           return Response.json(result, {
             headers: { "Cache-Control": "public, max-age=30, s-maxage=60", "Vary": "Accept-Language" },
