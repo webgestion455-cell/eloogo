@@ -68,7 +68,7 @@ export async function getMarketplaceProductBySlug(slug: string) {
   const { data, error } = await db.from("mp_products")
     .select("id,slug,title,description,brand,currency,price_minor,compare_at_price_minor,condition,category_id,media:mp_product_media(id,object_key,media_type,alt_text,sort_order),variants:mp_product_variants!inner(id,sku,title,price_minor,active,inventory:mp_inventory(quantity_available,quantity_reserved)),store:mp_stores!inner(id,slug,name,description,country_code,country:mp_countries!inner(enabled),seller:mp_seller_accounts!inner(status,verification_status))")
     .eq("id", parsed).eq("product_status", "published")
-    .eq("store.status", "published").eq("store.seller.status", "active")
+    .eq("store.status", "published").eq("store.country.enabled", true).eq("store.seller.status", "active")
     .eq("store.seller.verification_status", "verified").eq("variants.active", true)
     .maybeSingle();
   if (error) throw new Error("MARKETPLACE_PRODUCT_UNAVAILABLE");
@@ -80,7 +80,7 @@ export async function getMarketplaceProductBySlug(slug: string) {
 export async function getMarketplaceStoreBySlug(slug:string){
  const parsed=z.string().trim().min(3).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).parse(slug);
  const db=await database();
- const {data:store,error}=await db.from("mp_stores").select("id,slug,name,description,country_code,logo_object_key,banner_object_key,seller:mp_seller_accounts!inner(display_name,status,verification_status)").eq("slug",parsed).eq("status","published").eq("country.enabled",true).eq("seller.status","active").eq("seller.verification_status","verified").maybeSingle();
+ const {data:store,error}=await db.from("mp_stores").select("id,slug,name,description,country_code,country:mp_countries!inner(enabled),logo_object_key,banner_object_key,seller:mp_seller_accounts!inner(display_name,status,verification_status)").eq("slug",parsed).eq("status","published").eq("country.enabled",true).eq("seller.status","active").eq("seller.verification_status","verified").maybeSingle();
  if(error)throw new Error("MARKETPLACE_STORE_UNAVAILABLE");if(!store)return null;
  const products=await listMarketplaceProducts({storeId:store.id,limit:48});
  const seller=Array.isArray(store.seller)?store.seller[0]:store.seller;
