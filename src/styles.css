@@ -841,7 +841,7 @@ img, video, svg, canvas { max-width: 100%; }
   .marketplace-shell:not(.marketplace-home) { padding-bottom:calc(5.2rem + env(safe-area-inset-bottom)); }
   .marketplace-bottom-nav {
     position:fixed; z-index:70; inset-inline:0; bottom:0;
-    display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
     padding:.45rem .45rem calc(.45rem + env(safe-area-inset-bottom));
     border-top:1px solid color-mix(in oklab, var(--border) 90%, transparent);
     background:color-mix(in oklab,var(--background) 95%,transparent);
