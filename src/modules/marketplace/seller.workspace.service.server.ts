@@ -34,7 +34,13 @@ export async function updateMarketplaceShipment(request:Request,input:unknown){
  const {data:order,error:orderError}=await db.from("mp_seller_orders").select("id,status").eq("id",parsed.sellerOrderId).eq("seller_account_id",seller.id).maybeSingle();
  if(orderError)throw new Error("MARKETPLACE_ORDER_LOOKUP_FAILED");if(!order)throw new Error("MARKETPLACE_ORDER_FORBIDDEN");
  if(!["paid","confirmed","preparing"].includes(order.status))throw new Error("MARKETPLACE_ORDER_STATUS_INVALID");
- const {data:shipment,error:shipmentError}=await db.from("mp_shipments").upsert({seller_order_id:order.id,management_mode:"seller",carrier_code:parsed.carrierCode,tracking_number:parsed.trackingNumber,tracking_url:parsed.trackingUrl??null,status:"shipped",shipped_at:new Date().toISOString()},{onConflict:"seller_order_id"}).select("id,status,carrier_code,tracking_number,tracking_url,shipped_at").single();
+ const {data:existingShipment,error:existingError}=await db.from("mp_shipments").select("id").eq("seller_order_id",order.id).maybeSingle();
+ if(existingError)throw new Error("MARKETPLACE_SHIPMENT_LOOKUP_FAILED");
+ const shipmentPayload={management_mode:"seller",carrier_code:parsed.carrierCode,tracking_number:parsed.trackingNumber,tracking_url:parsed.trackingUrl??null,status:"in_transit",shipped_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+ const shipmentQuery=existingShipment
+  ? db.from("mp_shipments").update(shipmentPayload).eq("id",existingShipment.id)
+  : db.from("mp_shipments").insert({...shipmentPayload,seller_order_id:order.id});
+ const {data:shipment,error:shipmentError}=await shipmentQuery.select("id,status,carrier_code,tracking_number,tracking_url,shipped_at").single();
  if(shipmentError)throw new Error("MARKETPLACE_SHIPMENT_UPDATE_FAILED");
  const {error:eventError}=await db.from("mp_shipment_events").insert({shipment_id:shipment.id,event_code:"seller_shipped",event_label:"Colis expédié par le vendeur",event_at:new Date().toISOString(),source:"seller"});
  if(eventError)throw new Error("MARKETPLACE_SHIPMENT_EVENT_FAILED");
