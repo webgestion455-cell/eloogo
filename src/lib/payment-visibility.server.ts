@@ -1,8 +1,8 @@
-export type MethodKey = "card" | "paypal" | "mobile_money" | "fedapay";
+export type MethodKey = "paypal" | "fedapay" | "kkiapay";
 export type VisibleMethods = Record<MethodKey, boolean>;
 
-const ALL_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
-const NO_METHODS_VISIBLE: VisibleMethods = { card: false, paypal: false, mobile_money: false, fedapay: false };
+const ALL_METHODS_VISIBLE: VisibleMethods = { paypal: false, fedapay: false, kkiapay: false };
+const NO_METHODS_VISIBLE: VisibleMethods = { paypal: false, fedapay: false, kkiapay: false };
 
 /**
  * Resolve the platform's explicit payment-method configuration.
@@ -12,14 +12,10 @@ export function resolveVisibleMethods(value: unknown): VisibleMethods {
   const pm = value && typeof value === "object" && !Array.isArray(value)
     ? value as Partial<Record<MethodKey, unknown>>
     : {};
-  const card = pm.card === true;
-  const paypal = pm.paypal === true;
-  const mobileMoney = pm.mobile_money === true;
   return {
-    card,
-    paypal,
-    mobile_money: mobileMoney,
-    fedapay: pm.fedapay === undefined ? mobileMoney : pm.fedapay === true,
+    paypal: pm.paypal === true,
+    fedapay: pm.fedapay === true,
+    kkiapay: pm.kkiapay === true,
   };
 }
 
