@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Heart, LogOut, PackageCheck, ShoppingBag, UserRound, MapPin, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
+import { MarketplacePrivateLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 import { supabase } from "@/integrations/supabase/client";
@@ -168,8 +168,8 @@ function MarketplaceBuyerAccount() {
 
   return (
     <MarketplaceFavouritesProvider>
+      <MarketplacePrivateLayout>
       <main className="marketplace-shell min-h-screen bg-background text-foreground">
-        <MarketplaceHeader />
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-11">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -264,8 +264,8 @@ function MarketplaceBuyerAccount() {
             </>
           )}
         </div>
-        <MarketplaceFooter />
       </main>
+      </MarketplacePrivateLayout>
     </MarketplaceFavouritesProvider>
   );
 }
