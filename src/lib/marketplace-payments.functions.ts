@@ -107,7 +107,7 @@ export const createGuestMarketplaceFedaPayCheckout = createServerFn({ method: "P
     const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
     const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url
       ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
-    if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\/\/i.test(paymentUrl)) {
+    if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\/\/\//i.test(paymentUrl)) {
       console.error("Guest Marketplace FedaPay token rejected", { status: tokenResponse.status });
       throw new Error("payment_provider_error");
     }
