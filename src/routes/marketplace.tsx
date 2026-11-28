@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Outlet, createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowRight, BadgeCheck, Heart, MapPin, Package, Search, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,7 @@ function ProductLink({ product, children, className }: { product: any; children:
 }
 
 function MarketplacePage() {
+  const activePath = useRouterState({ select: (state) => state.location.pathname });
   const initial = Route.useLoaderData();
   const routeSearch = Route.useSearch();
   const navigate = useNavigate({ from: "/marketplace" });
@@ -83,6 +84,8 @@ function MarketplacePage() {
     setStats(initial.stats);
     setHasMore(initial.products.length >= 60);
   }, [initial.products, initial.stores, initial.categories, initial.stats]);
+  if (activePath !== "/marketplace" && activePath !== "/marketplace/") return <Outlet />;
+
   useEffect(() => {
     setMinPrice(routeSearch.minPrice);
     setMaxPrice(routeSearch.maxPrice);
