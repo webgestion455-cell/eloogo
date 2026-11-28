@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, Heart, Search, ShoppingBag, ShieldCheck, Store, Truck, X } from "lucide-react";
+import { ArrowRight, Heart, PackageCheck, Search, ShoppingBag, ShieldCheck, Store, Truck, X } from "lucide-react";
 
 type Category = { id: string; slug: string; name_fr: string; name_en: string };
 type Variant = { id: string; sku: string; title: string; price_minor: number | null; active: boolean; inventory?: { quantity_available: number; quantity_reserved: number } | null };
@@ -116,7 +116,7 @@ function MarketplacePage() {
             {query && <button onClick={() => setQuery("")} className="rounded-full p-1 text-zinc-400 hover:bg-zinc-200" aria-label="Effacer la recherche"><X className="h-4 w-4" /></button>}
           </div>
           <nav className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-            <a href="/marketplace/favorites" className="relative flex h-10 items-center gap-2 rounded-xl px-2 text-sm font-semibold hover:bg-zinc-100" aria-label={`Favoris, ${totalFavorites}`}><Heart className="h-5 w-5" /><span className="hidden lg:inline">Favoris</span>{totalFavorites > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#8a416b] px-1 text-[10px] text-white">{totalFavorites}</span>}</a>
+            <a href="/marketplace/orders" className="hidden h-10 items-center gap-2 rounded-xl px-2 text-sm font-semibold hover:bg-zinc-100 sm:flex"><PackageCheck className="h-5 w-5"/><span>Commandes</span></a><a href="/marketplace/favorites" className="relative flex h-10 items-center gap-2 rounded-xl px-2 text-sm font-semibold hover:bg-zinc-100" aria-label={`Favoris, ${totalFavorites}`}><Heart className="h-5 w-5" /><span className="hidden lg:inline">Favoris</span>{totalFavorites > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#8a416b] px-1 text-[10px] text-white">{totalFavorites}</span>}</a>
             <a href="/marketplace/cart" className="flex h-10 items-center gap-2 rounded-xl bg-[#6d234d] px-3 text-sm font-semibold text-white hover:bg-[#57203f]"><ShoppingBag className="h-4 w-4" /><span className="hidden sm:inline">Panier</span></a>
           </nav>
         </div>
@@ -152,7 +152,7 @@ function MarketplacePage() {
       <section id="catalogue" className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#8a416b]">Découvrir</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Le catalogue</h2><p className="mt-1 text-sm text-zinc-500">{loading ? "Chargement des produits…" : `${products.length} produit(s) affiché(s) · ${availableCount} disponible(s)`}</p></div>
-          <a href="/marketplace/sell" className="inline-flex items-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-bold hover:border-[#8a416b] hover:text-[#8a416b]"><Store className="h-4 w-4" /> Vendre sur ElooGo</a>
+          <a href="/marketplace/seller" className="inline-flex items-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-bold hover:border-[#8a416b] hover:text-[#8a416b]"><Store className="h-4 w-4" /> Vendre sur ElooGo</a>
         </div>
         <div className="mt-5 flex gap-2 overflow-x-auto pb-2">
           <button onClick={() => setCategory("")} className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${!category ? "bg-[#6d234d] text-white" : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400"}`}>Tout voir</button>
@@ -193,7 +193,7 @@ function MarketplacePage() {
       <footer className="border-t border-zinc-200 bg-white">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-8 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <div><div className="font-extrabold">ElooGo Marketplace</div><p className="mt-1 text-xs text-zinc-500">Découvrez des boutiques. Achetez en toute confiance.</p></div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-zinc-500"><a href="/marketplace/sell" className="hover:text-[#8a416b]">Devenir vendeur</a><a href="/terms" className="hover:text-[#8a416b]">Conditions</a><a href="/privacy" className="hover:text-[#8a416b]">Confidentialité</a><a href="/" className="hover:text-[#8a416b]">ElooGo</a></div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-zinc-500"><a href="/marketplace/seller" className="hover:text-[#8a416b]">Devenir vendeur</a><a href="/terms" className="hover:text-[#8a416b]">Conditions</a><a href="/privacy" className="hover:text-[#8a416b]">Confidentialité</a><a href="/" className="hover:text-[#8a416b]">ElooGo</a></div>
         </div>
       </footer>
     </main>
