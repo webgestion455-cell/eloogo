@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";import {createFileRoute} from "@tanstack/react-router";import {supabase} from "@/integrations/supabase/client";import {marketplaceGuestToken} from "@/modules/marketplace/guest";import {ArrowLeft,LockKeyhole,ShieldCheck,ShoppingBag} from "lucide-react";
 const countries=[{code:"BJ",name:"Bénin",currency:"XOF"},{code:"TG",name:"Togo",currency:"XOF"},{code:"CI",name:"Côte d’Ivoire",currency:"XOF"},{code:"SN",name:"Sénégal",currency:"XOF"}];
-function guestToken(){return marketplaceGuestToken();}$/.test(t)){t=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(key,t);}return t;}
+function guestToken(){return marketplaceGuestToken();}
 export const Route=createFileRoute("/marketplace/checkout")({component:CheckoutPage,head:()=>({meta:[{title:"Finaliser la commande — ElooGo Marketplace"}]})});
 function CheckoutPage(){const [country,setCountry]=useState("BJ"),[readiness,setReadiness]=useState<any>(null),[email,setEmail]=useState(""),[token,setToken]=useState(""),[guest,setGuest]=useState(""),[fullName,setFullName]=useState(""),[phone,setPhone]=useState(""),[line1,setLine1]=useState(""),[city,setCity]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[orderNumber,setOrderNumber]=useState("");
  useEffect(()=>{void supabase.auth.getSession().then(({data})=>{setToken(data.session?.access_token||"");setEmail(data.session?.user?.email||"");if(!data.session?.access_token)setGuest(guestToken());});},[]);
