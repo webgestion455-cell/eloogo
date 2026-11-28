@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { MarketplacePublicLayout } from "@/components/marketplace/MarketplaceLayouts";
 import { MarketplaceProductCard } from "@/components/marketplace/MarketplaceProductCard";
 import { MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
-import { getMarketplaceProductDetails } from "@/lib/marketplace.functions";
+import { getMarketplaceSavedProducts } from "@/lib/marketplace.functions";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/marketplace/favoris")({
@@ -33,8 +33,8 @@ function MarketplaceFavouritesPage() {
           .eq("user_id", auth.user.id)
           .order("created_at", { ascending: false });
         if (queryError) throw queryError;
-        const details = await Promise.all((data ?? []).map((row: any) => getMarketplaceProductDetails({ data: { productId: String(row.product_id) } }).catch(() => null)));
-        if (live) setProducts(details.filter(Boolean));
+        const details = await getMarketplaceSavedProducts({ data: { productIds: (data ?? []).map((row: any) => String(row.product_id)) } });
+        if (live) setProducts(details ?? []);
       } catch {
         if (live) setError(true);
       } finally {
