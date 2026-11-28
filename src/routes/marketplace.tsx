@@ -183,6 +183,7 @@ function MarketplacePage() {
                 </div>
               </a>
               <div className="flex items-center gap-2 border-t border-zinc-100 p-2.5">
+                <a href={`/marketplace/stores/${encodeURIComponent(product.store?.slug||"")}`} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-zinc-200 text-zinc-500 hover:border-[#d9bfd0] hover:text-[#8a416b]" aria-label="Voir la boutique"><Store className="h-4 w-4"/></a>
                 <button onClick={() => void addToCart(product)} disabled={adding === product.id || stock <= 0} className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#6d234d] px-2 text-xs font-bold text-white transition hover:bg-[#57203f] disabled:cursor-not-allowed disabled:bg-zinc-300">{adding === product.id ? "Ajout…" : stock > 0 ? "Ajouter" : "Indisponible"}</button>
                 <button onClick={() => toggleFavorite(product.id)} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border transition ${saved ? "border-[#e6c6d8] bg-[#fbf1f7] text-[#8a416b]" : "border-zinc-200 text-zinc-500 hover:border-[#d9bfd0] hover:text-[#8a416b]"}`} aria-label={saved ? "Retirer des favoris" : "Ajouter aux favoris"}><Heart className={`h-4 w-4 ${saved ? "fill-current" : ""}`} /></button>
               </div>
