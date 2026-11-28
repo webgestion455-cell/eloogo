@@ -8,6 +8,7 @@ const productFiltersSchema = z.object({
   limit: z.number().int().min(1).max(48).default(24),
   offset: z.number().int().min(0).max(100_000).default(0),
   ids: z.array(z.string().uuid()).max(48).optional(),
+  storeId: z.string().uuid().optional(),
 });
 export type MarketplaceProductFilters = z.input<typeof productFiltersSchema>;
 
@@ -35,6 +36,7 @@ export async function listMarketplaceProducts(input: MarketplaceProductFilters =
   if (filters.countryCode) query = query.eq("store.country_code", filters.countryCode);
   if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
   if (filters.ids?.length) query = query.in("id", filters.ids);
+  if (filters.storeId) query = query.eq("store_id", filters.storeId);
   if (filters.query) {
     const escaped = filters.query.replace(/[,%()]/g, " ").trim();
     if (escaped) query = query.ilike("title", `%${escaped}%`);
@@ -73,4 +75,14 @@ export async function getMarketplaceProductBySlug(slug: string) {
   if (!data) return null;
   const [product] = await withSignedMedia([data] as any[]);
   return product;
+}
+
+export async function getMarketplaceStoreBySlug(slug:string){
+ const parsed=z.string().trim().min(3).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).parse(slug);
+ const db=await database();
+ const {data:store,error}=await db.from("mp_stores").select("id,slug,name,description,country_code,logo_object_key,banner_object_key,seller:mp_seller_accounts!inner(display_name,status,verification_status)").eq("slug",parsed).eq("status","published").eq("seller.status","active").eq("seller.verification_status","verified").maybeSingle();
+ if(error)throw new Error("MARKETPLACE_STORE_UNAVAILABLE");if(!store)return null;
+ const products=await listMarketplaceProducts({storeId:store.id,limit:48});
+ const seller=Array.isArray(store.seller)?store.seller[0]:store.seller;
+ return {store:{...store,seller},products:products.items};
 }
