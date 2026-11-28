@@ -7,6 +7,7 @@ const productFiltersSchema = z.object({
   query: z.string().trim().min(1).max(100).optional(),
   limit: z.number().int().min(1).max(48).default(24),
   offset: z.number().int().min(0).max(100_000).default(0),
+  ids: z.array(z.string().uuid()).max(48).optional(),
 });
 export type MarketplaceProductFilters = z.input<typeof productFiltersSchema>;
 
@@ -28,6 +29,7 @@ export async function listMarketplaceProducts(input: MarketplaceProductFilters =
     .range(filters.offset, filters.offset + filters.limit - 1);
   if (filters.countryCode) query = query.eq("store.country_code", filters.countryCode);
   if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
+  if (filters.ids?.length) query = query.in("id", filters.ids);
   if (filters.query) {
     const escaped = filters.query.replace(/[,%()]/g, " ").trim();
     if (escaped) query = query.or(`title.ilike.%${escaped}%,description.ilike.%${escaped}%,brand.ilike.%${escaped}%`);
