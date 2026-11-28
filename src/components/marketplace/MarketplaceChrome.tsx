@@ -74,6 +74,7 @@ export function MarketplaceFooter() {
       </footer>
       <nav className="marketplace-bottom-nav" aria-label="Navigation rapide">
         <Link to="/marketplace"><ShoppingBag className="h-5 w-5" /><span>Découvrir</span></Link>
+        <Link to="/marketplace/favoris"><Heart className="h-5 w-5" /><span>Favoris</span></Link>
         <Link to="/marketplace/panier"><ShoppingCart className="h-5 w-5" /><span>Panier</span></Link>
         <Link to="/marketplace/vendre"><Store className="h-5 w-5" /><span>Vendre</span></Link>
         <Link to="/marketplace/compte"><UserRound className="h-5 w-5" /><span>Compte</span></Link>
