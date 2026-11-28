@@ -179,7 +179,7 @@ function MarketplacePage() {
                   <h3 className="mt-1 line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-zinc-800">{product.title}</h3>
                   <div className="mt-2 text-base font-extrabold tracking-tight text-[#6d234d]">{money(price, product.currency)}</div>
                   {product.compare_at_price_minor && product.compare_at_price_minor > price && <div className="text-xs text-zinc-400 line-through">{money(product.compare_at_price_minor, product.currency)}</div>}
-                  <div className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-500"><Store className="h-3 w-3" /><span className="truncate">{product.store?.name}</span></div>
+                  <a href={`/marketplace/stores/${encodeURIComponent(product.store?.slug||"")}`} onClick={e=>e.stopPropagation()} className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-500 hover:text-[#8a416b]"><Store className="h-3 w-3" /><span className="truncate">{product.store?.name}</span></a>
                 </div>
               </a>
               <div className="flex items-center gap-2 border-t border-zinc-100 p-2.5">
