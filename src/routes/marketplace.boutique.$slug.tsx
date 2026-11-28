@@ -47,7 +47,7 @@ function MarketplaceStorePage() {
           </section>
         ) : (
           <>
-            <section className="mt-5 overflow-hidden rounded-[1.6rem] border bg-card shadow-soft">
+            <section className="marketplace-storefront-hero mt-5 overflow-hidden rounded-[1.6rem] border bg-card shadow-soft">
               {seller.bannerUrl ? (
                 <div className="relative h-36 overflow-hidden bg-muted sm:h-52 lg:h-64">
                   <img src={seller.bannerUrl} alt={"Bannière de " + seller.storeName} className="h-full w-full object-cover" />
@@ -78,7 +78,7 @@ function MarketplaceStorePage() {
               {seller.description && <p className="max-w-4xl px-5 pb-6 text-sm leading-7 text-muted-foreground sm:px-8">{seller.description}</p>}
             </section>
 
-            <section className="mt-10 sm:mt-12">
+            <section className="marketplace-storefront-catalog mt-10 sm:mt-12">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">La sélection de la boutique</p>
@@ -89,7 +89,7 @@ function MarketplaceStorePage() {
               </div>
 
               {categories.length > 0 && (
-                <div className="mt-5 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrer les produits par catégorie">
+                <div className="marketplace-storefront-categories mt-5 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrer les produits par catégorie">
                   {["all", ...categories].map((item) => (
                     <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={"min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition " + (category === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
                       {item === "all" ? "Tout le catalogue" : item}
@@ -106,7 +106,7 @@ function MarketplaceStorePage() {
                       <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-base font-semibold text-primary">{product.price == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.price) + " " + product.currency}</p><p className="mt-2 text-xs text-muted-foreground">{product.available ? "Disponible" : "Indisponible"}</p></div>
                     </Link>
                     return (
-                      <article key={product.id} className="group relative min-w-0 overflow-hidden rounded-2xl border bg-card shadow-soft">
+                      <article key={product.id} className="marketplace-product-card group relative min-w-0 overflow-hidden rounded-2xl border bg-card shadow-soft">
                         {productLink}
                         <MarketplaceFavouriteButton productId={product.id} tenantId={product.sourceType === "eloogo" ? product.tenantId : null} sellerId={product.sourceType === "external" ? product.sellerId : null} />
                         <div className="border-t p-3">
