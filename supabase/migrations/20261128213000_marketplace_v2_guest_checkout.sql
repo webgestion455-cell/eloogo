@@ -99,7 +99,7 @@ begin
    order by (cr.country_code is null) asc,cr.effective_from desc limit 1;
   if v_rate is null then raise exception 'marketplace_commission_not_configured'; end if;
   v_line_total:=coalesce(v_item.variant_price,v_item.product_price)*v_item.quantity;
-  v_commission_line:=floorfloor((v_line_total::numeric*v_rate+5000)/10000)::bigint;
+  v_commission_line:=floor((v_line_total::numeric*v_rate+5000)/10000)::bigint;
   v_subtotal:=v_subtotal+v_line_total;
   v_commission:=v_commission+v_commission_line;
  end loop;
