@@ -38,3 +38,7 @@ Last updated: 2026-11-28
 Do not enable a country for buyer checkout until payment collection, seller payouts,
 shipping and compliance have each been tested and approved for that country.
 Never deploy or apply migrations to production merely to make an incomplete UI visible.
+
+## Critical architecture finding (2026-11-28)
+
+The repository also contains an existing Marketplace implementation under the `marketplace_*` schema, including checkout/payment, guest orders, tracking, address book and moderation migrations. The new `mp_*` foundation is a separate model, not a compatible extension of those tables. A reviewed data migration, dual-write/cutover plan, payment continuity review and rollback procedure are required before the new model can replace or serve production Marketplace traffic. See [architecture-decision.md](./architecture-decision.md). Existing Marketplace data and payment flows must remain untouched until that gate is satisfied.
