@@ -1145,3 +1145,23 @@ img, video, svg, canvas { max-width: 100%; }
   .marketplace-hero-product:hover,.marketplace-product-card:hover,.marketplace-category-tile:not(.is-active):hover,
   .marketplace-product-thumbnails button:hover { transform:none; }
 }
+
+
+/* Shared marketplace checkout, account and seller workspace polish. */
+.marketplace-shell :where(form) { min-width:0; }
+.marketplace-shell :where(input,select,textarea) { color:var(--foreground); }
+.marketplace-shell :where(input,select,textarea):focus-visible {
+  outline:2px solid color-mix(in srgb,var(--primary) 55%,transparent);
+  outline-offset:2px;
+}
+.marketplace-shell :where(button,a) { -webkit-tap-highlight-color:transparent; }
+.marketplace-cart-summary,.marketplace-shell form > section,.marketplace-shell aside.rounded-3xl {
+  box-shadow:0 8px 28px rgb(20 15 30 / .035);
+}
+.marketplace-shell :where(button):disabled { cursor:not-allowed; }
+.marketplace-shell :where(img) { max-width:100%; }
+@media (max-width:640px) {
+  .marketplace-shell :where(.rounded-3xl) { border-radius:1.15rem; }
+  .marketplace-shell :where(.rounded-2xl) { border-radius:.95rem; }
+  .marketplace-shell form :where(input,select,textarea) { min-height:2.75rem; }
+}
