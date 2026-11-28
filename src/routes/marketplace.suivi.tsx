@@ -38,13 +38,32 @@ function GuestOrderTrackingPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let active = true;
     try {
       const saved = JSON.parse(localStorage.getItem(GUEST_TRACKING_KEY) || "null");
-      if (saved?.order_number && saved?.token) {
-        setOrderNumber(String(saved.order_number));
-        setToken(String(saved.token));
+      if (saved?.order_number && typeof saved.token === "string" && saved.token.length >= 36) {
+        const number = Number(saved.order_number);
+        const secret = saved.token;
+        setOrderNumber(String(number));
+        setToken(secret);
+        if (Number.isSafeInteger(number) && number > 0) {
+          setLoading(true);
+          void (supabase as any).rpc("marketplace_track_guest_order", {
+            p_order_number: number,
+            p_guest_token: secret,
+          }).then(({ data, error: rpcError }: any) => {
+            if (!active) return;
+            if (rpcError) setError("Le suivi est momentanément indisponible. Vous pouvez réessayer.");
+            else if (data) setOrder(data);
+            else setError("La commande enregistrée sur cet appareil n’est plus accessible. Vérifiez le code privé.");
+            setSearched(true);
+          }).catch(() => {
+            if (active) { setError("Le suivi est momentanément indisponible. Vous pouvez réessayer."); setSearched(true); }
+          }).finally(() => { if (active) setLoading(false); });
+        }
       }
     } catch { /* Ignore invalid local tracking data. */ }
+    return () => { active = false; };
   }, []);
 
   async function track(event?: React.FormEvent) {
