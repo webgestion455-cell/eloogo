@@ -37,3 +37,145 @@ export const getMarketplaceCatalog = createServerFn({ method: "GET" })
       createdAt: String(item.created_at ?? ""),
     }));
   });
+
+
+const storeListInputSchema = z.object({
+  limit: z.number().int().min(1).max(12).optional().default(8),
+});
+
+export const getMarketplaceStores = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => storeListInputSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: sellers, error } = await (supabaseAdmin as any)
+      .from("marketplace_sellers")
+      .select("id,tenant_id,seller_type,store_name,store_slug,description,logo_url,banner_url,country,city,verified_at,created_at")
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .limit(40);
+    if (error) {
+      console.error("Marketplace storefront discovery failed:", error);
+      throw new Error("marketplace_stores_unavailable");
+    }
+    const tenantIds = [...new Set((sellers ?? []).filter((seller: any) => seller.seller_type === "eloogo" && seller.tenant_id).map((seller: any) => String(seller.tenant_id)))];
+    let visibleTenantIds = new Set<string>();
+    if (tenantIds.length) {
+      const [{ data: tenants }, { data: sites }] = await Promise.all([
+        (supabaseAdmin as any).from("tenants").select("id").in("id", tenantIds).eq("status", "active"),
+        (supabaseAdmin as any).from("sites").select("tenant_id").in("tenant_id", tenantIds).not("published", "is", null),
+      ]);
+      const publishedIds = new Set((sites ?? []).map((site: any) => String(site.tenant_id)));
+      visibleTenantIds = new Set((tenants ?? []).map((tenant: any) => String(tenant.id)).filter((id: string) => publishedIds.has(id)));
+    }
+    return (sellers ?? [])
+      .filter((seller: any) => seller.seller_type === "external" || visibleTenantIds.has(String(seller.tenant_id)))
+      .slice(0, data.limit)
+      .map((seller: any) => ({
+        id: String(seller.id),
+        tenantId: seller.tenant_id == null ? null : String(seller.tenant_id),
+        sellerType: String(seller.seller_type),
+        storeName: String(seller.store_name),
+        storeSlug: String(seller.store_slug),
+        description: String(seller.description ?? ""),
+        logoUrl: typeof seller.logo_url === "string" && seller.logo_url.startsWith("https://") ? seller.logo_url : "",
+        bannerUrl: typeof seller.banner_url === "string" && seller.banner_url.startsWith("https://") ? seller.banner_url : "",
+        country: String(seller.country ?? ""),
+        city: String(seller.city ?? ""),
+        verifiedAt: seller.verified_at == null ? null : String(seller.verified_at),
+      }));
+  });
+
+const storefrontInputSchema = z.object({
+  slug: z.string().trim().min(3).max(60),
+});
+
+export const getMarketplaceStorefront = createServerFn({ method: "GET" })
+  .inputValidator((input: unknown) => storefrontInputSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: seller, error: sellerError } = await (supabaseAdmin as any)
+      .from("marketplace_sellers")
+      .select("id,tenant_id,seller_type,store_name,store_slug,description,logo_url,banner_url,country,city,contact_phone,verified_at")
+      .eq("store_slug", data.slug)
+      .eq("status", "active")
+      .maybeSingle();
+    if (sellerError) {
+      console.error("Marketplace storefront lookup failed:", sellerError);
+      throw new Error("marketplace_store_unavailable");
+    }
+    if (!seller) return null;
+
+    const safeSeller = {
+      id: String(seller.id),
+      tenantId: seller.tenant_id == null ? null : String(seller.tenant_id),
+      sellerType: String(seller.seller_type),
+      storeName: String(seller.store_name),
+      storeSlug: String(seller.store_slug),
+      description: String(seller.description ?? ""),
+      logoUrl: typeof seller.logo_url === "string" && seller.logo_url.startsWith("https://") ? seller.logo_url : "",
+      bannerUrl: typeof seller.banner_url === "string" && seller.banner_url.startsWith("https://") ? seller.banner_url : "",
+      country: String(seller.country ?? ""),
+      city: String(seller.city ?? ""),
+      contactPhone: String(seller.contact_phone ?? ""),
+      verifiedAt: seller.verified_at == null ? null : String(seller.verified_at),
+    };
+
+    if (seller.seller_type === "eloogo" && seller.tenant_id) {
+      const [{ data: tenant }, { data: site }] = await Promise.all([
+        (supabaseAdmin as any).from("tenants").select("id,name,slug,currency,status").eq("id", seller.tenant_id).eq("status", "active").maybeSingle(),
+        (supabaseAdmin as any).from("sites").select("id").eq("tenant_id", seller.tenant_id).not("published", "is", null).limit(1).maybeSingle(),
+      ]);
+      if (!tenant || !site) return null;
+      const { data: rows, error } = await (supabaseAdmin as any)
+        .from("records")
+        .select("id,tenant_id,title,amount,data,status,created_at")
+        .eq("tenant_id", seller.tenant_id)
+        .eq("kind", "product")
+        .eq("is_public", true)
+        .order("created_at", { ascending: false })
+        .limit(120);
+      if (error) {
+        console.error("Marketplace ElooGo seller products lookup failed:", error);
+        throw new Error("marketplace_store_products_unavailable");
+      }
+      const products = (rows ?? []).map((row: any) => {
+        const fields = row.data && typeof row.data === "object" && !Array.isArray(row.data) ? row.data : {};
+        const rawImage = String(fields.image_url ?? fields.image ?? "").trim();
+        const image = rawImage.startsWith("https://") ? rawImage : rawImage.startsWith("/api/public/media/") ? "https://eloogo.app" + rawImage : rawImage.startsWith(String(tenant.id) + "/") ? "https://eloogo.app/api/public/media/" + rawImage : "";
+        const rawQuantity = fields.quantity;
+        const quantity = rawQuantity == null || rawQuantity === "" ? null : Number(rawQuantity);
+        const status = String(row.status ?? "").toLocaleLowerCase("fr");
+        const available = quantity == null ? ["en stock", "disponible"].includes(status) : Number.isFinite(quantity) && quantity > 0;
+        const rawPrice = row.amount ?? fields.price ?? null;
+        return {
+          id: String(row.id), tenantId: String(tenant.id), sellerId: String(seller.id), sourceType: "eloogo",
+          title: String(row.title ?? "Produit"), description: String(fields.description ?? ""),
+          category: String(fields.category ?? ""), price: rawPrice == null ? null : Number(rawPrice),
+          currency: String(fields.currency ?? tenant.currency ?? "XOF"), image, quantity, available,
+          status: String(row.status ?? ""), createdAt: String(row.created_at ?? ""),
+        };
+      });
+      return { seller: safeSeller, products };
+    }
+
+    const { data: rows, error } = await (supabaseAdmin as any)
+      .from("marketplace_external_products")
+      .select("id,title,description,category,price,currency,image_urls,quantity,status,created_at")
+      .eq("seller_id", seller.id)
+      .eq("status", "published")
+      .order("created_at", { ascending: false })
+      .limit(120);
+    if (error) {
+      console.error("Marketplace independent seller products lookup failed:", error);
+      throw new Error("marketplace_store_products_unavailable");
+    }
+    const products = (rows ?? []).map((row: any) => ({
+      id: String(row.id), tenantId: null, sellerId: String(seller.id), sourceType: "external",
+      title: String(row.title ?? "Produit"), description: String(row.description ?? ""),
+      category: String(row.category ?? ""), price: Number(row.price), currency: String(row.currency ?? "XOF"),
+      image: Array.isArray(row.image_urls) && typeof row.image_urls[0] === "string" && row.image_urls[0].startsWith("https://") ? row.image_urls[0] : "",
+      quantity: Number(row.quantity ?? 0), available: Number(row.quantity ?? 0) > 0,
+      status: String(row.status ?? ""), createdAt: String(row.created_at ?? ""),
+    }));
+    return { seller: safeSeller, products };
+  });
