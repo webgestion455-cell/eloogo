@@ -12,7 +12,7 @@ export async function getMarketplaceSellerWorkspace(request:Request){
  const db=await adminClient(),userId=await authenticate(request,db);
  const {data:seller,error}=await db.from("mp_seller_accounts").select("id,display_name,legal_name,seller_kind,country_code,status,verification_status,created_at").eq("owner_user_id",userId).maybeSingle();
  if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");
- if(!seller)return {seller:null,stores:[],products:[],orders:[],summary:{products:0,orders:0,pendingOrders:0}};
+ if(!seller){const {data:application,error:applicationError}=await db.from("mp_seller_applications").select("id,seller_kind,country_code,display_name,store_name,store_slug,status,review_notes,created_at").eq("user_id",userId).maybeSingle();if(applicationError)throw new Error("MARKETPLACE_APPLICATION_LOOKUP_FAILED");return {seller:null,application,stores:[],products:[],orders:[],summary:{products:0,orders:0,pendingOrders:0}};}
  const {data:stores,error:storeError}=await db.from("mp_stores").select("id,name,slug,status,country_code,description").eq("seller_account_id",seller.id).order("created_at",{ascending:true});
  if(storeError)throw new Error("MARKETPLACE_SELLER_STORES_FAILED");
  const storeIds=(stores??[]).map((s:any)=>s.id);
