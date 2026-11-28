@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-const marketplaceStatus=(s:string)=>({pending:"En attente",approved:"Approuvé",rejected:"Refusé",needs_info:"Informations requises",draft:"Brouillon",published:"En ligne",archived:"Archivé",requested:"Demandé",processing:"En traitement",paid:"Payé",failed:"Échec",delivered:"Livré",cancelled:"Annulé"} as Record<string,string>)[s]??s;
+const marketplaceStatus=(s:string)=>({pending:"En attente",approved:"Approuvé",rejected:"Refusé",needs_info:"Informations requises",draft:"Brouillon",published:"En ligne",archived:"Archivé",hidden:"Masqué",reported:"Signalé",requested:"Demandé",processing:"En traitement",paid:"Payé",failed:"Échec",delivered:"Livré",cancelled:"Annulé"} as Record<string,string>)[s]??s;
 export const Route=createFileRoute("/marketplace/administration")({head:()=>({meta:[{title:"Administration Marketplace — ElooGo"},{name:"robots",content:"noindex"}]}),component:MarketplaceAdministration});
 function MarketplaceAdministration(){
  const navigate=useNavigate();const [allowed,setAllowed]=useState(false),[catalogAllowed,setCatalogAllowed]=useState(false),[financeAllowed,setFinanceAllowed]=useState(false);const [apps,setApps]=useState<any[]>([]);const [products,setProducts]=useState<any[]>([]);const [payouts,setPayouts]=useState<any[]>([]),[orders,setOrders]=useState<any[]>([]),[sellers,setSellers]=useState<any[]>([]),[reviews,setReviews]=useState<any[]>([]);const [rates,setRates]=useState<Record<string,string>>({});const [notes,setNotes]=useState<Record<string,string>>({});const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);
