@@ -30,7 +30,7 @@ export function MarketplaceProductCard({ product, sellerName, sellerSlug, shippi
   const horizontal = layout === "horizontal";
 
   return <article className={"marketplace-product-card group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card transition duration-300 hover:-translate-y-0.5 hover:shadow-lg " + (horizontal ? "flex gap-3 p-3 sm:gap-5 sm:p-4" : "flex h-full flex-col")}>
-    <div className={"relative min-w-0 overflow-hidden bg-muted " + (horizontal ? "aspect-square w-28 shrink-0 rounded-xl sm:w-40" : "aspect-[4/4.4] w-full")}>
+    <div className={"marketplace-product-image relative min-w-0 overflow-hidden bg-muted " + (horizontal ? "aspect-square w-28 shrink-0 rounded-xl sm:w-40" : "aspect-[4/4.4] w-full")}>
       <Link to="/marketplace/p/$productId" params={{ productId: product.id }} aria-label={"Voir " + product.title} className="block h-full w-full">
         {image ? <img src={image} alt={product.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.035]" /> : <div className="grid h-full place-items-center"><Package className="h-9 w-9 text-muted-foreground/45" /></div>}
       </Link>
