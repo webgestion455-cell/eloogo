@@ -26,6 +26,7 @@ DECLARE
 BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'authentication_required'; END IF;
   IF p_idempotency_key IS NULL THEN RAISE EXCEPTION 'idempotency_key_required'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.platform_settings WHERE id = 1 AND payment_methods @> '{"fedapay":true}'::jsonb) THEN RAISE EXCEPTION 'payment_method_not_configured'; END IF;
 
   SELECT * INTO v_existing
   FROM public.marketplace_orders
