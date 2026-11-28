@@ -148,48 +148,37 @@ function MarketplacePage() {
     <MarketplacePublicLayout query={query} suggestions={[...categories.map((item: any) => item.name), ...products.slice(0, 6).map((item: any) => item.title)]}>
     <main className="marketplace-home bg-background text-foreground">
 
-      <section className="marketplace-premium-hero relative isolate min-h-[520px] overflow-hidden bg-[#171316] text-white sm:min-h-[590px] lg:min-h-[640px]">
-        {heroProduct?.image && <img aria-hidden="true" src={heroProduct.image} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover object-center" />}
-        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(90deg,rgba(18,14,17,.94)_0%,rgba(18,14,17,.78)_42%,rgba(18,14,17,.24)_100%)]" />
-        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(0deg,rgba(18,14,17,.64)_0%,transparent_52%)]" />
-        <div className="relative mx-auto grid min-h-[520px] max-w-7xl items-center gap-8 px-4 py-14 sm:min-h-[590px] sm:px-6 sm:py-16 lg:min-h-[640px] lg:grid-cols-[minmax(0,1.08fr)_minmax(260px,.72fr)] lg:gap-12 lg:py-20">
+      <section className="marketplace-premium-hero relative isolate min-h-[430px] overflow-hidden bg-[#17263d] text-white sm:min-h-[500px] lg:min-h-[560px]">
+        <img aria-hidden="true" src="/marketplace/marketplace-editorial-hero.svg" alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover object-[62%_center]" />
+        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(90deg,rgba(13,25,42,.96)_0%,rgba(13,25,42,.86)_38%,rgba(13,25,42,.22)_100%)]" />
+        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(0deg,rgba(13,25,42,.38)_0%,transparent_62%)]" />
+        <div className="relative mx-auto flex min-h-[430px] max-w-7xl items-center px-4 py-14 sm:min-h-[500px] sm:px-6 sm:py-16 lg:min-h-[560px] lg:py-20">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[.2em] text-white/90 backdrop-blur-md">
               <span className="h-1.5 w-1.5 rounded-full bg-[#e8c9a7]" /> ElooGo Marketplace · Découvrir autrement
             </span>
-            <h1 className="mt-7 max-w-2xl font-display text-[2.65rem] font-medium leading-[1.02] tracking-[-.055em] sm:text-6xl lg:text-[4.35rem]">
+            <h1 className="mt-7 max-w-2xl font-display text-[2.55rem] font-medium leading-[1.04] tracking-[-.05em] sm:text-6xl lg:text-[4.1rem]">
               Le commerce,
-              <span className="mt-1 block text-[#e8c9a7]">avec du caractère.</span>
+              <span className="mt-1 block text-[#f0c98f]">à portée de découverte.</span>
             </h1>
-            <p className="mt-6 max-w-xl text-sm leading-7 text-white/80 sm:text-base sm:leading-8">
-              Des produits choisis parmi les boutiques actives et les vendeurs indépendants. Explorez, comparez et commandez en toute simplicité.
+            <p className="mt-6 max-w-xl text-sm leading-7 text-white/85 sm:text-base sm:leading-8">
+              Explorez des boutiques actives, découvrez des produits variés et commandez simplement auprès des vendeurs du réseau ElooGo.
             </p>
             <form action="/marketplace" method="get" role="search" className="mt-8 flex max-w-xl items-center gap-2 rounded-2xl border border-white/20 bg-white p-2 shadow-2xl shadow-black/20 sm:rounded-full">
               <Search className="ml-3 h-5 w-5 shrink-0 text-slate-500" />
               <input type="search" name="q" placeholder="Que recherchez-vous aujourd’hui ?" aria-label="Rechercher un produit ou une boutique" className="h-11 min-w-0 flex-1 bg-transparent px-1 text-sm text-slate-900 outline-none placeholder:text-slate-500" />
-              <button type="submit" className="h-11 shrink-0 rounded-xl bg-[#211a1f] px-5 text-sm font-semibold text-white transition hover:bg-[#392b34] sm:rounded-full">Rechercher</button>
+              <button type="submit" className="h-11 shrink-0 rounded-xl bg-[#17263d] px-5 text-sm font-semibold text-white transition hover:bg-[#263e5c] sm:rounded-full">Rechercher</button>
             </form>
-            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-white/75">
-              <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#e8c9a7]" /> Boutiques actives</span>
-              <span className="inline-flex items-center gap-2"><Truck className="h-4 w-4 text-[#e8c9a7]" /> Livraison selon vendeur</span>
-              <span className="inline-flex items-center gap-2"><Heart className="h-4 w-4 text-[#e8c9a7]" /> Favoris sans compte</span>
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-white/85">
+              <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#f0c98f]" /> Boutiques actives</span>
+              <span className="inline-flex items-center gap-2"><Truck className="h-4 w-4 text-[#f0c98f]" /> Livraison selon vendeur</span>
+              <span className="inline-flex items-center gap-2"><Heart className="h-4 w-4 text-[#f0c98f]" /> Favoris sans compte</span>
             </div>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild className="h-12 rounded-full bg-[#e8c9a7] px-7 font-semibold text-[#211a1f] hover:bg-[#f0d8bc]"><Link to="/marketplace#catalogue">Explorer la sélection <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
-              <Button asChild variant="outline" className="h-12 rounded-full border-white/35 bg-white/5 px-7 text-white hover:bg-white/15 hover:text-white"><Link to="/marketplace/vendre">Ouvrir une boutique</Link></Button>
+              <Button asChild className="h-12 rounded-full bg-[#f0c98f] px-7 font-semibold text-[#17263d] hover:bg-[#f6d9ac]"><Link to="/marketplace#catalogue">Explorer le catalogue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+              <Button asChild variant="outline" className="h-12 rounded-full border-white/40 bg-white/5 px-7 text-white hover:bg-white/15 hover:text-white"><Link to="/marketplace/vendre">Ouvrir une boutique</Link></Button>
             </div>
           </div>
-          {heroProduct && <aside className="hidden justify-self-end lg:block">
-            <Link to="/marketplace/p/$productId" params={{ productId: heroProduct.id }} className="group block w-[290px] overflow-hidden rounded-[1.75rem] border border-white/25 bg-white/10 p-2 shadow-2xl shadow-black/35 backdrop-blur-md transition duration-500 hover:-translate-y-1 xl:w-[340px]">
-              <div className="aspect-[4/5] overflow-hidden rounded-[1.25rem] bg-black/20">
-                {heroProduct.image && <img src={heroProduct.image} alt={heroProduct.title} className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" />}
-              </div>
-              <div className="flex items-end justify-between gap-3 p-3">
-                <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#e8c9a7]">À découvrir</p><p className="mt-1 line-clamp-2 text-sm font-semibold text-white">{heroProduct.title}</p><p className="mt-1 truncate text-xs text-white/65">{heroProduct.tenantName}</p></div>
-                <span className="shrink-0 text-sm font-semibold text-[#e8c9a7]">{money(heroProduct.amount ?? null, heroProduct.currency)}</span>
-              </div>
-            </Link>
-          </aside>}
         </div>
       </section>
 
