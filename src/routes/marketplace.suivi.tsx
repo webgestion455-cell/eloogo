@@ -91,7 +91,9 @@ function GuestOrderTrackingPage() {
               <div className="space-y-2"><Label htmlFor="guest-order-number">Numéro de commande</Label><Input id="guest-order-number" inputMode="numeric" autoComplete="off" required value={orderNumber} onChange={e => setOrderNumber(e.target.value.replace(/[^0-9]/g, ""))} placeholder="Ex. 10425" /></div>
               <div className="space-y-2"><Label htmlFor="guest-order-token">Code privé de suivi</Label><Input id="guest-order-token" autoComplete="off" required minLength={36} maxLength={120} value={token} onChange={e => setToken(e.target.value)} placeholder="Code reçu après la commande" /></div>
             </div>
-            <Button type="submit" disabled={loading} className="mt-5 h-11 w-full rounded-full sm:w-auto"><Search className="mr-2 h-4 w-4" />{loading ? "Recherche…" : "Consulter ma commande"}</Button>
+            <div className="sticky bottom-20 z-20 -mx-2 bg-background/90 px-2 py-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:p-0">
+              <Button type="submit" disabled={loading} className="h-11 w-full rounded-full sm:mt-5 sm:w-auto"><Search className="mr-2 h-4 w-4" />{loading ? "Recherche…" : "Consulter ma commande"}</Button>
+            </div>
             <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />Le code privé protège l’accès à votre suivi. Les coordonnées personnelles et l’adresse de livraison ne sont jamais affichées sur cette page publique.</p>
             {error && <p role="alert" className="mt-4 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
           </form>
