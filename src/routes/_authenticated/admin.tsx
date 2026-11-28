@@ -644,7 +644,7 @@ function LogsView() {
 const PM = [
   { id: "paypal", label: "PayPal", desc: "Compte PayPal ou carte · abonnements et domaines", logo: "paypal" },
   { id: "fedapay", label: "FedaPay", desc: "MTN MoMo, Moov, Orange, Wave… · abonnements, domaines et crédits Live", logo: "fedapay" },
-  { id: "kkiapay", label: "KKiaPay", desc: "Mobile Money et cartes bancaires · activation après configuration des clés API", logo: "kkiapay" },
+  { id: "kkiapay", label: "KKiaPay", desc: "Mobile Money et cartes bancaires · intégration serveur à finaliser avant activation", logo: "kkiapay", disabled: true },
 ] as const;
 function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
   const qc = useQueryClient();
@@ -664,8 +664,8 @@ function PaymentMethodsView({ pm }: { pm?: Record<string, boolean> }) {
         <div key={m.id} className="flex min-w-0 items-center gap-3 rounded-xl border p-3 sm:gap-4 sm:p-4">
           <PaymentLogo method={m.logo} className="h-10 w-14 shrink-0" />
           <div className="min-w-0 flex-1"><p className="font-medium">{m.label}</p><p className="text-xs text-muted-foreground">{m.desc}</p></div>
-          <span className={`hidden text-xs sm:inline ${cur[m.id] ? "text-success" : "text-muted-foreground"}`}>{cur[m.id] ? "Activé" : "Désactivé"}</span>
-          <Switch aria-label={`Activer ${m.label}`} checked={cur[m.id]} onCheckedChange={(v) => toggle(m.id, v)} />
+          <span className={`hidden text-xs sm:inline ${cur[m.id] ? "text-success" : "text-muted-foreground"}`}>{m.disabled ? "Intégration en cours" : cur[m.id] ? "Activé" : "Désactivé"}</span>
+          <Switch aria-label={`Activer ${m.label}`} checked={cur[m.id]} disabled={m.disabled} onCheckedChange={(v) => toggle(m.id, v)} />
         </div>
       ))}
     </div>
