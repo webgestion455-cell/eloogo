@@ -642,7 +642,6 @@ img, video, svg, canvas { max-width: 100%; }
   --input: oklch(0.34 0.014 48);
   --ring: oklch(0.75 0.105 18);
 }
- — mobile-first, accessible and fluid from 320px to ultra-wide. */
 .marketplace-shell {
   --marketplace-radius: 1.35rem;
   width: 100%;
