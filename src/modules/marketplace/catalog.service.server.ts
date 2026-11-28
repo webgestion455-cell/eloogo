@@ -17,7 +17,12 @@ function database() {
   );
 }
 
-async function withSignedMedia<T extends { media?: Array<{ object_key: string }> }>(items: T[]) {\n  const { getMarketplaceMediaReadUrl } = await import("./media.service.server");\n  return Promise.all(items.map(async item => ({ ...item, media: await Promise.all((item.media ?? []).map(async asset => ({ ...asset, url: await getMarketplaceMediaReadUrl(asset.object_key) }))) })));\n}\n\nexport async function listMarketplaceProducts(input: MarketplaceProductFilters = {}) {
+async function withSignedMedia<T extends { media?: Array<{ object_key: string }> }>(items: T[]) {
+  const { getMarketplaceMediaReadUrl } = await import("./media.service.server");
+  return Promise.all(items.map(async item => ({ ...item, media: await Promise.all((item.media ?? []).map(async asset => ({ ...asset, url: await getMarketplaceMediaReadUrl(asset.object_key) }))) })));
+}
+
+export async function listMarketplaceProducts(input: MarketplaceProductFilters = {}) {
   const filters = productFiltersSchema.parse(input);
   const db = await database();
   let query = db.from("mp_products")
