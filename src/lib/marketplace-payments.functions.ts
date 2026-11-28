@@ -9,19 +9,27 @@ import { visibleMethods } from "@/lib/payment-visibility.server";
 async function marketplaceFedaPayReady() {
   const [{ data: provider }, visible] = await Promise.all([
     supabaseAdmin.from("payment_providers")
-      .select("enabled,account_status,maintenance,api_status")
+      .select("enabled,account_status,maintenance")
       .eq("id", "fedapay").maybeSingle(),
     visibleMethods(),
   ]);
-  return Boolean(
-    visible.fedapay &&
-    process.env["FEDAPAY_SECRET_KEY"] &&
-    process.env["FEDAPAY_WEBHOOK_SECRET"] &&
-    provider?.enabled === true &&
-    provider?.account_status === "active" &&
-    provider?.maintenance === false &&
-    provider?.api_status === "connected"
-  );
+  const key = process.env["FEDAPAY_SECRET_KEY"];
+  if (!visible.fedapay || !key || !process.env["FEDAPAY_WEBHOOK_SECRET"]
+    || provider?.enabled !== true || provider?.account_status !== "active"
+    || provider?.maintenance !== false) return false;
+
+  // Read-only live credential check: never create a transaction to probe a gateway.
+  try {
+    const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
+    const response = await fetch(`${base}/v1/transactions?per_page=1`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Only return payment choices whose platform gateway is configured and last verified as connected. */
