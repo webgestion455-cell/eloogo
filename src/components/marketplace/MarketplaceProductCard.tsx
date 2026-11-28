@@ -35,7 +35,7 @@ export function MarketplaceProductCard({ product, sellerName, sellerSlug, shippi
       </Link>
       {product.category && <span className="absolute left-2 top-2 max-w-[75%] truncate rounded-full border border-white/60 bg-white/95 px-2.5 py-1 text-[10px] font-semibold text-slate-800 shadow-sm">{product.category}</span>}
       {discount !== null && <span className="absolute bottom-2 left-2 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground">−{discount}%</span>}
-      <div className="absolute right-2 top-2"><MarketplaceFavouriteButton productId={product.id} tenantId={sourceType === "eloogo" ? product.tenantId : null} sellerId={sourceType === "external" ? product.sellerId : null} /></div>
+      <MarketplaceFavouriteButton productId={product.id} tenantId={sourceType === "eloogo" ? product.tenantId : null} sellerId={sourceType === "external" ? product.sellerId : null} />
     </div>
     <div className={"flex min-w-0 flex-1 flex-col " + (horizontal ? "py-1" : "p-3 sm:p-4")}>
       <div className="flex min-w-0 items-center justify-between gap-2">
