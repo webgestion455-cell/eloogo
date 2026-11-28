@@ -48,12 +48,14 @@ function MarketplaceCartPage() {
       const { data: auth } = await supabase.auth.getUser();
       setAuthenticated(Boolean(auth.user));
       if (!auth.user) { setLines(readGuestCart()); return; }
-      const guest = readGuestCart();
-      for (const item of guest) {
+      let pending = readGuestCart();
+      while (pending.length) {
+        const item = pending[0];
         const { error } = await (supabase as any).rpc("marketplace_cart_add", { p_product: item.product_id, p_quantity: item.quantity });
-        if (error) toast.error(item.title + " n’a pas pu être synchronisé (stock ou disponibilité).");
+        if (error) { toast.error(item.title + " n’a pas pu être synchronisé (stock ou disponibilité)."); break; }
+        pending = pending.slice(1);
+        writeGuestCart(pending);
       }
-      if (guest.length) writeGuestCart([]);
       const { data, error } = await (supabase as any).rpc("marketplace_cart_get");
       if (error) throw error;
       setLines((data ?? []) as CartLine[]);
