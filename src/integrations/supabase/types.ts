@@ -2405,6 +2405,47 @@ export type Database = {
           },
         ]
       }
+      mp_order_receipts: {
+        Row: {
+          amount_minor: number
+          created_at: string
+          currency: string
+          id: string
+          issued_at: string
+          order_id: string
+          receipt_data: Json
+          receipt_number: string
+        }
+        Insert: {
+          amount_minor: number
+          created_at?: string
+          currency: string
+          id?: string
+          issued_at?: string
+          order_id: string
+          receipt_data: Json
+          receipt_number: string
+        }
+        Update: {
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          issued_at?: string
+          order_id?: string
+          receipt_data?: Json
+          receipt_number?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mp_order_receipts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "mp_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mp_orders: {
         Row: {
           buyer_email: string | null
@@ -2669,42 +2710,54 @@ export type Database = {
       mp_refunds: {
         Row: {
           amount_minor: number
+          commission_minor: number
           created_at: string
           currency: string
           id: string
           idempotency_key: string
           order_id: string
+          order_item_id: string | null
           payment_attempt_id: string
           provider_reference: string | null
           reason_code: string
+          return_request_id: string | null
+          seller_net_minor: number
           seller_order_id: string | null
           status: string
           updated_at: string
         }
         Insert: {
           amount_minor: number
+          commission_minor?: number
           created_at?: string
           currency: string
           id?: string
           idempotency_key: string
           order_id: string
+          order_item_id?: string | null
           payment_attempt_id: string
           provider_reference?: string | null
           reason_code: string
+          return_request_id?: string | null
+          seller_net_minor?: number
           seller_order_id?: string | null
           status?: string
           updated_at?: string
         }
         Update: {
           amount_minor?: number
+          commission_minor?: number
           created_at?: string
           currency?: string
           id?: string
           idempotency_key?: string
           order_id?: string
+          order_item_id?: string | null
           payment_attempt_id?: string
           provider_reference?: string | null
           reason_code?: string
+          return_request_id?: string | null
+          seller_net_minor?: number
           seller_order_id?: string | null
           status?: string
           updated_at?: string
@@ -2718,10 +2771,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "mp_refunds_order_item_id_fkey"
+            columns: ["order_item_id"]
+            isOneToOne: false
+            referencedRelation: "mp_order_items"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "mp_refunds_payment_attempt_id_fkey"
             columns: ["payment_attempt_id"]
             isOneToOne: false
             referencedRelation: "mp_payment_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mp_refunds_return_request_id_fkey"
+            columns: ["return_request_id"]
+            isOneToOne: false
+            referencedRelation: "mp_return_requests"
             referencedColumns: ["id"]
           },
           {
@@ -2849,6 +2916,68 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "mp_seller_accounts_country_code_fkey"
+            columns: ["country_code"]
+            isOneToOne: false
+            referencedRelation: "mp_countries"
+            referencedColumns: ["country_code"]
+          },
+        ]
+      }
+      mp_seller_applications: {
+        Row: {
+          country_code: string
+          created_at: string
+          description: string | null
+          display_name: string
+          id: string
+          legal_name: string | null
+          review_notes: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          seller_kind: string
+          status: string
+          store_name: string
+          store_slug: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          country_code: string
+          created_at?: string
+          description?: string | null
+          display_name: string
+          id?: string
+          legal_name?: string | null
+          review_notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          seller_kind: string
+          status?: string
+          store_name: string
+          store_slug: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          country_code?: string
+          created_at?: string
+          description?: string | null
+          display_name?: string
+          id?: string
+          legal_name?: string | null
+          review_notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          seller_kind?: string
+          status?: string
+          store_name?: string
+          store_slug?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mp_seller_applications_country_code_fkey"
             columns: ["country_code"]
             isOneToOne: false
             referencedRelation: "mp_countries"
@@ -9843,6 +9972,15 @@ export type Database = {
         Args: { p_action: string; p_details: Json; p_tenant: string }
         Returns: undefined
       }
+      mp_cancel_pending_order: {
+        Args: {
+          p_order_id: string
+          p_payment_attempt_id: string
+          p_provider_reference: string
+          p_reason: string
+        }
+        Returns: boolean
+      }
       mp_create_checkout_order: {
         Args: {
           p_buyer_email: string
@@ -9883,6 +10021,33 @@ export type Database = {
           p_store_slug: string
         }
         Returns: Json
+      }
+      mp_finalize_fedapay_payment: {
+        Args: {
+          p_amount_minor: number
+          p_currency: string
+          p_event_id: string
+          p_order_id: string
+          p_payment_attempt_id: string
+          p_provider_reference: string
+        }
+        Returns: boolean
+      }
+      mp_finalize_refund: {
+        Args: {
+          p_actor_user_id: string
+          p_provider_reference: string
+          p_refund_id: string
+        }
+        Returns: boolean
+      }
+      mp_finalize_seller_payout: {
+        Args: {
+          p_actor_user_id: string
+          p_payout_id: string
+          p_provider_reference: string
+        }
+        Returns: boolean
       }
       mp_release_inventory_reservation: {
         Args: { p_final_status?: string; p_reservation_id: string }
