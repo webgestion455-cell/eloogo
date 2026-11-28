@@ -6,15 +6,14 @@ import { resolveFedaPayPhone } from "@/lib/fedapay-customer";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { visibleMethods } from "@/lib/payment-visibility.server";
 
-/** Only return payment choices whose platform gateway is configured and last verified as connected. */
-export const getMarketplacePaymentOptions = createServerFn({ method: "GET" }).handler(async () => {
+async function marketplaceFedaPayReady() {
   const [{ data: provider }, visible] = await Promise.all([
     supabaseAdmin.from("payment_providers")
       .select("enabled,account_status,maintenance,api_status")
       .eq("id", "fedapay").maybeSingle(),
     visibleMethods(),
   ]);
-  const configured = Boolean(
+  return Boolean(
     visible.fedapay &&
     process.env["FEDAPAY_SECRET_KEY"] &&
     process.env["FEDAPAY_WEBHOOK_SECRET"] &&
@@ -23,8 +22,12 @@ export const getMarketplacePaymentOptions = createServerFn({ method: "GET" }).ha
     provider?.maintenance === false &&
     provider?.api_status === "connected"
   );
-  return { methods: ["cash_on_delivery", ...(configured ? ["fedapay"] : [])] };
-});
+}
+
+/** Only return payment choices whose platform gateway is configured and last verified as connected. */
+export const getMarketplacePaymentOptions = createServerFn({ method: "GET" }).handler(async () => ({
+  methods: (await marketplaceFedaPayReady()) ? ["cash_on_delivery", "fedapay"] : ["cash_on_delivery"],
+}));
 
 /** Starts FedaPay for a guest order only after validating the private tracking token server-side. */
 export const createGuestMarketplaceFedaPayCheckout = createServerFn({ method: "POST" })
@@ -36,8 +39,7 @@ export const createGuestMarketplaceFedaPayCheckout = createServerFn({ method: "P
     email: z.string().email().max(254),
   }).parse(value))
   .handler(async ({ data }) => {
-    const options = await getMarketplacePaymentOptions();
-    if (!options.methods.includes("fedapay")) throw new Error("payment_not_configured");
+    if (!(await marketplaceFedaPayReady())) throw new Error("payment_not_configured");
 
     const { data: order, error: lookupError } = await supabaseAdmin.rpc("marketplace_guest_order_payment_details", {
       p_order_id: data.orderId,
