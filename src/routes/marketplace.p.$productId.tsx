@@ -120,6 +120,11 @@ function MarketplaceProductPage() {
                 {product.available ? product.quantity == null ? "Disponibilité confirmée par la boutique" : product.quantity + " unité(s) disponible(s)" : "Rupture de stock"}
               </p>
               {product.description && <p className="mt-5 whitespace-pre-line text-sm leading-7 text-muted-foreground">{product.description}</p>}
+              {(product.brand || product.unit || product.warranty || product.barcode || product.shippingNote || product.returnPolicy) && <section className="mt-6 rounded-2xl border bg-card p-4 sm:p-5">
+                {(product.brand || product.unit || product.warranty || product.barcode) && <><h2 className="text-sm font-semibold">Caractéristiques</h2><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-2">{product.brand && <div><dt className="text-xs text-muted-foreground">Marque</dt><dd className="mt-0.5 font-medium">{product.brand}</dd></div>}{product.unit && <div><dt className="text-xs text-muted-foreground">Unité</dt><dd className="mt-0.5 font-medium">{product.unit}</dd></div>}{product.warranty && <div><dt className="text-xs text-muted-foreground">Garantie</dt><dd className="mt-0.5 font-medium">{product.warranty}</dd></div>}{product.barcode && <div><dt className="text-xs text-muted-foreground">Code-barres</dt><dd className="mt-0.5 break-all font-medium">{product.barcode}</dd></div>}</dl></>}
+                {product.shippingNote && <div className="mt-4 border-t pt-4"><h3 className="text-sm font-semibold">Livraison</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">{product.shippingNote}</p></div>}
+                {product.returnPolicy && <div className="mt-4 border-t pt-4"><h3 className="text-sm font-semibold">Retours et échanges</h3><p className="mt-1 text-sm leading-6 text-muted-foreground">{product.returnPolicy}</p></div>}
+              </section>}
 
               <div className="marketplace-purchase-panel mt-7 rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
