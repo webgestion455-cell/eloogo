@@ -30,7 +30,7 @@ export async function getMarketplaceCart(request: Request) {
   const db = await adminClient();
   const identity = await resolveIdentity(request, db);
   let query = db.from("mp_carts").select("id,currency,status,expires_at,updated_at")
-    .eq("status", "active").limit(1);
+    .eq("status", "active").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).limit(1);
   query = identity.buyerId
     ? query.eq("buyer_user_id", identity.buyerId)
     : query.eq("guest_session_hash", identity.guestHash);
