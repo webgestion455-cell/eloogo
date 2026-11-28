@@ -22,6 +22,7 @@ export function MarketplaceProductCard({ product, sellerName, sellerSlug, shippi
   const hasDiscount = previous != null && price != null && Number(previous) > Number(price);
   const discount = hasDiscount ? Math.round((1 - Number(price) / Number(previous)) * 100) : null;
   const available = product.available === true;
+  const availabilityLabel = available ? "Disponible" : product.available === false ? "Indisponible" : "Disponibilité à confirmer";
   const seller = sellerName ?? product.tenantName ?? product.sellerName ?? product.seller?.storeName ?? "Boutique partenaire";
   const slug = sellerSlug ?? product.tenantSlug ?? product.sellerSlug ?? product.seller?.storeSlug ?? "";
   const image = typeof product.image === "string" ? product.image : product.images?.[0] ?? "";
@@ -47,7 +48,7 @@ export function MarketplaceProductCard({ product, sellerName, sellerSlug, shippi
         <span className="text-base font-bold tracking-tight text-primary">{money(price == null ? null : Number(price), product.currency)}</span>
         {hasDiscount && <span className="text-xs text-muted-foreground line-through">{money(Number(previous), product.currency)}</span>}
       </div>
-      <p className={"mt-1.5 text-xs font-medium " + (available ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{available ? "Disponible" : "Disponibilité à confirmer"}</p>
+      <p className={"mt-1.5 text-xs font-medium " + (available ? "text-emerald-700 dark:text-emerald-400" : product.available === false ? "text-destructive" : "text-muted-foreground")}>{availabilityLabel}</p>
       {(product.sellerCity || product.sellerCountry) && <p className="mt-1 truncate text-[11px] text-muted-foreground">{[product.sellerCity, product.sellerCountry].filter(Boolean).join(", ")}</p>}
       <div className="mt-auto pt-3">
         {slug && <Link to="/marketplace/boutique/$slug" params={{ slug }} className="mb-2 inline-flex max-w-full items-center gap-1 truncate text-xs font-medium text-muted-foreground hover:text-primary"><Store className="h-3 w-3 shrink-0" /> Boutique</Link>}
