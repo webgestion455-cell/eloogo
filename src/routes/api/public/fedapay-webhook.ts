@@ -238,12 +238,13 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
         ) {
           // Échec de tentative uniquement : la commande reste visible et payable par une nouvelle tentative.
           const meta = ev.entity.custom_metadata!;
-          const isMarketplace = meta.type === "marketplace_order";
-          const table = isMarketplace ? "marketplace_orders" : "orders";
-          const orderId = isMarketplace ? meta.marketplace_order_id! : meta.order_id!;
-          const { error } = await db.from(table).update({ payment_status: "failed", updated_at: new Date().toISOString() })
-            .eq("id", orderId).eq("payment_reference", `fedapay_${ev.entity.id}`).neq("payment_status", "paid").neq("status", "cancelled");
-          if (error) { console.error("FedaPay order failure update failed:", error); return new Response("retry", { status: 500 }); }
+          const reference = `fedapay_${ev.entity.id}`;
+          const failureUpdate = meta.type === "marketplace_order"
+            ? await db.from("marketplace_orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
+                .eq("id", meta.marketplace_order_id!).eq("payment_reference", reference).neq("payment_status", "paid").neq("status", "cancelled")
+            : await db.from("orders").update({ payment_status: "failed", updated_at: new Date().toISOString() })
+                .eq("id", meta.order_id!).eq("payment_reference", reference).neq("payment_status", "paid").neq("status", "cancelled");
+          if (failureUpdate.error) { console.error("FedaPay order failure update failed:", failureUpdate.error); return new Response("retry", { status: 500 }); }
         }
 
         return new Response("ok");
