@@ -129,3 +129,82 @@ export const createAltCheckout = createServerFn({ method: "POST" })
     }
     return { status: "redirect" as const, url: paymentUrl };
   });
+
+/** Marketplace checkout: amount, currency and ownership are re-read server-side before opening FedaPay. */
+export const createMarketplaceFedaPayCheckout = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    orderId: z.string().uuid(),
+    phone: z.string().min(8).max(32),
+    country: z.string().min(2).max(80),
+    email: z.string().email().max(254).optional(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { visibleMethods } = await import("./payment-visibility.server");
+    const visible = await visibleMethods();
+    const key = process.env["FEDAPAY_SECRET_KEY"];
+    const webhookSecret = process.env["FEDAPAY_WEBHOOK_SECRET"];
+    if (!visible.fedapay || !key || !webhookSecret) throw new Error("payment_not_configured");
+    const buyerId = String((context.claims as { sub?: string }).sub ?? "");
+    if (!buyerId) throw new Error("authentication_required");
+    const { data: order, error } = await context.supabase
+      .from("marketplace_orders")
+      .select("id,buyer_user_id,total,currency,payment_method,payment_status,status,buyer_name")
+      .eq("id", data.orderId)
+      .eq("buyer_user_id", buyerId)
+      .maybeSingle();
+    if (error || !order) throw new Error("order_not_found");
+    if (order.payment_method !== "fedapay" || !["pending", "failed"].includes(order.payment_status) || order.status === "cancelled") {
+      throw new Error("order_not_payable");
+    }
+    const currency = String(order.currency ?? "").toUpperCase();
+    const amount = Number(order.total);
+    if (currency !== "XOF" || !Number.isSafeInteger(amount) || amount <= 0) throw new Error("unsupported_marketplace_currency");
+    const phone = (await import("@/lib/fedapay-customer")).resolveFedaPayPhone(data.phone, data.country);
+    const email = data.email ?? context.claims?.email ?? "";
+    if (!phone) throw new Error("payment_phone_required");
+    if (!email) throw new Error("payment_email_required");
+    const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
+    const origin = trustedAppOrigin();
+    const callback = `${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent(`/marketplace/commande/${order.id}`)}`;
+    const createResponse = await fetch(`${base}/v1/transactions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        description: `ElooGo Marketplace commande ${order.id}`,
+        items: 1,
+        amount,
+        currency: { iso: "XOF" },
+        callback_url: callback,
+        customer: { email, firstname: String(order.buyer_name ?? "Client").split(/\\s+/)[0], lastname: "Marketplace", phone_number: phone },
+        custom_metadata: { type: "marketplace_order", marketplace_order_id: order.id, buyer_user_id: buyerId, amount, currency: "XOF" },
+      }),
+    });
+    const createJson = await createResponse.json().catch(() => null) as Record<string, any> | null;
+    const transaction = createJson?.["v1/transaction"] ?? createJson?.transaction ?? createJson?.data?.transaction ?? createJson?.data ?? createJson;
+    const transactionId = transaction?.id;
+    if (!createResponse.ok || !transactionId) {
+      console.error("Marketplace FedaPay transaction creation failed", { status: createResponse.status });
+      throw new Error("payment_provider_error");
+    }
+    const tokenResponse = await fetch(`${base}/v1/transactions/${encodeURIComponent(String(transactionId))}/token`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(15000),
+    });
+    const tokenJson = await tokenResponse.json().catch(() => null) as Record<string, any> | null;
+    const tokenRoot = tokenJson?.["v1/token"] ?? (typeof tokenJson?.token === "object" ? tokenJson.token : undefined) ?? tokenJson?.data?.token;
+    const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
+    const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
+    if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\\/\\//i.test(paymentUrl)) {
+      console.error("Marketplace FedaPay token creation failed", { status: tokenResponse.status });
+      throw new Error("payment_provider_error");
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: refError } = await supabaseAdmin.from("marketplace_orders")
+      .update({ payment_reference: `fedapay_${transactionId}`, updated_at: new Date().toISOString() })
+      .eq("id", order.id).eq("buyer_user_id", buyerId).neq("payment_status", "paid");
+    if (refError) throw new Error("payment_reference_save_failed");
+    return { status: "redirect" as const, url: paymentUrl };
+  });
