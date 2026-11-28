@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Heart, LogOut, PackageCheck, ShoppingBag, UserRound } from "lucide-react";
+import { ArrowRight, Heart, LogOut, PackageCheck, ShoppingBag, UserRound, MapPin, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
@@ -45,7 +45,14 @@ function MarketplaceBuyerAccount() {
   const [email, setEmail] = useState("");
   const [orders, setOrders] = useState<any[]>([]);
   const [favourites, setFavourites] = useState<any[]>([]);
-  const [tab, setTab] = useState<"orders" | "favourites">("orders");
+  const [addresses, setAddresses] = useState<any[]>([]);
+  const [addressLabel, setAddressLabel] = useState("Domicile");
+  const [recipientName, setRecipientName] = useState("");
+  const [addressPhone, setAddressPhone] = useState("");
+  const [streetAddress, setStreetAddress] = useState("");
+  const [addressCity, setAddressCity] = useState("");
+  const [addressCountry, setAddressCountry] = useState("Bénin");
+  const [tab, setTab] = useState<"orders" | "favourites" | "addresses">("orders");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -58,7 +65,7 @@ function MarketplaceBuyerAccount() {
         return;
       }
       setEmail(auth.user.email ?? "");
-      const [{ data: orderRows, error: orderError }, { data: savedRows, error: savedError }] = await Promise.all([
+      const [{ data: orderRows, error: orderError }, { data: savedRows, error: savedError }, { data: addressRows, error: addressError }] = await Promise.all([
         (supabase as any).from("marketplace_orders")
           .select("id,order_number,total,currency,status,payment_status,payment_method,created_at,marketplace_seller_orders(id,order_number,status,subtotal,shipping_fee,marketplace_shipments(carrier,tracking_number,tracking_url,status,estimated_delivery_at))")
           .eq("buyer_user_id", auth.user.id)
@@ -69,10 +76,17 @@ function MarketplaceBuyerAccount() {
           .eq("user_id", auth.user.id)
           .order("created_at", { ascending: false })
           .limit(100),
+        (supabase as any).from("marketplace_buyer_addresses")
+          .select("id,label,recipient_name,phone,address,city,country,is_default,created_at")
+          .eq("user_id", auth.user.id)
+          .order("is_default", { ascending: false })
+          .order("created_at", { ascending: false }),
       ]);
       if (orderError) throw orderError;
       if (savedError) throw savedError;
+      if (addressError) throw addressError;
       setOrders(orderRows ?? []);
+      setAddresses(addressRows ?? []);
 
       const saved = savedRows ?? [];
       const savedProducts = await getMarketplaceSavedProducts({ data: { productIds: saved.map((row: any) => String(row.product_id)) } });
@@ -87,6 +101,56 @@ function MarketplaceBuyerAccount() {
   }, [navigate]);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function saveAddress(event: React.FormEvent) {
+    event.preventDefault();
+    if (recipientName.trim().length < 2 || addressPhone.trim().length < 6 || streetAddress.trim().length < 3 || addressCity.trim().length < 2 || addressCountry.trim().length < 2) {
+      toast.error("Complétez le nom, le téléphone et l’adresse de livraison.");
+      return;
+    }
+    setRefreshing(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("authentication_required");
+      const { error } = await (supabase as any).from("marketplace_buyer_addresses").insert({
+        user_id: auth.user.id, label: addressLabel.trim(), recipient_name: recipientName.trim(),
+        phone: addressPhone.trim(), address: streetAddress.trim(), city: addressCity.trim(),
+        country: addressCountry.trim(), is_default: addresses.length === 0,
+      });
+      if (error) throw error;
+      setAddressLabel("Domicile"); setRecipientName(""); setAddressPhone(""); setStreetAddress(""); setAddressCity(""); setAddressCountry("Bénin");
+      toast.success("Adresse enregistrée.");
+      await load();
+    } catch {
+      toast.error("Impossible d’enregistrer cette adresse. Vérifiez les champs et réessayez.");
+    } finally { setRefreshing(false); }
+  }
+
+  async function setDefaultAddress(id: string) {
+    setRefreshing(true);
+    try {
+      const { error } = await (supabase as any).rpc("marketplace_buyer_set_default_address", { p_address: id });
+      if (error) throw error;
+      await load();
+      toast.success("Adresse par défaut mise à jour.");
+    } catch { toast.error("Impossible de définir cette adresse par défaut."); }
+    finally { setRefreshing(false); }
+  }
+
+  async function deleteAddress(address: any) {
+    setRefreshing(true);
+    try {
+      const { error } = await (supabase as any).from("marketplace_buyer_addresses").delete().eq("id", address.id);
+      if (error) throw error;
+      if (address.is_default) {
+        const { data: next } = await (supabase as any).from("marketplace_buyer_addresses").select("id").order("created_at", { ascending: true }).limit(1).maybeSingle();
+        if (next?.id) await (supabase as any).rpc("marketplace_buyer_set_default_address", { p_address: next.id });
+      }
+      await load();
+      toast.success("Adresse supprimée.");
+    } catch { toast.error("Impossible de supprimer cette adresse."); }
+    finally { setRefreshing(false); }
+  }
 
   async function signOut() {
     setRefreshing(true);
@@ -129,6 +193,7 @@ function MarketplaceBuyerAccount() {
               <div className="mt-9 flex gap-2 border-b border-border pb-3">
                 <button type="button" onClick={() => setTab("orders")} aria-pressed={tab === "orders"} className={"min-h-10 rounded-full px-4 text-sm font-semibold " + (tab === "orders" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>Mes commandes ({orders.length})</button>
                 <button type="button" onClick={() => setTab("favourites")} aria-pressed={tab === "favourites"} className={"min-h-10 rounded-full px-4 text-sm font-semibold " + (tab === "favourites" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>Mes favoris ({favourites.length})</button>
+                <button type="button" onClick={() => setTab("addresses")} aria-pressed={tab === "addresses"} className={"min-h-10 rounded-full px-4 text-sm font-semibold " + (tab === "addresses" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>Mes adresses ({addresses.length})</button>
               </div>
 
               {tab === "orders" ? (
@@ -176,7 +241,26 @@ function MarketplaceBuyerAccount() {
                   </div>
                   {!favourites.length && <div className="rounded-3xl border border-dashed bg-card px-6 py-14 text-center"><Heart className="mx-auto h-9 w-9 text-muted-foreground" /><h2 className="mt-4 font-semibold">Votre liste est encore vide</h2><p className="mt-2 text-sm text-muted-foreground">Ajoutez un produit à vos favoris pour le retrouver facilement ici.</p><Button asChild className="mt-5 rounded-full"><Link to="/marketplace">Découvrir les produits</Link></Button></div>}
                 </section>
-              )}
+              ) : tab === "addresses" ? (
+                <section className="mt-5 grid gap-5 lg:grid-cols-[.9fr_1.1fr]">
+                  <form onSubmit={saveAddress} className="h-fit space-y-3 rounded-2xl border bg-card p-5">
+                    <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Carnet d’adresses</p><h2 className="mt-1 text-lg font-semibold">Ajouter une adresse</h2></div>
+                    <div><Label htmlFor="buyer-address-label">Nom de l’adresse</Label><Input id="buyer-address-label" value={addressLabel} onChange={event=>setAddressLabel(event.target.value)} maxLength={50} placeholder="Domicile, Bureau…" /></div>
+                    <div><Label htmlFor="buyer-recipient">Nom du destinataire</Label><Input id="buyer-recipient" value={recipientName} onChange={event=>setRecipientName(event.target.value)} maxLength={120} required /></div>
+                    <div><Label htmlFor="buyer-phone">Téléphone</Label><Input id="buyer-phone" type="tel" value={addressPhone} onChange={event=>setAddressPhone(event.target.value)} maxLength={30} required /></div>
+                    <div><Label htmlFor="buyer-street">Adresse complète</Label><Input id="buyer-street" value={streetAddress} onChange={event=>setStreetAddress(event.target.value)} maxLength={300} required /></div>
+                    <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="buyer-city">Ville</Label><Input id="buyer-city" value={addressCity} onChange={event=>setAddressCity(event.target.value)} maxLength={100} required /></div><div><Label htmlFor="buyer-country">Pays</Label><Input id="buyer-country" value={addressCountry} onChange={event=>setAddressCountry(event.target.value)} maxLength={100} required /></div></div>
+                    <Button type="submit" disabled={refreshing} className="min-h-11 w-full rounded-full">Enregistrer l’adresse</Button>
+                  </form>
+                  <div className="space-y-3">
+                    {addresses.map(address=><article key={address.id} className="rounded-2xl border bg-card p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary"/><h3 className="font-semibold">{address.label}</h3>{address.is_default&&<span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary">Par défaut</span>}</div><p className="mt-2 text-sm font-medium">{address.recipient_name}</p><p className="mt-1 text-sm text-muted-foreground">{address.phone}</p><p className="mt-1 text-sm text-muted-foreground">{address.address}, {address.city}, {address.country}</p></div><Button type="button" variant="ghost" size="icon" disabled={refreshing} aria-label="Supprimer cette adresse" onClick={()=>void deleteAddress(address)}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>
+                      {!address.is_default&&<Button type="button" variant="outline" size="sm" disabled={refreshing} className="mt-4 rounded-full" onClick={()=>void setDefaultAddress(address.id)}>Définir par défaut</Button>}
+                    </article>)}
+                    {!addresses.length&&<div className="rounded-2xl border border-dashed bg-card px-6 py-12 text-center"><MapPin className="mx-auto h-8 w-8 text-muted-foreground"/><h3 className="mt-3 font-semibold">Aucune adresse enregistrée</h3><p className="mt-2 text-sm text-muted-foreground">Ajoutez une adresse pour accélérer vos prochaines commandes.</p></div>}
+                  </div>
+                </section>
+              ) : null}
             </>
           )}
         </div>
