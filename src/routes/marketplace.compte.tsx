@@ -218,7 +218,7 @@ function MarketplaceBuyerAccount() {
                   ))}
                   {!orders.length && <div className="rounded-3xl border border-dashed bg-card px-6 py-14 text-center"><PackageCheck className="mx-auto h-9 w-9 text-muted-foreground" /><h2 className="mt-4 font-semibold">Aucune commande pour le moment</h2><p className="mt-2 text-sm text-muted-foreground">Vos commandes et leurs informations de suivi apparaîtront ici.</p><Button asChild className="mt-5 rounded-full"><Link to="/marketplace">Explorer le catalogue</Link></Button></div>}
                 </section>
-              ) : (
+              ) : tab === "favourites" ? (
                 <section className="mt-5">
                   <div className="marketplace-product-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {favourites.map((product: any) => (
