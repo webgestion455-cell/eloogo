@@ -18,6 +18,7 @@ type CartLine = { product_id: string; quantity: number; title: string; price: nu
 const CART_KEY = "eloogo_marketplace_guest_cart";
 const DRAFT_KEY = "eloogo_marketplace_checkout_draft";
 const IDEMPOTENCY_KEY = "eloogo_marketplace_checkout_idempotency";
+const GUEST_TOKEN_KEY = "eloogo_marketplace_guest_checkout_token";
 const money = (n: number, c: string) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n) + " " + c;
 function uuid() { return crypto.randomUUID(); }
 function guestLines(): CartLine[] { try { const value = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } }
@@ -29,6 +30,7 @@ function MarketplaceCheckoutPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
+  const [orderResult, setOrderResult] = useState<any>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -55,9 +57,15 @@ function MarketplaceCheckoutPage() {
         if (!alive) return;
         setAuthenticated(Boolean(auth.user));
         if (!auth.user) {
-          const draft = { name, phone, email, address, city, country, note };
-          try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* Storage may be unavailable. */ }
-          await navigate({ to: "/auth", search: { mode: "signin", next: "/marketplace/checkout" } });
+          setLines(guestLines());
+          try {
+            const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
+            if (draft) {
+              setName(draft.name ?? ""); setPhone(draft.phone ?? ""); setEmail(draft.email ?? "");
+              setAddress(draft.address ?? ""); setCity(draft.city ?? ""); setCountry(draft.country ?? "Bénin");
+              setNote(draft.note ?? ""); sessionStorage.removeItem(DRAFT_KEY);
+            }
+          } catch { /* Ignore an invalid guest draft. */ }
           return;
         }
         let pending = guestLines();
@@ -95,9 +103,14 @@ function MarketplaceCheckoutPage() {
     if (mixed) { toast.error("Plusieurs devises sont présentes. Séparez les achats par devise."); return; }
     lock.current = true; setBusy(true);
     try {
-      const { data: latest, error: latestError } = await (supabase as any).rpc("marketplace_cart_get");
-      if (latestError) throw latestError;
-      const current = (latest ?? []) as CartLine[];
+      let current: CartLine[];
+      if (authenticated) {
+        const { data: latest, error: latestError } = await (supabase as any).rpc("marketplace_cart_get");
+        if (latestError) throw latestError;
+        current = (latest ?? []) as CartLine[];
+      } else {
+        current = guestLines();
+      }
       if (!current.length) throw new Error("empty_cart");
       const signature = (items: CartLine[]) => JSON.stringify(items.map((item) => [item.product_id, Number(item.quantity), Number(item.price), item.currency, Number(item.shipping_fee ?? 0), item.available !== false]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
       if (signature(current) !== signature(lines)) { setLines(current); toast.info("Les prix, stocks ou frais ont changé. Vérifiez le récapitulatif avant de confirmer."); return; }
@@ -109,18 +122,42 @@ function MarketplaceCheckoutPage() {
       try { saved = JSON.parse(sessionStorage.getItem(IDEMPOTENCY_KEY) || "null"); } catch { saved = null; }
       const key = saved?.fingerprint === fingerprint && saved.key ? saved.key : uuid();
       sessionStorage.setItem(IDEMPOTENCY_KEY, JSON.stringify({ fingerprint, key }));
-      const { data: result, error } = await (supabase as any).rpc("marketplace_checkout_manual_idempotent", {
-        p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
-        p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
-        p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
-        p_note: note.trim() || null, p_idempotency_key: key,
-      });
-      if (error) throw error;
+      let result: any;
+      if (authenticated) {
+        const response = await (supabase as any).rpc("marketplace_checkout_manual_idempotent", {
+          p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+          p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
+          p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
+          p_note: note.trim() || null, p_idempotency_key: key,
+        });
+        if (response.error) throw response.error;
+        result = response.data;
+      } else {
+        let guestToken = sessionStorage.getItem(GUEST_TOKEN_KEY);
+        if (!guestToken) {
+          guestToken = uuid() + uuid();
+          sessionStorage.setItem(GUEST_TOKEN_KEY, guestToken);
+        }
+        const response = await (supabase as any).rpc("marketplace_checkout_guest", {
+          p_items: current.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+          p_name: name.trim(), p_phone: phone.trim(), p_email: email.trim() || null,
+          p_address: { address: address.trim(), city: city.trim(), country: country.trim() },
+          p_payment_method: "cash_on_delivery", p_guest_token: guestToken,
+          p_idempotency_key: key, p_note: note.trim() || null,
+        });
+        if (response.error) throw response.error;
+        result = response.data;
+      }
       if (!result?.order_id) throw new Error("checkout_result_missing");
       sessionStorage.removeItem(IDEMPOTENCY_KEY);
       localStorage.removeItem(CART_KEY);
       window.dispatchEvent(new CustomEvent("eloogo:cart-updated"));
       toast.success("Votre commande a été enregistrée.");
+      if (!authenticated) {
+        sessionStorage.removeItem(GUEST_TOKEN_KEY);
+        setOrderResult(result);
+        return;
+      }
       await navigate({ to: "/marketplace/commande/$orderId", params: { orderId: result.order_id } });
     } catch (error) {
       const message = String((error as any)?.message ?? "");
@@ -132,8 +169,19 @@ function MarketplaceCheckoutPage() {
     <MarketplaceCheckoutLayout step={2}>
       <div className="mx-auto w-full max-w-7xl px-0 py-2 sm:px-0 sm:py-4">
         <Link to="/marketplace/panier" className="inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Retour au panier</Link>
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Commande sécurisée</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Finaliser ma commande</h1><p className="mt-2 text-sm text-muted-foreground">Vos informations, la livraison et le récapitulatif au même endroit.</p></div><div className="flex items-center gap-2 rounded-full border bg-card px-3 py-2 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-primary" /> Validation serveur</div></div>
-        {loading ? <div className="mt-8 rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">Préparation du checkout…</div>
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">Commande sécurisée</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Finaliser ma commande</h1><p className="mt-2 text-sm text-muted-foreground">Vos coordonnées, la livraison et le récapitulatif au même endroit. Achat possible sans compte.</p></div><div className="flex items-center gap-2 rounded-full border bg-card px-3 py-2 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-primary" /> Validation serveur</div></div>
+        {orderResult ? <section className="mt-8 rounded-3xl border bg-card px-6 py-12 text-center shadow-soft sm:px-10">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="h-8 w-8" /></div>
+          <p className="mt-5 text-xs font-semibold uppercase tracking-[.16em] text-primary">Commande enregistrée</p>
+          <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Merci pour votre achat !</h2>
+          <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground">Votre commande <strong>#{orderResult.order_number}</strong> a été transmise aux boutiques concernées. Aucun compte n’était nécessaire pour commander.</p>
+          <div className="mx-auto mt-6 max-w-sm rounded-2xl bg-muted/60 p-4 text-left">
+            <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Total confirmé</span><strong>{money(Number(orderResult.total), String(orderResult.currency))}</strong></div>
+            <div className="mt-2 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Paiement</span><strong>À la livraison · En attente</strong></div>
+          </div>
+          <p className="mt-4 text-xs text-muted-foreground">Conservez votre numéro de commande. Les vendeurs vous contacteront pour la préparation et la livraison.</p>
+          <Button asChild className="mt-6 h-11 rounded-full px-6"><Link to="/marketplace">Continuer mes achats</Link></Button>
+        </section> : loading ? <div className="mt-8 rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">Préparation du checkout…</div>
           : !lines.length ? <div className="mt-8 rounded-3xl border bg-card px-6 py-14 text-center"><ShoppingBag className="mx-auto h-11 w-11 text-primary/70" /><h2 className="mt-4 text-xl font-semibold">Votre panier est vide</h2><Button asChild className="mt-6 rounded-full"><Link to="/marketplace">Retourner au catalogue</Link></Button></div>
           : <form onSubmit={submit} className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
             <div className="space-y-5">
