@@ -28,9 +28,9 @@ export async function registerMarketplaceSeller(request: Request, input: SellerR
   if (authError || !userId) throw new Error("MARKETPLACE_AUTH_INVALID");
 
   const { data: country, error: countryError } = await db.from("mp_countries")
-    .select("country_code,enabled").eq("country_code", parsed.countryCode).maybeSingle();
+    .select("country_code,seller_onboarding_enabled").eq("country_code", parsed.countryCode).maybeSingle();
   if (countryError) throw new Error("MARKETPLACE_COUNTRY_LOOKUP_FAILED");
-  if (!country?.enabled) throw new Error("MARKETPLACE_SELLER_COUNTRY_NOT_OPEN");
+  if (!country?.seller_onboarding_enabled) throw new Error("MARKETPLACE_SELLER_COUNTRY_NOT_OPEN");
 
   const { data: existing, error: existingError } = await db.from("mp_seller_accounts")
     .select("id").eq("owner_user_id", userId).maybeSingle();
