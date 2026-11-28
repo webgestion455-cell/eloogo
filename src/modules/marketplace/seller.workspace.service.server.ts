@@ -75,3 +75,14 @@ export async function updateMarketplaceSellerOrder(request:Request,input:unknown
  const {data,error}=await db.from("mp_seller_orders").update({status:"delivered",updated_at:now}).eq("id",order.id).eq("seller_account_id",seller.id).select("id,status").single();
  if(error)throw new Error("MARKETPLACE_ORDER_STATUS_UPDATE_FAILED");return data;
 }
+
+const inventorySchema=z.object({variantId:z.string().uuid(),quantityAvailable:z.number().int().min(0).max(10000000)});
+export async function updateMarketplaceSellerInventory(request:Request,input:unknown){
+ const v=inventorySchema.parse(input),db=await adminClient(),userId=await authenticate(request,db);
+ const {data:seller,error}=await db.from("mp_seller_accounts").select("id,status,verification_status").eq("owner_user_id",userId).maybeSingle();
+ if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");if(!seller||seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
+ const {data:variant,error:variantError}=await db.from("mp_product_variants").select("id,product:mp_products!inner(store:mp_stores!inner(seller_account_id))").eq("id",v.variantId).maybeSingle();
+ if(variantError)throw new Error("MARKETPLACE_VARIANT_LOOKUP_FAILED");const product=Array.isArray(variant?.product)?variant.product[0]:variant?.product;const store=Array.isArray(product?.store)?product.store[0]:product?.store;if(!variant||store?.seller_account_id!==seller.id)throw new Error("MARKETPLACE_VARIANT_FORBIDDEN");
+ const {data:inventory,error:inventoryError}=await db.from("mp_inventory").select("quantity_reserved").eq("variant_id",v.variantId).maybeSingle();if(inventoryError||!inventory)throw new Error("MARKETPLACE_INVENTORY_LOOKUP_FAILED");if(v.quantityAvailable<inventory.quantity_reserved)throw new Error("MARKETPLACE_STOCK_BELOW_RESERVED");
+ const {data,error:updateError}=await db.from("mp_inventory").update({quantity_available:v.quantityAvailable,updated_at:new Date().toISOString()}).eq("variant_id",v.variantId).select("variant_id,quantity_available,quantity_reserved").single();if(updateError)throw new Error("MARKETPLACE_INVENTORY_UPDATE_FAILED");return data;
+}
