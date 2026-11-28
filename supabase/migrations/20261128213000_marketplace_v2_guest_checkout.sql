@@ -99,7 +99,7 @@ begin
    order by (cr.country_code is null) asc,cr.effective_from desc limit 1;
   if v_rate is null then raise exception 'marketplace_commission_not_configured'; end if;
   v_line_total:=coalesce(v_item.variant_price,v_item.product_price)*v_item.quantity;
-  v_commission_line:=((v_line_total::numeric*v_rate+5000)/10000)::bigint;
+  v_commission_line:=floor((v_line_total::numeric*v_rate+5000)/10000)::bigint;
   v_subtotal:=v_subtotal+v_line_total;
   v_commission:=v_commission+v_commission_line;
  end loop;
@@ -136,7 +136,7 @@ begin
   select coalesce(sum(coalesce(pv.price_minor,p.price_minor)*ci.quantity),0) into v_store_subtotal
    from public.mp_cart_items ci join public.mp_product_variants pv on pv.id=ci.variant_id join public.mp_products p on p.id=pv.product_id
    where ci.cart_id=v_cart.id and p.store_id=v_store.id;
-  select coalesce(sum((((coalesce(pv.price_minor,p.price_minor)*ci.quantity)::numeric*cr.rate_bps+5000)/10000)::bigint),0) into v_store_commission
+  select coalesce(sum(floor(((coalesce(pv.price_minor,p.price_minor)*ci.quantity)::numeric*cr.rate_bps+5000)/10000)::bigint),0) into v_store_commission
    from public.mp_cart_items ci join public.mp_product_variants pv on pv.id=ci.variant_id join public.mp_products p on p.id=pv.product_id
    join lateral (select rate_bps from public.mp_commission_rules cr where cr.category_id=p.category_id and cr.enabled=true and cr.effective_from<=now() and (cr.effective_until is null or cr.effective_until>now()) and (cr.country_code=(p_shipping_address->>'countryCode')::char(2) or cr.country_code is null) order by (cr.country_code is null) asc,cr.effective_from desc limit 1) cr on true
    where ci.cart_id=v_cart.id and p.store_id=v_store.id;
