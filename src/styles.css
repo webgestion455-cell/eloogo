@@ -1165,3 +1165,35 @@ img, video, svg, canvas { max-width: 100%; }
   .marketplace-shell :where(.rounded-2xl) { border-radius:.95rem; }
   .marketplace-shell form :where(input,select,textarea) { min-height:2.75rem; }
 }
+
+
+/* Premium Marketplace hero: editorial product photography from the live catalogue. */
+.marketplace-premium-hero { isolation:isolate; }
+.marketplace-premium-hero > img {
+  animation: marketplace-hero-drift 28s ease-in-out infinite alternate;
+  object-position: 62% center;
+}
+@keyframes marketplace-hero-drift {
+  from { transform:scale(1.015); }
+  to { transform:scale(1.085); }
+}
+.marketplace-premium-hero input { color:#171316; }
+.marketplace-premium-hero input::placeholder { color:#64748b; opacity:1; }
+.marketplace-product-card { border-radius:1.15rem; }
+.marketplace-product-image { isolation:isolate; }
+.marketplace-product-card .marketplace-product-image img { display:block; width:100%; height:100%; object-fit:cover; }
+.marketplace-product-card .marketplace-favourite-button { background:rgb(255 255 255 / .96); color:#34272e; border:1px solid rgb(255 255 255 / .7); box-shadow:0 4px 16px rgb(0 0 0 / .12); }
+.marketplace-product-card .marketplace-favourite-button[aria-pressed="true"] { color:#b4476d; }
+.marketplace-product-card .marketplace-add-button { border-radius:999px; }
+@media (max-width:640px) {
+  .marketplace-premium-hero > img { object-position:68% center; }
+  .marketplace-premium-hero .mx-auto { gap:1.4rem; padding-block:2.7rem; }
+  .marketplace-premium-hero h1 { font-size:clamp(2.55rem,11vw,3.55rem); }
+  .marketplace-product-card { border-radius:.9rem; }
+}
+@media (max-width:360px) {
+  .marketplace-home .marketplace-product-grid { grid-template-columns:minmax(0,1fr) !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .marketplace-premium-hero > img { animation:none; transform:none; }
+}
