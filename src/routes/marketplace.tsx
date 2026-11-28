@@ -84,8 +84,6 @@ function MarketplacePage() {
     setStats(initial.stats);
     setHasMore(initial.products.length >= 60);
   }, [initial.products, initial.stores, initial.categories, initial.stats]);
-  if (activePath !== "/marketplace" && activePath !== "/marketplace/") return <Outlet />;
-
   useEffect(() => {
     setMinPrice(routeSearch.minPrice);
     setMaxPrice(routeSearch.maxPrice);
@@ -93,6 +91,8 @@ function MarketplacePage() {
     setSellerFilter(routeSearch.seller);
     setLocationFilter(routeSearch.location);
   }, [routeSearch.minPrice, routeSearch.maxPrice, routeSearch.available, routeSearch.seller, routeSearch.location]);
+
+  if (activePath !== "/marketplace" && activePath !== "/marketplace/") return <Outlet />;
 
   const visible = products.filter((product) => {
     const q = query.trim().toLocaleLowerCase("fr");
