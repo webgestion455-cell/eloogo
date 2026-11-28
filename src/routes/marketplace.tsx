@@ -249,6 +249,8 @@ function MarketplacePage() {
                   <p className="mt-2 text-base font-semibold text-primary">{money(product.amount, product.currency)}</p>
                   <p className={"mt-1 text-xs font-medium " + (product.available ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>{product.available ? "Disponible" : "Indisponible"}</p>
                   <p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{product.tenantName}</p>
+                  {(product.sellerCity || product.sellerCountry) && <p className="mt-1 truncate text-[11px] text-muted-foreground">{[product.sellerCity, product.sellerCountry].filter(Boolean).join(", ")}</p>}
+                  {product.sellerVerified && <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-primary"><BadgeCheck className="h-3 w-3" /> Vendeur vérifié</span>}
                 </div>
               </ProductLink>
               <MarketplaceFavouriteButton productId={product.id} tenantId={product.sourceType === "eloogo" ? product.tenantId : null} sellerId={product.sourceType === "external" ? product.sellerId : null} />
