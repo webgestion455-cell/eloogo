@@ -116,7 +116,7 @@ function MarketplaceStorePage() {
                         <MarketplaceFavouriteButton productId={product.id} tenantId={product.sourceType === "eloogo" ? product.tenantId : null} sellerId={product.sourceType === "external" ? product.sellerId : null} />
                         <div className="border-t p-3">
                           {product.category && <p className="mb-2 truncate text-[11px] text-muted-foreground">{product.category}</p>}
-                          <MarketplaceAddToCart productId={product.id} compact disabled={!product.available || product.price == null} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.price ?? 0), currency: product.currency, image: product.image, seller_name: seller.storeName, seller_slug: seller.storeSlug, source_type: product.sourceType, shipping_fee: 0 }} />
+                          <MarketplaceAddToCart productId={product.id} compact disabled={!product.available || product.price == null} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.price ?? 0), currency: product.currency, image: product.image, seller_name: seller.storeName, seller_slug: seller.storeSlug, source_type: product.sourceType, shipping_fee: 0, available_quantity: product.quantity, available: product.available }} />
                         </div>
                       </article>
                     );
