@@ -20,6 +20,7 @@ const DRAFT_KEY = "eloogo_marketplace_checkout_draft";
 const IDEMPOTENCY_KEY = "eloogo_marketplace_checkout_idempotency";
 const GUEST_TOKEN_KEY = "eloogo_marketplace_guest_checkout_token";
 const GUEST_ORDER_RESULT_KEY = "eloogo_marketplace_guest_checkout_result";
+const GUEST_TRACKING_KEY = "eloogo_marketplace_guest_tracking";
 const money = (n: number, c: string) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n) + " " + c;
 function uuid() { return crypto.randomUUID(); }
 function guestLines(): CartLine[] { try { const value = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } }
@@ -170,8 +171,11 @@ function MarketplaceCheckoutPage() {
       if (!authenticated) {
         sessionStorage.removeItem(GUEST_TOKEN_KEY);
         sessionStorage.removeItem(DRAFT_KEY);
-        sessionStorage.setItem(GUEST_ORDER_RESULT_KEY, JSON.stringify(result));
-        setOrderResult(result);
+        const guestTracking = { order_number: result.order_number, token: guestToken };
+        localStorage.setItem(GUEST_TRACKING_KEY, JSON.stringify(guestTracking));
+        const confirmedResult = { ...result, tracking_token: guestToken };
+        sessionStorage.setItem(GUEST_ORDER_RESULT_KEY, JSON.stringify(confirmedResult));
+        setOrderResult(confirmedResult);
         return;
       }
       await navigate({ to: "/marketplace/commande/$orderId", params: { orderId: result.order_id } });
@@ -195,8 +199,15 @@ function MarketplaceCheckoutPage() {
             <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Total confirmé</span><strong>{money(Number(orderResult.total), String(orderResult.currency))}</strong></div>
             <div className="mt-2 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Paiement</span><strong>À la livraison · En attente</strong></div>
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">Conservez votre numéro de commande. Les vendeurs vous contacteront pour la préparation et la livraison.</p>
-          <Button asChild className="mt-6 h-11 rounded-full px-6"><Link to="/marketplace" onClick={() => { sessionStorage.removeItem(GUEST_ORDER_RESULT_KEY); }}>Continuer mes achats</Link></Button>
+          <p className="mt-4 text-xs text-muted-foreground">Votre accès privé au suivi est enregistré sur cet appareil. Conservez également ce code si vous souhaitez retrouver votre commande depuis un autre appareil.</p>
+          {orderResult.tracking_token && <div className="mx-auto mt-4 max-w-lg rounded-xl border bg-muted/40 p-3 text-left">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Code privé de suivi</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 break-all text-xs">{orderResult.tracking_token}</code><Button type="button" variant="outline" size="sm" onClick={() => { void navigator.clipboard?.writeText(String(orderResult.tracking_token)).then(() => toast.success("Code de suivi copié."), () => toast.error("Copie impossible sur cet appareil.")); }}>Copier</Button></div>
+          </div>}
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button asChild className="h-11 rounded-full px-6"><Link to="/marketplace/suivi">Suivre ma commande</Link></Button>
+            <Button asChild variant="outline" className="h-11 rounded-full px-6"><Link to="/marketplace" onClick={() => { sessionStorage.removeItem(GUEST_ORDER_RESULT_KEY); }}>Continuer mes achats</Link></Button>
+          </div>
         </section> : loading ? <div className="mt-8 rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground">Préparation du checkout…</div>
           : !lines.length ? <div className="mt-8 rounded-3xl border bg-card px-6 py-14 text-center"><ShoppingBag className="mx-auto h-11 w-11 text-primary/70" /><h2 className="mt-4 text-xl font-semibold">Votre panier est vide</h2><Button asChild className="mt-6 rounded-full"><Link to="/marketplace">Retourner au catalogue</Link></Button></div>
           : <form onSubmit={submit} className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
