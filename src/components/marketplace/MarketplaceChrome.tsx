@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 export function MarketplaceHeader({ query = "", suggestions = [] }: { query?: string; suggestions?: string[] }) {
   const [cartCount, setCartCount] = useState(0);
+  const [searchValue, setSearchValue] = useState(query);
+  useEffect(() => setSearchValue(query), [query]);
   useEffect(() => {
     let active = true;
     const refresh = async () => {
@@ -31,7 +33,7 @@ export function MarketplaceHeader({ query = "", suggestions = [] }: { query?: st
           </Link>
           <form action="/marketplace" method="get" className="marketplace-global-search marketplace-search-desktop" role="search">
             <Search className="h-4 w-4" aria-hidden="true" />
-            <input type="search" name="q" list="marketplace-search-suggestions" defaultValue={query} placeholder="Rechercher un produit, une boutique…" aria-label="Rechercher dans le Marketplace" />
+            <input type="search" name="q" list="marketplace-search-suggestions" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Rechercher un produit, une boutique…" aria-label="Rechercher dans le Marketplace" />
             <button type="submit">Rechercher</button>
           </form>
           <nav className="marketplace-global-actions" aria-label="Compte et achats">
