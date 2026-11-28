@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { getMarketplaceCatalog, getMarketplaceStores } from "@/lib/marketplace.functions";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
+import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 
 export const Route = createFileRoute("/marketplace")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -100,6 +101,7 @@ function MarketplacePage() {
   }
 
   return (
+    <MarketplaceFavouritesProvider>
     <main className="marketplace-shell marketplace-home min-h-screen bg-background text-foreground">
       <MarketplaceHeader query={query} />
 
@@ -173,7 +175,7 @@ function MarketplacePage() {
 
         <div className="marketplace-product-grid mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
           {sortedVisible.map((product) => (
-            <article key={product.id} className="group min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+            <article key={product.id} className="group relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
               <ProductLink product={product} className="block">
                 <div className="relative aspect-square overflow-hidden bg-muted">
                   {product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><ShoppingBag className="h-10 w-10 text-muted-foreground/45" /></div>}
@@ -185,6 +187,7 @@ function MarketplacePage() {
                   <p className="mt-2 flex items-center gap-1 truncate text-xs text-muted-foreground"><Store className="h-3 w-3 shrink-0" />{product.tenantName}</p>
                 </div>
               </ProductLink>
+              <MarketplaceFavouriteButton productId={product.id} tenantId={product.sourceType === "eloogo" ? product.tenantId : null} sellerId={product.sourceType === "external" ? product.sellerId : null} />
               <div className="border-t border-border px-3 py-2.5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="truncate text-[11px] font-medium text-muted-foreground">{product.sourceType === "eloogo" ? "Boutique ElooGo" : "Vendeur partenaire"}</span>
@@ -249,5 +252,6 @@ function MarketplacePage() {
       </section>
       <MarketplaceFooter />
     </main>
+    </MarketplaceFavouritesProvider>
   );
 }
