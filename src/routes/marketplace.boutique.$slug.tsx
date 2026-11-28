@@ -4,6 +4,7 @@ import { ArrowLeft, BadgeCheck, MapPin, Package, ShoppingBag, Store, Truck } fro
 import { Button } from "@/components/ui/button";
 import { MarketplaceAddToCart } from "@/components/marketplace/AddToCartButton";
 import { MarketplaceHeader, MarketplaceFooter } from "@/components/marketplace/MarketplaceChrome";
+import { MarketplaceFavouriteButton, MarketplaceFavouritesProvider } from "@/components/marketplace/MarketplaceFavourites";
 import { getMarketplaceStorefront } from "@/lib/marketplace.functions";
 
 export const Route = createFileRoute("/marketplace/boutique/$slug")({
@@ -30,6 +31,7 @@ function MarketplaceStorePage() {
   const visibleProducts = category === "all" ? products : products.filter((product) => product.category === category);
 
   return (
+    <MarketplaceFavouritesProvider>
     <main className="marketplace-shell min-h-screen bg-background text-foreground">
       <MarketplaceHeader />
       <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
@@ -99,21 +101,17 @@ function MarketplaceStorePage() {
               {visibleProducts.length ? (
                 <div className="marketplace-product-grid mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5">
                   {visibleProducts.map((product) => {
-                    const productLink = product.sourceType === "external"
-                      ? <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className="block">
-                          <div className="aspect-square overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-9 w-9 text-muted-foreground/50" /></div>}</div>
-                          <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-base font-semibold text-primary">{product.price == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.price) + " " + product.currency}</p><p className="mt-2 text-xs text-muted-foreground">{product.available ? "Disponible" : "Indisponible"}</p></div>
-                        </Link>
-                      : <Link to="/s/$slug/produit/$productId" params={{ slug: seller.storeSlug, productId: product.id }} className="block">
-                          <div className="aspect-square overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-9 w-9 text-muted-foreground/50" /></div>}</div>
-                          <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-base font-semibold text-primary">{product.price == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.price) + " " + product.currency}</p><p className="mt-2 text-xs text-muted-foreground">{product.available ? "Disponible" : "Indisponible"}</p></div>
-                        </Link>;
+                    const productLink = <Link to="/marketplace/p/$productId" params={{ productId: product.id }} className="block">
+                      <div className="aspect-square overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /> : <div className="grid h-full place-items-center"><Package className="h-9 w-9 text-muted-foreground/50" /></div>}</div>
+                      <div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-medium">{product.title}</h3><p className="mt-2 text-base font-semibold text-primary">{product.price == null ? "Prix sur demande" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(product.price) + " " + product.currency}</p><p className="mt-2 text-xs text-muted-foreground">{product.available ? "Disponible" : "Indisponible"}</p></div>
+                    </Link>
                     return (
-                      <article key={product.id} className="group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-soft">
+                      <article key={product.id} className="group relative min-w-0 overflow-hidden rounded-2xl border bg-card shadow-soft">
                         {productLink}
+                        <MarketplaceFavouriteButton productId={product.id} tenantId={product.sourceType === "eloogo" ? product.tenantId : null} sellerId={product.sourceType === "external" ? product.sellerId : null} />
                         <div className="border-t p-3">
                           {product.category && <p className="mb-2 truncate text-[11px] text-muted-foreground">{product.category}</p>}
-                          <MarketplaceAddToCart productId={product.id} compact disabled={!product.available || product.price == null} cartItem={{ product_id: product.id, tenant_id: product.tenantId, seller_id: product.sellerId, title: product.title, price: Number(product.price ?? 0), currency: product.currency, image: product.image, seller_name: seller.storeName, seller_slug: seller.storeSlug, source_type: product.sourceType, shipping_fee: 0 }} />
+                          <MarketplaceAddToCart productId={product.id} compact disabled={!product.available || product.price == null} cartItem={{ product_id: product.id, tenant_id: product.sourceType === "eloogo" ? product.tenantId : null, seller_id: product.sourceType === "external" ? product.sellerId : null, title: product.title, price: Number(product.price ?? 0), currency: product.currency, image: product.image, seller_name: seller.storeName, seller_slug: seller.storeSlug, source_type: product.sourceType, shipping_fee: Number(seller.shippingFee ?? 0), available_quantity: product.quantity, available: product.available }} />
                         </div>
                       </article>
                     );
@@ -133,5 +131,6 @@ function MarketplaceStorePage() {
       </div>
       <MarketplaceFooter />
     </main>
+    </MarketplaceFavouritesProvider>
   );
 }

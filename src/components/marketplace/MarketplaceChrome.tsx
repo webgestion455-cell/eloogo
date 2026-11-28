@@ -3,8 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { Search, ShoppingCart, Store, UserRound, ShoppingBag, ArrowRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
-export function MarketplaceHeader({ query = "" }: { query?: string }) {
+export function MarketplaceHeader({ query = "", suggestions = [] }: { query?: string; suggestions?: string[] }) {
   const [cartCount, setCartCount] = useState(0);
+  const [searchValue, setSearchValue] = useState(query);
+  useEffect(() => setSearchValue(query), [query]);
   useEffect(() => {
     let active = true;
     const refresh = async () => {
@@ -31,7 +33,7 @@ export function MarketplaceHeader({ query = "" }: { query?: string }) {
           </Link>
           <form action="/marketplace" method="get" className="marketplace-global-search marketplace-search-desktop" role="search">
             <Search className="h-4 w-4" aria-hidden="true" />
-            <input type="search" name="q" defaultValue={query} placeholder="Rechercher un produit, une boutique…" aria-label="Rechercher dans le Marketplace" />
+            <input type="search" name="q" list="marketplace-search-suggestions" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Rechercher un produit, une boutique…" aria-label="Rechercher dans le Marketplace" />
             <button type="submit">Rechercher</button>
           </form>
           <nav className="marketplace-global-actions" aria-label="Compte et achats">
@@ -40,14 +42,15 @@ export function MarketplaceHeader({ query = "" }: { query?: string }) {
               <ShoppingCart className="h-5 w-5" /><span className="marketplace-cart-label">Panier</span>
               {cartCount > 0 && <span className="marketplace-cart-count">{cartCount > 99 ? "99+" : cartCount}</span>}
             </Link>
-            <Link to="/auth" search={{ mode: "signin", next: "/marketplace" }} className="marketplace-account-link"><UserRound className="h-4 w-4" /><span>Connexion</span></Link>
+            <Link to="/marketplace/compte" className="marketplace-account-link"><UserRound className="h-4 w-4" /><span>Mon compte</span></Link>
           </nav>
         </div>
         <form action="/marketplace" method="get" className="marketplace-global-search marketplace-search-mobile" role="search">
           <Search className="h-4 w-4" aria-hidden="true" />
-          <input type="search" name="q" defaultValue={query} placeholder="Que recherchez-vous ?" aria-label="Rechercher dans le Marketplace" />
+          <input type="search" name="q" list="marketplace-search-suggestions" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Que recherchez-vous ?" aria-label="Rechercher dans le Marketplace" />
           <button type="submit" aria-label="Rechercher"><Search className="h-4 w-4" /></button>
         </form>
+        {suggestions.length > 0 && <datalist id="marketplace-search-suggestions">{[...new Set(suggestions.filter(Boolean))].slice(0, 20).map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>}
       </header>
       <nav className="marketplace-category-nav" aria-label="Navigation Marketplace">
         <div><Link to="/marketplace">Découvrir</Link><Link to="/marketplace#catalogue">Tous les produits</Link><Link to="/marketplace/vendre">Devenir vendeur</Link></div>
@@ -61,10 +64,10 @@ export function MarketplaceFooter() {
     <>
       <footer className="marketplace-global-footer">
         <div className="marketplace-footer-grid">
-          <div className="marketplace-footer-brand"><Link to="/marketplace" className="marketplace-logo"><span className="marketplace-logo-mark"><ShoppingBag className="h-5 w-5" /></span><span className="marketplace-logo-word">ElooGo <b>Marketplace</b></span></Link><p>Un espace de découverte et de commerce qui rassemble les boutiques ElooGo et les vendeurs indépendants.</p></div>
+          <div className="marketplace-footer-brand"><Link to="/marketplace" className="marketplace-logo"><span className="marketplace-logo-mark"><ShoppingBag className="h-5 w-5" /></span><span className="marketplace-logo-word">ElooGo <b>Marketplace</b></span></Link><p>Un espace de découverte et de commerce qui rassemble les boutiques du réseau ElooGo et accueille les vendeurs partenaires.</p></div>
           <div><h3>Découvrir</h3><Link to="/marketplace">Explorer les produits</Link><Link to="/marketplace/panier">Mon panier</Link></div>
           <div><h3>Vendre</h3><Link to="/marketplace/vendre">Ouvrir une boutique</Link><Link to="/marketplace/vendeur">Espace vendeur</Link></div>
-          <div><h3>ElooGo</h3><Link to="/">Plateforme ElooGo</Link><Link to="/auth" search={{ mode: "signin", next: "/marketplace" }}>Mon compte</Link></div>
+          <div><h3>ElooGo</h3><Link to="/">Plateforme ElooGo</Link><Link to="/marketplace/compte">Mon compte</Link></div>
         </div>
         <div className="marketplace-footer-bottom"><span>© {new Date().getFullYear()} ElooGo. Tous droits réservés.</span><span>Le commerce connecté.</span></div>
       </footer>
@@ -72,7 +75,7 @@ export function MarketplaceFooter() {
         <Link to="/marketplace"><ShoppingBag className="h-5 w-5" /><span>Découvrir</span></Link>
         <Link to="/marketplace/panier"><ShoppingCart className="h-5 w-5" /><span>Panier</span></Link>
         <Link to="/marketplace/vendre"><Store className="h-5 w-5" /><span>Vendre</span></Link>
-        <Link to="/marketplace/vendeur"><UserRound className="h-5 w-5" /><span>Compte vendeur</span></Link>
+        <Link to="/marketplace/compte"><UserRound className="h-5 w-5" /><span>Compte</span></Link>
       </nav>
     </>
   );
