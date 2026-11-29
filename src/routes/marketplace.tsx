@@ -16,6 +16,7 @@ type CardProduct = {
   currency:string; priceMinor:number; compareAtPriceMinor:number|null; image:string|null;
   storeName:string; storeSlug:string; badge:string; demo:boolean; live?:LiveProduct;
 };
+const demoCards:CardProduct[]=MARKETPLACE_DEMO_PRODUCTS.map(p=>({id:p.id,slug:p.slug,title:p.title,brand:p.brand,categorySlug:p.categorySlug,categoryName:p.categoryName,currency:p.currency,priceMinor:p.priceMinor,compareAtPriceMinor:p.compareAtPriceMinor,image:p.image,storeName:p.storeName,storeSlug:p.storeSlug,badge:p.badge,demo:true}));
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
 
