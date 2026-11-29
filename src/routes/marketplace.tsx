@@ -61,3 +61,20 @@ function MarketplaceHomePage(){
   <nav className="marketplace-bottom-nav fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 gap-1 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 md:hidden"><a href="/marketplace" aria-current="page" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold"><Store className="h-5 w-5"/>Accueil</a><a href="/marketplace/orders/" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold"><ShoppingBag className="h-5 w-5"/>Commandes</a><a href="/marketplace/favorites" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold"><Heart className="h-5 w-5"/>Favoris</a><a href="/marketplace/cart" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold"><ShoppingBag className="h-5 w-5"/>Panier</a><a href="/marketplace/sell" className="flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold"><Store className="h-5 w-5"/>Vendre</a></nav>
  </main>;
 }
+
+
+function MarketplaceRoute() {
+  const location = useLocation();
+  const isMarketplaceHome = location.pathname.replace(/\/+$/, "") === "/marketplace";
+  return isMarketplaceHome ? <MarketplaceHomePage /> : <Outlet />;
+}
+
+export const Route = createFileRoute("/marketplace")({
+  component: MarketplaceRoute,
+  head: () => ({
+    meta: [
+      { title: "ElooGo Marketplace — Découvrez, choisissez, achetez" },
+      { name: "description", content: "Découvrez les boutiques et les produits de la Marketplace ElooGo." },
+    ],
+  }),
+});
