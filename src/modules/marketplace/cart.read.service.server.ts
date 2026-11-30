@@ -43,13 +43,16 @@ export async function getMarketplaceCart(request: Request) {
     .eq("cart_id", cart.id).order("created_at", { ascending: true });
   if (error) throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");
 
-  const mediaService = await import("./media.service.server");\n  const items = await Promise.all((data ?? []).map(async (item: any) => {
+  const mediaService = await import("./media.service.server");
+  const items = await Promise.all((data ?? []).map(async (item: any) => {
     const variant = Array.isArray(item.variant) ? item.variant[0] : item.variant;
     const product = Array.isArray(variant?.product) ? variant.product[0] : variant?.product;
     const inventory = Array.isArray(variant?.inventory) ? variant.inventory[0] : variant?.inventory;
     const stockAvailable = Math.max(0, Number(inventory?.quantity_available ?? 0) - Number(inventory?.quantity_reserved ?? 0));
     const store = Array.isArray(product?.store) ? product.store[0] : product?.store;
-    const seller = Array.isArray(store?.seller) ? store.seller[0] : store?.seller;\n    const media = (product?.media ?? []).filter((asset: any) => asset.media_type === "image").sort((a: any,b: any) => Number(a.sort_order??0)-Number(b.sort_order??0));\n    const imageUrl = media[0]?.object_key ? await mediaService.getMarketplaceMediaReadUrl(media[0].object_key) : null;
+    const seller = Array.isArray(store?.seller) ? store.seller[0] : store?.seller;
+    const media = (product?.media ?? []).filter((asset: any) => asset.media_type === "image").sort((a: any,b: any) => Number(a.sort_order??0)-Number(b.sort_order??0));
+    const imageUrl = media[0]?.object_key ? await mediaService.getMarketplaceMediaReadUrl(media[0].object_key) : null;
     const eligible = Boolean(variant?.active && stockAvailable >= item.quantity && product?.product_status === "published"
       && store?.status === "published" && seller?.status === "active"
       && seller?.verification_status === "verified" && product?.currency === cart.currency);
@@ -61,7 +64,8 @@ export async function getMarketplaceCart(request: Request) {
       quantity: item.quantity,
       productId: product?.id ?? null,
       productSlug: product?.slug ?? null,
-      productTitle: product?.title ?? "Unavailable product",\n      imageUrl,
+      productTitle: product?.title ?? "Unavailable product",
+      imageUrl,
       variantTitle: variant?.title ?? null,
       sku: variant?.sku ?? null,
       storeName: store?.name ?? null,
