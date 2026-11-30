@@ -3,6 +3,7 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {resolveFedaPayBase} from "@/lib/fedapay-environment";
 import {resolveFedaPayPhone} from "@/lib/fedapay-customer";
 import {trustedAppOrigin} from "@/lib/trusted-origin.server";
+import {visibleMethods} from "@/lib/payment-visibility.server";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function identity(request:Request,db:SupabaseClient<any>){
  const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
@@ -24,7 +25,8 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  const v=checkoutSchema.parse(input),db=await admin(),buyer=await identity(request,db);
  if(buyer.buyerId&&buyer.email?.toLowerCase()!==v.buyerEmail.toLowerCase())throw new Error("MARKETPLACE_BUYER_EMAIL_MISMATCH");
  const key=process.env["FEDAPAY_SECRET_KEY"],webhookSecret=process.env["FEDAPAY_WEBHOOK_SECRET"];
- if(!key||!webhookSecret)throw new Error("MARKETPLACE_PAYMENT_PROVIDER_NOT_CONFIGURED");
+ const methods=await visibleMethods();
+ if(!methods.fedapay||!key||!webhookSecret)throw new Error("MARKETPLACE_PAYMENT_PROVIDER_NOT_CONFIGURED");
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
  const phone=resolveFedaPayPhone(v.shippingAddress.phone,v.shippingAddress.countryCode);
  if(!phone||phone.country!==v.shippingAddress.countryCode.toLowerCase())throw new Error("MARKETPLACE_PHONE_INVALID");
