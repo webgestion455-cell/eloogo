@@ -62,6 +62,8 @@ export async function createMarketplaceProduct(request: Request, input: Marketpl
     if (error?.message?.includes("marketplace_initial_stock_invalid")) throw new Error("MARKETPLACE_INITIAL_STOCK_INVALID");
     throw new Error("MARKETPLACE_PRODUCT_CREATE_FAILED");
   }
+  const {error:summaryError}=await db.from("mp_products").update({short_description:parsed.shortDescription}).eq("id",String((data as any).id));
+  if(summaryError)throw new Error("MARKETPLACE_PRODUCT_SUMMARY_SAVE_FAILED");
   return data;
 }
 
