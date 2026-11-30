@@ -1471,6 +1471,11 @@ img, video, svg, canvas { max-width: 100%; }
 .marketplace-shell .marketplace-category-tile-3 { background-image:url("https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"); }
 .marketplace-shell .marketplace-category-tile-4 { background-image:url("https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=85"); }
 .marketplace-shell .marketplace-category-tile-5 { background-image:url("https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=85"); }
+.marketplace-shell .marketplace-category-tile-6 { background-image:url("https://images.unsplash.com/photo-1585386959984-a4155224a1ad?auto=format&fit=crop&w=900&q=85"); }
+.marketplace-shell .marketplace-category-tile-7 { background-image:url("https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&w=900&q=85"); }
+.marketplace-shell .marketplace-category-tile-8 { background-image:url("https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=900&q=85"); }
+.marketplace-shell .marketplace-category-tile-9 { background-image:url("https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85"); }
+.marketplace-shell .marketplace-category-tile-10 { background-image:url("https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=900&q=85"); }
 .marketplace-shell .marketplace-category-tile :where(span,svg) { position:relative; z-index:1; }
 .marketplace-shell .marketplace-category-tile .marketplace-category-index { color:#ffd7e6; }
 .marketplace-shell .marketplace-global-footer > div:first-child { align-items:start; }
