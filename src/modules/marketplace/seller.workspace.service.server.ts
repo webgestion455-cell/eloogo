@@ -18,7 +18,7 @@ export async function getMarketplaceSellerWorkspace(request:Request){
  const storeIds=(stores??[]).map((s:any)=>s.id);
  let products:any[]=[];let orders:any[]=[];
  if(storeIds.length){
-  const {data:p,error:pe}=await db.from("mp_products").select("id,store_id,category_id,slug,title,description,brand,compare_at_price_minor,product_status,currency,price_minor,condition,created_at,variants:mp_product_variants(id,sku,title,active,inventory:mp_inventory(quantity_available,quantity_reserved))").in("store_id",storeIds).order("created_at",{ascending:false}).limit(100);
+  const {data:p,error:pe}=await db.from("mp_products").select("id,store_id,category_id,slug,title,short_description,description,brand,compare_at_price_minor,product_status,currency,price_minor,condition,created_at,variants:mp_product_variants(id,sku,title,active,inventory:mp_inventory(quantity_available,quantity_reserved))").in("store_id",storeIds).order("created_at",{ascending:false}).limit(100);
   if(pe)throw new Error("MARKETPLACE_SELLER_PRODUCTS_FAILED");products=p??[];
  }
  const {data:so,error:oe}=await db.from("mp_seller_orders").select("id,order_id,store_id,currency,subtotal_minor,shipping_minor,commission_minor,seller_net_minor,status,created_at,items:mp_order_items(id,product_title_snapshot,sku_snapshot,quantity,unit_price_minor,line_total_minor,commission_minor,seller_net_minor),shipment:mp_shipments(id,status,carrier_code,tracking_number,tracking_url,shipped_at,delivered_at)").eq("seller_account_id",seller.id).order("created_at",{ascending:false}).limit(100);
