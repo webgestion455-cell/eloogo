@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 const BUCKET="marketplace-private";
 const mime=z.enum(["image/jpeg","image/png","image/webp","image/avif","video/mp4","video/webm"]);
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
@@ -7,4 +8,14 @@ async function auth(request:Request,db:SupabaseClient<any>){const token=/^Bearer
 async function ownedProduct(db:SupabaseClient<any>,userId:string,productId:string){const {data,error}=await db.from("mp_products").select("id,store:mp_stores!inner(id,seller:mp_seller_accounts!inner(owner_user_id,status,verification_status))").eq("id",productId).maybeSingle();if(error)throw new Error("MARKETPLACE_PRODUCT_LOOKUP_FAILED");const store=Array.isArray(data?.store)?data.store[0]:data?.store;const seller=Array.isArray(store?.seller)?store.seller[0]:store?.seller;if(!data||seller?.owner_user_id!==userId)throw new Error("MARKETPLACE_PRODUCT_FORBIDDEN");if(seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");return data;}
 export async function createMarketplaceMediaUpload(request:Request,input:unknown){const v=z.object({productId:z.string().uuid(),fileName:z.string().trim().min(1).max(180),contentType:mime,byteSize:z.number().int().positive().max(10*1024*1024),mediaType:z.enum(["image","video"]),altText:z.string().max(300).default("")}).parse(input);if((v.mediaType==="image")!==v.contentType.startsWith("image/"))throw new Error("MARKETPLACE_MEDIA_TYPE_INVALID");const db=await admin(),userId=await auth(request,db);await ownedProduct(db,userId,v.productId);const ext=v.fileName.split(".").pop()?.toLowerCase()||"bin";const objectKey=`products/${v.productId}/${crypto.randomUUID()}.${ext}`;const {data,error}=await db.storage.from(BUCKET).createSignedUploadUrl(objectKey,{upsert:false});if(error||!data)throw new Error("MARKETPLACE_MEDIA_SIGN_FAILED");return {path:objectKey,token:data.token,signedUrl:data.signedUrl,mediaType:v.mediaType,altText:v.altText};}
 export async function commitMarketplaceMedia(request:Request,input:unknown){const v=z.object({productId:z.string().uuid(),path:z.string().min(1).max(500),mediaType:z.enum(["image","video"]),altText:z.string().max(300).default("")}).parse(input);const db=await admin(),userId=await auth(request,db);await ownedProduct(db,userId,v.productId);if(!v.path.startsWith(`products/${v.productId}/`)||v.path.includes(".."))throw new Error("MARKETPLACE_MEDIA_PATH_INVALID");const parts=v.path.split("/");const folder=parts.slice(0,-1).join("/");const {data:objects,error:listError}=await db.storage.from(BUCKET).list(folder,{search:parts.at(-1),limit:5});if(listError||!objects?.some(x=>x.name===parts.at(-1)))throw new Error("MARKETPLACE_MEDIA_NOT_UPLOADED");const {data:existing,error:existingError}=await db.from("mp_product_media").select("id").eq("product_id",v.productId).eq("object_key",v.path).maybeSingle();if(existingError)throw new Error("MARKETPLACE_MEDIA_LOOKUP_FAILED");if(existing)return existing;const {data,error}=await db.from("mp_product_media").insert({product_id:v.productId,object_key:v.path,media_type:v.mediaType,alt_text:v.altText}).select("id,object_key,media_type,alt_text,sort_order").single();if(error)throw new Error("MARKETPLACE_MEDIA_SAVE_FAILED");return data;}
-export async function getMarketplaceMediaReadUrl(objectKey:string){const db=await admin();const {data,error}=await db.storage.from(BUCKET).createSignedUrl(objectKey,300);if(error||!data?.signedUrl)return null;return data.signedUrl;}
+export async function getMarketplaceMediaReadUrl(objectKey:string){
+ const legacy=/^legacy\\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\/([\\w.-]{1,120})$/i.exec(objectKey);
+ if(legacy){
+  const db=await admin();
+  const {data:published,error}=await db.rpc("is_published_media",{p_path:legacy[1]+"/"+legacy[2]});
+  if(error||!published)return null;
+  return trustedAppOrigin()+"/api/public/media/"+legacy[1]+"/"+legacy[2]+"?w=960&q=82";
+ }
+ const db=await admin();const {data,error}=await db.storage.from(BUCKET).createSignedUrl(objectKey,300);
+ if(error||!data?.signedUrl)return null;return data.signedUrl;
+}
