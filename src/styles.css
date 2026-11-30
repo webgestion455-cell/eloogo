@@ -1293,7 +1293,7 @@ img, video, svg, canvas { max-width: 100%; }
 ::view-transition-new(marketplace-page) { animation:marketplace-view-in .48s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes marketplace-view-out { to{opacity:0;filter:blur(5px);transform:scale(.985)} }
 @keyframes marketplace-view-in { from{opacity:0;filter:blur(7px);transform:scale(1.015)} to{opacity:1;filter:blur(0);transform:scale(1)} }
-@media(max-width:767px) { .marketplace-shell .marketplace-premium-hero { min-height:0; } .marketplace-shell .marketplace-hero-overlay { background:linear-gradient(90deg,rgba(31,13,27,.92),rgba(49,19,39,.66)),linear-gradient(0deg,rgba(30,12,25,.2),transparent); } .marketplace-shell .marketplace-hero-showcase { display:none; } .marketplace-shell .marketplace-category-tile { min-height:8.2rem; padding:.85rem; } .marketplace-shell .marketplace-benefit { padding:.9rem; } .marketplace-shell .marketplace-product-card:hover { transform:none; } }
+@media(max-width:767px) { .marketplace-shell .marketplace-premium-hero { min-height:0; } .marketplace-shell .marketplace-hero-overlay { background:linear-gradient(90deg,rgba(31,13,27,.92),rgba(49,19,39,.66)),linear-gradient(0deg,rgba(30,12,25,.2),transparent); } .marketplace-shell .marketplace-category-tile { min-height:8.2rem; padding:.85rem; } .marketplace-shell .marketplace-benefit { padding:.9rem; } .marketplace-shell .marketplace-product-card:hover { transform:none; } }
 @media(prefers-reduced-motion:reduce) { .marketplace-shell *, .marketplace-shell *::before, .marketplace-shell *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; } ::view-transition-old(marketplace-page),::view-transition-new(marketplace-page) { animation:none!important; } }
 
 
@@ -1386,4 +1386,55 @@ img, video, svg, canvas { max-width: 100%; }
   .marketplace-shell .marketplace-hero-orb,
   .marketplace-shell .marketplace-showcase-card,
   .marketplace-shell .marketplace-premium-hero > img { animation:none !important; }
+}
+
+
+/* ElooGo Marketplace — mobile-first motion and product density. */
+@media (max-width:767px) {
+  .marketplace-shell .marketplace-hero-showcase {
+    display:block;
+    min-height:clamp(190px,54vw,270px);
+    max-width:420px;
+    margin-top:1rem;
+    perspective:900px;
+  }
+  .marketplace-shell .marketplace-showcase-card {
+    animation:marketplace-card-float 7s ease-in-out infinite;
+    width:43%;
+    border-radius:1rem;
+  }
+  .marketplace-shell .marketplace-showcase-card img { height:clamp(112px,34vw,158px); }
+  .marketplace-shell .marketplace-showcase-card span {
+    padding:.55rem .65rem;
+    font-size:.52rem;
+    letter-spacing:.08em;
+  }
+  .marketplace-shell .marketplace-showcase-card-a { left:2%; top:4%; }
+  .marketplace-shell .marketplace-showcase-card-b { right:2%; top:17%; }
+  .marketplace-shell .marketplace-showcase-card-c { left:29%; bottom:0; width:39%; }
+  .marketplace-shell .marketplace-showcase-note { right:0; bottom:-.15rem; padding:.55rem .75rem; font-size:.62rem; }
+  .marketplace-shell .marketplace-product-card { animation:marketplace-product-enter .48s cubic-bezier(.2,.7,.2,1) both; }
+  .marketplace-shell .marketplace-product-card:active,
+  .marketplace-shell .marketplace-category-tile:active { transform:scale(.975); }
+  .marketplace-shell .marketplace-product-card > div:last-child { padding:.55rem; }
+  .marketplace-shell .marketplace-product-card > div:last-child button,
+  .marketplace-shell .marketplace-product-card > div:last-child a { min-height:42px; }
+}
+@media (max-width:380px) {
+  .marketplace-shell .marketplace-product-grid,
+  .marketplace-shell .marketplace-category-tiles,
+  .marketplace-shell :where(.grid.grid-cols-2) {
+    grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+    gap:.55rem;
+  }
+  .marketplace-shell .marketplace-product-information { padding:.65rem; }
+  .marketplace-shell .marketplace-product-information h3 { font-size:.78rem; line-height:1.15rem; }
+  .marketplace-shell .marketplace-product-information strong { font-size:.86rem; }
+  .marketplace-shell .marketplace-product-card > div:last-child { gap:.35rem; }
+  .marketplace-shell .marketplace-product-card > div:last-child button,
+  .marketplace-shell .marketplace-product-card > div:last-child a { min-height:40px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .marketplace-shell .marketplace-showcase-card,
+  .marketplace-shell .marketplace-product-card { animation:none !important; }
 }
