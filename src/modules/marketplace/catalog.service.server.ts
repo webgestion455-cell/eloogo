@@ -51,9 +51,20 @@ export async function listMarketplaceProducts(input: MarketplaceProductFilters =
 
 export async function listMarketplaceCategories() {
   const db = await database();
+  const { data: liveProducts, error: productError } = await db.from("mp_products")
+    .select("category_id,store:mp_stores!inner(status,country:mp_countries!inner(enabled),seller:mp_seller_accounts!inner(status,verification_status))")
+    .eq("product_status", "published")
+    .eq("store.status", "published")
+    .eq("store.country.enabled", true)
+    .eq("store.seller.status", "active")
+    .eq("store.seller.verification_status", "verified");
+  if (productError) throw new Error("MARKETPLACE_CATEGORIES_UNAVAILABLE");
+  const categoryIds = [...new Set((liveProducts ?? []).map((p: any) => p.category_id).filter(Boolean))];
+  if (!categoryIds.length) return [];
   const { data, error } = await db.from("mp_categories")
     .select("id,parent_id,slug,name_en,name_fr,sort_order")
-    .eq("enabled", true).order("sort_order").order("name_fr");
+    .eq("enabled", true).in("id", categoryIds)
+    .order("sort_order").order("name_fr");
   if (error) {
     console.error("[marketplace/catalog] category query failed", error);
     throw new Error("MARKETPLACE_CATEGORIES_UNAVAILABLE");
