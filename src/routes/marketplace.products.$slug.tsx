@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";
 import {createFileRoute} from "@tanstack/react-router";
-import {ArrowLeft,ShoppingBag,Store,ShieldCheck} from "lucide-react";
+import {ArrowLeft,ShoppingBag,Store} from "lucide-react";
 type Product={id:string;slug:string;title:string;description:string;brand:string|null;currency:string;price_minor:number;compare_at_price_minor:number|null;condition:string;media?:Array<{url:string|null;alt_text:string;media_type:string}>;variants:Array<{id:string;sku:string;title:string;price_minor:number|null;active:boolean;inventory?:{quantity_available:number;quantity_reserved:number}|null}>;store:{name:string;slug:string;country_code:string}};
 const money=(n:number,c:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency:c}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency:c}).format(n/(10**d));};
 function guestToken(){const key="eloogo_marketplace_guest";let t=localStorage.getItem(key)||"";if(!/^[A-Za-z0-9_-]{32,160}$/.test(t)){t=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(key,t);}return t;}
