@@ -2,22 +2,33 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function identity(request:Request,db:SupabaseClient<any>){const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");const {data,error}=await db.auth.getUser(token);if(error||!data.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");return data.user.id;}
-async function sellerFor(userId:string,db:SupabaseClient<any>){const {data,error}=await db.from("mp_seller_accounts").select("id,status,verification_status").eq("owner_user_id",userId).maybeSingle();if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");if(!data)throw new Error("MARKETPLACE_SELLER_NOT_FOUND");return data;}
-const payoutSchema=z.object({amountMinor:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),currency:z.string().regex(/^[A-Z]{3}$/),payoutMethod:z.string().trim().min(2).max(40),idempotencyKey:z.string().min(16).max(160)});
-export async function requestMarketplacePayout(request:Request,input:unknown){const v=payoutSchema.parse(input),db=await admin(),userId=await identity(request,db),seller=await sellerFor(userId,db);if(seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
- const {data:orders,error:oe}=await db.from("mp_seller_orders").select("id,currency,seller_net_minor,status").eq("seller_account_id",seller.id).eq("currency",v.currency).in("status",["delivered"]);
- if(oe)throw new Error("MARKETPLACE_BALANCE_LOOKUP_FAILED");
- const orderIds=(orders??[]).map((o:any)=>o.id);if(!orderIds.length)throw new Error("MARKETPLACE_NO_AVAILABLE_BALANCE");
- const {data:ledger,error:le}=await db.from("mp_ledger_entries").select("seller_order_id,account_kind,direction,amount_minor").in("seller_order_id",orderIds);
- if(le)throw new Error("MARKETPLACE_BALANCE_LOOKUP_FAILED");
- const credits=(ledger??[]).filter((x:any)=>x.account_kind==="seller_payable"&&x.direction==="credit").reduce((n:number,x:any)=>n+Number(x.amount_minor),0);
- const debits=(ledger??[]).filter((x:any)=>x.account_kind==="seller_payable"&&x.direction==="debit").reduce((n:number,x:any)=>n+Number(x.amount_minor),0);
- const {data:pending,error:pe}=await db.from("mp_seller_payouts").select("amount_minor").eq("seller_account_id",seller.id).eq("currency",v.currency).in("status",["requested","approved","processing"]);
- if(pe)throw new Error("MARKETPLACE_PAYOUT_LOOKUP_FAILED");
- const available=credits-debits-(pending??[]).reduce((n:number,x:any)=>n+Number(x.amount_minor),0);
- if(v.amountMinor>available)throw new Error("MARKETPLACE_PAYOUT_AMOUNT_EXCEEDS_BALANCE");
- const {data,error:insertError}=await db.from("mp_seller_payouts").insert({seller_account_id:seller.id,currency:v.currency,amount_minor:v.amountMinor,payout_method:v.payoutMethod,idempotency_key:v.idempotencyKey,status:"requested"}).select("id,status,amount_minor,currency,requested_at").single();
- if(insertError){if(insertError.code==="23505")throw new Error("MARKETPLACE_PAYOUT_DUPLICATE");throw new Error("MARKETPLACE_PAYOUT_CREATE_FAILED");}return data;
+async function sellerFor(userId:string,db:SupabaseClient<any>){const {data,error}=await db.from("mp_seller_accounts").select("id,status,verification_status,tenant_id").eq("owner_user_id",userId).maybeSingle();if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");if(!data)throw new Error("MARKETPLACE_SELLER_NOT_FOUND");return data;}
+const payoutSchema=z.object({
+ amountMinor:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+ currency:z.literal("XOF"),
+ payoutMethod:z.enum(["mobile_money","bank_transfer"]),
+ recipientName:z.string().trim().min(2).max(120),
+ recipientPhone:z.string().trim().min(6).max(30).optional(),
+ recipientOperator:z.string().trim().min(2).max(40).optional(),
+ bankName:z.string().trim().min(2).max(120).optional(),
+ bankIban:z.string().trim().min(8).max(80).optional(),
+ idempotencyKey:z.string().min(16).max(160)
+}).superRefine((v,ctx)=>{
+ if(v.payoutMethod==="mobile_money"&&(!v.recipientPhone||!v.recipientOperator))ctx.addIssue({code:"custom",message:"MARKETPLACE_PAYOUT_MOBILE_DESTINATION_REQUIRED"});
+ if(v.payoutMethod==="bank_transfer"&&(!v.bankName||!v.bankIban))ctx.addIssue({code:"custom",message:"MARKETPLACE_PAYOUT_BANK_DESTINATION_REQUIRED"});
+});
+export async function requestMarketplacePayout(request:Request,input:unknown){
+ const v=payoutSchema.parse(input),db=await admin(),userId=await identity(request,db),seller=await sellerFor(userId,db);
+ if(seller.status!=="active"||seller.verification_status!=="verified")throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");
+ if(!seller.tenant_id)throw new Error("MARKETPLACE_SELLER_TENANT_LINK_REQUIRED");
+ const {data,error}=await db.rpc("mp_request_seller_payout",{
+  p_seller_account_id:seller.id,p_owner_user_id:userId,p_amount_minor:v.amountMinor,p_currency:v.currency,
+  p_payout_method:v.payoutMethod,p_recipient_name:v.recipientName,p_recipient_phone:v.recipientPhone??null,
+  p_recipient_operator:v.recipientOperator??null,p_bank_name:v.bankName??null,p_bank_iban:v.bankIban??null,
+  p_idempotency_key:v.idempotencyKey
+ });
+ if(error){const message=error.message??"";if(message.includes("amount_exceeds_balance"))throw new Error("MARKETPLACE_PAYOUT_AMOUNT_EXCEEDS_BALANCE");if(message.includes("tenant_link"))throw new Error("MARKETPLACE_SELLER_TENANT_LINK_REQUIRED");if(message.includes("destination"))throw new Error("MARKETPLACE_PAYOUT_DESTINATION_INVALID");if(message.includes("not_verified"))throw new Error("MARKETPLACE_SELLER_NOT_VERIFIED");if(message.includes("currency"))throw new Error("MARKETPLACE_PAYOUT_CURRENCY_UNSUPPORTED");console.error("[marketplace/payout] SaaS payout request failed",message);throw new Error("MARKETPLACE_PAYOUT_CREATE_FAILED");}
+ return data;
 }
 const returnSchema=z.object({sellerOrderId:z.string().uuid(),orderItemId:z.string().uuid().optional(),reasonCode:z.enum(["damaged","wrong_item","not_as_described","not_received","changed_mind","other"]),message:z.string().trim().max(2000).default(""),quantity:z.number().int().min(1).max(1000).default(1)});
 export async function requestMarketplaceReturn(request:Request,input:unknown){const v=returnSchema.parse(input),db=await admin();
