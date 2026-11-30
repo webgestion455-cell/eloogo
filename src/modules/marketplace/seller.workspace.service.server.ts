@@ -10,7 +10,7 @@ async function authenticate(request:Request,db:SupabaseClient<any>){
 }
 export async function getMarketplaceSellerWorkspace(request:Request){
  const db=await adminClient(),userId=await authenticate(request,db);
- const {data:seller,error}=await db.from("mp_seller_accounts").select("id,display_name,legal_name,seller_kind,country_code,status,verification_status,created_at").eq("owner_user_id",userId).maybeSingle();
+ const {data:seller,error}=await db.from("mp_seller_accounts").select("id,display_name,legal_name,seller_kind,country_code,status,verification_status,tenant_id,created_at").eq("owner_user_id",userId).maybeSingle();
  if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");
  if(!seller){const {data:application,error:applicationError}=await db.from("mp_seller_applications").select("id,seller_kind,country_code,display_name,store_name,store_slug,status,review_notes,created_at").eq("user_id",userId).maybeSingle();if(applicationError)throw new Error("MARKETPLACE_APPLICATION_LOOKUP_FAILED");return {seller:null,application,stores:[],products:[],orders:[],summary:{products:0,orders:0,pendingOrders:0}};}
  const {data:stores,error:storeError}=await db.from("mp_stores").select("id,name,slug,status,country_code,description").eq("seller_account_id",seller.id).order("created_at",{ascending:true});
@@ -23,7 +23,16 @@ export async function getMarketplaceSellerWorkspace(request:Request){
  }
  const {data:so,error:oe}=await db.from("mp_seller_orders").select("id,order_id,store_id,currency,subtotal_minor,shipping_minor,commission_minor,seller_net_minor,status,created_at,items:mp_order_items(id,product_title_snapshot,sku_snapshot,quantity,unit_price_minor,line_total_minor,commission_minor,seller_net_minor),shipment:mp_shipments(id,status,carrier_code,tracking_number,tracking_url,shipped_at,delivered_at)").eq("seller_account_id",seller.id).order("created_at",{ascending:false}).limit(100);
  if(oe)throw new Error("MARKETPLACE_SELLER_ORDERS_FAILED");orders=so??[];
- return {seller,stores:stores??[],products,orders,summary:{products:products.length,orders:orders.length,pendingOrders:orders.filter((o:any)=>["paid","confirmed","preparing"].includes(o.status)).length}};
+ const {data:payouts,error:payoutError}=await db.from("mp_seller_payouts").select("id,currency,amount_minor,status,payout_method,payout_reference,requested_at,processed_at,saas_payout_request_id").eq("seller_account_id",seller.id).order("requested_at",{ascending:false}).limit(50);
+ if(payoutError)throw new Error("MARKETPLACE_SELLER_PAYOUTS_FAILED");
+ const deliveredIds=orders.filter((o:any)=>o.status==="delivered").map((o:any)=>o.id);
+ let ledger:any[]=[];
+ if(deliveredIds.length){const {data:l,error:le}=await db.from("mp_ledger_entries").select("seller_order_id,account_kind,direction,amount_minor").in("seller_order_id",deliveredIds);if(le)throw new Error("MARKETPLACE_SELLER_BALANCE_FAILED");ledger=l??[];}
+ const credits=ledger.filter((x:any)=>x.account_kind==="seller_payable"&&x.direction==="credit").reduce((n:number,x:any)=>n+Number(x.amount_minor),0);
+ const debits=ledger.filter((x:any)=>x.account_kind==="seller_payable"&&x.direction==="debit").reduce((n:number,x:any)=>n+Number(x.amount_minor),0);
+ const pendingPayoutMinor=(payouts??[]).filter((x:any)=>["requested","approved","processing"].includes(x.status)).reduce((n:number,x:any)=>n+Number(x.amount_minor),0);
+ const availableBalanceMinor=Math.max(0,credits-debits-pendingPayoutMinor);
+ return {seller,stores:stores??[],products,orders,payouts:payouts??[],summary:{products:products.length,orders:orders.length,pendingOrders:orders.filter((o:any)=>["paid","confirmed","preparing"].includes(o.status)).length,availableBalanceMinor,pendingPayoutMinor}};
 }
 const shipmentSchema=z.object({sellerOrderId:z.string().uuid(),carrierCode:z.string().trim().min(2).max(40),trackingNumber:z.string().trim().min(3).max(100),trackingUrl:z.string().url().max(500).optional()});
 export async function updateMarketplaceShipment(request:Request,input:unknown){
