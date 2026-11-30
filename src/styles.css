@@ -1581,3 +1581,7 @@ img, video, svg, canvas { max-width: 100%; }
 @media(prefers-reduced-motion:reduce){
  .marketplace-shell .marketplace-product-card,.marketplace-shell .marketplace-product-image img,.marketplace-shell .marketplace-cart-thumb img{transition:none}
 }
+
+@media(min-width:768px){.marketplace-shell .marketplace-category-nav{top:5rem}}
+.marketplace-shell .marketplace-zoom-image{transform-origin:center;cursor:zoom-in}
+@media(hover:hover) and (pointer:fine){.marketplace-shell .group:hover .marketplace-zoom-image{transform:scale(1.12)}}
