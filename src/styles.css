@@ -1491,3 +1491,34 @@ img, video, svg, canvas { max-width: 100%; }
  .marketplace-shell .marketplace-global-footer > div:first-child { gap:.55rem; padding-inline:.75rem; }
  .marketplace-shell .marketplace-global-footer > div:first-child > div:not(:first-child) .grid { font-size:.61rem; }
 }
+
+
+/* Final mobile commerce layout: compact two-column product cards at every phone width. */
+.marketplace-loading-spinner{display:inline-block;width:2.15rem;height:2.15rem;border:3px solid #f2d7e3;border-top-color:#bd245f;border-right-color:#bd245f;border-radius:50%;animation:marketplace-spinner .78s linear infinite}
+@keyframes marketplace-spinner{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.marketplace-loading-spinner{animation:none}}
+@media(max-width:767px){
+ .marketplace-home .marketplace-benefits{display:none}
+ .marketplace-home .marketplace-category-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+ .marketplace-home .marketplace-category-tile{min-height:8.75rem;padding:.85rem;border-radius:1rem;background-position:center}
+ .marketplace-home .marketplace-product-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:.7rem}
+ .marketplace-home .marketplace-product-card{min-width:0;border-radius:.95rem}
+ .marketplace-home .marketplace-product-image{aspect-ratio:1/1.12}
+ .marketplace-home .marketplace-product-information{padding:.7rem .7rem .55rem}
+ .marketplace-home .marketplace-product-information h3{min-height:2.35rem;font-size:.78rem;line-height:1.18rem}
+ .marketplace-home .marketplace-product-information strong{font-size:.9rem}
+ .marketplace-home .marketplace-product-card>div:last-child{gap:.35rem;padding:.55rem}
+ .marketplace-home .marketplace-product-card>div:last-child button,.marketplace-home .marketplace-product-card>div:last-child a{min-width:0;min-height:2.55rem}
+ .marketplace-shell .marketplace-global-footer>div:first-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}
+ .marketplace-shell .marketplace-global-footer>div:first-child>div:first-child{grid-column:1/-1;padding-bottom:.35rem}
+ .marketplace-shell .marketplace-global-footer>div:first-child>div:not(:first-child){min-width:0}
+ .marketplace-shell .marketplace-global-footer>div:first-child>div:not(:first-child) h3{font-size:.62rem;line-height:1.25;letter-spacing:.07em}
+ .marketplace-shell .marketplace-global-footer>div:first-child>div:not(:first-child) .grid{gap:.55rem;font-size:.68rem;line-height:1.4}
+}
+@media(max-width:380px){
+ .marketplace-home .marketplace-product-grid,.marketplace-home .marketplace-category-tiles{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .marketplace-home .marketplace-product-grid{gap:.5rem}
+ .marketplace-home .marketplace-product-information{padding:.58rem}
+ .marketplace-home .marketplace-product-card>div:last-child{padding:.45rem}
+ .marketplace-home .marketplace-product-information h3{font-size:.74rem;line-height:1.1rem}
+}
