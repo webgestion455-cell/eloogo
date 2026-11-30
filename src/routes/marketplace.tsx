@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, BadgeCheck, ChevronRight, Heart, Search, ShoppingBag, Sparkles, Store, Truck, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Heart, Search, ShoppingBag, Sparkles, Store, Truck, ShieldCheck, Zap } from "lucide-react";
 import { marketplaceGuestToken } from "@/modules/marketplace/guest";
 
 type LiveProduct = {
@@ -13,7 +13,7 @@ type LiveProduct = {
 type CardProduct = {
   id:string; slug:string; title:string; brand:string; categorySlug:string; categoryName:string;
   currency:string; priceMinor:number; compareAtPriceMinor:number|null; image:string|null;
-  storeName:string; storeSlug:string; badge:string; demo:boolean; live?:LiveProduct;
+  storeName:string; storeSlug:string; badge:string; live:LiveProduct;
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
@@ -22,7 +22,7 @@ function MarketplaceHomePage(){
  const [live,setLive]=useState<LiveProduct[]>([]),[query,setQuery]=useState(()=>typeof window!=="undefined"?new URLSearchParams(window.location.search).get("q")||"":"");
  const [categories,setCategories]=useState<Array<{id:string;slug:string;name_fr?:string;name_en?:string;description_fr?:string}>>([]),[favorites,setFavorites]=useState<string[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState(""),[adding,setAdding]=useState<string|null>(null);
  useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("eloogo_marketplace_favorites")||"[]");if(Array.isArray(saved))setFavorites(saved.filter((x):x is string=>typeof x==="string"));}catch{}let alive=true;void Promise.all([fetch("/api/marketplace/products?limit=48").then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Catalogue indisponible");return d;}),fetch("/api/marketplace/categories").then(async r=>{const d=await r.json();if(!r.ok)throw new Error("Catégories indisponibles");return d;})]).then(([products,cats])=>{if(alive){setLive(Array.isArray(products.items)?products.items:[]);setCategories(Array.isArray(cats.items)?cats.items:[]);}}).catch(()=>{if(alive)setError("Le catalogue est momentanément indisponible. Réessayez dans quelques instants.");}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[]);
- const liveCards:CardProduct[]=live.map(p=>{const category=categories.find(c=>c.id===p.category_id);return {id:p.id,slug:p.slug,title:p.title,brand:p.brand||p.store?.name||"Boutique ElooGo",categorySlug:category?.slug||"",categoryName:category?.name_fr||"",currency:p.currency,priceMinor:p.price_minor,compareAtPriceMinor:p.compare_at_price_minor,image:p.media?.find(m=>m.media_type==="image"&&m.url)?.url||null,storeName:p.store?.name||"Boutique",storeSlug:p.store?.slug||"",badge:"Disponible",demo:false,live:p};});
+ const liveCards:CardProduct[]=live.map(p=>{const category=categories.find(c=>c.id===p.category_id);return {id:p.id,slug:p.slug,title:p.title,brand:p.brand||p.store?.name||"Boutique ElooGo",categorySlug:category?.slug||"",categoryName:category?.name_fr||"",currency:p.currency,priceMinor:p.price_minor,compareAtPriceMinor:p.compare_at_price_minor,image:p.media?.find(m=>m.media_type==="image"&&m.url)?.url||null,storeName:p.store?.name||"Boutique",storeSlug:p.store?.slug||"",badge:"Disponible",live:p};});
  const all=liveCards;
  const visible=useMemo(()=>all.filter(p=>!query.trim()||[p.title,p.brand,p.categoryName,p.storeName].join(" ").toLowerCase().includes(query.trim().toLowerCase())),[all,query]);
  function toggleFavorite(id:string){setFavorites(old=>{const next=old.includes(id)?old.filter(x=>x!==id):[...old,id];try{localStorage.setItem("eloogo_marketplace_favorites",JSON.stringify(next));}catch{}return next;});}
