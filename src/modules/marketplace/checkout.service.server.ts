@@ -88,7 +88,8 @@ export async function retryMarketplacePayment(request:Request,orderNumber:string
  if(order.status==="paid")return {order_number:order.order_number,status:"paid",checkout_url:null};
  if(order.status!=="pending_payment"||order.currency!=="XOF")throw new Error("MARKETPLACE_ORDER_NOT_PAYABLE");
  const key=process.env["FEDAPAY_SECRET_KEY"],webhookSecret=process.env["FEDAPAY_WEBHOOK_SECRET"];
- if(!key||!webhookSecret)throw new Error("MARKETPLACE_PAYMENT_PROVIDER_NOT_CONFIGURED");
+ const methods=await visibleMethods();
+ if(!methods.fedapay||!key||!webhookSecret)throw new Error("MARKETPLACE_PAYMENT_PROVIDER_NOT_CONFIGURED");
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
  const address=order.shipping_address as any;
  const phone=resolveFedaPayPhone(String(address?.phone??""),String(address?.countryCode??""));
