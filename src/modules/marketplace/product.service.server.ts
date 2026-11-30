@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 const productInputSchema = z.object({
   storeId: z.string().uuid(), categoryId: z.string().uuid(),
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$/).min(3).max(100),
-  title: z.string().trim().min(2).max(180), description: z.string().trim().max(20_000).default(""),
+  title: z.string().trim().min(2).max(180), shortDescription: z.string().trim().max(320).default(""), description: z.string().trim().max(20_000).default(""),
   brand: z.string().trim().max(100).optional(), currency: z.string().regex(/^[A-Z]{3}$/),
   priceMinor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   compareAtPriceMinor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
@@ -67,7 +67,7 @@ export async function createMarketplaceProduct(request: Request, input: Marketpl
 
 const productUpdateSchema=z.object({
  categoryId:z.string().uuid(),slug:z.string().trim().toLowerCase().regex(/^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$/).min(3).max(100),
- title:z.string().trim().min(2).max(180),description:z.string().trim().max(20000).default(""),
+ title:z.string().trim().min(2).max(180),shortDescription:z.string().trim().max(320).default(""),description:z.string().trim().max(20000).default(""),
  brand:z.string().trim().max(100).optional(),priceMinor:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
  compareAtPriceMinor:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),condition:z.enum(["new","used","refurbished"])
 });
@@ -83,7 +83,7 @@ export async function updateMarketplaceProduct(request:Request,productId:string,
  if(["suspended","archived"].includes(product.product_status))throw new Error("MARKETPLACE_PRODUCT_NOT_EDITABLE");
  const {data:category,error:categoryError}=await db.from("mp_categories").select("id,enabled").eq("id",parsed.categoryId).maybeSingle();if(categoryError||!category?.enabled)throw new Error("MARKETPLACE_CATEGORY_UNAVAILABLE");
  const nextStatus=product.product_status==="published"?"pending_review":product.product_status;
- const {data:updated,error:updateError}=await db.from("mp_products").update({category_id:parsed.categoryId,slug:parsed.slug,title:parsed.title,description:parsed.description,brand:parsed.brand??null,price_minor:parsed.priceMinor,compare_at_price_minor:parsed.compareAtPriceMinor??null,condition:parsed.condition,product_status:nextStatus,updated_at:new Date().toISOString()}).eq("id",productId).select("id,slug,title,product_status,price_minor,currency").single();
+ const {data:updated,error:updateError}=await db.from("mp_products").update({category_id:parsed.categoryId,slug:parsed.slug,title:parsed.title,short_description:parsed.shortDescription,description:parsed.description,brand:parsed.brand??null,price_minor:parsed.priceMinor,compare_at_price_minor:parsed.compareAtPriceMinor??null,condition:parsed.condition,product_status:nextStatus,updated_at:new Date().toISOString()}).eq("id",productId).select("id,slug,title,product_status,price_minor,currency").single();
  if(updateError)throw new Error("MARKETPLACE_PRODUCT_UPDATE_FAILED");
  return updated;
 }
