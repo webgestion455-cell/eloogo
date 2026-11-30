@@ -75,7 +75,7 @@ export async function getMarketplaceCart(request: Request) {
       available: eligible,
       stockAvailable,
     };
-  });
+  }));
   const subtotalMinor = items.reduce((sum: bigint, item: any) => sum + (item.available ? BigInt(item.lineTotalMinor) : 0n), 0n).toString();
   return { cart, items, subtotalMinor, currency: cart.currency };
 }
