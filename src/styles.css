@@ -2061,3 +2061,14 @@ img, video, svg, canvas { max-width: 100%; }
 @media (min-width:640px) {
  .marketplace-home .marketplace-universe-panel .marketplace-subcategory-tile { min-height:11rem; }
 }
+
+
+/* Subcategory photography — image-led, readable tiles */
+.marketplace-home .marketplace-subcategory-tile { isolation:isolate; border-color:rgb(255 255 255 / .55); box-shadow:0 7px 20px rgb(30 18 30 / .12); }
+.marketplace-home .marketplace-subcategory-photo { z-index:-2; }
+.marketplace-home .marketplace-subcategory-shade { z-index:-1; background:linear-gradient(180deg,rgb(24 16 26 / .04) 15%,rgb(24 16 26 / .16) 42%,rgb(24 16 26 / .82) 100%); }
+.marketplace-home .marketplace-subcategory-tile:focus-visible { outline-offset:4px; }
+.marketplace-shell .marketplace-category-photo-tile { isolation:isolate; }
+@media (max-width:639px) {
+ .marketplace-home .marketplace-subcategory-tile { min-height:0; padding:.75rem; }
+}
