@@ -44,7 +44,7 @@ async function resolveMarketplaceShippingDistances(db:SupabaseClient<any>,cartId
   const seller=sellers.find((s:any)=>s.id===store.seller_account_id);
   const origin=profiles?.find((p:any)=>p.tenant_id===seller?.tenant_id&&Number.isFinite(Number(p.origin_lat))&&Number.isFinite(Number(p.origin_lng)));
   if(!origin)throw new Error("MARKETPLACE_SHIPPING_ORIGIN_MISSING");
-  const coordinates=[Number(origin.origin_lng),Number(origin.origin_lat),destination.longitude,destination.latitude].join(",");
+  const coordinates=[Number(origin.origin_lng)+","+Number(origin.origin_lat),destination.longitude+","+destination.latitude].join(";");
   const response=await fetch("https://router.project-osrm.org/route/v1/driving/"+coordinates+"?overview=false",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(8000)});
   const route=await response.json().catch(()=>null);
   const meters=route?.routes?.[0]?.distance;
