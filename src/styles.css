@@ -2030,3 +2030,34 @@ img, video, svg, canvas { max-width: 100%; }
   .marketplace-shell :where(a,button,input,select,textarea) { transition:none !important; }
   .marketplace-shell .marketplace-loading-spinner { animation:none; }
 }
+
+
+/* Category-first global department directory */
+.marketplace-home .marketplace-universe-directory { isolation:isolate; }
+.marketplace-home .marketplace-universe-panel { scroll-margin-top:8rem; }
+.marketplace-home .marketplace-universe-panel > div:first-child > a { text-decoration:none; }
+.marketplace-home .marketplace-subcategory-tile { min-width:0; aspect-ratio:1/1; }
+.marketplace-home .marketplace-universe-panel .marketplace-subcategory-tile:focus-visible,
+.marketplace-home .marketplace-universe-panel > div:first-child a:focus-visible {
+ outline:3px solid rgb(109 35 77 / .28);outline-offset:3px;
+}
+.marketplace-home .marketplace-universe-panel .marketplace-subcategory-tile:hover {
+ background:linear-gradient(145deg,#fff,#f4e9f1);
+}
+.marketplace-home .marketplace-universe-directory .marketplace-eyebrow {
+ color:#986483;font-size:.68rem;font-weight:850;letter-spacing:.19em;text-transform:uppercase;
+}
+.marketplace-home .marketplace-universe-panel .line-clamp-2 { display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
+@media (max-width:639px) {
+ .marketplace-home .marketplace-universe-directory { padding-inline:.85rem; }
+ .marketplace-home .marketplace-universe-panel { border-radius:1.05rem; }
+ .marketplace-home .marketplace-universe-panel > div:first-child { gap:.55rem; padding:.9rem; }
+ .marketplace-home .marketplace-universe-panel > div:first-child > a > span:first-child { width:2.7rem;height:2.7rem;border-radius:.9rem; }
+ .marketplace-home .marketplace-universe-panel > div:first-child > a > span:nth-child(2) > span:nth-child(2) { font-size:.92rem; }
+ .marketplace-home .marketplace-universe-panel > div:last-child { gap:.8rem; padding:.85rem; }
+ .marketplace-home .marketplace-subcategory-tile { border-radius:.9rem; padding:.7rem; }
+ .marketplace-home .marketplace-subcategory-tile > span:first-child { width:2rem;height:2rem;border-radius:.7rem; }
+}
+@media (min-width:640px) {
+ .marketplace-home .marketplace-universe-panel .marketplace-subcategory-tile { min-height:11rem; }
+}
