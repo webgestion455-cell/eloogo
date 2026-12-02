@@ -16,7 +16,7 @@ async function identity(request:Request,db:SupabaseClient<any>){
 }
 const checkoutSchema=z.object({
  currency:z.literal("XOF"),buyerEmail:z.string().email().max(254),idempotencyKey:z.string().min(16).max(160),
- shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","BF","CI","ML","NE","SN","TG"])}),
+ shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","BF","CI","ML","NE","SN","TG"]),latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}),
  paymentMethod:z.literal("fedapay")
 });
 function transactionObject(payload:any){return payload?.["v1/transaction"]??payload?.transaction??payload;}
