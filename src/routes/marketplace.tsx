@@ -21,14 +21,14 @@ function guestCredential(){return marketplaceGuestToken();}
 function categoryImageUrl(category:{image_url?:string|null}){return category.image_url||null;}
 function recoverCategoryImage(event:React.SyntheticEvent<HTMLImageElement>){event.currentTarget.style.display="none";}
 const holidayCollections=[
- {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Les essentiels des repas de fête"},
- {title:"Jouets éducatifs",kicker:"La magie des enfants",slug:"educational-toys",image:"https://images.unsplash.com/photo-1513883049090-d0b7439799bf?auto=format&fit=crop&w=900&q=88",description:"Des surprises qui font briller les yeux"},
- {title:"Rangement & organisation",kicker:"Une maison bien pensée",slug:"home-storage",image:"https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=900&q=88",description:"Des espaces harmonieux au quotidien"},
- {title:"Art de la table",kicker:"Les belles tablées",slug:"tableware-serving",image:"https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=900&q=88",description:"Recevez avec élégance"},
- {title:"Beauté & parfums",kicker:"Le cadeau raffiné",slug:"beauty-fragrance",image:"https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=900&q=88",description:"Des essentiels à glisser sous le sapin"},
- {title:"Petit électroménager",kicker:"Le quotidien en mieux",slug:"small-appliances",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Des équipements utiles à offrir"},
- {title:"Connectivité & Wi-Fi",kicker:"La surprise moderne",slug:"connectivity-devices",image:"https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=900&q=88",description:"Des idées utiles et connectées"},
- {title:"Sport & mobilité",kicker:"Pour les passionnés",slug:"sports-mobility",image:"https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=900&q=88",description:"L'énergie des bonnes résolutions"}
+ {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",description:"Les essentiels des repas de fête"},
+ {title:"Jouets éducatifs",kicker:"La magie des enfants",slug:"educational-toys",description:"Des surprises qui font briller les yeux"},
+ {title:"Rangement & organisation",kicker:"Une maison bien pensée",slug:"home-storage",description:"Des espaces harmonieux au quotidien"},
+ {title:"Art de la table",kicker:"Les belles tablées",slug:"tableware-serving",description:"Recevez avec élégance"},
+ {title:"Beauté & parfums",kicker:"Le cadeau raffiné",slug:"beauty-fragrance",description:"Des essentiels à glisser sous le sapin"},
+ {title:"Petit électroménager",kicker:"Le quotidien en mieux",slug:"small-appliances",description:"Des équipements utiles à offrir"},
+ {title:"Connectivité & Wi-Fi",kicker:"La surprise moderne",slug:"connectivity-devices",description:"Des idées utiles et connectées"},
+ {title:"Sport & mobilité",kicker:"Pour les passionnés",slug:"sports-mobility",description:"L'énergie des bonnes résolutions"}
 ];
 
 function MarketplaceHomePage(){
@@ -44,6 +44,7 @@ function MarketplaceHomePage(){
  const liveCards:CardProduct[]=live.map(p=>{const category=categories.find(c=>c.id===p.category_id);return {id:p.id,slug:p.slug,title:p.title,brand:p.brand||p.store?.name||"Boutique ElooGo",categorySlug:category?.slug||"",categoryName:category?.name_fr||"",currency:p.currency,priceMinor:p.price_minor,compareAtPriceMinor:p.compare_at_price_minor,image:p.media?.find(m=>m.media_type==="image"&&m.url)?.url||null,storeName:p.store?.name||"Boutique",storeSlug:p.store?.slug||"",badge:"Disponible",live:p};});
  const all=liveCards;
  const parentCategories=useMemo(()=>categories.filter(c=>!c.parent_id).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)),[categories]);
+ const holidayImageBySlug=useMemo(()=>new Map(categories.map(c=>[c.slug,c.image_url||null])),[categories]);
  const childrenByParent=useMemo(()=>categories.reduce((map,c)=>{if(c.parent_id){const list=map.get(c.parent_id)||[];list.push(c);map.set(c.parent_id,list);}return map;},new Map<string,typeof categories>()),[categories]);
 
  const visible=useMemo(()=>all.filter(p=>!query.trim()||[p.title,p.brand,p.categoryName,p.storeName].join(" ").toLowerCase().includes(query.trim().toLowerCase())),[all,query]);
@@ -77,7 +78,7 @@ function MarketplaceHomePage(){
     <button type="button" onClick={()=>{const next=!holidayPaused;setHolidayPaused(next);holidayPauseRef.current=next;holidayManualPauseRef.current=next;if(holidayResumeRef.current!==undefined)window.clearTimeout(holidayResumeRef.current);}} aria-pressed={holidayPaused} className="marketplace-holiday-control inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ded5dd] bg-white px-4 text-xs font-bold text-[#302631] shadow-sm hover:bg-[#f7f2f6]">{holidayPaused?<Play className="h-3.5 w-3.5"/>:<Pause className="h-3.5 w-3.5"/>}{holidayPaused?"Reprendre le défilement":"Mettre en pause"}</button>
    </div>
    <div ref={holidayRailRef} className="marketplace-holiday-rail" onPointerEnter={pauseHoliday} onPointerLeave={resumeHoliday} onPointerDown={pauseHoliday} onPointerUp={resumeHoliday} onPointerCancel={resumeHoliday} onTouchStart={pauseHoliday} onTouchEnd={resumeHoliday} onTouchCancel={resumeHoliday} aria-label="Faites défiler les univers de Noël horizontalement">
-    <div className="marketplace-holiday-track">{[0,1].map(copy=><div key={copy} className="marketplace-holiday-group" aria-hidden={copy===1}>{holidayCollections.map((item,index)=><a key={item.title+"-"+index} href={"/marketplace/categories/"+item.slug} tabIndex={copy===1?-1:0} className="marketplace-holiday-card group"><div className="marketplace-holiday-image"><img src={item.image} alt="" loading={index<4?"eager":"lazy"} decoding="async" draggable={false} onError={e=>{const image=e.currentTarget;if(image.dataset.fallbackApplied==="1"){image.style.display="none";}else{image.dataset.fallbackApplied="1";image.src="https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85";}}}/><span className="marketplace-holiday-image-glow"/></div><div className="marketplace-holiday-card-copy"><span>{item.kicker}</span><strong>{item.title}</strong><small>{item.description}</small></div><span className="marketplace-holiday-arrow" aria-hidden="true"><ArrowUpRight className="h-4 w-4"/></span></a>)}</div>)}</div>
+    <div className="marketplace-holiday-track">{[0,1].map(copy=><div key={copy} className="marketplace-holiday-group" aria-hidden={copy===1}>{holidayCollections.map((item,index)=><a key={item.title+"-"+index} href={"/marketplace/categories/"+item.slug} tabIndex={copy===1?-1:0} className="marketplace-holiday-card group"><div className="marketplace-holiday-image">{holidayImageBySlug.get(item.slug)?<img src={holidayImageBySlug.get(item.slug)!} alt={item.title} loading={index<4?"eager":"lazy"} decoding="async" draggable={false} onError={recoverCategoryImage}/>:<span className="grid h-full w-full place-items-center bg-[#eee8ed] text-center text-xs font-semibold text-[#6d234d]">Sélection {item.title}</span>}<span className="marketplace-holiday-image-glow"/></div><div className="marketplace-holiday-card-copy"><span>{item.kicker}</span><strong>{item.title}</strong><small>{item.description}</small></div><span className="marketplace-holiday-arrow" aria-hidden="true"><ArrowUpRight className="h-4 w-4"/></span></a>)}</div>)}</div>
    </div>
    <p className="mt-3 text-[11px] font-medium text-zinc-400">Faites glisser les cartes pour explorer · Touchez une carte pour découvrir ses produits</p>
   </section>
