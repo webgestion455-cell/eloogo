@@ -2115,3 +2115,66 @@ img, video, svg, canvas { max-width: 100%; }
   min-width: 0;
   overflow: visible;
 }
+
+
+/* Premium Christmas discovery rail — touch-first, reduced-motion aware. */
+.marketplace-home .marketplace-cart-link {
+  width:2.85rem;height:2.85rem;min-height:2.85rem;padding:0;
+  border:1px solid #ded9df;border-radius:.95rem;background:#fff;
+  color:#28232b;box-shadow:0 2px 8px rgb(25 20 28 / .055);
+}
+.marketplace-home .marketplace-cart-link:hover {
+  border-color:#c9c2ca;background:#f6f4f6;color:#28232b;
+  box-shadow:0 5px 14px rgb(25 20 28 / .09);transform:translateY(-1px);
+}
+.marketplace-home .marketplace-cart-link svg { color:#28232b; }
+.marketplace-home .marketplace-cart-link .marketplace-count-badge { border:2px solid #fff;background:#27232b;color:#fff; }
+.marketplace-home .marketplace-holiday-section { perspective:1400px; }
+.marketplace-home .marketplace-holiday-kicker { color:#9b7651;font-size:.67rem;font-weight:900;letter-spacing:.2em; }
+.marketplace-home .marketplace-holiday-rail {
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;
+  touch-action:pan-x;-webkit-overflow-scrolling:touch;cursor:grab;
+}
+.marketplace-home .marketplace-holiday-rail::-webkit-scrollbar { display:none; }
+.marketplace-home .marketplace-holiday-rail:active { cursor:grabbing; }
+.marketplace-home .marketplace-holiday-track { display:flex;width:max-content;will-change:scroll-position; }
+.marketplace-home .marketplace-holiday-group { display:flex;flex:none;gap:1rem;padding-right:1rem; }
+.marketplace-home .marketplace-holiday-card {
+  position:relative;display:flex;flex:none;width:clamp(15.5rem,25vw,20rem);min-height:18.5rem;
+  flex-direction:column;overflow:hidden;border:1px solid rgb(255 255 255 / .72);
+  border-radius:1.35rem;background:#fff;box-shadow:0 12px 30px rgb(36 24 34 / .11);
+  transform:translateZ(0);transform-style:preserve-3d;
+  transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s,border-color .3s;
+}
+.marketplace-home .marketplace-holiday-card:hover {
+  z-index:2;transform:translateY(-7px) rotateX(2deg) rotateY(-2deg) scale(1.015);
+  border-color:#d9c4d0;box-shadow:0 24px 42px rgb(36 24 34 / .19);
+}
+.marketplace-home .marketplace-holiday-image { position:relative;height:12.3rem;overflow:hidden;background:#eee8ed; }
+.marketplace-home .marketplace-holiday-image img {
+  display:block;width:100%;height:100%;object-fit:cover;object-position:center;
+  transition:transform .8s cubic-bezier(.2,.8,.2,1),filter .6s;
+}
+.marketplace-home .marketplace-holiday-card:hover .marketplace-holiday-image img { transform:scale(1.09);filter:saturate(1.08); }
+.marketplace-home .marketplace-holiday-image-glow { position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgb(25 18 25 / .16));pointer-events:none; }
+.marketplace-home .marketplace-holiday-card-copy { display:flex;flex:1;flex-direction:column;padding:1rem 3.1rem 1.1rem 1.1rem; }
+.marketplace-home .marketplace-holiday-card-copy span { color:#a17a55;font-size:.62rem;font-weight:850;letter-spacing:.12em;text-transform:uppercase; }
+.marketplace-home .marketplace-holiday-card-copy strong { margin-top:.35rem;color:#29212b;font-size:1.13rem;font-weight:850;letter-spacing:-.025em; }
+.marketplace-home .marketplace-holiday-card-copy small { margin-top:.3rem;color:#827985;font-size:.72rem;line-height:1.45; }
+.marketplace-home .marketplace-holiday-arrow {
+  position:absolute;right:1rem;bottom:1.15rem;display:grid;width:2rem;height:2rem;
+  place-items:center;border:1px solid #e8e1e7;border-radius:50%;background:#faf8fa;color:#51434f;
+  transition:transform .3s,background .3s,color .3s;
+}
+.marketplace-home .marketplace-holiday-card:hover .marketplace-holiday-arrow { transform:translate(2px,-2px);background:#29212b;color:#fff; }
+@media (max-width:640px) {
+  .marketplace-home .marketplace-holiday-section { padding-inline:.85rem; }
+  .marketplace-home .marketplace-holiday-heading { align-items:flex-start; }
+  .marketplace-home .marketplace-holiday-card { width:74vw;min-height:17rem;border-radius:1.1rem; }
+  .marketplace-home .marketplace-holiday-image { height:10.8rem; }
+  .marketplace-home .marketplace-holiday-group { gap:.75rem;padding-right:.75rem; }
+  .marketplace-home .marketplace-cart-link { width:2.55rem;height:2.55rem;min-height:2.55rem; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .marketplace-home .marketplace-holiday-card,.marketplace-home .marketplace-holiday-card img,.marketplace-home .marketplace-holiday-arrow { transition:none!important; }
+}
