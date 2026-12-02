@@ -1619,3 +1619,101 @@ img, video, svg, canvas { max-width: 100%; }
  .marketplace-shell .marketplace-checkout-page{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
  .marketplace-shell .marketplace-favorites-grid{gap:1.15rem .8rem}
 }
+
+
+/* ElooGo Marketplace — cohesive commerce UI finish */
+.marketplace-shell { color: #211b22; }
+.marketplace-shell :where(button,a,input,select,textarea) { -webkit-tap-highlight-color: transparent; }
+.marketplace-shell :where(input,select,textarea) {
+  color: #241d25; background-color: #fff; border: 1px solid #d9d3da;
+  border-radius: .8rem; min-height: 3rem; padding: .72rem .9rem;
+  font: inherit; font-size: .92rem; line-height: 1.35;
+  box-shadow: 0 1px 2px rgb(31 20 31 / .035);
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.marketplace-shell :where(input,select,textarea)::placeholder { color: #918894; opacity: 1; }
+.marketplace-shell :where(input,select,textarea):hover { border-color: #b8aeb9; }
+.marketplace-shell :where(input,select,textarea):focus {
+  outline: none; border-color: #8c3566; box-shadow: 0 0 0 3px rgb(140 53 102 / .13);
+}
+.marketplace-shell :where(input,select,textarea):disabled { background: #f2eff2; color: #827984; cursor: not-allowed; }
+.marketplace-checkout-page { background: #f7f5f7 !important; color: #241d25; }
+.marketplace-checkout-page > header { position: sticky; top: 0; z-index: 45; box-shadow: 0 4px 18px rgb(35 20 35 / .055); }
+.marketplace-checkout-page > div { padding-top: clamp(1.25rem,3vw,2.5rem); padding-bottom: 4rem; }
+.marketplace-checkout-page .checkout-section,
+.marketplace-checkout-page form:not([hidden]) {
+  margin-top: 1rem; padding: clamp(1rem,2.3vw,1.55rem);
+  border: 1px solid #e5dfe6; border-radius: 1.15rem; background: #fff;
+  box-shadow: 0 5px 22px rgb(40 22 39 / .045);
+}
+.marketplace-checkout-page .checkout-section > h2 { font-size: 1rem; font-weight: 800; }
+.marketplace-checkout-page label {
+  display: block; color: #302832; font-size: .83rem; font-weight: 750; line-height: 1.45;
+}
+.marketplace-checkout-page label > input,
+.marketplace-checkout-page label > select,
+.marketplace-checkout-page label > textarea {
+  display: block; width: 100%; margin-top: .55rem; min-height: 3.15rem;
+  border: 1.5px solid #cfc6d0; border-radius: .85rem; background: #fff;
+  padding: .8rem .95rem; color: #211b22; font-size: .94rem; font-weight: 500;
+  box-shadow: inset 0 1px 2px rgb(30 20 30 / .025), 0 1px 2px rgb(30 20 30 / .035);
+}
+.marketplace-checkout-page label > input:focus,
+.marketplace-checkout-page label > select:focus,
+.marketplace-checkout-page label > textarea:focus {
+  border-color: #87345f; box-shadow: 0 0 0 3px rgb(135 52 95 / .14);
+}
+.marketplace-checkout-page form > .rounded-xl.bg-zinc-50 { border: 1px solid #eee6ed; background: #faf7fa; color: #554b57; }
+.marketplace-checkout-page form > button[type="submit"] {
+  min-height: 3.25rem; border-radius: .9rem; background: linear-gradient(110deg,#70264f,#923b70);
+  box-shadow: 0 8px 20px rgb(112 38 79 / .2); transition: transform .18s ease, box-shadow .18s ease;
+}
+.marketplace-checkout-page form > button[type="submit"]:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 11px 24px rgb(112 38 79 / .25); }
+.marketplace-checkout-page aside > div:first-child { border-color: #e5dfe6; border-radius: 1.15rem; box-shadow: 0 8px 26px rgb(40 22 39 / .055); }
+.marketplace-checkout-page aside > div:first-child > div:first-child { background: linear-gradient(110deg,#fff,#fcf8fb); }
+.marketplace-checkout-page aside > div:last-child { border-color: #e5dfe6; background: #fff; }
+.marketplace-checkout-page .grid.grid-cols-3 > div { line-height: 1.35; }
+.marketplace-cart-page { background: #f7f5f7 !important; }
+.marketplace-cart-page > header { position: sticky; top: 0; z-index: 40; box-shadow: 0 4px 18px rgb(35 20 35 / .05); }
+.marketplace-cart-page > div > div.grid { border-color: #e5dfe6; border-radius: 1.2rem; box-shadow: 0 8px 28px rgb(40 22 39 / .055); }
+.marketplace-cart-page article { min-width: 0; }
+.marketplace-cart-page article a { text-decoration: none; }
+.marketplace-cart-page article button { transition: background .16s ease, color .16s ease, border-color .16s ease; }
+.marketplace-cart-page article button:focus-visible,
+.marketplace-cart-page a:focus-visible { outline: 3px solid rgb(135 52 95 / .3); outline-offset: 2px; }
+.marketplace-cart-page article .inline-flex.h-9 { border-color: #dcd4dd; background: #fff; }
+.marketplace-cart-page article .inline-flex.h-9 button { min-width: 2.5rem; }
+.marketplace-cart-page aside { background: #fbf9fb; }
+.marketplace-cart-page aside a[href="/marketplace/checkout"] {
+  min-height: 3.2rem; border-radius: .9rem; background: linear-gradient(110deg,#70264f,#923b70);
+  box-shadow: 0 8px 20px rgb(112 38 79 / .18);
+}
+.marketplace-home .marketplace-category-tiles > a { min-height: 8rem; border-radius: 1.1rem; box-shadow: 0 5px 18px rgb(30 20 30 / .045); }
+.marketplace-home .marketplace-product-card {
+  border-color: #e9e3ea !important; border-radius: 1.1rem !important;
+  box-shadow: 0 4px 18px rgb(30 20 30 / .055) !important;
+}
+.marketplace-home .marketplace-product-card:hover { border-color: #d7c3d2 !important; box-shadow: 0 14px 30px rgb(50 25 48 / .11) !important; }
+.marketplace-home .marketplace-product-image { background: #f3eff3; }
+.marketplace-home .marketplace-product-information { display: flex; flex-direction: column; min-height: 8.5rem; }
+.marketplace-home .marketplace-product-card .marketplace-add-button { min-height: 2.7rem; border-radius: .8rem; }
+.marketplace-home .marketplace-global-footer a { transition: color .15s ease; }
+.marketplace-home .marketplace-global-footer a:hover { color: #e6a8cc; }
+.sonner-toaster { z-index: 9999 !important; }
+@media (max-width: 640px) {
+  .marketplace-checkout-page > div { padding: 1rem .85rem calc(6rem + env(safe-area-inset-bottom)); }
+  .marketplace-checkout-page .checkout-section,
+  .marketplace-checkout-page form:not([hidden]) { border-radius: 1rem; padding: 1rem; }
+  .marketplace-checkout-page label > input,
+  .marketplace-checkout-page label > select,
+  .marketplace-checkout-page label > textarea { min-height: 3.2rem; font-size: 16px; }
+  .marketplace-checkout-page aside { position: static; }
+  .marketplace-cart-page > div { padding: 1.25rem .85rem calc(6rem + env(safe-area-inset-bottom)); }
+  .marketplace-cart-page > div > div.grid { border-radius: 1rem; }
+  .marketplace-cart-page article { grid-template-columns: 5.25rem minmax(0,1fr); gap: .75rem; }
+  .marketplace-cart-page article .marketplace-cart-thumb { min-height: 5.25rem; }
+  .marketplace-cart-page article .col-span-2 { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-shell :where(input,select,textarea,button,a) { transition: none !important; }
+}
