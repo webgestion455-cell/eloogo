@@ -2072,3 +2072,13 @@ img, video, svg, canvas { max-width: 100%; }
 @media (max-width:639px) {
  .marketplace-home .marketplace-subcategory-tile { min-height:0; padding:.75rem; }
 }
+
+
+/* Minimal image-first category cards */
+.marketplace-home .marketplace-universe-panel { border-radius:1rem; box-shadow:none; }
+.marketplace-home .marketplace-universe-panel > div:first-child { background:#fff; }
+.marketplace-home .marketplace-subcategory-item { display:block; min-width:0; text-decoration:none; }
+.marketplace-home .marketplace-subcategory-tile { isolation:isolate; }
+.marketplace-home .marketplace-subcategory-item img { display:block; }
+.marketplace-shell .marketplace-subcategory-item:focus-visible { outline:3px solid rgb(109 35 77 / .28); outline-offset:3px; border-radius:.8rem; }
+.marketplace-shell .marketplace-subcategory-item > span:last-child { overflow-wrap:anywhere; }
