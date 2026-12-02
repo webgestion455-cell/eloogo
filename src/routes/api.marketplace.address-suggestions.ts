@@ -19,7 +19,7 @@ export const Route=createFileRoute("/api/marketplace/address-suggestions")({
     const line1=[house,street||name].filter(Boolean).join(" ").trim();
     const label=[line1,city,region,countryName].filter(Boolean).join(", ");
     if(!line1||!label)return [];
-    return [{label,line1,city,region,postalCode,countryCode:countryCode||country}];
+    const coordinates=Array.isArray((feature as any).geometry?.coordinates)?(feature as any).geometry.coordinates as number[]:[];\n    const longitude=Number(coordinates[0]),latitude=Number(coordinates[1]);\n    if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return [];\n    return [{label,line1,city,region,postalCode,countryCode:countryCode||country,latitude,longitude}];
    });
    const unique=[...new Map(suggestions.map(s=>[s.label.toLowerCase(),s])).values()].slice(0,6);
    return Response.json({suggestions:unique},{headers:{"Cache-Control":"public,max-age=300,stale-while-revalidate=600","Vary":"Accept"}});
