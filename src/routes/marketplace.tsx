@@ -18,7 +18,7 @@ type CardProduct = {
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
-function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){const seed=encodeURIComponent("eloogo-category-"+category.slug);return "https://picsum.photos/seed/"+seed+"/720/720";}
+function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){const subject=(category.name_en||category.name_fr||category.slug).replace(/[&/]+/g," ").replace(/\s+/g," ").trim();let lock=0;for(let i=0;i<category.slug.length;i++)lock=(lock*31+category.slug.charCodeAt(i))>>>0;return "https://loremflickr.com/720/720/"+encodeURIComponent(subject)+"?lock="+(lock%100000);}
 const holidayCollections=[
  {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Les essentiels des repas de fête"},
  {title:"Jouets éducatifs",kicker:"La magie des enfants",slug:"educational-toys",image:"https://images.unsplash.com/photo-1513883049090-d0b7439799bf?auto=format&fit=crop&w=900&q=88",description:"Des surprises qui font briller les yeux"},
