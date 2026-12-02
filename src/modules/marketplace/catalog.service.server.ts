@@ -61,7 +61,18 @@ export async function listMarketplaceCategories() {
     console.error("[marketplace/catalog] category query failed", error);
     throw new Error("MARKETPLACE_CATEGORIES_UNAVAILABLE");
   }
-  return data ?? [];
+  const categories = data ?? [];
+  const { data: images, error: imageError } = await db.from("mp_category_images")
+    .select("category_id,public_url");
+  if (imageError) {
+    console.error("[marketplace/catalog] category image lookup failed", imageError);
+    throw new Error("MARKETPLACE_CATEGORY_IMAGES_UNAVAILABLE");
+  }
+  const imageByCategory = new Map((images ?? []).map((image: any) => [image.category_id, image.public_url]));
+  return categories.map((category: any) => ({
+    ...category,
+    image_url: imageByCategory.get(category.id) ?? null,
+  }));
 }
 
 export async function getMarketplaceProductBySlug(slug: string) {
