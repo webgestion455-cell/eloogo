@@ -18,30 +18,24 @@ type CardProduct = {
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
-const CATEGORY_PHOTOS:[RegExp,string][]=[
- [/tableware|serving|dining|cutlery|dish|plate|glass|vaisselle|cuisine|cookware|kitchen/,"photo-1414235077428-338989a2e8c0"],
- [/beauty|fragrance|perfume|cosmetic|makeup|skincare|beaute|parfum/,"photo-1596462502278-27bfdc403348"],
- [/fashion|clothing|apparel|dress|shoes|sneaker|mode|vetement|chaussure/,"photo-1529139574466-a303027c1d8b"],
- [/phone|mobile|computer|laptop|electronic|audio|camera|gaming|connect|tech|informatique|electronique/,"photo-1518770660439-4636190af475"],
- [/furniture|sofa|bedroom|decor|lighting|home|maison|meuble|decoration/,"photo-1505693416388-ac5ce068fe85"],
- [/toy|game|baby|child|jouet|enfant|bebe/,"photo-1596461404969-9ae70f2830c1"],
- [/sport|fitness|outdoor|bike|mobility|sports|velo|mobilite/,"photo-1517836357463-d25dfeac3438"],
- [/book|stationery|office|school|education|livre|bureau|papeterie|ecole/,"photo-1497366754035-f200968a6e72"],
- [/garden|plant|flower|outdoor|jardin|plante/,"photo-1416879595882-3373a0480b5b"],
- [/food|grocery|drink|fruit|aliment|epicerie/,"photo-1546069901-ba9599a7e63c"],
- [/jewel|watch|accessor|bijou|montre/,"photo-1515562141207-7a88fb7ce338"],
- [/car|auto|motor|vehicle|automobile/,"photo-1492144534655-ae79c964c9d7"]
-];
-function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){
- const subject=(category.slug+" "+(category.name_en||"")+" "+(category.name_fr||"")).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- const photo=CATEGORY_PHOTOS.find(([pattern])=>pattern.test(subject))?.[1]||"photo-1490481651871-ab68de25d43d";
- return "https://images.unsplash.com/"+photo+"?auto=format&fit=crop&w=720&q=85";
+function categoryImageLock(slug:string){
+ let hash=2166136261;
+ for(let i=0;i<slug.length;i++){hash^=slug.charCodeAt(i);hash=Math.imul(hash,16777619);}
+ return (hash>>>0)%2147483000+1;
 }
-const CATEGORY_IMAGE_FALLBACK="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=720&q=80";
+function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){
+ const title=(category.name_fr||category.name_en||category.slug).trim();
+ const query=encodeURIComponent(title.replace(/[&/]+/g," ").replace(/\s+/g," "));
+ return "https://loremflickr.com/720/720/"+query+"?lock="+categoryImageLock(category.slug);
+}
 function recoverCategoryImage(event:React.SyntheticEvent<HTMLImageElement>){
  const image=event.currentTarget;
  if(image.dataset.fallbackApplied==="1"){image.style.display="none";return;}
- image.dataset.fallbackApplied="1";image.src=CATEGORY_IMAGE_FALLBACK;
+ image.dataset.fallbackApplied="1";
+ const slug=image.dataset.categorySlug||image.alt||"category";
+ const title=image.alt||slug;
+ const query=encodeURIComponent(title.replace(/[&/]+/g," ").replace(/\s+/g," "));
+ image.src="https://loremflickr.com/720/720/"+query+"?lock="+(categoryImageLock(slug)+1);
 }
 const holidayCollections=[
  {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Les essentiels des repas de fête"},
@@ -112,7 +106,7 @@ function MarketplaceHomePage(){
      <a href={"/marketplace/categories/"+parent.slug} className="min-w-0 text-sm font-bold text-[#281f29] sm:text-base">{parent.name_fr||parent.name_en||parent.slug}</a>
      <a href={"/marketplace/categories/"+parent.slug} aria-label={"Voir toutes les sous-catégories de "+(parent.name_fr||parent.name_en||parent.slug)} className="shrink-0 text-xs font-semibold text-[#6d234d]">Tout voir <ArrowUpRight className="ml-1 inline h-3.5 w-3.5"/></a>
     </div>
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]"><img src={categoryImageUrl(child)} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={recoverCategoryImage}/></span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]"><img src={categoryImageUrl(child)} data-category-slug={child.slug} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={recoverCategoryImage}/></span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
    </section>})}</div>
   </section>
   <section id="marketplace-products" className="mx-auto max-w-[1440px] scroll-mt-32 px-4 pb-16 pt-8 sm:px-6 lg:px-8"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="marketplace-eyebrow">La sélection ElooGo</p><h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{query?"Résultats de recherche":"Des trouvailles qui font la différence"}</h2><p className="mt-2 text-sm text-muted-foreground">{loading?"Chargement du catalogue…":visible.length+" article(s) à découvrir"}</p></div></div>
