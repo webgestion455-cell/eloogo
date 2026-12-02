@@ -20,13 +20,13 @@ const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-
 function guestCredential(){return marketplaceGuestToken();}
 function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){const seed=encodeURIComponent("eloogo-category-"+category.slug);return "https://picsum.photos/seed/"+seed+"/720/720";}
 const holidayCollections=[
- {title:"Idées cadeaux",kicker:"À offrir avec le cœur",slug:"tableware-serving",image:"https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=900&q=88",description:"De belles attentions pour chaque occasion"},
- {title:"Jouets & jeux",kicker:"La magie des enfants",slug:"educational-toys",image:"https://images.unsplash.com/photo-1513883049090-d0b7439799bf?auto=format&fit=crop&w=900&q=88",description:"Des surprises qui font briller les yeux"},
- {title:"Maison festive",kicker:"L'art de recevoir",slug:"home-storage",image:"https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=900&q=88",description:"Un intérieur prêt pour les fêtes"},
+ {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Les essentiels des repas de fête"},
+ {title:"Jouets éducatifs",kicker:"La magie des enfants",slug:"educational-toys",image:"https://images.unsplash.com/photo-1513883049090-d0b7439799bf?auto=format&fit=crop&w=900&q=88",description:"Des surprises qui font briller les yeux"},
+ {title:"Rangement & organisation",kicker:"Une maison bien pensée",slug:"home-storage",image:"https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=900&q=88",description:"Des espaces harmonieux au quotidien"},
  {title:"Art de la table",kicker:"Les belles tablées",slug:"tableware-serving",image:"https://images.unsplash.com/photo-1515003197210-e0cd7184f8b5?auto=format&fit=crop&w=900&q=88",description:"Recevez avec élégance"},
  {title:"Beauté & parfums",kicker:"Le cadeau raffiné",slug:"beauty-fragrance",image:"https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=900&q=88",description:"Des essentiels à glisser sous le sapin"},
- {title:"Cuisine & convivialité",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Tout pour les moments gourmands"},
- {title:"Tech & gadgets",kicker:"La surprise moderne",slug:"connectivity-devices",image:"https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=900&q=88",description:"Des idées utiles et connectées"},
+ {title:"Petit électroménager",kicker:"Le quotidien en mieux",slug:"small-appliances",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Des équipements utiles à offrir"},
+ {title:"Connectivité & Wi-Fi",kicker:"La surprise moderne",slug:"connectivity-devices",image:"https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=900&q=88",description:"Des idées utiles et connectées"},
  {title:"Sport & mobilité",kicker:"Pour les passionnés",slug:"sports-mobility",image:"https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=900&q=88",description:"L'énergie des bonnes résolutions"}
 ];
 
