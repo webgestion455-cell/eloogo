@@ -18,24 +18,25 @@ type CardProduct = {
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
-function categoryImageLock(slug:string){
- let hash=2166136261;
- for(let i=0;i<slug.length;i++){hash^=slug.charCodeAt(i);hash=Math.imul(hash,16777619);}
- return (hash>>>0)%2147483000+1;
-}
-function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){
+function categoryImageArtwork(category:{slug:string;name_fr?:string;name_en?:string}){
  const title=(category.name_fr||category.name_en||category.slug).trim();
- const query=encodeURIComponent(title.replace(/[&/]+/g," ").replace(/\s+/g," "));
- return "https://loremflickr.com/720/720/"+query+"?lock="+categoryImageLock(category.slug);
+ let hash=2166136261;
+ for(let i=0;i<category.slug.length;i++){hash^=category.slug.charCodeAt(i);hash=Math.imul(hash,16777619);}
+ const palettes=[["#f4e9df","#d9a77b","#75472f"],["#e6edf3","#9db8cc","#36566f"],["#f2e7ed","#d8a9bd","#77445e"],["#e8eee4","#a9c09b","#486344"],["#f3eddb","#d8c17f","#74602b"],["#e9e6f4","#b7add8","#514675"]];
+ const palette=palettes[(hash>>>0)%palettes.length];
+ const normalized=title.toLocaleLowerCase("fr");
+ const symbols:[RegExp,string][]=[[/téléphone|ordinateur|tablette|électron|informat|gaming|réseau|audio|vidéo|photo|tech|connect/i,"▣"],[/chauss|vêtement|mode|sac|bijou|montre|lunette|accessoire/i,"◇"],[/maison|meuble|canapé|literie|linge|déco|rangement|luminaire|table|cuisine|jardin/i,"⌂"],[/beauté|parfum|maquillage|soin|coiff|hygiène/i,"✦"],[/jouet|bébé|enfant|poupée|éducatif|jeu/i,"✿"],[/sport|vélo|mobilité|auto|moto|voyage/i,"➤"],[/aliment|fruit|légume|boisson|épicerie|pâtisserie/i,"✣"],[/livre|papeterie|bureau|écriture/i,"▤"],[/animal|chien|chat|pêche/i,"❋"],[/outil|bricolage|construction|industrie/i,"⚒"]];
+ const symbol=symbols.find(([pattern])=>pattern.test(normalized))?.[1]||"✧";
+ const safeTitle=title.replace(/[&<>\"]/g," ").slice(0,30);
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+palette[0]+'"/><stop offset="1" stop-color="'+palette[1]+'"/></linearGradient><radialGradient id="r"><stop stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="720" height="720" fill="url(#g)"/><circle cx="585" cy="135" r="260" fill="url(#r)"/><circle cx="360" cy="315" r="174" fill="#fff" fill-opacity=".42"/><circle cx="360" cy="315" r="142" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3"/><path d="M90 570 Q360 475 630 570" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/><text x="360" y="385" text-anchor="middle" font-family="Arial,sans-serif" font-size="190" font-weight="500" fill="'+palette[2]+'">'+symbol+'</text><text x="360" y="630" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="700" letter-spacing="2" fill="'+palette[2]+'">'+safeTitle.replace(/&/g,"&amp;")+'</text></svg>';
+ return 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg);
 }
+function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){return categoryImageArtwork(category);}
 function recoverCategoryImage(event:React.SyntheticEvent<HTMLImageElement>){
  const image=event.currentTarget;
- if(image.dataset.fallbackApplied==="1"){image.style.display="none";return;}
+ if(image.dataset.fallbackApplied==="1")return;
  image.dataset.fallbackApplied="1";
- const slug=image.dataset.categorySlug||image.alt||"category";
- const title=image.alt||slug;
- const query=encodeURIComponent(title.replace(/[&/]+/g," ").replace(/\s+/g," "));
- image.src="https://loremflickr.com/720/720/"+query+"?lock="+(categoryImageLock(slug)+1);
+ image.src=categoryImageArtwork({slug:image.dataset.categorySlug||"category",name_fr:image.alt||"Catégorie"});
 }
 const holidayCollections=[
  {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Les essentiels des repas de fête"},
