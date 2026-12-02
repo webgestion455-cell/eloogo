@@ -16,11 +16,43 @@ async function identity(request:Request,db:SupabaseClient<any>){
 }
 const checkoutSchema=z.object({
  currency:z.literal("XOF"),buyerEmail:z.string().email().max(254),idempotencyKey:z.string().min(16).max(160),
- shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","TG","CI","SN"])}),
+ shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","BF","CI","ML","NE","SN","TG"])}),
  paymentMethod:z.literal("fedapay")
 });
 function transactionObject(payload:any){return payload?.["v1/transaction"]??payload?.transaction??payload;}
 function tokenObject(payload:any){return payload?.["v1/token"]??payload?.token??payload;}
+async function resolveMarketplaceShippingDistances(db:SupabaseClient<any>,cartId:string,destination:{latitude:number;longitude:number}){
+ const {data:lines,error:linesError}=await db.from("mp_cart_items").select("variant_id").eq("cart_id",cartId);
+ if(linesError||!lines?.length)throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");
+ const variantIds=[...new Set(lines.map((line:any)=>line.variant_id).filter(Boolean))];
+ const {data:variants,error:variantsError}=await db.from("mp_product_variants").select("id,product_id").in("id",variantIds);
+ if(variantsError||!variants?.length)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
+ const productIds=[...new Set(variants.map((v:any)=>v.product_id))];
+ const {data:products,error:productsError}=await db.from("mp_products").select("id,store_id").in("id",productIds);
+ if(productsError||!products?.length)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
+ const storeIds=[...new Set(products.map((p:any)=>p.store_id))];
+ const {data:stores,error:storesError}=await db.from("mp_stores").select("id,seller_account_id").in("id",storeIds);
+ if(storesError||!stores?.length)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
+ const sellerIds=[...new Set(stores.map((s:any)=>s.seller_account_id))];
+ const {data:sellers,error:sellersError}=await db.from("mp_seller_accounts").select("id,tenant_id").in("id",sellerIds);
+ if(sellersError||!sellers?.length)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
+ const tenantIds=[...new Set(sellers.map((s:any)=>s.tenant_id).filter(Boolean))];
+ const {data:profiles,error:profilesError}=await db.from("delivery_profiles").select("tenant_id,origin_lat,origin_lng").in("tenant_id",tenantIds);
+ if(profilesError)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
+ const distances:Record<string,number>={};
+ for(const store of stores){
+  const seller=sellers.find((s:any)=>s.id===store.seller_account_id);
+  const origin=profiles?.find((p:any)=>p.tenant_id===seller?.tenant_id&&Number.isFinite(Number(p.origin_lat))&&Number.isFinite(Number(p.origin_lng)));
+  if(!origin)throw new Error("MARKETPLACE_SHIPPING_ORIGIN_MISSING");
+  const coordinates=[Number(origin.origin_lng),Number(origin.origin_lat),destination.longitude,destination.latitude].join(",");
+  const response=await fetch("https://router.project-osrm.org/route/v1/driving/"+coordinates+"?overview=false",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(8000)});
+  const route=await response.json().catch(()=>null);
+  const meters=route?.routes?.[0]?.distance;
+  if(!response.ok||!Number.isFinite(meters)||meters<=0)throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");
+  distances[store.id]=meters/1000;
+ }
+ return distances;
+}
 export async function createMarketplaceCheckout(request:Request,input:unknown){
  const v=checkoutSchema.parse(input),db=await admin(),buyer=await identity(request,db);
  if(buyer.buyerId&&buyer.email?.toLowerCase()!==v.buyerEmail.toLowerCase())throw new Error("MARKETPLACE_BUYER_EMAIL_MISMATCH");
@@ -39,9 +71,9 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  if(cartError)throw new Error("MARKETPLACE_CART_LOOKUP_FAILED");if(!cart)throw new Error("MARKETPLACE_CART_EMPTY");if(cart.currency!==v.currency)throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");
  const {data:items,error:itemError}=await db.from("mp_cart_items").select("id,quantity").eq("cart_id",cart.id);
  if(itemError)throw new Error("MARKETPLACE_CART_ITEMS_LOOKUP_FAILED");if(!items?.length)throw new Error("MARKETPLACE_CART_EMPTY");
- const address=buyer.guestHash?{...v.shippingAddress,guestTokenHash:buyer.guestHash}:v.shippingAddress;
+ const shippingDistancesKm=await resolveMarketplaceShippingDistances(db,cart.id,{latitude:v.shippingAddress.latitude,longitude:v.shippingAddress.longitude});\n const address=buyer.guestHash?{...v.shippingAddress,guestTokenHash:buyer.guestHash,shippingDistancesKm}:{...v.shippingAddress,shippingDistancesKm};
  const {data:order,error:rpcError}=await db.rpc("mp_create_checkout_order",{p_buyer_user_id:buyer.buyerId,p_buyer_email:v.buyerEmail,p_cart_id:cart.id,p_currency:v.currency,p_idempotency_key:v.idempotencyKey,p_shipping_address:address,p_payment_provider:"fedapay"});
- if(rpcError||!order){const message=rpcError?.message||"";if(message.includes("guest_access"))throw new Error("MARKETPLACE_GUEST_TOKEN_REQUIRED");if(message.includes("commission"))throw new Error("MARKETPLACE_COMMISSION_NOT_CONFIGURED");if(message.includes("shipping_rate"))throw new Error("MARKETPLACE_SHIPPING_RATE_MISSING");if(message.includes("stock"))throw new Error("MARKETPLACE_INSUFFICIENT_STOCK");if(message.includes("country"))throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");if(message.includes("currency"))throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");console.error("[marketplace/checkout] order transaction failed",rpcError);throw new Error("MARKETPLACE_CHECKOUT_FAILED");}
+ if(rpcError||!order){const message=rpcError?.message||"";if(message.includes("guest_access"))throw new Error("MARKETPLACE_GUEST_TOKEN_REQUIRED");if(message.includes("commission"))throw new Error("MARKETPLACE_COMMISSION_NOT_CONFIGURED");if(message.includes("shipping_rate"))throw new Error("MARKETPLACE_SHIPPING_RATE_MISSING");if(message.includes("shipping_origin"))throw new Error("MARKETPLACE_SHIPPING_ORIGIN_MISSING");if(message.includes("shipping_destination"))throw new Error("MARKETPLACE_SHIPPING_DESTINATION_INVALID");if(message.includes("shipping_route"))throw new Error("MARKETPLACE_SHIPPING_ROUTE_UNAVAILABLE");if(message.includes("stock"))throw new Error("MARKETPLACE_INSUFFICIENT_STOCK");if(message.includes("country"))throw new Error("MARKETPLACE_CHECKOUT_COUNTRY_CLOSED");if(message.includes("currency"))throw new Error("MARKETPLACE_CART_CURRENCY_MISMATCH");console.error("[marketplace/checkout] order transaction failed",rpcError);throw new Error("MARKETPLACE_CHECKOUT_FAILED");}
  if(order.status==="paid")return {order_id:order.order_id,order_number:order.order_number,status:order.status,grand_total_minor:order.grand_total_minor,currency:order.currency,payment_provider:"fedapay",checkout_url:null};
  if(order.status!=="pending_payment")throw new Error("MARKETPLACE_ORDER_NOT_PAYABLE");
  if(!Number.isSafeInteger(Number(order.grand_total_minor)))throw new Error("MARKETPLACE_ORDER_TOTAL_UNSAFE");
