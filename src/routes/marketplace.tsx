@@ -18,7 +18,7 @@ type CardProduct = {
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
-function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string},parentName?:string){const subject=category.name_fr||category.name_en||category.slug;const query=[subject,parentName].filter(Boolean).join(",");return "https://loremflickr.com/720/720/"+encodeURIComponent(query)+"?lock="+encodeURIComponent(category.slug);}
+function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string},parentName?:string){const subject=category.name_fr||category.name_en||category.slug;const query=[subject,parentName].filter(Boolean).join(",");const lock=Array.from(category.slug).reduce((hash,char)=>(hash*31+char.charCodeAt(0))>>>0,7);return "https://loremflickr.com/720/720/"+encodeURIComponent(query)+"?lock="+lock;}
 
 function MarketplaceHomePage(){
  const [live,setLive]=useState<LiveProduct[]>([]),[query,setQuery]=useState(()=>typeof window!=="undefined"?new URLSearchParams(window.location.search).get("q")||"":"");
