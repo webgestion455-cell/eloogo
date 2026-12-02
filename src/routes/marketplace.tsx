@@ -18,12 +18,36 @@ type CardProduct = {
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
-function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){const subject=(category.name_en||category.name_fr||category.slug).replace(/[&/]+/g," ").replace(/\s+/g," ").trim();let lock=0;for(let i=0;i<category.slug.length;i++)lock=(lock*31+category.slug.charCodeAt(i))>>>0;return "https://loremflickr.com/720/720/"+encodeURIComponent(subject)+"?lock="+(lock%100000);}
+const CATEGORY_PHOTOS:[RegExp,string][]=[
+ [/tableware|serving|dining|cutlery|dish|plate|glass|vaisselle|cuisine|cookware|kitchen/,"photo-1414235077428-338989a2e8c0"],
+ [/beauty|fragrance|perfume|cosmetic|makeup|skincare|beaute|parfum/,"photo-1596462502278-27bfdc403348"],
+ [/fashion|clothing|apparel|dress|shoes|sneaker|mode|vetement|chaussure/,"photo-1529139574466-a303027c1d8b"],
+ [/phone|mobile|computer|laptop|electronic|audio|camera|gaming|connect|tech|informatique|electronique/,"photo-1518770660439-4636190af475"],
+ [/furniture|sofa|bedroom|decor|lighting|home|maison|meuble|decoration/,"photo-1505693416388-ac5ce068fe85"],
+ [/toy|game|baby|child|jouet|enfant|bebe/,"photo-1596461404969-9ae70f2830c1"],
+ [/sport|fitness|outdoor|bike|mobility|sports|velo|mobilite/,"photo-1517836357463-d25dfeac3438"],
+ [/book|stationery|office|school|education|livre|bureau|papeterie|ecole/,"photo-1497366754035-f200968a6e72"],
+ [/garden|plant|flower|outdoor|jardin|plante/,"photo-1416879595882-3373a0480b5b"],
+ [/food|grocery|drink|fruit|aliment|epicerie/,"photo-1546069901-ba9599a7e63c"],
+ [/jewel|watch|accessor|bijou|montre/,"photo-1515562141207-7a88fb7ce338"],
+ [/car|auto|motor|vehicle|automobile/,"photo-1492144534655-ae79c964c9d7"]
+];
+function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){
+ const subject=(category.slug+" "+(category.name_en||"")+" "+(category.name_fr||"")).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const photo=CATEGORY_PHOTOS.find(([pattern])=>pattern.test(subject))?.[1]||"photo-1490481651871-ab68de25d43d";
+ return "https://images.unsplash.com/"+photo+"?auto=format&fit=crop&w=720&q=85";
+}
+const CATEGORY_IMAGE_FALLBACK="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=720&q=80";
+function recoverCategoryImage(event:React.SyntheticEvent<HTMLImageElement>){
+ const image=event.currentTarget;
+ if(image.dataset.fallbackApplied==="1"){image.style.display="none";return;}
+ image.dataset.fallbackApplied="1";image.src=CATEGORY_IMAGE_FALLBACK;
+}
 const holidayCollections=[
  {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Les essentiels des repas de fête"},
  {title:"Jouets éducatifs",kicker:"La magie des enfants",slug:"educational-toys",image:"https://images.unsplash.com/photo-1513883049090-d0b7439799bf?auto=format&fit=crop&w=900&q=88",description:"Des surprises qui font briller les yeux"},
  {title:"Rangement & organisation",kicker:"Une maison bien pensée",slug:"home-storage",image:"https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=900&q=88",description:"Des espaces harmonieux au quotidien"},
- {title:"Art de la table",kicker:"Les belles tablées",slug:"tableware-serving",image:"https://images.unsplash.com/photo-1515003197210-e0cd7184f8b5?auto=format&fit=crop&w=900&q=88",description:"Recevez avec élégance"},
+ {title:"Art de la table",kicker:"Les belles tablées",slug:"tableware-serving",image:"https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=900&q=88",description:"Recevez avec élégance"},
  {title:"Beauté & parfums",kicker:"Le cadeau raffiné",slug:"beauty-fragrance",image:"https://images.unsplash.com/photo-1596462502278-27bfdc403348?auto=format&fit=crop&w=900&q=88",description:"Des essentiels à glisser sous le sapin"},
  {title:"Petit électroménager",kicker:"Le quotidien en mieux",slug:"small-appliances",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Des équipements utiles à offrir"},
  {title:"Connectivité & Wi-Fi",kicker:"La surprise moderne",slug:"connectivity-devices",image:"https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=900&q=88",description:"Des idées utiles et connectées"},
@@ -76,7 +100,7 @@ function MarketplaceHomePage(){
     <button type="button" onClick={()=>{const next=!holidayPaused;setHolidayPaused(next);holidayPauseRef.current=next;holidayManualPauseRef.current=next;if(holidayResumeRef.current!==undefined)window.clearTimeout(holidayResumeRef.current);}} aria-pressed={holidayPaused} className="marketplace-holiday-control inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ded5dd] bg-white px-4 text-xs font-bold text-[#302631] shadow-sm hover:bg-[#f7f2f6]">{holidayPaused?<Play className="h-3.5 w-3.5"/>:<Pause className="h-3.5 w-3.5"/>}{holidayPaused?"Reprendre le défilement":"Mettre en pause"}</button>
    </div>
    <div ref={holidayRailRef} className="marketplace-holiday-rail" onPointerEnter={pauseHoliday} onPointerLeave={resumeHoliday} onPointerDown={pauseHoliday} onPointerUp={resumeHoliday} onPointerCancel={resumeHoliday} onTouchStart={pauseHoliday} onTouchEnd={resumeHoliday} onTouchCancel={resumeHoliday} aria-label="Faites défiler les univers de Noël horizontalement">
-    <div className="marketplace-holiday-track">{[0,1].map(copy=><div key={copy} className="marketplace-holiday-group" aria-hidden={copy===1}>{holidayCollections.map((item,index)=><a key={item.title+"-"+index} href={"/marketplace/categories/"+item.slug} tabIndex={copy===1?-1:0} className="marketplace-holiday-card group"><div className="marketplace-holiday-image"><img src={item.image} alt="" loading={index<4?"eager":"lazy"} decoding="async" draggable={false}/><span className="marketplace-holiday-image-glow"/></div><div className="marketplace-holiday-card-copy"><span>{item.kicker}</span><strong>{item.title}</strong><small>{item.description}</small></div><span className="marketplace-holiday-arrow" aria-hidden="true"><ArrowUpRight className="h-4 w-4"/></span></a>)}</div>)}</div>
+    <div className="marketplace-holiday-track">{[0,1].map(copy=><div key={copy} className="marketplace-holiday-group" aria-hidden={copy===1}>{holidayCollections.map((item,index)=><a key={item.title+"-"+index} href={"/marketplace/categories/"+item.slug} tabIndex={copy===1?-1:0} className="marketplace-holiday-card group"><div className="marketplace-holiday-image"><img src={item.image} alt="" loading={index<4?"eager":"lazy"} decoding="async" draggable={false} onError={e=>{const image=e.currentTarget;if(image.dataset.fallbackApplied==="1"){image.style.display="none";}else{image.dataset.fallbackApplied="1";image.src="https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85";}}}/><span className="marketplace-holiday-image-glow"/></div><div className="marketplace-holiday-card-copy"><span>{item.kicker}</span><strong>{item.title}</strong><small>{item.description}</small></div><span className="marketplace-holiday-arrow" aria-hidden="true"><ArrowUpRight className="h-4 w-4"/></span></a>)}</div>)}</div>
    </div>
    <p className="mt-3 text-[11px] font-medium text-zinc-400">Faites glisser les cartes pour explorer · Touchez une carte pour découvrir ses produits</p>
   </section>
@@ -88,7 +112,7 @@ function MarketplaceHomePage(){
      <a href={"/marketplace/categories/"+parent.slug} className="min-w-0 text-sm font-bold text-[#281f29] sm:text-base">{parent.name_fr||parent.name_en||parent.slug}</a>
      <a href={"/marketplace/categories/"+parent.slug} aria-label={"Voir toutes les sous-catégories de "+(parent.name_fr||parent.name_en||parent.slug)} className="shrink-0 text-xs font-semibold text-[#6d234d]">Tout voir <ArrowUpRight className="ml-1 inline h-3.5 w-3.5"/></a>
     </div>
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]"><img src={categoryImageUrl(child)} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={e=>{e.currentTarget.style.display="none";}}/></span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]"><img src={categoryImageUrl(child)} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={recoverCategoryImage}/></span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
    </section>})}</div>
   </section>
   <section id="marketplace-products" className="mx-auto max-w-[1440px] scroll-mt-32 px-4 pb-16 pt-8 sm:px-6 lg:px-8"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="marketplace-eyebrow">La sélection ElooGo</p><h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{query?"Résultats de recherche":"Des trouvailles qui font la différence"}</h2><p className="mt-2 text-sm text-muted-foreground">{loading?"Chargement du catalogue…":visible.length+" article(s) à découvrir"}</p></div></div>
