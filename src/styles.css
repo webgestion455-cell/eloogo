@@ -2082,3 +2082,36 @@ img, video, svg, canvas { max-width: 100%; }
 .marketplace-home .marketplace-subcategory-item img { display:block; }
 .marketplace-shell .marketplace-subcategory-item:focus-visible { outline:3px solid rgb(109 35 77 / .28); outline-offset:3px; border-radius:.8rem; }
 .marketplace-shell .marketplace-subcategory-item > span:last-child { overflow-wrap:anywhere; }
+
+
+/* Marketplace category photography: fill the complete rounded image frame. */
+.marketplace-shell .marketplace-subcategory-item > .marketplace-subcategory-tile,
+.marketplace-shell .marketplace-subcategory-item > span:first-child {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  min-height: 0;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: .9rem;
+  background: #f2edf1;
+  isolation: isolate;
+}
+.marketplace-shell .marketplace-subcategory-item > .marketplace-subcategory-tile > img,
+.marketplace-shell .marketplace-subcategory-item > span:first-child > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  object-fit: cover;
+  object-position: center;
+  border-radius: inherit;
+}
+.marketplace-shell .marketplace-subcategory-item {
+  min-width: 0;
+  overflow: visible;
+}
