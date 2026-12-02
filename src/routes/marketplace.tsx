@@ -18,26 +18,8 @@ type CardProduct = {
 };
 const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-FR",{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat("fr-FR",{style:"currency",currency}).format(amount/(10**d));};
 function guestCredential(){return marketplaceGuestToken();}
-function categoryImageArtwork(category:{slug:string;name_fr?:string;name_en?:string}){
- const title=(category.name_fr||category.name_en||category.slug).trim();
- let hash=2166136261;
- for(let i=0;i<category.slug.length;i++){hash^=category.slug.charCodeAt(i);hash=Math.imul(hash,16777619);}
- const palettes=[["#f4e9df","#d9a77b","#75472f"],["#e6edf3","#9db8cc","#36566f"],["#f2e7ed","#d8a9bd","#77445e"],["#e8eee4","#a9c09b","#486344"],["#f3eddb","#d8c17f","#74602b"],["#e9e6f4","#b7add8","#514675"]];
- const palette=palettes[(hash>>>0)%palettes.length];
- const normalized=title.toLocaleLowerCase("fr");
- const symbols:[RegExp,string][]=[[/téléphone|ordinateur|tablette|électron|informat|gaming|réseau|audio|vidéo|photo|tech|connect/i,"▣"],[/chauss|vêtement|mode|sac|bijou|montre|lunette|accessoire/i,"◇"],[/maison|meuble|canapé|literie|linge|déco|rangement|luminaire|table|cuisine|jardin/i,"⌂"],[/beauté|parfum|maquillage|soin|coiff|hygiène/i,"✦"],[/jouet|bébé|enfant|poupée|éducatif|jeu/i,"✿"],[/sport|vélo|mobilité|auto|moto|voyage/i,"➤"],[/aliment|fruit|légume|boisson|épicerie|pâtisserie/i,"✣"],[/livre|papeterie|bureau|écriture/i,"▤"],[/animal|chien|chat|pêche/i,"❋"],[/outil|bricolage|construction|industrie/i,"⚒"]];
- const symbol=symbols.find(([pattern])=>pattern.test(normalized))?.[1]||"✧";
- const safeTitle=title.replace(/[&<>\"]/g," ").slice(0,30);
- const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+palette[0]+'"/><stop offset="1" stop-color="'+palette[1]+'"/></linearGradient><radialGradient id="r"><stop stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="720" height="720" fill="url(#g)"/><circle cx="585" cy="135" r="260" fill="url(#r)"/><circle cx="360" cy="315" r="174" fill="#fff" fill-opacity=".42"/><circle cx="360" cy="315" r="142" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3"/><path d="M90 570 Q360 475 630 570" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/><text x="360" y="385" text-anchor="middle" font-family="Arial,sans-serif" font-size="190" font-weight="500" fill="'+palette[2]+'">'+symbol+'</text><text x="360" y="630" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="700" letter-spacing="2" fill="'+palette[2]+'">'+safeTitle.replace(/&/g,"&amp;")+'</text></svg>';
- return 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg);
-}
-function categoryImageUrl(category:{slug:string;name_fr?:string;name_en?:string}){return categoryImageArtwork(category);}
-function recoverCategoryImage(event:React.SyntheticEvent<HTMLImageElement>){
- const image=event.currentTarget;
- if(image.dataset.fallbackApplied==="1")return;
- image.dataset.fallbackApplied="1";
- image.src=categoryImageArtwork({slug:image.dataset.categorySlug||"category",name_fr:image.alt||"Catégorie"});
-}
+function categoryImageUrl(category:{image_url?:string|null}){return category.image_url||null;}
+function recoverCategoryImage(event:React.SyntheticEvent<HTMLImageElement>){event.currentTarget.style.display="none";}
 const holidayCollections=[
  {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",image:"https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=88",description:"Les essentiels des repas de fête"},
  {title:"Jouets éducatifs",kicker:"La magie des enfants",slug:"educational-toys",image:"https://images.unsplash.com/photo-1513883049090-d0b7439799bf?auto=format&fit=crop&w=900&q=88",description:"Des surprises qui font briller les yeux"},
@@ -107,7 +89,7 @@ function MarketplaceHomePage(){
      <a href={"/marketplace/categories/"+parent.slug} className="min-w-0 text-sm font-bold text-[#281f29] sm:text-base">{parent.name_fr||parent.name_en||parent.slug}</a>
      <a href={"/marketplace/categories/"+parent.slug} aria-label={"Voir toutes les sous-catégories de "+(parent.name_fr||parent.name_en||parent.slug)} className="shrink-0 text-xs font-semibold text-[#6d234d]">Tout voir <ArrowUpRight className="ml-1 inline h-3.5 w-3.5"/></a>
     </div>
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]"><img src={categoryImageUrl(child)} data-category-slug={child.slug} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={recoverCategoryImage}/></span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]">{child.image_url?<img src={child.image_url} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={recoverCategoryImage}/>:null}</span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
    </section>})}</div>
   </section>
   <section id="marketplace-products" className="mx-auto max-w-[1440px] scroll-mt-32 px-4 pb-16 pt-8 sm:px-6 lg:px-8"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="marketplace-eyebrow">La sélection ElooGo</p><h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{query?"Résultats de recherche":"Des trouvailles qui font la différence"}</h2><p className="mt-2 text-sm text-muted-foreground">{loading?"Chargement du catalogue…":visible.length+" article(s) à découvrir"}</p></div></div>
