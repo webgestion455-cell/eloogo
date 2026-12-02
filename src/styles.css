@@ -1717,3 +1717,159 @@ img, video, svg, canvas { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .marketplace-shell :where(input,select,textarea,button,a) { transition: none !important; }
 }
+
+
+/* ElooGo Marketplace — unified customer journey visual system */
+.marketplace-shell {
+  --mp-ink: #261d27;
+  --mp-muted: #756a76;
+  --mp-plum: #6d234d;
+  --mp-berry: #8a416b;
+  --mp-blush: #fbf1f7;
+  --mp-line: #ece4eb;
+  color: var(--mp-ink);
+  background: #fbf9fb;
+}
+.marketplace-shell :where(a,button,input,select,textarea) { -webkit-tap-highlight-color: transparent; }
+.marketplace-shell :where(a,button):focus-visible {
+  outline: 3px solid rgb(138 65 107 / .28);
+  outline-offset: 3px;
+}
+.marketplace-shell > header {
+  background: rgb(255 255 255 / .96);
+  border-color: var(--mp-line);
+  backdrop-filter: blur(16px);
+}
+.marketplace-shell :where(h1,h2,h3) { color: var(--mp-ink); }
+.marketplace-shell :where(input,select,textarea) {
+  min-height: 3rem;
+  border: 1px solid #dcd2dc;
+  border-radius: .85rem;
+  background: #fff;
+  color: var(--mp-ink);
+  padding: .75rem .9rem;
+  font-size: .92rem;
+  box-shadow: 0 1px 2px rgb(36 20 36 / .035);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.marketplace-shell :where(input,select,textarea)::placeholder { color: #9a909b; }
+.marketplace-shell :where(input,select,textarea):focus {
+  outline: none;
+  border-color: var(--mp-berry);
+  box-shadow: 0 0 0 3px rgb(138 65 107 / .13);
+}
+.marketplace-shell :where(button,a[href]) { transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.marketplace-shell .marketplace-bottom-nav {
+  border-top: 1px solid var(--mp-line);
+  background: rgb(255 255 255 / .97);
+  color: var(--mp-ink);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 -8px 24px rgb(38 29 39 / .06);
+}
+.marketplace-shell .marketplace-bottom-nav a[aria-current="page"] { color: var(--mp-plum); }
+.marketplace-shell .marketplace-bottom-nav a { min-width: 0; }
+.marketplace-shell .marketplace-loading-spinner {
+  width: 2rem; height: 2rem; border: 3px solid #eadde5;
+  border-top-color: var(--mp-plum); border-radius: 50%;
+  animation: mp-spin .8s linear infinite;
+}
+@keyframes mp-spin { to { transform: rotate(360deg); } }
+
+/* Catalogue, category, shop and favourites share one product-card language. */
+.marketplace-shell .marketplace-product-card,
+.marketplace-shell .marketplace-favorites-grid article,
+.marketplace-shell .marketplace-category-tiles > a {
+  border-color: var(--mp-line);
+  border-radius: 1.15rem;
+  box-shadow: 0 4px 18px rgb(38 29 39 / .045);
+}
+.marketplace-shell .marketplace-product-card:hover,
+.marketplace-shell .marketplace-favorites-grid article:hover {
+  border-color: #d9c3d2;
+  box-shadow: 0 14px 30px rgb(50 25 48 / .1);
+}
+.marketplace-shell .marketplace-product-card .marketplace-add-button,
+.marketplace-shell a[href="/marketplace/checkout"],
+.marketplace-shell .marketplace-checkout-page form button[type="submit"] {
+  background: linear-gradient(110deg,#6d234d,#91416e);
+  color: #fff;
+  box-shadow: 0 7px 18px rgb(109 35 77 / .16);
+}
+.marketplace-shell .marketplace-cart-page,
+.marketplace-shell .marketplace-checkout-page,
+.marketplace-shell .marketplace-favorites-grid {
+  color: var(--mp-ink);
+}
+.marketplace-shell .marketplace-cart-page > div > div.grid,
+.marketplace-shell .marketplace-checkout-page aside > div:first-child {
+  border-color: var(--mp-line);
+  border-radius: 1.2rem;
+  box-shadow: 0 8px 28px rgb(40 22 39 / .055);
+}
+.marketplace-shell .marketplace-cart-page aside,
+.marketplace-shell .marketplace-checkout-page aside > div:first-child > div:last-child {
+  background: #fbf8fb;
+}
+.marketplace-shell .marketplace-cart-page article { border-color: #f0eaf0; }
+.marketplace-shell .marketplace-checkout-page .checkout-section,
+.marketplace-shell .marketplace-checkout-page form:not([hidden]) {
+  border: 1px solid var(--mp-line);
+  border-radius: 1.15rem;
+  background: #fff;
+  padding: clamp(1rem,2.2vw,1.5rem);
+  box-shadow: 0 5px 22px rgb(40 22 39 / .04);
+}
+.marketplace-shell .marketplace-checkout-page .grid.grid-cols-4 {
+  border: 1px solid var(--mp-line);
+  border-radius: 1rem;
+  background: #fff;
+  padding: .9rem .6rem;
+}
+.marketplace-shell .marketplace-checkout-page .grid.grid-cols-4 button {
+  min-width: 0;
+  font-size: .72rem;
+  line-height: 1.25;
+}
+.marketplace-shell .marketplace-checkout-page .grid.grid-cols-4 button > span {
+  width: 2rem; height: 2rem;
+  border-radius: 999px;
+  font-size: .75rem;
+}
+.marketplace-shell .marketplace-checkout-page aside > div:first-child {
+  overflow: hidden;
+  background: #fff;
+}
+.marketplace-shell .marketplace-checkout-page aside > div:first-child > div:first-child {
+  background: linear-gradient(120deg,#fff,#fcf6fa);
+}
+.marketplace-shell .marketplace-checkout-page form label {
+  color: #352b36;
+  font-size: .82rem;
+  font-weight: 750;
+}
+.marketplace-shell .marketplace-checkout-page form label > input,
+.marketplace-shell .marketplace-checkout-page form label > select {
+  width: 100%;
+  display: block;
+  margin-top: .5rem;
+}
+.marketplace-shell .marketplace-favorites-grid article > button { color: var(--mp-plum); }
+.marketplace-shell .marketplace-global-footer { background: #241923; }
+
+@media (max-width: 767px) {
+  .marketplace-shell .marketplace-checkout-page { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  .marketplace-shell .marketplace-checkout-page > div { padding: 1rem .85rem calc(5.5rem + env(safe-area-inset-bottom)); }
+  .marketplace-shell .marketplace-checkout-page .grid.grid-cols-4 { gap: .25rem; padding: .7rem .25rem; }
+  .marketplace-shell .marketplace-checkout-page .grid.grid-cols-4 button { font-size: .62rem; }
+  .marketplace-shell .marketplace-checkout-page form:not([hidden]) { padding: 1rem; }
+  .marketplace-shell .marketplace-cart-page > div { padding-inline: .85rem; }
+  .marketplace-shell .marketplace-cart-page article { grid-template-columns: 5.25rem minmax(0,1fr); }
+  .marketplace-shell .marketplace-cart-page aside { border-top: 1px solid var(--mp-line); }
+}
+@media (max-width: 360px) {
+  .marketplace-shell .marketplace-checkout-page .grid.grid-cols-4 button { font-size: .56rem; }
+  .marketplace-shell .marketplace-checkout-page .grid.grid-cols-4 button > span { width: 1.7rem; height: 1.7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-shell :where(a,button,input,select,textarea) { transition: none !important; }
+}
