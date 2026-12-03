@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, BadgeCheck, Heart, Search, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, ShieldCheck, Zap, Pause, Play, Smartphone Shirt Gem Flower2 Refrigerator Apple Baby Dumbbell CarFront BookOpen BriefcaseBusiness Hammer PawPrint Stethoscope Luggage Palette Factory Handshake Building2 Guitar Camera Headphones Gamepad2 Sofa Lamp Watch Glasses Footprints Backpack Utensils Bike Plane GraduationCap Wrench Sun Leaf Dog Cat Bird Fish Flower } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Heart, Search, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, ShieldCheck, Zap, Pause, Play, Smartphone, Shirt, Gem, Flower2, Refrigerator, Apple, Baby, Dumbbell, CarFront, BookOpen, BriefcaseBusiness, Hammer, PawPrint, Stethoscope, Luggage, Palette, Factory, Handshake, Building2, Guitar, Camera, Headphones, Gamepad2, Sofa, Lamp, Watch, Glasses, Footprints, Backpack, Utensils, Bike, Plane, GraduationCap, Wrench, Sun, Leaf, Dog, Cat, Bird, Fish, Flower } from "lucide-react";
 import { marketplaceGuestToken } from "@/modules/marketplace/guest";
 import { toast } from "sonner";
 
