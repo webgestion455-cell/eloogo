@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, BadgeCheck, Heart, Search, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, ShieldCheck, Zap, Pause, Play } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Heart, Search, ShoppingBag, ShoppingCart, Sparkles, Store, Truck, ShieldCheck, Zap, Pause, Play, Home Smartphone Shirt Gem Flower2 Refrigerator Apple Baby Dumbbell CarFront BookOpen BriefcaseBusiness Hammer PawPrint Stethoscope Luggage Palette Factory Handshake Building2 Guitar Camera Headphones Gamepad2 Sofa Lamp Watch Glasses Footprints Backpack Coffee Utensils Bike Plane GraduationCap Wrench Sun Leaf Paintbrush Armchair Package Dog Cat Bird Fish Flower KeyRound } from "lucide-react";
 import { marketplaceGuestToken } from "@/modules/marketplace/guest";
 import { toast } from "sonner";
 
@@ -20,6 +20,49 @@ const money=(amount:number,currency:string)=>{const d=new Intl.NumberFormat("fr-
 function guestCredential(){return marketplaceGuestToken();}
 function categoryImageUrl(category:{image_url?:string|null}){return category.image_url||null;}
 function recoverCategoryImage(event:React.SyntheticEvent<HTMLImageElement>){event.currentTarget.style.display="none";}
+type CategoryVisual={id:string;slug:string;name_fr?:string;name_en?:string};
+const categoryVisualRules:Array<[RegExp,any]>=[
+ [/sofa|canap|salon|meuble|mobilier|maison|literie|matelas|decoration|lampe|luminaire|table|chaise|rideau|cuisine|vaisselle|rangement|jardin/,Sofa],
+ [/smartphone|telephone|mobile|ordinateur|laptop|informatique|tablette|reseau|stockage|composant|electronique|gaming|console|connect|batterie|camera|photo|video|audio|casque/,Smartphone],
+ [/vetement|mode|robe|chemise|pantalon|chaussure|sneaker|sac|maroquinerie|lunette|accessoire|textile|traditionnelle|sous-vetement/,Shirt],
+ [/bijou|montre|horlog|perle|pierre|gemme|joaillerie/,Gem],
+ [/beaute|parfum|maquillage|cosmetique|soin|cheveux|hygiene|spa/,Flower2],
+ [/refriger|congel|climatisation|ventilation|chauffage|electromenager|aspirateur|lave|four|micro-onde/,Refrigerator],
+ [/aliment|epicerie|fruit|legume|boisson|cafe|the|boulangerie|patisserie|restaurant/,Apple],
+ [/bebe|enfant|jouet|puericulture|maternite|poussette|eveil|scolaire/,Baby],
+ [/sport|fitness|musculation|football|basket|velo|cyclisme|outdoor|camping|randonnee/,Dumbbell],
+ [/auto|automobile|moto|scooter|pneu|roue|vehicule|voiture|mobilite|conducteur/,CarFront],
+ [/livre|papeterie|magazine|presse|edition|e-book|scolaire|fourniture/,BookOpen],
+ [/bureau|professionnel|entreprise|administratif|imprimante/,BriefcaseBusiness],
+ [/bricolage|outil|construction|chantier|quincaillerie|plomberie|electricite|materiel/,Hammer],
+ [/chien|chat|animal|oiseau|poisson|aquarium|elevage|veterinaire/,PawPrint],
+ [/sante|medical|pharmacie|diagnostic|orthoped|dentaire/,Stethoscope],
+ [/voyage|valise|bagage|sac-a-dos|tourisme|aventure/,Luggage],
+ [/art|artisan|peinture|tableau|sculpture|ceramique|poterie|bois|creation|craft/,Palette],
+ [/industrie|machine|equipement|manutention|energie|solaire|emballage|agricole/,Factory],
+ [/service|prestation|formation|cours|evenement|reparation|maintenance|transport|logistique|numerique/,Handshake],
+ [/immobilier|habitat|terrain|appartement|construction/,Building2],
+ [/musique|instrument|guitare|piano|batterie|percussion|sonorisation|studio|dj/,Guitar],
+ [/collection|antiquite|rare|occasion|vintage|objet/,Watch],
+ [/outillage|atelier/,Wrench],
+ [/solaire|energie/,Sun],
+ [/plante|fleur|agriculture/,Leaf],
+ [/lunette|optique/,Glasses],
+ [/chaussure|basket|sneaker/,Footprints],
+ [/sac|bagage|maroquinerie/,Backpack],
+ [/cuisine|restauration/,Utensils],
+ [/velo|cyclisme/,Bike],
+ [/avion|voyage|tourisme/,Plane],
+ [/formation|cours|education/,GraduationCap],
+ [/photo|video|camera/,Camera],
+ [/audio|casque|son/,Headphones],
+ [/jeu|gaming|console/,Gamepad2],
+ [/lampe|luminaire|eclairage/,Lamp],
+ [/chien/,Dog],[/chat/,Cat],[/oiseau/,Bird],[/poisson|aquarium/,Fish],[/fleur|plante/,Flower]
+];
+function categoryVisual(category:CategoryVisual){const key=(category.slug+" "+(category.name_fr||"")+" "+(category.name_en||"")).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");const Icon=categoryVisualRules.find(([pattern])=>pattern.test(key))?.[1]||Sparkles;let hash=0;for(let i=0;i<category.slug.length;i++)hash=(hash*31+category.slug.charCodeAt(i))>>>0;const palettes=[["#f3e8dc","#d9b99a","#76543e"],["#e7e9ef","#b9c2d5","#3d4c66"],["#f2e7eb","#d8b4c0","#74435a"],["#e9eee8","#b9cdbb","#496c53"],["#eee9df","#d2c3a5","#756348"],["#e9e6f2","#c4b9df","#594c79"]];const [bg,orb,ink]=palettes[hash%palettes.length];return {Icon,bg,orb,ink};}
+function CategoryArtwork({category,className=""}:{category:CategoryVisual;className?:string}){const {Icon,bg,orb,ink}=categoryVisual(category);return <span className={"marketplace-category-art "+className} aria-hidden="true" style={{background:"linear-gradient(145deg,"+bg+" 0%,#fff 100%)"}}><span className="marketplace-category-art-orb" style={{background:orb}}/><span className="marketplace-category-art-ring"/><Icon className="marketplace-category-art-icon" style={{color:ink}} strokeWidth={1.25}/><span className="marketplace-category-art-shine"/></span>;}
+
 const holidayCollections=[
  {title:"Cuisine & cuisson",kicker:"Les plaisirs à partager",slug:"kitchenware-cookware",description:"Les essentiels des repas de fête"},
  {title:"Jouets éducatifs",kicker:"La magie des enfants",slug:"educational-toys",description:"Des surprises qui font briller les yeux"},
@@ -87,10 +130,10 @@ function MarketplaceHomePage(){
    <div className="mb-5"><h2 className="text-xl font-bold tracking-tight text-[#281f29] sm:text-2xl">Catégories</h2></div>
    <div className="space-y-6 sm:space-y-8">{parentCategories.map(parent=>{const children=(childrenByParent.get(parent.id)||[]).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));const popular=children.slice(0,4);return <section key={parent.id} className="marketplace-universe-panel overflow-hidden rounded-2xl border border-[#ebe3eb] bg-white">
     <div className="flex items-center justify-between gap-3 border-b border-[#f0eaf0] px-4 py-3 sm:px-5">
-     <a href={"/marketplace/categories/"+parent.slug} className="min-w-0 text-sm font-bold text-[#281f29] sm:text-base">{parent.name_fr||parent.name_en||parent.slug}</a>
+     <a href={"/marketplace/categories/"+parent.slug} className="flex min-w-0 items-center gap-3 text-sm font-bold text-[#281f29] sm:text-base"><CategoryArtwork category={parent} className="marketplace-parent-category-art"/><span>{parent.name_fr||parent.name_en||parent.slug}</span></a>
      <a href={"/marketplace/categories/"+parent.slug} aria-label={"Voir toutes les sous-catégories de "+(parent.name_fr||parent.name_en||parent.slug)} className="shrink-0 text-xs font-semibold text-[#6d234d]">Tout voir <ArrowUpRight className="ml-1 inline h-3.5 w-3.5"/></a>
     </div>
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]">{child.image_url?<img src={child.image_url} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={recoverCategoryImage}/>:null}</span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">{popular.map(child=><a key={child.id} href={"/marketplace/categories/"+child.slug} className="marketplace-subcategory-item group min-w-0"><span className="marketplace-subcategory-tile relative block aspect-square overflow-hidden rounded-xl bg-[#f2edf1]">{child.image_url?<img src={child.image_url} alt={child.name_fr||child.name_en||child.slug} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={recoverCategoryImage}/>:<CategoryArtwork category={child} className="h-full w-full transition duration-500 group-hover:scale-105"/>}</span><span className="mt-2 block text-center text-xs font-semibold leading-snug text-[#332633] sm:text-sm">{child.name_fr||child.name_en||child.slug}</span></a>)}</div>
    </section>})}</div>
   </section>
   <section id="marketplace-products" className="mx-auto max-w-[1440px] scroll-mt-32 px-4 pb-16 pt-8 sm:px-6 lg:px-8"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="marketplace-eyebrow">La sélection ElooGo</p><h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{query?"Résultats de recherche":"Des trouvailles qui font la différence"}</h2><p className="mt-2 text-sm text-muted-foreground">{loading?"Chargement du catalogue…":visible.length+" article(s) à découvrir"}</p></div></div>
