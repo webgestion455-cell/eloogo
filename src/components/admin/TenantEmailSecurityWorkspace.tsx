@@ -34,7 +34,7 @@ export function TenantEmailSecurityWorkspace({mode}:{mode:Mode}) {
  const [assignments,setAssignments]=useState<Record<string,string>>({});
  const [assignmentDepartments,setAssignmentDepartments]=useState<Record<string,"security"|"compliance">>({});
  const admin=mode==="admin";
- const canResolve=admin||mode==="support";
+ const canResolve=admin||mode==="security";
  const selectTab=(next:SecurityTab)=>{setTab(next);setSelectedId(null);const url=new URL(window.location.href);url.searchParams.set("securityTab",next);window.history.pushState({...window.history.state,eloogoSecurityTab:next},"",url);};
  useEffect(()=>{const restore=()=>{setTab(readSecurityTab());setSelectedId(null);};window.addEventListener("popstate",restore);return()=>window.removeEventListener("popstate",restore);},[]);
  const queue=useQuery({
