@@ -57,7 +57,7 @@ export const getPublicSite = createServerFn({ method: "GET" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const [{ data: tenantConfig, error: configError }, { data: secrets, error: secretsError }, { visibleMethods }] = await Promise.all([
         supabaseAdmin.from("tenants").select("settings").eq("id", publicSite.tenant.id).maybeSingle(),
-        supabaseAdmin.from("tenant_payment_secrets").select("fedapay_secret_key, stripe_secret_key").eq("tenant_id", publicSite.tenant.id).maybeSingle(),
+        supabaseAdmin.from("tenant_payment_secrets").select("fedapay_secret_key").eq("tenant_id", publicSite.tenant.id).maybeSingle(),
         import("@/lib/payment-visibility.server"),
       ]);
       if (configError) throw configError;
@@ -73,11 +73,11 @@ export const getPublicSite = createServerFn({ method: "GET" })
         collectionMode: direct ? "direct" : "platform",
         platformVisible: { card: visibility.card, mobile_money: visibility.mobile_money },
         platformConfigured: {
-          card: Boolean(process.env["STRIPE_SECRET_KEY"]),
+          card: false,
           mobile_money: Boolean(process.env["FEDAPAY_SECRET_KEY"]),
         },
         tenantConfigured: {
-          card: Boolean(secrets?.stripe_secret_key),
+          card: false,
           mobile_money: Boolean(secrets?.fedapay_secret_key) || manualMobileMoneyConfigured,
         },
         hasBankDetails: manualBankConfigured,
