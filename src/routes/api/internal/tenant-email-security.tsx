@@ -20,7 +20,7 @@ async function authorize(request:Request){
   ]);
   if(rolesError||staffError)return null;
   const hasAdminRole=(roles||[]).some((row:any)=>row.role==="admin");
-  const isSecurity=!!staff&&(staff.active===true)&&((staff.permissions||[]).includes("security.manage")||(staff.permissions||[]).includes("compliance.manage"));
+  const isSecurity=!!staff&&(staff.active===true)&&(staff.permissions||[]).includes("security.manage");
   if(!hasAdminRole&&!isSecurity)return null;
   if(hasAdminRole&&!(await authorizePlatformSupport(db,data.user.id,token)))return null;
   return {user:data.user,isAdmin:hasAdminRole,isSupport:false,isSecurity};
@@ -78,8 +78,9 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
    const now=new Date().toISOString();
    let tenantId:string|null=null;
    if(caseType==="tenant_control"){
-    if(!actor.isAdmin)return responseError("Cette action est réservée au Super Admin.",403);
+    if(!actor.isAdmin&&!(actor.isSecurity&&status==="reinstated"))return responseError("Le rétablissement est réservé au service Cybersécurité habilité ou au Super Admin.",403);
     if(!["reinstated","restricted"].includes(status))return responseError("Décision non applicable à une restriction.");
+    if(!note.trim())return responseError("Une justification est obligatoire pour modifier une restriction.");
     const {data:row,error}=await db.from("tenant_email_security_controls").select("tenant_id,status,reason").eq("tenant_id",caseId).maybeSingle();
     if(error||!row)return responseError("Restriction introuvable.",404);
     tenantId=row.tenant_id;
@@ -90,14 +91,15 @@ export const Route=createFileRoute("/api/internal/tenant-email-security")({
     return Response.json({ok:true,caseType,status});
    }else if(caseType==="tenant_case"){
     if(!["under_review","awaiting_information","reinstated","restricted","closed"].includes(status))return responseError("Décision non applicable à ce dossier.");
-    if(!actor.isAdmin&&!["under_review","awaiting_information"].includes(status))return responseError("Décision finale non autorisée.",403);
+    if(!actor.isAdmin&&!(actor.isSecurity&&status==="reinstated")&&!["under_review","awaiting_information"].includes(status))return responseError("Seul le service Cybersécurité habilité ou le Super Admin peut rétablir les envois.",403);
+    if(["reinstated","restricted","closed"].includes(status)&&!note.trim())return responseError("Une justification est obligatoire pour toute décision finale.",400);
     const {data:row,error}=await db.from("tenant_email_security_cases").select("id,tenant_id,owner_email").eq("id",caseId).maybeSingle();
     if(error||!row)return responseError("Dossier introuvable.",404);
     tenantId=row.tenant_id;
-    const decision=actor.isAdmin&&["reinstated","restricted","closed"].includes(status)?status:null;
+    const decision=(actor.isAdmin||actor.isSecurity&&status==="reinstated")&&["reinstated","restricted","closed"].includes(status)?status:null;
     const {error:updateError}=await db.from("tenant_email_security_cases").update({status,decision,decision_note:note||null,reviewed_by:actor.user.id,reviewed_at:now,updated_at:now}).eq("id",caseId);
     if(updateError)return responseError("Impossible d’enregistrer l’action.",500);
-    if(actor.isAdmin&&["reinstated","restricted"].includes(status)){
+    if((actor.isAdmin||actor.isSecurity&&status==="reinstated")&&["reinstated","restricted"].includes(status)){
      const controlStatus=status==="reinstated"?"active":status==="restricted"?"suspended":"restricted";
      const {error:controlError}=await db.from("tenant_email_security_controls").upsert({tenant_id:row.tenant_id,status:controlStatus,reason:note||("Examen de sécurité : "+status),updated_at:now,updated_by:actor.user.id,review_due_at:status==="awaiting_information"?new Date(Date.now()+7*86400000).toISOString():null},{onConflict:"tenant_id"});
      if(controlError)return responseError("Action enregistrée, mais la politique d’envoi n’a pas pu être mise à jour.",500);
