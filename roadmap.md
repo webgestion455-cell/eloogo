@@ -1,5 +1,9 @@
 # Roadmap ElooGo
 
+- [ ] Marketplace : univers et sous-catégories en grilles carrées avec photographies individuelles
+- [ ] Marketplace : fiches produits, panier et checkout au niveau de finition des références fournies
+- [ ] Marketplace : responsive complet, navigation fonctionnelle et publication
+
 - [x] Socle multi-tenant, 6 secteurs, CRM/CMS, sites multipages, RBAC, audit, Super Admin, PWA
 - [x] Nouvelle marque ElooGo (logo, icône), barre du bas mobile sur le site ElooGo et les sites entreprises
 - [x] Fonds animés, image de fond, transitions morph entre pages
