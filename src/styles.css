@@ -2178,3 +2178,41 @@ img, video, svg, canvas { max-width: 100%; }
 @media (prefers-reduced-motion:reduce) {
   .marketplace-home .marketplace-holiday-card,.marketplace-home .marketplace-holiday-card img,.marketplace-home .marketplace-holiday-arrow { transition:none!important; }
 }
+
+/* Luxury editorial category illustrations — generated per taxonomy entry, no empty image slots. */
+.marketplace-shell .marketplace-category-art {
+ position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;
+ border-radius:inherit;min-width:0;min-height:0;
+}
+.marketplace-shell .marketplace-category-art-orb {
+ position:absolute;width:72%;aspect-ratio:1;border-radius:50%;right:-9%;top:-17%;
+ opacity:.58;filter:blur(1px);
+}
+.marketplace-shell .marketplace-category-art-ring {
+ position:absolute;width:66%;aspect-ratio:1;border:1px solid rgb(255 255 255 / .8);
+ border-radius:50%;transform:translate(13%,10%);
+ box-shadow:0 0 0 9px rgb(255 255 255 / .18),0 0 0 20px rgb(255 255 255 / .12);
+}
+.marketplace-shell .marketplace-category-art-icon {
+ position:relative;z-index:2;width:48%;height:48%;max-width:5.5rem;max-height:5.5rem;
+ filter:drop-shadow(0 8px 10px rgb(39 29 36 / .12));
+}
+.marketplace-shell .marketplace-category-art-shine {
+ position:absolute;left:12%;bottom:12%;width:18%;height:18%;border-radius:50%;
+ background:rgb(255 255 255 / .7);filter:blur(8px);
+}
+.marketplace-shell .marketplace-parent-category-art {
+ width:3.35rem;height:3.35rem;flex:none;border-radius:1rem;
+ box-shadow:inset 0 0 0 1px rgb(255 255 255 / .8),0 5px 14px rgb(35 25 34 / .07);
+}
+.marketplace-shell .marketplace-parent-category-art .marketplace-category-art-icon {width:48%;height:48%;}
+.marketplace-shell .marketplace-subcategory-tile > .marketplace-category-art {
+ position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;
+}
+.marketplace-shell .marketplace-subcategory-tile > .marketplace-category-art .marketplace-category-art-icon {
+ width:42%;height:42%;max-width:5rem;max-height:5rem;
+}
+.marketplace-shell .marketplace-subcategory-item:hover .marketplace-category-art-orb {transform:scale(1.12);transition:transform .55s ease;}
+@media (max-width:639px) {
+ .marketplace-shell .marketplace-parent-category-art {width:2.85rem;height:2.85rem;border-radius:.85rem;}
+}
