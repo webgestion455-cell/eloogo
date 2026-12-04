@@ -22,7 +22,7 @@ export const getRouter = () => {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
-    defaultViewTransition: true,
+    defaultViewTransition: false,
   });
 
   return router;
