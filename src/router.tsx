@@ -1,6 +1,15 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { getGlobalStartContext } from "@tanstack/react-start";
 import { routeTree } from "./routeTree.gen";
+
+function getCspNonce(): string | undefined {
+  if (typeof window !== "undefined") {
+    return document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.content;
+  }
+  const context = getGlobalStartContext() as unknown as { cspNonce?: string } | undefined;
+  return context?.cspNonce;
+}
 
 export const getRouter = () => {
   const queryClient = new QueryClient({
