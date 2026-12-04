@@ -122,6 +122,83 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+
+  useEffect(() => {
+    let reports = 0;
+    const safePath = (value: string) => {
+      try { return new URL(value, window.location.origin).pathname.slice(0, 500); }
+      catch { return value.slice(0, 500); }
+    };
+    const sendReport = (value: Record<string, unknown>) => {
+      if (reports >= 8) return;
+      reports += 1;
+      const body = JSON.stringify({
+        type: typeof value.type === "string" ? value.type.slice(0, 80) : "client_error",
+        message: typeof value.message === "string" ? value.message.slice(0, 2_000) : "Unknown browser error",
+        stack: typeof value.stack === "string" ? value.stack.slice(0, 8_000) : undefined,
+        route: window.location.pathname.slice(0, 300),
+        filename: typeof value.filename === "string" ? safePath(value.filename) : undefined,
+        blockedUri: typeof value.blockedUri === "string" ? safePath(value.blockedUri) : undefined,
+        directive: typeof value.directive === "string" ? value.directive.slice(0, 120) : undefined,
+        line: typeof value.line === "number" ? value.line : undefined,
+        column: typeof value.column === "number" ? value.column : undefined,
+        at: new Date().toISOString(),
+      });
+      try {
+        const beacon = new Blob([body], { type: "application/json" });
+        if (navigator.sendBeacon?.("/api/client-errors", beacon)) return;
+      } catch {
+        // Fall back to fetch when sendBeacon is unavailable.
+      }
+      void fetch("/api/client-errors", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+        keepalive: true,
+        credentials: "same-origin",
+      }).catch(() => undefined);
+    };
+    const onRuntimeError = (event: ErrorEvent) => sendReport({
+      type: "window_error",
+      message: event.message || "Uncaught browser error",
+      stack: event.error instanceof Error ? event.error.stack : undefined,
+      filename: event.filename,
+      line: event.lineno,
+      column: event.colno,
+    });
+    const onResourceError = (event: Event) => {
+      const target = event.target as HTMLScriptElement | HTMLLinkElement | null;
+      const resource = target && ("src" in target ? target.src : target.href);
+      if (resource) sendReport({ type: "resource_error", message: "A page resource failed to load", filename: resource });
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      sendReport({
+        type: "unhandled_rejection",
+        message: reason instanceof Error ? reason.message : String(reason ?? "Unhandled promise rejection"),
+        stack: reason instanceof Error ? reason.stack : undefined,
+      });
+    };
+    const onPolicyViolation = (event: SecurityPolicyViolationEvent) => sendReport({
+      type: "csp_violation",
+      message: "The browser blocked a page resource under Content Security Policy",
+      blockedUri: event.blockedURI,
+      directive: event.effectiveDirective,
+      filename: event.sourceFile,
+      line: event.lineNumber,
+      column: event.columnNumber,
+    });
+    window.addEventListener("error", onRuntimeError);
+    window.addEventListener("error", onResourceError, true);
+    window.addEventListener("unhandledrejection", onUnhandledRejection);
+    window.addEventListener("securitypolicyviolation", onPolicyViolation);
+    return () => {
+      window.removeEventListener("error", onRuntimeError);
+      window.removeEventListener("error", onResourceError, true);
+      window.removeEventListener("unhandledrejection", onUnhandledRejection);
+      window.removeEventListener("securitypolicyviolation", onPolicyViolation);
+    };
+  }, []);
   useEffect(() => {
     let active = true;
     const syncPolicy = async () => {
