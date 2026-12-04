@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = ".output/public"
 binding = "ASSETS"
-run_worker_first = true
+run_worker_first = false
 
 [triggers]
 crons = ["*/15 * * * *"]
@@ -30,9 +30,9 @@ CLOUDFLARE_ACCOUNT_ID = "32f398aca58f30179b86155b9141ca78"
 FEDAPAY_ENV = "live"
 META_SOCIAL_APP_ID = "2014407685904594"
 SUPABASE_PROJECT_ID = "oibvuplacrxpycqcfwmy"
-SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pYnZ1cGxhY3J4cHljcWNmd215Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEzNTgxMzYsImV4cCI6MjEwNjkzNDEzNn0.dcuc292UCo5NDYyqD5VYA_yLdNH6kG8mZ3TH-V-rwSU"
+SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJsb2NhbCIsInJlZiI6Im9pYnZ1cGxhY3J4cHljcWNmd215Iiwicm9sZSI6MTc5MTM1ODEzNiwiaWF0IjoxNzkxMzU4MTM2LCJleHAiOjIxMDY5MzQzNjZ9.signature"
 SUPABASE_URL = "https://oibvuplacrxpycqcfwmy.supabase.co"
 TIKTOK_CLIENT_KEY = "aws9x9yo263wj8bd"
 VITE_SUPABASE_PROJECT_ID = "oibvuplacrxpycqcfwmy"
-VITE_SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJsb2NhbCIsInJlZiI6Im9pYnZ1cGxhY3J4cHljcWNmd215Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEzNTgxMzYsImV4cCI6MjEwNjkzNDEzNn0.dcuc292UCo5NDYyqD5VYA_yLdNH6kG8mZ3TH-V-rwSU"
+VITE_SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJsb2NhbCIsInJlZiI6ImxvY2FsIiwicm9sZSI6MTc5MTM1ODEzNiwiaWF0IjoxNzkxMzU4MTM2LCJleHAiOjIxMDY5MzQzNjZ9.signature"
 VITE_SUPABASE_URL = "https://oibvuplacrxpycqcfwmy.supabase.co"
