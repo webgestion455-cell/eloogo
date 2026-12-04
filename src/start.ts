@@ -6,7 +6,7 @@ import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
 
 
 /**
- * TanStack Start emits inline bootstrap/hydration scripts. A fixed CSP hash
+ * TanStack Start emits inline bootstrap/hydration scripts. This middleware authorizes only scripts stamped by the per-request router nonce. A fixed CSP hash
  * only permits the theme bootstrap, so generate a fresh nonce for every
  * request and pass it through Start context to the router.
  */
