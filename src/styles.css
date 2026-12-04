@@ -177,7 +177,8 @@
 @utility animate-float { animation: float-y 6s ease-in-out infinite; }
 @utility animate-marquee { animation: marquee 40s linear infinite; }
 @utility animate-orbit { animation: spin-slow 40s linear infinite; }
-.reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+/* Fail-open reveal: content is visible even if client hydration or IntersectionObserver fails. */
+.reveal { opacity: 1; transform: none; transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
 .reveal.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } }
 
@@ -223,11 +224,7 @@
 @keyframes eg-flow { to { stroke-dashoffset: -22; } }
 
 /* Morph-style page transitions (View Transitions API, ignored by older browsers) */
-::view-transition-old(root) { animation: vt-out .35s cubic-bezier(.4,0,.2,1) both; }
-::view-transition-new(root) { animation: vt-in .5s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes vt-out { to { opacity: 0; transform: scale(.985); filter: blur(4px); } }
-@keyframes vt-in { from { opacity: 0; transform: scale(1.015); filter: blur(6px); } }
-@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+/* Native view-transition overlays disabled: route content must never be hidden by a stalled transition. */
 html, body { overflow-x: clip; }
 img, video, svg, canvas { max-width: 100%; }
 
