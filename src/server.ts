@@ -69,8 +69,60 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   return new Response(renderErrorPage(), { status: 500, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
+
+async function handleClientErrorReport(request: Request): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) {
+    return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return new Response(null, { status: 415, headers: { "Cache-Control": "no-store" } });
+  }
+  const raw = await request.text();
+  if (raw.length > 16_384) {
+    return new Response(null, { status: 413, headers: { "Cache-Control": "no-store" } });
+  }
+  let input: unknown;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const value = input as Record<string, unknown>;
+  const report = {
+    type: typeof value.type === "string" ? value.type.slice(0, 80) : "client_error",
+    message: typeof value.message === "string" ? value.message.slice(0, 2_000) : "Unknown browser error",
+    stack: typeof value.stack === "string" ? value.stack.slice(0, 8_000) : undefined,
+    route: typeof value.route === "string" ? value.route.slice(0, 300) : "/",
+    filename: typeof value.filename === "string" ? value.filename.slice(0, 500) : undefined,
+    blockedUri: typeof value.blockedUri === "string" ? value.blockedUri.slice(0, 500) : undefined,
+    directive: typeof value.directive === "string" ? value.directive.slice(0, 120) : undefined,
+    line: typeof value.line === "number" ? value.line : undefined,
+    column: typeof value.column === "number" ? value.column : undefined,
+    at: typeof value.at === "string" ? value.at.slice(0, 50) : undefined,
+  };
+  console.error("[ElooGo browser runtime]", JSON.stringify(report));
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const pathname = new URL(request.url).pathname;
+    if (pathname === "/api/client-errors") {
+      if (request.method !== "POST") {
+        return applySecurityHeaders(request, new Response(null, { status: 405, headers: { Allow: "POST" } }));
+      }
+      try {
+        return applySecurityHeaders(request, await handleClientErrorReport(request));
+      } catch (error) {
+        console.error("[ElooGo browser error intake failed]", error);
+        return applySecurityHeaders(request, new Response(null, { status: 500 }));
+      }
+    }
     let response: Response;
     try {
       const handler = await getServerEntry();
