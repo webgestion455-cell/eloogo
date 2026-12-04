@@ -28,6 +28,7 @@ export const getRouter = () => {
 
   const router = createRouter({
     routeTree,
+    ssr: { nonce: getCspNonce() },
     context: { queryClient },
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
