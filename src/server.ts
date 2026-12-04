@@ -28,16 +28,20 @@ function applySecurityHeaders(request: Request, response: Response): Response {
   headers.set("Permissions-Policy", "geolocation=(self), camera=(self), microphone=(self), payment=(self)");
   // Defense-in-depth CSP. HTTPS is allowed for resource categories that support
   // tenant-configured media/payment integrations; object embeds remain disabled.
-  headers.set(
-    "Content-Security-Policy",
-    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; " +
-      "script-src 'self' 'sha256-5DNxPmaiYqXqu2egtsS8hJxfxtcl9KwuhtIH2XYmVEA=' https://static.cloudflareinsights.com; " +
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-      "font-src 'self' data: https://fonts.gstatic.com; " +
-      "img-src 'self' data: blob: https:; " +
-      "connect-src 'self' https: wss:; frame-src 'self' https:; form-action 'self' https:; " +
-      "upgrade-insecure-requests",
-  );
+  // TanStack Start's request middleware sets a per-response nonce policy.
+  // Keep this static policy only as a fallback for responses outside Start.
+  if (!headers.has("Content-Security-Policy")) {
+    headers.set(
+      "Content-Security-Policy",
+      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; " +
+        "script-src 'self' 'sha256-5DNxPmaiYqXqu2egtsS8hJxfxtcl9KwuhtIH2XYmVEA=' https://static.cloudflareinsights.com; " +
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+        "font-src 'self' data: https://fonts.gstatic.com; " +
+        "img-src 'self' data: blob: https:; " +
+        "connect-src 'self' https: wss:; frame-src 'self' https:; form-action 'self' https:; " +
+        "upgrade-insecure-requests",
+    );
+  }
   // HSTS is centrally managed by the Cloudflare zone security_header setting.
   // This avoids conflicting origin/edge headers and keeps the policy consistent
   // across dynamic pages, static assets, redirects, and error responses.
