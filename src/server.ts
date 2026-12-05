@@ -153,6 +153,30 @@ async function handleClientErrorReport(request: Request): Promise<Response> {
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
+async function normalizeApiNotFoundResponse(request: Request, response: Response): Promise<Response> {
+  const pathname = new URL(request.url).pathname;
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+
+  // API misses must not fall through to the application HTML shell. Preserve
+  // intentional JSON responses (including endpoint-specific 404 responses).
+  if (
+    pathname.startsWith("/api/") &&
+    response.status === 404 &&
+    contentType.includes("text/html")
+  ) {
+    return new Response(request.method === "HEAD" ? null : JSON.stringify({ error: "not_found" }), {
+      status: 404,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, max-age=0",
+        "Pragma": "no-cache",
+      },
+    });
+  }
+
+  return response;
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     const pathname = new URL(request.url).pathname;
@@ -172,6 +196,7 @@ export default {
       const handler = await getServerEntry();
       response = await handler.fetch(request, env, ctx);
       response = await normalizeCatastrophicSsrResponse(response);
+      response = await normalizeApiNotFoundResponse(request, response);
     } catch (error) {
       console.error(error);
       response = new Response(renderErrorPage(), { status: 500, headers: { "content-type": "text/html; charset=utf-8" } });
