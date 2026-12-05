@@ -35,7 +35,7 @@ async function applySecurityHeaders(request: Request, response: Response): Promi
   if (contentType.includes("text/html")) {
     const html = await response.text();
     body = html;
-    const nonceMatch = html.match(/<meta\\s+property=["']csp-nonce["']\\s+content=["']([A-Za-z0-9+/_=-]+)["']/i);
+    const nonceMatch = html.match(/<meta\s+property=["']csp-nonce["']\s+content=["']([A-Za-z0-9+/_=-]+)["']/i);
     const nonce = nonceMatch?.[1];
     const scriptSource = nonce
       ? `script-src 'self' 'nonce-${nonce}' 'sha256-5DNxPmaiYqXqu2egtsS8hJxfxtcl9KwuhtIH2XYmVEA=' https://static.cloudflareinsights.com`
