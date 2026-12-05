@@ -12,4 +12,11 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // Never publish source maps or unminified application bundles in production.
+  vite: {
+    build: {
+      sourcemap: false,
+      minify: true,
+    },
+  },
 });
