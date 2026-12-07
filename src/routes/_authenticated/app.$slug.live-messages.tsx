@@ -38,7 +38,7 @@ function LiveMessageWalletPage(){
   <section className="rounded-xl border p-5 sm:p-6 space-y-4">
    <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-3"><Wallet className="h-5 w-5"/></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">{unitPrice.toLocaleString("fr-FR")} FCFA par crédit · {query.data?.pricing.is_preferential ? "tarif abonné" : "tarif standard sans abonnement"}.</p></div></div>
    <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Tarif avec abonnement</span><strong>{(query.data?.pricing.is_preferential ? unitPrice : 25).toLocaleString("fr-FR")} FCFA / crédit</strong></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Tarif avec abonnement</span><strong>{(query.data?.pricing.subscriber_unit_price_fcfa ?? 25).toLocaleString("fr-FR")} FCFA / crédit</strong></div>
     <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Tarif sans abonnement</span><strong>{(query.data?.pricing.inactive_unit_price_fcfa ?? 75).toLocaleString("fr-FR")} FCFA / crédit</strong></div>
     {query.data?.pricing.grace_ends_at && <p className="mt-2 text-xs text-muted-foreground">Fin de la période de grâce : {new Date(query.data.pricing.grace_ends_at).toLocaleString("fr-FR")}</p>}
    </div>
