@@ -129,7 +129,7 @@ function AuthPage() {
         const providers = [user.app_metadata?.provider, ...(Array.isArray(user.app_metadata?.providers) ? user.app_metadata.providers : [])]
           .filter((provider): provider is string => typeof provider === "string");
         const socialProviderWithoutEmail = providers.some((provider) =>
-          provider === "facebook" || provider === "custom:instagram-login" || provider === "custom:tiktok-login"
+          provider === "facebook" || provider === "custom:tiktok-login"
         );
         if (!user.email && socialProviderWithoutEmail) {
           setSocialEmailRequired(true);
@@ -238,7 +238,7 @@ function AuthPage() {
     } catch { toast.error("La réinitialisation a échoué. Réessayez."); } finally { setBusy(false); }
   }
 
-  async function startSocialLogin(provider: "google" | "facebook" | "custom:instagram-login") {
+  async function startSocialLogin(provider: "google" | "facebook") {
     setBusy(true);
     try {
       const redirect = new URL("/auth", window.location.origin);
@@ -254,7 +254,7 @@ function AuthPage() {
       });
       if (error) throw error;
     } catch (error) {
-      const providerLabel = provider === "custom:instagram-login" ? "Instagram" : provider === "facebook" ? "Facebook" : "Google";
+      const providerLabel = provider === "facebook" ? "Facebook" : "Google";
       toast.error(`Connexion ${providerLabel} impossible. Vérifiez que le fournisseur est activé et configuré dans Supabase Authentication.`);
       setBusy(false);
     }
@@ -268,9 +268,6 @@ function AuthPage() {
     await startSocialLogin("facebook");
   }
 
-  async function instagram() {
-    await startSocialLogin("custom:instagram-login");
-  }
 
   async function tiktok() {
     setBusy(true);
@@ -362,10 +359,10 @@ function AuthPage() {
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.5 20v-7h2.35l.35-2.73H13.5V8.53c0-.79.22-1.33 1.35-1.33h1.44V4.76c-.25-.03-1.1-.11-2.1-.11-2.08 0-3.5 1.27-3.5 3.6v2.02H8.34V13h2.35v7h2.81Z"/></svg>
                       {busy ? "Redirection…" : "Facebook"}
                     </Button>
-                    <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={instagram} disabled={busy}>
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 text-[10px] font-bold text-white">◎</span>
-                      {busy ? "Redirection…" : "Instagram"}
-                    </Button>
+                    <div className="col-span-2 flex min-h-10 items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:col-span-2">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 font-bold text-white">◎</span>
+                      <span><strong className="font-semibold text-foreground">Instagram professionnel</strong> : connectez-le après connexion, dans Réseaux sociaux. Pour un compte personnel, utilisez votre e-mail ou Google/Facebook.</span>
+                    </div>
                     <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={tiktok} disabled={busy}>
                       <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-black text-[10px] font-bold text-white">♪</span>
                       {busy ? "Redirection…" : "TikTok"}
