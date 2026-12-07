@@ -75,7 +75,7 @@ export const startInstagramAuthVerification = createServerFn({ method: "POST" })
 
     const safeName = String(data.name || pending.username || "").replace(/[<>&"']/g, "");
     const configuredFrom = process.env["EMAIL_FROM_NOREPLY"] || "ElooGo <no-reply@eloogo.app>";
-    const senderMatch = configuredFrom.match(/^(.*?)\\s*<([^>]+)>$/);
+    const senderMatch = configuredFrom.match(/^(.*?)\s*<([^>]+)>$/);
     const sender = {
       name: (senderMatch?.[1] || "ElooGo").trim(),
       email: (senderMatch?.[2] || configuredFrom).trim(),
