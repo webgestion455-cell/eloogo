@@ -74,11 +74,17 @@ export const startInstagramAuthVerification = createServerFn({ method: "POST" })
     if (saveError) return { ok: false as const, reason: "unavailable" as const };
 
     const safeName = String(data.name || pending.username || "").replace(/[<>&"']/g, "");
+    const configuredFrom = process.env["EMAIL_FROM_NOREPLY"] || "ElooGo <no-reply@eloogo.app>";
+    const senderMatch = configuredFrom.match(/^(.*?)\\s*<([^>]+)>$/);
+    const sender = {
+      name: (senderMatch?.[1] || "ElooGo").trim(),
+      email: (senderMatch?.[2] || configuredFrom).trim(),
+    };
     const response = await sendEmail({
       to: data.email, subject: code + " est votre code de vérification ElooGo",
       htmlContent: "<div style=\"font-family:Arial,sans-serif;color:#111;max-width:520px;margin:auto;padding:28px\"><h2>Confirmez votre compte ElooGo</h2><p>Bonjour " + safeName + ", utilisez ce code pour terminer votre connexion Instagram :</p><p style=\"font-size:32px;font-weight:700;letter-spacing:8px\">" + code + "</p><p>Ce code expire dans 10 minutes. Ne le partagez avec personne.</p><p>ElooGo</p></div>",
       textContent: "Votre code ElooGo est " + code + ". Il expire dans 10 minutes.",
-      sender: { name: "ElooGo", email: "no-reply@eloogo.app" },
+      sender,
       idempotencyKey: "eloogo-instagram-auth-" + await sha(data.pendingId + ":" + data.email + ":" + code),
     });
     if (!response.ok) {
