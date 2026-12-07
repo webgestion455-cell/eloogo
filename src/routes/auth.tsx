@@ -42,6 +42,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [redirectingProvider, setRedirectingProvider] = useState<"Google" | "Facebook" | "Instagram" | "TikTok" | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [otp, setOtp] = useState<{ code: string; state: "idle" | "checking" | "error" | "success"; msg?: string } | null>(null);
   const [resetStage, setResetStage] = useState<"email" | "code" | "password" | "done">("email");
@@ -345,6 +346,8 @@ function AuthPage() {
   }
 
   async function startSocialLogin(provider: "google" | "facebook") {
+    const providerLabel = provider === "facebook" ? "Facebook" : "Google";
+    setRedirectingProvider(providerLabel);
     setBusy(true);
     try {
       const redirect = new URL("/auth", window.location.origin);
@@ -360,13 +363,14 @@ function AuthPage() {
       });
       if (error) throw error;
     } catch (error) {
-      const providerLabel = provider === "facebook" ? "Facebook" : "Google";
       toast.error(`Connexion ${providerLabel} impossible. Vérifiez que le fournisseur est activé et configuré dans Supabase Authentication.`);
+      setRedirectingProvider(null);
       setBusy(false);
     }
   }
 
   async function instagram() {
+    setRedirectingProvider("Instagram");
     setBusy(true);
     window.location.assign("/api/public/instagram-auth");
   }
@@ -381,6 +385,7 @@ function AuthPage() {
 
 
   async function tiktok() {
+    setRedirectingProvider("TikTok");
     setBusy(true);
     window.location.assign("/api/public/tiktok-auth");
   }
@@ -484,19 +489,19 @@ function AuthPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={google} disabled={busy}>
                       <svg aria-hidden="true" viewBox="0 0 48 48" className="h-4 w-4 shrink-0"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.6-4.1 6v5h6.7c3.9-3.6 6-8.8 6-14.7z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5c-1.8 1.2-4.1 2-6.8 2-5.2 0-9.6-3.5-11.2-8.2H5.9v5.2C9.2 39.6 16 44 24 44z"/><path fill="#FBBC05" d="M12.8 28c-.4-1.2-.7-2.6-.7-4s.2-2.8.7-4v-5.2H5.9C4.5 17.6 3.7 20.7 3.7 24s.8 6.4 2.2 9.2l6.9-5.2z"/><path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.8 29.5 4 24 4 16 4 9.2 8.4 5.9 14.8l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"/></svg>
-                      {busy ? "Redirection…" : "Google"}
+                      Google
                     </Button>
                     <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={facebook} disabled={busy}>
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.5 20v-7h2.35l.35-2.73H13.5V8.53c0-.79.22-1.33 1.35-1.33h1.44V4.76c-.25-.03-1.1-.11-2.1-.11-2.08 0-3.5 1.27-3.5 3.6v2.02H8.34V13h2.35v7h2.81Z"/></svg>
-                      {busy ? "Redirection…" : "Facebook"}
+                      Facebook
                     </Button>
                     <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={instagram} disabled={busy}>
                       <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 font-bold text-white">◎</span>
-                      {busy ? "Redirection…" : "Instagram"}
+                      Instagram
                     </Button>
                     <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={tiktok} disabled={busy}>
                       <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-black text-[10px] font-bold text-white">♪</span>
-                      {busy ? "Redirection…" : "TikTok"}
+                      TikTok
                     </Button>
                   </div>
                 </div>
@@ -516,5 +521,40 @@ function AuthPage() {
       </div>
     </div>
   );
-  return isMarketplaceFlow ? <MarketplaceAuthLayout>{authContent}</MarketplaceAuthLayout> : authContent;
+  const redirectOverlay = redirectingProvider ? (
+    <div
+      className="fixed inset-0 z-[100] flex min-h-[100svh] items-center justify-center bg-background/95 px-6 text-foreground backdrop-blur-xl"
+      role="status"
+      aria-live="polite"
+      aria-label={`Connexion sécurisée avec ${redirectingProvider}`}
+    >
+      <div className="flex w-full max-w-sm flex-col items-center text-center">
+        <div className="relative mb-9 flex h-28 w-28 items-center justify-center">
+          <div className="absolute inset-0 rounded-full border border-primary/10" />
+          <div className="absolute inset-1 rounded-full border-2 border-primary/15" />
+          <div className="absolute inset-1 rounded-full border-2 border-transparent border-t-primary border-r-primary/60 animate-spin" />
+          <div className="absolute inset-4 rounded-full border border-primary/10" />
+          <div className="absolute inset-4 rounded-full border-2 border-transparent border-b-primary/70 animate-[spin_1.8s_linear_infinite_reverse]" />
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-card shadow-lg ring-1 ring-border/70">
+            <Logo />
+          </div>
+        </div>
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">ElooGo · Authentification</p>
+        <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">Connexion sécurisée</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Préparation de votre connexion avec {redirectingProvider}…</p>
+        <div className="mt-7 flex items-center gap-2.5 rounded-full border border-border/70 bg-card/80 px-4 py-2.5 shadow-sm">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
+          <span className="text-xs font-medium text-muted-foreground">Redirection sécurisée en cours</span>
+        </div>
+        <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">Veuillez patienter quelques instants. Ne fermez pas cette fenêtre.</p>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      {isMarketplaceFlow ? <MarketplaceAuthLayout>{authContent}</MarketplaceAuthLayout> : authContent}
+      {redirectOverlay}
+    </>
+  );
 }
