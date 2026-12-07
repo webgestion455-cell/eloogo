@@ -90,7 +90,7 @@ export function LiveMessageAdmin() {
         <label className="space-y-1.5 text-sm font-medium">Quota gratuit envoyé<Input type="number" min="0" max="1000000" value={sent} onChange={e=>setSent(e.target.value)}/></label>
         <label className="space-y-1.5 text-sm font-medium">Quota gratuit reçu<Input type="number" min="0" max="1000000" value={received} onChange={e=>setReceived(e.target.value)}/></label>
       </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Le tarif standard doit rester supérieur ou égal au tarif abonné. Les crédits déjà achetés et les achats historiques ne sont jamais modifiés.</p><Button onClick={()=>void save()} disabled={saving}>{saving?"Enregistrement…":"Enregistrer les paramètres"}</Button></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Tarifs actuellement configurés : {money(d.settings.unit_price_fcfa)} avec abonnement et {money(d.settings.inactive_unit_price_fcfa)} sans abonnement. Les crédits déjà achetés et les achats historiques ne sont jamais modifiés.</p><Button onClick={()=>void save()} disabled={saving}>{saving?"Enregistrement…":"Enregistrer les paramètres"}</Button></div>
     </section>
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
