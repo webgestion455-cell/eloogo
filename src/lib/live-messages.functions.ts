@@ -21,13 +21,14 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
   (supabaseAdmin as any).rpc("tenant_live_message_quote",{p_tenant_id:data.tenantId,p_quantity:1})
  ]);
  if(w.error||p.error||settings.error||quote.error) throw new Error("wallet_unavailable");
- const liveQuote = (quote.data ?? {}) as {unit_price_fcfa?:number;pricing_tier?:string;is_preferential?:boolean;subscription_status?:string|null;grace_ends_at?:string|null};
+ const liveQuote = (quote.data ?? {}) as {unit_price_fcfa?:number;subscriber_unit_price_fcfa?:number;inactive_unit_price_fcfa?:number;pricing_tier?:string;is_preferential?:boolean;subscription_status?:string|null;grace_ends_at?:string|null};
  return {
   wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},
   purchases:p.data??[],
   pricing:{
    unit_price_fcfa:liveQuote.unit_price_fcfa??25,
-   inactive_unit_price_fcfa:settings.data?.inactive_unit_price_fcfa??75,
+   subscriber_unit_price_fcfa:liveQuote.subscriber_unit_price_fcfa??settings.data?.unit_price_fcfa??25,
+   inactive_unit_price_fcfa:liveQuote.inactive_unit_price_fcfa??settings.data?.inactive_unit_price_fcfa??75,
    free_sent_quota:settings.data?.free_sent_quota??5,
    free_received_quota:settings.data?.free_received_quota??5,
    pricing_tier:liveQuote.pricing_tier??"subscriber",
