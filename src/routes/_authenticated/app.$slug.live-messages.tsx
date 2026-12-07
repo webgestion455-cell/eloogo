@@ -36,7 +36,12 @@ function LiveMessageWalletPage(){
    <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border p-4 sm:p-5"><p className="min-w-0 flex-1 text-sm leading-5 text-muted-foreground">Crédits disponibles</p><p className="shrink-0 text-right text-2xl font-semibold tabular-nums">{wallet?.paid_message_balance??0}</p></div>
   </div>
   <section className="rounded-xl border p-5 sm:p-6 space-y-4">
-   <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-3"><Wallet className="h-5 w-5"/></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">{unitPrice.toLocaleString("fr-FR")} FCFA par message prépayé, sans abonnement supplémentaire.</p></div></div>
+   <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-3"><Wallet className="h-5 w-5"/></div><div><h2 className="font-semibold">Acheter des messages</h2><p className="text-sm text-muted-foreground">{unitPrice.toLocaleString("fr-FR")} FCFA par crédit · {query.data?.pricing.is_preferential ? "tarif abonné" : "tarif standard sans abonnement"}.</p></div></div>
+   <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Tarif avec abonnement</span><strong>25 FCFA / crédit</strong></div>
+    <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Tarif sans abonnement</span><strong>75 FCFA / crédit</strong></div>
+    {query.data?.pricing.grace_ends_at && <p className="mt-2 text-xs text-muted-foreground">Fin de la période de grâce : {new Date(query.data.pricing.grace_ends_at).toLocaleString("fr-FR")}</p>}
+   </div>
    <label className="block text-sm font-medium" htmlFor="live-message-quantity">Nombre de messages</label>
    <Input id="live-message-quantity" type="number" min="1" max="1000000" value={quantity} onChange={e=>setQuantity(e.target.value)} />
    <div className="rounded-lg bg-muted/50 p-4 flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Montant estimé</p><p className="text-2xl font-bold">{total.toLocaleString("fr-FR")} FCFA</p></div><p className="text-sm text-muted-foreground">{count.toLocaleString("fr-FR")} × {unitPrice.toLocaleString("fr-FR")} FCFA</p></div>
