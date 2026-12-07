@@ -16,13 +16,13 @@ export const startInstagramAuthVerification = createServerFn({ method: "POST" })
   }).parse(value))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: pending, error: pendingError } = await supabaseAdmin.from("instagram_auth_pending")
+    const { data: pending, error: pendingError } = await (supabaseAdmin as any).from("instagram_auth_pending")
       .select("id,instagram_user_id,username,expires_at").eq("id", data.pendingId).maybeSingle();
     if (pendingError || !pending || new Date(pending.expires_at).getTime() <= Date.now()) {
       return { ok: false as const, reason: "expired" as const };
     }
 
-    const { data: linked, error: linkedError } = await supabaseAdmin.from("instagram_auth_identities")
+    const { data: linked, error: linkedError } = await (supabaseAdmin as any).from("instagram_auth_identities")
       .select("user_id").eq("instagram_user_id", pending.instagram_user_id).maybeSingle();
     if (linkedError) return { ok: false as const, reason: "unavailable" as const };
     if (linked) {
