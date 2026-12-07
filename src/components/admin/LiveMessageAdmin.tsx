@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Activity, Building2, CreditCard, MessageCircle, RefreshCw, Wallet } from "lucide-react";
 
-type Settings = { unit_price_fcfa: number; free_sent_quota: number; free_received_quota: number };
+type Settings = { unit_price_fcfa: number; inactive_unit_price_fcfa: number; free_sent_quota: number; free_received_quota: number };
 type Tenant = { id: string; name: string; slug: string; created_at: string; plan_code: string; };
 type WalletRow = { tenant_id: string; free_sent_used: number; free_received_used: number; paid_message_balance: number };
 type Purchase = { tenant_id: string; message_quantity: number; total_fcfa: number; status: string; };
@@ -16,6 +16,7 @@ const money = (value: number) => `${Number(value || 0).toLocaleString("fr-FR")} 
 export function LiveMessageAdmin() {
   const qc = useQueryClient();
   const [price, setPrice] = useState("25");
+  const [inactivePrice, setInactivePrice] = useState("75");
   const [sent, setSent] = useState("5");
   const [received, setReceived] = useState("5");
   const [saving, setSaving] = useState(false);
@@ -25,7 +26,7 @@ export function LiveMessageAdmin() {
     refetchInterval: 30000,
     queryFn: async () => {
       const [settingsRes, analyticsRes] = await Promise.all([
-        db.from("platform_live_message_settings").select("unit_price_fcfa,free_sent_quota,free_received_quota").eq("id", true).single(),
+        (db as any).from("platform_live_message_settings").select("unit_price_fcfa,inactive_unit_price_fcfa,free_sent_quota,free_received_quota").eq("id", true).single(),
         db.rpc("admin_live_message_analytics"),
       ]);
       if (settingsRes.error) throw settingsRes.error;
@@ -57,18 +58,19 @@ export function LiveMessageAdmin() {
   useEffect(() => {
     if (query.data?.settings) {
       setPrice(String(query.data.settings.unit_price_fcfa));
+      setInactivePrice(String(query.data.settings.inactive_unit_price_fcfa));
       setSent(String(query.data.settings.free_sent_quota));
       setReceived(String(query.data.settings.free_received_quota));
     }
   }, [query.data?.settings]);
 
   async function save() {
-    const unit_price_fcfa = Number(price), free_sent_quota = Number(sent), free_received_quota = Number(received);
-    if (![unit_price_fcfa, free_sent_quota, free_received_quota].every(Number.isInteger) || unit_price_fcfa < 1 || unit_price_fcfa > 1000000 || free_sent_quota < 0 || free_received_quota < 0 || free_sent_quota > 1000000 || free_received_quota > 1000000) {
+    const unit_price_fcfa = Number(price), inactive_unit_price_fcfa = Number(inactivePrice), free_sent_quota = Number(sent), free_received_quota = Number(received);
+    if (![unit_price_fcfa, inactive_unit_price_fcfa, free_sent_quota, free_received_quota].every(Number.isInteger) || unit_price_fcfa < 1 || unit_price_fcfa > 1000000 || inactive_unit_price_fcfa < unit_price_fcfa || inactive_unit_price_fcfa > 1000000 || free_sent_quota < 0 || free_received_quota < 0 || free_sent_quota > 1000000 || free_received_quota > 1000000) {
       toast.error("Vérifiez les prix et quotas saisis."); return;
     }
     setSaving(true);
-    const { error } = await db.from("platform_live_message_settings").update({ unit_price_fcfa, free_sent_quota, free_received_quota, updated_at: new Date().toISOString() }).eq("id", true);
+    const { error } = await (db as any).from("platform_live_message_settings").update({ unit_price_fcfa, inactive_unit_price_fcfa, free_sent_quota, free_received_quota, updated_at: new Date().toISOString() }).eq("id", true);
     setSaving(false);
     if (error) { toast.error(friendlyError(error)); return; }
     toast.success("Tarification et quotas ElooGo Live mis à jour.");
@@ -81,13 +83,14 @@ export function LiveMessageAdmin() {
   const d = query.data;
   return <div className="space-y-6">
     <section className="rounded-2xl border bg-card p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Tarification et quotas ElooGo Live</h2><p className="mt-1 text-sm text-muted-foreground">Un tarif centralisé appliqué aux prochains achats et aux prochains messages consommés.</p></div><span className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700">Configuration active</span></div>
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
-        <label className="space-y-1.5 text-sm font-medium">Prix standard par message (FCFA)<Input type="number" min="1" max="1000000" value={price} onChange={e=>setPrice(e.target.value)}/></label>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Tarification et quotas ElooGo Live</h2><p className="mt-1 text-sm text-muted-foreground">Le prix est déterminé automatiquement selon l’état réel de l’abonnement, côté serveur.</p></div><span className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700">Configuration active</span></div>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <label className="space-y-1.5 text-sm font-medium">Prix abonné (FCFA / crédit)<Input type="number" min="1" max="1000000" value={price} onChange={e=>setPrice(e.target.value)}/></label>
+        <label className="space-y-1.5 text-sm font-medium">Prix sans abonnement (FCFA / crédit)<Input type="number" min="1" max="1000000" value={inactivePrice} onChange={e=>setInactivePrice(e.target.value)}/></label>
         <label className="space-y-1.5 text-sm font-medium">Quota gratuit envoyé<Input type="number" min="0" max="1000000" value={sent} onChange={e=>setSent(e.target.value)}/></label>
         <label className="space-y-1.5 text-sm font-medium">Quota gratuit reçu<Input type="number" min="0" max="1000000" value={received} onChange={e=>setReceived(e.target.value)}/></label>
       </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Les crédits déjà achetés et les achats historiques ne sont pas modifiés.</p><Button onClick={()=>void save()} disabled={saving}>{saving?"Enregistrement…":"Enregistrer les paramètres"}</Button></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Le tarif standard doit rester supérieur ou égal au tarif abonné. Les crédits déjà achetés et les achats historiques ne sont jamais modifiés.</p><Button onClick={()=>void save()} disabled={saving}>{saving?"Enregistrement…":"Enregistrer les paramètres"}</Button></div>
     </section>
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
