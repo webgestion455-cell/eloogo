@@ -18,7 +18,7 @@ function LiveMessageWalletPage(){
  const [quantity,setQuantity]=useState("100");
  const [busy,setBusy]=useState(false);
  const load=useServerFn(getLiveMessageWallet);
- const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}})});
+ const query=useQuery({queryKey:["live-message-wallet",tenant.id],queryFn:()=>load({data:{tenantId:tenant.id}}),refetchInterval:30000});
  const count=Math.max(1,Math.min(1000000,Math.floor(Number(quantity)||1)));
  const unitPrice=query.data?.pricing.unit_price_fcfa ?? 25;
  const total=count*unitPrice;
