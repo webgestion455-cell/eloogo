@@ -195,7 +195,7 @@ async function callback(request: Request) {
 
       const instagramUserId = String(instagramAccount.id);
       const username = String(instagramAccount.username || "");
-      const { data: linked, error: linkedError } = await db.from("instagram_auth_identities")
+      const { data: linked, error: linkedError } = await (db as any).from("instagram_auth_identities")
         .select("user_id").eq("instagram_user_id", instagramUserId).maybeSingle();
       if (linkedError) throw new Error("instagram_identity_lookup_failed");
       if (linked?.user_id) {
@@ -209,7 +209,7 @@ async function callback(request: Request) {
         return authRedirect({ instagram_token: String(tokenHash) });
       }
 
-      const { data: pending, error: pendingError } = await db.from("instagram_auth_pending").insert({
+      const { data: pending, error: pendingError } = await (db as any).from("instagram_auth_pending").insert({
         instagram_user_id: instagramUserId,
         username: username || null,
         expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
