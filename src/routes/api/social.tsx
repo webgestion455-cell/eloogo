@@ -155,6 +155,73 @@ async function callback(request: Request) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!state) return new Response("Invalid OAuth state", { status: 400 });
+
+  // Instagram sign-in is a separate first-party authentication intent. The
+  // short-lived HttpOnly cookie prevents this callback from being confused
+  // with the authenticated tenant social-account connection flow.
+  const authCookie = (request.headers.get("cookie") || "").split(";")
+    .map((part) => part.trim()).find((part) => part.startsWith("eloogo_instagram_auth_state="))
+    ?.slice("eloogo_instagram_auth_state=".length);
+  if (authCookie && authCookie === state) {
+    const clearCookie = "eloogo_instagram_auth_state=; Path=/api/social; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
+    const authRedirect = (params: Record<string, string>) => {
+      const target = new URL(APP_URL + "/auth");
+      for (const [key, value] of Object.entries(params)) target.searchParams.set(key, value);
+      const response = Response.redirect(target.toString(), 303);
+      response.headers.append("Set-Cookie", clearCookie);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    };
+    const providerError = url.searchParams.get("error_description") || url.searchParams.get("error");
+    if (providerError || !code) return authRedirect({ instagram_error: "cancelled" });
+    try {
+      const appId = process.env.META_SOCIAL_APP_ID;
+      const appSecret = process.env.META_SOCIAL_APP_SECRET;
+      if (!appId || !appSecret || !META_INSTAGRAM_UNIFIED_CONFIG_ID) throw new Error("meta_instagram_unified_configuration_missing");
+      const exchangeUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/oauth/access_token");
+      exchangeUrl.search = new URLSearchParams({
+        client_id: appId, client_secret: appSecret, redirect_uri: CALLBACK_URL, code,
+      }).toString();
+      const tokenData = await readJson(await fetch(exchangeUrl));
+      const accessToken = String(tokenData.access_token || "");
+      if (!accessToken) throw new Error("meta_instagram_token_missing");
+      const accountsUrl = new URL("https://graph.facebook.com/" + META_VERSION + "/me/assigned_instagram_accounts");
+      accountsUrl.search = new URLSearchParams({
+        fields: "id,username", limit: "100", access_token: accessToken,
+      }).toString();
+      const accounts = await readJson(await fetch(accountsUrl));
+      const instagramAccount = (accounts.data ?? []).find((item: Json) => item?.id);
+      if (!instagramAccount) return authRedirect({ instagram_error: "professional_account_required" });
+
+      const instagramUserId = String(instagramAccount.id);
+      const username = String(instagramAccount.username || "");
+      const { data: linked, error: linkedError } = await db.from("instagram_auth_identities")
+        .select("user_id").eq("instagram_user_id", instagramUserId).maybeSingle();
+      if (linkedError) throw new Error("instagram_identity_lookup_failed");
+      if (linked?.user_id) {
+        const { data: userData, error: userError } = await db.auth.admin.getUserById(linked.user_id);
+        if (userError || !userData.user?.email) throw new Error("instagram_identity_account_unavailable");
+        const { data: magic, error: magicError } = await db.auth.admin.generateLink({
+          type: "magiclink", email: userData.user.email,
+        });
+        const tokenHash = magic?.properties?.hashed_token;
+        if (magicError || !tokenHash) throw new Error("instagram_session_creation_failed");
+        return authRedirect({ instagram_token: String(tokenHash) });
+      }
+
+      const { data: pending, error: pendingError } = await db.from("instagram_auth_pending").insert({
+        instagram_user_id: instagramUserId,
+        username: username || null,
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }).select("id").single();
+      if (pendingError || !pending?.id) throw new Error("instagram_pending_creation_failed");
+      return authRedirect({ instagram_pending: String(pending.id), instagram_username: username });
+    } catch (error) {
+      console.error("[instagram sign-in callback]", error);
+      return authRedirect({ instagram_error: "temporarily_unavailable" });
+    }
+  }
+
   const stateHash = await sha(state);
   const { data: stateRow, error: stateError } = await db.from("tenant_social_oauth_states")
     .select("state_hash,tenant_id,user_id,provider,expires_at,consumed_at")
