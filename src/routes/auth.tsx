@@ -523,30 +523,22 @@ function AuthPage() {
   );
   const redirectOverlay = redirectingProvider ? (
     <div
-      className="fixed inset-0 z-[100] flex min-h-[100svh] items-center justify-center bg-background/95 px-6 text-foreground backdrop-blur-xl"
+      className="fixed inset-0 z-[100] flex min-h-[100dvh] w-full items-center justify-center bg-background px-5 py-8 text-foreground"
       role="status"
       aria-live="polite"
-      aria-label={`Connexion sécurisée avec ${redirectingProvider}`}
+      aria-label={`Connexion avec ${redirectingProvider}`}
     >
-      <div className="flex w-full max-w-sm flex-col items-center text-center">
-        <div className="relative mb-9 flex h-28 w-28 items-center justify-center">
-          <div className="absolute inset-0 rounded-full border border-primary/10" />
-          <div className="absolute inset-1 rounded-full border-2 border-primary/15" />
-          <div className="absolute inset-1 rounded-full border-2 border-transparent border-t-primary border-r-primary/60 animate-spin" />
-          <div className="absolute inset-4 rounded-full border border-primary/10" />
-          <div className="absolute inset-4 rounded-full border-2 border-transparent border-b-primary/70 animate-[spin_1.8s_linear_infinite_reverse]" />
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-card shadow-lg ring-1 ring-border/70">
-            <Logo />
-          </div>
-        </div>
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">ElooGo · Authentification</p>
-        <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">Connexion sécurisée</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Préparation de votre connexion avec {redirectingProvider}…</p>
-        <div className="mt-7 flex items-center gap-2.5 rounded-full border border-border/70 bg-card/80 px-4 py-2.5 shadow-sm">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
-          <span className="text-xs font-medium text-muted-foreground">Redirection sécurisée en cours</span>
-        </div>
-        <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">Veuillez patienter quelques instants. Ne fermez pas cette fenêtre.</p>
+      <div className="flex w-full max-w-xs flex-col items-center text-center">
+        <span
+          aria-hidden="true"
+          className="h-8 w-8 animate-spin rounded-full border-[3px] border-muted border-t-primary"
+        />
+        <p className="mt-6 text-base font-medium tracking-tight">
+          Connexion avec {redirectingProvider}
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Redirection en cours…
+        </p>
       </div>
     </div>
   ) : null;
