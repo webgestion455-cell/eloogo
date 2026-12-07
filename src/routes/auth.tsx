@@ -10,6 +10,7 @@ import { Logo } from "@/components/Logo";
 import { AuthOrb, MailFly } from "@/components/motion/Anim";
 import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startSignup, verifySignup, startPasswordReset, completePasswordReset, startSocialEmailOtp, completeSocialEmailOtp } from "@/lib/otp.functions";
+import { startInstagramAuthVerification, completeInstagramAuthVerification } from "@/lib/instagram-auth.functions";
 import { ThemeToggle } from "@/lib/theme";
 import { ShieldCheck, Lock, Globe2 } from "lucide-react";
 import { MarketplaceAuthLayout } from "@/components/marketplace/MarketplaceLayouts";
@@ -52,6 +53,13 @@ function AuthPage() {
   const [socialOtpSent, setSocialOtpSent] = useState(false);
   const [socialOtpState, setSocialOtpState] = useState<"idle" | "checking" | "error" | "success">("idle");
   const [socialOtpMessage, setSocialOtpMessage] = useState<string | undefined>();
+  const [instagramPending, setInstagramPending] = useState<string | null>(null);
+  const [instagramUsername, setInstagramUsername] = useState("");
+  const [instagramEmail, setInstagramEmail] = useState("");
+  const [instagramName, setInstagramName] = useState("");
+  const [instagramOtpSent, setInstagramOtpSent] = useState(false);
+  const [instagramOtpState, setInstagramOtpState] = useState<"idle" | "checking" | "error" | "success">("idle");
+  const [instagramOtpMessage, setInstagramOtpMessage] = useState<string | undefined>();
 
   async function checkCode(code: string) {
     setOtp({ code, state: "checking" });
@@ -108,6 +116,104 @@ function AuthPage() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get("instagram_token");
+    const pendingId = params.get("instagram_pending");
+    const username = params.get("instagram_username") || "";
+    const instagramError = params.get("instagram_error");
+    if (!tokenHash && !pendingId && !instagramError) return;
+
+    window.history.replaceState({}, "", "/auth");
+    if (instagramError) {
+      const messages: Record<string, string> = {
+        cancelled: "La connexion Instagram a été annulée.",
+        professional_account_required: "Ce compte Instagram doit être un compte professionnel (Business ou Creator) pour utiliser la connexion officielle Meta.",
+        temporarily_unavailable: "Instagram ne peut pas finaliser la connexion pour le moment. Réessayez.",
+      };
+      toast.error(messages[instagramError] || "La connexion Instagram a échoué.");
+      return;
+    }
+    if (pendingId) {
+      setInstagramPending(pendingId);
+      setInstagramUsername(username);
+      return;
+    }
+    if (tokenHash) {
+      setBusy(true);
+      supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" })
+        .then(({ error }) => {
+          if (error) toast.error("Instagram est reconnu, mais ElooGo n'a pas pu ouvrir votre session. Réessayez.");
+          setBusy(false);
+        })
+        .catch(() => {
+          toast.error("Impossible d'ouvrir votre session ElooGo via Instagram.");
+          setBusy(false);
+        });
+    }
+  }, []);
+
+  async function sendInstagramVerification() {
+    if (!instagramPending) return;
+    setBusy(true);
+    try {
+      const result = await startInstagramAuthVerification({ data: {
+        pendingId: instagramPending, email: instagramEmail, name: instagramName,
+      } });
+      if (!result.ok) {
+        const messages: Record<string, string> = {
+          expired: "La demande Instagram a expiré. Recommencez la connexion.",
+          rate_limited: "Patientez avant de demander un nouveau code.",
+          email_in_use: "Cette adresse ne peut pas être utilisée. Connectez-vous d'abord à votre compte ElooGo existant.",
+          email_required: "L'adresse e-mail de votre compte ElooGo doit être vérifiée.",
+          email_delivery: "Impossible d'envoyer le code de vérification. Réessayez.",
+          unavailable: "Le service de connexion Instagram est temporairement indisponible.",
+        };
+        toast.error(messages[result.reason] || "La vérification Instagram a échoué.");
+        return;
+      }
+      if ("tokenHash" in result && result.tokenHash) {
+        const { error } = await supabase.auth.verifyOtp({ token_hash: result.tokenHash, type: "magiclink" });
+        if (error) toast.error("Impossible d'ouvrir votre session ElooGo.");
+        return;
+      }
+      setInstagramOtpSent(true);
+      setInstagramOtpState("idle");
+      toast.success("Un code de confirmation a été envoyé à votre adresse e-mail.");
+    } catch {
+      toast.error("Impossible de démarrer la vérification Instagram.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyInstagramCode(code: string) {
+    if (!instagramPending) return;
+    setInstagramOtpState("checking");
+    const result = await completeInstagramAuthVerification({ data: {
+      pendingId: instagramPending, email: instagramEmail, code,
+    } });
+    if (!result.ok) {
+      const messages: Record<string, string> = {
+        invalid: "Code incorrect. " + (result.left ?? 0) + " essai(s) restant(s).",
+        expired: "Code expiré. Recommencez la connexion Instagram.",
+        too_many: "Trop de tentatives. Recommencez la connexion Instagram.",
+        identity_in_use: "Ce compte Instagram est déjà associé à un autre compte ElooGo.",
+        account_mismatch: "La vérification du compte ElooGo a échoué.",
+        unavailable: "La connexion Instagram est temporairement indisponible.",
+      };
+      setInstagramOtpState("error");
+      setInstagramOtpMessage(messages[result.reason] || "La vérification a échoué.");
+      return;
+    }
+    setInstagramOtpState("success");
+    const { error } = await supabase.auth.verifyOtp({ token_hash: result.tokenHash, type: "magiclink" });
+    if (error) {
+      setInstagramOtpState("error");
+      setInstagramOtpMessage("Votre compte est confirmé, mais la session n'a pas pu s'ouvrir. Recommencez la connexion.");
+    }
+  }
 
   useEffect(() => {
     let routing = false;
@@ -260,6 +366,11 @@ function AuthPage() {
     }
   }
 
+  async function instagram() {
+    setBusy(true);
+    window.location.assign("/api/public/instagram-auth");
+  }
+
   async function google() {
     await startSocialLogin("google");
   }
@@ -298,7 +409,27 @@ function AuthPage() {
           <div className="mt-2 flex justify-center text-foreground sm:mt-6">{sent || mode === "forgot" ? <MailFly className="h-14 w-14 sm:h-24 sm:w-24" /> : <AuthOrb className="h-14 w-14 sm:h-24 sm:w-24" />}</div>
           <h1 className="mt-2 text-center text-2xl font-semibold text-foreground sm:mt-4 sm:text-3xl">{title}</h1>
           <p className="mt-1 text-center text-sm text-muted-foreground sm:mt-2">{mode === "signup" ? "Créez votre compte, puis votre espace entreprise en 2 minutes." : mode === "forgot" ? "Récupérez votre accès avec un code sécurisé envoyé par e-mail." : "Connectez-vous pour accéder à vos espaces."}</p>
-          {socialEmailRequired ? (
+          {instagramPending ? (
+            <div className="mt-6 space-y-4">
+              {!instagramOtpSent ? (
+                <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendInstagramVerification(); }}>
+                  <div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+                    {instagramUsername ? <>Compte Instagram détecté : <strong className="text-foreground">@{instagramUsername}</strong>. </> : null}
+                    Pour sécuriser votre compte ElooGo, confirmez votre adresse e-mail. Elle servira aussi à récupérer votre accès.
+                  </div>
+                  <div className="space-y-1.5"><Label htmlFor="instagram-name">Nom complet</Label><Input id="instagram-name" autoComplete="name" placeholder="Votre nom" value={instagramName} onChange={(e) => setInstagramName(e.target.value)} maxLength={80} /></div>
+                  <div className="space-y-1.5"><Label htmlFor="instagram-email">Adresse e-mail</Label><Input id="instagram-email" type="email" autoComplete="email" placeholder="vous@exemple.com" value={instagramEmail} onChange={(e) => setInstagramEmail(e.target.value)} required /></div>
+                  <Button type="submit" className="w-full" disabled={busy}>{busy ? "Envoi du code…" : "Continuer avec Instagram"}</Button>
+                  <Button type="button" variant="link" className="w-full" onClick={() => { setInstagramPending(null); setInstagramOtpSent(false); }}>Annuler</Button>
+                </form>
+              ) : (
+                <OtpPanel email={instagramEmail} state={instagramOtpState} msg={instagramOtpMessage}
+                  onComplete={(code) => { void verifyInstagramCode(code); }}
+                  onResend={() => { void sendInstagramVerification(); }}
+                  onBack={() => { setInstagramOtpSent(false); setInstagramOtpState("idle"); setInstagramOtpMessage(undefined); }} />
+              )}
+            </div>
+          ) : socialEmailRequired ? (
             <div className="mt-6 space-y-4">
               {!socialOtpSent ? (
                 <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendSocialEmailCode(); }}>
@@ -359,10 +490,10 @@ function AuthPage() {
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.5 20v-7h2.35l.35-2.73H13.5V8.53c0-.79.22-1.33 1.35-1.33h1.44V4.76c-.25-.03-1.1-.11-2.1-.11-2.08 0-3.5 1.27-3.5 3.6v2.02H8.34V13h2.35v7h2.81Z"/></svg>
                       {busy ? "Redirection…" : "Facebook"}
                     </Button>
-                    <div className="col-span-2 flex min-h-10 items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:col-span-2">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 font-bold text-white">◎</span>
-                      <span><strong className="font-semibold text-foreground">Instagram professionnel</strong> : connectez-le après connexion, dans Réseaux sociaux. Pour un compte personnel, utilisez votre e-mail ou Google/Facebook.</span>
-                    </div>
+                    <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={instagram} disabled={busy}>
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 font-bold text-white">◎</span>
+                      {busy ? "Redirection…" : "Instagram"}
+                    </Button>
                     <Button type="button" variant="outline" className="h-10 min-w-0 justify-center gap-2 px-2 text-xs" onClick={tiktok} disabled={busy}>
                       <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-black text-[10px] font-bold text-white">♪</span>
                       {busy ? "Redirection…" : "TikTok"}
