@@ -14,13 +14,28 @@ export const getLiveMessageWallet = createServerFn({ method: "GET" })
  const { data: tenant } = await context.supabase.from("tenants").select("sector").eq("id", data.tenantId).maybeSingle();
  if (tenant?.sector !== "live_chat") throw new Error("wrong_sector");
  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
- const [w,p,settings] = await Promise.all([
+ const [w,p,settings,quote] = await Promise.all([
   supabaseAdmin.from("tenant_live_message_wallets").select("free_sent_used,free_received_used,paid_message_balance").eq("tenant_id",data.tenantId).maybeSingle(),
   supabaseAdmin.from("tenant_live_message_purchases").select("id,message_quantity,total_fcfa,status,created_at,paid_at").eq("tenant_id",data.tenantId).order("created_at",{ascending:false}).limit(25),
-  supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa,free_sent_quota,free_received_quota").eq("id",true).maybeSingle()
+  (supabaseAdmin as any).from("platform_live_message_settings").select("unit_price_fcfa,inactive_unit_price_fcfa,free_sent_quota,free_received_quota").eq("id",true).maybeSingle(),
+  (supabaseAdmin as any).rpc("tenant_live_message_quote",{p_tenant_id:data.tenantId,p_quantity:1})
  ]);
- if(w.error||p.error||settings.error) throw new Error("wallet_unavailable");
- return {wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},purchases:p.data??[],pricing:settings.data??{unit_price_fcfa:25,free_sent_quota:5,free_received_quota:5}};
+ if(w.error||p.error||settings.error||quote.error) throw new Error("wallet_unavailable");
+ const liveQuote = (quote.data ?? {}) as {unit_price_fcfa?:number;pricing_tier?:string;is_preferential?:boolean;subscription_status?:string|null;grace_ends_at?:string|null};
+ return {
+  wallet:w.data??{free_sent_used:0,free_received_used:0,paid_message_balance:0},
+  purchases:p.data??[],
+  pricing:{
+   unit_price_fcfa:liveQuote.unit_price_fcfa??25,
+   inactive_unit_price_fcfa:settings.data?.inactive_unit_price_fcfa??75,
+   free_sent_quota:settings.data?.free_sent_quota??5,
+   free_received_quota:settings.data?.free_received_quota??5,
+   pricing_tier:liveQuote.pricing_tier??"subscriber",
+   is_preferential:liveQuote.is_preferential??true,
+   subscription_status:liveQuote.subscription_status??null,
+   grace_ends_at:liveQuote.grace_ends_at??null
+  }
+ };
 });
 
 export const createLiveMessageCheckout = createServerFn({ method: "POST" })
@@ -41,11 +56,11 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  if(!email) throw new Error("payment_email_required");
  if(!phone) throw new Error("payment_phone_required");
  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
- const {data:pricing,error:pricingError}=await supabaseAdmin.from("platform_live_message_settings").select("unit_price_fcfa").eq("id",true).maybeSingle();
- if(pricingError) throw new Error("pricing_unavailable");
- const unitPrice=pricing?.unit_price_fcfa??25;
- const total=data.quantity*unitPrice;
- if(!Number.isSafeInteger(total)||total<25||total>25000000) throw new Error("invalid_message_quantity");
+ const {data:quote,error:pricingError} = await (supabaseAdmin as any).rpc("tenant_live_message_quote",{p_tenant_id:tenant.id,p_quantity:data.quantity});
+ if(pricingError||!quote) throw new Error("pricing_unavailable");
+ const unitPrice=Number(quote.unit_price_fcfa);
+ const total=Number(quote.total_fcfa);
+ if(!Number.isSafeInteger(unitPrice)||unitPrice<1||!Number.isSafeInteger(total)||total<unitPrice||total>75000000000) throw new Error("invalid_message_quantity");
  const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"fedapay",status:"pending"}).select("id").single();
  if(error||!purchase) throw new Error("purchase_create_failed");
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
