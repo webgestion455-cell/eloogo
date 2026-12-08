@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.functions";
-import { createInvesTradeDepositCheckout } from "@/lib/payments.functions";
+import { createInvesTradeDepositCheckout, getInvesTradeDepositMethods } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/investrade")({
   head: () => ({
@@ -73,6 +73,7 @@ function InvesTradePage() {
   const [depositAmount, setDepositAmount] = useState("100");
   const [depositMethod, setDepositMethod] = useState("bank_transfer");
   const [depositReference, setDepositReference] = useState("");
+  const [depositMethods, setDepositMethods] = useState<{fedapay:boolean;paypal:boolean;bank_transfer:boolean}>({fedapay:false,paypal:false,bank_transfer:true});
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawMethod, setWithdrawMethod] = useState("bank_transfer");
   const [withdrawDetails, setWithdrawDetails] = useState("");
@@ -198,6 +199,16 @@ function InvesTradePage() {
   }, [user?.id, loadWorkspace]);
 
   useEffect(() => { if (user && isAdmin) void loadAdminQueues(); }, [user?.id, isAdmin, loadAdminQueues]);
+  useEffect(() => {
+    if (!user) { setDepositMethods({ fedapay: false, paypal: false, bank_transfer: true }); return; }
+    let active = true;
+    void getInvesTradeDepositMethods().then(methods => {
+      if (active) setDepositMethods(methods);
+    }).catch(() => {
+      if (active) setDepositMethods({ fedapay: false, paypal: false, bank_transfer: true });
+    });
+    return () => { active = false; };
+  }, [user?.id]);
 
   const balance = useMemo(() => ledger.reduce((sum, entry) => {
     const credit = ["deposit_credit", "adjustment_credit"].includes(entry.entry_type);
@@ -515,7 +526,7 @@ function InvesTradePage() {
           {section === "markets" && <Markets searchTerm={searchTerm} setSearchTerm={setSearchTerm} onCreate={() => setSection("orders")} verified={profile?.kyc_status === "verified"} />}
           {section === "orders" && <Orders orders={orders} verified={profile?.kyc_status === "verified"} name={orderName} setName={setOrderName} symbol={orderSymbol} setSymbol={setOrderSymbol} side={orderSide} setSide={setOrderSide} quantity={orderQuantity} setQuantity={setOrderQuantity} type={orderType} setType={setOrderType} limitPrice={limitPrice} setLimitPrice={setLimitPrice} accepted={orderAccepted} setAccepted={setOrderAccepted} onSubmit={submitOrder} loading={loading} />}
           {section === "activity" && <ActivityPanel rows={allActivity} />}
-          {section === "deposit" && <DepositPanel profile={profile} amount={depositAmount} setAmount={setDepositAmount} method={depositMethod} setMethod={setDepositMethod} reference={depositReference} setReference={setDepositReference} onSubmit={submitDeposit} loading={loading} />}
+          {section === "deposit" && <DepositPanel profile={profile} amount={depositAmount} setAmount={setDepositAmount} method={depositMethod} setMethod={setDepositMethod} reference={depositReference} setReference={setDepositReference} availableMethods={depositMethods} onSubmit={submitDeposit} loading={loading} />}
           {section === "withdraw" && <WithdrawPanel profile={profile} available={available} amount={withdrawAmount} setAmount={setWithdrawAmount} method={withdrawMethod} setMethod={setWithdrawMethod} details={withdrawDetails} setDetails={setWithdrawDetails} onSubmit={submitWithdrawal} loading={loading} />}
           {section === "markets" && null}
           {section === "verification" && <VerificationPanel profile={profile} firstName={firstName} setFirstName={setFirstName} lastName={lastName} setLastName={setLastName} phone={phone} setPhone={setPhone} dateOfBirth={dateOfBirth} setDateOfBirth={setDateOfBirth} address={address} setAddress={setAddress} country={country} setCountry={setCountry} risk={risk} setRisk={setRisk} saveProfile={saveProfile} kycType={kycType} setKycType={setKycType} kycCountry={kycCountry} setKycCountry={setKycCountry} kycLast4={kycLast4} setKycLast4={setKycLast4} kycFile={kycFile} setKycFile={setKycFile} onKycSubmit={submitKyc} kycRows={kycRows} loading={loading} />}
@@ -656,7 +667,7 @@ function DepositPanel(p: AnyRow) {
     { id: "fedapay", title: "FedaPay", detail: "Mobile Money et cartes en Afrique", mark: <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f4e8ef"/><path d="M9 23V9h14v4H14v2h7v4h-7v4z" fill="#b94d83"/></svg> },
     { id: "paypal", title: "PayPal", detail: "Paiement international sécurisé", mark: <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#eef4ff"/><path d="M11 7h9c5 0 7 3 6 7-1 5-4 7-9 7h-3l-1 5H8zm5 4-1 6h3c2 0 3-1 4-3 0-2-1-3-3-3z" fill="#1769aa"/></svg> },
     { id: "bank_transfer", title: "Virement bancaire", detail: "Transfert manuel avec vérification", mark: <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f2f0ed"/><path d="M5 13 16 6l11 7v2H5zm2 4h3v8H7zm7 0h4v8h-4zm9 0h3v8h-3zM5 27h22v2H5z" fill="#29212b"/></svg> },
-  ].filter(provider => provider.id !== "fedapay" || ["BJ","TG","NE","CI","SN","ML","BF"].includes(String(p.profile?.country_code || "").toUpperCase()));
+  ].filter(provider => p.availableMethods?.[provider.id] === true);
   return <div className="grid min-w-0 gap-4 xl:grid-cols-[1.2fr_.8fr]">
     <Panel title="Ajouter des fonds" subtitle="Dépôt minimum : 100 USD">
       <form onSubmit={p.onSubmit} className="min-w-0 space-y-4">
