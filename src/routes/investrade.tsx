@@ -1,268 +1,472 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  ArrowDownLeft, ArrowUpRight, ArrowRight, Bell, ChartNoAxesCombined,
-  ChevronDown, CircleHelp, Clock3, CreditCard, Download, Eye, EyeOff,
-  FileText, Globe2, LayoutDashboard, LockKeyhole, Menu, Plus, Search,
-  ShieldCheck, TrendingUp, Wallet, X
+  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgeCheck, Bell, BriefcaseBusiness,
+  ChartNoAxesCombined, Check, ChevronDown, CircleAlert, CircleHelp, Clock3, CreditCard,
+  FileCheck2, FileText, Fingerprint, Globe2, Landmark, LayoutDashboard, LockKeyhole,
+  LogOut, Menu, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, UserRound, Wallet, X
 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/investrade")({
   head: () => ({
     meta: [
-      { title: "InvesTrade — Investir avec clarté | ElooGo" },
-      { name: "description", content: "Votre espace d’investissement ElooGo InvesTrade : portefeuille, marchés, dépôts et suivi des opérations." },
+      { title: "InvesTrade — Espace d’investissement | ElooGo" },
+      { name: "description", content: "Espace investisseur sécurisé : portefeuille, vérification, dépôts, retraits et suivi des demandes." },
     ],
   }),
   component: InvesTradePage,
 });
 
-type Section = "overview" | "portfolio" | "markets" | "activity" | "deposit" | "withdraw";
-
-const money = (value: number) => new Intl.NumberFormat("en-US", {
-  style: "currency", currency: "USD", maximumFractionDigits: 2,
-}).format(value);
+type Section = "overview" | "portfolio" | "markets" | "orders" | "activity" | "deposit" | "withdraw" | "verification" | "admin";
+type AnyRow = Record<string, any>;
+const db = supabase as any;
+const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value || 0);
+const dateLabel = (value: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const statusLabel: Record<string, string> = {
+  not_started: "À commencer", submitted: "Soumis", under_review: "En vérification", in_review: "En vérification",
+  verified: "Vérifié", confirmed: "Confirmé", approved: "Approuvé", paid: "Payé", rejected: "Refusé",
+  cancelled: "Annulé", submitted_order: "Envoyé",
+};
+const statusClass: Record<string, string> = {
+  verified: "bg-emerald-50 text-emerald-700", confirmed: "bg-emerald-50 text-emerald-700",
+  paid: "bg-emerald-50 text-emerald-700", approved: "bg-blue-50 text-blue-700",
+  under_review: "bg-amber-50 text-amber-700", in_review: "bg-amber-50 text-amber-700",
+  submitted: "bg-slate-100 text-slate-600", rejected: "bg-rose-50 text-rose-700",
+  not_started: "bg-slate-100 text-slate-500", cancelled: "bg-slate-100 text-slate-500",
+};
 
 function InvesTradePage() {
   const [section, setSection] = useState<Section>("overview");
-  const [mobileMenu, setMobileMenu] = useState(false);
+  const [user, setUser] = useState<AnyRow | null>(null);
+  const [profile, setProfile] = useState<AnyRow | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "success" | "error" | "info"; text: string } | null>(null);
+  const [ledger, setLedger] = useState<AnyRow[]>([]);
+  const [deposits, setDeposits] = useState<AnyRow[]>([]);
+  const [withdrawals, setWithdrawals] = useState<AnyRow[]>([]);
+  const [orders, setOrders] = useState<AnyRow[]>([]);
+  const [kycRows, setKycRows] = useState<AnyRow[]>([]);
+  const [adminQueues, setAdminQueues] = useState<{ deposits: AnyRow[]; withdrawals: AnyRow[]; orders: AnyRow[]; kyc: AnyRow[] }>({ deposits: [], withdrawals: [], orders: [], kyc: [] });
+  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authName, setAuthName] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [depositAmount, setDepositAmount] = useState("100");
+  const [depositMethod, setDepositMethod] = useState("bank_transfer");
+  const [depositReference, setDepositReference] = useState("");
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [withdrawMethod, setWithdrawMethod] = useState("bank_transfer");
+  const [withdrawDetails, setWithdrawDetails] = useState("");
+  const [orderName, setOrderName] = useState("");
+  const [orderSymbol, setOrderSymbol] = useState("");
+  const [orderSide, setOrderSide] = useState("buy");
+  const [orderQuantity, setOrderQuantity] = useState("1");
+  const [orderType, setOrderType] = useState("market");
+  const [limitPrice, setLimitPrice] = useState("");
+  const [orderAccepted, setOrderAccepted] = useState(false);
+  const [kycType, setKycType] = useState("national_id");
+  const [kycCountry, setKycCountry] = useState("BJ");
+  const [kycLast4, setKycLast4] = useState("");
+  const [kycFile, setKycFile] = useState<File | null>(null);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [country, setCountry] = useState("BJ");
+  const [risk, setRisk] = useState("balanced");
+  const [adminBusy, setAdminBusy] = useState<string | null>(null);
   const [balanceVisible, setBalanceVisible] = useState(true);
-  const [amount, setAmount] = useState("100");
-  const [notice, setNotice] = useState("");
-  const [showDepositPreview, setShowDepositPreview] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
 
-  const depositAmount = Number(amount);
-  const validDeposit = Number.isFinite(depositAmount) && depositAmount >= 100;
+  const notify = (kind: "success" | "error" | "info", text: string) => setNotice({ kind, text });
 
-  const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: "overview", label: "Vue d’ensemble", icon: LayoutDashboard },
-    { id: "portfolio", label: "Mon portefeuille", icon: Wallet },
-    { id: "markets", label: "Marchés", icon: ChartNoAxesCombined },
-    { id: "activity", label: "Historique", icon: Clock3 },
+  useEffect(() => {
+    let alive = true;
+    const boot = async () => {
+      const { data } = await db.auth.getSession();
+      if (alive) {
+        setUser(data.session?.user ?? null);
+        setAuthReady(true);
+      }
+    };
+    void boot();
+    const { data } = db.auth.onAuthStateChange((_event: string, session: AnyRow) => {
+      if (alive) setUser(session?.user ?? null);
+    });
+    return () => { alive = false; data.subscription.unsubscribe(); };
+  }, []);
+
+  const loadWorkspace = useCallback(async (currentUser: AnyRow, quiet = false) => {
+    if (!quiet) setLoading(true);
+    try {
+      const [profileResult, roleResult, ledgerResult, depositResult, withdrawalResult, orderResult, kycResult] = await Promise.all([
+        db.from("investrade_profiles").select("*").eq("user_id", currentUser.id).maybeSingle(),
+        db.from("user_roles").select("role").eq("user_id", currentUser.id),
+        db.from("investrade_ledger_entries").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
+        db.from("investrade_deposit_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
+        db.from("investrade_withdrawal_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
+        db.from("investrade_orders").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
+        db.from("investrade_kyc_submissions").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
+      ]);
+      if (profileResult.error) throw profileResult.error;
+      let savedProfile = profileResult.data;
+      if (!savedProfile) {
+        const metadataName = String(currentUser.user_metadata?.full_name || "").trim();
+        const parts = metadataName.split(/\s+/);
+        const inserted = await db.from("investrade_profiles").insert({
+          user_id: currentUser.id, first_name: parts[0] || "", last_name: parts.slice(1).join(" "),
+        }).select("*").single();
+        if (inserted.error) throw inserted.error;
+        savedProfile = inserted.data;
+      }
+      setProfile(savedProfile);
+      setFirstName(savedProfile.first_name || "");
+      setLastName(savedProfile.last_name || "");
+      setPhone(savedProfile.phone || "");
+      setCountry(savedProfile.country_code || "BJ");
+      setRisk(savedProfile.risk_profile || "balanced");
+      setIsAdmin((roleResult.data || []).some((row: AnyRow) => row.role === "admin"));
+      setLedger(ledgerResult.data || []);
+      setDeposits(depositResult.data || []);
+      setWithdrawals(withdrawalResult.data || []);
+      setOrders(orderResult.data || []);
+      setKycRows(kycResult.data || []);
+    } catch (error: any) {
+      notify("error", error?.message || "Impossible de charger votre espace.");
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  }, []);
+
+  const loadAdminQueues = useCallback(async () => {
+    if (!isAdmin) return;
+    const [d, w, o, k] = await Promise.all([
+      db.from("investrade_deposit_requests").select("*").order("created_at", { ascending: false }).limit(100),
+      db.from("investrade_withdrawal_requests").select("*").order("created_at", { ascending: false }).limit(100),
+      db.from("investrade_orders").select("*").order("created_at", { ascending: false }).limit(100),
+      db.from("investrade_kyc_submissions").select("*").order("created_at", { ascending: false }).limit(100),
+    ]);
+    setAdminQueues({ deposits: d.data || [], withdrawals: w.data || [], orders: o.data || [], kyc: k.data || [] });
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (user) void loadWorkspace(user);
+    else {
+      setProfile(null); setIsAdmin(false); setLedger([]); setDeposits([]); setWithdrawals([]); setOrders([]); setKycRows([]);
+    }
+  }, [user?.id, loadWorkspace]);
+
+  useEffect(() => { if (user && isAdmin) void loadAdminQueues(); }, [user?.id, isAdmin, loadAdminQueues]);
+
+  const balance = useMemo(() => ledger.reduce((sum, entry) => {
+    const credit = ["deposit_credit", "adjustment_credit"].includes(entry.entry_type);
+    return sum + (credit ? Number(entry.amount) : -Number(entry.amount));
+  }, 0), [ledger]);
+  const reserved = useMemo(() => withdrawals.filter(row => ["submitted", "under_review", "approved"].includes(row.status)).reduce((sum, row) => sum + Number(row.amount), 0), [withdrawals]);
+  const available = Math.max(0, balance - reserved);
+  const pageTitles: Record<Section, string> = {
+    overview: "Vue d’ensemble", portfolio: "Mon portefeuille", markets: "Marchés",
+    orders: "Mes instructions", activity: "Activité du compte", deposit: "Dépôt de fonds",
+    withdraw: "Retrait de fonds", verification: "Vérification d’identité", admin: "Centre de gestion",
+  };
+
+  const navGroups = [
+    { title: "Investir", items: [
+      { id: "overview" as Section, label: "Vue d’ensemble", icon: LayoutDashboard },
+      { id: "portfolio" as Section, label: "Portefeuille", icon: Wallet },
+      { id: "markets" as Section, label: "Explorer les marchés", icon: ChartNoAxesCombined },
+      { id: "orders" as Section, label: "Mes instructions", icon: ArrowLeftRight },
+    ] },
+    { title: "Mon compte", items: [
+      { id: "deposit" as Section, label: "Dépôts", icon: ArrowDownLeft },
+      { id: "withdraw" as Section, label: "Retraits", icon: ArrowUpRight },
+      { id: "activity" as Section, label: "Historique", icon: Clock3 },
+      { id: "verification" as Section, label: "Identité & profil", icon: Fingerprint },
+    ] },
   ];
 
-  const pageTitle = useMemo(() => ({
-    overview: "Vue d’ensemble",
-    portfolio: "Mon portefeuille",
-    markets: "Marchés financiers",
-    activity: "Historique des opérations",
-    deposit: "Ajouter des fonds",
-    withdraw: "Demander un retrait",
-  }[section]), [section]);
-
-  function openSection(next: Section) {
-    setSection(next);
-    setMobileMenu(false);
-    setNotice("");
-    setShowDepositPreview(false);
+  async function handleAuth(event: FormEvent) {
+    event.preventDefault();
+    setAuthBusy(true); setNotice(null);
+    try {
+      if (authMode === "signup") {
+        if (authPassword.length < 8) throw new Error("Choisissez un mot de passe d’au moins 8 caractères.");
+        const { data, error } = await db.auth.signUp({ email: authEmail.trim(), password: authPassword, options: { data: { full_name: authName.trim() } } });
+        if (error) throw error;
+        if (data.session && data.user) {
+          const names = authName.trim().split(/\s+/);
+          await db.from("investrade_profiles").upsert({ user_id: data.user.id, first_name: names[0] || "", last_name: names.slice(1).join(" ") }, { onConflict: "user_id" });
+          notify("success", "Votre compte est créé. Complétez maintenant votre profil investisseur.");
+        } else {
+          notify("info", "Compte créé. Vérifiez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous.");
+        }
+      } else {
+        const { error } = await db.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword });
+        if (error) throw error;
+        notify("success", "Connexion réussie.");
+      }
+    } catch (error: any) {
+      notify("error", error?.message || "La connexion n’a pas abouti.");
+    } finally { setAuthBusy(false); }
   }
 
-  function previewDeposit() {
-    if (!validDeposit) {
-      setNotice("Le dépôt minimum demandé est de 100 USD.");
-      setShowDepositPreview(false);
-      return;
-    }
-    setNotice("");
-    setShowDepositPreview(true);
+  async function saveProfile(event: FormEvent) {
+    event.preventDefault();
+    if (!user) return;
+    setLoading(true);
+    const { data, error } = await db.from("investrade_profiles").upsert({
+      user_id: user.id, first_name: firstName.trim(), last_name: lastName.trim(), phone: phone.trim() || null,
+      country_code: country, risk_profile: risk, onboarding_completed: true, updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" }).select("*").single();
+    setLoading(false);
+    if (error) return notify("error", error.message);
+    setProfile(data); notify("success", "Votre profil investisseur a été enregistré.");
   }
+
+  async function submitKyc(event: FormEvent) {
+    event.preventDefault();
+    if (!user || !kycFile) return notify("error", "Sélectionnez votre pièce justificative.");
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(kycFile.type)) return notify("error", "Formats acceptés : PDF, JPG ou PNG.");
+    if (kycFile.size > 10 * 1024 * 1024) return notify("error", "Le fichier ne doit pas dépasser 10 Mo.");
+    setLoading(true);
+    try {
+      const extension = kycFile.name.split(".").pop()?.toLowerCase() || "bin";
+      const path = user.id + "/" + crypto.randomUUID() + "." + extension;
+      const uploaded = await db.storage.from("investrade-kyc").upload(path, kycFile, { contentType: kycFile.type, upsert: false });
+      if (uploaded.error) throw uploaded.error;
+      const inserted = await db.from("investrade_kyc_submissions").insert({
+        user_id: user.id, document_type: kycType, country_code: kycCountry,
+        document_last4: kycLast4.trim() || null, document_path: path, status: "submitted",
+      });
+      if (inserted.error) throw inserted.error;
+      await db.from("investrade_profiles").update({ kyc_status: "submitted", updated_at: new Date().toISOString() }).eq("user_id", user.id);
+      setKycFile(null);
+      const input = document.getElementById("kyc-file") as HTMLInputElement | null;
+      if (input) input.value = "";
+      await loadWorkspace(user, true);
+      notify("success", "Votre dossier a été transmis de manière sécurisée. Il est en attente de vérification.");
+    } catch (error: any) { notify("error", error?.message || "Échec de l’envoi du dossier."); }
+    finally { setLoading(false); }
+  }
+
+  async function submitDeposit(event: FormEvent) {
+    event.preventDefault();
+    if (!user) return;
+    const amount = Number(depositAmount);
+    if (!Number.isFinite(amount) || amount < 100) return notify("error", "Le dépôt minimum est de 100 USD.");
+    if (profile?.kyc_status !== "verified") return notify("error", "La vérification d’identité doit être validée avant de déposer.");
+    setLoading(true);
+    const { error } = await db.from("investrade_deposit_requests").insert({
+      user_id: user.id, amount, currency: "USD", payment_method: depositMethod,
+      payment_reference: depositReference.trim() || null, status: "submitted",
+    });
+    setLoading(false);
+    if (error) return notify("error", error.message);
+    await loadWorkspace(user, true);
+    notify("success", "Votre déclaration de dépôt a été enregistrée. Le solde ne sera crédité qu’après vérification effective du paiement.");
+    setSection("activity");
+  }
+
+  async function submitWithdrawal(event: FormEvent) {
+    event.preventDefault();
+    if (!user) return;
+    const amount = Number(withdrawAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > available) return notify("error", "Le montant dépasse votre solde disponible.");
+    let details: AnyRow;
+    try { details = JSON.parse(withdrawDetails); } catch { return notify("error", "Saisissez les coordonnées de paiement au format JSON valide."); }
+    setLoading(true);
+    const { error } = await db.rpc("investrade_submit_withdrawal", { p_amount: amount, p_payout_method: withdrawMethod, p_payout_details: details });
+    setLoading(false);
+    if (error) return notify("error", error.message);
+    await loadWorkspace(user, true);
+    notify("success", "Votre demande de retrait a été enregistrée et le montant est réservé pendant son traitement.");
+    setSection("activity");
+  }
+
+  async function submitOrder(event: FormEvent) {
+    event.preventDefault();
+    if (!user) return;
+    if (profile?.kyc_status !== "verified") return notify("error", "La vérification d’identité est nécessaire avant de soumettre une instruction.");
+    if (!orderAccepted) return notify("error", "Vous devez accepter les conditions de soumission.");
+    const quantity = Number(orderQuantity);
+    if (!orderName.trim() || !orderSymbol.trim() || !Number.isFinite(quantity) || quantity <= 0) return notify("error", "Vérifiez l’instrument et la quantité.");
+    if (orderType === "limit" && (!Number(limitPrice) || Number(limitPrice) <= 0)) return notify("error", "Indiquez un prix limite valide.");
+    setLoading(true);
+    const { error } = await db.from("investrade_orders").insert({
+      user_id: user.id, instrument_name: orderName.trim(), instrument_symbol: orderSymbol.trim().toUpperCase(),
+      side: orderSide, order_type: orderType, quantity, limit_price: orderType === "limit" ? Number(limitPrice) : null,
+      disclaimer_accepted: true, status: "submitted",
+    });
+    setLoading(false);
+    if (error) return notify("error", error.message);
+    await loadWorkspace(user, true);
+    notify("success", "Votre instruction a été transmise pour examen. Elle n’est pas exécutée sur un marché.");
+    setSection("orders");
+  }
+
+  async function adminAction(kind: "deposit" | "withdrawal" | "kyc" | "order", id: string, status: string) {
+    if (!user || !isAdmin) return;
+    const note = window.prompt("Note interne (facultative) :") || null;
+    setAdminBusy(id);
+    const fn = kind === "deposit" ? "investrade_admin_review_deposit"
+      : kind === "withdrawal" ? "investrade_admin_review_withdrawal"
+      : kind === "kyc" ? "investrade_admin_review_kyc" : "investrade_admin_review_order";
+    const arg = kind === "deposit" ? "p_request_id" : kind === "withdrawal" ? "p_request_id" : kind === "kyc" ? "p_submission_id" : "p_order_id";
+    const { error } = await db.rpc(fn, { [arg]: id, p_status: status, p_note: note });
+    setAdminBusy(null);
+    if (error) return notify("error", error.message);
+    await Promise.all([loadWorkspace(user, true), loadAdminQueues()]);
+    notify("success", "La décision a été enregistrée.");
+  }
+
+  async function openKycDocument(path: string) {
+    const { data, error } = await db.storage.from("investrade-kyc").createSignedUrl(path, 300);
+    if (error) return notify("error", error.message);
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  async function refresh() {
+    if (!user) return;
+    setRefreshing(true);
+    await loadWorkspace(user, true);
+    if (isAdmin) await loadAdminQueues();
+    setRefreshing(false);
+  }
+
+  if (!authReady) return <div className="flex min-h-screen items-center justify-center bg-[#f5f4f0]"><div className="flex items-center gap-3 text-sm text-slate-500"><RefreshCw className="animate-spin" size={17}/> Chargement sécurisé…</div></div>;
+  if (!user) return <AuthScreen mode={authMode} setMode={setAuthMode} email={authEmail} setEmail={setAuthEmail} password={authPassword} setPassword={setAuthPassword} name={authName} setName={setAuthName} showPassword={showPassword} setShowPassword={setShowPassword} busy={authBusy} onSubmit={handleAuth} notice={notice} />;
+
+  const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || user.email || "Investisseur";
+  const pendingCount = deposits.filter(row => ["submitted", "under_review"].includes(row.status)).length
+    + withdrawals.filter(row => ["submitted", "under_review", "approved"].includes(row.status)).length
+    + orders.filter(row => ["submitted", "under_review"].includes(row.status)).length;
+  const allActivity = [
+    ...deposits.map(row => ({ ...row, kind: "Dépôt", amountSigned: Number(row.amount), reference: row.id })),
+    ...withdrawals.map(row => ({ ...row, kind: "Retrait", amountSigned: -Number(row.amount), reference: row.id })),
+    ...orders.map(row => ({ ...row, kind: row.side === "buy" ? "Instruction d’achat" : "Instruction de vente", amountSigned: null, reference: row.id })),
+    ...ledger.map(row => ({ ...row, kind: "Mouvement comptable", amountSigned: ["deposit_credit", "adjustment_credit"].includes(row.entry_type) ? Number(row.amount) : -Number(row.amount), reference: row.id })),
+  ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] text-[#151922]">
-      <header className="sticky top-0 z-40 border-b border-[#e8ebef] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between px-4 sm:px-6 lg:px-8">
-          <a href="/investrade" className="flex items-center gap-3" aria-label="InvesTrade accueil">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#101827] text-white"><TrendingUp size={21} /></span>
-            <span className="leading-tight">
-              <span className="block text-[17px] font-bold tracking-[-0.04em]">InvesTrade</span>
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.19em] text-[#8992a1]">by ElooGo</span>
-            </span>
+    <div className="min-h-screen bg-[#f5f4f0] text-[#18211f]">
+      <header className="sticky top-0 z-40 border-b border-[#e8e6df] bg-[#fbfaf7]/95 backdrop-blur-xl">
+        <div className="mx-auto flex h-[72px] max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-9">
+          <a href="/investrade" className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#15231f] text-[#e9c98d]"><TrendingUp size={21}/></span>
+            <span><span className="block text-[17px] font-extrabold tracking-[-0.05em]">InvesTrade</span><span className="block text-[9px] font-bold uppercase tracking-[.23em] text-[#8d968d]">ElooGo Financial</span></span>
           </a>
-          <div className="hidden items-center gap-2 rounded-full border border-[#e9edf1] bg-[#fafbfc] px-3 py-2 text-xs font-medium text-[#687386] md:flex">
-            <Globe2 size={14} /> Plateforme internationale
-          </div>
-          <div className="flex items-center gap-2 sm:gap-4">
-            <button className="relative rounded-full p-2 text-[#687386] hover:bg-[#f2f4f7]" aria-label="Notifications">
-              <Bell size={19} /><span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#d7a84b]" />
-            </button>
-            <div className="hidden h-8 w-px bg-[#e8ebef] sm:block" />
-            <button className="hidden items-center gap-2 rounded-full border border-[#e8ebef] py-1.5 pl-1.5 pr-3 text-sm font-semibold sm:flex">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e9edf4] text-xs font-bold text-[#34445c]">IN</span>
-              Mon espace <ChevronDown size={14} className="text-[#8b94a3]" />
-            </button>
-            <button onClick={() => setMobileMenu(!mobileMenu)} className="rounded-lg p-2 text-[#344054] hover:bg-[#f2f4f7] md:hidden" aria-label="Ouvrir le menu">
-              {mobileMenu ? <X size={21} /> : <Menu size={21} />}
-            </button>
+          <div className="hidden items-center gap-2 rounded-full border border-[#e8e6df] bg-white px-3 py-2 text-[11px] font-semibold text-[#68736c] lg:flex"><Globe2 size={14}/> Accès international <span className="mx-1 h-1 w-1 rounded-full bg-[#c7a46a]"/> USD</div>
+          <div className="flex items-center gap-2">
+            <button onClick={refresh} className="rounded-xl p-2.5 text-[#68736c] hover:bg-[#eeede7]" title="Actualiser"><RefreshCw size={17} className={refreshing ? "animate-spin" : ""}/></button>
+            <span className="hidden h-8 w-px bg-[#e8e6df] sm:block"/>
+            <div className="hidden text-right sm:block"><p className="text-xs font-bold">{fullName}</p><p className="text-[10px] text-[#8d968d]">{user.email}</p></div>
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e8e4d8] text-xs font-bold text-[#394b40]">{(profile?.first_name?.[0] || user.email?.[0] || "I").toUpperCase()}</span>
+            <button onClick={async () => { await db.auth.signOut(); }} className="rounded-xl p-2.5 text-[#68736c] hover:bg-[#eeede7]" title="Déconnexion"><LogOut size={17}/></button>
+            <button onClick={() => setMobileNav(!mobileNav)} className="rounded-xl p-2.5 text-[#68736c] hover:bg-[#eeede7] lg:hidden" aria-label="Menu">{mobileNav ? <X size={19}/> : <Menu size={19}/>}</button>
           </div>
         </div>
       </header>
 
-      {mobileMenu && (
-        <div className="fixed inset-0 z-30 bg-black/20 md:hidden" onClick={() => setMobileMenu(false)}>
-          <nav className="absolute right-0 top-[72px] w-[min(86vw,340px)] border-l border-[#e8ebef] bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            {navItems.map(item => <button key={item.id} onClick={() => openSection(item.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold hover:bg-[#f4f6f8]"><item.icon size={18} />{item.label}</button>)}
-            <button onClick={() => openSection("deposit")} className="mt-2 flex w-full items-center gap-3 rounded-xl bg-[#101827] px-3 py-3 text-left text-sm font-semibold text-white"><Plus size={18} /> Ajouter des fonds</button>
-          </nav>
-        </div>
-      )}
-
-      <div className="mx-auto grid max-w-[1440px] md:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="hidden min-h-[calc(100vh-72px)] border-r border-[#e8ebef] bg-white px-4 py-7 md:block">
-          <p className="px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#9aa3b1]">Espace investisseur</p>
-          <nav className="mt-4 space-y-1">
-            {navItems.map(item => {
-              const active = section === item.id;
-              return <button key={item.id} onClick={() => openSection(item.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] font-semibold transition ${active ? "bg-[#101827] text-white shadow-sm" : "text-[#667085] hover:bg-[#f4f6f8] hover:text-[#182230]"}`}>
-                <item.icon size={17} strokeWidth={1.8} />{item.label}
-              </button>;
-            })}
-          </nav>
-          <div className="mt-8 border-t border-[#edf0f3] pt-6">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#9aa3b1]">Compte</p>
-            <button onClick={() => openSection("deposit")} className="mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] font-semibold text-[#667085] hover:bg-[#f4f6f8]"><CreditCard size={17}/> Dépôts</button>
-            <button onClick={() => openSection("withdraw")} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] font-semibold text-[#667085] hover:bg-[#f4f6f8]"><ArrowUpRight size={17}/> Retraits</button>
+      <div className="mx-auto grid max-w-[1600px] lg:grid-cols-[252px_minmax(0,1fr)]">
+        <aside className={(mobileNav ? "fixed inset-y-[72px] left-0 z-30 block w-[290px] overflow-y-auto shadow-2xl " : "hidden ") + "border-r border-[#e8e6df] bg-[#fbfaf7] px-4 py-7 lg:sticky lg:top-[72px] lg:block lg:h-[calc(100vh-72px)] lg:shadow-none"}>
+          <div className="mb-7 rounded-2xl bg-[#15231f] p-4 text-white">
+            <div className="flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.16em] text-white/55">Espace investisseur</span><ShieldCheck size={16} className="text-[#d8bd87]"/></div>
+            <p className="mt-3 text-sm font-semibold">{profile?.kyc_status === "verified" ? "Compte vérifié" : "Compte à compléter"}</p>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-[#d8bd87]" style={{ width: profile?.kyc_status === "verified" ? "100%" : profile?.onboarding_completed ? "65%" : "25%" }}/></div>
+            <p className="mt-2 text-[10px] text-white/55">{profile?.kyc_status === "verified" ? "Votre identité a été validée" : "Finalisez votre profil et votre identité"}</p>
           </div>
-          <div className="mt-12 rounded-2xl border border-[#e9edf1] bg-[#fafbfc] p-4">
-            <div className="flex items-center gap-2 text-[#344054]"><ShieldCheck size={17}/><span className="text-xs font-bold">Sécurité du compte</span></div>
-            <p className="mt-2 text-[11px] leading-5 text-[#7b8492]">Les accès et opérations sensibles doivent être protégés par une vérification renforcée.</p>
-            <button onClick={() => setNotice("Les paramètres de sécurité seront accessibles après activation du compte.")} className="mt-3 text-xs font-bold text-[#34445c]">Gérer la sécurité <ArrowRight className="ml-1 inline" size={12}/></button>
-          </div>
+          {navGroups.map(group => <div key={group.title} className="mb-7"><p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[.2em] text-[#a1a69c]">{group.title}</p><nav className="space-y-1">{group.items.map(item => <button key={item.id} onClick={() => { setSection(item.id); setMobileNav(false); setNotice(null); }} className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[12px] font-semibold transition " + (section === item.id ? "bg-[#15231f] text-white shadow-sm" : "text-[#66736a] hover:bg-[#efeee8] hover:text-[#1f2c25]")}><item.icon size={16} strokeWidth={1.8}/>{item.label}{item.id === "activity" && pendingCount > 0 && <span className="ml-auto rounded-full bg-[#e7ddc8] px-2 py-0.5 text-[9px] font-bold text-[#5f4d2e]">{pendingCount}</span>}</button>)}</nav></div>)}
+          {isAdmin && <div className="mb-7"><p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[.2em] text-[#a1a69c]">Administration</p><button onClick={() => { setSection("admin"); setMobileNav(false); }} className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[12px] font-semibold " + (section === "admin" ? "bg-[#15231f] text-white" : "text-[#66736a] hover:bg-[#efeee8]")}><BriefcaseBusiness size={16}/> Centre de gestion</button></div>}
+          <div className="mt-10 rounded-2xl border border-[#e8e6df] p-4"><div className="flex items-center gap-2 text-[#536258]"><LockKeyhole size={15}/><span className="text-[11px] font-bold">Compte protégé</span></div><p className="mt-2 text-[10px] leading-5 text-[#92988f]">Vos documents d’identité sont conservés dans un espace privé. Les données financières sont isolées par compte.</p><button onClick={() => setSection("verification")} className="mt-3 text-[10px] font-bold text-[#35483c]">Voir la sécurité <ArrowUpRight size={12} className="ml-1 inline"/></button></div>
+          <div className="mt-8 border-t border-[#e8e6df] pt-5 text-[9px] leading-5 text-[#a0a49b]">© {new Date().getFullYear()} ElooGo InvesTrade<br/>Services financiers soumis à disponibilité et autorisations.</div>
         </aside>
 
-        <main className="min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-9">
+        <main className="min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-9 lg:py-9">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#98a1af]">ElooGo / InvesTrade</p>
-              <h1 className="mt-2 text-[25px] font-bold tracking-[-0.045em] text-[#151922] sm:text-[30px]">{pageTitle}</h1>
-              <p className="mt-1 text-sm text-[#7a8493]">Suivez vos actifs et gardez une vision claire de vos opérations.</p>
-            </div>
-            <div className="flex w-full gap-2 sm:w-auto">
-              <button onClick={() => openSection("withdraw")} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#dfe4ea] bg-white px-4 py-2.5 text-xs font-bold text-[#344054] shadow-sm hover:bg-[#f9fafb] sm:flex-none"><ArrowUpRight size={15}/> Retirer</button>
-              <button onClick={() => openSection("deposit")} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#101827] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#263449] sm:flex-none"><Plus size={15}/> Déposer</button>
-            </div>
+            <div><p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-[#9ba095]">INVESTRADE / {pageTitles[section].toUpperCase()}</p><h1 className="mt-2 text-[26px] font-bold tracking-[-.055em] sm:text-[32px]">{pageTitles[section]}</h1><p className="mt-1 text-[12px] text-[#818a80]">Bonjour {profile?.first_name || "et bienvenue"}, voici votre espace financier.</p></div>
+            <div className="flex gap-2"><button onClick={() => setSection("activity")} className="hidden items-center gap-2 rounded-xl border border-[#e3e1d9] bg-white px-4 py-2.5 text-[11px] font-bold text-[#536258] sm:flex"><Activity size={14}/> Activité</button><button onClick={() => setSection("deposit")} className="flex items-center gap-2 rounded-xl bg-[#15231f] px-4 py-2.5 text-[11px] font-bold text-white shadow-sm hover:bg-[#263c32]"><Plus size={15}/> Ajouter des fonds</button></div>
           </div>
 
-          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-[#eadfc7] bg-[#fffaf0] px-4 py-3.5">
-            <LockKeyhole size={17} className="mt-0.5 shrink-0 text-[#9b7637]"/>
-            <div>
-              <p className="text-xs font-bold text-[#765b2c]">Espace de pré-lancement</p>
-              <p className="mt-1 text-[11px] leading-5 text-[#806f50]">Les écrans et calculs sont en mode démonstration. Aucun dépôt, investissement, rendement ou retrait réel n’est exécuté. L’activation des flux financiers nécessite la mise en place des partenaires et autorisations appropriés.</p>
-            </div>
-          </div>
+          {notice && <div role="status" className={"mb-5 flex items-start gap-3 rounded-xl border px-4 py-3 text-xs " + (notice.kind === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : notice.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900")}><span className="mt-0.5">{notice.kind === "success" ? <Check size={15}/> : <CircleAlert size={15}/>}</span><span className="flex-1 leading-5">{notice.text}</span><button onClick={() => setNotice(null)}><X size={14}/></button></div>}
 
-          {notice && <div role="status" className="mb-5 rounded-xl border border-[#e8d8b5] bg-[#fffaf0] px-4 py-3 text-sm text-[#765b2c]">{notice}</div>}
+          {section === "overview" && <Overview profile={profile} balance={balance} available={available} reserved={reserved} ledger={ledger} deposits={deposits} withdrawals={withdrawals} orders={orders} balanceVisible={balanceVisible} setBalanceVisible={setBalanceVisible} onNavigate={setSection} />}
+          {section === "portfolio" && <Portfolio balance={balance} ledger={ledger} orders={orders} />}
+          {section === "markets" && <Markets searchTerm={searchTerm} setSearchTerm={setSearchTerm} onCreate={() => setSection("orders")} verified={profile?.kyc_status === "verified"} />}
+          {section === "orders" && <Orders orders={orders} onCreate={() => setSection("markets")} />}
+          {section === "activity" && <ActivityPanel rows={allActivity} />}
+          {section === "deposit" && <DepositPanel profile={profile} amount={depositAmount} setAmount={setDepositAmount} method={depositMethod} setMethod={setDepositMethod} reference={depositReference} setReference={setDepositReference} onSubmit={submitDeposit} loading={loading} />}
+          {section === "withdraw" && <WithdrawPanel profile={profile} available={available} amount={withdrawAmount} setAmount={setWithdrawAmount} method={withdrawMethod} setMethod={setWithdrawMethod} details={withdrawDetails} setDetails={setWithdrawDetails} onSubmit={submitWithdrawal} loading={loading} />}
+          {section === "markets" && null}
+          {section === "verification" && <VerificationPanel profile={profile} firstName={firstName} setFirstName={setFirstName} lastName={lastName} setLastName={setLastName} phone={phone} setPhone={setPhone} country={country} setCountry={setCountry} risk={risk} setRisk={setRisk} saveProfile={saveProfile} kycType={kycType} setKycType={setKycType} kycCountry={kycCountry} setKycCountry={setKycCountry} kycLast4={kycLast4} setKycLast4={setKycLast4} kycFile={kycFile} setKycFile={setKycFile} onKycSubmit={submitKyc} kycRows={kycRows} loading={loading} />}
+          {section === "admin" && isAdmin && <AdminPanel queues={adminQueues} busyId={adminBusy} onAction={adminAction} openDocument={openKycDocument} />}
+          {section === "admin" && !isAdmin && <EmptyPanel title="Accès réservé" detail="Votre compte ne dispose pas des droits d’administration."/>}
 
-          {section === "overview" && (
-            <>
-              <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="rounded-2xl bg-[#101827] p-5 text-white shadow-sm sm:col-span-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-white/65">Valeur totale du portefeuille</span>
-                    <button onClick={() => setBalanceVisible(!balanceVisible)} className="rounded-lg p-1.5 text-white/65 hover:bg-white/10" aria-label="Afficher ou masquer le solde">{balanceVisible ? <Eye size={17}/> : <EyeOff size={17}/>}</button>
-                  </div>
-                  <div className="mt-4 flex items-end gap-3">
-                    <span className="text-[34px] font-semibold tracking-[-0.05em]">{balanceVisible ? money(0) : "••••••"}</span>
-                    <span className="mb-1 rounded-full bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/70">USD</span>
-                  </div>
-                  <div className="mt-5 flex items-center gap-2 border-t border-white/10 pt-4 text-[11px] text-white/55"><ShieldCheck size={14}/> Aucun actif ni solde réel enregistré</div>
-                </div>
-                <MetricCard icon={Wallet} label="Fonds disponibles" value={balanceVisible ? money(0) : "••••"} note="Solde du compte" />
-                <MetricCard icon={TrendingUp} label="Performance" value="—" note="Données de marché non connectées" />
-              </section>
-
-              <section className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.8fr)]">
-                <div className="rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div><h2 className="text-sm font-bold">Évolution du portefeuille</h2><p className="mt-1 text-[11px] text-[#929baa]">Historique de valeur</p></div>
-                    <span className="rounded-lg border border-[#edf0f3] px-3 py-1.5 text-[11px] font-semibold text-[#7a8493]">Période : —</span>
-                  </div>
-                  <div className="mt-8 flex min-h-[190px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e5e9ee] bg-[#fbfcfd] px-5 text-center">
-                    <ChartNoAxesCombined size={27} className="text-[#a4adba]"/>
-                    <p className="mt-3 text-sm font-semibold text-[#596579]">Votre graphique apparaîtra ici</p>
-                    <p className="mt-1 max-w-sm text-xs leading-5 text-[#929baa]">L’évolution sera affichée lorsque votre portefeuille contiendra des opérations et des données vérifiées.</p>
-                  </div>
-                </div>
-                <div className="rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-6">
-                  <h2 className="text-sm font-bold">Actions rapides</h2>
-                  <p className="mt-1 text-[11px] text-[#929baa]">Gérez votre compte InvesTrade</p>
-                  <div className="mt-5 space-y-2">
-                    <ActionRow icon={ArrowDownLeft} title="Effectuer un dépôt" desc="Minimum 100 USD" onClick={() => openSection("deposit")}/>
-                    <ActionRow icon={ArrowUpRight} title="Demander un retrait" desc="Consulter les conditions" onClick={() => openSection("withdraw")}/>
-                    <ActionRow icon={FileText} title="Voir l’historique" desc="Toutes vos opérations" onClick={() => openSection("activity")}/>
-                  </div>
-                </div>
-              </section>
-
-              <section className="mt-6 rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-6">
-                <div className="flex items-center justify-between"><div><h2 className="text-sm font-bold">Dernières opérations</h2><p className="mt-1 text-[11px] text-[#929baa]">Vos mouvements récents</p></div><button onClick={() => openSection("activity")} className="text-xs font-bold text-[#475467] hover:text-[#101827]">Tout afficher <ArrowRight className="ml-1 inline" size={13}/></button></div>
-                <EmptyState icon={Clock3} title="Aucune opération pour le moment" description="Vos dépôts, retraits et mouvements de portefeuille apparaîtront dans cette section."/>
-              </section>
-            </>
-          )}
-
-          {section === "portfolio" && (
-            <section className="rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-6">
-              <div className="flex items-center justify-between"><div><h2 className="text-sm font-bold">Actifs détenus</h2><p className="mt-1 text-[11px] text-[#929baa]">Positions de votre portefeuille</p></div><span className="rounded-full bg-[#f2f4f7] px-3 py-1 text-[10px] font-bold text-[#667085]">0 position</span></div>
-              <EmptyState icon={Wallet} title="Votre portefeuille est vide" description="Les positions détenues et leur valorisation seront présentées ici après activation des services d’investissement."/>
-            </section>
-          )}
-
-          {section === "markets" && (
-            <section className="space-y-5">
-              <div className="rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-bold">Explorer les marchés</h2><p className="mt-1 text-[11px] text-[#929baa]">Actions, fonds et obligations</p></div><span className="flex items-center gap-1.5 rounded-full bg-[#f2f4f7] px-3 py-1.5 text-[10px] font-bold text-[#667085]"><LockKeyhole size={12}/> Flux de marché non connecté</span></div><EmptyState icon={ChartNoAxesCombined} title="Les marchés seront bientôt disponibles" description="Les instruments, cours, variations et fiches de risque seront publiés après connexion à une source de données fiable et validation des produits proposés." /></div>
-            </section>
-          )}
-
-          {section === "activity" && (
-            <section className="rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-bold">Historique complet</h2><p className="mt-1 text-[11px] text-[#929baa]">Dépôts, retraits et mouvements</p></div><button onClick={() => setNotice("Aucune opération à exporter.")} className="flex items-center gap-2 rounded-lg border border-[#e5e9ee] px-3 py-2 text-xs font-bold text-[#667085]"><Download size={14}/> Exporter</button></div><EmptyState icon={FileText} title="Aucune opération enregistrée" description="Votre historique apparaîtra ici avec la date, la référence, le type, le montant et le statut de chaque opération."/></section>
-          )}
-
-          {section === "deposit" && (
-            <section className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
-              <div className="rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-7">
-                <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eef2f7] text-[#34445c]"><ArrowDownLeft size={20}/></span><div><h2 className="text-sm font-bold">Préparer un dépôt</h2><p className="mt-1 text-[11px] text-[#929baa]">Montant minimum : 100 USD</p></div></div>
-                <label className="mt-7 block text-xs font-bold text-[#475467]" htmlFor="deposit-amount">Montant du dépôt (USD)</label>
-                <div className="mt-2 flex items-center rounded-xl border border-[#dfe4ea] bg-white px-4 focus-within:border-[#8291a7]"><span className="text-sm font-bold text-[#929baa]">$</span><input id="deposit-amount" inputMode="decimal" type="number" min="100" step="0.01" value={amount} onChange={e => {setAmount(e.target.value);setShowDepositPreview(false);setNotice("");}} className="h-14 w-full bg-transparent px-3 text-xl font-semibold outline-none" placeholder="100.00"/><span className="text-xs font-bold text-[#929baa]">USD</span></div>
-                <div className="mt-3 flex flex-wrap gap-2">{[100,250,500,1000].map(v => <button key={v} onClick={() => {setAmount(String(v));setShowDepositPreview(false);}} className={`rounded-lg border px-3 py-2 text-xs font-semibold ${amount === String(v) ? "border-[#34445c] bg-[#f2f4f7] text-[#182230]" : "border-[#e8ebef] text-[#667085] hover:bg-[#f8fafb]"}`}>{money(v)}</button>)}</div>
-                <div className="mt-6 rounded-xl bg-[#f7f8fa] p-4"><div className="flex justify-between text-xs text-[#667085]"><span>Montant saisi</span><strong className="text-[#182230]">{money(Number.isFinite(depositAmount) ? depositAmount : 0)}</strong></div><div className="mt-3 flex justify-between border-t border-[#e7eaee] pt-3 text-xs text-[#667085]"><span>Part attribuée à votre compte</span><strong className="text-[#182230]">100 %</strong></div><p className="mt-3 text-[10px] leading-4 text-[#8a94a3]">Aucune répartition automatique aux administrateurs et aucune retenue destinée à financer les retraits d’autres clients. Les fonds restent attribués au titulaire du compte.</p></div>
-                <button onClick={previewDeposit} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#101827] px-5 py-3.5 text-sm font-bold text-white hover:bg-[#263449]"><LockKeyhole size={16}/> Vérifier le dépôt</button>
-                {showDepositPreview && <div role="status" className="mt-4 rounded-xl border border-[#d9e4d8] bg-[#f5faf4] p-4"><p className="text-sm font-bold text-[#315d3b]">Montant valide</p><p className="mt-1 text-xs leading-5 text-[#58715d]">Votre demande de {money(depositAmount)} est prête à être configurée. Les paiements réels ne sont pas encore activés sur cette plateforme.</p></div>}
-              </div>
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-[#e8ebef] bg-white p-5"><h3 className="text-sm font-bold">Répartition transparente</h3><div className="mt-5 flex items-center gap-3"><div className="h-2 flex-1 overflow-hidden rounded-full bg-[#e8edf2]"><div className="h-full w-full rounded-full bg-[#34445c]"/></div><strong className="text-sm">100 %</strong></div><p className="mt-3 text-xs leading-5 text-[#667085]">La totalité du montant est affectée au compte de l’investisseur. Aucun partage de dépôt entre administrateurs.</p></div>
-                <div className="rounded-2xl border border-[#e8ebef] bg-white p-5"><div className="flex items-center gap-2"><ShieldCheck size={18} className="text-[#667d68]"/><h3 className="text-sm font-bold">Protection des fonds</h3></div><p className="mt-3 text-xs leading-5 text-[#667085]">Les dépôts réels ne seront ouverts qu’avec un prestataire de paiement et un dispositif de conservation des fonds adaptés. Aucun rendement n’est garanti.</p></div>
-              </div>
-            </section>
-          )}
-
-          {section === "withdraw" && (
-            <section className="max-w-2xl rounded-2xl border border-[#e8ebef] bg-white p-5 sm:p-7">
-              <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eef2f7] text-[#34445c]"><ArrowUpRight size={20}/></span><div><h2 className="text-sm font-bold">Retraits</h2><p className="mt-1 text-[11px] text-[#929baa]">Retirez uniquement les fonds disponibles sur votre compte.</p></div></div>
-              <div className="mt-6 rounded-xl border border-[#eadfc7] bg-[#fffaf0] p-4"><p className="text-xs font-bold text-[#765b2c]">Retraits réels non activés</p><p className="mt-1 text-xs leading-5 text-[#806f50]">Le service sera activé après configuration du prestataire de paiement, des contrôles de compte et des procédures de conformité.</p></div>
-              <div className="mt-5 flex items-center justify-between border-b border-[#edf0f3] py-3 text-xs text-[#667085]"><span>Solde disponible</span><strong className="text-sm text-[#182230]">{money(0)}</strong></div>
-              <div className="flex items-center justify-between py-3 text-xs text-[#667085]"><span>Retrait maximum disponible</span><strong className="text-sm text-[#182230]">{money(0)}</strong></div>
-              <button disabled className="mt-4 w-full cursor-not-allowed rounded-xl bg-[#e8ebef] px-5 py-3.5 text-sm font-bold text-[#929baa]">Retraits bientôt disponibles</button>
-            </section>
-          )}
-
-          <footer className="mt-10 flex flex-col gap-3 border-t border-[#e5e9ee] py-6 text-[10px] text-[#929baa] sm:flex-row sm:items-center sm:justify-between">
-            <span>© {new Date().getFullYear()} ElooGo InvesTrade. Tous droits réservés.</span>
-            <div className="flex flex-wrap gap-4"><a href="/terms" className="hover:text-[#475467]">Conditions</a><a href="/privacy" className="hover:text-[#475467]">Confidentialité</a><button onClick={() => setNotice("Contactez le support ElooGo depuis votre espace client.")} className="hover:text-[#475467]">Assistance</button></div>
-          </footer>
+          <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-[#e5e3dc] py-6 text-[9px] text-[#a0a49b]"><span>© {new Date().getFullYear()} ElooGo InvesTrade · Tous droits réservés</span><div className="flex gap-4"><a href="/terms" className="hover:text-[#526056]">Conditions</a><a href="/privacy" className="hover:text-[#526056]">Confidentialité</a><a href="mailto:support@eloogo.app" className="hover:text-[#526056]">Assistance</a></div></footer>
         </main>
       </div>
+      {loading && <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full bg-[#15231f] px-4 py-2.5 text-[11px] font-semibold text-white shadow-xl"><RefreshCw size={13} className="animate-spin"/> Traitement…</div>}
     </div>
   );
 }
 
-function MetricCard({ icon: Icon, label, value, note }: { icon: typeof Wallet; label: string; value: string; note: string }) {
-  return <div className="rounded-2xl border border-[#e8ebef] bg-white p-5 shadow-[0_2px_10px_rgba(16,24,40,0.02)]"><div className="flex items-center justify-between"><span className="text-xs font-medium text-[#7a8493]">{label}</span><Icon size={17} className="text-[#8b96a5]"/></div><p className="mt-4 text-[24px] font-semibold tracking-[-0.04em] text-[#182230]">{value}</p><p className="mt-1 text-[10px] text-[#9aa3b1]">{note}</p></div>;
+function AuthScreen(props: AnyRow) {
+  return <div className="min-h-screen bg-[#f5f4f0] lg:grid lg:grid-cols-[1.05fr_.95fr]">
+    <div className="relative hidden overflow-hidden bg-[#15231f] p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
+      <div className="absolute -right-32 -top-24 h-[520px] w-[520px] rounded-full border border-white/10"/><div className="absolute -right-12 top-20 h-[360px] w-[360px] rounded-full border border-white/10"/>
+      <a href="/" className="relative flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-[#e6c98f]"><TrendingUp size={21}/></span><span className="text-lg font-extrabold tracking-tight">ElooGo <span className="font-normal text-white/55">/ InvesTrade</span></span></a>
+      <div className="relative max-w-xl"><span className="rounded-full border border-white/15 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.2em] text-[#e6c98f]">Votre espace financier</span><h1 className="mt-7 text-5xl font-semibold leading-[1.08] tracking-[-.06em] xl:text-6xl">Investissez avec une vision plus claire.</h1><p className="mt-6 max-w-md text-sm leading-7 text-white/60">Un espace centralisé pour suivre vos opérations, gérer votre portefeuille et garder le contrôle de votre compte.</p><div className="mt-10 grid max-w-md grid-cols-2 gap-3"><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><ShieldCheck size={18} className="text-[#e6c98f]"/><p className="mt-3 text-xs font-semibold">Espace sécurisé</p><p className="mt-1 text-[10px] text-white/45">Accès personnel et privé</p></div><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><Activity size={18} className="text-[#e6c98f]"/><p className="mt-3 text-xs font-semibold">Suivi structuré</p><p className="mt-1 text-[10px] text-white/45">Historique et demandes</p></div></div></div>
+      <p className="relative text-[10px] text-white/35">© {new Date().getFullYear()} ElooGo InvesTrade</p>
+    </div>
+    <div className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-10"><div className="w-full max-w-[430px]">
+      <a href="/" className="mb-12 flex items-center gap-3 lg:hidden"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#15231f] text-[#e6c98f]"><TrendingUp size={21}/></span><span className="text-lg font-extrabold">InvesTrade <span className="text-xs font-medium text-[#92988f]">by ElooGo</span></span></a>
+      <p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-[#9aa096]">{props.mode === "login" ? "ESPACE CLIENT" : "NOUVEAU COMPTE"}</p><h2 className="mt-3 text-3xl font-bold tracking-[-.05em]">{props.mode === "login" ? "Ravi de vous revoir." : "Créez votre compte."}</h2><p className="mt-2 text-xs leading-6 text-[#818a80]">{props.mode === "login" ? "Connectez-vous pour accéder à votre espace investisseur." : "Quelques étapes suffisent pour ouvrir votre espace personnel."}</p>
+      {props.notice && <div className="mt-5 rounded-xl border border-[#e8dfc9] bg-[#fffaf0] px-4 py-3 text-xs leading-5 text-[#806b43]">{props.notice.text}</div>}
+      <form onSubmit={props.onSubmit} className="mt-8 space-y-4">
+        {props.mode === "signup" && <Field label="Nom complet"><input required value={props.name} onChange={e => props.setName(e.target.value)} autoComplete="name" placeholder="Votre nom et prénom" className={fieldClass}/></Field>}
+        <Field label="Adresse e-mail"><input required type="email" value={props.email} onChange={e => props.setEmail(e.target.value)} autoComplete="email" placeholder="nom@exemple.com" className={fieldClass}/></Field>
+        <Field label="Mot de passe"><div className="relative"><input required type={props.showPassword ? "text" : "password"} value={props.password} onChange={e => props.setPassword(e.target.value)} autoComplete={props.mode === "login" ? "current-password" : "new-password"} placeholder="8 caractères minimum" className={fieldClass + " pr-12"}/><button type="button" onClick={() => props.setShowPassword(!props.showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a9389]">{props.showPassword ? <X size={16}/> : <Search size={16}/>}</button></div></Field>
+        <button disabled={props.busy} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] px-5 py-3.5 text-xs font-bold text-white hover:bg-[#263c32] disabled:opacity-60">{props.busy ? "Veuillez patienter…" : props.mode === "login" ? "Se connecter" : "Créer mon compte"}<ArrowUpRight size={15}/></button>
+      </form>
+      <p className="mt-6 text-center text-xs text-[#858d83]">{props.mode === "login" ? "Vous n’avez pas encore de compte ?" : "Vous avez déjà un compte ?"} <button onClick={() => { props.setMode(props.mode === "login" ? "signup" : "login"); }} className="font-bold text-[#35483c] underline underline-offset-4">{props.mode === "login" ? "Créer un compte" : "Se connecter"}</button></p>
+      <div className="mt-10 flex items-start gap-2 border-t border-[#e5e3dc] pt-5 text-[9px] leading-5 text-[#a0a49b]"><LockKeyhole size={13} className="mt-0.5 shrink-0"/> Vos identifiants sont gérés par l’authentification sécurisée ElooGo. Ne partagez jamais votre mot de passe.</div>
+    </div></div>
+  </div>;
 }
 
-function ActionRow({ icon: Icon, title, desc, onClick }: { icon: typeof Wallet; title: string; desc: string; onClick: () => void }) {
-  return <button onClick={onClick} className="flex w-full items-center gap-3 rounded-xl border border-[#edf0f3] p-3 text-left transition hover:border-[#d8dee6] hover:bg-[#fafbfc]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f1f3f6] text-[#475467]"><Icon size={17}/></span><span className="min-w-0 flex-1"><span className="block text-xs font-bold text-[#344054]">{title}</span><span className="mt-1 block text-[10px] text-[#929baa]">{desc}</span></span><ArrowRight size={15} className="text-[#a0a8b4]"/></button>;
-}
+const fieldClass = "h-12 w-full rounded-xl border border-[#deded6] bg-white px-4 text-xs text-[#243229] outline-none transition placeholder:text-[#b0b5ac] focus:border-[#758b7b] focus:ring-2 focus:ring-[#758b7b]/10";
+function Field({ label, children }: { label: string; children: React.ReactNode }) { return <label className="block"><span className="mb-2 block text-[10px] font-bold text-[#59665b]">{label}</span>{children}</label>; }
+function Panel({ title, subtitle, children, action }: AnyRow) { return <section className="rounded-2xl border border-[#e6e4dc] bg-white p-5 shadow-[0_4px_24px_rgba(27,38,31,.025)] sm:p-6"><div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-sm font-bold tracking-tight">{title}</h2>{subtitle && <p className="mt-1 text-[10px] text-[#969d93]">{subtitle}</p>}</div>{action}</div>{children}</section>; }
+function Metric({ label, value, note, icon: Icon, dark = false }: AnyRow) { return <div className={"rounded-2xl p-5 " + (dark ? "bg-[#15231f] text-white" : "border border-[#e6e4dc] bg-white")}><div className="flex items-center justify-between"><span className={"text-[10px] font-semibold " + (dark ? "text-white/55" : "text-[#879087]")}>{label}</span><Icon size={17} className={dark ? "text-[#dfc38d]" : "text-[#8a968c"}/></div><p className="mt-4 text-[25px] font-bold tracking-[-.05em]">{value}</p><p className={"mt-1 text-[9px] " + (dark ? "text-white/45" : "text-[#a0a69e]")}>{note}</p></div>; }
+function Pill({ status }: { status: string }) { return <span className={"inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold " + (statusClass[status] || "bg-slate-100 text-slate-600")}>{statusLabel[status] || status}</span>; }
+function EmptyPanel({ title, detail }: { title: string; detail: string }) { return <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#deded6] bg-white px-6 text-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f1f0ea] text-[#8c988d]"><FileText size={21}/></span><h3 className="mt-4 text-sm font-bold">{title}</h3><p className="mt-2 max-w-md text-[11px] leading-5 text-[#969d93]">{detail}</p></div>; }
 
-function EmptyState({ icon: Icon, title, description }: { icon: typeof Wallet; title: string; description: string }) {
-  return <div className="flex min-h-[210px] flex-col items-center justify-center px-4 py-8 text-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f2f4f7] text-[#8b96a5]"><Icon size={22}/></span><h3 className="mt-4 text-sm font-bold text-[#475467]">{title}</h3><p className="mt-2 max-w-md text-xs leading-5 text-[#929baa]">{description}</p></div>;
+function Overview(p: AnyRow) {
+  const recent = [...p.deposits.map((r: AnyRow) => ({ ...r, label: "Dépôt", signed: Number(r.amount) })), ...p.withdrawals.map((r: AnyRow) => ({ ...r, label: "Retrait", signed: -Number(r.amount) }))].sort((a,b) => +new Date(b.created_at)-+new Date(a.created_at)).slice(0,5);
+  return <>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric dark label="Valeur comptable du compte" value={p.balanceVisible ? money(p.balance) : "••••••"} note="Somme des mouvements confirmés" icon={Wallet}/><Metric label="Disponible au retrait" value={p.balanceVisible ? money(p.available) : "••••"} note="Après réservation des demandes en cours" icon={Landmark}/><Metric label="Fonds réservés" value={p.balanceVisible ? money(p.reserved) : "••••"} note="Demandes de retrait non clôturées" icon={LockKeyhole}/><Metric label="Positions d’investissement" value="—" note="Aucune position exécutée" icon={ChartNoAxesCombined}/></div>
+    <div className="mt-5 grid gap-4 xl:grid-cols-[1.5fr_.85fr]">
+      <Panel title="Votre situation financière" subtitle="Vue consolidée de vos mouvements réellement enregistrés"><div className="flex min-h-[215px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e5e3dc] bg-[#faf9f6] px-5 text-center"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#eeede6] text-[#829083]"><ChartNoAxesCombined size={20}/></span><p className="mt-3 text-xs font-bold">Votre historique de performance se construira ici</p><p className="mt-1 max-w-sm text-[10px] leading-5 text-[#9ba197]">Aucun graphique n’est affiché tant que des données de marché fiables et des opérations d’investissement exécutées ne sont pas disponibles.</p></div></Panel>
+      <Panel title="Raccourcis" subtitle="Accédez directement à vos opérations"><div className="space-y-2"><Quick icon={ArrowDownLeft} title="Déclarer un dépôt" desc="Minimum 100 USD" onClick={() => p.onNavigate("deposit")}/><Quick icon={ArrowUpRight} title="Demander un retrait" desc="Selon le solde disponible" onClick={() => p.onNavigate("withdraw")}/><Quick icon={Fingerprint} title="Vérifier mon identité" desc="Accès aux services financiers" onClick={() => p.onNavigate("verification")}/><Quick icon={Activity} title="Consulter l’activité" desc="Suivi et références" onClick={() => p.onNavigate("activity")}/></div></Panel>
+    </div>
+    <div className="mt-4 grid gap-4 xl:grid-cols-[1.5fr_.85fr]"><Panel title="Derniers mouvements" subtitle="Dépôts et retraits confirmés ou en cours"><div className="space-y-3">{recent.length ? recent.map((r: AnyRow) => <div key={r.id} className="flex items-center gap-3 border-b border-[#f0efe9] pb-3 last:border-0"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f1f0ea] text-[#657469]">{r.label === "Dépôt" ? <ArrowDownLeft size={16}/> : <ArrowUpRight size={16}/>}</span><div className="min-w-0 flex-1"><p className="text-[11px] font-bold">{r.label}</p><p className="mt-1 text-[9px] text-[#9ba197]">{dateLabel(r.created_at)}</p></div><div className="text-right"><p className="text-xs font-bold">{money(r.signed)}</p><div className="mt-1"><Pill status={r.status}/></div></div></div>) : <EmptyPanel title="Aucun mouvement" detail="Vos opérations apparaîtront ici dès qu’elles auront été enregistrées."/ >}</div></Panel><Panel title="Statut du compte" subtitle="État des étapes de vérification"><div className="space-y-4"><StatusLine label="Profil investisseur" status={p.profile?.onboarding_completed ? "verified" : "not_started"}/><StatusLine label="Vérification d’identité" status={p.profile?.kyc_status || "not_started"}/><StatusLine label="Données de marché" status="under_review" detail="Non connectées"/><StatusLine label="Exécution des ordres" status="under_review" detail="Partenaire courtier non connecté"/></div><button onClick={() => p.onNavigate("verification")} className="mt-5 w-full rounded-xl border border-[#e4e2da] py-3 text-[10px] font-bold text-[#526056] hover:bg-[#faf9f6]">Compléter mon profil <ArrowUpRight size={13} className="ml-1 inline"/></button></Panel></div>
+  </>;
 }
+function Quick(p: AnyRow) { return <button onClick={p.onClick} className="flex w-full items-center gap-3 rounded-xl border border-[#eeede7] p-3 text-left hover:bg-[#faf9f6]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f0efe9] text-[#657469]"><p.icon size={16}/></span><span className="min-w-0 flex-1"><span className="block text-[10px] font-bold">{p.title}</span><span className="mt-1 block text-[9px] text-[#9ba197]">{p.desc}</span></span><ArrowUpRight size={14} className="text-[#a2a79e]"/></button>; }
+function StatusLine(p: AnyRow) { return <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-[#68746a]">{p.label}</span><span className="flex items-center gap-2"><span className="text-[9px] text-[#a0a69e]">{p.detail}</span><Pill status={p.status}/></span></div>; }
+function Portfolio(p: AnyRow) { return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-3"><Metric label="Solde comptable" value={money(p.balance)} note="Mouvements confirmés" icon={Wallet}/><Metric label="Positions ouvertes" value="0" note="Aucune exécution confirmée" icon={BriefcaseBusiness}/><Metric label="Valeur de marché" value="—" note="Flux de cotations non connecté" icon={TrendingUp}/></div><Panel title="Répartition du portefeuille" subtitle="Les positions réelles seront détaillées après connexion du dépositaire et du courtier"><EmptyPanel title="Aucun actif en portefeuille" detail="Les actifs, quantités, prix d’acquisition et valorisations apparaîtront ici uniquement après confirmation d’une exécution par un partenaire de courtage."/></Panel><Panel title="Grand livre du compte" subtitle="Mouvements confirmés, crédités et débités"><ActivityTable rows={p.ledger}/></Panel></div>; }
+function Markets(p: AnyRow) { return <div className="space-y-4"><div className="rounded-2xl bg-[#15231f] p-6 text-white sm:p-8"><span className="text-[9px] font-bold uppercase tracking-[.2em] text-[#e2c58e]">Univers d’investissement</span><h2 className="mt-3 max-w-xl text-2xl font-semibold tracking-[-.04em] sm:text-3xl">Explorez les instruments avant de passer une instruction.</h2><p className="mt-3 max-w-2xl text-[11px] leading-6 text-white/55">Les cotations en temps réel, fiches instruments, documents réglementaires et exécution ne sont pas encore connectés. Aucun cours ni rendement fictif n’est affiché.</p></div><Panel title="Catalogue des instruments" subtitle="Recherche dans le catalogue disponible"><div className="flex items-center gap-2 rounded-xl border border-[#e4e2da] px-3"><Search size={15} className="text-[#98a096]"/><input value={p.searchTerm} onChange={e => p.setSearchTerm(e.target.value)} placeholder="Rechercher un symbole ou un instrument…" className="h-11 flex-1 bg-transparent text-xs outline-none"/></div><div className="mt-4"><EmptyPanel title="Catalogue de marché non connecté" detail="Aucun instrument n’est présenté comme négociable tant que la source de données, les documents de risque et le partenaire d’exécution ne sont pas configurés."/></div></Panel><Panel title="Soumettre une instruction" subtitle="Demande non exécutoire, soumise à validation et à un partenaire de courtage"><button onClick={p.onCreate} disabled={!p.verified} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15}/> Préparer une instruction d’achat / vente</button>{!p.verified && <p className="mt-3 text-[10px] text-[#9a7b45]">Vérifiez votre identité pour accéder à ce parcours.</p>}</Panel></div>; }
+function Orders(p: AnyRow) { return <Panel title="Mes instructions d’investissement" subtitle="Suivi des demandes transmises pour examen" action={<button onClick={p.onCreate} className="rounded-xl bg-[#15231f] px-3 py-2 text-[10px] font-bold text-white"><Plus size={13} className="mr-1 inline"/> Nouvelle instruction</button>}><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Instrument</th><th>Type</th><th>Quantité</th><th>Date</th><th>Statut</th></tr></thead><tbody>{p.orders.map((r: AnyRow) => <tr key={r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-4"><b>{r.instrument_symbol}</b><span className="ml-2 text-[#929a90]">{r.instrument_name}</span></td><td>{r.side === "buy" ? "Achat" : "Vente"} · {r.order_type === "limit" ? "Limite" : "Marché"}</td><td>{r.quantity}</td><td>{dateLabel(r.created_at)}</td><td><Pill status={r.status}/></td></tr>)}</tbody></table>{!p.orders.length && <EmptyPanel title="Aucune instruction" detail="Vos instructions seront listées ici avec leur statut de traitement."/ >}</div></Panel>; }
+function ActivityPanel(p: AnyRow) { return <Panel title="Historique complet" subtitle="Dépôts, retraits, instructions et écritures du compte"><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Opération</th><th>Référence</th><th>Montant</th><th>Date</th><th>Statut</th></tr></thead><tbody>{p.rows.map((r: AnyRow) => <tr key={r.kind + r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-4 font-bold">{r.kind}</td><td className="font-mono text-[#8d968c]">{String(r.reference).slice(0,8).toUpperCase()}</td><td>{r.amountSigned === null ? "—" : money(r.amountSigned)}</td><td>{dateLabel(r.created_at)}</td><td><Pill status={r.status}/></td></tr>)}</tbody></table>{!p.rows.length && <EmptyPanel title="Aucune activité enregistrée" detail="Vos demandes et mouvements seront visibles dans cet historique."/ >}</div></Panel>; }
+function ActivityTable(p: AnyRow) { return <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Libellé</th><th>Type</th><th>Montant</th><th>Date</th></tr></thead><tbody>{p.rows.map((r: AnyRow) => <tr key={r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3">{r.description || r.reference_type}</td><td>{r.entry_type}</td><td>{money(r.amount)}</td><td>{dateLabel(r.created_at)}</td></tr>)}</tbody></table>{!p.rows.length && <p className="py-8 text-center text-[10px] text-[#9ba197]">Aucun mouvement comptable.</p>}</div>; }
+function DepositPanel(p: AnyRow) { return <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]"><Panel title="Déclarer un dépôt" subtitle="Montant minimum : 100 USD"><form onSubmit={p.onSubmit} className="space-y-4"><Field label="Montant (USD)"><input required type="number" min="100" step=".01" value={p.amount} onChange={e => p.setAmount(e.target.value)} className={fieldClass}/></Field><Field label="Canal de paiement déclaré"><select value={p.method} onChange={e => p.setMethod(e.target.value)} className={fieldClass}><option value="bank_transfer">Virement bancaire</option><option value="mobile_money">Mobile Money</option><option value="card">Carte bancaire</option></select></Field><Field label="Référence de transaction (si disponible)"><input value={p.reference} onChange={e => p.setReference(e.target.value)} placeholder="Référence fournie par votre prestataire" className={fieldClass}/></Field><div className="rounded-xl border border-[#e9e2d2] bg-[#fbf8f0] p-4 text-[10px] leading-5 text-[#796744]"><b>Important :</b> ce formulaire enregistre une déclaration de paiement. Aucun moyen de paiement n’est encaissé ici. Votre compte ne sera crédité qu’après vérification indépendante du paiement reçu.</div><button disabled={p.loading || p.profile?.kyc_status !== "verified"} className="w-full rounded-xl bg-[#15231f] py-3.5 text-[11px] font-bold text-white disabled:opacity-40">{p.loading ? "Enregistrement…" : "Envoyer la déclaration de dépôt"}</button>{p.profile?.kyc_status !== "verified" && <p className="text-[10px] text-[#9a7b45]">La vérification d’identité est nécessaire avant tout dépôt.</p>}</form></Panel><Panel title="Traitement du dépôt" subtitle="Étapes de suivi"><div className="space-y-5"><Step n="01" title="Déclaration" detail="Vous indiquez le montant et la référence de paiement."/><Step n="02" title="Vérification" detail="L’équipe contrôle que les fonds ont réellement été reçus."/><Step n="03" title="Crédit du compte" detail="Un crédit comptable est créé après confirmation seulement."/></div><div className="mt-6 rounded-xl bg-[#f5f4ef] p-4 text-[10px] leading-5 text-[#8a9187]">Le dépôt minimum est fixé à 100 USD. Aucun montant n’est partagé avec des administrateurs ou d’autres clients.</div></Panel></div>; }
+function WithdrawPanel(p: AnyRow) { return <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]"><Panel title="Demande de retrait" subtitle="Les retraits sont limités au solde disponible confirmé"><div className="mb-5 rounded-xl bg-[#15231f] p-5 text-white"><p className="text-[10px] text-white/55">Montant disponible</p><p className="mt-2 text-3xl font-bold tracking-tight">{money(p.available)}</p></div><form onSubmit={p.onSubmit} className="space-y-4"><Field label="Montant à retirer (USD)"><input required type="number" min=".01" max={p.available} step=".01" value={p.amount} onChange={e => p.setAmount(e.target.value)} className={fieldClass}/></Field><Field label="Mode de versement"><select value={p.method} onChange={e => p.setMethod(e.target.value)} className={fieldClass}><option value="bank_transfer">Virement bancaire</option><option value="mobile_money">Mobile Money</option></select></Field><Field label="Coordonnées de réception (format JSON)"><textarea required value={p.details} onChange={e => p.setDetails(e.target.value)} rows={4} placeholder={'{"titulaire":"Nom complet","banque":"Banque","iban":"…"}'} className={fieldClass + " h-auto py-3 font-mono"}/></Field><button disabled={p.loading || p.profile?.kyc_status !== "verified" || p.available <= 0} className="w-full rounded-xl bg-[#15231f] py-3.5 text-[11px] font-bold text-white disabled:opacity-40">{p.loading ? "Envoi…" : "Soumettre la demande"}</button>{p.profile?.kyc_status !== "verified" && <p className="text-[10px] text-[#9a7b45]">Votre identité doit être vérifiée pour demander un retrait.</p>}</form></Panel><Panel title="Contrôles avant paiement" subtitle="Protection de votre solde"><div className="space-y-4"><StatusLine label="Solde comptable" status={p.available > 0 ? "verified" : "not_started"}/><StatusLine label="Identité vérifiée" status={p.profile?.kyc_status || "not_started"}/><StatusLine label="Contrôle manuel" status="under_review"/></div><p className="mt-6 text-[10px] leading-5 text-[#8d968c]">Le montant demandé est réservé pour éviter les demandes simultanées supérieures au solde. Le paiement n’est pas effectué automatiquement : il doit être exécuté et confirmé par l’équipe habilitée.</p></Panel></div>; }
+function Step(p: AnyRow) { return <div className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f0efe9] text-[9px] font-bold text-[#657469]">{p.n}</span><div><p className="text-[11px] font-bold">{p.title}</p><p className="mt-1 text-[10px] leading-5 text-[#969d93]">{p.detail}</p></div></div>; }
+function VerificationPanel(p: AnyRow) { return <div className="grid gap-4 xl:grid-cols-[1fr_1fr]"><Panel title="Profil investisseur" subtitle="Vos informations personnelles et votre profil de risque"><form onSubmit={p.saveProfile} className="space-y-3"><div className="grid gap-3 sm:grid-cols-2"><Field label="Prénom"><input required value={p.firstName} onChange={e => p.setFirstName(e.target.value)} className={fieldClass}/></Field><Field label="Nom"><input required value={p.lastName} onChange={e => p.setLastName(e.target.value)} className={fieldClass}/></Field></div><Field label="Téléphone"><input value={p.phone} onChange={e => p.setPhone(e.target.value)} className={fieldClass}/></Field><Field label="Pays de résidence"><select value={p.country} onChange={e => p.setCountry(e.target.value)} className={fieldClass}><option value="BJ">Bénin</option><option value="TG">Togo</option><option value="CI">Côte d’Ivoire</option><option value="SN">Sénégal</option><option value="NG">Nigeria</option><option value="GH">Ghana</option><option value="FR">France</option><option value="US">États-Unis</option><option value="GB">Royaume-Uni</option><option value="OTHER">Autre</option></select></Field><Field label="Profil de risque déclaré"><select value={p.risk} onChange={e => p.setRisk(e.target.value)} className={fieldClass}><option value="conservative">Prudent — priorité à la préservation</option><option value="balanced">Équilibré — compromis risque / rendement</option><option value="dynamic">Dynamique — tolérance au risque élevée</option></select></Field><button className="w-full rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white">Enregistrer mon profil</button></form></Panel><Panel title="Vérification d’identité (KYC)" subtitle="Document transmis dans un stockage privé et chiffré en transit"><div className="mb-4 flex items-center justify-between rounded-xl bg-[#f5f4ef] p-3"><span className="text-[10px] font-semibold text-[#657166]">Statut actuel</span><Pill status={p.profile?.kyc_status || "not_started"}/></div><form onSubmit={p.onKycSubmit} className="space-y-3"><Field label="Type de document"><select value={p.kycType} onChange={e => p.setKycType(e.target.value)} className={fieldClass}><option value="national_id">Carte nationale d’identité</option><option value="passport">Passeport</option><option value="residence_permit">Titre de séjour</option><option value="driver_license">Permis de conduire</option></select></Field><Field label="Pays émetteur"><select value={p.kycCountry} onChange={e => p.setKycCountry(e.target.value)} className={fieldClass}><option value="BJ">Bénin</option><option value="TG">Togo</option><option value="CI">Côte d’Ivoire</option><option value="SN">Sénégal</option><option value="NG">Nigeria</option><option value="GH">Ghana</option><option value="OTHER">Autre</option></select></Field><Field label="Derniers caractères du document (facultatif)"><input value={p.kycLast4} onChange={e => p.setKycLast4(e.target.value)} maxLength={4} className={fieldClass}/></Field><Field label="Photo ou PDF du document (10 Mo max)"><input id="kyc-file" required type="file" accept=".pdf,image/jpeg,image/png" onChange={e => p.setKycFile(e.target.files?.[0] || null)} className="block w-full rounded-xl border border-[#deded6] bg-white p-3 text-[10px] file:mr-3 file:rounded-lg file:border-0 file:bg-[#efeee8] file:px-3 file:py-2 file:text-[10px] file:font-bold"/></Field><div className="flex items-start gap-2 text-[9px] leading-5 text-[#92998f]"><LockKeyhole size={13} className="mt-0.5 shrink-0"/> Le document est stocké dans un espace privé. Seul le titulaire et le personnel autorisé peuvent y accéder.</div><button disabled={p.loading || p.profile?.kyc_status === "verified"} className="w-full rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white disabled:opacity-40">{p.loading ? "Transmission…" : "Transmettre mon document"}</button></form><div className="mt-5 border-t border-[#efeee8] pt-4"><p className="mb-3 text-[10px] font-bold">Dossiers transmis</p>{p.kycRows.length ? p.kycRows.map((r: AnyRow) => <div key={r.id} className="flex items-center justify-between gap-2 border-b border-[#f1f0ea] py-2 text-[9px]"><span>{r.document_type} · {dateLabel(r.created_at)}</span><Pill status={r.status}/></div>) : <p className="text-[10px] text-[#a0a69e]">Aucun document transmis.</p>}</div></Panel></div>; }
+function AdminPanel(p: AnyRow) { return <div className="space-y-4"><div className="rounded-2xl bg-[#15231f] p-5 text-white"><div className="flex items-center gap-2"><BriefcaseBusiness size={17} className="text-[#e2c58e]"/><p className="text-sm font-bold">Administration InvesTrade</p></div><p className="mt-2 text-[10px] leading-5 text-white/55">Traitement des dossiers clients. Les décisions de paiement doivent être prises après contrôle externe des fonds et des coordonnées.</p></div><AdminQueue title="Vérifications d’identité" rows={p.queues.kyc} busyId={p.busyId} actions={[["in_review","Prendre en charge"],["verified","Valider"],["rejected","Refuser"]]} onAction={(id: string,s: string)=>p.onAction("kyc",id,s)} extra={(r: AnyRow)=><button onClick={()=>p.openDocument(r.document_path)} className="rounded-lg border border-[#e4e2da] px-2 py-1 text-[9px] font-bold"><FileText size={12} className="mr-1 inline"/>Document</button>}/><AdminQueue title="Déclarations de dépôt" rows={p.queues.deposits} busyId={p.busyId} actions={[["under_review","Examiner"],["confirmed","Confirmer reçu"],["rejected","Refuser"]]} onAction={(id: string,s: string)=>p.onAction("deposit",id,s)} detail={(r: AnyRow)=>money(r.amount)+" · "+r.payment_method+" · "+(r.payment_reference || "sans référence")}/><AdminQueue title="Demandes de retrait" rows={p.queues.withdrawals} busyId={p.busyId} actions={[["under_review","Examiner"],["approved","Approuver"],["paid","Marquer payé"],["rejected","Refuser"]]} onAction={(id: string,s: string)=>p.onAction("withdrawal",id,s)} detail={(r: AnyRow)=>money(r.amount)+" · "+r.payout_method+" · "+JSON.stringify(r.payout_details)}/><AdminQueue title="Instructions d’investissement" rows={p.queues.orders} busyId={p.busyId} actions={[["under_review","Examiner"],["approved","Valider dossier"],["rejected","Refuser"]]} onAction={(id: string,s: string)=>p.onAction("order",id,s)} detail={(r: AnyRow)=>(r.side==="buy"?"Achat":"Vente")+" · "+r.quantity+" "+r.instrument_symbol}/></div>; }
+function AdminQueue(p: AnyRow) { return <Panel title={p.title} subtitle={p.rows.length+" dossier(s)"}><div className="space-y-3">{p.rows.length ? p.rows.map((r: AnyRow) => <div key={r.id} className="rounded-xl border border-[#eeede7] p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-[10px] font-bold">{r.user_id}</p><p className="mt-1 break-all text-[9px] text-[#929a90]">{p.detail ? p.detail(r) : r.document_type+" · "+r.country_code}</p><p className="mt-1 text-[9px] text-[#a2a79e]">{dateLabel(r.created_at)}</p></div><Pill status={r.status}/></div><div className="mt-3 flex flex-wrap items-center gap-2">{p.extra && p.extra(r)}{p.actions.filter((a: string[])=>a[0]!==r.status).map((a: string[]) => <button key={a[0]} disabled={p.busyId===r.id} onClick={()=>p.onAction(r.id,a[0])} className="rounded-lg border border-[#e4e2da] px-2.5 py-2 text-[9px] font-bold text-[#59665b] hover:bg-[#f7f6f1] disabled:opacity-40">{a[1]}</button>)}</div></div>) : <p className="py-6 text-center text-[10px] text-[#a0a69e]">Aucun dossier à traiter.</p>}</div></Panel>; }
