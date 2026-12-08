@@ -296,7 +296,8 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
 
       const key = process.env["FEDAPAY_SECRET_KEY"]!;
       const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
-      const phoneNumber = resolveFedaPayCustomerPhone(profile.phone, profile.country_code, undefined);
+      const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
+      const phoneNumber = resolveFedaPayCustomerPhone(profile.phone, profile.country_code, claimPhone);
       if (!phoneNumber) throw new Error("phone_required");
       const createResponse = await fetch(`${base}/v1/transactions`, {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
