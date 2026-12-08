@@ -2361,3 +2361,32 @@ img, video, svg, canvas { max-width: 100%; }
 @media (prefers-reduced-motion:reduce) {
   .investrade-premium .it-country-popover { animation:none; }
 }
+
+
+/* InvesTrade — compact international onboarding and berry controls */
+.investrade-premium {
+  --it-pink:#bd568a;
+  --it-pink-dark:#963765;
+  --it-pink-soft:#fff6fa;
+  --it-ink:#211b22;
+}
+.investrade-premium [class~="bg-[#176b55]"],
+.investrade-premium [class~="bg-[#105742]"] { background:var(--it-pink)!important; }
+.investrade-premium [class~="hover:bg-[#105742]"]:hover,
+.investrade-premium [class~="hover:bg-[#263c32]"]:hover { background:var(--it-pink-dark)!important; }
+.investrade-premium [class~="text-[#176b55]"],
+.investrade-premium [class~="text-[#35483c]"] { color:var(--it-pink-dark)!important; }
+.investrade-premium [class~="accent-[#176b55]"] { accent-color:var(--it-pink)!important; }
+.investrade-premium .it-country-popover,
+.investrade-premium .it-country-popover input { color:#29212b; }
+.investrade-premium .it-country-popover button:hover { background:#fff3f8; }
+.investrade-premium .investrade-auth-visual { background:linear-gradient(145deg,#211b22 0%,#382333 58%,#65334f 100%)!important; }
+.investrade-premium > header > div { min-height:62px!important; }
+@media(max-width:640px) {
+  .investrade-premium > header > div { min-height:58px!important;padding-inline:.75rem!important; }
+  .investrade-premium > header > div > a { gap:.5rem!important; }
+  .investrade-premium > header > div > a > span:first-child { width:2.15rem;height:2.15rem;border-radius:.7rem; }
+  .investrade-premium > header button { min-width:38px;min-height:38px; }
+  .investrade-premium .it-country-popover { width:min(100%,calc(100vw - 1.5rem)); }
+  .investrade-premium main { padding-inline:.85rem!important; }
+}
