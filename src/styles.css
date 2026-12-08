@@ -2270,3 +2270,94 @@ img, video, svg, canvas { max-width: 100%; }
 @media (prefers-reduced-motion:reduce) {
   .investrade-premium *, .investrade-premium *::before,.investrade-premium *::after { scroll-behavior:auto!important;transition:none!important;animation:none!important; }
 }
+
+
+/* InvesTrade refinement — ElooGo berry identity, calm surfaces and compact controls. */
+.investrade-premium {
+  --it-ink:#19171b;
+  --it-muted:#77717a;
+  --it-line:#eee8ed;
+  --it-pink:#b94d83;
+  --it-pink-dark:#963765;
+  --it-pink-soft:#fbedf4;
+  color:var(--it-ink);
+}
+.investrade-premium :where(button,a,input,select,textarea):focus-visible {
+  outline:2px solid var(--it-pink)!important;
+  outline-offset:2px;
+}
+.investrade-premium > header {
+  background:rgba(255,255,255,.96)!important;
+  border-color:#eee8ed!important;
+}
+.investrade-premium > header > div { min-height:64px;height:auto; }
+.investrade-premium > header a > span:first-child {
+  background:#211b22!important;color:#f1b7d1!important;
+}
+.investrade-premium > header a > span:last-child > span:last-child { color:#a49aa3!important; }
+.investrade-premium > .mx-auto > aside { background:#fff!important;border-color:#eee8ed!important; }
+.investrade-premium > .mx-auto > aside > div:first-child {
+  background:#211b22!important;
+}
+.investrade-premium [class~="bg-[#15231f]"],
+.investrade-premium [class~="bg-[#142c27]"] {
+  background:#211b22!important;
+}
+.investrade-premium [class~="bg-[#176b55]"] {
+  background:var(--it-pink)!important;
+}
+.investrade-premium [class~="hover:bg-[#263c32]"]:hover {
+  background:var(--it-pink-dark)!important;
+}
+.investrade-premium [class~="text-[#176b55]"],
+.investrade-premium [class~="text-[#35483c]"] { color:var(--it-pink-dark)!important; }
+.investrade-premium [class~="bg-[#f5f9f6]"],
+.investrade-premium [class~="bg-[#f8fbf9]"] { background:#fff8fb!important; }
+.investrade-premium [class~="border-[#b9c9bf]"] { border-color:#e8c7d8!important; }
+.investrade-premium [class~="accent-[#176b55]"] { accent-color:var(--it-pink)!important; }
+.investrade-premium .it-country-picker { width:100%; }
+.investrade-premium .it-country-trigger:focus-visible { border-color:var(--it-pink)!important; }
+.investrade-premium .it-country-popover { animation:it-country-in .14s ease-out; }
+@keyframes it-country-in { from {opacity:0;transform:translateY(-4px)} to {opacity:1;transform:translateY(0)} }
+.investrade-premium .it-country-popover button { min-height:38px; }
+.investrade-premium main > div:first-child h1 { color:#201a20!important; }
+.investrade-premium main > div:first-child p:first-child { color:#a15b7e!important; }
+.investrade-premium section.rounded-2xl.border { border-color:#eee8ed!important; }
+.investrade-premium input:not([type=checkbox]):not([type=file]):focus,
+.investrade-premium select:focus,.investrade-premium textarea:focus {
+  border-color:var(--it-pink)!important;
+  box-shadow:0 0 0 3px rgb(185 77 131 / .11)!important;
+}
+.investrade-premium .investrade-auth-visual {
+  background:linear-gradient(145deg,#211b22 0%,#392333 58%,#63304e 100%)!important;
+}
+.investrade-premium .investrade-auth-visual [class*="text-[#d8c08d]"] { color:#efb5d0!important; }
+@media (min-width:1024px) {
+  .investrade-premium > .mx-auto { min-height:calc(100svh - 64px); }
+  .investrade-premium > .mx-auto > aside { top:64px!important;height:calc(100svh - 64px)!important; }
+}
+@media (max-width:1023px) {
+  .investrade-premium > .mx-auto > aside {
+    top:64px!important;bottom:0!important;height:auto!important;
+    background:#fff!important;box-shadow:14px 0 38px rgb(32 20 30 / .13)!important;
+  }
+}
+@media (max-width:640px) {
+  .investrade-premium > header > div { min-height:60px;padding-inline:.85rem; }
+  .investrade-premium > header > div > a { gap:.55rem; }
+  .investrade-premium > header > div > a > span:first-child { width:2.25rem;height:2.25rem;border-radius:.7rem; }
+  .investrade-premium > header > div > a > span:last-child > span:first-child { font-size:15px; }
+  .investrade-premium > header > div > a > span:last-child > span:last-child { font-size:8px;letter-spacing:.15em; }
+  .investrade-premium > header button { padding:.55rem!important; }
+  .investrade-premium main { padding:1.15rem .9rem calc(2rem + env(safe-area-inset-bottom))!important; }
+  .investrade-premium main > div:first-child { align-items:flex-start!important;gap:.8rem!important;margin-bottom:1.15rem!important; }
+  .investrade-premium main > div:first-child h1 { font-size:1.45rem!important; }
+  .investrade-premium main > div:first-child p:last-child { max-width:24rem;font-size:11px; }
+  .investrade-premium main > div:first-child > div:last-child button { min-height:40px;padding:.65rem .8rem;font-size:10px; }
+  .investrade-premium .it-country-popover { width:min(100%,calc(100vw - 2rem)); }
+  .investrade-premium .it-country-popover > div:last-child { max-height: min(15rem,40vh); }
+  .investrade-premium .investrade-auth-visual { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .investrade-premium .it-country-popover { animation:none; }
+}
