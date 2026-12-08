@@ -679,6 +679,7 @@ function DepositPanel(p: AnyRow) {
             </button>)}
           </div>
         </Field>
+        {!p.availableMethods?.fedapay && !p.availableMethods?.paypal && <p className="rounded-xl border border-[#eee5ec] bg-[#faf7fa] p-3 text-[10px] leading-5 text-[#857785]">Les paiements en ligne apparaîtront ici dès que les identifiants marchands auront été validés. Le virement bancaire reste disponible.</p>}
         {p.method==="bank_transfer" && <Field label="Référence du virement (facultatif)"><input value={p.reference} onChange={e=>p.setReference(e.target.value)} placeholder="Référence bancaire" className={fieldClass}/></Field>}
         {p.method==="fedapay" && <p className="rounded-xl bg-[#fff6fa] p-3 text-[11px] leading-5 text-[#76546a]">FedaPay convertit le montant en XOF au taux de change obtenu au moment du paiement. Le crédit de votre portefeuille reste comptabilisé en USD.</p>}
         {p.method==="paypal" && <p className="rounded-xl bg-[#f4f7fc] p-3 text-[11px] leading-5 text-[#56647a]">Vous serez redirigé vers PayPal pour autoriser le paiement en USD. Votre portefeuille sera crédité après confirmation du paiement.</p>}
