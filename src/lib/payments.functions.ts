@@ -235,9 +235,11 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     const visible = await visibleMethods();
     if (data.provider === "fedapay" && (!visible.fedapay || !process.env["FEDAPAY_SECRET_KEY"] || !process.env["FEDAPAY_WEBHOOK_SECRET"]))
       return { status: "not_configured" as const };
-    if (data.provider === "paypal" && (!visible.paypal || !process.env["PAYPAL_CLIENT_ID"] || !process.env["PAYPAL_CLIENT_SECRET"]))
+    if (data.provider === "paypal" && (!process.env["PAYPAL_CLIENT_ID"] || !process.env["PAYPAL_CLIENT_SECRET"]))
       return { status: "not_configured" as const };
 
+    const fedapayXofCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
+    if (data.provider === "fedapay" && !fedapayXofCountries.includes(String(profile.country_code || "").toUpperCase())) throw new Error("fedapay_region_unsupported");
     const providerCurrency = data.provider === "fedapay" ? "XOF" : "USD";
     let providerAmount = Number(data.amount.toFixed(2));
     let exchangeRate = 1;
