@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgeCheck, Bell, BriefcaseBusiness,
@@ -440,9 +440,9 @@ function AuthScreen(props: AnyRow) {
 }
 
 const fieldClass = "h-12 w-full rounded-xl border border-[#deded6] bg-white px-4 text-xs text-[#243229] outline-none transition placeholder:text-[#b0b5ac] focus:border-[#758b7b] focus:ring-2 focus:ring-[#758b7b]/10";
-function Field({ label, children }: { label: string; children: React.ReactNode }) { return <label className="block"><span className="mb-2 block text-[10px] font-bold text-[#59665b]">{label}</span>{children}</label>; }
+function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="block"><span className="mb-2 block text-[10px] font-bold text-[#59665b]">{label}</span>{children}</label>; }
 function Panel({ title, subtitle, children, action }: AnyRow) { return <section className="rounded-2xl border border-[#e6e4dc] bg-white p-5 shadow-[0_4px_24px_rgba(27,38,31,.025)] sm:p-6"><div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-sm font-bold tracking-tight">{title}</h2>{subtitle && <p className="mt-1 text-[10px] text-[#969d93]">{subtitle}</p>}</div>{action}</div>{children}</section>; }
-function Metric({ label, value, note, icon: Icon, dark = false }: AnyRow) { return <div className={"rounded-2xl p-5 " + (dark ? "bg-[#15231f] text-white" : "border border-[#e6e4dc] bg-white")}><div className="flex items-center justify-between"><span className={"text-[10px] font-semibold " + (dark ? "text-white/55" : "text-[#879087]")}>{label}</span><Icon size={17} className={dark ? "text-[#dfc38d]" : "text-[#8a968c"}/></div><p className="mt-4 text-[25px] font-bold tracking-[-.05em]">{value}</p><p className={"mt-1 text-[9px] " + (dark ? "text-white/45" : "text-[#a0a69e]")}>{note}</p></div>; }
+function Metric({ label, value, note, icon: Icon, dark = false }: AnyRow) { return <div className={"rounded-2xl p-5 " + (dark ? "bg-[#15231f] text-white" : "border border-[#e6e4dc] bg-white")}><div className="flex items-center justify-between"><span className={"text-[10px] font-semibold " + (dark ? "text-white/55" : "text-[#879087]")}>{label}</span><Icon size={17} className={dark ? "text-[#dfc38d]" : "text-[#8a968c]"}/></div><p className="mt-4 text-[25px] font-bold tracking-[-.05em]">{value}</p><p className={"mt-1 text-[9px] " + (dark ? "text-white/45" : "text-[#a0a69e]")}>{note}</p></div>; }
 function Pill({ status }: { status: string }) { return <span className={"inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold " + (statusClass[status] || "bg-slate-100 text-slate-600")}>{statusLabel[status] || status}</span>; }
 function EmptyPanel({ title, detail }: { title: string; detail: string }) { return <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#deded6] bg-white px-6 text-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f1f0ea] text-[#8c988d]"><FileText size={21}/></span><h3 className="mt-4 text-sm font-bold">{title}</h3><p className="mt-2 max-w-md text-[11px] leading-5 text-[#969d93]">{detail}</p></div>; }
 
