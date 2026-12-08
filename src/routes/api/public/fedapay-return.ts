@@ -14,9 +14,9 @@ export const Route = createFileRoute("/api/public/fedapay-return")({
           return Response.redirect(`${origin}/marketplace/orders/${encodeURIComponent(marketplaceOrder)}?payment_return=1`, 302);
         }
         const retryTo = safePaymentRetryPath(url.searchParams.get("retry_to")) ?? "/app";
-        const go = (status: "attente" | "echec") => Response.redirect(
-          `${origin}/paiement/${status}?retry_to=${encodeURIComponent(retryTo)}`, 302,
-        );
+        const go = (status: "attente" | "echec") => retryTo === "/investrade"
+          ? Response.redirect(`${origin}/investrade?deposit=${status === "attente" ? "processing" : "failed"}`, 302)
+          : Response.redirect(`${origin}/paiement/${status}?retry_to=${encodeURIComponent(retryTo)}`, 302);
         const callbackStatus = (url.searchParams.get("status") ?? "").toLowerCase();
         if (["canceled", "cancelled", "declined", "failed", "rejected"].includes(callbackStatus)) return go("echec");
         const key = process.env["FEDAPAY_SECRET_KEY"];
