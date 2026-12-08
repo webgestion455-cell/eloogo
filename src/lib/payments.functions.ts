@@ -236,10 +236,11 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     provider: z.enum(["fedapay", "paypal"]),
   }).parse(d))
   .handler(async ({ data, context }) => {
+    const db = db as any;
     const userId = context.claims?.sub;
     const email = context.claims?.email;
     if (!userId || !email) throw new Error("authentication_required");
-    const { data: profile, error: profileError } = await context.supabase
+    const { data: profile, error: profileError } = await db
       .from("investrade_profiles").select("phone,country_code,kyc_status")
       .eq("user_id", userId).maybeSingle();
     if (profileError || !profile || profile.kyc_status !== "verified") throw new Error("kyc_required");
@@ -276,7 +277,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       if (!profile.phone) throw new Error("phone_required");
     }
 
-    const { data: request, error: insertError } = await context.supabase.from("investrade_deposit_requests").insert({
+    const { data: request, error: insertError } = await db.from("investrade_deposit_requests").insert({
       user_id: userId, amount: Number(data.amount.toFixed(2)), currency: "USD",
       payment_method: data.provider, payment_reference: null, status: "submitted",
       provider_amount: providerAmount, provider_currency: providerCurrency, exchange_rate: exchangeRate,
@@ -311,7 +312,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         const orderJson = await orderResponse.json().catch(() => ({})) as { id?: string; links?: { rel: string; href: string }[] };
         const approval = orderJson.links?.find(link => link.rel === "approve")?.href;
         if (!orderResponse.ok || !orderJson.id || !approval || !/^https:\/\//i.test(approval)) throw new Error("paypal_order_failed");
-        const { error: referenceError } = await context.supabase.from("investrade_deposit_requests").update({ provider_reference: orderJson.id }).eq("id", request.id);
+        const { error: referenceError } = await db.from("investrade_deposit_requests").update({ provider_reference: orderJson.id }).eq("id", request.id);
         if (referenceError) throw new Error("deposit_reference_save_failed");
         return { status: "redirect" as const, url: approval };
       }
@@ -349,11 +350,11 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
       const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
       if (!tokenResponse.ok || !paymentUrl || !/^https:\/\//i.test(paymentUrl)) throw new Error("fedapay_token_failed");
-      const { error: referenceError } = await context.supabase.from("investrade_deposit_requests").update({ provider_reference: String(transactionId) }).eq("id", request.id);
+      const { error: referenceError } = await db.from("investrade_deposit_requests").update({ provider_reference: String(transactionId) }).eq("id", request.id);
       if (referenceError) throw new Error("deposit_reference_save_failed");
       return { status: "redirect" as const, url: paymentUrl };
     } catch (error) {
-      await context.supabase.from("investrade_deposit_requests").update({ status: "cancelled", admin_note: "Le prestataire n'a pas pu initialiser le paiement." }).eq("id", request.id);
+      await db.from("investrade_deposit_requests").update({ status: "cancelled", admin_note: "Le prestataire n'a pas pu initialiser le paiement." }).eq("id", request.id);
       console.error("InvesTrade deposit checkout failed:", error instanceof Error ? error.message : "unknown");
       throw new Error("payment_provider_unavailable");
     }
@@ -366,9 +367,10 @@ export const getInvesTradeDepositMethods = createServerFn({ method: "GET" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const adminDb = supabaseAdmin as any;
     const [{ data: profile }, { data: fedapayState }, fedapayApiReady] = await Promise.all([
-      supabaseAdmin.from("investrade_profiles").select("country_code").eq("user_id", context.userId).maybeSingle(),
-      supabaseAdmin.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
+      adminDb.from("investrade_profiles").select("country_code").eq("user_id", context.userId).maybeSingle(),
+      adminDb.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
       isFedaPayApiReady(),
     ]);
     const fedapayCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
