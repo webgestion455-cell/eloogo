@@ -337,3 +337,20 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       throw new Error("payment_provider_unavailable");
     }
   });
+
+
+export const getInvesTradeDepositMethods = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { visibleMethods } = await import("./payment-visibility.server");
+    const visible = await visibleMethods();
+    const { data: profile } = await context.supabase.from("investrade_profiles")
+      .select("country_code").eq("user_id", context.userId).maybeSingle();
+    const fedapayCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
+    return {
+      fedapay: Boolean(visible.fedapay && process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]
+        && fedapayCountries.includes(String(profile?.country_code || "").toUpperCase())),
+      paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]),
+      bank_transfer: true,
+    };
+  });
