@@ -25,6 +25,20 @@ type AnyRow = Record<string, any>;
 const db = supabase as any;
 const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value || 0);
 const dateLabel = (value: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+function formatBirthDate(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return digits.slice(0, 2) + "/" + digits.slice(2);
+  return digits.slice(0, 2) + "/" + digits.slice(2, 4) + "/" + digits.slice(4);
+}
+function birthDateToIso(value: string): string | null {
+  const match = /^([0-9]{2})\/([0-9]{2})\/([0-9]{4})$/.exec(value.trim());
+  if (!match) return null;
+  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return match[3] + "-" + match[2] + "-" + match[1];
+}
 const statusLabel: Record<string, string> = {
   not_started: "À commencer", submitted: "Soumis", under_review: "En vérification", in_review: "En vérification",
   verified: "Vérifié", confirmed: "Confirmé", approved: "Approuvé", paid: "Payé", rejected: "Refusé",
@@ -39,7 +53,14 @@ const statusClass: Record<string, string> = {
 };
 
 function InvesTradePage() {
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>(() => {
+    if (typeof window === "undefined") return "overview";
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get("view");
+    const allowed: Section[] = ["overview", "portfolio", "markets", "orders", "activity", "deposit", "withdraw", "verification", "admin"];
+    if (view && allowed.includes(view as Section)) return view as Section;
+    return params.has("deposit") ? "deposit" : "overview";
+  });
   const [user, setUser] = useState<AnyRow | null>(null);
   const [profile, setProfile] = useState<AnyRow | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -61,14 +82,13 @@ function InvesTradePage() {
   const [authOtp, setAuthOtp] = useState("");
   const [otpRequested, setOtpRequested] = useState(false);
   const [authPhone, setAuthPhone] = useState("");
-  const [authPhoneCountry, setAuthPhoneCountry] = useState("GB");
-  const [dialCodes, setDialCodes] = useState<Record<string, string>>({ GB: "+44" });
+  const [authPhoneCountry, setAuthPhoneCountry] = useState("BJ");
+  const [dialCodes, setDialCodes] = useState<Record<string, string>>({ BJ: "+229" });
   const [authCity, setAuthCity] = useState("");
   const [authRegion, setAuthRegion] = useState("");
-  const [authPostalCode, setAuthPostalCode] = useState("");
   const [authDob, setAuthDob] = useState("");
   const [authAddress, setAuthAddress] = useState("");
-  const [authCountry, setAuthCountry] = useState("GB");
+  const [authCountry, setAuthCountry] = useState("BJ");
   const [authBusy, setAuthBusy] = useState(false);
   const [depositAmount, setDepositAmount] = useState("100");
   const [depositMethod, setDepositMethod] = useState("bank_transfer");
@@ -85,7 +105,7 @@ function InvesTradePage() {
   const [limitPrice, setLimitPrice] = useState("");
   const [orderAccepted, setOrderAccepted] = useState(false);
   const [kycType, setKycType] = useState("national_id");
-  const [kycCountry, setKycCountry] = useState("GB");
+  const [kycCountry, setKycCountry] = useState("BJ");
   const [kycLast4, setKycLast4] = useState("");
   const [kycFile, setKycFile] = useState<File | null>(null);
   const [firstName, setFirstName] = useState("");
@@ -93,7 +113,7 @@ function InvesTradePage() {
   const [phone, setPhone] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [address, setAddress] = useState("");
-  const [country, setCountry] = useState("GB");
+  const [country, setCountry] = useState("BJ");
   const [risk, setRisk] = useState("balanced");
   const [adminBusy, setAdminBusy] = useState<string | null>(null);
   const [balanceVisible, setBalanceVisible] = useState(true);
@@ -124,7 +144,7 @@ function InvesTradePage() {
       const code = String(data?.country_code || "").toUpperCase();
       if (!alive || !/^[A-Z]{2}$/.test(code)) return;
       setAuthCountry(code); setAuthPhoneCountry(code); setKycCountry(code);
-      setCountry(current => current === "GB" ? code : current);
+      setCountry(current => current === "BJ" ? code : current);
     }).catch(() => undefined);
     void fetch("https://restcountries.com/v3.1/all?fields=cca2,idd").then(r => r.ok ? r.json() : []).then((rows: AnyRow[]) => {
       if (!alive || !Array.isArray(rows)) return;
@@ -154,7 +174,7 @@ function InvesTradePage() {
         const metadataName = String(currentUser.user_metadata?.full_name || "").trim();
         const parts = metadataName.split(/\s+/);
         const inserted = await db.from("investrade_profiles").insert({
-          user_id: currentUser.id, first_name: parts[0] || "", last_name: parts.slice(1).join(" "), phone: currentUser.user_metadata?.phone || null, date_of_birth: currentUser.user_metadata?.date_of_birth || null, address: currentUser.user_metadata?.address || null, country_code: currentUser.user_metadata?.country_code || "GB", onboarding_completed: Boolean(currentUser.user_metadata?.date_of_birth && currentUser.user_metadata?.address), risk_profile: "balanced",
+          user_id: currentUser.id, first_name: parts[0] || "", last_name: parts.slice(1).join(" "), phone: currentUser.user_metadata?.phone || null, date_of_birth: currentUser.user_metadata?.date_of_birth || null, address: currentUser.user_metadata?.address || null, country_code: currentUser.user_metadata?.country_code || "BJ", onboarding_completed: Boolean(currentUser.user_metadata?.date_of_birth && currentUser.user_metadata?.address), risk_profile: "balanced",
         }).select("*").single();
         if (inserted.error) throw inserted.error;
         savedProfile = inserted.data;
@@ -199,6 +219,16 @@ function InvesTradePage() {
   }, [user?.id, loadWorkspace]);
 
   useEffect(() => { if (user && isAdmin) void loadAdminQueues(); }, [user?.id, isAdmin, loadAdminQueues]);
+
+  // Preserve the active InvesTrade screen across refreshes and provider returns.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("view") !== section) {
+      url.searchParams.set("view", section);
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [section]);
   useEffect(() => {
     if (!user) { setDepositMethods({ fedapay: false, paypal: false, bank_transfer: true }); return; }
     let active = true;
@@ -242,20 +272,22 @@ function InvesTradePage() {
     try {
       if (!otpRequested) {
         const email = authEmail.trim().toLowerCase();
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Saisissez une adresse e-mail valide.");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Saisissez une adresse e-mail valide.");
         if (authMode === "signup") {
           if (!authName.trim() || !authPhone.trim() || !authDob || !authAddress.trim() || !authCity.trim()) throw new Error("Complétez les informations obligatoires de votre inscription.");
-          const birth = new Date(authDob + "T00:00:00"), today = new Date();
+          const birthIso = birthDateToIso(authDob);
+          if (!birthIso) throw new Error("Saisissez une date de naissance valide au format JJ/MM/AAAA.");
+          const birth = new Date(birthIso + "T00:00:00"), today = new Date();
           let age = today.getFullYear() - birth.getFullYear();
           if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) age--;
           if (!Number.isFinite(birth.getTime()) || age < 18) throw new Error("Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.");
         }
         const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
-        const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
+        const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim()].filter(Boolean).join(", ");
         const result = await startInvesTradeEmailOtp({ data: {
           email, mode: authMode, name: authMode === "signup" ? authName.trim() : undefined,
           phone: authMode === "signup" ? fullPhone : undefined,
-          dateOfBirth: authMode === "signup" ? authDob : undefined,
+          dateOfBirth: authMode === "signup" ? birthDateToIso(authDob) || undefined : undefined,
           address: authMode === "signup" ? completeAddress : undefined,
           countryCode: authMode === "signup" ? authCountry : undefined,
         } });
@@ -270,7 +302,7 @@ function InvesTradePage() {
         setOtpRequested(true); setAuthOtp(""); if (authMode === "signup") setAuthStep(5);
         notify("info", "Un code ElooGo vient d’être envoyé à votre adresse e-mail.");
       } else {
-        if (!/^\\d{4}$/.test(authOtp.trim())) throw new Error("Saisissez le code à 4 chiffres reçu par e-mail.");
+        if (!/^\d{4}$/.test(authOtp.trim())) throw new Error("Saisissez le code à 4 chiffres reçu par e-mail.");
         const verified = await verifyInvesTradeEmailOtp({ data: { email: authEmail.trim().toLowerCase(), code: authOtp.trim() } });
         if (!verified.ok) {
           const messages: Record<string, string> = {
@@ -287,12 +319,12 @@ function InvesTradePage() {
         const { data, error } = await db.auth.verifyOtp({ token_hash: verified.tokenHash, type: "magiclink" });
         if (error || !data.user) throw new Error("Le code est valide, mais l’ouverture de session a échoué. Réessayez.");
         if (authMode === "signup") {
-          const names = authName.trim().split(/\\s+/);
+          const names = authName.trim().split(/\s+/);
           const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
-          const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
+          const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim()].filter(Boolean).join(", ");
           const saved = await db.from("investrade_profiles").upsert({
             user_id: data.user.id, first_name: names[0] || "", last_name: names.slice(1).join(" "),
-            phone: fullPhone || null, date_of_birth: authDob || null, address: completeAddress || null,
+            phone: fullPhone || null, date_of_birth: birthDateToIso(authDob), address: completeAddress || null,
             country_code: authCountry, onboarding_completed: true, risk_profile: "balanced",
           }, { onConflict: "user_id" });
           if (saved.error) throw saved.error;
@@ -308,12 +340,12 @@ function InvesTradePage() {
     setAuthBusy(true); setNotice(null);
     try {
       const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
-      const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
+      const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim()].filter(Boolean).join(", ");
       const result = await startInvesTradeEmailOtp({ data: {
         email: authEmail.trim().toLowerCase(), mode: authMode,
         name: authMode === "signup" ? authName.trim() : undefined,
         phone: authMode === "signup" ? fullPhone : undefined,
-        dateOfBirth: authMode === "signup" ? authDob : undefined,
+        dateOfBirth: authMode === "signup" ? birthDateToIso(authDob) || undefined : undefined,
         address: authMode === "signup" ? completeAddress : undefined,
         countryCode: authMode === "signup" ? authCountry : undefined,
       } });
@@ -468,7 +500,7 @@ function InvesTradePage() {
   }
 
   if (!authReady) return <div className="investrade-premium flex min-h-screen items-center justify-center bg-white"><div className="flex items-center gap-3 text-sm text-slate-500"><RefreshCw className="animate-spin" size={17}/> Chargement sécurisé…</div></div>;
-  if (!user) return <AuthScreen mode={authMode} setMode={(mode: "login" | "signup") => { setAuthMode(mode); setAuthStep(1); setOtpRequested(false); setAuthOtp(""); setNotice(null); }} step={authStep} setStep={setAuthStep} email={authEmail} setEmail={setAuthEmail} otp={authOtp} setOtp={setAuthOtp} otpRequested={otpRequested} onResend={handleResendAuthOtp} dialCodes={dialCodes} phoneCountry={authPhoneCountry} setPhoneCountry={setAuthPhoneCountry} city={authCity} setCity={setAuthCity} region={authRegion} setRegion={setAuthRegion} postalCode={authPostalCode} setPostalCode={setAuthPostalCode} name={authName} setName={setAuthName} phone={authPhone} setPhone={setAuthPhone} dob={authDob} setDob={setAuthDob} address={authAddress} setAddress={setAuthAddress} country={authCountry} setCountry={setAuthCountry} busy={authBusy} onSubmit={handleAuth} onGoogle={handleGoogleAuth} notice={notice} />;
+  if (!user) return <AuthScreen mode={authMode} setMode={(mode: "login" | "signup") => { setAuthMode(mode); setAuthStep(1); setOtpRequested(false); setAuthOtp(""); setNotice(null); }} step={authStep} setStep={setAuthStep} email={authEmail} setEmail={setAuthEmail} otp={authOtp} setOtp={setAuthOtp} otpRequested={otpRequested} onResend={handleResendAuthOtp} dialCodes={dialCodes} phoneCountry={authPhoneCountry} setPhoneCountry={setAuthPhoneCountry} city={authCity} setCity={setAuthCity} region={authRegion} setRegion={setAuthRegion} name={authName} setName={setAuthName} phone={authPhone} setPhone={setAuthPhone} dob={authDob} setDob={setAuthDob} address={authAddress} setAddress={setAuthAddress} country={authCountry} setCountry={setAuthCountry} busy={authBusy} onSubmit={handleAuth} onGoogle={handleGoogleAuth} notice={notice} />;
 
   const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || user.email || "Investisseur";
   const pendingCount = deposits.filter(row => ["submitted", "under_review"].includes(row.status)).length
@@ -553,13 +585,16 @@ function CountryPicker({ value, onChange, label = "Rechercher un pays" }: { valu
   const countries = useMemo(() => countryCodes.map(code => ({ code, name: countryDisplayNames.of(code) || code })).sort((a,b) => a.name.localeCompare(b.name, "fr")), []);
   const filtered = countries.filter(country => (country.name + " " + country.code).toLocaleLowerCase("fr").includes(query.trim().toLocaleLowerCase("fr")));
   const selected = countries.find(country => country.code === value);
-  return <div className="it-country-picker relative">
-    <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setQuery(""); }} className="it-country-trigger flex min-h-[46px] w-full items-center justify-between gap-3 rounded-[10px] border border-[#dce5df] bg-white px-3 text-left text-sm text-[#1e3026]">
+  return <div className="it-country-picker relative min-w-0">
+    <button type="button" aria-expanded={open} onClick={() => { setOpen(true); setQuery(""); }} className="it-country-trigger flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border border-[#deded6] bg-white px-3 text-left text-sm text-[#243229]">
       <span className="flex min-w-0 items-center gap-2 truncate"><span aria-hidden="true">{selected ? countryFlag(selected.code) : "🌐"}</span><span className="truncate">{selected?.name || value || "Choisir un pays"}</span></span><ChevronDown size={16} className="shrink-0 text-[#89938d]"/>
     </button>
-    {open && <div className="it-country-popover absolute left-0 top-[calc(100%+7px)] z-[80] w-full min-w-[250px] overflow-hidden rounded-xl border border-[#e8e1e7] bg-white shadow-2xl">
-      <div className="border-b border-[#f0ebef] p-2"><div className="flex items-center gap-2 rounded-lg bg-[#faf7fa] px-3"><Search size={15} className="shrink-0 text-[#9b8d98]"/><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder={label} className="h-10 min-w-0 flex-1 border-0 bg-transparent text-xs outline-none focus:ring-0"/></div></div>
-      <div className="max-h-56 overflow-y-auto p-1.5">{filtered.length ? filtered.map(country=><button type="button" key={country.code} onClick={()=>{onChange(country.code);setOpen(false);setQuery("");}} className={"flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs hover:bg-[#fbedf4] "+(country.code===value?"bg-[#fbedf4] font-semibold text-[#9d3d70]":"text-[#3e3740]")}><span className="flex items-center gap-2"><span aria-hidden="true">{countryFlag(country.code)}</span>{country.name}</span><span className="text-[10px] text-[#a69aa4]">{country.code}</span></button>) : <p className="px-3 py-5 text-center text-xs text-[#9a8e97]">Aucun pays trouvé.</p>}</div>
+    {open && <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#17131a]/35 p-4" onClick={() => setOpen(false)}>
+      <section role="dialog" aria-modal="true" aria-label={label} className="flex max-h-[min(76vh,620px)] w-full max-w-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e8e1e7] bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-[#f0ebef] px-4 py-3"><p className="text-sm font-semibold text-[#28212a]">{label}</p><button type="button" aria-label="Fermer" onClick={() => setOpen(false)} className="rounded-lg p-2 text-[#817681] hover:bg-[#f8f4f7]"><X size={17}/></button></div>
+        <div className="border-b border-[#f0ebef] p-3"><div className="flex items-center gap-2 rounded-xl bg-[#faf7fa] px-3"><Search size={15} className="shrink-0 text-[#9b8d98]"/><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder={label} className="h-11 min-w-0 flex-1 border-0 bg-transparent text-base outline-none focus:ring-0"/></div></div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">{filtered.length ? filtered.map(country=><button type="button" key={country.code} onClick={()=>{onChange(country.code);setOpen(false);setQuery("");}} className={"flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm hover:bg-[#fbedf4] "+(country.code===value?"bg-[#fbedf4] font-semibold text-[#9d3d70]":"text-[#3e3740]")}><span className="flex items-center gap-3"><span aria-hidden="true" className="text-lg">{countryFlag(country.code)}</span>{country.name}</span><span className="text-xs text-[#a69aa4]">{country.code}</span></button>) : <p className="px-3 py-8 text-center text-sm text-[#9a8e97]">Aucun pays trouvé.</p>}</div>
+      </section>
     </div>}
   </div>;
 }
@@ -572,32 +607,41 @@ function PhoneField({ value, onChange, country, onCountryChange, dialCodes }: An
     </div>
   </div>;
 }
-function AddressAutocomplete({ value, onChange, country, placeholder = "Commencez à saisir votre adresse" }: AnyRow) {
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+function AddressAutocomplete({ value, onChange, country, onSelect, placeholder = "Commencez à saisir votre adresse" }: AnyRow) {
+  const [suggestions, setSuggestions] = useState<AnyRow[]>([]);
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
     const query = String(value || "").trim();
-    if (query.length < 4) { setSuggestions([]); setOpen(false); return; }
+    if (query.length < 3) { setSuggestions([]); setOpen(false); setLoading(false); return; }
     let active = true;
     const timer = window.setTimeout(async () => {
+      setLoading(true);
       try {
-        const response = await fetch("https://photon.komoot.io/api/?q=" + encodeURIComponent(query) + "&limit=6&lang=fr");
+        const response = await fetch("https://photon.komoot.io/api/?q=" + encodeURIComponent(query) + "&limit=8&lang=fr");
+        if (!response.ok) throw new Error("address_lookup_failed");
         const data = await response.json();
         if (!active) return;
         const items = (data.features || []).map((feature: AnyRow) => {
           const p = feature.properties || {};
-          const parts = [p.housenumber, p.street || p.name, p.city || p.locality, p.state, p.postcode, p.country].filter(Boolean);
-          return { text: [...new Set(parts)].join(", "), country: String(p.countrycode || "").toUpperCase() };
-        }).filter((item: AnyRow) => item.text && (!item.country || !country || item.country === country));
-        setSuggestions([...new Set(items.map((item: AnyRow) => item.text))].slice(0, 5));
-        setOpen(true);
+          const street = [p.housenumber, p.street || (p.type === "street" ? p.name : "")].filter(Boolean).join(" ").trim();
+          const city = p.city || p.locality || p.district || "";
+          const region = p.state || p.county || "";
+          const countryName = p.country || "";
+          const code = String(p.countrycode || "").toUpperCase();
+          return { address: street || (p.type === "street" ? p.name : "") || "", city, region, code, label: [street, city, region, countryName].filter(Boolean).filter((part:string,index:number,array:string[])=>array.indexOf(part)===index).join(", ") };
+        }).filter((item: AnyRow) => item.label && (!item.code || !country || item.code === country));
+        const unique = items.filter((item:AnyRow,index:number,array:AnyRow[])=>array.findIndex((other:AnyRow)=>other.label===item.label)===index).slice(0,6);
+        setSuggestions(unique);
+        setOpen(unique.length > 0);
       } catch { if (active) { setSuggestions([]); setOpen(false); } }
-    }, 380);
+      finally { if (active) setLoading(false); }
+    }, 320);
     return () => { active = false; window.clearTimeout(timer); };
   }, [value, country]);
-  return <div className="relative">
-    <input value={value} onChange={event=>{onChange(event.target.value);setOpen(true);}} onFocus={()=>suggestions.length&&setOpen(true)} autoComplete="street-address" placeholder={placeholder} className={fieldClass}/>
-    {open && suggestions.length > 0 && <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[90] overflow-hidden rounded-xl border border-[#eee5ec] bg-white shadow-xl">{suggestions.map((item,index)=><button type="button" key={index} onClick={()=>{onChange(item);setOpen(false);}} className="flex w-full items-center gap-2 border-b border-[#f5eff3] px-3 py-3 text-left text-xs text-[#403641] last:border-0 hover:bg-[#fff7fb]"><Globe2 size={14} className="shrink-0 text-[#b94d83]"/><span>{item}</span></button>)}</div>}
+  return <div className="relative min-w-0">
+    <div className="relative"><input value={value} onChange={event=>{onChange(event.target.value);setOpen(true);}} onFocus={()=>suggestions.length&&setOpen(true)} autoComplete="address-line1" name="investrade-street-address" placeholder={placeholder} className={fieldClass}/>{loading&&<span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#a096a0]">Recherche…</span>}</div>
+    {open && suggestions.length > 0 && <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[90] max-h-64 overflow-y-auto rounded-xl border border-[#eee5ec] bg-white p-1 shadow-xl">{suggestions.map((item,index)=><button type="button" key={index} onClick={()=>{onChange(item.address || item.label);onSelect?.(item);setOpen(false);}} className="flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left text-xs text-[#403641] hover:bg-[#fff7fb]"><Globe2 size={15} className="mt-0.5 shrink-0 text-[#b94d83]"/><span className="min-w-0"><span className="block font-semibold">{item.address || item.label}</span><span className="mt-1 block text-[10px] leading-4 text-[#8d828d]">{[item.city,item.region].filter(Boolean).join(", ")}</span></span></button>)}</div>}
   </div>;
 }
 
@@ -625,12 +669,12 @@ function AuthScreen(props: AnyRow) {
         <form onSubmit={props.onSubmit} className="space-y-4">
           {(!signup || props.step===1) && <Field label="Adresse e-mail"><input required type="email" value={props.email} onChange={e=>props.setEmail(e.target.value)} autoComplete="email" placeholder="vous@exemple.com" readOnly={props.otpRequested} className={fieldClass}/></Field>}
           {signup && props.step===2 && <Field label="Nom et prénom"><input required autoFocus value={props.name} onChange={e=>props.setName(e.target.value)} autoComplete="name" placeholder="Votre nom complet" className={fieldClass}/></Field>}
-          {signup && props.step===3 && <><Field label="Numéro de téléphone"><PhoneField value={props.phone} onChange={props.setPhone} country={props.phoneCountry} onCountryChange={props.setPhoneCountry} dialCodes={props.dialCodes}/></Field><Field label="Date de naissance"><input required type="date" value={props.dob} onChange={e=>props.setDob(e.target.value)} autoComplete="bday" className={fieldClass}/></Field><p className="text-[11px] leading-5 text-[#918692]">Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.</p></>}
-          {signup && props.step===4 && <div className="space-y-3"><Field label="Pays de résidence"><CountryPicker value={props.country} onChange={props.setCountry}/></Field><Field label="Adresse"><AddressAutocomplete value={props.address} onChange={props.setAddress} country={props.country}/></Field><div className="it-auth-address-grid grid grid-cols-2 gap-3"><Field label="Ville"><input required value={props.city} onChange={e=>props.setCity(e.target.value)} autoComplete="address-level2" className={fieldClass}/></Field><Field label="Région / État"><input value={props.region} onChange={e=>props.setRegion(e.target.value)} autoComplete="address-level1" className={fieldClass}/></Field></div>{!["AO","AG","AW","BS","BZ","BJ","BW","BF","BI","CM","CF","TD","KM","CG","CD","CI","DJ","DM","GQ","ER","FJ","GM","GH","GD","GN","GY","HK","JM","KE","KI","KP","LY","MO","MW","ML","MR","MU","MS","NR","NU","PA","QA","RW","KN","LC","ST","SB","SO","SR","SY","TL","TG","TK","TO","TV","UG","AE","VU","YE","ZW"].includes(props.country) && <Field label="Code postal (si applicable)"><input value={props.postalCode} onChange={e=>props.setPostalCode(e.target.value)} autoComplete="postal-code" className={fieldClass}/></Field>}</div>}
-          {otpStep && <div className="space-y-3"><div className="rounded-xl bg-[#fff7fb] px-4 py-3 text-xs leading-5 text-[#76546a]">Nous avons envoyé un code à 4 chiffres à <b>{props.email}</b>. Saisissez-le pour confirmer votre adresse e-mail.</div><Field label="Code de validation"><input required autoFocus inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={props.otp} onChange={e=>props.setOtp(e.target.value.replace(/\D/g,"").slice(0,4))} autoComplete="one-time-code" placeholder="000000" className={fieldClass+" text-center text-xl font-bold tracking-[.35em]"}/></Field><button type="button" disabled={props.busy} onClick={props.onResend} className="text-xs font-semibold text-[#a33f74] underline underline-offset-4 disabled:opacity-50">Renvoyer le code</button></div>}
-          {signup ? <div className="flex gap-3">{props.step>1 && props.step<5 && <button type="button" onClick={back} className="w-[112px] rounded-xl border border-[#e8dce5] px-4 py-3.5 text-[12px] font-semibold text-[#62535f] hover:bg-[#fff8fc]">Retour</button>}{props.step<4 ? <button type="button" onClick={next} disabled={(props.step===1&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(props.email))||(props.step===2&&!props.name.trim())||(props.step===3&&(!props.phone.trim()||!props.dob))} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-40">Continuer <ArrowUpRight size={15}/></button> : props.step===4 ? <button disabled={props.busy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">Envoyer le code <ArrowUpRight size={15}/></button> : <button disabled={props.busy||!props.otp||props.otp.length!==4} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">Vérifier le code <ArrowUpRight size={15}/></button>}</div> : <button disabled={props.busy||(props.otpRequested&&String(props.otp||"").length!==4)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">{props.otpRequested?"Vérifier le code":"Recevoir un code"} <ArrowUpRight size={15}/></button>}
+          {signup && props.step===3 && <><Field label="Numéro de téléphone"><PhoneField value={props.phone} onChange={props.setPhone} country={props.phoneCountry} onCountryChange={props.setPhoneCountry} dialCodes={props.dialCodes}/></Field><Field label="Date de naissance"><input required type="text" inputMode="numeric" value={props.dob} onChange={e=>props.setDob(formatBirthDate(e.target.value))} autoComplete="bday" placeholder="JJ/MM/AAAA" maxLength={10} pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" className={fieldClass}/></Field><p className="text-[11px] leading-5 text-[#918692]">Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.</p></>}
+          {signup && props.step===4 && <div className="space-y-3"><Field label="Pays de résidence"><CountryPicker value={props.country} onChange={props.setCountry}/></Field><Field label="Adresse"><AddressAutocomplete value={props.address} onChange={props.setAddress} country={props.country} onSelect={(parts: AnyRow)=>{props.setAddress(parts.address);if(parts.city)props.setCity(parts.city);if(parts.region)props.setRegion(parts.region);}}/></Field><div className="it-auth-address-grid grid grid-cols-2 gap-3"><Field label="Ville"><input required value={props.city} onChange={e=>props.setCity(e.target.value)} autoComplete="off" name="investrade-city" placeholder="Ville" className={fieldClass}/></Field><Field label="Région / État"><input value={props.region} onChange={e=>props.setRegion(e.target.value)} autoComplete="address-level1" className={fieldClass}/></Field></div></div>}
+          {otpStep && <div className="space-y-3"><div className="rounded-xl bg-[#fff7fb] px-4 py-3 text-xs leading-5 text-[#76546a]">Nous avons envoyé un code à 4 chiffres à <b>{props.email}</b>. Saisissez-le pour confirmer votre adresse e-mail.</div><Field label="Code de validation"><input required autoFocus inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={props.otp} onChange={e=>props.setOtp(e.target.value.replace(/\D/g,"").slice(0,4))} autoComplete="one-time-code" placeholder="0000" className={fieldClass+" text-center text-xl font-bold tracking-[.35em]"}/></Field><button type="button" disabled={props.busy} onClick={props.onResend} className="text-xs font-semibold text-[#a33f74] underline underline-offset-4 disabled:opacity-50">Renvoyer le code</button></div>}
+          {signup ? <div className="flex gap-3">{props.step>1 && props.step<5 && <button type="button" onClick={back} className="w-[112px] rounded-xl border border-[#e8dce5] px-4 py-3.5 text-[12px] font-semibold text-[#62535f] hover:bg-[#fff8fc]">Retour</button>}{props.step<4 ? <button type="button" onClick={next} disabled={(props.step===1&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(props.email))||(props.step===2&&!props.name.trim())||(props.step===3&&(!props.phone.trim()||!props.dob))} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-40">Continuer <ArrowUpRight size={15}/></button> : props.step===4 ? <button disabled={props.busy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">Envoyer le code <ArrowUpRight size={15}/></button> : <button disabled={props.busy||!props.otp||props.otp.length!==4} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">Vérifier le code <ArrowUpRight size={15}/></button>}</div> : <button disabled={props.busy||(props.otpRequested&&String(props.otp||"").length!==4)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">{props.otpRequested?"Vérifier et se connecter":"Se connecter"} <ArrowUpRight size={15}/></button>}
         </form>
-        <p className="mt-7 text-center text-[12px] text-[#827985]">{signup?"Vous avez déjà un compte ?":"Vous n’avez pas encore de compte ?"} <button type="button" onClick={()=>props.setMode(signup?"login":"signup")} className="font-bold text-[#a33f74] underline underline-offset-4">{signup?"Se connecter":"Créer un compte"}</button></p>
+        {!signup && !props.otpRequested && <p className="mt-7 text-center text-[12px] text-[#827985]">Vous n’avez pas encore de compte ? <button type="button" onClick={()=>props.setMode("signup")} className="font-bold text-[#a33f74] underline underline-offset-4">Créer un compte</button></p>}
         <div className="mt-8 flex items-start gap-2 border-t border-[#eee5ec] pt-5 text-[10px] leading-5 text-[#a096a0]"><LockKeyhole size={14} className="mt-0.5 shrink-0"/> Vos informations sont protégées. Une vérification d’identité complémentaire peut être requise avant les opérations financières.</div>
       </div>
     </main>
