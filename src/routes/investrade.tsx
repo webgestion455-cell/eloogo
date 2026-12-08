@@ -7,6 +7,7 @@ import {
   LogOut, Menu, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, UserRound, Wallet, X
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.functions";
 
 export const Route = createFileRoute("/investrade")({
   head: () => ({
@@ -228,42 +229,85 @@ function InvesTradePage() {
     event.preventDefault(); setAuthBusy(true); setNotice(null);
     try {
       if (!otpRequested) {
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(authEmail.trim())) throw new Error("Saisissez une adresse e-mail valide.");
+        const email = authEmail.trim().toLowerCase();
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error("Saisissez une adresse e-mail valide.");
         if (authMode === "signup") {
           if (!authName.trim() || !authPhone.trim() || !authDob || !authAddress.trim() || !authCity.trim()) throw new Error("Complétez les informations obligatoires de votre inscription.");
-          const birth=new Date(authDob+"T00:00:00"), today=new Date(); let age=today.getFullYear()-birth.getFullYear();
-          if(today.getMonth()<birth.getMonth()||(today.getMonth()===birth.getMonth()&&today.getDate()<birth.getDate())) age--;
-          if(!Number.isFinite(birth.getTime())||age<18) throw new Error("Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.");
+          const birth = new Date(authDob + "T00:00:00"), today = new Date();
+          let age = today.getFullYear() - birth.getFullYear();
+          if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) age--;
+          if (!Number.isFinite(birth.getTime()) || age < 18) throw new Error("Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.");
         }
-        const fullPhone=authPhone.trim().startsWith("+")?authPhone.trim():(dialCodes[authPhoneCountry]||"")+authPhone.trim().replace(/^0+/,"");
-        const completeAddress=[authAddress.trim(),authCity.trim(),authRegion.trim(),authPostalCode.trim()].filter(Boolean).join(", ");
-        const {error}=await db.auth.signInWithOtp({email:authEmail.trim(),options:{shouldCreateUser:authMode==="signup",data:authMode==="signup"?{full_name:authName.trim(),phone:fullPhone,date_of_birth:authDob,address:completeAddress,country_code:authCountry,risk_profile:"balanced"}:undefined}});
-        if(error)throw error;
-        setOtpRequested(true);setAuthOtp("");if(authMode==="signup")setAuthStep(5);
-        notify("info","Un code de validation vient d’être envoyé à votre adresse e-mail.");
+        const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
+        const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
+        const result = await startInvesTradeEmailOtp({ data: {
+          email, mode: authMode, name: authMode === "signup" ? authName.trim() : undefined,
+          phone: authMode === "signup" ? fullPhone : undefined,
+          dateOfBirth: authMode === "signup" ? authDob : undefined,
+          address: authMode === "signup" ? completeAddress : undefined,
+          countryCode: authMode === "signup" ? authCountry : undefined,
+        } });
+        if (!result.ok) {
+          const messages: Record<string, string> = {
+            rate_limited: "Veuillez patienter avant de demander un nouveau code.",
+            account_exists: "Cette adresse possède déjà un compte. Connectez-vous plutôt.",
+            provider_error: "Le code n’a pas pu être envoyé. Réessayez dans quelques instants.",
+          };
+          throw new Error(messages[result.reason] || "La demande de vérification n’a pas abouti.");
+        }
+        setOtpRequested(true); setAuthOtp(""); if (authMode === "signup") setAuthStep(5);
+        notify("info", "Un code ElooGo vient d’être envoyé à votre adresse e-mail.");
       } else {
-        if(!/^\\d{6}$/.test(authOtp.trim()))throw new Error("Saisissez le code à 6 chiffres reçu par e-mail.");
-        const {data,error}=await db.auth.verifyOtp({email:authEmail.trim(),token:authOtp.trim(),type:"email"});
-        if(error)throw error;if(!data.user)throw new Error("La validation n’a pas retourné de compte utilisateur.");
-        if(authMode==="signup"){
-          const names=authName.trim().split(/\\s+/);
-          const fullPhone=authPhone.trim().startsWith("+")?authPhone.trim():(dialCodes[authPhoneCountry]||"")+authPhone.trim().replace(/^0+/,"");
-          const completeAddress=[authAddress.trim(),authCity.trim(),authRegion.trim(),authPostalCode.trim()].filter(Boolean).join(", ");
-          const saved=await db.from("investrade_profiles").upsert({user_id:data.user.id,first_name:names[0]||"",last_name:names.slice(1).join(" "),phone:fullPhone||null,date_of_birth:authDob||null,address:completeAddress||null,country_code:authCountry,onboarding_completed:true,risk_profile:"balanced"},{onConflict:"user_id"});
-          if(saved.error)throw saved.error;
-          notify("success","Adresse e-mail vérifiée. Votre compte InvesTrade est créé.");
-        } else notify("success","Code validé. Vous êtes connecté à votre espace investisseur.");
-        setOtpRequested(false);setAuthOtp("");
+        if (!/^\\d{4}$/.test(authOtp.trim())) throw new Error("Saisissez le code à 4 chiffres reçu par e-mail.");
+        const verified = await verifyInvesTradeEmailOtp({ data: { email: authEmail.trim().toLowerCase(), code: authOtp.trim() } });
+        if (!verified.ok || !verified.tokenHash) {
+          const messages: Record<string, string> = {
+            invalid: "Code incorrect. " + (verified.reason === "invalid" ? verified.left : 0) + " essai(s) restant(s).",
+            too_many: "Trop d’essais. Demandez un nouveau code.",
+            expired: "Code expiré. Demandez un nouveau code.",
+            provider_error: "La vérification est momentanément indisponible.",
+          };
+          throw new Error(messages[verified.reason] || "La vérification n’a pas abouti.");
+        }
+        // The ElooGo OTP is checked server-side first. This exchanges its one-time
+        // session ticket; it does not send or verify a Supabase Auth OTP email.
+        const { data, error } = await db.auth.verifyOtp({ token_hash: verified.tokenHash, type: "magiclink" });
+        if (error || !data.user) throw new Error("Le code est valide, mais l’ouverture de session a échoué. Réessayez.");
+        if (authMode === "signup") {
+          const names = authName.trim().split(/\\s+/);
+          const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
+          const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
+          const saved = await db.from("investrade_profiles").upsert({
+            user_id: data.user.id, first_name: names[0] || "", last_name: names.slice(1).join(" "),
+            phone: fullPhone || null, date_of_birth: authDob || null, address: completeAddress || null,
+            country_code: authCountry, onboarding_completed: true, risk_profile: "balanced",
+          }, { onConflict: "user_id" });
+          if (saved.error) throw saved.error;
+          notify("success", "Adresse vérifiée. Votre compte InvesTrade est créé.");
+        } else notify("success", "Code validé. Vous êtes connecté à votre espace investisseur.");
+        setOtpRequested(false); setAuthOtp("");
       }
-    } catch(error:any){notify("error",error?.message||"La validation n’a pas abouti.");}
-    finally{setAuthBusy(false);}
+    } catch (error: any) { notify("error", error?.message || "La validation n’a pas abouti."); }
+    finally { setAuthBusy(false); }
   }
 
   async function handleResendAuthOtp() {
-    setAuthBusy(true);setNotice(null);
-    try{const {error}=await db.auth.signInWithOtp({email:authEmail.trim(),options:{shouldCreateUser:authMode==="signup"}});if(error)throw error;notify("success","Un nouveau code vient d’être envoyé.");}
-    catch(error:any){notify("error",error?.message||"Impossible de renvoyer le code.");}
-    finally{setAuthBusy(false);}
+    setAuthBusy(true); setNotice(null);
+    try {
+      const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
+      const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
+      const result = await startInvesTradeEmailOtp({ data: {
+        email: authEmail.trim().toLowerCase(), mode: authMode,
+        name: authMode === "signup" ? authName.trim() : undefined,
+        phone: authMode === "signup" ? fullPhone : undefined,
+        dateOfBirth: authMode === "signup" ? authDob : undefined,
+        address: authMode === "signup" ? completeAddress : undefined,
+        countryCode: authMode === "signup" ? authCountry : undefined,
+      } });
+      if (!result.ok) throw new Error(result.reason === "rate_limited" ? "Veuillez patienter avant de demander un nouveau code." : "Impossible de renvoyer le code.");
+      notify("success", "Un nouveau code ElooGo vient d’être envoyé.");
+    } catch (error: any) { notify("error", error?.message || "Le renvoi du code a échoué."); }
+    finally { setAuthBusy(false); }
   }
 
   async function handleGoogleAuth() {
