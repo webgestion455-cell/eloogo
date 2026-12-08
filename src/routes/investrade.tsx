@@ -56,6 +56,11 @@ function InvesTradePage() {
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
+  const [authStep, setAuthStep] = useState(1);
+  const [authPhone, setAuthPhone] = useState("");
+  const [authDob, setAuthDob] = useState("");
+  const [authAddress, setAuthAddress] = useState("");
+  const [authCountry, setAuthCountry] = useState("BJ");
   const [authBusy, setAuthBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [depositAmount, setDepositAmount] = useState("100");
@@ -205,7 +210,7 @@ function InvesTradePage() {
         if (error) throw error;
         if (data.session && data.user) {
           const names = authName.trim().split(/\s+/);
-          await db.from("investrade_profiles").upsert({ user_id: data.user.id, first_name: names[0] || "", last_name: names.slice(1).join(" ") }, { onConflict: "user_id" });
+          await db.from("investrade_profiles").upsert({ user_id: data.user.id, first_name: names[0] || "", last_name: names.slice(1).join(" "), phone: authPhone.trim() || null, date_of_birth: authDob || null, address: authAddress.trim() || null, country_code: authCountry, onboarding_completed: true, risk_profile: "balanced" }, { onConflict: "user_id" });
           notify("success", "Votre compte est créé. Complétez maintenant votre profil investisseur.");
         } else {
           notify("info", "Compte créé. Vérifiez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous.");
@@ -218,6 +223,14 @@ function InvesTradePage() {
     } catch (error: any) {
       notify("error", error?.message || "La connexion n’a pas abouti.");
     } finally { setAuthBusy(false); }
+  }
+
+  async function handleGoogleAuth() {
+    setAuthBusy(true); setNotice(null);
+    try {
+      const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + "/investrade" } });
+      if (error) throw error;
+    } catch (error: any) { notify("error", error?.message || "La connexion Google n’a pas abouti."); setAuthBusy(false); }
   }
 
   async function saveProfile(event: FormEvent) {
@@ -344,8 +357,8 @@ function InvesTradePage() {
     setRefreshing(false);
   }
 
-  if (!authReady) return <div className="flex min-h-screen items-center justify-center bg-[#f5f4f0]"><div className="flex items-center gap-3 text-sm text-slate-500"><RefreshCw className="animate-spin" size={17}/> Chargement sécurisé…</div></div>;
-  if (!user) return <AuthScreen mode={authMode} setMode={setAuthMode} email={authEmail} setEmail={setAuthEmail} password={authPassword} setPassword={setAuthPassword} name={authName} setName={setAuthName} showPassword={showPassword} setShowPassword={setShowPassword} busy={authBusy} onSubmit={handleAuth} notice={notice} />;
+  if (!authReady) return <div className="investrade-premium flex min-h-screen items-center justify-center bg-white"><div className="flex items-center gap-3 text-sm text-slate-500"><RefreshCw className="animate-spin" size={17}/> Chargement sécurisé…</div></div>;
+  if (!user) return <AuthScreen mode={authMode} setMode={(mode: "login" | "signup") => { setAuthMode(mode); setAuthStep(1); setNotice(null); }} step={authStep} setStep={setAuthStep} email={authEmail} setEmail={setAuthEmail} password={authPassword} setPassword={setAuthPassword} name={authName} setName={setAuthName} phone={authPhone} setPhone={setAuthPhone} dob={authDob} setDob={setAuthDob} address={authAddress} setAddress={setAuthAddress} country={authCountry} setCountry={setAuthCountry} showPassword={showPassword} setShowPassword={setShowPassword} busy={authBusy} onSubmit={handleAuth} onGoogle={handleGoogleAuth} notice={notice} />;
 
   const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || user.email || "Investisseur";
   const pendingCount = deposits.filter(row => ["submitted", "under_review"].includes(row.status)).length
@@ -359,7 +372,7 @@ function InvesTradePage() {
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   return (
-    <div className="min-h-screen bg-[#f5f4f0] text-[#18211f]">
+    <div className="investrade-premium min-h-screen bg-white text-[#17211f]">
       <header className="sticky top-0 z-40 border-b border-[#e8e6df] bg-[#fbfaf7]/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[72px] max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-9">
           <a href="/investrade" className="flex items-center gap-3">
@@ -421,28 +434,41 @@ function InvesTradePage() {
 }
 
 function AuthScreen(props: AnyRow) {
-  return <div className="min-h-screen bg-[#f5f4f0] lg:grid lg:grid-cols-[1.05fr_.95fr]">
-    <div className="relative hidden overflow-hidden bg-[#15231f] p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
+  const signup = props.mode === "signup";
+  const steps = ["E-mail", "Identité", "Coordonnées", "Adresse", "Sécurité"];
+  const countries = [["BJ","Bénin"],["TG","Togo"],["CI","Côte d’Ivoire"],["SN","Sénégal"],["NG","Nigeria"],["GH","Ghana"],["FR","France"],["US","États-Unis"],["GB","Royaume-Uni"],["OT","Autre"]];
+  const next = () => props.setStep(Math.min(5, props.step + 1));
+  const back = () => props.setStep(Math.max(1, props.step - 1));
+  return <div className="investrade-premium min-h-screen bg-white lg:grid lg:grid-cols-[.92fr_1.08fr]">
+    <aside className="investrade-auth-visual relative hidden min-h-screen overflow-hidden p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
       <div className="absolute -right-32 -top-24 h-[520px] w-[520px] rounded-full border border-white/10"/><div className="absolute -right-12 top-20 h-[360px] w-[360px] rounded-full border border-white/10"/>
-      <a href="/" className="relative flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-[#e6c98f]"><TrendingUp size={21}/></span><span className="text-lg font-extrabold tracking-tight">ElooGo <span className="font-normal text-white/55">/ InvesTrade</span></span></a>
-      <div className="relative max-w-xl"><span className="rounded-full border border-white/15 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.2em] text-[#e6c98f]">Votre espace financier</span><h1 className="mt-7 text-5xl font-semibold leading-[1.08] tracking-[-.06em] xl:text-6xl">Investissez avec une vision plus claire.</h1><p className="mt-6 max-w-md text-sm leading-7 text-white/60">Un espace centralisé pour suivre vos opérations, gérer votre portefeuille et garder le contrôle de votre compte.</p><div className="mt-10 grid max-w-md grid-cols-2 gap-3"><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><ShieldCheck size={18} className="text-[#e6c98f]"/><p className="mt-3 text-xs font-semibold">Espace sécurisé</p><p className="mt-1 text-[10px] text-white/45">Accès personnel et privé</p></div><div className="rounded-2xl border border-white/10 bg-white/5 p-4"><Activity size={18} className="text-[#e6c98f]"/><p className="mt-3 text-xs font-semibold">Suivi structuré</p><p className="mt-1 text-[10px] text-white/45">Historique et demandes</p></div></div></div>
+      <a href="/" className="relative flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-[#d8c08d]"><TrendingUp size={21}/></span><span className="text-lg font-bold tracking-tight">ElooGo <span className="font-normal text-white/55">/ InvesTrade</span></span></a>
+      <div className="relative max-w-xl"><span className="text-[10px] font-semibold uppercase tracking-[.22em] text-[#d8c08d]">Investir avec méthode</span><h1 className="mt-7 text-5xl font-semibold leading-[1.08] tracking-[-.06em] xl:text-6xl">Votre patrimoine mérite une expérience à sa hauteur.</h1><p className="mt-6 max-w-md text-sm leading-7 text-white/65">Un espace personnel pour suivre vos demandes, vérifier votre identité et garder une vision claire de vos opérations.</p><div className="mt-10 flex flex-wrap gap-x-6 gap-y-3 text-[11px] text-white/70"><span className="flex items-center gap-2"><ShieldCheck size={15} className="text-[#d8c08d]"/> Accès sécurisé</span><span className="flex items-center gap-2"><Activity size={15} className="text-[#d8c08d]"/> Suivi transparent</span><span className="flex items-center gap-2"><Globe2 size={15} className="text-[#d8c08d]"/> Accès international</span></div></div>
       <p className="relative text-[10px] text-white/35">© {new Date().getFullYear()} ElooGo InvesTrade</p>
-    </div>
-    <div className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-10"><div className="w-full max-w-[430px]">
-      <a href="/" className="mb-12 flex items-center gap-3 lg:hidden"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#15231f] text-[#e6c98f]"><TrendingUp size={21}/></span><span className="text-lg font-extrabold">InvesTrade <span className="text-xs font-medium text-[#92988f]">by ElooGo</span></span></a>
-      <p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-[#9aa096]">{props.mode === "login" ? "ESPACE CLIENT" : "NOUVEAU COMPTE"}</p><h2 className="mt-3 text-3xl font-bold tracking-[-.05em]">{props.mode === "login" ? "Ravi de vous revoir." : "Créez votre compte."}</h2><p className="mt-2 text-xs leading-6 text-[#818a80]">{props.mode === "login" ? "Connectez-vous pour accéder à votre espace investisseur." : "Quelques étapes suffisent pour ouvrir votre espace personnel."}</p>
-      {props.notice && <div className="mt-5 rounded-xl border border-[#e8dfc9] bg-[#fffaf0] px-4 py-3 text-xs leading-5 text-[#806b43]">{props.notice.text}</div>}
-      <form onSubmit={props.onSubmit} className="mt-8 space-y-4">
-        {props.mode === "signup" && <Field label="Nom complet"><input required value={props.name} onChange={e => props.setName(e.target.value)} autoComplete="name" placeholder="Votre nom et prénom" className={fieldClass}/></Field>}
-        <Field label="Adresse e-mail"><input required type="email" value={props.email} onChange={e => props.setEmail(e.target.value)} autoComplete="email" placeholder="nom@exemple.com" className={fieldClass}/></Field>
-        <Field label="Mot de passe"><div className="relative"><input required type={props.showPassword ? "text" : "password"} value={props.password} onChange={e => props.setPassword(e.target.value)} autoComplete={props.mode === "login" ? "current-password" : "new-password"} placeholder="8 caractères minimum" className={fieldClass + " pr-12"}/><button type="button" onClick={() => props.setShowPassword(!props.showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a9389]">{props.showPassword ? <X size={16}/> : <Search size={16}/>}</button></div></Field>
-        <button disabled={props.busy} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] px-5 py-3.5 text-xs font-bold text-white hover:bg-[#263c32] disabled:opacity-60">{props.busy ? "Veuillez patienter…" : props.mode === "login" ? "Se connecter" : "Créer mon compte"}<ArrowUpRight size={15}/></button>
-      </form>
-      <p className="mt-6 text-center text-xs text-[#858d83]">{props.mode === "login" ? "Vous n’avez pas encore de compte ?" : "Vous avez déjà un compte ?"} <button onClick={() => { props.setMode(props.mode === "login" ? "signup" : "login"); }} className="font-bold text-[#35483c] underline underline-offset-4">{props.mode === "login" ? "Créer un compte" : "Se connecter"}</button></p>
-      <div className="mt-10 flex items-start gap-2 border-t border-[#e5e3dc] pt-5 text-[9px] leading-5 text-[#a0a49b]"><LockKeyhole size={13} className="mt-0.5 shrink-0"/> Vos identifiants sont gérés par l’authentification sécurisée ElooGo. Ne partagez jamais votre mot de passe.</div>
-    </div></div>
+    </aside>
+    <main className="flex min-h-screen items-center justify-center px-5 py-9 sm:px-10 lg:px-14">
+      <div className="w-full max-w-[460px]">
+        <a href="/" className="mb-10 flex items-center gap-3 lg:hidden"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#142c27] text-[#d8c08d]"><TrendingUp size={21}/></span><span className="text-lg font-bold">InvesTrade <span className="text-xs font-medium text-[#8b9690]">by ElooGo</span></span></a>
+        <div className="mb-8"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#9aa49e]">{signup ? "OUVERTURE DE COMPTE" : "ESPACE CLIENT"}</p><h2 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-.055em] text-[#17211f]">{signup ? "Commençons simplement." : "Heureux de vous revoir."}</h2><p className="mt-2 text-[13px] leading-6 text-[#78847e]">{signup ? "Votre inscription se fait en quelques étapes courtes et sécurisées." : "Connectez-vous pour retrouver votre espace investisseur."}</p></div>
+        {signup && <div className="mb-8"><div className="mb-3 flex items-center justify-between text-[10px] font-semibold text-[#74817a]"><span>Étape {props.step} sur 5</span><span>{steps[props.step-1]}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-[#edf0ed]"><div className="h-full rounded-full bg-[#176b55] transition-all" style={{width:(props.step/5*100)+"%"}}/></div><div className="mt-3 flex justify-between">{steps.map((s:string,i:number)=><span key={s} className={"text-[9px] "+(i+1<=props.step?"font-bold text-[#176b55]":"text-[#b1bab4]")}>{s}</span>)}</div></div>}
+        {props.notice && <div role="status" className="mb-5 rounded-xl border border-[#e4eae5] bg-[#f6faf7] px-4 py-3 text-xs leading-5 text-[#52675b]">{props.notice.text}</div>}
+        {!signup && <button type="button" onClick={props.onGoogle} disabled={props.busy} className="flex w-full items-center justify-center gap-3 rounded-xl border border-[#dfe5e1] bg-white px-4 py-3.5 text-[13px] font-semibold text-[#24312b] transition hover:bg-[#f8faf8] disabled:opacity-50"><GoogleMark/> Continuer avec Google</button>}
+        {!signup && <div className="my-6 flex items-center gap-3 text-[10px] text-[#a0aaa3]"><span className="h-px flex-1 bg-[#e9eeea]"/>ou avec votre e-mail<span className="h-px flex-1 bg-[#e9eeea]"/></div>}
+        <form onSubmit={props.onSubmit} className="space-y-5">
+          {(!signup || props.step===1) && <Field label="Adresse e-mail"><input required type="email" value={props.email} onChange={e=>props.setEmail(e.target.value)} autoComplete="email" placeholder="vous@exemple.com" className={fieldClass}/></Field>}
+          {signup && props.step===2 && <Field label="Nom et prénom"><input required autoFocus value={props.name} onChange={e=>props.setName(e.target.value)} autoComplete="name" placeholder="Votre nom complet" className={fieldClass}/></Field>}
+          {signup && props.step===3 && <><Field label="Numéro de téléphone"><input required type="tel" value={props.phone} onChange={e=>props.setPhone(e.target.value)} autoComplete="tel" placeholder="+229 …" className={fieldClass}/></Field><Field label="Date de naissance"><input required type="date" value={props.dob} onChange={e=>props.setDob(e.target.value)} autoComplete="bday" className={fieldClass}/></Field><p className="text-[11px] leading-5 text-[#89958e]">Vous devez avoir l’âge légal requis dans votre pays pour accéder aux services d’investissement.</p></>}
+          {signup && props.step===4 && <><Field label="Pays de résidence"><select required value={props.country} onChange={e=>props.setCountry(e.target.value)} className={fieldClass}>{countries.map(([v,l]:string[]) => <option key={v} value={v}>{l}</option>)}</select></Field><Field label="Adresse de résidence"><input required value={props.address} onChange={e=>props.setAddress(e.target.value)} autoComplete="street-address" placeholder="Rue, quartier, ville" className={fieldClass}/></Field></>}
+          {(!signup || props.step===5) && <Field label="Mot de passe"><div className="relative"><input required minLength={8} type={props.showPassword?"text":"password"} value={props.password} onChange={e=>props.setPassword(e.target.value)} autoComplete={signup?"new-password":"current-password"} placeholder="8 caractères minimum" className={fieldClass+" pr-12"}/><button type="button" onClick={()=>props.setShowPassword(!props.showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7c8981]">{props.showPassword?<X size={16}/>:<Search size={16}/>}</button></div></Field>}
+          {signup ? <div className="flex gap-3">{props.step>1 && <button type="button" onClick={back} className="w-[112px] rounded-xl border border-[#dfe5e1] px-4 py-3.5 text-[12px] font-semibold text-[#526159] hover:bg-[#f7f9f7]">Retour</button>}{props.step<5 ? <button type="button" onClick={next} disabled={(props.step===1&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(props.email))||(props.step===2&&!props.name.trim())||(props.step===3&&(!props.phone.trim()||!props.dob))||(props.step===4&&!props.address.trim())} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#176b55] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#105742] disabled:opacity-40">Continuer <ArrowUpRight size={15}/></button> : <button disabled={props.busy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#176b55] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#105742] disabled:opacity-50">{props.busy?"Création du compte…":"Créer mon compte"} <ArrowUpRight size={15}/></button>}</div> : <button disabled={props.busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#176b55] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#105742] disabled:opacity-50">{props.busy?"Connexion…":"Se connecter"} <ArrowUpRight size={15}/></button>}
+        </form>
+        <p className="mt-7 text-center text-[12px] text-[#7e8a83]">{signup?"Vous avez déjà un compte ?":"Vous n’avez pas encore de compte ?"} <button type="button" onClick={()=>props.setMode(signup?"login":"signup")} className="font-bold text-[#176b55] underline underline-offset-4">{signup?"Se connecter":"Créer un compte"}</button></p>
+        <div className="mt-9 flex items-start gap-2 border-t border-[#e9eeea] pt-5 text-[10px] leading-5 text-[#9aa49d]"><LockKeyhole size={14} className="mt-0.5 shrink-0"/> Vos informations sont protégées. Les étapes de vérification d’identité peuvent être requises avant l’accès aux fonctionnalités financières.</div>
+      </div>
+    </main>
   </div>;
 }
+function GoogleMark(){return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/><path fill="#FF3D00" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/><path fill="#4CAF50" d="M12.6 27.5a12 12 0 0 1 0-7v-5.3H5.8a20 20 0 0 0 0 17.6l6.8-5.3Z"/><path fill="#1976D2" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8A19.4 19.4 0 0 0 24 4 20 20 0 0 0 5.8 15.2l6.8 5.3c1.6-4.8 6.1-8.4 11.4-8.4Z"/></svg>}
 
 const fieldClass = "h-12 w-full rounded-xl border border-[#deded6] bg-white px-4 text-xs text-[#243229] outline-none transition placeholder:text-[#b0b5ac] focus:border-[#758b7b] focus:ring-2 focus:ring-[#758b7b]/10";
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="block"><span className="mb-2 block text-[10px] font-bold text-[#59665b]">{label}</span>{children}</label>; }
