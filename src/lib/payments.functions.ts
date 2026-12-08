@@ -211,6 +211,19 @@ export const createMarketplaceFedaPayCheckout = createServerFn({ method: "POST" 
   });
 
 
+async function isFedaPayApiReady(): Promise<boolean> {
+  const key = process.env["FEDAPAY_SECRET_KEY"];
+  if (!key || !process.env["FEDAPAY_WEBHOOK_SECRET"]) return false;
+  try {
+    const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
+    const response = await fetch(`${base}/v1/transactions?per_page=1`, {
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(7000),
+    });
+    return response.ok;
+  } catch { return false; }
+}
+
 /**
  * InvesTrade deposits reuse ElooGo's configured FedaPay and PayPal merchant accounts.
  * A pending InvesTrade request is created server-side; only provider-confirmed settlement
@@ -234,10 +247,11 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
     if (data.provider === "fedapay") {
-      const { data: providerState } = await context.supabase.from("payment_providers")
-        .select("enabled,account_status,maintenance,api_status,last_error").eq("id", "fedapay").maybeSingle();
-      const healthy = Boolean(providerState?.enabled && providerState.account_status === "active"
-        && !providerState.maintenance && providerState.api_status !== "error" && !providerState.last_error);
+      const [{ data: providerState }, apiReady] = await Promise.all([
+        context.supabase.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
+        isFedaPayApiReady(),
+      ]);
+      const healthy = Boolean(apiReady && providerState?.enabled && providerState.account_status === "active" && !providerState.maintenance);
       if (!healthy || !visible.fedapay || !process.env["FEDAPAY_SECRET_KEY"] || !process.env["FEDAPAY_WEBHOOK_SECRET"])
         return { status: "not_configured" as const };
     }
@@ -350,13 +364,14 @@ export const getInvesTradeDepositMethods = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
-    const [{ data: profile }, { data: fedapayState }] = await Promise.all([
+    const [{ data: profile }, { data: fedapayState }, fedapayApiReady] = await Promise.all([
       context.supabase.from("investrade_profiles").select("country_code").eq("user_id", context.userId).maybeSingle(),
-      context.supabase.from("payment_providers").select("enabled,account_status,maintenance,api_status,last_error").eq("id", "fedapay").maybeSingle(),
+      context.supabase.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
+      isFedaPayApiReady(),
     ]);
     const fedapayCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
-    const fedapayHealthy = Boolean(fedapayState?.enabled && fedapayState.account_status === "active"
-      && !fedapayState.maintenance && fedapayState.api_status !== "error" && !fedapayState.last_error);
+    const fedapayHealthy = Boolean(fedapayApiReady && fedapayState?.enabled
+      && fedapayState.account_status === "active" && !fedapayState.maintenance);
     return {
       fedapay: Boolean(fedapayHealthy && visible.fedapay && process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]
         && fedapayCountries.includes(String(profile?.country_code || "").toUpperCase())),
