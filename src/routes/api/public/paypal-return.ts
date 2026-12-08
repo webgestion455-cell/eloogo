@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { activatePaidPeriod } from "@/lib/activate-plan.server";
 import { safePaymentRetryPath } from "@/lib/payment-retry";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 
 // PayPal redirects the buyer here after approval; only a successful server-side
 // capture AND successful activation may show the success screen.
@@ -64,7 +65,22 @@ export const Route = createFileRoute("/api/public/paypal-return")({
           if (!Number.isFinite(amount) || amount <= 0) return go("echec");
 
           let activated = false;
-          if (reference.startsWith("dom:")) {
+          if (reference.startsWith("investrade:")) {
+            const requestId = reference.slice("investrade:".length);
+            if (!/^[0-9a-f-]{36}$/i.test(requestId) || currency !== "USD") return go("echec");
+            const { data: settled, error: settlementError } = await db.rpc("investrade_confirm_provider_deposit", {
+              p_request_id: requestId,
+              p_provider: "paypal",
+              p_provider_reference: order,
+              p_paid_amount: amount,
+              p_currency: currency,
+            });
+            if (settlementError) {
+              console.error("PayPal InvesTrade deposit settlement failed:", settlementError.message);
+              return go("attente");
+            }
+            activated = settled === true;
+          } else if (reference.startsWith("dom:")) {
             const [, domainId, yearsText] = reference.split(":");
             const years = Number(yearsText);
             if (!/^[0-9a-f-]{36}$/i.test(domainId ?? "") || !Number.isInteger(years) || years < 1 || years > 5 || currency !== "USD") {
