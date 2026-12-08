@@ -236,7 +236,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     provider: z.enum(["fedapay", "paypal"]),
   }).parse(d))
   .handler(async ({ data, context }) => {
-    const db = db as any;
+    const db = context.supabase as any;
     const userId = context.claims?.sub;
     const email = context.claims?.email;
     if (!userId || !email) throw new Error("authentication_required");
