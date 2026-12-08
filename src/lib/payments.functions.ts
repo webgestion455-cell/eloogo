@@ -290,7 +290,8 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         const orderJson = await orderResponse.json().catch(() => ({})) as { id?: string; links?: { rel: string; href: string }[] };
         const approval = orderJson.links?.find(link => link.rel === "approve")?.href;
         if (!orderResponse.ok || !orderJson.id || !approval || !/^https:\/\//i.test(approval)) throw new Error("paypal_order_failed");
-        await context.supabase.from("investrade_deposit_requests").update({ provider_reference: orderJson.id }).eq("id", request.id);
+        const { error: referenceError } = await context.supabase.from("investrade_deposit_requests").update({ provider_reference: orderJson.id }).eq("id", request.id);
+        if (referenceError) throw new Error("deposit_reference_save_failed");
         return { status: "redirect" as const, url: approval };
       }
 
@@ -327,7 +328,8 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
       const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
       if (!tokenResponse.ok || !paymentUrl || !/^https:\/\//i.test(paymentUrl)) throw new Error("fedapay_token_failed");
-      await context.supabase.from("investrade_deposit_requests").update({ provider_reference: String(transactionId) }).eq("id", request.id);
+      const { error: referenceError } = await context.supabase.from("investrade_deposit_requests").update({ provider_reference: String(transactionId) }).eq("id", request.id);
+      if (referenceError) throw new Error("deposit_reference_save_failed");
       return { status: "redirect" as const, url: paymentUrl };
     } catch (error) {
       await context.supabase.from("investrade_deposit_requests").update({ status: "cancelled", admin_note: "Le prestataire n'a pas pu initialiser le paiement." }).eq("id", request.id);
