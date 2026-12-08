@@ -247,8 +247,9 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
     if (data.provider === "fedapay") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const [{ data: providerState }, apiReady] = await Promise.all([
-        context.supabase.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
+        supabaseAdmin.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
         isFedaPayApiReady(),
       ]);
       const healthy = Boolean(apiReady && providerState?.enabled && providerState.account_status === "active" && !providerState.maintenance);
@@ -364,9 +365,10 @@ export const getInvesTradeDepositMethods = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [{ data: profile }, { data: fedapayState }, fedapayApiReady] = await Promise.all([
-      context.supabase.from("investrade_profiles").select("country_code").eq("user_id", context.userId).maybeSingle(),
-      context.supabase.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
+      supabaseAdmin.from("investrade_profiles").select("country_code").eq("user_id", context.userId).maybeSingle(),
+      supabaseAdmin.from("payment_providers").select("enabled,account_status,maintenance").eq("id", "fedapay").maybeSingle(),
       isFedaPayApiReady(),
     ]);
     const fedapayCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
