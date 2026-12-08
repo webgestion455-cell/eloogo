@@ -127,7 +127,7 @@ function InvesTradePage() {
         const metadataName = String(currentUser.user_metadata?.full_name || "").trim();
         const parts = metadataName.split(/\s+/);
         const inserted = await db.from("investrade_profiles").insert({
-          user_id: currentUser.id, first_name: parts[0] || "", last_name: parts.slice(1).join(" "),
+          user_id: currentUser.id, first_name: parts[0] || "", last_name: parts.slice(1).join(" "), phone: currentUser.user_metadata?.phone || null, date_of_birth: currentUser.user_metadata?.date_of_birth || null, address: currentUser.user_metadata?.address || null, country_code: currentUser.user_metadata?.country_code || "BJ", onboarding_completed: Boolean(currentUser.user_metadata?.date_of_birth && currentUser.user_metadata?.address), risk_profile: "balanced",
         }).select("*").single();
         if (inserted.error) throw inserted.error;
         savedProfile = inserted.data;
@@ -207,7 +207,7 @@ function InvesTradePage() {
       if (authMode === "signup") {
         if (authPassword.length < 8) throw new Error("Choisissez un mot de passe d’au moins 8 caractères.");
         const birth = new Date(authDob + "T00:00:00"); const today = new Date(); let age = today.getFullYear() - birth.getFullYear(); if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) age--; if (!authDob || !Number.isFinite(birth.getTime()) || age < 18) throw new Error("Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.");
-        const { data, error } = await db.auth.signUp({ email: authEmail.trim(), password: authPassword, options: { data: { full_name: authName.trim() } } });
+        const { data, error } = await db.auth.signUp({ email: authEmail.trim(), password: authPassword, options: { data: { full_name: authName.trim(), phone: authPhone.trim(), date_of_birth: authDob, address: authAddress.trim(), country_code: authCountry, risk_profile: "balanced" } } });
         if (error) throw error;
         if (data.session && data.user) {
           const names = authName.trim().split(/\s+/);
