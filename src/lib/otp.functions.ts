@@ -543,3 +543,122 @@ export const completeSocialEmailOtp = createServerFn({ method: "POST" })
     await supabaseAdmin.from("email_otps").delete().eq("email", challengeKey);
     return { ok: true as const };
   });
+
+
+/**
+ * InvesTrade uses the exact ElooGo OTP mail gateway and visual email template.
+ * Challenges are namespaced so they cannot overwrite a signup/reset OTP in ElooGo.
+ * Supabase is used only as the identity/session store; no Supabase Auth OTP email is sent.
+ */
+const invesTradeOtpKey = (email: string) => "investrade:" + email.trim().toLowerCase();
+
+export const startInvesTradeEmailOtp = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({
+    email: z.string().trim().toLowerCase().email().max(200),
+    mode: z.enum(["signup", "login"]),
+    name: z.string().trim().max(80).optional(),
+    phone: z.string().trim().max(32).optional(),
+    dateOfBirth: z.string().optional(),
+    address: z.string().trim().max(500).optional(),
+    countryCode: z.string().length(2).optional(),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const email = data.email;
+    const key = invesTradeOtpKey(email);
+    const { data: previous, error: readError } = await supabaseAdmin.from("email_otps")
+      .select("sent_count,updated_at").eq("email", key).maybeSingle();
+    if (readError) return { ok: false as const, reason: "provider_error" as const };
+    if (previous && previous.sent_count >= 5 && Date.now() - new Date(previous.updated_at).getTime() < 3600000)
+      return { ok: false as const, reason: "rate_limited" as const };
+    if (previous && Date.now() - new Date(previous.updated_at).getTime() < 30000)
+      return { ok: false as const, reason: "rate_limited" as const };
+
+    let account: { id: string; email?: string; email_confirmed_at?: string | null } | null = null;
+    for (let page = 1; page <= 20; page++) {
+      const { data: users, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) return { ok: false as const, reason: "provider_error" as const };
+      account = users.users.find(user => user.email?.toLowerCase().trim() === email) ?? null;
+      if (account || users.users.length < 1000) break;
+    }
+
+    if (data.mode === "signup" && account?.email_confirmed_at) {
+      return { ok: false as const, reason: "account_exists" as const };
+    }
+    if (data.mode === "login" && !account?.email_confirmed_at) {
+      // Do not disclose whether an account exists to an unauthenticated caller.
+      return { ok: true as const };
+    }
+    if (!account && data.mode === "signup") {
+      const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+        email, email_confirm: false,
+        user_metadata: {
+          full_name: data.name || "",
+          phone: data.phone || "",
+          date_of_birth: data.dateOfBirth || "",
+          address: data.address || "",
+          country_code: data.countryCode || "",
+          product: "investrade",
+        },
+      });
+      if (error || !created.user) return { ok: false as const, reason: "provider_error" as const };
+      account = created.user;
+    }
+    if (!account) return { ok: true as const };
+
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000).padStart(4, "0");
+    const { error: saveError } = await supabaseAdmin.from("email_otps").upsert({
+      email: key, code_hash: account.id + "." + await sha(email + ":" + code),
+      attempts: 0, sent_count: (previous?.sent_count ?? 0) + 1,
+      expires_at: new Date(Date.now() + 600000).toISOString(), updated_at: new Date().toISOString(),
+    });
+    if (saveError) return { ok: false as const, reason: "provider_error" as const };
+
+    const response = await sendOtpEmail({
+      to: email,
+      subject: code + " est votre code de vérification InvesTrade",
+      code,
+      name: data.name || "",
+      purpose: "investrade-" + data.mode,
+    });
+    if (!response.ok) {
+      console.error("InvesTrade ElooGo email gateway failed:", response.status, await response.text());
+      await supabaseAdmin.from("email_otps").delete().eq("email", key);
+      return { ok: false as const, reason: "provider_error" as const };
+    }
+    return { ok: true as const };
+  });
+
+export const verifyInvesTradeEmailOtp = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({
+    email: z.string().trim().toLowerCase().email().max(200),
+    code: z.string().regex(/^\\d{4}$/),
+  }).parse(d))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const email = data.email;
+    const key = invesTradeOtpKey(email);
+    const { data: row, error: rowError } = await supabaseAdmin.from("email_otps")
+      .select("code_hash,attempts,expires_at").eq("email", key).maybeSingle();
+    if (rowError || !row || new Date(row.expires_at).getTime() < Date.now())
+      return { ok: false as const, reason: "expired" as const };
+    if (row.attempts >= 5) return { ok: false as const, reason: "too_many" as const };
+    const [userId, storedHash] = String(row.code_hash).split(".");
+    if (!userId || storedHash !== await sha(email + ":" + data.code)) {
+      await supabaseAdmin.from("email_otps").update({ attempts: row.attempts + 1 }).eq("email", key);
+      return { ok: false as const, reason: "invalid" as const, left: Math.max(0, 4 - row.attempts) };
+    }
+    const { data: userResult, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const account = userResult?.user;
+    if (userError || account?.email?.toLowerCase().trim() !== email)
+      return { ok: false as const, reason: "expired" as const };
+    if (!account.email_confirmed_at) {
+      const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { email_confirm: true });
+      if (error) return { ok: false as const, reason: "provider_error" as const };
+    }
+    const { data: link, error: linkError } = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email });
+    const tokenHash = link?.properties?.hashed_token;
+    if (linkError || !tokenHash) return { ok: false as const, reason: "provider_error" as const };
+    await supabaseAdmin.from("email_otps").delete().eq("email", key);
+    return { ok: true as const, tokenHash };
+  });
