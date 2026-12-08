@@ -57,7 +57,7 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
 
           if (meta.type === "investrade_deposit" && meta.request_id) {
             const requestId = String(meta.request_id);
-            if (!/^[0-9a-f-]{36}$/i.test(requestId) || !/^\\d{1,20}$/.test(String(ev.entity.id))) {
+            if (!/^[0-9a-f-]{36}$/i.test(requestId) || !/^\d{1,20}$/.test(String(ev.entity.id))) {
               return new Response("invalid InvesTrade payment metadata", { status: 400 });
             }
             const paidAmount = Number(ev.entity.amount);
