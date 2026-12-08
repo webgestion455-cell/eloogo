@@ -272,7 +272,7 @@ function InvesTradePage() {
       } else {
         if (!/^\\d{4}$/.test(authOtp.trim())) throw new Error("Saisissez le code à 4 chiffres reçu par e-mail.");
         const verified = await verifyInvesTradeEmailOtp({ data: { email: authEmail.trim().toLowerCase(), code: authOtp.trim() } });
-        if (!verified.ok || !verified.tokenHash) {
+        if (!verified.ok) {
           const messages: Record<string, string> = {
             invalid: "Code incorrect. " + (verified.reason === "invalid" ? verified.left : 0) + " essai(s) restant(s).",
             too_many: "Trop d’essais. Demandez un nouveau code.",
@@ -281,6 +281,7 @@ function InvesTradePage() {
           };
           throw new Error(messages[verified.reason] || "La vérification n’a pas abouti.");
         }
+        if (!verified.tokenHash) throw new Error("La vérification n’a pas abouti. Demandez un nouveau code.");
         // The ElooGo OTP is checked server-side first. This exchanges its one-time
         // session ticket; it does not send or verify a Supabase Auth OTP email.
         const { data, error } = await db.auth.verifyOtp({ token_hash: verified.tokenHash, type: "magiclink" });
