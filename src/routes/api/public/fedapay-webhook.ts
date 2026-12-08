@@ -50,6 +50,30 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
         if (ev.name === "transaction.approved") {
           const meta = ev.entity.custom_metadata ?? {};
 
+          if (meta.type === "investrade_deposit" && meta.request_id) {
+            const requestId = String(meta.request_id);
+            if (!/^[0-9a-f-]{36}$/i.test(requestId) || !/^\\d{1,20}$/.test(String(ev.entity.id))) {
+              return new Response("invalid InvesTrade payment metadata", { status: 400 });
+            }
+            const paidAmount = Number(ev.entity.amount);
+            const currency = String(meta.currency ?? "").toUpperCase();
+            if (!Number.isSafeInteger(paidAmount) || currency !== "XOF" || paidAmount <= 0) {
+              return new Response("invalid InvesTrade paid amount", { status: 400 });
+            }
+            const { error } = await db.rpc("investrade_confirm_provider_deposit", {
+              p_request_id: requestId,
+              p_provider: "fedapay",
+              p_provider_reference: String(ev.entity.id),
+              p_paid_amount: paidAmount,
+              p_currency: currency,
+            });
+            if (error) {
+              console.error("InvesTrade FedaPay deposit settlement failed:", error.message);
+              return new Response("retry", { status: 500 });
+            }
+            return new Response("ok");
+          }
+
           if (meta.type === "live_chat_messages" && meta.purchase_id && meta.tenant_id) {
             const purchaseId = String(meta.purchase_id);
             const tenantId = String(meta.tenant_id);
