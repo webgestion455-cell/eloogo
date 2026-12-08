@@ -233,8 +233,14 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
 
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
-    if (data.provider === "fedapay" && (!visible.fedapay || !process.env["FEDAPAY_SECRET_KEY"] || !process.env["FEDAPAY_WEBHOOK_SECRET"]))
-      return { status: "not_configured" as const };
+    if (data.provider === "fedapay") {
+      const { data: providerState } = await context.supabase.from("payment_providers")
+        .select("enabled,account_status,maintenance,api_status,last_error").eq("id", "fedapay").maybeSingle();
+      const healthy = Boolean(providerState?.enabled && providerState.account_status === "active"
+        && !providerState.maintenance && providerState.api_status !== "error" && !providerState.last_error);
+      if (!healthy || !visible.fedapay || !process.env["FEDAPAY_SECRET_KEY"] || !process.env["FEDAPAY_WEBHOOK_SECRET"])
+        return { status: "not_configured" as const };
+    }
     if (data.provider === "paypal" && (!process.env["PAYPAL_CLIENT_ID"] || !process.env["PAYPAL_CLIENT_SECRET"]))
       return { status: "not_configured" as const };
 
@@ -344,11 +350,15 @@ export const getInvesTradeDepositMethods = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
-    const { data: profile } = await context.supabase.from("investrade_profiles")
-      .select("country_code").eq("user_id", context.userId).maybeSingle();
+    const [{ data: profile }, { data: fedapayState }] = await Promise.all([
+      context.supabase.from("investrade_profiles").select("country_code").eq("user_id", context.userId).maybeSingle(),
+      context.supabase.from("payment_providers").select("enabled,account_status,maintenance,api_status,last_error").eq("id", "fedapay").maybeSingle(),
+    ]);
     const fedapayCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
+    const fedapayHealthy = Boolean(fedapayState?.enabled && fedapayState.account_status === "active"
+      && !fedapayState.maintenance && fedapayState.api_status !== "error" && !fedapayState.last_error);
     return {
-      fedapay: Boolean(visible.fedapay && process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]
+      fedapay: Boolean(fedapayHealthy && visible.fedapay && process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]
         && fedapayCountries.includes(String(profile?.country_code || "").toUpperCase())),
       paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]),
       bank_transfer: true,
