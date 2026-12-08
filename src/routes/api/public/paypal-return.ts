@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/public/paypal-return")({
         const order = url.searchParams.get("token");
         const retryTo = safePaymentRetryPath(url.searchParams.get("retry_to")) ?? "/app";
         const origin = trustedAppOrigin();
-        const go = (s: string) => Response.redirect(`${origin}/paiement/${s}?retry_to=${encodeURIComponent(retryTo)}`, 302);
+        const go = (s: string) => retryTo === "/investrade" ? Response.redirect(`${origin}/investrade?deposit=${s === "succes" ? "confirmed" : s === "attente" ? "processing" : "failed"}`, 302) : Response.redirect(`${origin}/paiement/${s}?retry_to=${encodeURIComponent(retryTo)}`, 302);
         const id = process.env["PAYPAL_CLIENT_ID"];
         const secret = process.env["PAYPAL_CLIENT_SECRET"];
 
