@@ -135,9 +135,10 @@ function InvesTradePage() {
   const loadWorkspace = useCallback(async (currentUser: AnyRow, quiet = false) => {
     if (!quiet) setLoading(true);
     try {
+      await db.rpc("investrade_claim_initial_admin");
       const [profileResult, roleResult, ledgerResult, depositResult, withdrawalResult, orderResult, kycResult] = await Promise.all([
         db.from("investrade_profiles").select("*").eq("user_id", currentUser.id).maybeSingle(),
-        db.from("user_roles").select("role").eq("user_id", currentUser.id),
+        db.from("investrade_admins").select("user_id").eq("user_id", currentUser.id),
         db.from("investrade_ledger_entries").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
         db.from("investrade_deposit_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
         db.from("investrade_withdrawal_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
@@ -163,7 +164,7 @@ function InvesTradePage() {
       setAddress(savedProfile.address || "");
       setCountry(savedProfile.country_code || "BJ");
       setRisk(savedProfile.risk_profile || "balanced");
-      setIsAdmin((roleResult.data || []).some((row: AnyRow) => row.role === "admin"));
+      setIsAdmin((roleResult.data || []).length > 0);
       setLedger(ledgerResult.data || []);
       setDeposits(depositResult.data || []);
       setWithdrawals(withdrawalResult.data || []);
