@@ -54,15 +54,20 @@ function InvesTradePage() {
   const [adminQueues, setAdminQueues] = useState<{ deposits: AnyRow[]; withdrawals: AnyRow[]; orders: AnyRow[]; kyc: AnyRow[] }>({ deposits: [], withdrawals: [], orders: [], kyc: [] });
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
   const [authStep, setAuthStep] = useState(1);
+  const [authOtp, setAuthOtp] = useState("");
+  const [otpRequested, setOtpRequested] = useState(false);
   const [authPhone, setAuthPhone] = useState("");
+  const [authPhoneCountry, setAuthPhoneCountry] = useState("GB");
+  const [dialCodes, setDialCodes] = useState<Record<string, string>>({ GB: "+44" });
+  const [authCity, setAuthCity] = useState("");
+  const [authRegion, setAuthRegion] = useState("");
+  const [authPostalCode, setAuthPostalCode] = useState("");
   const [authDob, setAuthDob] = useState("");
   const [authAddress, setAuthAddress] = useState("");
-  const [authCountry, setAuthCountry] = useState("BJ");
+  const [authCountry, setAuthCountry] = useState("GB");
   const [authBusy, setAuthBusy] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [depositAmount, setDepositAmount] = useState("100");
   const [depositMethod, setDepositMethod] = useState("bank_transfer");
   const [depositReference, setDepositReference] = useState("");
@@ -77,7 +82,7 @@ function InvesTradePage() {
   const [limitPrice, setLimitPrice] = useState("");
   const [orderAccepted, setOrderAccepted] = useState(false);
   const [kycType, setKycType] = useState("national_id");
-  const [kycCountry, setKycCountry] = useState("BJ");
+  const [kycCountry, setKycCountry] = useState("GB");
   const [kycLast4, setKycLast4] = useState("");
   const [kycFile, setKycFile] = useState<File | null>(null);
   const [firstName, setFirstName] = useState("");
@@ -85,7 +90,7 @@ function InvesTradePage() {
   const [phone, setPhone] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [address, setAddress] = useState("");
-  const [country, setCountry] = useState("BJ");
+  const [country, setCountry] = useState("GB");
   const [risk, setRisk] = useState("balanced");
   const [adminBusy, setAdminBusy] = useState<string | null>(null);
   const [balanceVisible, setBalanceVisible] = useState(true);
@@ -109,6 +114,24 @@ function InvesTradePage() {
     return () => { alive = false; data.subscription.unsubscribe(); };
   }, []);
 
+  // Detect country from IP only; no precise location permission is requested.
+  useEffect(() => {
+    let alive = true;
+    void fetch("https://ipapi.co/json/").then(r => r.ok ? r.json() : null).then(data => {
+      const code = String(data?.country_code || "").toUpperCase();
+      if (!alive || !/^[A-Z]{2}$/.test(code)) return;
+      setAuthCountry(code); setAuthPhoneCountry(code); setKycCountry(code);
+      setCountry(current => current === "GB" ? code : current);
+    }).catch(() => undefined);
+    void fetch("https://restcountries.com/v3.1/all?fields=cca2,idd").then(r => r.ok ? r.json() : []).then((rows: AnyRow[]) => {
+      if (!alive || !Array.isArray(rows)) return;
+      const map: Record<string,string> = { GB: "+44" };
+      rows.forEach(row => { const root=row?.idd?.root||""; const suffix=row?.idd?.suffixes?.[0]||""; if(row?.cca2&&root) map[String(row.cca2).toUpperCase()]=root+suffix; });
+      setDialCodes(map);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
   const loadWorkspace = useCallback(async (currentUser: AnyRow, quiet = false) => {
     if (!quiet) setLoading(true);
     try {
@@ -127,7 +150,7 @@ function InvesTradePage() {
         const metadataName = String(currentUser.user_metadata?.full_name || "").trim();
         const parts = metadataName.split(/\s+/);
         const inserted = await db.from("investrade_profiles").insert({
-          user_id: currentUser.id, first_name: parts[0] || "", last_name: parts.slice(1).join(" "), phone: currentUser.user_metadata?.phone || null, date_of_birth: currentUser.user_metadata?.date_of_birth || null, address: currentUser.user_metadata?.address || null, country_code: currentUser.user_metadata?.country_code || "BJ", onboarding_completed: Boolean(currentUser.user_metadata?.date_of_birth && currentUser.user_metadata?.address), risk_profile: "balanced",
+          user_id: currentUser.id, first_name: parts[0] || "", last_name: parts.slice(1).join(" "), phone: currentUser.user_metadata?.phone || null, date_of_birth: currentUser.user_metadata?.date_of_birth || null, address: currentUser.user_metadata?.address || null, country_code: currentUser.user_metadata?.country_code || "GB", onboarding_completed: Boolean(currentUser.user_metadata?.date_of_birth && currentUser.user_metadata?.address), risk_profile: "balanced",
         }).select("*").single();
         if (inserted.error) throw inserted.error;
         savedProfile = inserted.data;
@@ -201,29 +224,45 @@ function InvesTradePage() {
   ];
 
   async function handleAuth(event: FormEvent) {
-    event.preventDefault();
-    setAuthBusy(true); setNotice(null);
+    event.preventDefault(); setAuthBusy(true); setNotice(null);
     try {
-      if (authMode === "signup") {
-        if (authPassword.length < 8) throw new Error("Choisissez un mot de passe d’au moins 8 caractères.");
-        const birth = new Date(authDob + "T00:00:00"); const today = new Date(); let age = today.getFullYear() - birth.getFullYear(); if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) age--; if (!authDob || !Number.isFinite(birth.getTime()) || age < 18) throw new Error("Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.");
-        const { data, error } = await db.auth.signUp({ email: authEmail.trim(), password: authPassword, options: { data: { full_name: authName.trim(), phone: authPhone.trim(), date_of_birth: authDob, address: authAddress.trim(), country_code: authCountry, risk_profile: "balanced" } } });
-        if (error) throw error;
-        if (data.session && data.user) {
-          const names = authName.trim().split(/\s+/);
-          await db.from("investrade_profiles").upsert({ user_id: data.user.id, first_name: names[0] || "", last_name: names.slice(1).join(" "), phone: authPhone.trim() || null, date_of_birth: authDob || null, address: authAddress.trim() || null, country_code: authCountry, onboarding_completed: true, risk_profile: "balanced" }, { onConflict: "user_id" });
-          notify("success", "Votre compte est créé. Complétez maintenant votre profil investisseur.");
-        } else {
-          notify("info", "Compte créé. Vérifiez votre boîte e-mail pour confirmer votre adresse, puis connectez-vous.");
+      if (!otpRequested) {
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(authEmail.trim())) throw new Error("Saisissez une adresse e-mail valide.");
+        if (authMode === "signup") {
+          if (!authName.trim() || !authPhone.trim() || !authDob || !authAddress.trim() || !authCity.trim()) throw new Error("Complétez les informations obligatoires de votre inscription.");
+          const birth=new Date(authDob+"T00:00:00"), today=new Date(); let age=today.getFullYear()-birth.getFullYear();
+          if(today.getMonth()<birth.getMonth()||(today.getMonth()===birth.getMonth()&&today.getDate()<birth.getDate())) age--;
+          if(!Number.isFinite(birth.getTime())||age<18) throw new Error("Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.");
         }
+        const fullPhone=authPhone.trim().startsWith("+")?authPhone.trim():(dialCodes[authPhoneCountry]||"")+authPhone.trim().replace(/^0+/,"");
+        const completeAddress=[authAddress.trim(),authCity.trim(),authRegion.trim(),authPostalCode.trim()].filter(Boolean).join(", ");
+        const {error}=await db.auth.signInWithOtp({email:authEmail.trim(),options:{shouldCreateUser:authMode==="signup",data:authMode==="signup"?{full_name:authName.trim(),phone:fullPhone,date_of_birth:authDob,address:completeAddress,country_code:authCountry,risk_profile:"balanced"}:undefined}});
+        if(error)throw error;
+        setOtpRequested(true);setAuthOtp("");if(authMode==="signup")setAuthStep(5);
+        notify("info","Un code de validation vient d’être envoyé à votre adresse e-mail.");
       } else {
-        const { error } = await db.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword });
-        if (error) throw error;
-        notify("success", "Connexion réussie.");
+        if(!/^\\d{6}$/.test(authOtp.trim()))throw new Error("Saisissez le code à 6 chiffres reçu par e-mail.");
+        const {data,error}=await db.auth.verifyOtp({email:authEmail.trim(),token:authOtp.trim(),type:"email"});
+        if(error)throw error;if(!data.user)throw new Error("La validation n’a pas retourné de compte utilisateur.");
+        if(authMode==="signup"){
+          const names=authName.trim().split(/\\s+/);
+          const fullPhone=authPhone.trim().startsWith("+")?authPhone.trim():(dialCodes[authPhoneCountry]||"")+authPhone.trim().replace(/^0+/,"");
+          const completeAddress=[authAddress.trim(),authCity.trim(),authRegion.trim(),authPostalCode.trim()].filter(Boolean).join(", ");
+          const saved=await db.from("investrade_profiles").upsert({user_id:data.user.id,first_name:names[0]||"",last_name:names.slice(1).join(" "),phone:fullPhone||null,date_of_birth:authDob||null,address:completeAddress||null,country_code:authCountry,onboarding_completed:true,risk_profile:"balanced"},{onConflict:"user_id"});
+          if(saved.error)throw saved.error;
+          notify("success","Adresse e-mail vérifiée. Votre compte InvesTrade est créé.");
+        } else notify("success","Code validé. Vous êtes connecté à votre espace investisseur.");
+        setOtpRequested(false);setAuthOtp("");
       }
-    } catch (error: any) {
-      notify("error", error?.message || "La connexion n’a pas abouti.");
-    } finally { setAuthBusy(false); }
+    } catch(error:any){notify("error",error?.message||"La validation n’a pas abouti.");}
+    finally{setAuthBusy(false);}
+  }
+
+  async function handleResendAuthOtp() {
+    setAuthBusy(true);setNotice(null);
+    try{const {error}=await db.auth.signInWithOtp({email:authEmail.trim(),options:{shouldCreateUser:authMode==="signup"}});if(error)throw error;notify("success","Un nouveau code vient d’être envoyé.");}
+    catch(error:any){notify("error",error?.message||"Impossible de renvoyer le code.");}
+    finally{setAuthBusy(false);}
   }
 
   async function handleGoogleAuth() {
@@ -360,7 +399,7 @@ function InvesTradePage() {
   }
 
   if (!authReady) return <div className="investrade-premium flex min-h-screen items-center justify-center bg-white"><div className="flex items-center gap-3 text-sm text-slate-500"><RefreshCw className="animate-spin" size={17}/> Chargement sécurisé…</div></div>;
-  if (!user) return <AuthScreen mode={authMode} setMode={(mode: "login" | "signup") => { setAuthMode(mode); setAuthStep(1); setNotice(null); }} step={authStep} setStep={setAuthStep} email={authEmail} setEmail={setAuthEmail} password={authPassword} setPassword={setAuthPassword} name={authName} setName={setAuthName} phone={authPhone} setPhone={setAuthPhone} dob={authDob} setDob={setAuthDob} address={authAddress} setAddress={setAuthAddress} country={authCountry} setCountry={setAuthCountry} showPassword={showPassword} setShowPassword={setShowPassword} busy={authBusy} onSubmit={handleAuth} onGoogle={handleGoogleAuth} notice={notice} />;
+  if (!user) return <AuthScreen mode={authMode} setMode={(mode: "login" | "signup") => { setAuthMode(mode); setAuthStep(1); setOtpRequested(false); setAuthOtp(""); setNotice(null); }} step={authStep} setStep={setAuthStep} email={authEmail} setEmail={setAuthEmail} otp={authOtp} setOtp={setAuthOtp} otpRequested={otpRequested} onResend={handleResendAuthOtp} dialCodes={dialCodes} phoneCountry={authPhoneCountry} setPhoneCountry={setAuthPhoneCountry} city={authCity} setCity={setAuthCity} region={authRegion} setRegion={setAuthRegion} postalCode={authPostalCode} setPostalCode={setAuthPostalCode} name={authName} setName={setAuthName} phone={authPhone} setPhone={setAuthPhone} dob={authDob} setDob={setAuthDob} address={authAddress} setAddress={setAuthAddress} country={authCountry} setCountry={setAuthCountry} showPassword={showPassword} setShowPassword={setShowPassword} busy={authBusy} onSubmit={handleAuth} onGoogle={handleGoogleAuth} notice={notice} />;
 
   const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || user.email || "Investisseur";
   const pendingCount = deposits.filter(row => ["submitted", "under_review"].includes(row.status)).length
