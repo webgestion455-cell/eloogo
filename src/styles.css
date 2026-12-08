@@ -2390,3 +2390,66 @@ img, video, svg, canvas { max-width: 100%; }
   .investrade-premium .it-country-popover { width:min(100%,calc(100vw - 1.5rem)); }
   .investrade-premium main { padding-inline:.85rem!important; }
 }
+
+/* InvesTrade responsive form system — prevent narrow-screen overflow at 320px+. */
+.investrade-premium,
+.investrade-premium * { box-sizing:border-box; }
+.investrade-premium { width:100%; min-width:0; overflow-x:clip; }
+.investrade-premium main,
+.investrade-premium main > div,
+.investrade-premium form,
+.investrade-premium form > *,
+.investrade-premium label,
+.investrade-premium .it-country-picker,
+.investrade-premium .it-country-trigger,
+.investrade-premium .it-country-popover { min-width:0; max-width:100%; }
+.investrade-premium input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.investrade-premium select,
+.investrade-premium textarea { width:100%; min-width:0; max-width:100%; font-size:16px; }
+.investrade-premium .it-country-popover {
+  min-width:0!important;
+  width:max(100%, min(18rem, calc(100vw - 2rem)))!important;
+  max-width:calc(100vw - 2rem)!important;
+  left:0!important;
+}
+.investrade-premium .it-country-popover input { width:100%; min-width:0; font-size:16px; }
+.investrade-premium .it-country-popover > div:last-child { max-height:min(16rem,42vh); overflow-y:auto; overscroll-behavior:contain; }
+.investrade-premium .it-country-trigger > span { min-width:0; }
+.investrade-premium .it-country-trigger > span > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.investrade-premium .it-country-picker { width:100%; }
+.investrade-premium .investrade-auth-visual { min-width:0; }
+.investrade-premium .investrade-auth-visual + main { min-width:0; }
+.investrade-premium form .grid { min-width:0; }
+.investrade-premium form button { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.investrade-premium table { max-width:100%; }
+.investrade-premium pre,
+.investrade-premium code { overflow-wrap:anywhere; }
+@media(max-width:520px) {
+  .investrade-premium main { padding-left:12px!important; padding-right:12px!important; }
+  .investrade-premium main > div { width:100%; max-width:100%; }
+  .investrade-premium .it-phone-field,
+  .investrade-premium .it-phone-field > div { min-width:0; }
+  .investrade-premium .it-phone-field { grid-template-columns:minmax(0,1fr)!important; }
+  .investrade-premium .it-phone-field .it-country-trigger { min-height:44px; }
+  .investrade-premium .it-phone-input { min-width:0; width:100%; }
+  .investrade-premium .it-auth-address-grid { grid-template-columns:minmax(0,1fr)!important; }
+  .investrade-premium .it-auth-main { align-items:flex-start!important; padding-top:max(18px,env(safe-area-inset-top))!important; padding-bottom:max(24px,env(safe-area-inset-bottom))!important; }
+  .investrade-premium .it-auth-card { max-width:100%!important; }
+  .investrade-premium .it-auth-title { font-size:clamp(25px,7vw,32px)!important; overflow-wrap:anywhere; }
+  .investrade-premium .it-dashboard-content { padding-inline:12px!important; }
+  .investrade-premium .it-dashboard-grid { grid-template-columns:minmax(0,1fr)!important; }
+  .investrade-premium .it-dashboard-header { gap:8px!important; }
+  .investrade-premium .it-dashboard-header h1 { font-size:1.2rem!important; }
+}
+@media(max-width:360px) {
+  .investrade-premium main { padding-left:10px!important; padding-right:10px!important; }
+  .investrade-premium .it-country-popover { max-width:calc(100vw - 20px)!important; }
+  .investrade-premium .it-country-trigger { padding-inline:9px!important; font-size:12px!important; }
+  .investrade-premium .it-phone-prefix { font-size:11px!important; }
+}
+@media(hover:none) and (pointer:coarse) {
+  .investrade-premium input,
+  .investrade-premium select,
+  .investrade-premium textarea { min-height:46px; }
+  .investrade-premium button { touch-action:manipulation; }
+}
