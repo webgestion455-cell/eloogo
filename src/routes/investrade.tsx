@@ -656,7 +656,7 @@ function DepositPanel(p: AnyRow) {
     { id: "fedapay", title: "FedaPay", detail: "Mobile Money et cartes en Afrique", mark: <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f4e8ef"/><path d="M9 23V9h14v4H14v2h7v4h-7v4z" fill="#b94d83"/></svg> },
     { id: "paypal", title: "PayPal", detail: "Paiement international sécurisé", mark: <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#eef4ff"/><path d="M11 7h9c5 0 7 3 6 7-1 5-4 7-9 7h-3l-1 5H8zm5 4-1 6h3c2 0 3-1 4-3 0-2-1-3-3-3z" fill="#1769aa"/></svg> },
     { id: "bank_transfer", title: "Virement bancaire", detail: "Transfert manuel avec vérification", mark: <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f2f0ed"/><path d="M5 13 16 6l11 7v2H5zm2 4h3v8H7zm7 0h4v8h-4zm9 0h3v8h-3zM5 27h22v2H5z" fill="#29212b"/></svg> },
-  ];
+  ].filter(provider => provider.id !== "fedapay" || ["BJ","TG","NE","CI","SN","ML","BF"].includes(String(p.profile?.country_code || "").toUpperCase()));
   return <div className="grid min-w-0 gap-4 xl:grid-cols-[1.2fr_.8fr]">
     <Panel title="Ajouter des fonds" subtitle="Dépôt minimum : 100 USD">
       <form onSubmit={p.onSubmit} className="min-w-0 space-y-4">
