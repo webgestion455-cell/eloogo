@@ -6,7 +6,7 @@ import {
   FileCheck2, FileText, Fingerprint, Globe2, Landmark, LayoutDashboard, LockKeyhole,
   LogOut, Menu, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, UserRound, Wallet, X
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { invesTradeSupabase } from "@/integrations/supabase/investradeClient";
 import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.functions";
 import { createInvesTradeDepositCheckout, getInvesTradeDepositMethods } from "@/lib/payments.functions";
 
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/investrade")({
 
 type Section = "overview" | "portfolio" | "markets" | "orders" | "activity" | "deposit" | "withdraw" | "verification" | "admin";
 type AnyRow = Record<string, any>;
-const db = supabase as any;
+const db = invesTradeSupabase as any;
 const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value || 0);
 const dateLabel = (value: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 function formatBirthDate(value: string) {
