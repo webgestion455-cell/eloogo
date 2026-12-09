@@ -365,9 +365,16 @@ function InvesTradePage() {
   async function handleGoogleAuth() {
     setAuthBusy(true); setNotice(null);
     try {
-      const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + "/investrade" } });
+      // Shared across eloogo.app and www.eloogo.app so the homepage can recover
+      // the product callback even if Supabase falls back to its Site URL.
+      document.cookie = "eloogo_investrade_oauth=1; Domain=.eloogo.app; Path=/; Max-Age=600; SameSite=Lax; Secure";
+      const { error } = await db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin.replace(/\/$/, "") + "/investrade" } });
       if (error) throw error;
-    } catch (error: any) { notify("error", error?.message || "La connexion Google n’a pas abouti."); setAuthBusy(false); }
+    } catch (error: any) {
+      document.cookie = "eloogo_investrade_oauth=; Domain=.eloogo.app; Path=/; Max-Age=0; SameSite=Lax; Secure";
+      notify("error", error?.message || "La connexion Google n’a pas abouti.");
+      setAuthBusy(false);
+    }
   }
 
   async function saveProfile(event: FormEvent) {
