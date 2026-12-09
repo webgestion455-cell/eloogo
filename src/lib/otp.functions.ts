@@ -582,9 +582,9 @@ export const startInvesTradeEmailOtp = createServerFn({ method: "POST" })
       if (account || users.users.length < 1000) break;
     }
 
-    if (data.mode === "signup" && account?.email_confirmed_at) {
-      return { ok: false as const, reason: "account_exists" as const };
-    }
+    // Product-scoped registration: an email already used by ElooGo is valid here.
+    // Supabase Auth remains the shared identity provider, while InvesTrade keeps
+    // its own browser session and creates its own profile after OTP verification.
     if (data.mode === "login" && !account?.email_confirmed_at) {
       // Do not disclose whether an account exists to an unauthenticated caller.
       return { ok: true as const };
