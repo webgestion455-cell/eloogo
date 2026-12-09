@@ -124,17 +124,23 @@ function InvesTradePage() {
 
   useEffect(() => {
     let alive = true;
+    // Subscribe before reading the initial session. If sign-in completes while
+    // getSession() is still resolving, never let that older snapshot overwrite
+    // the newer SIGNED_IN / SIGNED_OUT event.
+    let authEventReceived = false;
+    const { data } = db.auth.onAuthStateChange((_event: string, session: AnyRow) => {
+      if (!alive) return;
+      authEventReceived = true;
+      setUser(session?.user ?? null);
+      setAuthReady(true);
+    });
     const boot = async () => {
-      const { data } = await db.auth.getSession();
-      if (alive) {
-        setUser(data.session?.user ?? null);
-        setAuthReady(true);
-      }
+      const { data: sessionData, error } = await db.auth.getSession();
+      if (!alive) return;
+      if (!authEventReceived && !error) setUser(sessionData.session?.user ?? null);
+      setAuthReady(true);
     };
     void boot();
-    const { data } = db.auth.onAuthStateChange((_event: string, session: AnyRow) => {
-      if (alive) setUser(session?.user ?? null);
-    });
     return () => { alive = false; data.subscription.unsubscribe(); };
   }, []);
 
@@ -325,6 +331,10 @@ function InvesTradePage() {
         // session ticket; it does not send or verify a Supabase Auth OTP email.
         const { data, error } = await db.auth.verifyOtp({ token_hash: verified.tokenHash, type: "magiclink" });
         if (error || !data.user) throw new Error("Le code est valide, mais l’ouverture de session a échoué. Réessayez.");
+        // Set the authenticated user immediately as well as listening for the
+        // Supabase event, so the dashboard transition does not depend on callback timing.
+        setUser(data.user);
+        setAuthReady(true);
         if (authMode === "signup") {
           const names = authName.trim().split(/\s+/);
           const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
