@@ -597,10 +597,10 @@ function CountryPicker({ value, onChange, label = "Rechercher un pays" }: { valu
       <span className="flex min-w-0 items-center gap-2 truncate"><span aria-hidden="true">{selected ? countryFlag(selected.code) : "🌐"}</span><span className="truncate">{selected?.name || value || "Choisir un pays"}</span></span><ChevronDown size={16} className="shrink-0 text-[#89938d]"/>
     </button>
     {open && <div className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto bg-white p-3 pt-[max(12px,env(safe-area-inset-top))] sm:items-center sm:bg-[#17131a]/35 sm:p-4" onClick={() => setOpen(false)}>
-      <section role="dialog" aria-modal="true" aria-label={label} className="flex max-h-[min(76vh,620px)] w-full max-w-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e8e1e7] bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
+      <section role="dialog" aria-modal="true" aria-label={label} className="flex max-h-[calc(100dvh-24px)] w-full max-w-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e8e1e7] bg-white shadow-2xl sm:max-h-[min(76vh,620px)]" onClick={event => event.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[#f0ebef] px-4 py-3"><p className="text-sm font-semibold text-[#28212a]">{label}</p><button type="button" aria-label="Fermer" onClick={() => setOpen(false)} className="rounded-lg p-2 text-[#817681] hover:bg-[#f8f4f7]"><X size={17}/></button></div>
         <div className="border-b border-[#f0ebef] bg-white p-3"><div className="flex items-center gap-3 rounded-xl border border-[#ded8de] bg-white px-3 focus-within:border-[#bd568a] focus-within:ring-2 focus-within:ring-[#bd568a]/10"><Search size={16} className="shrink-0 text-[#9b929b]"/><input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder={label} className="h-12 min-w-0 flex-1 border-0 bg-white text-base text-[#211b22] outline-none placeholder:text-[#9b929b] focus:bg-white focus:ring-0"/></div></div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">{filtered.length ? filtered.map(country=><button type="button" key={country.code} onClick={()=>{onChange(country.code);setOpen(false);setQuery("");}} className={"flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm hover:bg-[#fbedf4] "+(country.code===value?"bg-[#fbedf4] font-semibold text-[#9d3d70]":"text-[#3e3740]")}><span className="flex items-center gap-3"><span aria-hidden="true" className="text-lg">{countryFlag(country.code)}</span>{country.name}</span><span className="text-xs text-[#a69aa4]">{country.code}</span></button>) : <p className="px-3 py-8 text-center text-sm text-[#9a8e97]">Aucun pays trouvé.</p>}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">{filtered.length ? filtered.map(country=><button type="button" key={country.code} onClick={()=>{onChange(country.code);setOpen(false);setQuery("");}} className={"flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm hover:bg-[#fbedf4] "+(country.code===value?"bg-[#fbedf4] font-semibold text-[#9d3d70]":"text-[#3e3740]")}><span className="flex items-center gap-3"><span aria-hidden="true" className="text-lg">{countryFlag(country.code)}</span>{country.name}</span><span className="text-xs text-[#a69aa4]">{country.code}</span></button>) : <p className="px-3 py-8 text-center text-sm text-[#9a8e97]">Aucun pays trouvé.</p>}</div>
       </section>
     </div>}
   </div>;
@@ -609,7 +609,7 @@ function PhoneField({ value, onChange, country, onCountryChange, dialCodes }: An
   return <div className="it-phone-field grid grid-cols-[minmax(120px,.8fr)_minmax(0,1.2fr)] gap-2">
     <CountryPicker value={country} onChange={onCountryChange} label="Pays / indicatif"/>
     <div className="it-phone-input flex min-h-[46px] min-w-0 items-center gap-2 rounded-[10px] border border-[#dce5df] bg-white px-3 focus-within:border-[#b94d83] focus-within:ring-2 focus-within:ring-[#b94d83]/10">
-      <span className="shrink-0 text-xs font-semibold text-[#5b5260]">{countryFlag(country)} {dialCodes[country] || "+…"}</span>
+      <span aria-label={"Indicatif téléphonique " + (dialCodes[country] || "non disponible")} className="inline-flex min-w-[76px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#f8f4f7] px-2 py-2 text-xs font-bold text-[#29212b]"><span aria-hidden="true">{countryFlag(country)}</span><span>{dialCodes[country] || "N/D"}</span></span>
       <input required type="tel" value={value} onChange={event=>onChange(event.target.value.replace(/[^0-9 ()-]/g, ""))} autoComplete="tel-national" placeholder="Numéro" className="h-10 min-w-0 w-full border-0 bg-transparent px-0 text-xs outline-none focus:ring-0"/>
     </div>
   </div>;
@@ -625,33 +625,53 @@ function AddressAutocomplete({ value, onChange, country, onSelect, placeholder =
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const response = await fetch("https://photon.komoot.io/api/?q=" + encodeURIComponent(query) + "&limit=8&lang=fr");
-        if (!response.ok) throw new Error("address_lookup_failed");
-        const data = await response.json();
+        let items: AnyRow[] = [];
+        if (country === "FR") {
+          const response = await fetch("https://api-adresse.data.gouv.fr/search/?q=" + encodeURIComponent(query) + "&limit=7&autocomplete=1");
+          if (!response.ok) throw new Error("address_lookup_failed");
+          const data = await response.json();
+          items = (data.features || []).map((feature: AnyRow) => {
+            const p = feature.properties || {};
+            const street = [p.housenumber, p.street || p.name].filter(Boolean).join(" ").trim();
+            return { address: street || p.name || "", city: p.city || "", region: String(p.context || "").split(",").slice(1).join(",").trim(), postalCode: p.postcode || "", code: "FR", label: p.label || [street, p.postcode, p.city].filter(Boolean).join(" ") };
+          });
+        } else {
+          const response = await fetch("https://photon.komoot.io/api/?q=" + encodeURIComponent(query) + "&limit=8&lang=fr");
+          if (!response.ok) throw new Error("address_lookup_failed");
+          const data = await response.json();
+          items = (data.features || []).map((feature: AnyRow) => {
+            const p = feature.properties || {};
+            const street = [p.housenumber, p.street || (p.type === "street" ? p.name : "")].filter(Boolean).join(" ").trim();
+            return { address: street || (p.type === "street" ? p.name : "") || "", city: p.city || p.locality || p.district || "", region: p.state || p.county || "", postalCode: p.postcode || "", code: String(p.countrycode || "").toUpperCase(), label: [street, p.postcode, p.city || p.locality || p.district, p.state || p.county, p.country].filter(Boolean).join(", ") };
+          }).filter((item: AnyRow) => !item.code || item.code === country);
+        }
         if (!active) return;
-        const items = (data.features || []).map((feature: AnyRow) => {
-          const p = feature.properties || {};
-          const street = [p.housenumber, p.street || (p.type === "street" ? p.name : "")].filter(Boolean).join(" ").trim();
-          const city = p.city || p.locality || p.district || "";
-          const region = p.state || p.county || "";
-          const countryName = p.country || "";
-          const code = String(p.countrycode || "").toUpperCase();
-          return { address: street || (p.type === "street" ? p.name : "") || "", city, region, code, label: [street, city, region, countryName].filter(Boolean).filter((part:string,index:number,array:string[])=>array.indexOf(part)===index).join(", ") };
-        }).filter((item: AnyRow) => item.label && (!item.code || !country || item.code === country));
-        const unique = items.filter((item:AnyRow,index:number,array:AnyRow[])=>array.findIndex((other:AnyRow)=>other.label===item.label)===index).slice(0,6);
+        const unique = items.filter((item: AnyRow, index: number) => item.label && items.findIndex((other: AnyRow) => other.label === item.label) === index).slice(0, 6);
         setSuggestions(unique);
         setOpen(unique.length > 0);
-      } catch { if (active) { setSuggestions([]); setOpen(false); } }
-      finally { if (active) setLoading(false); }
-    }, 320);
+      } catch {
+        if (active) { setSuggestions([]); setOpen(false); }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 350);
     return () => { active = false; window.clearTimeout(timer); };
   }, [value, country]);
   return <div className="relative min-w-0">
-    <div className="relative"><input value={value} onChange={event=>{onChange(event.target.value);setOpen(true);}} onFocus={()=>suggestions.length&&setOpen(true)} autoComplete="address-line1" name="investrade-street-address" placeholder={placeholder} className={fieldClass}/>{loading&&<span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#a096a0]">Recherche…</span>}</div>
-    {open && suggestions.length > 0 && <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-[90] max-h-64 overflow-y-auto rounded-xl border border-[#eee5ec] bg-white p-1 shadow-xl">{suggestions.map((item,index)=><button type="button" key={index} onClick={()=>{onChange(item.address || item.label);onSelect?.(item);setOpen(false);}} className="flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left text-xs text-[#403641] hover:bg-[#fff7fb]"><Globe2 size={15} className="mt-0.5 shrink-0 text-[#b94d83]"/><span className="min-w-0"><span className="block font-semibold">{item.address || item.label}</span><span className="mt-1 block text-[10px] leading-4 text-[#8d828d]">{[item.city,item.region].filter(Boolean).join(", ")}</span></span></button>)}</div>}
+    <div className="relative">
+      <input value={value} onChange={event => { onChange(event.target.value); setOpen(true); }} onFocus={() => suggestions.length && setOpen(true)} autoComplete="address-line1" name="investrade-street-address" aria-autocomplete="list" aria-expanded={open} placeholder={placeholder} className={fieldClass}/>
+      {loading && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white px-2 py-1 text-[10px] text-[#756a75]">Recherche…</span>}
+    </div>
+    {open && suggestions.length > 0 && <div role="listbox" aria-label="Suggestions d’adresse" className="relative z-20 mt-2 max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-[#e8e1e7] bg-white p-1 shadow-lg">
+      {suggestions.map((item, index) => <button type="button" role="option" aria-selected="false" key={item.label + index} onClick={() => { onChange(item.address || item.label); onSelect?.(item); setOpen(false); }} className="flex w-full items-start gap-3 rounded-lg border-b border-[#f3edf2] px-3 py-3 text-left last:border-0 hover:bg-[#fff7fb] focus:bg-[#fff7fb] focus:outline-none">
+        <Globe2 size={16} className="mt-0.5 shrink-0 text-[#b94d83]"/>
+        <span className="min-w-0 flex-1"><span className="block text-xs font-semibold leading-5 text-[#29212b]">{item.address || item.label}</span><span className="mt-1 block text-[11px] leading-4 text-[#716773]">{[item.postalCode, item.city, item.region].filter(Boolean).join(" · ")}</span></span>
+        <ChevronDown size={14} className="mt-1 shrink-0 -rotate-90 text-[#a096a0]"/>
+      </button>)}
+    </div>}
+    {open && !loading && suggestions.length === 0 && String(value || "").trim().length >= 3 && <p className="mt-2 rounded-lg border border-[#eee5ec] bg-[#faf7fa] px-3 py-2 text-[11px] text-[#827985]">Aucune adresse trouvée. Vous pouvez saisir l’adresse manuellement.</p>}
   </div>;
 }
-
 function AuthScreen(props: AnyRow) {
   const signup = props.mode === "signup";
   const steps = ["E-mail", "Identité", "Coordonnées", "Adresse", "Validation"];
@@ -677,11 +697,12 @@ function AuthScreen(props: AnyRow) {
           {(!signup || props.step===1) && <Field label="Adresse e-mail"><input required type="email" value={props.email} onChange={e=>props.setEmail(e.target.value)} autoComplete="email" placeholder="vous@exemple.com" readOnly={props.otpRequested} className={fieldClass}/></Field>}
           {signup && props.step===2 && <Field label="Nom et prénom"><input required autoFocus value={props.name} onChange={e=>props.setName(e.target.value)} autoComplete="name" placeholder="Votre nom complet" className={fieldClass}/></Field>}
           {signup && props.step===3 && <><Field label="Numéro de téléphone"><PhoneField value={props.phone} onChange={props.setPhone} country={props.phoneCountry} onCountryChange={props.setPhoneCountry} dialCodes={props.dialCodes}/></Field><Field label="Date de naissance"><input required type="text" inputMode="numeric" value={props.dob} onChange={e=>props.setDob(formatBirthDate(e.target.value))} autoComplete="bday" placeholder="JJ/MM/AAAA" maxLength={10} pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" className={fieldClass}/></Field><p className="text-[11px] leading-5 text-[#918692]">Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.</p></>}
-          {signup && props.step===4 && <div className="space-y-3"><Field label="Pays de résidence"><CountryPicker value={props.country} onChange={props.setCountry}/></Field><Field label="Adresse"><AddressAutocomplete value={props.address} onChange={props.setAddress} country={props.country} onSelect={(parts: AnyRow)=>{props.setAddress(parts.address);if(parts.city)props.setCity(parts.city);if(parts.region)props.setRegion(parts.region);}}/></Field><div className="it-auth-address-grid grid grid-cols-2 gap-3"><Field label="Ville"><input required value={props.city} onChange={e=>props.setCity(e.target.value)} autoComplete="off" name="investrade-city" placeholder="Ville" className={fieldClass}/></Field><Field label="Région / État"><input value={props.region} onChange={e=>props.setRegion(e.target.value)} autoComplete="address-level1" className={fieldClass}/></Field></div></div>}
+          {signup && props.step===4 && <div className="space-y-3"><Field label="Pays de résidence"><CountryPicker value={props.country} onChange={props.setCountry}/></Field><Field label="Adresse"><AddressAutocomplete value={props.address} onChange={props.setAddress} country={props.country} onSelect={(parts: AnyRow)=>{props.setAddress(parts.address);if(parts.city)props.setCity(parts.city);if(parts.region)props.setRegion(parts.region);if(parts.postalCode)props.setPostalCode(parts.postalCode);}}/></Field><div className="it-auth-address-grid grid grid-cols-2 gap-3"><Field label="Ville"><input required value={props.city} onChange={e=>props.setCity(e.target.value)} autoComplete="address-level2" name="investrade-city" placeholder="Ville" className={fieldClass}/></Field><Field label="Région / Département"><input value={props.region} onChange={e=>props.setRegion(e.target.value)} autoComplete="address-level1" placeholder="Région / département" className={fieldClass}/></Field>{!["AO","AG","AW","BS","BZ","BJ","BW","BF","BI","CM","CF","TD","KM","CG","CD","CI","DJ","DM","GQ","ER","FJ","GM","GH","GD","GN","GY","HK","JM","KE","KI","KP","LY","MO","MW","ML","MR","MU","MS","NR","NU","PA","QA","RW","KN","LC","ST","SB","SO","SR","SY","TL","TG","TK","TO","TV","UG","AE","VU","YE","ZW"].includes(props.country) && <Field label="Code postal"><input value={props.postalCode} onChange={e=>props.setPostalCode(e.target.value)} autoComplete="postal-code" inputMode="numeric" placeholder="Code postal" className={fieldClass}/></Field>}</div></div>}
           {otpStep && <div className="space-y-3"><div className="rounded-xl bg-[#fff7fb] px-4 py-3 text-xs leading-5 text-[#76546a]">Nous avons envoyé un code à 4 chiffres à <b>{props.email}</b>. Saisissez-le pour confirmer votre adresse e-mail.</div><Field label="Code de validation"><input required autoFocus inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={props.otp} onChange={e=>props.setOtp(e.target.value.replace(/\D/g,"").slice(0,4))} autoComplete="one-time-code" placeholder="0000" className={fieldClass+" text-center text-xl font-bold tracking-[.35em]"}/></Field><button type="button" disabled={props.busy} onClick={props.onResend} className="text-xs font-semibold text-[#a33f74] underline underline-offset-4 disabled:opacity-50">Renvoyer le code</button></div>}
           {signup ? <div className="flex gap-3">{props.step>1 && props.step<5 && <button type="button" onClick={back} className="w-[112px] rounded-xl border border-[#e8dce5] px-4 py-3.5 text-[12px] font-semibold text-[#62535f] hover:bg-[#fff8fc]">Retour</button>}{props.step<4 ? <button type="button" onClick={next} disabled={(props.step===1&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(props.email))||(props.step===2&&!props.name.trim())||(props.step===3&&(!props.phone.trim()||!props.dob))} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-40">Continuer <ArrowUpRight size={15}/></button> : props.step===4 ? <button disabled={props.busy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">Envoyer le code <ArrowUpRight size={15}/></button> : <button disabled={props.busy||!props.otp||props.otp.length!==4} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">Vérifier le code <ArrowUpRight size={15}/></button>}</div> : <button disabled={props.busy||(props.otpRequested&&String(props.otp||"").length!==4)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3.5 text-[12px] font-bold text-white hover:bg-[#963765] disabled:opacity-50">{props.otpRequested?"Vérifier et se connecter":"Se connecter"} <ArrowUpRight size={15}/></button>}
         </form>
         {!signup && !props.otpRequested && <p className="mt-7 text-center text-[12px] text-[#827985]">Vous n’avez pas encore de compte ? <button type="button" onClick={()=>props.setMode("signup")} className="font-bold text-[#a33f74] underline underline-offset-4">Créer un compte</button></p>}
+        {signup && props.step === 1 && !props.otpRequested && <p className="mt-7 text-center text-[12px] text-[#827985]">Vous avez déjà un compte ? <button type="button" onClick={() => props.setMode("login")} className="font-bold text-[#a33f74] underline underline-offset-4">Se connecter</button></p>}
         <div className="mt-8 flex items-start gap-2 border-t border-[#eee5ec] pt-5 text-[10px] leading-5 text-[#a096a0]"><LockKeyhole size={14} className="mt-0.5 shrink-0"/> Vos informations sont protégées. Une vérification d’identité complémentaire peut être requise avant les opérations financières.</div>
       </div>
     </main>
