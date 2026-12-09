@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Check } from "lucide-react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { MarketingLayout, Reveal } from "@/components/marketing/Chrome";
 import { Hero3D } from "@/components/marketing/Hero3D";
@@ -27,6 +28,16 @@ const STEPS = [
 ];
 
 function Home() {
+  // Recover InvesTrade OAuth returns if the provider falls back to the ElooGo homepage.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const marker = document.cookie.split("; ").some((part) => part === "eloogo_investrade_oauth=1");
+    const hasAuthResponse = /(?:^|[&#])access_token=/.test(window.location.hash) || /(?:^|[&#])error=/.test(window.location.hash);
+    if (!marker || !hasAuthResponse) return;
+    document.cookie = "eloogo_investrade_oauth=; Domain=.eloogo.app; Path=/; Max-Age=0; SameSite=Lax; Secure";
+    window.location.replace("/investrade" + window.location.hash);
+  }, []);
+
   return (
     <MarketingLayout>
       <section className="relative overflow-hidden">
