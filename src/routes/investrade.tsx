@@ -75,17 +75,18 @@ function InvesTradePage() {
   const [orders, setOrders] = useState<AnyRow[]>([]);
   const [kycRows, setKycRows] = useState<AnyRow[]>([]);
   const [adminQueues, setAdminQueues] = useState<{ deposits: AnyRow[]; withdrawals: AnyRow[]; orders: AnyRow[]; kyc: AnyRow[] }>({ deposits: [], withdrawals: [], orders: [], kyc: [] });
-  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
+  const [authMode, setAuthMode] = useState<"login" | "signup">(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("auth") === "signup" ? "signup" : "login");
   const [authEmail, setAuthEmail] = useState("");
   const [authName, setAuthName] = useState("");
-  const [authStep, setAuthStep] = useState(1);
+  const [authStep, setAuthStep] = useState(() => { if (typeof window === "undefined") return 1; const step = Number(new URLSearchParams(window.location.search).get("step") || 1); return Number.isInteger(step) ? Math.max(1, Math.min(5, step)) : 1; });
   const [authOtp, setAuthOtp] = useState("");
-  const [otpRequested, setOtpRequested] = useState(false);
+  const [otpRequested, setOtpRequested] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("auth") === "signup" && new URLSearchParams(window.location.search).get("step") === "5");
   const [authPhone, setAuthPhone] = useState("");
   const [authPhoneCountry, setAuthPhoneCountry] = useState("BJ");
   const [dialCodes, setDialCodes] = useState<Record<string, string>>({ BJ: "+229" });
   const [authCity, setAuthCity] = useState("");
   const [authRegion, setAuthRegion] = useState("");
+  const [authPostalCode, setAuthPostalCode] = useState("");
   const [authDob, setAuthDob] = useState("");
   const [authAddress, setAuthAddress] = useState("");
   const [authCountry, setAuthCountry] = useState("BJ");
@@ -220,15 +221,21 @@ function InvesTradePage() {
 
   useEffect(() => { if (user && isAdmin) void loadAdminQueues(); }, [user?.id, isAdmin, loadAdminQueues]);
 
-  // Preserve the active InvesTrade screen across refreshes and provider returns.
+  // Preserve the active dashboard view and exact signup step across refreshes.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("view") !== section) {
-      url.searchParams.set("view", section);
-      window.history.replaceState(window.history.state, "", url);
+    if (url.searchParams.get("view") !== section) url.searchParams.set("view", section);
+    if (!user) {
+      url.searchParams.set("auth", authMode);
+      if (authMode === "signup") url.searchParams.set("step", String(otpRequested ? 5 : authStep));
+      else url.searchParams.delete("step");
+    } else {
+      url.searchParams.delete("auth");
+      url.searchParams.delete("step");
     }
-  }, [section]);
+    window.history.replaceState(window.history.state, "", url);
+  }, [section, authMode, authStep, otpRequested, user?.id]);
   useEffect(() => {
     if (!user) { setDepositMethods({ fedapay: false, paypal: false, bank_transfer: true }); return; }
     let active = true;
@@ -283,7 +290,7 @@ function InvesTradePage() {
           if (!Number.isFinite(birth.getTime()) || age < 18) throw new Error("Vous devez avoir au moins 18 ans pour ouvrir un compte investisseur.");
         }
         const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
-        const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim()].filter(Boolean).join(", ");
+        const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
         const result = await startInvesTradeEmailOtp({ data: {
           email, mode: authMode, name: authMode === "signup" ? authName.trim() : undefined,
           phone: authMode === "signup" ? fullPhone : undefined,
@@ -321,7 +328,7 @@ function InvesTradePage() {
         if (authMode === "signup") {
           const names = authName.trim().split(/\s+/);
           const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
-          const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim()].filter(Boolean).join(", ");
+          const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
           const saved = await db.from("investrade_profiles").upsert({
             user_id: data.user.id, first_name: names[0] || "", last_name: names.slice(1).join(" "),
             phone: fullPhone || null, date_of_birth: birthDateToIso(authDob), address: completeAddress || null,
@@ -340,7 +347,7 @@ function InvesTradePage() {
     setAuthBusy(true); setNotice(null);
     try {
       const fullPhone = authPhone.trim().startsWith("+") ? authPhone.trim() : (dialCodes[authPhoneCountry] || "") + authPhone.trim().replace(/^0+/, "");
-      const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim()].filter(Boolean).join(", ");
+      const completeAddress = [authAddress.trim(), authCity.trim(), authRegion.trim(), authPostalCode.trim()].filter(Boolean).join(", ");
       const result = await startInvesTradeEmailOtp({ data: {
         email: authEmail.trim().toLowerCase(), mode: authMode,
         name: authMode === "signup" ? authName.trim() : undefined,
@@ -500,7 +507,7 @@ function InvesTradePage() {
   }
 
   if (!authReady) return <div className="investrade-premium flex min-h-screen items-center justify-center bg-white"><div className="flex items-center gap-3 text-sm text-slate-500"><RefreshCw className="animate-spin" size={17}/> Chargement sécurisé…</div></div>;
-  if (!user) return <AuthScreen mode={authMode} setMode={(mode: "login" | "signup") => { setAuthMode(mode); setAuthStep(1); setOtpRequested(false); setAuthOtp(""); setNotice(null); }} step={authStep} setStep={setAuthStep} email={authEmail} setEmail={setAuthEmail} otp={authOtp} setOtp={setAuthOtp} otpRequested={otpRequested} onResend={handleResendAuthOtp} dialCodes={dialCodes} phoneCountry={authPhoneCountry} setPhoneCountry={setAuthPhoneCountry} city={authCity} setCity={setAuthCity} region={authRegion} setRegion={setAuthRegion} name={authName} setName={setAuthName} phone={authPhone} setPhone={setAuthPhone} dob={authDob} setDob={setAuthDob} address={authAddress} setAddress={setAuthAddress} country={authCountry} setCountry={setAuthCountry} busy={authBusy} onSubmit={handleAuth} onGoogle={handleGoogleAuth} notice={notice} />;
+  if (!user) return <AuthScreen mode={authMode} setMode={(mode: "login" | "signup") => { setAuthMode(mode); setAuthStep(1); setOtpRequested(false); setAuthOtp(""); setNotice(null); }} step={authStep} setStep={setAuthStep} email={authEmail} setEmail={setAuthEmail} otp={authOtp} setOtp={setAuthOtp} otpRequested={otpRequested} onResend={handleResendAuthOtp} dialCodes={dialCodes} phoneCountry={authPhoneCountry} setPhoneCountry={setAuthPhoneCountry} city={authCity} setCity={setAuthCity} region={authRegion} setRegion={setAuthRegion} name={authName} setName={setAuthName} phone={authPhone} setPhone={setAuthPhone} dob={authDob} setDob={setAuthDob} address={authAddress} setAddress={setAuthAddress} country={authCountry} setCountry={setAuthCountry} busy={authBusy} onSubmit={handleAuth} onGoogle={handleGoogleAuth} notice={notice} postalCode={authPostalCode} setPostalCode={setAuthPostalCode} />;
 
   const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || user.email || "Investisseur";
   const pendingCount = deposits.filter(row => ["submitted", "under_review"].includes(row.status)).length
