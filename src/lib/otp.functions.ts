@@ -632,7 +632,7 @@ export const startInvesTradeEmailOtp = createServerFn({ method: "POST" })
 export const verifyInvesTradeEmailOtp = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     email: z.string().trim().toLowerCase().email().max(200),
-    code: z.string().regex(/^\\d{4}$/),
+    code: z.string().regex(/^\d{4}$/),
   }).parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
