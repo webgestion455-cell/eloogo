@@ -298,7 +298,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         return { status: "redirect" as const, url: approval };
       }
 
-      const key = process.env["FEDAPAY_SECRET_KEY"]!;
+      const key = String(process.env["FEDAPAY_SECRET_KEY"] ?? "").trim();
       const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
       const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
       const phoneNumber = resolveFedaPayCustomerPhone(profile.phone, profile.country_code, claimPhone);
@@ -327,10 +327,29 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         signal: AbortSignal.timeout(15000),
       });
       const tokenJson = await tokenResponse.json().catch(() => null) as Record<string, any> | null;
-      const tokenRoot = tokenJson?.["v1/token"] ?? (typeof tokenJson?.token === "object" ? tokenJson.token : undefined) ?? tokenJson?.data?.token;
+      const tokenRoot = tokenJson?.["v1/token"]
+        ?? (typeof tokenJson?.token === "object" ? tokenJson.token : undefined)
+        ?? tokenJson?.data?.token;
       const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
-      const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
-      if (!tokenResponse.ok || !paymentUrl || !/^https:\/\//i.test(paymentUrl)) throw new Error("fedapay_token_failed");
+      // FedaPay's current hosted-checkout response exposes payment_url.
+      // Keep the same response handling as ElooGo Live; only fall back to a
+      // token URL when the provider did not return its canonical payment URL.
+      const paymentUrl = tokenJson?.["v1/transaction"]?.payment_url
+        ?? tokenJson?.transaction?.payment_url
+        ?? tokenJson?.payment_url
+        ?? tokenJson?.url
+        ?? tokenRoot?.url
+        ?? tokenJson?.data?.url
+        ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
+      if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\/\//i.test(paymentUrl)) {
+        console.error("InvesTrade FedaPay checkout URL rejected", {
+          status: tokenResponse.status,
+          providerCode: tokenJson?.code,
+          hasErrors: Boolean(tokenJson?.errors),
+          hasPaymentUrl: Boolean(tokenJson?.["v1/transaction"]?.payment_url || tokenJson?.payment_url),
+        });
+        throw new Error("fedapay_token_failed");
+      }
       const { error: referenceError } = await db.from("investrade_deposit_requests").update({ provider_reference: String(transactionId) }).eq("id", request.id);
       if (referenceError) throw new Error("deposit_reference_save_failed");
       return { status: "redirect" as const, url: paymentUrl };
