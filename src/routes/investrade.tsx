@@ -7,6 +7,7 @@ import {
   LogOut, Menu, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, UserRound, Wallet, X
 } from "lucide-react";
 import { invesTradeSupabase } from "@/integrations/supabase/investradeClient";
+import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.functions";
 import { createInvesTradeDepositCheckout, getInvesTradeDepositMethods } from "@/lib/payments.functions";
 
@@ -288,8 +289,8 @@ function InvesTradePage() {
     ] },
   ];
 
-  async function handleAuth(event: FormEvent) {
-    event.preventDefault(); setAuthBusy(true); setNotice(null);
+  async function handleAuth(event?: FormEvent, submittedOtp?: string) {
+    event?.preventDefault(); setAuthBusy(true); setNotice(null);
     try {
       if (!otpRequested) {
         const email = authEmail.trim().toLowerCase();
@@ -323,8 +324,9 @@ function InvesTradePage() {
         setOtpRequested(true); setAuthOtp(""); if (authMode === "signup") setAuthStep(5);
         notify("info", "Un code ElooGo vient d’être envoyé à votre adresse e-mail.");
       } else {
-        if (!/^\d{4}$/.test(authOtp.trim())) throw new Error("Saisissez le code à 4 chiffres reçu par e-mail.");
-        const verified = await verifyInvesTradeEmailOtp({ data: { email: authEmail.trim().toLowerCase(), code: authOtp.trim() } });
+        const code = (submittedOtp ?? authOtp).trim();
+        if (!/^\d{4}$/.test(code)) throw new Error("Saisissez le code à 4 chiffres reçu par e-mail.");
+        const verified = await verifyInvesTradeEmailOtp({ data: { email: authEmail.trim().toLowerCase(), code } });
         if (!verified.ok) {
           const messages: Record<string, string> = {
             invalid: "Code incorrect. " + (verified.reason === "invalid" ? verified.left : 0) + " essai(s) restant(s).",
