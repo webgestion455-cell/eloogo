@@ -62,7 +62,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  const unitPrice=Number(quote.unit_price_fcfa);
  const total=Number(quote.total_fcfa);
  if(!Number.isSafeInteger(unitPrice)||unitPrice<1||!Number.isSafeInteger(total)||total<unitPrice||total>1000000000000) throw new Error("invalid_message_quantity");
- const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,total_fcfa:total,provider:"fedapay",status:"pending"}).select("id").single();
+ const {data:purchase,error}=await supabaseAdmin.from("tenant_live_message_purchases").insert({tenant_id:tenant.id,message_quantity:data.quantity,unit_price_fcfa:unitPrice,provider:"fedapay",status:"pending"}).select("id").single();
  if(error||!purchase) throw new Error("purchase_create_failed");
  const base=resolveFedaPayBase(process.env["FEDAPAY_ENV"],key);
  const origin=trustedAppOrigin();
