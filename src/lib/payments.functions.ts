@@ -321,7 +321,15 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       const createJson = await createResponse.json().catch(() => null) as Record<string, any> | null;
       const transaction = createJson?.["v1/transaction"] ?? createJson?.transaction ?? createJson?.data?.transaction ?? createJson?.data ?? createJson;
       const transactionId = transaction?.id;
-      if (!createResponse.ok || !transactionId) throw new Error("fedapay_transaction_failed");
+      if (!createResponse.ok || !transactionId) {
+        console.error("InvesTrade FedaPay transaction rejected", {
+          status: createResponse.status,
+          providerCode: createJson?.code,
+          providerMessage: typeof createJson?.message === "string" ? createJson.message.slice(0, 180) : undefined,
+          hasErrors: Boolean(createJson?.errors),
+        });
+        throw new Error("fedapay_transaction_failed");
+      }
       const tokenResponse = await fetch(`${base}/v1/transactions/${transactionId}/token`, {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         signal: AbortSignal.timeout(15000),
