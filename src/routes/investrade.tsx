@@ -12,6 +12,7 @@ import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.fun
 import { createInvesTradeDepositCheckout, getInvesTradeDepositMethods } from "@/lib/payments.functions";
 import { toast } from "sonner";
 import { createWorker } from "tesseract.js";
+import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 
 export const Route = createFileRoute("/investrade")({
   head: () => ({
@@ -926,6 +927,7 @@ function VerificationPanel(p: AnyRow) {
  const captureLockRef=useRef(false);
  const lastFrameRef=useRef<number[]>([]);
  const autoCaptureTimerRef=useRef<number|null>(null);
+ const faceLandmarkerRef=useRef<FaceLandmarker|null>(null);
  const videoRef=useRef<HTMLVideoElement|null>(null);
  const streamRef=useRef<MediaStream|null>(null);
  const recorderRef=useRef<MediaRecorder|null>(null);
@@ -968,6 +970,21 @@ function VerificationPanel(p: AnyRow) {
      setQuality("Capture automatique réussie — lecture OCR en cours");stopCamera();
    },"image/jpeg",.94);
  };
+ useEffect(()=>{
+   if(!cameraOpen||cameraKind!=="selfie"||!streamRef.current)return;
+   let cancelled=false, raf=0, stableFrames=0, lastVideoTime=-1;
+   const boot=async()=>{
+     try{
+       const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+       const detector=await FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numFaces:1});
+       if(cancelled){detector.close();return;} faceLandmarkerRef.current=detector;
+       const scan=()=>{if(cancelled)return;const video=videoRef.current;if(video&&video.readyState>=2&&video.currentTime!==lastVideoTime){lastVideoTime=video.currentTime;try{const result=detector.detectForVideo(video,performance.now());stableFrames=result.faceLandmarks?.length?stableFrames+1:0;if(stableFrames>=12&&!recording&&!recorderRef.current){setQuality("Visage détecté — démarrage automatique de la vérification");beginRecording();return;}setQuality(result.faceLandmarks?.length?"Visage détecté — gardez la tête dans le cadre":"Centrez votre visage dans l’ovale…");}catch{stableFrames=0;}}raf=requestAnimationFrame(scan);};
+       raf=requestAnimationFrame(scan);
+     }catch{setCameraError("Le moteur de détection faciale n’a pas pu se charger. Réessayez avec une connexion stable.");}
+   };
+   void boot();
+   return ()=>{cancelled=true;cancelAnimationFrame(raf);faceLandmarkerRef.current?.close();faceLandmarkerRef.current=null;};
+ },[cameraOpen,cameraKind]);
  const beginRecording=()=>{
    const stream=streamRef.current;if(!stream)return;
    if(typeof MediaRecorder==="undefined"){setCameraError("L’enregistrement vidéo n’est pas pris en charge par ce navigateur.");return;}
