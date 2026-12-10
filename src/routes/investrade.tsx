@@ -848,8 +848,8 @@ function DepositPanel(p: AnyRow) {
         {p.method==="bank_transfer" && <Field label="Référence du virement (facultatif)"><input value={p.reference} onChange={e=>p.setReference(e.target.value)} placeholder="Référence bancaire" className={fieldClass}/></Field>}
         {p.method==="fedapay" && <p className="rounded-xl bg-[#fff6fa] p-3 text-[11px] leading-5 text-[#76546a]">FedaPay convertit le montant en XOF au taux de change obtenu au moment du paiement. Le crédit de votre portefeuille reste comptabilisé en USD.</p>}
         {p.method==="paypal" && <p className="rounded-xl bg-[#f4f7fc] p-3 text-[11px] leading-5 text-[#56647a]">Vous serez redirigé vers PayPal pour autoriser le paiement en USD. Votre portefeuille sera crédité après confirmation du paiement.</p>}
-        <button disabled={p.loading||p.profile?.kyc_status!=="verified"} className="w-full rounded-xl bg-[#211b22] px-4 py-3.5 text-[12px] font-bold text-white transition hover:bg-[#963765] disabled:opacity-40">{p.loading?"Préparation sécurisée…":p.method==="bank_transfer"?"Enregistrer mon virement":"Continuer vers "+(p.method==="fedapay"?"FedaPay":"PayPal")}</button>
-        {p.profile?.kyc_status!=="verified"&&<p className="text-[10px] leading-5 text-[#9a7b45]">La vérification d’identité est nécessaire avant tout dépôt.</p>}
+        <button disabled={p.loading||!methods.some(item=>item.id===p.method)} className="w-full rounded-xl bg-[#211b22] px-4 py-3.5 text-[12px] font-bold text-white transition hover:bg-[#963765] disabled:opacity-40">{p.loading?"Préparation sécurisée…":p.method==="bank_transfer"?"Enregistrer mon virement":"Continuer vers "+(p.method==="fedapay"?"FedaPay":"PayPal")}</button>
+        {p.profile?.kyc_status!=="verified"&&<p className="text-[10px] leading-5 text-[#9a7b45]">Votre dépôt sera réservé jusqu’à la validation manuelle de votre identité. Les investissements et retraits resteront bloqués.</p>}
       </form>
     </Panel>
     <Panel title="Protection des dépôts" subtitle="Confirmation et comptabilisation">
