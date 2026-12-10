@@ -2247,7 +2247,7 @@ img, video, svg, canvas { max-width: 100%; }
 }
 .investrade-premium button { transition:background-color .18s ease,border-color .18s ease,color .18s ease,transform .18s ease; }
 .investrade-premium button:active { transform:translateY(1px); }
-.investrade-auth-visual { background:linear-gradient(145deg,#102a23 0%,#173c31 55%,#244a3c 100%); }
+.investrade-auth-visual { background:linear-gradient(145deg,#ffffff 0%,#fcf9fc 58%,#f8f5f8 100%); border-right:1px solid #eee8ed; }
 .investrade-premium table { border-collapse:separate;border-spacing:0; }
 .investrade-premium th { font-weight:650; }
 .investrade-premium td,.investrade-premium th { padding-right:1rem; }
