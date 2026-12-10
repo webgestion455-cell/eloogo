@@ -1,6 +1,5 @@
-// InvesTrade uses the same Supabase project and Auth identity provider as ElooGo,
-// but keeps a separate browser session key so signing in/out of one product does
-// not silently replace the other product's session.
+// InvesTrade shares the existing Supabase project and Auth identity provider,
+// while keeping its browser session in a product-specific storage key.
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
 import { brokeredPreviewStorage } from "./previewAuthStorage";
@@ -34,7 +33,9 @@ function createInvesTradeClient() {
       storageKey: "investrade.auth.session.v1",
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: false,
+      // This client alone consumes Google OAuth tokens on /investrade.
+      detectSessionInUrl: typeof window !== "undefined"
+        && window.location.pathname.replace(/\\/+$/, "") === "/investrade",
     },
   });
 }
