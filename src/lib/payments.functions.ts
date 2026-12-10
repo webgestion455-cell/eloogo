@@ -257,21 +257,27 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       // Both sources return the USD/XOF market rate; persist the exact rate used.
       const rateSources = [
         "https://open.er-api.com/v6/latest/USD",
-        "https://api.exchangerate-api.com/v4/latest/USD",
+        "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json",
+        "https://latest.currency-api.pages.dev/v1/currencies/usd.json",
       ];
       let rate = 0;
       for (const url of rateSources) {
         try {
-          const response = await fetch(url, { signal: AbortSignal.timeout(7000) });
-          const json = await response.json().catch(() => null) as { result?: string; rates?: Record<string, number> } | null;
-          const candidate = Number(json?.rates?.["XOF"]);
-          if (response.ok && Number.isFinite(candidate) && candidate > 0
-            && (url.includes("exchangerate-api.com") || json?.result === "success")) {
+          const response = await fetch(url, { signal: AbortSignal.timeout(6500), headers: { Accept: "application/json" } });
+          const json = await response.json().catch(() => null) as {
+            result?: string; rates?: Record<string, number>; usd?: Record<string, number>;
+            date?: string; time_last_update_unix?: number;
+          } | null;
+          const candidate = Number(json?.rates?.["XOF"] ?? json?.usd?.["xof"]);
+          const rateDate = json?.date ? Date.parse(json.date) : Number(json?.time_last_update_unix ?? 0) * 1000;
+          const fresh = !rateDate || (Number.isFinite(rateDate) && Date.now() - rateDate < 4 * 24 * 60 * 60 * 1000);
+          if (response.ok && Number.isFinite(candidate) && candidate > 0 && fresh
+            && (!url.includes("open.er-api.com") || json?.result === "success")) {
             rate = candidate;
             break;
           }
         } catch (error) {
-          console.warn("InvesTrade FX source unavailable", url, error instanceof Error ? error.name : "unknown");
+          console.warn("InvesTrade FX source unavailable", new URL(url).hostname, error instanceof Error ? error.name : "unknown");
         }
       }
       if (!Number.isFinite(rate) || rate <= 0) throw new Error("exchange_rate_unavailable");
@@ -352,6 +358,9 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         });
         throw new Error("fedapay_transaction_failed");
       }
+      const { error: transactionReferenceError } = await db.from("investrade_deposit_requests")
+        .update({ provider_reference: String(transactionId) }).eq("id", request.id);
+      if (transactionReferenceError) throw new Error("deposit_reference_save_failed");
       const tokenResponse = await fetch(`${base}/v1/transactions/${encodeURIComponent(String(transactionId))}/token`, {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         signal: AbortSignal.timeout(15000),
@@ -379,17 +388,17 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
           status: tokenResponse.status,
           providerCode: tokenJson?.code,
           hasErrors: Boolean(tokenJson?.errors),
+          providerMessage: typeof tokenJson?.message === "string" ? tokenJson.message.slice(0, 180) : undefined,
           hasPaymentUrl: Boolean(tokenJson?.["v1/transaction"]?.payment_url || tokenJson?.payment_url),
         });
         throw new Error("fedapay_token_failed");
       }
-      const { error: referenceError } = await db.from("investrade_deposit_requests").update({ provider_reference: String(transactionId) }).eq("id", request.id);
-      if (referenceError) throw new Error("deposit_reference_save_failed");
       return { status: "redirect" as const, url: paymentUrl };
     } catch (error) {
       await db.from("investrade_deposit_requests").update({ status: "cancelled", admin_note: "Le prestataire n'a pas pu initialiser le paiement." }).eq("id", request.id);
-      console.error("InvesTrade deposit checkout failed:", error instanceof Error ? error.message : "unknown");
-      throw new Error("payment_provider_unavailable");
+      const code = error instanceof Error ? error.message : "payment_provider_unavailable";
+      console.error("InvesTrade deposit checkout failed:", code);
+      throw new Error(["exchange_rate_unavailable", "fedapay_region_unsupported", "phone_required", "fedapay_transaction_failed", "fedapay_token_failed", "deposit_reference_save_failed"].includes(code) ? code : "payment_provider_unavailable");
     }
   });
 
