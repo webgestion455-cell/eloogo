@@ -253,11 +253,28 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     let providerAmount = Number(data.amount.toFixed(2));
     let exchangeRate = 1;
     if (data.provider === "fedapay") {
-      const rateResponse = await fetch("https://open.er-api.com/v6/latest/USD", { signal: AbortSignal.timeout(8000) });
-      const rateJson = await rateResponse.json().catch(() => null) as { result?: string; rates?: Record<string, number> } | null;
-      const rate = Number(rateJson?.rates?.["XOF"]);
-      if (!rateResponse.ok || rateJson?.result !== "success" || !Number.isFinite(rate) || rate <= 0)
-        throw new Error("exchange_rate_unavailable");
+      // Do not let one public FX endpoint outage block every InvesTrade deposit.
+      // Both sources return the USD/XOF market rate; persist the exact rate used.
+      const rateSources = [
+        "https://open.er-api.com/v6/latest/USD",
+        "https://api.exchangerate-api.com/v4/latest/USD",
+      ];
+      let rate = 0;
+      for (const url of rateSources) {
+        try {
+          const response = await fetch(url, { signal: AbortSignal.timeout(7000) });
+          const json = await response.json().catch(() => null) as { result?: string; rates?: Record<string, number> } | null;
+          const candidate = Number(json?.rates?.["XOF"]);
+          if (response.ok && Number.isFinite(candidate) && candidate > 0
+            && (url.includes("exchangerate-api.com") || json?.result === "success")) {
+            rate = candidate;
+            break;
+          }
+        } catch (error) {
+          console.warn("InvesTrade FX source unavailable", url, error instanceof Error ? error.name : "unknown");
+        }
+      }
+      if (!Number.isFinite(rate) || rate <= 0) throw new Error("exchange_rate_unavailable");
       exchangeRate = rate;
       providerAmount = Math.round(data.amount * rate);
       if (!Number.isSafeInteger(providerAmount) || providerAmount <= 0) throw new Error("invalid_deposit_amount");
@@ -335,7 +352,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         });
         throw new Error("fedapay_transaction_failed");
       }
-      const tokenResponse = await fetch(`${base}/v1/transactions/${transactionId}/token`, {
+      const tokenResponse = await fetch(`${base}/v1/transactions/${encodeURIComponent(String(transactionId))}/token`, {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         signal: AbortSignal.timeout(15000),
       });
@@ -349,9 +366,12 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       // the token response's url field (or its documented nested form).
       const paymentUrl = tokenJson?.["v1/transaction"]?.payment_url
         ?? tokenJson?.transaction?.payment_url
+        ?? tokenJson?.data?.transaction?.payment_url
         ?? tokenJson?.payment_url
         ?? tokenJson?.url
+        ?? tokenRoot?.payment_url
         ?? tokenRoot?.url
+        ?? tokenJson?.data?.payment_url
         ?? tokenJson?.data?.url
         ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
       if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\/\//i.test(paymentUrl)) {
