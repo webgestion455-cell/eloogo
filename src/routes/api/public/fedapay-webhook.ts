@@ -86,7 +86,7 @@ export const Route = createFileRoute("/api/public/fedapay-webhook")({
             const quantity = Number(meta.quantity);
             if (!/^[0-9a-f-]{36}$/i.test(purchaseId) || !/^[0-9a-f-]{36}$/i.test(tenantId)
               || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000
-              || !Number.isSafeInteger(amount) || amount !== quantity * 25
+              || !Number.isSafeInteger(amount) || amount <= 0
               || String(meta.currency ?? "").toUpperCase() !== "XOF") {
               return new Response("invalid live message purchase", { status: 400 });
             }
