@@ -111,6 +111,8 @@ function InvesTradePage() {
   const [kycCountry, setKycCountry] = useState("BJ");
   const [kycLast4, setKycLast4] = useState("");
   const [kycFile, setKycFile] = useState<File | null>(null);
+  const [kycBackFile, setKycBackFile] = useState<File | null>(null);
+  const [kycVideoFile, setKycVideoFile] = useState<File | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
@@ -422,27 +424,45 @@ function InvesTradePage() {
 
   async function submitKyc(event: FormEvent) {
     event.preventDefault();
-    if (!user || !kycFile) return notify("error", "Sélectionnez votre pièce justificative.");
-    if (!["application/pdf", "image/jpeg", "image/png"].includes(kycFile.type)) return notify("error", "Formats acceptés : PDF, JPG ou PNG.");
-    if (kycFile.size > 10 * 1024 * 1024) return notify("error", "Le fichier ne doit pas dépasser 10 Mo.");
-    if (kycFile.type.startsWith("image/")) { try { const image = await createImageBitmap(kycFile); const valid = image.width >= 600 && image.height >= 400; image.close(); if (!valid) return notify("error", "La photo est trop petite. Reprenez le document avec une meilleure résolution."); } catch { return notify("error", "Impossible de lire cette image. Choisissez un JPG ou PNG valide."); } }
+    const isPassport = kycType === "passport";
+    if (!user || !kycFile) return notify("error", "Ajoutez le recto ou la page d’identité de votre document.");
+    if (!isPassport && !kycBackFile) return notify("error", "Ajoutez également le verso de votre document.");
+    if (!kycVideoFile) return notify("error", "Enregistrez une courte vidéo selfie pour le contrôle de présence.");
+    const validDoc = (file: File) => ["application/pdf", "image/jpeg", "image/png"].includes(file.type) && file.size <= 10 * 1024 * 1024;
+    if (!validDoc(kycFile) || (kycBackFile && !validDoc(kycBackFile))) return notify("error", "Chaque face du document doit être un PDF, JPG ou PNG de 10 Mo maximum.");
+    if (!["video/mp4", "video/webm", "video/quicktime"].includes(kycVideoFile.type) || kycVideoFile.size > 30 * 1024 * 1024) return notify("error", "La vidéo selfie doit être au format MP4, WebM ou MOV et ne pas dépasser 30 Mo.");
+    for (const file of [kycFile, ...(kycBackFile ? [kycBackFile] : [])]) {
+      if (!file.type.startsWith("image/")) continue;
+      try { const image = await createImageBitmap(file); const valid = image.width >= 600 && image.height >= 400; image.close(); if (!valid) return notify("error", "Une photo du document est trop petite. Reprenez-la avec une meilleure résolution."); }
+      catch { return notify("error", "Une photo du document est illisible. Choisissez un JPG ou PNG valide."); }
+    }
     setLoading(true);
     try {
-      const extension = kycFile.name.split(".").pop()?.toLowerCase() || "bin";
-      const path = user.id + "/" + crypto.randomUUID() + "." + extension;
-      const uploaded = await db.storage.from("investrade-kyc").upload(path, kycFile, { contentType: kycFile.type, upsert: false });
-      if (uploaded.error) throw uploaded.error;
+      const folder = user.id + "/" + crypto.randomUUID();
+      const uploadPrivate = async (file: File, suffix: string) => {
+        const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+        const path = folder + "/" + suffix + "." + extension;
+        const result = await db.storage.from("investrade-kyc").upload(path, file, { contentType: file.type, upsert: false });
+        if (result.error) throw result.error;
+        return path;
+      };
+      const frontPath = await uploadPrivate(kycFile, "document-front");
+      const backPath = kycBackFile ? await uploadPrivate(kycBackFile, "document-back") : null;
+      const videoPath = await uploadPrivate(kycVideoFile, "selfie-video");
       const inserted = await db.from("investrade_kyc_submissions").insert({
         user_id: user.id, document_type: kycType, country_code: kycCountry,
-        document_last4: kycLast4.trim() || null, document_path: path, status: "submitted",
+        document_last4: kycLast4.trim() || null, document_path: frontPath,
+        document_back_path: backPath, selfie_video_path: videoPath,
+        capture_method: "guided_capture", automated_check_status: "not_configured",
+        status: "submitted",
       });
       if (inserted.error) throw inserted.error;
-      await db.from("investrade_profiles").update({ kyc_status: "submitted", updated_at: new Date().toISOString() }).eq("user_id", user.id);
-      setKycFile(null);
-      const input = document.getElementById("kyc-file") as HTMLInputElement | null;
-      if (input) input.value = "";
+      const profileUpdate = await db.from("investrade_profiles").update({ kyc_status: "submitted", updated_at: new Date().toISOString() }).eq("user_id", user.id);
+      if (profileUpdate.error) throw profileUpdate.error;
+      setKycFile(null); setKycBackFile(null); setKycVideoFile(null);
+      ["kyc-file", "kyc-back-file", "kyc-video-file"].forEach(id => { const input = document.getElementById(id) as HTMLInputElement | null; if (input) input.value = ""; });
       await loadWorkspace(user, true);
-      notify("success", "Votre dossier a été transmis de manière sécurisée. Il est en attente de vérification.");
+      notify("success", "Votre dossier complet a été transmis de manière sécurisée. Il attend le contrôle de conformité.");
     } catch (error: any) { notify("error", error?.message || "Échec de l’envoi du dossier."); }
     finally { setLoading(false); }
   }
@@ -624,7 +644,7 @@ function InvesTradePage() {
           {section === "deposit" && <DepositPanel profile={profile} amount={depositAmount} setAmount={setDepositAmount} method={depositMethod} setMethod={setDepositMethod} reference={depositReference} setReference={setDepositReference} availableMethods={depositMethods} onSubmit={submitDeposit} loading={loading} />}
           {section === "withdraw" && <WithdrawPanel profile={profile} available={available} amount={withdrawAmount} setAmount={setWithdrawAmount} method={withdrawMethod} setMethod={setWithdrawMethod} details={withdrawDetails} setDetails={setWithdrawDetails} onSubmit={submitWithdrawal} loading={loading} />}
           {section === "markets" && null}
-          {section === "verification" && <VerificationPanel profile={profile} firstName={firstName} setFirstName={setFirstName} lastName={lastName} setLastName={setLastName} phone={phone} setPhone={setPhone} dateOfBirth={dateOfBirth} setDateOfBirth={setDateOfBirth} address={address} setAddress={setAddress} country={country} setCountry={setCountry} risk={risk} setRisk={setRisk} saveProfile={saveProfile} kycType={kycType} setKycType={setKycType} kycCountry={kycCountry} setKycCountry={setKycCountry} kycLast4={kycLast4} setKycLast4={setKycLast4} kycFile={kycFile} setKycFile={setKycFile} onKycSubmit={submitKyc} kycRows={kycRows} loading={loading} />}
+          {section === "verification" && <VerificationPanel profile={profile} firstName={firstName} setFirstName={setFirstName} lastName={lastName} setLastName={setLastName} phone={phone} setPhone={setPhone} dateOfBirth={dateOfBirth} setDateOfBirth={setDateOfBirth} address={address} setAddress={setAddress} country={country} setCountry={setCountry} risk={risk} setRisk={setRisk} saveProfile={saveProfile} kycType={kycType} setKycType={setKycType} kycCountry={kycCountry} setKycCountry={setKycCountry} kycLast4={kycLast4} setKycLast4={setKycLast4} kycFile={kycFile} setKycFile={setKycFile} kycBackFile={kycBackFile} setKycBackFile={setKycBackFile} kycVideoFile={kycVideoFile} setKycVideoFile={setKycVideoFile} onKycSubmit={submitKyc} kycRows={kycRows} loading={loading} />}
           {section === "admin" && isAdmin && <AdminPanel queues={adminQueues} busyId={adminBusy} onAction={adminAction} openDocument={openKycDocument} />}
           {section === "admin" && !isAdmin && <EmptyPanel title="Accès réservé" detail="Votre compte ne dispose pas des droits d’administration."/>}
 
@@ -894,7 +914,9 @@ function WithdrawPanel(p: AnyRow) { return <div className="grid gap-4 xl:grid-co
 function Step(p: AnyRow) { return <div className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f0efe9] text-[9px] font-bold text-[#657469]">{p.n}</span><div><p className="text-[11px] font-bold">{p.title}</p><p className="mt-1 text-[10px] leading-5 text-[#969d93]">{p.detail}</p></div></div>; }
 function VerificationPanel(p: AnyRow) {
  const [step,setStep]=useState(1);
+ const isPassport=p.kycType==="passport";
  const submit=(event:FormEvent)=>{if(step<3){event.preventDefault();setStep(step+1);}else p.onKycSubmit(event);};
+ const fileCard=(id:string,title:string,file:File|null,onChange:(file:File|null)=>void,accept:string,capture?:string,required=true)=><label htmlFor={id} className="flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#b9c9bf] bg-[#f8fbf9] px-4 py-5 text-center hover:border-[#176b55]"><FileCheck2 size={23} className="text-[#176b55]"/><span className="mt-2 text-xs font-semibold text-[#27372e]">{title}</span><span className="mt-1 max-w-full break-all text-[10px] text-[#89968e]">{file?.name||"Touchez pour prendre une photo ou choisir un fichier"}</span><input id={id} required={required} type="file" accept={accept} capture={capture as any} onChange={e=>onChange(e.target.files?.[0]||null)} className="sr-only"/></label>;
  return <div className="space-y-9">
  <section className="border-b border-[#e8eeea] pb-8"><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#87958c]">Votre profil</p><h2 className="mt-2 text-xl font-semibold text-[#1b2b23]">Informations personnelles</h2><p className="mt-1 text-xs text-[#849087]">Informations nécessaires à la sécurité de votre compte.</p>
  <form onSubmit={p.saveProfile} className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-2">
@@ -906,13 +928,13 @@ function VerificationPanel(p: AnyRow) {
  <Field label="Adresse de résidence"><input value={p.address} onChange={e=>p.setAddress(e.target.value)} autoComplete="street-address" className={fieldClass}/></Field>
  <Field label="Profil de risque"><select value={p.risk} onChange={e=>p.setRisk(e.target.value)} className={fieldClass}><option value="conservative">Prudent</option><option value="balanced">Équilibré</option><option value="dynamic">Dynamique</option></select></Field>
  <div className="flex items-end"><button className="w-full rounded-xl bg-[#176b55] py-3 text-[11px] font-bold text-white">Enregistrer le profil</button></div></form></section>
- <section className="max-w-3xl"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#87958c]">Vérification réglementaire</p><h2 className="mt-2 text-xl font-semibold text-[#1b2b23]">Confirmez votre identité</h2><p className="mt-1 text-xs text-[#849087]">Un parcours guidé, sécurisé et suivi à chaque étape.</p></div><Pill status={p.profile?.kyc_status||"not_started"}/></div>
- <div className="mt-6 grid grid-cols-3 gap-2">{["Document","Fichier","Confirmation"].map((x:string,i:number)=><div key={x}><div className={"h-1 rounded-full "+(i<step?"bg-[#176b55]":"bg-[#e8eeea]")}/><p className={"mt-2 text-[10px] "+(i+1===step?"font-bold text-[#176b55]":"text-[#9aa59e]")}>{i+1}. {x}</p></div>)}</div>
+ <section className="max-w-3xl"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#87958c]">Vérification réglementaire</p><h2 className="mt-2 text-xl font-semibold text-[#1b2b23]">Confirmez votre identité</h2><p className="mt-1 text-xs text-[#849087]">Parcours sécurisé de collecte des pièces et de la vidéo selfie.</p></div><Pill status={p.profile?.kyc_status||"not_started"}/></div>
+ <div className="mt-6 grid grid-cols-3 gap-2">{["Document","Captures","Confirmation"].map((x:string,i:number)=><div key={x}><div className={"h-1 rounded-full "+(i<step?"bg-[#176b55]":"bg-[#e8eeea]")}/><p className={"mt-2 text-[10px] "+(i+1===step?"font-bold text-[#176b55]":"text-[#9aa59e]")}>{i+1}. {x}</p></div>)}</div>
  <form onSubmit={submit} className="mt-6 space-y-4">
- {step===1&&<div className="grid gap-4 sm:grid-cols-2"><Field label="Type de pièce"><select value={p.kycType} onChange={e=>p.setKycType(e.target.value)} className={fieldClass}><option value="national_id">Carte nationale d’identité</option><option value="passport">Passeport</option><option value="residence_permit">Titre de séjour</option><option value="driver_license">Permis de conduire</option></select></Field><Field label="Pays émetteur"><CountryPicker value={p.kycCountry} onChange={p.setKycCountry}/></Field><p className="sm:col-span-2 rounded-xl bg-[#f5f9f6] p-4 text-[11px] leading-5 text-[#63766a]"><ShieldCheck size={15} className="mr-2 inline text-[#176b55]"/> Utilisez un document original, valide et entièrement lisible. Les informations doivent correspondre à votre profil.</p></div>}
- {step===2&&<div className="space-y-4"><label className="flex min-h-[170px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#b9c9bf] bg-[#f8fbf9] px-5 py-8 text-center hover:border-[#176b55]"><FileCheck2 size={25} className="text-[#176b55]"/><span className="mt-3 text-sm font-semibold text-[#27372e]">{p.kycFile?.name||"Ajouter une photo ou un PDF"}</span><span className="mt-1 text-[10px] text-[#89968e]">JPG, PNG ou PDF · 10 Mo maximum</span><input id="kyc-file" required type="file" accept=".pdf,image/jpeg,image/png" capture="environment" onChange={e=>p.setKycFile(e.target.files?.[0]||null)} className="sr-only"/></label><Field label="Quatre derniers caractères (facultatif)"><input value={p.kycLast4} onChange={e=>p.setKycLast4(e.target.value)} maxLength={4} className={fieldClass}/></Field><p className="rounded-xl border border-[#e8eeea] p-4 text-[10px] leading-5 text-[#829087]"><LockKeyhole size={13} className="mr-2 inline text-[#176b55]"/> Contrôle automatique du format, du poids et des dimensions de la photo avant envoi. La décision d’identité reste réservée au contrôle de conformité.</p></div>}
- {step===3&&<div className="space-y-4"><div className="rounded-xl bg-[#f5f9f6] p-5 text-xs"><p className="font-bold text-[#25372d]">Récapitulatif</p><p className="mt-3 text-[#68796e]">Document : <b>{p.kycType}</b></p><p className="mt-2 text-[#68796e]">Pays émetteur : <b>{p.kycCountry}</b></p><p className="mt-2 break-all text-[#68796e]">Fichier : <b>{p.kycFile?.name||"Aucun fichier"}</b></p></div><label className="flex items-start gap-3 text-[11px] leading-5 text-[#6f7d74]"><input required type="checkbox" className="mt-1 accent-[#176b55]"/> Je confirme que ce document m’appartient et que les informations fournies sont exactes.</label></div>}
- <div className="flex gap-3">{step>1&&<button type="button" onClick={()=>setStep(step-1)} className="rounded-xl border border-[#dfe7e1] px-5 py-3 text-[11px] font-semibold text-[#53645a]">Retour</button>}{step<3?<button type="submit" disabled={step===2&&!p.kycFile} className="rounded-xl bg-[#176b55] px-6 py-3 text-[11px] font-bold text-white disabled:opacity-40">Continuer</button>:<button disabled={p.loading||p.profile?.kyc_status==="verified"||!p.kycFile} className="rounded-xl bg-[#176b55] px-6 py-3 text-[11px] font-bold text-white disabled:opacity-40">{p.loading?"Transmission…":"Envoyer mon dossier"}</button>}</div></form>
+ {step===1&&<div className="grid gap-4 sm:grid-cols-2"><Field label="Type de pièce"><select value={p.kycType} onChange={e=>p.setKycType(e.target.value)} className={fieldClass}><option value="national_id">Carte nationale d’identité</option><option value="passport">Passeport</option><option value="residence_permit">Titre de séjour</option><option value="driver_license">Permis de conduire</option></select></Field><Field label="Pays émetteur"><CountryPicker value={p.kycCountry} onChange={p.setKycCountry}/></Field><p className="sm:col-span-2 rounded-xl bg-[#f5f9f6] p-4 text-[11px] leading-5 text-[#63766a]"><ShieldCheck size={15} className="mr-2 inline text-[#176b55]"/> Utilisez un document original, valide et entièrement lisible. Passeport : page d’identité uniquement. Carte, permis et titre de séjour : recto et verso.</p></div>}
+ {step===2&&<div className="space-y-4"><div className="grid gap-3 sm:grid-cols-2">{fileCard("kyc-file",isPassport?"Page d’identité du passeport":"Recto du document",p.kycFile,p.setKycFile,"image/jpeg,image/png,application/pdf", "environment")}{!isPassport&&fileCard("kyc-back-file","Verso du document",p.kycBackFile,p.setKycBackFile,"image/jpeg,image/png,application/pdf","environment")}</div><div className="rounded-xl border border-[#e8eeea] p-4"><p className="text-xs font-semibold text-[#27372e]">Vidéo selfie et présence</p><p className="mt-1 text-[10px] leading-5 text-[#829087]">Filmez votre visage de face dans un endroit éclairé. La vidéo sera transmise à l’équipe de conformité ; aucune validation biométrique automatique n’est activée à ce stade.</p><div className="mt-3">{fileCard("kyc-video-file","Enregistrer la vidéo selfie",p.kycVideoFile,p.setKycVideoFile,"video/mp4,video/webm,video/quicktime","user")}</div><p className="mt-2 text-[9px] text-[#9aa59e]">MP4, WebM ou MOV · 30 Mo maximum</p></div><Field label="Quatre derniers caractères du numéro (facultatif)"><input value={p.kycLast4} onChange={e=>p.setKycLast4(e.target.value)} maxLength={4} className={fieldClass}/></Field></div>}
+ {step===3&&<div className="space-y-4"><div className="rounded-xl bg-[#f5f9f6] p-5 text-xs"><p className="font-bold text-[#25372d]">Récapitulatif du dossier</p><p className="mt-3 text-[#68796e]">Document : <b>{p.kycType}</b></p><p className="mt-2 text-[#68796e]">Pays émetteur : <b>{p.kycCountry}</b></p><p className="mt-2 text-[#68796e]">Recto / page : <b>{p.kycFile?.name||"Manquant"}</b></p>{!isPassport&&<p className="mt-2 text-[#68796e]">Verso : <b>{p.kycBackFile?.name||"Manquant"}</b></p>}<p className="mt-2 text-[#68796e]">Vidéo selfie : <b>{p.kycVideoFile?.name||"Manquante"}</b></p><p className="mt-3 rounded-lg bg-amber-50 p-3 text-[10px] leading-5 text-amber-900">Le dossier sera soumis à un contrôle de conformité. Aucun résultat OCR, contrôle anti-fraude, comparaison faciale ou test de vivacité automatisé n’est déclaré comme effectué.</p></div><label className="flex items-start gap-3 text-[11px] leading-5 text-[#6f7d74]"><input required type="checkbox" className="mt-1 accent-[#176b55]"/> Je confirme que ce document m’appartient et que les informations fournies sont exactes.</label></div>}
+ <div className="flex gap-3">{step>1&&<button type="button" onClick={()=>setStep(step-1)} className="rounded-xl border border-[#dfe7e1] px-5 py-3 text-[11px] font-semibold text-[#53645a]">Retour</button>}{step<3?<button type="submit" disabled={step===2&&(!p.kycFile||(!isPassport&&!p.kycBackFile)||!p.kycVideoFile)} className="rounded-xl bg-[#176b55] px-6 py-3 text-[11px] font-bold text-white disabled:opacity-40">Continuer</button>:<button disabled={p.loading||p.profile?.kyc_status==="verified"||!p.kycFile||(!isPassport&&!p.kycBackFile)||!p.kycVideoFile} className="rounded-xl bg-[#176b55] px-6 py-3 text-[11px] font-bold text-white disabled:opacity-40">{p.loading?"Transmission…":"Envoyer mon dossier"}</button>}</div></form>
  <div className="mt-8 border-t border-[#e8eeea] pt-5"><p className="text-xs font-semibold text-[#27372e]">Suivi des vérifications</p>{p.kycRows.length?p.kycRows.map((r:AnyRow)=><div key={r.id} className="flex justify-between gap-3 border-b border-[#edf1ee] py-3 text-[10px]"><span className="text-[#78867d]">{r.document_type} · {dateLabel(r.created_at)}</span><Pill status={r.status}/></div>):<p className="mt-3 text-[11px] text-[#9aa59e]">Aucun dossier transmis.</p>}</div>
  </section></div>;
 }
