@@ -230,7 +230,9 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     const { data: profile, error: profileError } = await db
       .from("investrade_profiles").select("phone,country_code,kyc_status")
       .eq("user_id", userId).maybeSingle();
-    if (profileError || !profile || profile.kyc_status !== "verified") throw new Error("kyc_required");
+    if (profileError || !profile) throw new Error("investor_profile_required");
+    // Deposits may be received before KYC approval. Investment orders and withdrawals
+    // remain server-side restricted until identity verification is approved.
 
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
