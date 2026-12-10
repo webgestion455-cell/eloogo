@@ -88,9 +88,14 @@ function PaymentPage() {
       toast.error("Le paiement n'est pas disponible pour cette opération.");
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
-      if (detail.includes("payment_phone_required")) toast.error("Ajoutez un numéro de téléphone valide aux coordonnées de votre espace.");
+      if (detail.includes("payment_phone_required") || detail.includes("phone_required")) toast.error("Ajoutez un numéro de téléphone valide avec son pays dans votre profil.");
       else if (detail.includes("payment_email_required")) toast.error("Une adresse e-mail valide est nécessaire pour ce paiement.");
-      else toast.error("Impossible de démarrer le paiement. Aucun montant n'a été débité.");
+      else if (detail.includes("pricing_unavailable")) toast.error("Le tarif des crédits Live est momentanément indisponible. Aucun paiement n’a été lancé.");
+      else if (detail.includes("purchase_create_failed")) toast.error("Impossible d’enregistrer votre demande de crédits. Aucun paiement n’a été lancé.");
+      else if (detail.includes("fedapay_country_unsupported")) toast.error("FedaPay ne prend pas en charge le pays associé à ce numéro.");
+      else if (detail.includes("payment_provider_unavailable")) toast.error("FedaPay ne répond pas actuellement. Aucun montant n’a été débité.");
+      else if (detail.includes("payment_provider_error")) toast.error("FedaPay a refusé la création du paiement. Aucun montant n’a été débité.");
+      else toast.error("Impossible de démarrer le paiement. Aucun montant n’a été débité.");
     } finally { setBusy(false); }
   }
 
