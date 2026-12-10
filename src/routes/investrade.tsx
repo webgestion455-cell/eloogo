@@ -970,6 +970,16 @@ function VerificationPanel(p: AnyRow) {
      setQuality("Capture automatique réussie — lecture OCR en cours");stopCamera();
    },"image/jpeg",.94);
  };
+ const beginRecording=()=>{
+   const stream=streamRef.current;if(!stream)return;
+   if(typeof MediaRecorder==="undefined"){setCameraError("L’enregistrement vidéo n’est pas pris en charge par ce navigateur.");return;}
+   chunksRef.current=[];const mime=["video/webm;codecs=vp9","video/webm","video/mp4"].find(x=>MediaRecorder.isTypeSupported(x));
+   const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorderRef.current=recorder;
+   recorder.ondataavailable=e=>{if(e.data.size)chunksRef.current.push(e.data);};
+   recorder.onstop=()=>{const blob=new Blob(chunksRef.current,{type:recorder.mimeType||"video/webm"});const ext=blob.type.includes("mp4")?"mp4":"webm";p.setKycVideoFile(new File([blob],"investrade-selfie-"+Date.now()+"."+ext,{type:blob.type}));stopCamera();};
+   recorder.start(500);setRecording(true);setQuality("Enregistrement en cours — regardez la caméra");
+   window.setTimeout(()=>{if(recorder.state==="recording")recorder.stop();},8000);
+ };
  useEffect(()=>{
    if(!cameraOpen||cameraKind!=="selfie"||!streamRef.current)return;
    let cancelled=false, raf=0, stableFrames=0, lastVideoTime=-1;
@@ -985,16 +995,6 @@ function VerificationPanel(p: AnyRow) {
    void boot();
    return ()=>{cancelled=true;cancelAnimationFrame(raf);faceLandmarkerRef.current?.close();faceLandmarkerRef.current=null;};
  },[cameraOpen,cameraKind]);
- const beginRecording=()=>{
-   const stream=streamRef.current;if(!stream)return;
-   if(typeof MediaRecorder==="undefined"){setCameraError("L’enregistrement vidéo n’est pas pris en charge par ce navigateur.");return;}
-   chunksRef.current=[];const mime=["video/webm;codecs=vp9","video/webm","video/mp4"].find(x=>MediaRecorder.isTypeSupported(x));
-   const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorderRef.current=recorder;
-   recorder.ondataavailable=e=>{if(e.data.size)chunksRef.current.push(e.data);};
-   recorder.onstop=()=>{const blob=new Blob(chunksRef.current,{type:recorder.mimeType||"video/webm"});const ext=blob.type.includes("mp4")?"mp4":"webm";p.setKycVideoFile(new File([blob],"investrade-selfie-"+Date.now()+"."+ext,{type:blob.type}));stopCamera();};
-   recorder.start(500);setRecording(true);setQuality("Enregistrement en cours — regardez la caméra");
-   window.setTimeout(()=>{if(recorder.state==="recording")recorder.stop();},8000);
- };
  const nextStep=(event:FormEvent)=>{event.preventDefault();setStep(x=>x+1);};
  const profileComplete=Boolean(p.firstName.trim()&&p.lastName.trim()&&p.phone.trim()&&p.dateOfBirth&&p.address.trim()&&p.country);
  const captureTile=(title:string,file:File|null,onClick:()=>void)=> <button type="button" onClick={onClick} className="flex min-h-[118px] w-full flex-col items-center justify-center rounded-2xl border border-dashed border-[#cbd8cf] bg-[#f8fbf9] p-4 text-center transition hover:border-[#176b55] hover:bg-[#f1f7f3]"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#176b55] shadow-sm"><Fingerprint size={20}/></span><span className="mt-2 text-xs font-semibold text-[#27372e]">{title}</span><span className="mt-1 max-w-full break-all text-[10px] text-[#849188]">{file?"Capture effectuée · "+(file.size/1024).toFixed(0)+" Ko":"Ouvrir la caméra"}</span></button>;
