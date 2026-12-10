@@ -2634,3 +2634,33 @@ img, video, svg, canvas { max-width: 100%; }
 @media (prefers-reduced-motion:reduce) {
   .investrade-premium .it-country-picker [role="dialog"] { animation:none!important; }
 }
+
+
+/* InvesTrade auth and OTP inherit ElooGo's light premium surfaces even when the
+   principal workspace is using dark mode. */
+.investrade-premium {
+  --background:#ffffff;
+  --foreground:#211b22;
+  --card:#ffffff;
+  --card-foreground:#211b22;
+  --popover:#ffffff;
+  --popover-foreground:#211b22;
+  --muted:#f7f4f7;
+  --muted-foreground:#827985;
+  --border:#eee5ec;
+  --input:#ded8de;
+  --ring:#b94d83;
+  --pink:#b94d83;
+  --pink-foreground:#ffffff;
+  --destructive:#dc2626;
+  color-scheme:light;
+}
+.investrade-premium .it-auth-card .animate-rise {
+  background:#ffffff;
+  border-color:#eee5ec;
+  color:#211b22;
+}
+.investrade-premium .it-auth-card .animate-rise input {
+  background:#ffffff;
+  color:#211b22;
+}
