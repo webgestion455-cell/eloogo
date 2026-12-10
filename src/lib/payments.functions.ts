@@ -241,8 +241,12 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
     if (data.provider === "paypal" && (!process.env["PAYPAL_CLIENT_ID"] || !process.env["PAYPAL_CLIENT_SECRET"]))
       return { status: "not_configured" as const };
 
+    const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
+    const fedapayCustomer = data.provider === "fedapay"
+      ? resolveFedaPayCustomerPhone(profile.phone, profile.country_code, claimPhone)
+      : null;
     const fedapayXofCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
-    if (data.provider === "fedapay" && !fedapayXofCountries.includes(String(profile.country_code || "").toUpperCase())) throw new Error("fedapay_region_unsupported");
+    if (data.provider === "fedapay" && (!fedapayCustomer || !fedapayXofCountries.includes(fedapayCustomer.country.toUpperCase()))) throw new Error("fedapay_region_unsupported");
     const providerCurrency = data.provider === "fedapay" ? "XOF" : "USD";
     let providerAmount = Number(data.amount.toFixed(2));
     let exchangeRate = 1;
@@ -300,8 +304,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
 
       const key = String(process.env["FEDAPAY_SECRET_KEY"] ?? "").trim();
       const base = resolveFedaPayBase(process.env["FEDAPAY_ENV"], key);
-      const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
-      const phoneNumber = resolveFedaPayCustomerPhone(profile.phone, profile.country_code, claimPhone);
+      const phoneNumber = fedapayCustomer;
       if (!phoneNumber) throw new Error("phone_required");
       const createResponse = await fetch(`${base}/v1/transactions`, {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -369,11 +372,13 @@ export const getInvesTradeDepositMethods = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
-    const { data: profile } = await context.supabase.from("investrade_profiles").select("country_code").eq("user_id", context.userId).maybeSingle();
+    const { data: profile } = await context.supabase.from("investrade_profiles").select("phone,country_code").eq("user_id", context.userId).maybeSingle();
+    const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
+    const customerPhone = resolveFedaPayCustomerPhone(profile?.phone, profile?.country_code, claimPhone);
     const fedapayCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
     return {
       fedapay: Boolean(visible.fedapay && process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]
-        && fedapayCountries.includes(String(profile?.country_code || "").toUpperCase())),
+        && customerPhone && fedapayCountries.includes(customerPhone.country.toUpperCase())),
       paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]),
       bank_transfer: true,
     };
