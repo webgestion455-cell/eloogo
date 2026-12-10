@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { trustedAppOrigin } from "@/lib/trusted-origin.server";
 import { resolveFedaPayBase } from "@/lib/fedapay-environment";
-import { resolveFedaPayCustomerPhone } from "@/lib/fedapay-customer";
+import { resolveFedaPayCustomerPhone, resolveFedaPayPhone } from "@/lib/fedapay-customer";
 
 export const paymentsConfigured = createServerFn({ method: "GET" }).handler(async () => {
   const { visibleMethods } = await import("./payment-visibility.server");
@@ -244,11 +244,20 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       return { status: "not_configured" as const };
 
     const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
+    // InvesTrade stores a country ISO code and a phone which may be local or E.164.
+    // Normalize against that country first; if the profile number is incomplete,
+    // use the authenticated phone and finally infer the country from an international prefix.
     const fedapayCustomer = data.provider === "fedapay"
-      ? resolveFedaPayCustomerPhone(profile.phone, profile.country_code, claimPhone)
+      ? resolveFedaPayPhone(profile.phone, profile.country_code)
+        ?? resolveFedaPayPhone(claimPhone, profile.country_code)
+        ?? resolveFedaPayPhone(profile.phone, null)
+        ?? resolveFedaPayPhone(claimPhone, null)
       : null;
-    const fedapayXofCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
-    if (data.provider === "fedapay" && (!fedapayCustomer || !fedapayXofCountries.includes(fedapayCustomer.country.toUpperCase()))) throw new Error("fedapay_region_unsupported");
+    const fedapayXofCountries = ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"];
+    if (data.provider === "fedapay" && !fedapayCustomer) throw new Error("phone_required");
+    if (data.provider === "fedapay" && !fedapayXofCountries.includes(fedapayCustomer!.country.toUpperCase())) {
+      throw new Error("fedapay_country_unsupported");
+    }
     const providerCurrency = data.provider === "fedapay" ? "XOF" : "USD";
     let providerAmount = Number(data.amount.toFixed(2));
     let exchangeRate = 1;
