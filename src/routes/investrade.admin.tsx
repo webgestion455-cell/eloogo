@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, BriefcaseBusiness, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { invesTradeSupabase } from "@/integrations/supabase/investradeClient";
 import { AdminPanel } from "./investrade";
 
 export const Route = createFileRoute("/investrade/admin")({
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/investrade/admin")({
 });
 
 type Row = Record<string, any>;
-const db = supabase as any;
+const db = invesTradeSupabase as any;
 const emptyQueues = { deposits: [], withdrawals: [], orders: [], kyc: [] };
 
 function InvesTradeAdminPage() {
