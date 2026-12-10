@@ -44,6 +44,11 @@ function createSupabaseClient() {
     throw new Error(message);
   }
 
+  // OAuth callbacks for /investrade belong exclusively to the InvesTrade client.
+  // Prevent the global ElooGo client from consuming the callback hash first.
+  const isInvesTradeCallback = typeof window !== 'undefined'
+    && window.location.pathname.replace(/\/+$/, '') === '/investrade';
+
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     global: {
       fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
@@ -52,6 +57,7 @@ function createSupabaseClient() {
       storage: brokeredPreviewStorage(),
       persistSession: true,
       autoRefreshToken: true,
+      detectSessionInUrl: !isInvesTradeCallback,
       experimental: { passkey: true },
     },
   });
@@ -67,4 +73,3 @@ export const supabase = new Proxy({} as ReturnType<typeof createSupabaseClient>,
     return Reflect.get(_supabase, prop, receiver);
   },
 });
-
