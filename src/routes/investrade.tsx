@@ -11,8 +11,7 @@ import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.functions";
 import { createInvesTradeDepositCheckout, getInvesTradeDepositMethods } from "@/lib/payments.functions";
 import { toast } from "sonner";
-import { createWorker } from "tesseract.js";
-import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+
 
 export const Route = createFileRoute("/investrade")({
   head: () => ({
@@ -27,6 +26,7 @@ export const Route = createFileRoute("/investrade")({
 type Section = "overview" | "portfolio" | "markets" | "orders" | "activity" | "deposit" | "withdraw" | "verification" | "admin";
 type AnyRow = Record<string, any>;
 const db = invesTradeSupabase as any;
+const loadKycScript = (src: string) => new Promise<void>((resolve, reject) => { const existing = document.querySelector(`script[data-kyc-src="${src}"]`) as HTMLScriptElement | null; if (existing?.dataset.loaded === "true") return resolve(); if (existing) { existing.addEventListener("load", () => resolve(), { once: true }); existing.addEventListener("error", () => reject(new Error("KYC engine unavailable")), { once: true }); return; } const script = document.createElement("script"); script.src = src; script.async = true; script.dataset.kycSrc = src; script.onload = () => { script.dataset.loaded = "true"; resolve(); }; script.onerror = () => reject(new Error("KYC engine unavailable")); document.head.appendChild(script); });
 const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value || 0);
 const dateLabel = (value: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 function formatBirthDate(value: string) {
@@ -927,7 +927,7 @@ function VerificationPanel(p: AnyRow) {
  const captureLockRef=useRef(false);
  const lastFrameRef=useRef<number[]>([]);
  const autoCaptureTimerRef=useRef<number|null>(null);
- const faceLandmarkerRef=useRef<FaceLandmarker|null>(null);
+ const faceLandmarkerRef=useRef<any>(null);
  const videoRef=useRef<HTMLVideoElement|null>(null);
  const streamRef=useRef<MediaStream|null>(null);
  const recorderRef=useRef<MediaRecorder|null>(null);
@@ -966,7 +966,7 @@ function VerificationPanel(p: AnyRow) {
    const ctx=canvas.getContext("2d");if(!ctx)return;ctx.drawImage(video,0,0);
    canvas.toBlob(blob=>{if(!blob)return;const file=new File([blob],"investrade-"+cameraKind+"-"+Date.now()+".jpg",{type:"image/jpeg"});
      if(cameraKind==="front")p.setKycFile(file);else p.setKycBackFile(file);
-     void (async()=>{try{const worker=await createWorker("eng+fra");const result=await worker.recognize(file);p.setKycOcrResult({text:String(result.data.text||"").slice(0,6000),confidence:Number(result.data.confidence||0),engine:"Tesseract.js 7"});await worker.terminate();}catch{p.setKycOcrResult(null);}})();
+     void (async()=>{try{await loadKycScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");const worker=await (window as any).Tesseract.createWorker("eng+fra");const result=await worker.recognize(file);p.setKycOcrResult({text:String(result.data.text||"").slice(0,6000),confidence:Number(result.data.confidence||0),engine:"Tesseract.js 7"});await worker.terminate();}catch{p.setKycOcrResult(null);}})();
      setQuality("Capture automatique réussie — lecture OCR en cours");stopCamera();
    },"image/jpeg",.94);
  };
@@ -985,8 +985,10 @@ function VerificationPanel(p: AnyRow) {
    let cancelled=false, raf=0, stableFrames=0, lastVideoTime=-1;
    const boot=async()=>{
      try{
-       const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-       const detector=await FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numFaces:1});
+       await loadKycScript("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.js");
+       const Vision=(window as any).vision;
+       const vision=await Vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+       const detector=await Vision.FaceLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numFaces:1});
        if(cancelled){detector.close();return;} faceLandmarkerRef.current=detector;
        const scan=()=>{if(cancelled)return;const video=videoRef.current;if(video&&video.readyState>=2&&video.currentTime!==lastVideoTime){lastVideoTime=video.currentTime;try{const result=detector.detectForVideo(video,performance.now());stableFrames=result.faceLandmarks?.length?stableFrames+1:0;if(stableFrames>=12&&!recording&&!recorderRef.current){setQuality("Visage détecté — démarrage automatique de la vérification");beginRecording();return;}setQuality(result.faceLandmarks?.length?"Visage détecté — gardez la tête dans le cadre":"Centrez votre visage dans l’ovale…");}catch{stableFrames=0;}}raf=requestAnimationFrame(scan);};
        raf=requestAnimationFrame(scan);
