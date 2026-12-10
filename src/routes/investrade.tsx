@@ -446,7 +446,7 @@ function InvesTradePage() {
     if (!user) return;
     const amount = Number(depositAmount);
     if (!Number.isFinite(amount) || amount < 100) return notify("error", "Le dépôt minimum est de 100 USD.");
-    if (profile?.kyc_status !== "verified") return notify("error", "La vérification d’identité doit être validée avant de déposer.");
+
     setLoading(true);
     if (depositMethod === "fedapay" || depositMethod === "paypal") {
       try {
@@ -818,10 +818,10 @@ function DepositCheckout(p: AnyRow) {
         </div>
         {methods.length===0&&<p className="rounded-xl bg-[#faf7fa] p-3 text-[11px] text-[#857785]">Aucun moyen de paiement n’est actuellement disponible.</p>}
         {p.method==="bank_transfer"&&<div className="mt-3"><label className="mb-1.5 block text-[10px] font-bold text-[#665c66]" htmlFor="it-bank-reference">Référence du virement (facultatif)</label><input id="it-bank-reference" value={p.reference} onChange={e=>p.setReference(e.target.value)} placeholder="Référence bancaire" className={fieldClass}/></div>}
-        {p.profile?.kyc_status!=="verified"&&<p className="mt-3 rounded-lg bg-amber-50 p-2.5 text-[10px] text-amber-900">La vérification d’identité doit être validée avant tout dépôt.</p>}
+        {p.profile?.kyc_status!=="verified"&&<p className="mt-3 rounded-lg bg-amber-50 p-2.5 text-[10px] leading-5 text-amber-900">Vous pouvez déposer dès maintenant. Les fonds resteront réservés : les investissements et retraits seront disponibles après validation de votre identité.</p>}
         <div className="mt-5 flex items-center justify-between border-t border-[#f0ebef] pt-4"><span className="text-[11px] text-[#817682]">Total à déposer</span><strong className="text-[18px]">{money(Number(p.amount)||0)}</strong></div>
-        <button type="submit" disabled={p.loading||p.profile?.kyc_status!=="verified"||!methods.some(item=>item.id===p.method)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#211b22] px-4 py-3.5 text-[11px] font-bold text-white transition hover:bg-[#963765] disabled:cursor-not-allowed disabled:opacity-40">{p.loading?"Préparation…":p.method==="bank_transfer"?"Enregistrer le virement":<>Payer avec {p.method==="fedapay"?"FedaPay":"PayPal"} <ArrowUpRight size={14}/></>}</button>
-        <p className="mt-3 text-center text-[9px] text-[#a196a1]">Le solde est crédité uniquement après confirmation du paiement.</p>
+        <button type="submit" disabled={p.loading||!methods.some(item=>item.id===p.method)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#211b22] px-4 py-3.5 text-[11px] font-bold text-white transition hover:bg-[#963765] disabled:cursor-not-allowed disabled:opacity-40">{p.loading?"Préparation…":p.method==="bank_transfer"?"Enregistrer le virement":<>Payer avec {p.method==="fedapay"?"FedaPay":"PayPal"} <ArrowUpRight size={14}/></>}</button>
+        <p className="mt-3 text-center text-[9px] leading-4 text-[#a196a1]">Crédit après confirmation du paiement. Utilisation des fonds soumise à la validation KYC.</p>
       </form>
     </main>
   </div>;
