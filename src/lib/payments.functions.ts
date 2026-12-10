@@ -339,15 +339,10 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         ?? (typeof tokenJson?.token === "object" ? tokenJson.token : undefined)
         ?? tokenJson?.data?.token;
       const tokenValue = typeof tokenJson?.token === "string" ? tokenJson.token : tokenRoot?.token;
-      // FedaPay's current hosted-checkout response exposes payment_url.
-      // Keep the same response handling as ElooGo Live; only fall back to a
-      // token URL when the provider did not return its canonical payment URL.
-      const paymentUrl = tokenJson?.["v1/transaction"]?.payment_url
-        ?? tokenJson?.transaction?.payment_url
-        ?? tokenJson?.payment_url
-        ?? tokenJson?.url
-        ?? tokenRoot?.url
-        ?? tokenJson?.data?.url
+      // Match the exact hosted-checkout URL handling already used by
+      // ElooGo principal subscriptions: FedaPay returns the hosted URL in
+      // the token response's url field (or its documented nested form).
+      const paymentUrl = tokenJson?.url ?? tokenRoot?.url ?? tokenJson?.data?.url
         ?? (typeof tokenValue === "string" ? `https://fpay.li/${tokenValue}` : null);
       if (!tokenResponse.ok || typeof paymentUrl !== "string" || !/^https:\/\//i.test(paymentUrl)) {
         console.error("InvesTrade FedaPay checkout URL rejected", {
