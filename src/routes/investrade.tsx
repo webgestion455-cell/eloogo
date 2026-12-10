@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  Activity, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BadgeCheck, Bell, BriefcaseBusiness,
+  Activity, ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, BadgeCheck, Bell, BriefcaseBusiness,
   ChartNoAxesCombined, Check, ChevronDown, CircleAlert, CircleHelp, Clock3, CreditCard,
   FileCheck2, FileText, Fingerprint, Globe2, Landmark, LayoutDashboard, LockKeyhole,
   LogOut, Menu, Plus, RefreshCw, Search, ShieldCheck, TrendingUp, UserRound, Wallet, X
@@ -255,7 +255,10 @@ function InvesTradePage() {
     if (!user) { setDepositMethods({ fedapay: false, paypal: false, bank_transfer: true }); return; }
     let active = true;
     void getInvesTradeDepositMethods().then(methods => {
-      if (active) setDepositMethods(methods);
+      if (active) {
+        setDepositMethods(methods);
+        if (methods.fedapay) setDepositMethod(current => current === "bank_transfer" ? "fedapay" : current);
+      }
     }).catch(() => {
       if (active) setDepositMethods({ fedapay: false, paypal: false, bank_transfer: true });
     });
@@ -547,6 +550,13 @@ function InvesTradePage() {
     ...ledger.map(row => ({ ...row, kind: "Mouvement comptable", amountSigned: ["deposit_credit", "adjustment_credit"].includes(row.entry_type) ? Number(row.amount) : -Number(row.amount), reference: row.id })),
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
+  if (section === "deposit") return <DepositCheckout
+    profile={profile} fullName={fullName} amount={depositAmount} setAmount={setDepositAmount}
+    method={depositMethod} setMethod={setDepositMethod} reference={depositReference} setReference={setDepositReference}
+    availableMethods={depositMethods} onSubmit={submitDeposit} loading={loading} notice={notice}
+    onDismissNotice={() => setNotice(null)} onBack={() => { setNotice(null); setSection("overview"); }}
+  />;
+
   return (
     <div className="investrade-premium min-h-screen bg-white text-[#17211f]">
       <header className="sticky top-0 z-40 border-b border-[#e8e6df] bg-[#fbfaf7]/95 backdrop-blur-xl">
@@ -583,7 +593,7 @@ function InvesTradePage() {
         <main className="min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-9 lg:py-9">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div><p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-[#9ba095]">INVESTRADE / {pageTitles[section].toUpperCase()}</p><h1 className="mt-2 text-[26px] font-bold tracking-[-.055em] sm:text-[32px]">{pageTitles[section]}</h1><p className="mt-1 text-[12px] text-[#818a80]">Bonjour {profile?.first_name || "et bienvenue"}, voici votre espace financier.</p></div>
-            <div className="flex gap-2"><button onClick={() => setSection("activity")} className="hidden items-center gap-2 rounded-xl border border-[#e3e1d9] bg-white px-4 py-2.5 text-[11px] font-bold text-[#536258] sm:flex"><Activity size={14}/> Activité</button><button onClick={() => setSection("deposit")} className="flex items-center gap-2 rounded-xl bg-[#15231f] px-4 py-2.5 text-[11px] font-bold text-white shadow-sm hover:bg-[#263c32]"><Plus size={15}/> Ajouter des fonds</button></div>
+            {section === "overview" && <div className="flex gap-2"><button onClick={() => setSection("activity")} className="hidden items-center gap-2 rounded-xl border border-[#e3e1d9] bg-white px-4 py-2.5 text-[11px] font-bold text-[#536258] sm:flex"><Activity size={14}/> Activité</button><button onClick={() => { setNotice(null); setSection("deposit"); }} className="flex items-center gap-2 rounded-xl bg-[#a13d72] px-4 py-3 text-[12px] font-bold text-white shadow-sm transition hover:bg-[#87305f]"><Plus size={16}/> Ajouter des fonds</button></div>}
           </div>
 
           {notice && <div role="status" className={"mb-5 flex items-start gap-3 rounded-xl border px-4 py-3 text-xs " + (notice.kind === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : notice.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900")}><span className="mt-0.5">{notice.kind === "success" ? <Check size={15}/> : <CircleAlert size={15}/>}</span><span className="flex-1 leading-5">{notice.text}</span><button onClick={() => setNotice(null)}><X size={14}/></button></div>}
@@ -776,6 +786,58 @@ function Markets(p: AnyRow) { return <div className="space-y-4"><div className="
 function Orders(p: AnyRow) { return <div className="space-y-4"><Panel title="Préparer une instruction" subtitle="Les demandes sont examinées, mais ne sont pas transmises à un courtier ni exécutées en bourse"><form onSubmit={p.onSubmit} className="grid gap-4 md:grid-cols-2"><Field label="Nom de l’instrument"><input required value={p.name} onChange={e=>p.setName(e.target.value)} placeholder="Nom de l’actif ou du fonds" className={fieldClass}/></Field><Field label="Symbole"><input required value={p.symbol} onChange={e=>p.setSymbol(e.target.value)} placeholder="Ex. : symbole officiel" className={fieldClass}/></Field><Field label="Sens de l’instruction"><select value={p.side} onChange={e=>p.setSide(e.target.value)} className={fieldClass}><option value="buy">Achat</option><option value="sell">Vente</option></select></Field><Field label="Type d’ordre souhaité"><select value={p.type} onChange={e=>p.setType(e.target.value)} className={fieldClass}><option value="market">Au marché (indicatif)</option><option value="limit">À cours limité</option></select></Field><Field label="Quantité"><input required type="number" min="0.00000001" step="any" value={p.quantity} onChange={e=>p.setQuantity(e.target.value)} className={fieldClass}/></Field>{p.type==="limit" && <Field label="Prix limite indicatif (USD)"><input required type="number" min="0.00000001" step="any" value={p.limitPrice} onChange={e=>p.setLimitPrice(e.target.value)} className={fieldClass}/></Field>}<div className="md:col-span-2 rounded-xl border border-[#e9e2d2] bg-[#fbf8f0] p-4 text-[10px] leading-5 text-[#796744]">Cette instruction constitue une demande d’examen uniquement. Elle ne crée pas une transaction, ne réserve pas de titres et ne garantit aucune exécution. Un partenaire de courtage agréé et une cotation vérifiée sont nécessaires avant toute négociation réelle.</div><label className="flex items-start gap-2 text-[10px] leading-5 text-[#657166] md:col-span-2"><input type="checkbox" checked={p.accepted} onChange={e=>p.setAccepted(e.target.checked)} className="mt-0.5"/> Je comprends que cette instruction n’est pas un ordre exécuté et qu’aucun rendement n’est garanti.</label><div className="md:col-span-2"><button disabled={p.loading || !p.verified} className="w-full rounded-xl bg-[#15231f] py-3.5 text-[11px] font-bold text-white disabled:opacity-40">{p.loading?"Transmission…":"Envoyer l’instruction pour examen"}</button>{!p.verified && <p className="mt-2 text-[10px] text-[#9a7b45]">Vérifiez votre identité pour accéder à ce parcours.</p>}</div></form></Panel><Panel title="Mes instructions" subtitle="Historique des demandes transmises"><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Instrument</th><th>Type</th><th>Quantité</th><th>Date</th><th>Statut</th></tr></thead><tbody>{p.orders.map((r: AnyRow) => <tr key={r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-4"><b>{r.instrument_symbol}</b><span className="ml-2 text-[#929a90]">{r.instrument_name}</span></td><td>{r.side==="buy"?"Achat":"Vente"} · {r.order_type==="limit"?"Limite":"Marché"}</td><td>{r.quantity}</td><td>{dateLabel(r.created_at)}</td><td><Pill status={r.status}/></td></tr>)}</tbody></table>{!p.orders.length && <p className="py-7 text-center text-[10px] text-[#9ba197]">Aucune instruction enregistrée.</p>}</div></Panel></div>; }
 function ActivityPanel(p: AnyRow) { return <Panel title="Historique complet" subtitle="Dépôts, retraits, instructions et écritures du compte"><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Opération</th><th>Référence</th><th>Montant</th><th>Date</th><th>Statut</th></tr></thead><tbody>{p.rows.map((r: AnyRow) => <tr key={r.kind + r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-4 font-bold">{r.kind}</td><td className="font-mono text-[#8d968c]">{String(r.reference).slice(0,8).toUpperCase()}</td><td>{r.amountSigned === null ? "—" : money(r.amountSigned)}</td><td>{dateLabel(r.created_at)}</td><td><Pill status={r.status}/></td></tr>)}</tbody></table>{!p.rows.length && <EmptyPanel title="Aucune activité enregistrée" detail="Vos demandes et mouvements seront visibles dans cet historique."/ >}</div></Panel>; }
 function ActivityTable(p: AnyRow) { return <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Libellé</th><th>Type</th><th>Montant</th><th>Date</th></tr></thead><tbody>{p.rows.map((r: AnyRow) => <tr key={r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3">{r.description || r.reference_type}</td><td>{r.entry_type}</td><td>{money(r.amount)}</td><td>{dateLabel(r.created_at)}</td></tr>)}</tbody></table>{!p.rows.length && <p className="py-8 text-center text-[10px] text-[#9ba197]">Aucun mouvement comptable.</p>}</div>; }
+function DepositCheckout(p: AnyRow) {
+  const methods = [
+    { id: "fedapay", title: "FedaPay", detail: "Mobile Money et cartes bancaires", meta: "Paiement en ligne sécurisé", icon: <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fbedf4] text-[#a13d72]"><CreditCard size={23}/></span>, tone: "rose" },
+    { id: "paypal", title: "PayPal", detail: "Paiement international", meta: "Redirection vers PayPal", icon: <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eef4ff] text-[#1769aa]"><Globe2 size={23}/></span>, tone: "blue" },
+    { id: "bank_transfer", title: "Virement bancaire", detail: "Transfert manuel avec vérification", meta: "Confirmation après contrôle des fonds", icon: <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f2f0ed] text-[#29212b]"><Landmark size={23}/></span>, tone: "neutral" },
+  ].filter(item => p.availableMethods?.[item.id] === true);
+  const isOnline = p.method === "fedapay" || p.method === "paypal";
+  return <div className="investrade-premium min-h-screen bg-[#f8f7f8] text-[#211b22]">
+    <header className="border-b border-[#eee7ed] bg-white">
+      <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between px-4 sm:px-6">
+        <a href="/investrade" className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#211b22] text-[#f2b7d2]"><TrendingUp size={21}/></span><span><span className="block text-[16px] font-extrabold tracking-[-.04em]">InvesTrade</span><span className="block text-[9px] font-bold uppercase tracking-[.2em] text-[#9a8e98]">ElooGo Financial</span></span></a>
+        <span className="hidden items-center gap-2 rounded-full border border-[#eee7ed] bg-white px-3 py-2 text-[11px] font-semibold text-[#756a75] sm:flex"><ShieldCheck size={14} className="text-emerald-600"/> Paiement sécurisé</span>
+      </div>
+    </header>
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+      <button type="button" onClick={p.onBack} className="mb-6 inline-flex items-center gap-2 rounded-xl px-2 py-2 text-[12px] font-semibold text-[#786d78] transition hover:bg-white hover:text-[#211b22]"><ArrowLeft size={16}/> Retour au tableau de bord</button>
+      <div className="mb-8">
+        <p className="text-[10px] font-extrabold uppercase tracking-[.2em] text-[#a13d72]">ESPACE FINANCIER / CAISSE SÉCURISÉE</p>
+        <h1 className="mt-2 text-[30px] font-bold tracking-[-.055em] sm:text-[38px]">Ajouter des fonds</h1>
+        <p className="mt-2 max-w-2xl text-[13px] leading-6 text-[#817682]">Choisissez votre moyen de paiement. Vous serez redirigé vers l’espace sécurisé du prestataire sélectionné.</p>
+      </div>
+      {p.notice && <div role="status" className={"mb-6 flex items-start gap-3 rounded-2xl border px-4 py-3 text-[12px] " + (p.notice.kind === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : p.notice.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900")}><CircleAlert size={16}/><span className="flex-1 leading-5">{p.notice.text}</span><button onClick={p.onDismissNotice} aria-label="Fermer"><X size={15}/></button></div>}
+      <form onSubmit={p.onSubmit} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)]">
+        <section className="rounded-3xl border border-[#eee7ed] bg-white p-5 shadow-[0_12px_40px_rgba(40,24,36,.045)] sm:p-7">
+          <div className="mb-6 flex items-center justify-between gap-3"><div><h2 className="text-[17px] font-bold">1. Montant du dépôt</h2><p className="mt-1 text-[11px] text-[#948995]">Portefeuille libellé en dollars américains</p></div><span className="rounded-full bg-[#f8f2f6] px-3 py-1.5 text-[10px] font-bold text-[#9a3c70]">USD</span></div>
+          <label className="mb-2 block text-[11px] font-bold text-[#665c66]" htmlFor="it-deposit-amount">Montant à déposer</label>
+          <div className="flex items-center rounded-2xl border border-[#e7dfe6] bg-[#fdfbfd] px-4 focus-within:border-[#b94d83] focus-within:ring-4 focus-within:ring-[#b94d83]/10"><span className="text-[19px] font-semibold text-[#9b8c99]">$</span><input id="it-deposit-amount" required type="number" min="100" max="1000000" step=".01" value={p.amount} onChange={e=>p.setAmount(e.target.value)} className="min-w-0 flex-1 border-0 bg-transparent px-3 py-4 text-[23px] font-bold text-[#211b22] outline-none focus:ring-0"/><span className="text-[11px] font-semibold text-[#9b8c99]">USD</span></div>
+          <p className="mt-2 text-[10px] text-[#9b8c99]">Dépôt minimum : 100 USD · Maximum : 1 000 000 USD</p>
+          <div className="mb-4 mt-9 flex items-center justify-between gap-3"><div><h2 className="text-[17px] font-bold">2. Moyen de paiement</h2><p className="mt-1 text-[11px] text-[#948995]">Prestataires actuellement disponibles</p></div><LockKeyhole size={18} className="text-[#a13d72]"/></div>
+          <div className="space-y-3">
+            {methods.map(item=><button key={item.id} type="button" onClick={()=>p.setMethod(item.id)} aria-pressed={p.method===item.id} className={"flex w-full items-center gap-4 rounded-2xl border p-4 text-left transition " +(p.method===item.id?"border-[#b94d83] bg-[#fff7fb] ring-4 ring-[#b94d83]/[.07]":"border-[#eee7ed] bg-white hover:border-[#d8c8d4] hover:bg-[#fdfafd]")}>
+              {item.icon}<span className="min-w-0 flex-1"><span className="block text-[13px] font-bold text-[#29212b]">{item.title}</span><span className="mt-1 block text-[11px] text-[#817682]">{item.detail}</span><span className="mt-1.5 block text-[9px] text-[#a196a1]">{item.meta}</span></span><span className={"flex h-5 w-5 shrink-0 items-center justify-center rounded-full border "+(p.method===item.id?"border-[#a13d72] bg-[#a13d72] text-white":"border-[#d9d0d8] bg-white")}>{p.method===item.id&&<Check size={12}/>}</span>
+            </button>)}
+          </div>
+          {methods.length===0&&<div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[12px] leading-5 text-amber-900">Aucun prestataire en ligne n’est disponible pour le pays et le profil enregistrés. Le virement bancaire reste accessible dès que le profil est complété.</div>}
+          {p.method==="fedapay"&&<div className="mt-4 rounded-2xl bg-[#fbf4f8] p-4 text-[11px] leading-5 text-[#79596d]">Le montant sera converti en francs CFA (XOF) au taux disponible au moment du paiement. Votre portefeuille sera crédité en USD après confirmation du paiement par FedaPay.</div>}
+          {p.method==="paypal"&&<div className="mt-4 rounded-2xl bg-[#f3f7fc] p-4 text-[11px] leading-5 text-[#56647a]">Vous serez redirigé vers PayPal pour autoriser le paiement. Le crédit sera effectué après confirmation du règlement.</div>}
+          {p.method==="bank_transfer"&&<div className="mt-5"><label className="mb-2 block text-[11px] font-bold text-[#665c66]" htmlFor="it-bank-reference">Référence du virement (facultatif)</label><input id="it-bank-reference" value={p.reference} onChange={e=>p.setReference(e.target.value)} placeholder="Référence bancaire" className={fieldClass}/></div>}
+          {p.profile?.kyc_status!=="verified"&&<p className="mt-5 rounded-xl bg-amber-50 p-3 text-[11px] leading-5 text-amber-900">La vérification d’identité doit être validée avant tout dépôt.</p>}
+          <button type="submit" disabled={p.loading||p.profile?.kyc_status!=="verified"||!methods.some(item=>item.id===p.method)} className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#211b22] px-5 py-4 text-[12px] font-bold text-white shadow-lg shadow-[#211b22]/10 transition hover:bg-[#963765] disabled:cursor-not-allowed disabled:opacity-40">{p.loading?"Préparation sécurisée…":p.method==="bank_transfer"?"Enregistrer ma demande de virement":<>Continuer vers {p.method==="fedapay"?"FedaPay":"PayPal"} <ArrowUpRight size={15}/></>}</button>
+          <p className="mt-3 flex items-center justify-center gap-2 text-center text-[9px] text-[#a196a1]"><LockKeyhole size={12}/> Vos informations de paiement sont protégées.</p>
+        </section>
+        <aside className="space-y-4">
+          <section className="rounded-3xl bg-[#211b22] p-6 text-white shadow-[0_18px_48px_rgba(30,20,28,.14)]"><p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/55">Récapitulatif</p><p className="mt-5 text-[11px] text-white/60">Montant à créditer</p><p className="mt-1 text-[34px] font-bold tracking-[-.05em]">{money(Number(p.amount)||0)}</p><div className="my-5 h-px bg-white/10"/><div className="flex justify-between gap-3 text-[11px]"><span className="text-white/55">Prestataire</span><span className="font-semibold">{methods.find(item=>item.id===p.method)?.title||"—"}</span></div><div className="mt-3 flex justify-between gap-3 text-[11px]"><span className="text-white/55">Compte</span><span className="max-w-[55%] truncate font-semibold">{p.fullName}</span></div><div className="mt-5 rounded-xl bg-white/10 p-3 text-[10px] leading-5 text-white/70">Aucun dépôt n’est ajouté au solde avant confirmation du paiement ou validation du virement.</div></section>
+          <section className="rounded-3xl border border-[#eee7ed] bg-white p-5"><h3 className="text-[13px] font-bold">Comment ça fonctionne ?</h3><div className="mt-4 space-y-4"><Step n="01" title="Choix du prestataire" detail="Sélectionnez FedaPay ou un autre moyen disponible."/><Step n="02" title="Paiement sécurisé" detail="Le règlement s’effectue sur la page officielle du prestataire."/><Step n="03" title="Confirmation" detail="Le portefeuille est crédité après vérification serveur du paiement."/></div></section>
+          <button type="button" onClick={p.onBack} className="w-full rounded-xl border border-[#e8e0e7] bg-white px-4 py-3 text-[11px] font-semibold text-[#766c76] hover:bg-[#faf7fa]">Annuler et revenir au tableau de bord</button>
+        </aside>
+      </form>
+    </main>
+  </div>;
+}
+
 function DepositPanel(p: AnyRow) {
   const providers = [
     { id: "fedapay", title: "FedaPay", detail: "Mobile Money et cartes en Afrique", mark: <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f4e8ef"/><path d="M9 23V9h14v4H14v2h7v4h-7v4z" fill="#b94d83"/></svg> },
