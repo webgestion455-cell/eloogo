@@ -35,7 +35,7 @@ function createInvesTradeClient() {
       autoRefreshToken: true,
       // This client alone consumes Google OAuth tokens on /investrade.
       detectSessionInUrl: typeof window !== "undefined"
-        && window.location.pathname.replace(/\\/+$/, "") === "/investrade",
+        && window.location.pathname.replace(/\/+$/, "") === "/investrade",
     },
   });
 }
