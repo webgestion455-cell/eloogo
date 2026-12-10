@@ -133,6 +133,14 @@ function InvesTradePage() {
       authEventReceived = true;
       setUser(session?.user ?? null);
       setAuthReady(true);
+      // The InvesTrade client has now consumed the OAuth callback. Remove
+      // credentials from the address bar and clear the cross-domain marker.
+      if (session && typeof window !== "undefined" && window.location.hash) {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.hash = "";
+        window.history.replaceState(window.history.state, "", cleanUrl);
+        document.cookie = "eloogo_investrade_oauth=; Domain=.eloogo.app; Path=/; Max-Age=0; SameSite=Lax; Secure";
+      }
     });
     const boot = async () => {
       const { data: sessionData, error } = await db.auth.getSession();
