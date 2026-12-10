@@ -10,6 +10,7 @@ import { invesTradeSupabase } from "@/integrations/supabase/investradeClient";
 import { OtpPanel } from "@/components/auth/OtpPanel";
 import { startInvesTradeEmailOtp, verifyInvesTradeEmailOtp } from "@/lib/otp.functions";
 import { createInvesTradeDepositCheckout, getInvesTradeDepositMethods } from "@/lib/payments.functions";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/investrade")({
   head: () => ({
@@ -121,7 +122,12 @@ function InvesTradePage() {
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
 
-  const notify = (kind: "success" | "error" | "info", text: string) => setNotice({ kind, text });
+  const notify = (kind: "success" | "error" | "info", text: string) => {
+    setNotice(null);
+    if (kind === "success") toast.success(text);
+    else if (kind === "error") toast.error(text);
+    else toast.info(text);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -456,7 +462,21 @@ function InvesTradePage() {
         return notify("error", "Ce moyen de paiement n’est pas encore activé dans les paramètres de paiement ElooGo.");
       } catch (error: any) {
         setLoading(false);
-        return notify("error", error?.message === "kyc_required" ? "Votre identité doit être vérifiée avant tout dépôt." : error?.message === "phone_required" ? "Ajoutez un numéro de téléphone valide à votre profil pour utiliser FedaPay." : "Le prestataire de paiement est momentanément indisponible. Réessayez.");
+        const code = String(error?.message || "");
+        const message = code === "kyc_required"
+          ? "Votre identité doit être vérifiée avant cette opération."
+          : code === "phone_required"
+            ? "Ajoutez un numéro de téléphone valide à votre profil pour utiliser FedaPay."
+            : code === "fedapay_region_unsupported"
+              ? "FedaPay n’est pas disponible pour le pays ou le numéro de téléphone renseigné."
+              : code === "exchange_rate_unavailable"
+                ? "Le taux de conversion USD/XOF est temporairement indisponible. Aucun paiement n’a été lancé."
+                : code === "fedapay_transaction_failed"
+                  ? "FedaPay a refusé la création de la transaction. Aucun paiement n’a été lancé."
+                  : code === "fedapay_token_failed"
+                    ? "La transaction a été créée, mais FedaPay n’a pas fourni le lien de paiement. Contactez l’assistance avant de réessayer."
+                    : "Le prestataire de paiement n’a pas pu démarrer la transaction. Aucun montant n’a été débité.";
+        return notify("error", message);
       }
     }
     const { error } = await db.from("investrade_deposit_requests").insert({
@@ -590,13 +610,11 @@ function InvesTradePage() {
           <div className="mt-8 border-t border-[#e8e6df] pt-5"><button onClick={async () => { await db.auth.signOut(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[12px] font-semibold text-[#68736c] transition hover:bg-rose-50 hover:text-rose-700"><LogOut size={16}/> Déconnexion</button><p className="mt-4 px-3 text-[9px] leading-5 text-[#a0a49b]">© {new Date().getFullYear()} ElooGo InvesTrade<br/>Services financiers soumis à disponibilité et autorisations.</p></div>
         </aside>
 
-        <main className="min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-9 lg:py-9">
+        <main className="min-w-0 px-4 pt-6 pb-24 sm:px-6 sm:py-8 lg:px-9 lg:py-9">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div><p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-[#9ba095]">INVESTRADE / {pageTitles[section].toUpperCase()}</p><h1 className="mt-2 text-[26px] font-bold tracking-[-.055em] sm:text-[32px]">{pageTitles[section]}</h1><p className="mt-1 text-[12px] text-[#818a80]">Bonjour {profile?.first_name || "et bienvenue"}, voici votre espace financier.</p></div>
             {section === "overview" && <div className="flex gap-2"><button onClick={() => setSection("activity")} className="hidden items-center gap-2 rounded-xl border border-[#e3e1d9] bg-white px-4 py-2.5 text-[11px] font-bold text-[#536258] sm:flex"><Activity size={14}/> Activité</button><button onClick={() => { setNotice(null); setSection("deposit"); }} className="flex items-center gap-2 rounded-xl bg-[#a13d72] px-4 py-3 text-[12px] font-bold text-white shadow-sm transition hover:bg-[#87305f]"><Plus size={16}/> Ajouter des fonds</button></div>}
           </div>
-
-          {notice && <div role="status" className={"mb-5 flex items-start gap-3 rounded-xl border px-4 py-3 text-xs " + (notice.kind === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : notice.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900")}><span className="mt-0.5">{notice.kind === "success" ? <Check size={15}/> : <CircleAlert size={15}/>}</span><span className="flex-1 leading-5">{notice.text}</span><button onClick={() => setNotice(null)}><X size={14}/></button></div>}
 
           {section === "overview" && <Overview profile={profile} balance={balance} available={available} reserved={reserved} ledger={ledger} deposits={deposits} withdrawals={withdrawals} orders={orders} balanceVisible={balanceVisible} setBalanceVisible={setBalanceVisible} onNavigate={setSection} />}
           {section === "portfolio" && <Portfolio balance={balance} ledger={ledger} orders={orders} />}
@@ -613,7 +631,21 @@ function InvesTradePage() {
           <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-[#e5e3dc] py-6 text-[9px] text-[#a0a49b]"><span>© {new Date().getFullYear()} ElooGo InvesTrade · Tous droits réservés</span><div className="flex gap-4"><a href="/terms" className="hover:text-[#526056]">Conditions</a><a href="/privacy" className="hover:text-[#526056]">Confidentialité</a><a href="mailto:support@eloogo.app" className="hover:text-[#526056]">Assistance</a></div></footer>
         </main>
       </div>
-      {loading && <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full bg-[#15231f] px-4 py-2.5 text-[11px] font-semibold text-white shadow-xl"><RefreshCw size={13} className="animate-spin"/> Traitement…</div>}
+      <nav aria-label="Navigation principale InvesTrade" className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e9e2e8] bg-white/95 px-1 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 shadow-[0_-8px_28px_rgba(35,24,33,0.08)] backdrop-blur lg:hidden">
+        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1">
+          {[
+            { id: "overview" as Section, label: "Accueil", icon: LayoutDashboard },
+            { id: "portfolio" as Section, label: "Portefeuille", icon: Wallet },
+            { id: "markets" as Section, label: "Marchés", icon: ChartNoAxesCombined },
+            { id: "deposit" as Section, label: "Dépôt", icon: ArrowDownLeft },
+            { id: "verification" as Section, label: "Identité", icon: Fingerprint },
+          ].map(item => <button key={item.id} type="button" onClick={() => { setSection(item.id); setMobileNav(false); setNotice(null); }} aria-current={section === item.id ? "page" : undefined} className={"flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[9px] font-semibold transition " + (section === item.id ? "bg-[#f8edf3] text-[#a13d72]" : "text-[#788078] hover:bg-[#f7f5f3]")}>
+            <item.icon size={18} strokeWidth={section === item.id ? 2.3 : 1.8}/>
+            <span className="truncate">{item.label}</span>
+          </button>)}
+        </div>
+      </nav>
+      {loading && <div className="fixed bottom-[84px] right-4 z-50 flex items-center gap-2 rounded-full bg-[#15231f] px-4 py-2.5 text-[11px] font-semibold text-white shadow-xl lg:bottom-4"><RefreshCw size={13} className="animate-spin"/> Traitement…</div>}
     </div>
   );
 }
