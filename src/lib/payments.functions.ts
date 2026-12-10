@@ -259,7 +259,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
       exchangeRate = rate;
       providerAmount = Math.round(data.amount * rate);
       if (!Number.isSafeInteger(providerAmount) || providerAmount <= 0) throw new Error("invalid_deposit_amount");
-      if (!profile.phone) throw new Error("phone_required");
+      if (!fedapayCustomer) throw new Error("phone_required");
     }
 
     const { data: request, error: insertError } = await db.from("investrade_deposit_requests").insert({
@@ -373,12 +373,11 @@ export const getInvesTradeDepositMethods = createServerFn({ method: "GET" })
     const { visibleMethods } = await import("./payment-visibility.server");
     const visible = await visibleMethods();
     const { data: profile } = await context.supabase.from("investrade_profiles").select("phone,country_code").eq("user_id", context.userId).maybeSingle();
-    const claimPhone = (context.claims as typeof context.claims & { phone?: string })?.phone;
-    const customerPhone = resolveFedaPayCustomerPhone(profile?.phone, profile?.country_code, claimPhone);
-    const fedapayCountries = ["BJ", "TG", "NE", "CI", "SN", "ML", "BF"];
+    // Provider visibility is a platform setting, not a profile-completeness test.
+    // Keep FedaPay visible whenever the existing merchant integration is enabled;
+    // validate the investor's phone/eligible country only when they start checkout.
     return {
-      fedapay: Boolean(visible.fedapay && process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]
-        && customerPhone && fedapayCountries.includes(customerPhone.country.toUpperCase())),
+      fedapay: Boolean(visible.fedapay && process.env["FEDAPAY_SECRET_KEY"] && process.env["FEDAPAY_WEBHOOK_SECRET"]),
       paypal: Boolean(process.env["PAYPAL_CLIENT_ID"] && process.env["PAYPAL_CLIENT_SECRET"]),
       bank_transfer: true,
     };
