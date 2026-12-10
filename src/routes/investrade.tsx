@@ -463,7 +463,7 @@ function InvesTradePage() {
       if (inserted.error) throw inserted.error;
       const profileUpdate = await db.from("investrade_profiles").update({ kyc_status: "submitted", updated_at: new Date().toISOString() }).eq("user_id", user.id);
       if (profileUpdate.error) throw profileUpdate.error;
-      setKycFile(null); setKycBackFile(null); setKycVideoFile(null); p.setKycOcrResult(null);
+      setKycFile(null); setKycBackFile(null); setKycVideoFile(null); setKycOcrResult(null);
       ["kyc-file", "kyc-back-file", "kyc-video-file"].forEach(id => { const input = document.getElementById(id) as HTMLInputElement | null; if (input) input.value = ""; });
       await loadWorkspace(user, true);
       notify("success", "Votre dossier complet a été transmis de manière sécurisée. Il attend le contrôle de conformité.");
@@ -966,7 +966,7 @@ function VerificationPanel(p: AnyRow) {
    const ctx=canvas.getContext("2d");if(!ctx)return;ctx.drawImage(video,0,0);
    canvas.toBlob(blob=>{if(!blob)return;const file=new File([blob],"investrade-"+cameraKind+"-"+Date.now()+".jpg",{type:"image/jpeg"});
      if(cameraKind==="front")p.setKycFile(file);else p.setKycBackFile(file);
-     void (async()=>{try{const worker=await createWorker("eng+fra");const result=await worker.recognize(file);p.setKycOcrResult({text:String(result.data.text||"").slice(0,6000),confidence:Number(result.data.confidence||0),engine:"Tesseract.js 7"});await worker.terminate();}catch{setKycOcrResult(null);}})();
+     void (async()=>{try{const worker=await createWorker("eng+fra");const result=await worker.recognize(file);p.setKycOcrResult({text:String(result.data.text||"").slice(0,6000),confidence:Number(result.data.confidence||0),engine:"Tesseract.js 7"});await worker.terminate();}catch{p.setKycOcrResult(null);}})();
      setQuality("Capture automatique réussie — lecture OCR en cours");stopCamera();
    },"image/jpeg",.94);
  };
