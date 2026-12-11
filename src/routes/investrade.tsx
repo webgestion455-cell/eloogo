@@ -540,7 +540,7 @@ function InvesTradePage() {
     setLoading(true);
     const { error } = await db.rpc("investrade_submit_withdrawal", { p_amount: amount, p_payout_method: withdrawMethod, p_payout_details: details });
     setLoading(false);
-    if (error) return notify("error", error.message);
+    if (error) return notify("error", "Cette opération n’a pas pu être effectuée. Veuillez réessayer.");
     await loadWorkspace(user, true);
     notify("success", "Votre demande de retrait a bien été reçue. Le montant correspondant est réservé pendant son traitement.");
     setSection("activity");
@@ -930,7 +930,43 @@ function DepositPanel(p: AnyRow) {
     </Panel>
   </div>;
 }
-function WithdrawPanel(p: AnyRow) { return <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]"><Panel title="Demande de retrait" subtitle="Les retraits sont limités au solde disponible confirmé"><div className="mb-5 rounded-xl bg-[#15231f] p-5 text-white"><p className="text-[10px] text-white/55">Montant disponible</p><p className="mt-2 text-3xl font-bold tracking-tight">{money(p.available)}</p></div><form onSubmit={p.onSubmit} className="space-y-4"><Field label="Montant à retirer (USD)"><input required type="number" min=".01" max={p.available} step=".01" value={p.amount} onChange={e => p.setAmount(e.target.value)} className={fieldClass}/></Field><Field label="Mode de versement"><select value={p.method} onChange={e => p.setMethod(e.target.value)} className={fieldClass}><option value="bank_transfer">Virement bancaire</option><option value="mobile_money">Mobile Money</option></select></Field><Field label="Coordonnées de réception (format JSON)"><textarea required value={p.details} onChange={e => p.setDetails(e.target.value)} rows={4} placeholder={'{"titulaire":"Nom complet","banque":"Banque","iban":"…"}'} className={fieldClass + " h-auto py-3 font-mono"}/></Field><button disabled={p.loading || p.profile?.kyc_status !== "verified" || p.available <= 0} className="w-full rounded-xl bg-[#15231f] py-3.5 text-[11px] font-bold text-white disabled:opacity-40">{p.loading ? "Envoi…" : "Soumettre la demande"}</button>{p.profile?.kyc_status !== "verified" && <p className="text-[10px] text-[#9a7b45]">Votre identité doit être vérifiée pour demander un retrait.</p>}</form></Panel><Panel title="Contrôles avant paiement" subtitle="Protection de votre solde"><div className="space-y-4"><StatusLine label="Solde comptable" status={p.available > 0 ? "verified" : "not_started"}/><StatusLine label="Identité vérifiée" status={p.profile?.kyc_status || "not_started"}/><StatusLine label="Contrôle manuel" status="under_review"/></div><p className="mt-6 text-[10px] leading-5 text-[#8d968c]">Le montant demandé est réservé pour éviter les demandes simultanées supérieures au solde. Le paiement n’est pas effectué automatiquement : il doit être exécuté et confirmé par l’équipe habilitée.</p></Panel></div>; }
+function WithdrawPanel(p: AnyRow) {
+  const [holder, setHolder] = useState("");
+  const [bank, setBank] = useState("");
+  const [account, setAccount] = useState("");
+  const [operator, setOperator] = useState("");
+  const [phone, setPhone] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const details = p.method === "mobile_money"
+      ? { titulaire: holder.trim(), operateur: operator.trim(), telephone: phone.trim() }
+      : { titulaire: holder.trim(), banque: bank.trim(), iban: account.trim() };
+    p.onSubmit(event, details);
+  };
+  return <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]">
+    <Panel title="Demande de retrait" subtitle="Votre demande sera traitée dans la limite du solde disponible">
+      <div className="mb-5 rounded-xl bg-[#15231f] p-5 text-white"><p className="text-[10px] text-white/55">Montant disponible</p><p className="mt-2 text-3xl font-bold tracking-tight">{money(p.available)}</p></div>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Montant à retirer (USD)"><input required type="number" min=".01" max={p.available} step=".01" value={p.amount} onChange={e => p.setAmount(e.target.value)} className={fieldClass}/></Field>
+        <Field label="Mode de versement"><select value={p.method} onChange={e => p.setMethod(e.target.value)} className={fieldClass}><option value="bank_transfer">Virement bancaire</option><option value="mobile_money">Mobile Money</option></select></Field>
+        <Field label="Nom complet du titulaire"><input required value={holder} onChange={e=>setHolder(e.target.value)} autoComplete="name" placeholder="Nom figurant sur le compte" className={fieldClass}/></Field>
+        {p.method === "mobile_money" ? <>
+          <Field label="Opérateur Mobile Money"><input required value={operator} onChange={e=>setOperator(e.target.value)} placeholder="Ex. : MTN, Moov, Airtel…" className={fieldClass}/></Field>
+          <Field label="Numéro de téléphone"><input required type="tel" value={phone} onChange={e=>setPhone(e.target.value)} autoComplete="tel" placeholder="Numéro associé au portefeuille" className={fieldClass}/></Field>
+        </> : <>
+          <Field label="Nom de la banque"><input required value={bank} onChange={e=>setBank(e.target.value)} placeholder="Banque bénéficiaire" className={fieldClass}/></Field>
+          <Field label="IBAN ou numéro de compte"><input required value={account} onChange={e=>setAccount(e.target.value)} autoComplete="off" placeholder="Coordonnées du compte bénéficiaire" className={fieldClass}/></Field>
+        </>}
+        <button disabled={p.loading || p.profile?.kyc_status !== "verified" || p.available <= 0} className="w-full rounded-xl bg-[#15231f] py-3.5 text-[11px] font-bold text-white disabled:opacity-40">{p.loading ? "Envoi en cours…" : "Envoyer ma demande"}</button>
+        {p.profile?.kyc_status !== "verified" && <p className="text-[10px] text-[#9a7b45]">La vérification de votre identité est nécessaire avant tout retrait.</p>}
+      </form>
+    </Panel>
+    <Panel title="Votre retrait en toute sécurité" subtitle="Suivi et protection de votre solde">
+      <div className="space-y-4"><StatusLine label="Solde disponible" status={p.available > 0 ? "verified" : "not_started"}/><StatusLine label="Identité vérifiée" status={p.profile?.kyc_status || "not_started"}/><StatusLine label="Examen de la demande" status="under_review"/></div>
+      <p className="mt-6 text-[10px] leading-5 text-[#8d968c]">Le montant demandé est réservé pendant l’examen de votre demande. Le versement est effectué après validation par notre équipe.</p>
+    </Panel>
+  </div>;
+}
 function Step(p: AnyRow) { return <div className="flex gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f0efe9] text-[9px] font-bold text-[#657469]">{p.n}</span><div><p className="text-[11px] font-bold">{p.title}</p><p className="mt-1 text-[10px] leading-5 text-[#969d93]">{p.detail}</p></div></div>; }
 function VerificationPanel(p: AnyRow) {
  const [step,setStep]=useState(()=>p.profile?.first_name&&p.profile?.last_name&&p.profile?.phone&&p.profile?.date_of_birth&&p.profile?.address?1:0);
