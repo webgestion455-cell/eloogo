@@ -236,7 +236,7 @@ function InvesTradePage() {
       setOrders(orderResult.data || []);
       setKycRows(kycResult.data || []);
     } catch (error: any) {
-      notify("error", error?.message || "Impossible de charger votre espace.");
+      notify("error", "Votre espace n’a pas pu être actualisé. Veuillez réessayer.");
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -384,11 +384,11 @@ function InvesTradePage() {
             country_code: authCountry, onboarding_completed: true, risk_profile: "balanced",
           }, { onConflict: "user_id" });
           if (saved.error) throw saved.error;
-          notify("success", "Adresse vérifiée. Votre compte InvesTrade est créé.");
+          notify("success", "Votre adresse e-mail est confirmée. Votre compte InvesTrade est prêt.");
         } else notify("success", "Code validé. Vous êtes connecté à votre espace investisseur.");
         setOtpRequested(false); setAuthOtp("");
       }
-    } catch (error: any) { notify("error", error?.message || "La validation n’a pas abouti."); }
+    } catch (error: any) { notify("error", "La validation n’a pas abouti. Vérifiez le code reçu puis réessayez."); }
     finally { setAuthBusy(false); }
   }
 
@@ -407,7 +407,7 @@ function InvesTradePage() {
       } });
       if (!result.ok) throw new Error(result.reason === "rate_limited" ? "Veuillez patienter avant de demander un nouveau code." : "Impossible de renvoyer le code.");
       notify("success", "Un nouveau code ElooGo vient d’être envoyé.");
-    } catch (error: any) { notify("error", error?.message || "Le renvoi du code a échoué."); }
+    } catch (error: any) { notify("error", "Le nouveau code n’a pas pu être envoyé. Veuillez réessayer."); }
     finally { setAuthBusy(false); }
   }
 
@@ -421,7 +421,7 @@ function InvesTradePage() {
       if (error) throw error;
     } catch (error: any) {
       document.cookie = "eloogo_investrade_oauth=; Domain=.eloogo.app; Path=/; Max-Age=0; SameSite=Lax; Secure";
-      notify("error", error?.message || "La connexion Google n’a pas abouti.");
+      notify("error", "La connexion avec Google n’a pas abouti. Veuillez réessayer.");
       setAuthBusy(false);
     }
   }
@@ -482,7 +482,7 @@ function InvesTradePage() {
       ["kyc-file", "kyc-back-file", "kyc-video-file"].forEach(id => { const input = document.getElementById(id) as HTMLInputElement | null; if (input) input.value = ""; });
       await loadWorkspace(user, true);
       notify("success", "Votre dossier complet a été transmis de manière sécurisée. Il attend le contrôle de conformité.");
-    } catch (error: any) { notify("error", error?.message || "Échec de l’envoi du dossier."); }
+    } catch (error: any) { notify("error", "Votre dossier n’a pas pu être transmis. Veuillez réessayer."); }
     finally { setLoading(false); }
   }
 
@@ -815,8 +815,8 @@ function AuthScreen(props: AnyRow) {
           msg={props.notice?.text}
           title="Vérifiez votre adresse e-mail"
           description="Saisissez le code à 4 chiffres envoyé à"
-          successTitle="Adresse vérifiée"
-          successDescription="Ouverture de votre espace InvesTrade…"
+          successTitle="Adresse e-mail confirmée"
+          successDescription="Ouverture de votre espace investisseur…"
           onComplete={props.onVerify}
           onResend={props.onResend}
           onBack={props.onBack}
