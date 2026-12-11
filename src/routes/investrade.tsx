@@ -136,6 +136,22 @@ function InvesTradePage() {
   };
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentStatus = params.get("payment_status");
+    if (!paymentStatus) return;
+    setSection("deposit");
+    if (paymentStatus === "success") notify("success", "FedaPay confirme le paiement. La confirmation comptable de votre dépôt est en cours.");
+    else if (paymentStatus === "cancelled") notify("info", "Paiement annulé. Votre dépôt n’a pas été crédité ; vous pouvez reprendre depuis cette section.");
+    else if (paymentStatus === "failed") notify("error", "Le paiement a échoué. Votre dépôt reste non crédité ; vous pouvez réessayer depuis cette section.");
+    else notify("info", "Paiement en attente de confirmation. Votre dépôt sera actualisé après validation du prestataire.");
+    params.delete("payment_status");
+    params.delete("payment_provider");
+    params.delete("payment_reference");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", window.location.pathname + (query ? `?${query}` : "") + window.location.hash);
+  }, []);
+
+  useEffect(() => {
     let alive = true;
     // Subscribe before reading the initial session. If sign-in completes while
     // getSession() is still resolving, never let that older snapshot overwrite
