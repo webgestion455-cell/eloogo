@@ -5,7 +5,7 @@ import { invesTradeSupabase } from "@/integrations/supabase/investradeClient";
 import { AdminPanel } from "./investrade";
 
 export const Route = createFileRoute("/investrade/admin")({
-  head: () => ({ meta: [{ title: "Administration InvesTrade | ElooGo" }] }),
+  head: () => ({ meta: [{ title: "InvesTrade — Administration | ElooGo" }] }),
   component: InvesTradeAdminPage,
 });
 
@@ -59,14 +59,14 @@ function InvesTradeAdminPage() {
         setAllowed(membership);
         if (membership) await loadQueues();
       } catch (error: any) {
-        if (alive) setMessage(error?.message || "Impossible de vérifier les droits d’administration.");
+        if (alive) setMessage("La vérification des autorisations n’a pas abouti. Veuillez actualiser la page ou contacter l’assistance.");
       }
     })();
     return () => { alive = false; };
   }, [user?.id]);
 
   async function adminAction(kind: "deposit" | "withdrawal" | "kyc" | "order", id: string, status: string) {
-    const note = window.prompt("Note interne (facultative) :") || null;
+    const note = null;
     setBusyId(id); setMessage("");
     const fn = kind === "deposit" ? "investrade_admin_review_deposit"
       : kind === "withdrawal" ? "investrade_admin_review_withdrawal"
@@ -74,30 +74,30 @@ function InvesTradeAdminPage() {
     const arg = kind === "kyc" ? "p_submission_id" : kind === "order" ? "p_order_id" : "p_request_id";
     const { error } = await db.rpc(fn, { [arg]: id, p_status: status, p_note: note });
     setBusyId(null);
-    if (error) { setMessage(error.message); return; }
+    if (error) { setMessage("La décision n’a pas pu être enregistrée. Veuillez réessayer."); return; }
     await loadQueues();
     setMessage("La décision a été enregistrée.");
   }
 
   async function openDocument(path: string) {
     const { data, error } = await db.storage.from("investrade-kyc").createSignedUrl(path, 300);
-    if (error) { setMessage(error.message); return; }
+    if (error) { setMessage("Le document ne peut pas être ouvert pour le moment. Veuillez réessayer."); return; }
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   if (!ready) return <div className="investrade-premium flex min-h-screen items-center justify-center"><RefreshCw size={17} className="animate-spin"/> <span className="ml-2 text-sm">Vérification sécurisée…</span></div>;
-  if (!user) return <div className="investrade-premium flex min-h-screen items-center justify-center px-5"><div className="max-w-md text-center"><ShieldCheck size={32} className="mx-auto text-[#b94d83]"/><h1 className="mt-4 text-xl font-bold">Administration InvesTrade</h1><p className="mt-2 text-sm text-slate-500">Connectez-vous à votre compte habilité pour accéder au backoffice.</p><a href="/investrade" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3 text-sm font-semibold text-white">Accéder à InvesTrade</a></div></div>;
-  if (!allowed) return <div className="investrade-premium flex min-h-screen items-center justify-center px-5"><div className="max-w-md text-center"><ShieldCheck size={32} className="mx-auto text-[#b94d83]"/><h1 className="mt-4 text-xl font-bold">Accès administrateur requis</h1><p className="mt-2 text-sm text-slate-500">Ce compte ne possède pas de rôle administrateur InvesTrade. Les rôles du backoffice ElooGo ne donnent pas automatiquement accès à cet espace.</p><a href="/investrade" className="mt-5 inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold"><ArrowLeft size={15}/> Retour à mon espace</a></div></div>;
+  if (!user) return <div className="investrade-premium flex min-h-screen items-center justify-center px-5"><div className="max-w-md text-center"><ShieldCheck size={32} className="mx-auto text-[#b94d83]"/><h1 className="mt-4 text-xl font-bold">Administration InvesTrade</h1><p className="mt-2 text-sm text-slate-500">Connectez-vous avec votre compte autorisé pour accéder à cet espace.</p><a href="/investrade" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#b94d83] px-5 py-3 text-sm font-semibold text-white">Accéder à InvesTrade</a></div></div>;
+  if (!allowed) return <div className="investrade-premium flex min-h-screen items-center justify-center px-5"><div className="max-w-md text-center"><ShieldCheck size={32} className="mx-auto text-[#b94d83]"/><h1 className="mt-4 text-xl font-bold">Accès administrateur requis</h1><p className="mt-2 text-sm text-slate-500">Votre compte ne dispose pas des autorisations nécessaires pour accéder à cet espace.</p><a href="/investrade" className="mt-5 inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold"><ArrowLeft size={15}/> Retour à mon espace</a></div></div>;
 
   return <div className="investrade-premium min-h-screen bg-[#fbf9fb] text-[#211b22]">
     <header className="sticky top-0 z-40 border-b border-[#eee5ec] bg-white/95 backdrop-blur">
       <div className="mx-auto flex min-h-[66px] max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-7">
-        <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#211b22] text-[#f1b7d1]"><BriefcaseBusiness size={19}/></span><div className="min-w-0"><p className="truncate text-sm font-bold">InvesTrade</p><p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#a17a91]">Console administrateur</p></div></div>
+        <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#211b22] text-[#f1b7d1]"><BriefcaseBusiness size={19}/></span><div className="min-w-0"><p className="truncate text-sm font-bold">InvesTrade</p><p className="text-[9px] font-bold uppercase tracking-[.18em] text-[#a17a91]">Administration InvesTrade</p></div></div>
         <div className="flex items-center gap-3"><span className="hidden max-w-[220px] truncate text-xs text-slate-500 sm:block">{user.email}</span><a href="/investrade" className="inline-flex items-center gap-2 rounded-lg border border-[#eee5ec] px-3 py-2 text-xs font-semibold"><ArrowLeft size={14}/> Espace client</a><button onClick={() => void db.auth.signOut()} aria-label="Déconnexion" className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"><LogOut size={17}/></button></div>
       </div>
     </header>
     <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9">
-      <div className="mb-7"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#a17a91]">Backoffice indépendant</p><h1 className="mt-2 text-2xl font-bold tracking-tight">Gestion InvesTrade</h1><p className="mt-1 text-xs text-slate-500">Traitement des vérifications, dépôts, retraits et instructions. Aucun accès aux données métier du SaaS ElooGo.</p></div>
+      <div className="mb-7"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#a17a91]">Espace réservé à l’équipe habilitée</p><h1 className="mt-2 text-2xl font-bold tracking-tight">Gestion InvesTrade</h1><p className="mt-1 text-xs text-slate-500">Suivi et traitement des vérifications d’identité, des dépôts, des retraits et des demandes d’investissement.</p></div>
       {message && <div role="status" className="mb-5 rounded-xl border border-[#f0dce8] bg-[#fff7fb] px-4 py-3 text-xs text-[#68495b]">{message}</div>}
       <AdminPanel queues={queues} busyId={busyId} onAction={adminAction} openDocument={openDocument}/>
     </main>
