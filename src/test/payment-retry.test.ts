@@ -14,6 +14,11 @@ describe("payment retry destinations", () => {
     expect(safePaymentRetryPath("/app/my-live/live-messages")).toBe("/app/my-live/live-messages");
   });
 
+  it("accepts InvesTrade deposit section as a payment return destination", () => {
+    expect(safePaymentRetryPath("/investrade?view=deposit")).toBe("/investrade?view=deposit");
+    expect(safePaymentRetryPath("/investrade")).toBe("/investrade");
+  });
+
   it("rejects external URLs, protocol-relative URLs and unknown destinations", () => {
     expect(safePaymentRetryPath("https://evil.example")).toBeNull();
     expect(safePaymentRetryPath("//evil.example")).toBeNull();
