@@ -345,7 +345,7 @@ export const createInvesTradeDepositCheckout = createServerFn({ method: "POST" }
         body: JSON.stringify({
           description: "InvesTrade investor deposit",
           amount: providerAmount, currency: { iso: "XOF" }, items: 1,
-          callback_url: `${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent("/investrade")}`,
+          callback_url: `${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent("/investrade?view=deposit")}`,
           customer: { email, firstname: "InvesTrade", lastname: "Investor", phone_number: phoneNumber },
           custom_metadata: {
             type: "investrade_deposit", request_id: request.id, user_id: userId,
