@@ -70,7 +70,7 @@ export const createLiveMessageCheckout = createServerFn({ method: "POST" })
  try {
   response=await fetch(`${base}/v1/transactions`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(15000),body:JSON.stringify({
    description:`ElooGo Live — ${data.quantity} messages`,items:1,amount:total,currency:{iso:"XOF"},
-   callback_url:`${origin}/app/${tenant.slug}/billing?live_messages=return`,
+   callback_url:`${origin}/api/public/fedapay-return?retry_to=${encodeURIComponent(`/app/${tenant.slug}/live-messages`)}`,
    customer:{email,firstname:"Client",lastname:"ElooGo",phone_number:phone},
    custom_metadata:{type:"live_chat_messages",tenant_id:tenant.id,purchase_id:purchase.id,quantity:data.quantity,amount:total,currency:"XOF"}
   })});
