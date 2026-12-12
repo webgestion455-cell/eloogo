@@ -864,7 +864,7 @@ function Markets(p: AnyRow) {
   const [marketError, setMarketError] = useState("");
   const categories = ["Tous", "Crypto", "Devises", "ETF", "Actions", "Indices", "Matières premières", "Obligations"];
   const currencies = ["USD", "XOF", "EUR", "GBP", "CHF", "JPY", "CAD", "AUD", "CNY", "USDT", "BTC"];
-  const assets = [
+  const assets: AnyRow[] = [
     {name:"Bitcoin",symbol:"BTC",type:"Crypto",id:"bitcoin"},
     {name:"Ethereum",symbol:"ETH",type:"Crypto",id:"ethereum"},
     {name:"Tether",symbol:"USDT",type:"Crypto",id:"tether"},
