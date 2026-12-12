@@ -854,7 +854,102 @@ function Overview(p: AnyRow) {
 function Quick(p: AnyRow) { return <button onClick={p.onClick} className="flex w-full items-center gap-3 rounded-xl border border-[#eeede7] p-3 text-left hover:bg-[#faf9f6]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f0efe9] text-[#657469]"><p.icon size={16}/></span><span className="min-w-0 flex-1"><span className="block text-[10px] font-bold">{p.title}</span><span className="mt-1 block text-[9px] text-[#9ba197]">{p.desc}</span></span><ArrowUpRight size={14} className="text-[#a2a79e]"/></button>; }
 function StatusLine(p: AnyRow) { return <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-[#68746a]">{p.label}</span><span className="flex items-center gap-2"><span className="text-[9px] text-[#a0a69e]">{p.detail}</span><Pill status={p.status}/></span></div>; }
 function Portfolio(p: AnyRow) { return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-3"><Metric label="Solde comptable" value={money(p.balance)} note="Mouvements confirmés" icon={Wallet}/><Metric label="Positions ouvertes" value="0" note="Aucune exécution confirmée" icon={BriefcaseBusiness}/><Metric label="Valeur de marché" value="—" note="Données de marché indisponibles" icon={TrendingUp}/></div><Panel title="Répartition du portefeuille" subtitle="Le détail de vos positions apparaîtra dès que des opérations seront confirmées"><EmptyPanel title="Aucun actif en portefeuille" detail="Les actifs, quantités et valorisations apparaîtront ici après confirmation de vos opérations."/></Panel><Panel title="Grand livre du compte" subtitle="Mouvements confirmés, crédités et débités"><ActivityTable rows={p.ledger}/></Panel></div>; }
-function Markets(p: AnyRow) { return <div className="space-y-4"><div className="rounded-2xl bg-[#15231f] p-6 text-white sm:p-8"><span className="text-[9px] font-bold uppercase tracking-[.2em] text-[#e2c58e]">Univers d’investissement</span><h2 className="mt-3 max-w-xl text-2xl font-semibold tracking-[-.04em] sm:text-3xl">Découvrez les possibilités d’investissement proposées par InvesTrade.</h2><p className="mt-3 max-w-2xl text-[11px] leading-6 text-white/55">Les informations de marché et les services de négociation ne sont pas disponibles pour le moment. Les données publiées seront accessibles dès leur validation.</p></div><Panel title="Instruments disponibles" subtitle="Consultez les instruments proposés"><div className="flex items-center gap-2 rounded-xl border border-[#e4e2da] px-3"><Search size={15} className="text-[#98a096]"/><input value={p.searchTerm} onChange={e => p.setSearchTerm(e.target.value)} placeholder="Rechercher un symbole ou un instrument…" className="h-11 flex-1 bg-transparent text-xs outline-none"/></div><div className="mt-4"><EmptyPanel title="Service de marché momentanément indisponible" detail="La consultation des instruments et la négociation seront accessibles dès la mise en service de ces services."/></div></Panel><Panel title="Créer une demande" subtitle="Demande soumise à examen"><button onClick={p.onCreate} disabled={!p.verified} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15}/> Créer une demande d’investissement</button>{!p.verified && <p className="mt-3 text-[10px] text-[#9a7b45]">La vérification de votre identité est nécessaire pour continuer.</p>}</Panel></div>; }
+function Markets(p: AnyRow) {
+  const [category, setCategory] = useState("Tous");
+  const [currency, setCurrency] = useState("USD");
+  const [rates, setRates] = useState<Record<string, number>>({ USD: 1 });
+  const [crypto, setCrypto] = useState<Record<string, Record<string, number>>>({});
+  const [marketLoading, setMarketLoading] = useState(true);
+  const [marketUpdated, setMarketUpdated] = useState<string | null>(null);
+  const [marketError, setMarketError] = useState("");
+  const categories = ["Tous", "Crypto", "Devises", "ETF", "Actions", "Indices", "Matières premières", "Obligations"];
+  const currencies = ["USD", "XOF", "EUR", "GBP", "CHF", "JPY", "CAD", "AUD", "CNY", "USDT", "BTC"];
+  const assets = [
+    {name:"Bitcoin",symbol:"BTC",type:"Crypto",id:"bitcoin"},
+    {name:"Ethereum",symbol:"ETH",type:"Crypto",id:"ethereum"},
+    {name:"Tether",symbol:"USDT",type:"Crypto",id:"tether"},
+    {name:"Solana",symbol:"SOL",type:"Crypto",id:"solana"},
+    {name:"BNB",symbol:"BNB",type:"Crypto",id:"binancecoin"},
+    {name:"USD / XOF",symbol:"USD/XOF",type:"Devises",pair:"XOF"},
+    {name:"EUR / USD",symbol:"EUR/USD",type:"Devises",pair:"EUR"},
+    {name:"GBP / USD",symbol:"GBP/USD",type:"Devises",pair:"GBP"},
+    {name:"USD / JPY",symbol:"USD/JPY",type:"Devises",pair:"JPY"},
+    {name:"S&P 500 ETF",symbol:"SPY",type:"ETF"},
+    {name:"Nasdaq 100 ETF",symbol:"QQQ",type:"ETF"},
+    {name:"Vanguard Total Stock Market",symbol:"VTI",type:"ETF"},
+    {name:"iShares Core MSCI World",symbol:"IWDA",type:"ETF"},
+    {name:"Apple",symbol:"AAPL",type:"Actions"},
+    {name:"Microsoft",symbol:"MSFT",type:"Actions"},
+    {name:"NVIDIA",symbol:"NVDA",type:"Actions"},
+    {name:"Amazon",symbol:"AMZN",type:"Actions"},
+    {name:"S&P 500",symbol:"SPX",type:"Indices"},
+    {name:"Nasdaq Composite",symbol:"IXIC",type:"Indices"},
+    {name:"Or",symbol:"XAU",type:"Matières premières"},
+    {name:"Argent",symbol:"XAG",type:"Matières premières"},
+    {name:"Pétrole WTI",symbol:"WTI",type:"Matières premières"},
+    {name:"Obligations américaines 10 ans",symbol:"US10Y",type:"Obligations"},
+  ];
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setMarketLoading(true); setMarketError("");
+      const [fxResult, cryptoResult] = await Promise.allSettled([
+        fetch("https://open.er-api.com/v6/latest/USD").then(r => { if(!r.ok) throw new Error("FX"); return r.json(); }),
+        fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether,solana,binancecoin&vs_currencies=usd,eur,gbp,chf,jpy,cad,aud").then(r => { if(!r.ok) throw new Error("Crypto"); return r.json(); }),
+      ]);
+      if (!active) return;
+      if (fxResult.status === "fulfilled" && fxResult.value?.result === "success") setRates({ USD:1, ...(fxResult.value.rates || {}) });
+      if (cryptoResult.status === "fulfilled") setCrypto(cryptoResult.value || {});
+      if (fxResult.status === "rejected" && cryptoResult.status === "rejected") setMarketError("Les flux de marché sont momentanément inaccessibles. Réessayez dans quelques instants.");
+      setMarketUpdated(new Date().toISOString()); setMarketLoading(false);
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 60000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  const rate = rates[currency] || (currency === "USDT" ? 1 : currency === "BTC" ? 0 : 1);
+  const format = (value: number | null) => value === null || !Number.isFinite(value) ? "—" : new Intl.NumberFormat("fr-FR",{style:"currency",currency:currency==="USDT"?"USD":currency==="BTC"?"USD":currency,maximumFractionDigits:value*rate<1?6:2}).format(value*rate) + (currency==="USDT"?" USDT":currency==="BTC"?" USD":"");
+  const visible = assets.filter(a => (category==="Tous" || a.type===category) && (a.name+" "+a.symbol).toLowerCase().includes(p.searchTerm.trim().toLowerCase()));
+  const quote = (asset: AnyRow): number | null => {
+    if (asset.type === "Crypto") {
+      const item = crypto[asset.id];
+      const sourceCurrency = currency === "USDT" || currency === "BTC" || !item?.[currency.toLowerCase()] ? "usd" : currency.toLowerCase();
+      const value = item?.[sourceCurrency];
+      return typeof value === "number" ? (currency==="BTC" ? value / (crypto.bitcoin?.usd || 1) : value) : null;
+    }
+    if (asset.type === "Devises" && asset.pair) {
+      if (asset.symbol === "USD / XOF") return rates.XOF || null;
+      if (asset.symbol === "EUR / USD") return rates.USD && rates.EUR ? rates.USD / rates.EUR : null;
+      if (asset.symbol === "GBP / USD") return rates.USD && rates.GBP ? rates.USD / rates.GBP : null;
+      if (asset.symbol === "USD / JPY") return rates.JPY || null;
+    }
+    return null;
+  };
+  return <div className="space-y-4">
+    <div className="rounded-2xl bg-[#15231f] p-6 text-white sm:p-8">
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><span className="text-[9px] font-bold uppercase tracking-[.2em] text-[#e2c58e]">Marchés internationaux</span><h2 className="mt-3 max-w-xl text-2xl font-semibold tracking-[-.04em] sm:text-3xl">Un univers d’investissement ouvert sur le monde.</h2><p className="mt-3 max-w-2xl text-[11px] leading-6 text-white/60">Cryptomonnaies, devises, ETF, actions, indices, matières premières et obligations réunis dans un seul espace.</p></div><div className="min-w-[145px]"><label className="mb-2 block text-[9px] font-semibold uppercase tracking-wider text-white/55">Devise d’affichage</label><select value={currency} onChange={e=>setCurrency(e.target.value)} className="h-10 w-full rounded-xl border border-white/15 bg-white/10 px-3 text-xs text-white outline-none">{currencies.map(c=><option key={c} value={c} className="text-[#17211f]">{c}</option>)}</select></div></div>
+      <div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Devises disponibles</p><p className="mt-1 text-lg font-bold">XOF · USD · EUR · GBP</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Actifs numériques</p><p className="mt-1 text-lg font-bold">BTC · ETH · USDT · SOL</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Univers traditionnels</p><p className="mt-1 text-lg font-bold">ETF · Actions · Indices</p></div></div>
+    </div>
+    <Panel title="Vue des marchés" subtitle={marketUpdated ? "Dernière actualisation : "+dateLabel(marketUpdated) : "Chargement des données de marché"}>
+      <div className="flex flex-col gap-3 sm:flex-row"><div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e4e2da] px-3"><Search size={15} className="text-[#98a096]"/><input value={p.searchTerm} onChange={e=>p.setSearchTerm(e.target.value)} placeholder="Rechercher un actif, un symbole…" className="h-11 min-w-0 flex-1 bg-transparent text-xs outline-none"/></div><button type="button" onClick={()=>{setMarketLoading(true);setMarketError("");Promise.allSettled([fetch("https://open.er-api.com/v6/latest/USD").then(r=>r.json()),fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether,solana,binancecoin&vs_currencies=usd,eur,gbp,chf,jpy,cad,aud").then(r=>r.json())]).then(([fx,coins])=>{if(fx.status==="fulfilled"&&fx.value?.result==="success")setRates({USD:1,...fx.value.rates});if(coins.status==="fulfilled")setCrypto(coins.value||{});setMarketUpdated(new Date().toISOString());setMarketLoading(false);});}} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e4e2da] px-4 text-[10px] font-bold text-[#526056]"><RefreshCw size={14} className={marketLoading?"animate-spin":""}/> Actualiser</button></div>
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-2">{categories.map(c=><button key={c} type="button" onClick={()=>setCategory(c)} className={"shrink-0 rounded-full px-3.5 py-2 text-[10px] font-bold "+(category===c?"bg-[#15231f] text-white":"bg-[#f4f3ef] text-[#68736c] hover:bg-[#ebe9e2]")}>{c}</button>)}</div>
+      {marketError && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[10px] text-amber-800">{marketError}</p>}
+      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[580px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Actif</th><th>Catégorie</th><th>Cotation indicative</th><th>Source</th><th></th></tr></thead><tbody>{visible.map(a=>{const value=quote(a);const live=a.type==="Crypto"&&value!==null || a.type==="Devises"&&value!==null;return <tr key={a.symbol} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3"><p className="font-bold text-[#27352c]">{a.name}</p><p className="mt-0.5 text-[9px] text-[#9ba197]">{a.symbol}</p></td><td className="text-[#788078]">{a.type}</td><td className="font-semibold tabular-nums">{live?format(value):"Cours non disponible"}</td><td><span className={"rounded-full px-2 py-1 text-[8px] font-bold "+(live?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{live?(a.type==="Crypto"?"CoinGecko":"Taux FX"):"Flux à connecter"}</span></td><td className="text-right"><button type="button" onClick={()=>{p.setName(a.name);p.setSymbol(a.symbol);p.onCreate();}} className="rounded-lg border border-[#e5e3dc] px-3 py-2 text-[9px] font-bold text-[#526056] hover:bg-[#f8f7f3]">Détails</button></td></tr>})}</tbody></table>{!visible.length&&<p className="py-8 text-center text-xs text-[#9ba197]">Aucun actif ne correspond à votre recherche.</p>}</div>
+      <p className="mt-4 text-[9px] leading-5 text-[#9ba197]">Les cours crypto et taux de change sont indicatifs et actualisés périodiquement. Les cotations ETF, actions, indices, matières premières et obligations nécessitent un flux de marché sous licence avant publication. Aucun prix manquant n’est remplacé par une estimation.</p>
+    </Panel>
+    <Panel title="Convertisseur de devises" subtitle="Conversion indicative à partir des taux de change disponibles"><CurrencyConverter rates={rates}/></Panel>
+    <Panel title="Accéder à un investissement" subtitle="Les demandes restent soumises aux contrôles requis et à la disponibilité d’un intermédiaire d’exécution"><button onClick={p.onCreate} disabled={!p.verified} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15}/> Préparer une demande d’investissement</button>{!p.verified && <p className="mt-3 text-[10px] text-[#9a7b45]">La vérification de votre identité est nécessaire pour continuer.</p>}</Panel>
+  </div>;
+}
+function CurrencyConverter({ rates }: { rates: Record<string,number> }) {
+  const [amount,setAmount]=useState("100");
+  const [from,setFrom]=useState("USD");
+  const [to,setTo]=useState("XOF");
+  const codes=["USD","XOF","EUR","GBP","CHF","JPY","CAD","AUD","CNY"];
+  const value=Number(amount);
+  const converted=Number.isFinite(value)&&rates[from]&&rates[to]?value/rates[from]*rates[to]:null;
+  return <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"><Field label="Montant"><input type="number" min="0" step="any" value={amount} onChange={e=>setAmount(e.target.value)} className={fieldClass}/></Field><Field label="Devises"><div className="flex gap-2"><select value={from} onChange={e=>setFrom(e.target.value)} className={fieldClass}>{codes.map(c=><option key={c}>{c}</option>)}</select><select value={to} onChange={e=>setTo(e.target.value)} className={fieldClass}>{codes.map(c=><option key={c}>{c}</option>)}</select></div></Field><div className="rounded-xl bg-[#f5f4ef] px-4 py-3"><p className="text-[9px] text-[#8d968d]">Montant converti</p><p className="mt-1 text-sm font-bold text-[#26352c]">{converted===null?"—":new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2}).format(converted)+" "+to}</p></div></div>;
+}
 function Orders(p: AnyRow) { return <div className="space-y-4"><Panel title="Nouvelle demande d’investissement" subtitle="Chaque demande est reçue puis examinée avant toute opération éventuelle"><form onSubmit={p.onSubmit} className="grid gap-4 md:grid-cols-2"><Field label="Nom de l’instrument"><input required value={p.name} onChange={e=>p.setName(e.target.value)} placeholder="Nom de l’actif ou du fonds" className={fieldClass}/></Field><Field label="Symbole"><input required value={p.symbol} onChange={e=>p.setSymbol(e.target.value)} placeholder="Ex. : symbole officiel" className={fieldClass}/></Field><Field label="Type d’opération"><select value={p.side} onChange={e=>p.setSide(e.target.value)} className={fieldClass}><option value="buy">Achat</option><option value="sell">Vente</option></select></Field><Field label="Modalité souhaitée"><select value={p.type} onChange={e=>p.setType(e.target.value)} className={fieldClass}><option value="market">Au marché (indicatif)</option><option value="limit">À cours limité</option></select></Field><Field label="Quantité"><input required type="number" min="0.00000001" step="any" value={p.quantity} onChange={e=>p.setQuantity(e.target.value)} className={fieldClass}/></Field>{p.type==="limit" && <Field label="Prix limite indicatif (USD)"><input required type="number" min="0.00000001" step="any" value={p.limitPrice} onChange={e=>p.setLimitPrice(e.target.value)} className={fieldClass}/></Field>}<div className="md:col-span-2 rounded-xl border border-[#e9e2d2] bg-[#fbf8f0] p-4 text-[10px] leading-5 text-[#796744]">Cette demande sera examinée par notre équipe. Elle ne constitue pas un ordre de bourse et ne déclenche aucune transaction. Toute opération réelle dépendra de la disponibilité d’un service de négociation autorisé.</div><label className="flex items-start gap-2 text-[10px] leading-5 text-[#657166] md:col-span-2"><input type="checkbox" checked={p.accepted} onChange={e=>p.setAccepted(e.target.checked)} className="mt-0.5"/> Je comprends que ma demande doit être examinée et qu’aucun rendement n’est garanti.</label><div className="md:col-span-2"><button disabled={p.loading || !p.verified} className="w-full rounded-xl bg-[#15231f] py-3.5 text-[11px] font-bold text-white disabled:opacity-40">{p.loading?"Transmission…":"Envoyer ma demande"}</button>{!p.verified && <p className="mt-2 text-[10px] text-[#9a7b45]">Vérifiez votre identité pour accéder à ce parcours.</p>}</div></form></Panel><Panel title="Mes demandes" subtitle="Suivi de vos demandes"><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Instrument</th><th>Type</th><th>Quantité</th><th>Date</th><th>Statut</th></tr></thead><tbody>{p.orders.map((r: AnyRow) => <tr key={r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-4"><b>{r.instrument_symbol}</b><span className="ml-2 text-[#929a90]">{r.instrument_name}</span></td><td>{r.side==="buy"?"Achat":"Vente"} · {r.order_type==="limit"?"Limite":"Marché"}</td><td>{r.quantity}</td><td>{dateLabel(r.created_at)}</td><td><Pill status={r.status}/></td></tr>)}</tbody></table>{!p.orders.length && <p className="py-7 text-center text-[10px] text-[#9ba197]">Aucune instruction enregistrée.</p>}</div></Panel></div>; }
 function ActivityPanel(p: AnyRow) { return <Panel title="Historique complet" subtitle="Dépôts, retraits, instructions et écritures du compte"><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Opération</th><th>Référence</th><th>Montant</th><th>Date</th><th>Statut</th></tr></thead><tbody>{p.rows.map((r: AnyRow) => <tr key={r.kind + r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-4 font-bold">{r.kind}</td><td className="font-mono text-[#8d968c]">{String(r.reference).slice(0,8).toUpperCase()}</td><td>{r.amountSigned === null ? "—" : money(r.amountSigned)}</td><td>{dateLabel(r.created_at)}</td><td><Pill status={r.status}/></td></tr>)}</tbody></table>{!p.rows.length && <EmptyPanel title="Aucune activité enregistrée" detail="Vos demandes et mouvements seront visibles dans cet historique."/ >}</div></Panel>; }
 function ActivityTable(p: AnyRow) { return <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Libellé</th><th>Type</th><th>Montant</th><th>Date</th></tr></thead><tbody>{p.rows.map((r: AnyRow) => <tr key={r.id} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3">{r.description || r.reference_type}</td><td>{r.entry_type === "credit" ? "Crédit" : r.entry_type === "debit" ? "Débit" : "Opération"}</td><td>{money(r.amount)}</td><td>{dateLabel(r.created_at)}</td></tr>)}</tbody></table>{!p.rows.length && <p className="py-8 text-center text-[10px] text-[#9ba197]">Aucun mouvement comptable.</p>}</div>; }
