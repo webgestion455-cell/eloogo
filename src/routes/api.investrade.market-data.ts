@@ -79,22 +79,38 @@ export const Route = createFileRoute("/api/investrade/market-data")({
           }
         }
 
-        // Kraken public ticker is used for crypto quotes. Private API credentials are
-        // deliberately never exposed to the browser or used for withdrawals.
-        try {
-          const pairs: Record<string, string> = { BTC: "XBTUSD", ETH: "ETHUSD", USDT: "USDTUSD", SOL: "SOLUSD", BNB: "BNBUSD" };
-          const result = await jsonFetch("https://api.kraken.com/0/public/Ticker?pair=" + Object.values(pairs).join(","));
-          const ticker = result.result || {};
-          for (const [symbol, pair] of Object.entries(pairs)) {
-            const key = Object.keys(ticker).find(k => k.toUpperCase().includes(pair.replace("XBT", "XBT")) || k.toUpperCase().includes(symbol));
+        // Kraken public ticker is queried per pair so one unsupported market
+        // cannot invalidate every crypto quote. The API returns exchange pair
+        // identifiers (for example XXBTZUSD), not necessarily the requested alias.
+        const krakenPairs: Record<string, { pair: string; aliases: string[] }> = {
+          BTC: { pair: "XBTUSD", aliases: ["XXBTZUSD", "XBTUSD", "BTCUSD"] },
+          ETH: { pair: "ETHUSD", aliases: ["XETHZUSD", "ETHUSD"] },
+          USDT: { pair: "USDTZUSD", aliases: ["USDTZUSD", "USDTUSD"] },
+          SOL: { pair: "SOLUSD", aliases: ["SOLUSD", "SOL/USD"] },
+          BNB: { pair: "BNBUSD", aliases: ["BNBUSD", "BNB/USD"] },
+        };
+        const krakenResults = await Promise.all(Object.entries(krakenPairs).map(async ([symbol, config]) => {
+          try {
+            const result = await jsonFetch("https://api.kraken.com/0/public/Ticker?pair=" + encodeURIComponent(config.pair));
+            const ticker = result?.result && typeof result.result === "object" ? result.result as Json : {};
+            const wanted = config.aliases.map(value => value.toUpperCase());
+            const key = Object.keys(ticker).find(value => wanted.includes(value.toUpperCase()))
+              || Object.keys(ticker)[0];
             const item = key ? ticker[key] : null;
             const price = numeric(item?.c?.[0] ?? item?.a?.[0]);
-            if (price !== null) quotes[symbol] = { priceUsd: price, source: "Kraken", updatedAt: now };
+            return { symbol, price };
+          } catch {
+            return { symbol, price: null };
           }
-          providers.kraken = Object.keys(quotes).some(k => ["BTC","ETH","USDT","SOL","BNB"].includes(k)) ? "connected" : "no_market_data";
-        } catch {
-          providers.kraken = "unavailable";
+        }));
+        let krakenCount = 0;
+        for (const item of krakenResults) {
+          if (item.price !== null) {
+            quotes[item.symbol] = { priceUsd: item.price, source: "Kraken", updatedAt: now };
+            krakenCount++;
+          }
         }
+        providers.kraken = krakenCount ? "connected" : (providers.kraken === "missing_key" ? "missing_key" : "unavailable");
 
         // Keep a public FX fallback so conversion remains available if Twelve Data
         // does not include a pair in the account's market-data entitlement.
