@@ -101,7 +101,7 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
             if (!execution?.broker_order_id) return json({ error: "execution_not_found" }, 404);
             let status = "unknown", filled = Number(execution.filled_quantity || 0), avg = Number(execution.average_fill_price || 0), raw: Row = {};
             if (execution.broker === "alpaca") {
-              const base = env("ALPACA_BASE_URL").replace(/\\/$/, "");
+              const base = env("ALPACA_BASE_URL").replace(/\/$/, "");
               const r = await fetch(base + "/v2/orders/" + encodeURIComponent(execution.broker_order_id), {
                 headers: { "APCA-API-KEY-ID": env("ALPACA_API_KEY"), "APCA-API-SECRET-KEY": env("ALPACA_API_SECRET") },
                 signal: AbortSignal.timeout(15000),
@@ -145,7 +145,7 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
           const clientOrderId = "investrade-" + order.id;
           if (broker === "alpaca" && !alpacaSymbols.has(symbol)) return json({ error: "unsupported_alpaca_instrument" }, 422);
           if (broker === "alpaca") {
-            const base = env("ALPACA_BASE_URL").replace(/\\/$/, "");
+            const base = env("ALPACA_BASE_URL").replace(/\/$/, "");
             if (!["https://api.alpaca.markets", "https://paper-api.alpaca.markets"].includes(base)) return json({ error: "invalid_alpaca_base_url" }, 503);
             if (!env("ALPACA_API_KEY") || !env("ALPACA_API_SECRET")) return json({ error: "alpaca_credentials_missing" }, 503);
           } else if (!env("KRAKEN_API_KEY") || !env("KRAKEN_API_SECRET")) return json({ error: "kraken_credentials_missing" }, 503);
@@ -163,7 +163,7 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
             let brokerOrderId = "";
             let raw: Row = {};
             if (broker === "alpaca") {
-              const base = env("ALPACA_BASE_URL").replace(/\\/$/, "");
+              const base = env("ALPACA_BASE_URL").replace(/\/$/, "");
               const orderPayload: Row = {
                 symbol, qty: String(order.quantity), side: order.side,
                 type: order.order_type === "limit" ? "limit" : "market",
