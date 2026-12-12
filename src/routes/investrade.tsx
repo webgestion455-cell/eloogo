@@ -613,6 +613,10 @@ function InvesTradePage() {
           client_kyc_not_verified: "Le profil du client n’est pas vérifié.",
           order_already_submitted: "Cette instruction a déjà été transmise au courtier.",
           unsupported_alpaca_instrument: "Cet instrument n’est pas pris en charge par le courtier configuré.",
+          limit_price_required_for_funded_buy: "Pour réserver correctement les fonds du client, les achats doivent être transmis avec un prix limite.",
+          insufficient_client_position: "La quantité disponible dans le portefeuille du client est insuffisante pour cette vente.",
+          manual_reconciliation_required: "Le dernier retour de Kraken doit être rapproché avant toute nouvelle tentative.",
+          broker_status_reconciliation_required: "Le courtier a reçu l’ordre, mais son accusé doit être rapproché. Ne soumettez pas une seconde instruction.",
         };
         throw new Error(messages[result.error] || result.message || "Le courtier n’a pas confirmé l’opération.");
       }
