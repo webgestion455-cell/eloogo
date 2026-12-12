@@ -171,9 +171,10 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
           }
           await upsertExecution({ status: "submitting", error_message: null, raw_response: {} });
 
+          let brokerAccepted = false;
+          let brokerOrderId = "";
+          let raw: Row = {};
           try {
-            let brokerOrderId = "";
-            let raw: Row = {};
             if (broker === "alpaca") {
               const base = env("ALPACA_BASE_URL").replace(/\/$/, "");
               const orderPayload: Row = {
@@ -204,6 +205,7 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
               if (!brokerOrderId) throw new Error("kraken_order_reference_missing");
             }
             if (!brokerOrderId) throw new Error("broker_order_reference_missing");
+            brokerAccepted = true;
             await upsertExecution({ broker_order_id: brokerOrderId, status: "accepted", raw_response: raw, submitted_at: new Date().toISOString() });
             await supa("/rest/v1/rpc/investrade_record_execution_update", token, "POST", {
               p_order_id: orderId, p_broker: broker, p_broker_order_id: brokerOrderId,
@@ -213,6 +215,15 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
             return json({ ok: true, status: "accepted", broker, brokerOrderId });
           } catch (error) {
             const message = String((error as Error)?.message || "broker_execution_failed").slice(0, 1200);
+            if (brokerAccepted) {
+              await upsertExecution({ status: "unknown", broker_order_id: brokerOrderId, error_message: message, raw_response: { ...raw, reconciliation_required: true, message }, updated_at: new Date().toISOString() }).catch(() => undefined);
+              await supa("/rest/v1/rpc/investrade_record_execution_update", token, "POST", {
+                p_order_id: orderId, p_broker: broker, p_broker_order_id: brokerOrderId,
+                p_status: "unknown", p_filled_quantity: 0, p_average_fill_price: null,
+                p_fee_amount: 0, p_fee_currency: "USD", p_raw_response: { message },
+              }).catch(() => undefined);
+              return json({ error: "broker_status_reconciliation_required", brokerOrderId, message }, 502);
+            }
             if (fundsReserved) await supa("/rest/v1/rpc/investrade_release_order_reservation", token, "POST", { p_order_id: orderId }).catch(() => undefined);
             await upsertExecution({ status: "failed", error_message: message, raw_response: { message }, updated_at: new Date().toISOString() }).catch(() => undefined);
             await supa("/rest/v1/rpc/investrade_record_execution_update", token, "POST", {
