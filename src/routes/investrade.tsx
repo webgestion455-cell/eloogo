@@ -858,18 +858,19 @@ function Markets(p: AnyRow) {
   const [category, setCategory] = useState("Tous");
   const [currency, setCurrency] = useState("USD");
   const [rates, setRates] = useState<Record<string, number>>({ USD: 1 });
-  const [crypto, setCrypto] = useState<Record<string, Record<string, number>>>({});
+  const [quotes, setQuotes] = useState<Record<string, { priceUsd: number; source: string; updatedAt: string }>>({});
+  const [providers, setProviders] = useState<Record<string, string>>({});
   const [marketLoading, setMarketLoading] = useState(true);
   const [marketUpdated, setMarketUpdated] = useState<string | null>(null);
   const [marketError, setMarketError] = useState("");
   const categories = ["Tous", "Crypto", "Devises", "ETF", "Actions", "Indices", "Matières premières", "Obligations"];
   const currencies = ["USD", "XOF", "EUR", "GBP", "CHF", "JPY", "CAD", "AUD", "CNY", "USDT", "BTC"];
   const assets: AnyRow[] = [
-    {name:"Bitcoin",symbol:"BTC",type:"Crypto",id:"bitcoin"},
-    {name:"Ethereum",symbol:"ETH",type:"Crypto",id:"ethereum"},
-    {name:"Tether",symbol:"USDT",type:"Crypto",id:"tether"},
-    {name:"Solana",symbol:"SOL",type:"Crypto",id:"solana"},
-    {name:"BNB",symbol:"BNB",type:"Crypto",id:"binancecoin"},
+    {name:"Bitcoin",symbol:"BTC",type:"Crypto"},
+    {name:"Ethereum",symbol:"ETH",type:"Crypto"},
+    {name:"Tether",symbol:"USDT",type:"Crypto"},
+    {name:"Solana",symbol:"SOL",type:"Crypto"},
+    {name:"BNB",symbol:"BNB",type:"Crypto"},
     {name:"USD / XOF",symbol:"USD/XOF",type:"Devises",pair:"XOF"},
     {name:"EUR / USD",symbol:"EUR/USD",type:"Devises",pair:"EUR"},
     {name:"GBP / USD",symbol:"GBP/USD",type:"Devises",pair:"GBP"},
@@ -884,55 +885,65 @@ function Markets(p: AnyRow) {
     {name:"Amazon",symbol:"AMZN",type:"Actions"},
     {name:"S&P 500",symbol:"SPX",type:"Indices"},
     {name:"Nasdaq Composite",symbol:"IXIC",type:"Indices"},
-    {name:"Or",symbol:"XAU",type:"Matières premières"},
-    {name:"Argent",symbol:"XAG",type:"Matières premières"},
+    {name:"Or",symbol:"XAU",type:"Matières premières",providerSymbol:"XAU/USD"},
+    {name:"Argent",symbol:"XAG",type:"Matières premières",providerSymbol:"XAG/USD"},
     {name:"Pétrole WTI",symbol:"WTI",type:"Matières premières"},
     {name:"Obligations américaines 10 ans",symbol:"US10Y",type:"Obligations"},
   ];
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      setMarketLoading(true); setMarketError("");
-      const [fxResult, cryptoResult] = await Promise.allSettled([
-        fetch("https://open.er-api.com/v6/latest/USD").then(r => { if(!r.ok) throw new Error("FX"); return r.json(); }),
-        fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether,solana,binancecoin&vs_currencies=usd,eur,gbp,chf,jpy,cad,aud").then(r => { if(!r.ok) throw new Error("Crypto"); return r.json(); }),
-      ]);
-      if (!active) return;
-      if (fxResult.status === "fulfilled" && fxResult.value?.result === "success") setRates(current => ({ ...current, USD:1, ...(fxResult.value.rates || {}) }));
-      if (cryptoResult.status === "fulfilled") { const data = cryptoResult.value || {}; setCrypto(data); setRates(current => ({ ...current, BTC: 1 / (data.bitcoin?.usd || 1), USDT: 1 / (data.tether?.usd || 1) })); }
-      if (fxResult.status === "rejected" && cryptoResult.status === "rejected") setMarketError("Les flux de marché sont momentanément inaccessibles. Réessayez dans quelques instants.");
-      setMarketUpdated(new Date().toISOString()); setMarketLoading(false);
-    };
-    void load();
-    const timer = window.setInterval(() => { void load(); }, 60000);
-    return () => { active = false; window.clearInterval(timer); };
+  const loadMarkets = useCallback(async () => {
+    setMarketLoading(true);
+    setMarketError("");
+    try {
+      const response = await fetch("/api/investrade/market-data", { cache: "no-store", headers: { Accept: "application/json" } });
+      const data = await response.json();
+      if (!response.ok) throw new Error("market_data_unavailable");
+      setQuotes(data.quotes || {});
+      setRates({ USD: 1, ...(data.rates || {}) });
+      setProviders(data.providers || {});
+      setMarketUpdated(data.updatedAt || new Date().toISOString());
+      if (!Object.keys(data.quotes || {}).length && !Object.keys(data.rates || {}).length) {
+        setMarketError("Aucune cotation n’a été retournée par les fournisseurs. Vérifiez les accès aux flux de marché.");
+      }
+    } catch {
+      setMarketError("Les fournisseurs de données ne répondent pas actuellement. Réessayez dans quelques instants.");
+    } finally {
+      setMarketLoading(false);
+    }
   }, []);
-  const format = (value: number | null) => { if (value === null || !Number.isFinite(value)) return "—"; if (currency === "BTC") return new Intl.NumberFormat("fr-FR",{maximumFractionDigits:8}).format(value / (crypto.bitcoin?.usd || 1)) + " BTC"; if (currency === "USDT") return new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2}).format(value / (crypto.tether?.usd || 1)) + " USDT"; return new Intl.NumberFormat("fr-FR",{style:"currency",currency,maximumFractionDigits:value * (rates[currency] || 1) < 1 ? 6 : 2}).format(value * (rates[currency] || 1)); };
-  const visible = assets.filter(a => (category==="Tous" || a.type===category) && (a.name+" "+a.symbol).toLowerCase().includes(p.searchTerm.trim().toLowerCase()));
-  const quote = (asset: AnyRow): number | null => {
-    if (asset.type === "Crypto") {
-      const value = crypto[asset.id]?.usd;
-      return typeof value === "number" ? value : null;
-    }
-    if (asset.type === "Devises" && asset.pair) {
-      if (asset.symbol === "USD / XOF") return rates.XOF || null;
-      if (asset.symbol === "EUR / USD") return rates.USD && rates.EUR ? rates.USD / rates.EUR : null;
-      if (asset.symbol === "GBP / USD") return rates.USD && rates.GBP ? rates.USD / rates.GBP : null;
-      if (asset.symbol === "USD / JPY") return rates.JPY || null;
-    }
-    return null;
+  useEffect(() => {
+    void loadMarkets();
+    const timer = window.setInterval(() => { void loadMarkets(); }, 60000);
+    return () => window.clearInterval(timer);
+  }, [loadMarkets]);
+  const format = (value: number | null) => {
+    if (value === null || !Number.isFinite(value)) return "—";
+    if (currency === "BTC" || currency === "USDT") return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: currency === "BTC" ? 8 : 4 }).format(value * (rates[currency] || 0)) + " " + currency;
+    return new Intl.NumberFormat("fr-FR", { style: "currency", currency, maximumFractionDigits: value * (rates[currency] || 1) < 1 ? 6 : 2 }).format(value * (rates[currency] || 1));
   };
+  const visible = assets.filter(a => (category === "Tous" || a.type === category) && (a.name + " " + a.symbol).toLowerCase().includes(p.searchTerm.trim().toLowerCase()));
+  const quote = (asset: AnyRow): number | null => {
+    if (asset.type === "Devises") {
+      if (asset.symbol === "USD/XOF") return rates.XOF || null;
+      if (asset.symbol === "EUR/USD") return rates.EUR_USD || null;
+      if (asset.symbol === "GBP/USD") return rates.GBP_USD || null;
+      if (asset.symbol === "USD/JPY") return rates.JPY || null;
+      return null;
+    }
+    return quotes[asset.symbol]?.priceUsd ?? quotes[asset.providerSymbol || ""]?.priceUsd ?? null;
+  };
+  const providerLabel = (asset: AnyRow) => asset.type === "Crypto" ? "Kraken" : asset.type === "Devises" ? (providers.twelveData === "connected" ? "Twelve Data" : "Taux FX") : quotes[asset.symbol]?.source || quotes[asset.providerSymbol || ""]?.source || "Flux à connecter";
   return <div className="space-y-4">
     <div className="rounded-2xl bg-[#15231f] p-6 text-white sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><span className="text-[9px] font-bold uppercase tracking-[.2em] text-[#e2c58e]">Marchés internationaux</span><h2 className="mt-3 max-w-xl text-2xl font-semibold tracking-[-.04em] sm:text-3xl">Un univers d’investissement ouvert sur le monde.</h2><p className="mt-3 max-w-2xl text-[11px] leading-6 text-white/60">Cryptomonnaies, devises, ETF, actions, indices, matières premières et obligations réunis dans un seul espace.</p></div><div className="min-w-[145px]"><label className="mb-2 block text-[9px] font-semibold uppercase tracking-wider text-white/55">Devise d’affichage</label><select value={currency} onChange={e=>setCurrency(e.target.value)} className="h-10 w-full rounded-xl border border-white/15 bg-white/10 px-3 text-xs text-white outline-none">{currencies.map(c=><option key={c} value={c} className="text-[#17211f]">{c}</option>)}</select></div></div>
-      <div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Devises disponibles</p><p className="mt-1 text-lg font-bold">XOF · USD · EUR · GBP</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Actifs numériques</p><p className="mt-1 text-lg font-bold">BTC · ETH · USDT · SOL</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Univers traditionnels</p><p className="mt-1 text-lg font-bold">ETF · Actions · Indices</p></div></div>
+      <div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Devises disponibles</p><p className="mt-1 text-lg font-bold">XOF · USD · EUR · GBP</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Actifs numériques</p><p className="mt-1 text-lg font-bold">BTC · ETH · USDT · SOL · BNB</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Univers traditionnels</p><p className="mt-1 text-lg font-bold">ETF · Actions · Indices</p></div></div>
     </div>
-    <Panel title="Vue des marchés" subtitle={marketUpdated ? "Dernière actualisation : "+dateLabel(marketUpdated) : "Chargement des données de marché"}>
-      <div className="flex flex-col gap-3 sm:flex-row"><div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e4e2da] px-3"><Search size={15} className="text-[#98a096]"/><input value={p.searchTerm} onChange={e=>p.setSearchTerm(e.target.value)} placeholder="Rechercher un actif, un symbole…" className="h-11 min-w-0 flex-1 bg-transparent text-xs outline-none"/></div><button type="button" onClick={()=>{setMarketLoading(true);setMarketError("");Promise.allSettled([fetch("https://open.er-api.com/v6/latest/USD").then(r=>r.json()),fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether,solana,binancecoin&vs_currencies=usd,eur,gbp,chf,jpy,cad,aud").then(r=>r.json())]).then(([fx,coins])=>{if(fx.status==="fulfilled"&&fx.value?.result==="success")setRates(current=>({...current,USD:1,...fx.value.rates}));if(coins.status==="fulfilled"){const data=coins.value||{};setCrypto(data);setRates(current=>({...current,BTC:1/(data.bitcoin?.usd||1),USDT:1/(data.tether?.usd||1)}));}setMarketUpdated(new Date().toISOString());setMarketLoading(false);});}} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e4e2da] px-4 text-[10px] font-bold text-[#526056]"><RefreshCw size={14} className={marketLoading?"animate-spin":""}/> Actualiser</button></div>
+    <Panel title="Vue des marchés" subtitle={marketUpdated ? "Dernière actualisation : "+dateLabel(marketUpdated) : "Connexion aux fournisseurs de données"}>
+      <div className="flex flex-col gap-3 sm:flex-row"><div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e4e2da] px-3"><Search size={15} className="text-[#98a096]"/><input value={p.searchTerm} onChange={e=>p.setSearchTerm(e.target.value)} placeholder="Rechercher un actif, un symbole…" className="h-11 min-w-0 flex-1 bg-transparent text-xs outline-none"/></div><button type="button" onClick={loadMarkets} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e4e2da] px-4 text-[10px] font-bold text-[#526056]"><RefreshCw size={14} className={marketLoading?"animate-spin":""}/> Actualiser</button></div>
+      <div className="mt-3 flex flex-wrap gap-2">{Object.entries(providers).map(([name,status])=><span key={name} className={"rounded-full px-2.5 py-1 text-[9px] font-bold "+(status==="connected"?"bg-emerald-50 text-emerald-700":status==="configured"?"bg-amber-50 text-amber-700":"bg-slate-100 text-slate-500")}>{name==="twelveData"?"Twelve Data":name==="alpaca"?"Alpaca":"Kraken"} · {status==="connected"?"Connecté":status==="configured"?"Clé présente":status==="missing_key"?"Clé absente":status==="unavailable"?"Indisponible":"Flux non disponible"}</span>)}</div>
       <div className="mt-4 flex gap-2 overflow-x-auto pb-2">{categories.map(c=><button key={c} type="button" onClick={()=>setCategory(c)} className={"shrink-0 rounded-full px-3.5 py-2 text-[10px] font-bold "+(category===c?"bg-[#15231f] text-white":"bg-[#f4f3ef] text-[#68736c] hover:bg-[#ebe9e2]")}>{c}</button>)}</div>
       {marketError && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[10px] text-amber-800">{marketError}</p>}
-      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[580px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Actif</th><th>Catégorie</th><th>Cotation indicative</th><th>Source</th><th></th></tr></thead><tbody>{visible.map(a=>{const value=quote(a);const live=(a.type==="Crypto"&&value!==null)||(a.type==="Devises"&&value!==null);const priceText=a.type==="Devises"&&value!==null?(a.symbol==="USD / XOF"?"1 USD = "+new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2}).format(value)+" XOF":a.symbol==="EUR / USD"?"1 EUR = "+value.toFixed(5)+" USD":a.symbol==="GBP / USD"?"1 GBP = "+value.toFixed(5)+" USD":"1 USD = "+value.toFixed(3)+" JPY"):(live?format(value):"Cours non disponible");return <tr key={a.symbol} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3"><p className="font-bold text-[#27352c]">{a.name}</p><p className="mt-0.5 text-[9px] text-[#9ba197]">{a.symbol}</p></td><td className="text-[#788078]">{a.type}</td><td className="font-semibold tabular-nums">{priceText}</td><td><span className={"rounded-full px-2 py-1 text-[8px] font-bold "+(live?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{live?(a.type==="Crypto"?"CoinGecko":"Taux FX"):"Flux à connecter"}</span></td><td className="text-right"><button type="button" onClick={()=>{p.setName(a.name);p.setSymbol(a.symbol);p.onCreate();}} className="rounded-lg border border-[#e5e3dc] px-3 py-2 text-[9px] font-bold text-[#526056] hover:bg-[#f8f7f3]">Détails</button></td></tr>})}</tbody></table>{!visible.length&&<p className="py-8 text-center text-xs text-[#9ba197]">Aucun actif ne correspond à votre recherche.</p>}</div>
-      <p className="mt-4 text-[9px] leading-5 text-[#9ba197]">Les cours crypto et taux de change sont indicatifs et actualisés périodiquement. Les cotations ETF, actions, indices, matières premières et obligations nécessitent un flux de marché sous licence avant publication. Aucun prix manquant n’est remplacé par une estimation.</p>
+      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[580px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Actif</th><th>Catégorie</th><th>Cotation indicative</th><th>Source</th><th></th></tr></thead><tbody>{visible.map(a=>{const value=quote(a);const live=value!==null;const priceText=a.type==="Devises"&&value!==null?(a.symbol==="USD/XOF"?"1 USD = "+new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2}).format(value)+" XOF":a.symbol==="EUR/USD"?"1 EUR = "+value.toFixed(5)+" USD":a.symbol==="GBP/USD"?"1 GBP = "+value.toFixed(5)+" USD":"1 USD = "+value.toFixed(3)+" JPY"):(live?format(value):"Cours non disponible");return <tr key={a.symbol} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3"><p className="font-bold text-[#27352c]">{a.name}</p><p className="mt-0.5 text-[9px] text-[#9ba197]">{a.symbol}</p></td><td className="text-[#788078]">{a.type}</td><td className="font-semibold tabular-nums">{priceText}</td><td><span className={"rounded-full px-2 py-1 text-[8px] font-bold "+(live?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{live?providerLabel(a):"Flux à connecter"}</span></td><td className="text-right"><button type="button" onClick={()=>{p.setName(a.name);p.setSymbol(a.symbol);p.onCreate();}} className="rounded-lg border border-[#e5e3dc] px-3 py-2 text-[9px] font-bold text-[#526056] hover:bg-[#f8f7f3]">Détails</button></td></tr>})}</tbody></table>{!visible.length&&<p className="py-8 text-center text-xs text-[#9ba197]">Aucun actif ne correspond à votre recherche.</p>}</div>
+      <p className="mt-4 text-[9px] leading-5 text-[#9ba197]">Les cours proviennent des fournisseurs connectés et peuvent être différés selon les droits de marché souscrits. Une cotation disponible ne garantit pas que l’actif soit négociable sur le compte de courtage. Aucun ordre n’est exécuté depuis cet écran.</p>
     </Panel>
     <Panel title="Convertisseur de devises" subtitle="Conversion indicative à partir des taux de change disponibles"><CurrencyConverter rates={rates}/></Panel>
     <Panel title="Accéder à un investissement" subtitle="Les demandes restent soumises aux contrôles requis et à la disponibilité d’un intermédiaire d’exécution"><button onClick={p.onCreate} disabled={!p.verified} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15}/> Préparer une demande d’investissement</button>{!p.verified && <p className="mt-3 text-[10px] text-[#9a7b45]">La vérification de votre identité est nécessaire pour continuer.</p>}</Panel>
