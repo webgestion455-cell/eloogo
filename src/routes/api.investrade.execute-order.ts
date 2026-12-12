@@ -157,6 +157,18 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
               requested_quantity: order.quantity, status: "submitting", ...values,
             }, true);
           };
+          let fundsReserved = false;
+          if (order.side === "buy") {
+            if (order.order_type !== "limit" || !Number(order.limit_price)) return json({ error: "limit_price_required_for_funded_buy" }, 409);
+            await supa("/rest/v1/rpc/investrade_reserve_order_funds", token, "POST", {
+              p_order_id: orderId, p_estimated_price: Number(order.limit_price),
+            });
+            fundsReserved = true;
+          } else {
+            const positions = await supa("/rest/v1/investrade_positions?user_id=eq." + encodeURIComponent(order.user_id) + "&instrument_symbol=eq." + encodeURIComponent(symbol) + "&select=quantity", token);
+            const availableQuantity = Number(Array.isArray(positions) ? positions[0]?.quantity || 0 : 0);
+            if (availableQuantity < Number(order.quantity)) return json({ error: "insufficient_client_position" }, 409);
+          }
           await upsertExecution({ status: "submitting", error_message: null, raw_response: {} });
 
           try {
@@ -201,6 +213,7 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
             return json({ ok: true, status: "accepted", broker, brokerOrderId });
           } catch (error) {
             const message = String((error as Error)?.message || "broker_execution_failed").slice(0, 1200);
+            if (fundsReserved) await supa("/rest/v1/rpc/investrade_release_order_reservation", token, "POST", { p_order_id: orderId }).catch(() => undefined);
             await upsertExecution({ status: "failed", error_message: message, raw_response: { message }, updated_at: new Date().toISOString() }).catch(() => undefined);
             await supa("/rest/v1/rpc/investrade_record_execution_update", token, "POST", {
               p_order_id: orderId, p_broker: broker, p_broker_order_id: null,
