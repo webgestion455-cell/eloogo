@@ -78,6 +78,7 @@ function InvesTradePage() {
   const [withdrawals, setWithdrawals] = useState<AnyRow[]>([]);
   const [orders, setOrders] = useState<AnyRow[]>([]);
   const [positions, setPositions] = useState<AnyRow[]>([]);
+  const [orderReservations, setOrderReservations] = useState<AnyRow[]>([]);
   const [kycRows, setKycRows] = useState<AnyRow[]>([]);
   const [adminQueues, setAdminQueues] = useState<{ deposits: AnyRow[]; withdrawals: AnyRow[]; orders: AnyRow[]; kyc: AnyRow[] }>({ deposits: [], withdrawals: [], orders: [], kyc: [] });
   const [authMode, setAuthMode] = useState<"login" | "signup">(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("auth") === "signup" ? "signup" : "login");
@@ -203,7 +204,7 @@ function InvesTradePage() {
     if (!quiet) setLoading(true);
     try {
       await db.rpc("investrade_claim_initial_admin");
-      const [profileResult, roleResult, ledgerResult, depositResult, withdrawalResult, orderResult, kycResult, positionResult, executionResult] = await Promise.all([
+      const [profileResult, roleResult, ledgerResult, depositResult, withdrawalResult, orderResult, kycResult, positionResult, executionResult, reservationResult] = await Promise.all([
         db.from("investrade_profiles").select("*").eq("user_id", currentUser.id).maybeSingle(),
         db.from("investrade_admins").select("user_id").eq("user_id", currentUser.id),
         db.from("investrade_ledger_entries").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
@@ -213,6 +214,7 @@ function InvesTradePage() {
         db.from("investrade_kyc_submissions").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }),
         db.from("investrade_positions").select("*").eq("user_id", currentUser.id).order("instrument_symbol"),
         db.from("investrade_order_executions").select("*").eq("user_id", currentUser.id),
+        db.from("investrade_order_reservations").select("*").eq("user_id", currentUser.id),
       ]);
       if (profileResult.error) throw profileResult.error;
       let savedProfile = profileResult.data;
@@ -240,6 +242,7 @@ function InvesTradePage() {
       const executionByOrder = new Map((executionResult.data || []).map((row: AnyRow) => [row.order_id, row]));
       setOrders((orderResult.data || []).map((row: AnyRow) => ({ ...row, execution: executionByOrder.get(row.id) || null })));
       setPositions(positionResult.data || []);
+      setOrderReservations(reservationResult.data || []);
       setKycRows(kycResult.data || []);
     } catch (error: any) {
       notify("error", "Votre espace n’a pas pu être actualisé. Veuillez réessayer.");
@@ -264,7 +267,7 @@ function InvesTradePage() {
   useEffect(() => {
     if (user) void loadWorkspace(user);
     else {
-      setProfile(null); setIsAdmin(false); setLedger([]); setDeposits([]); setWithdrawals([]); setOrders([]); setPositions([]); setKycRows([]);
+      setProfile(null); setIsAdmin(false); setLedger([]); setDeposits([]); setWithdrawals([]); setOrders([]); setPositions([]); setOrderReservations([]); setKycRows([]);
     }
   }, [user?.id, loadWorkspace]);
 
@@ -303,7 +306,9 @@ function InvesTradePage() {
     const credit = ["deposit_credit", "adjustment_credit", "investment_credit"].includes(entry.entry_type);
     return sum + (credit ? Number(entry.amount) : -Number(entry.amount));
   }, 0), [ledger]);
-  const reserved = useMemo(() => withdrawals.filter(row => ["submitted", "under_review", "approved"].includes(row.status)).reduce((sum, row) => sum + Number(row.amount), 0), [withdrawals]);
+  const reservedWithdrawals = useMemo(() => withdrawals.filter(row => ["submitted", "under_review", "approved"].includes(row.status)).reduce((sum, row) => sum + Number(row.amount), 0), [withdrawals]);
+  const reservedOrders = useMemo(() => orderReservations.filter(row => ["reserved", "partially_settled"].includes(row.status)).reduce((sum, row) => sum + Math.max(0, Number(row.reserved_amount)-Number(row.settled_amount)), 0), [orderReservations]);
+  const reserved = reservedWithdrawals + reservedOrders;
   const available = Math.max(0, balance - reserved);
   const pageTitles: Record<Section, string> = {
     overview: "Vue d’ensemble", portfolio: "Mon portefeuille", markets: "Marchés",
