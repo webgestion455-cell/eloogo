@@ -91,10 +91,7 @@ export const Route = createFileRoute("/api/investrade/execute-order")({
           const order = Array.isArray(orderRows) ? orderRows[0] : null;
           if (!order) return json({ error: "order_not_found" }, 404);
 
-          const profiles = await supa("/rest/v1/investrade_profiles?user_id=eq." + order.user_id + "&select=kyc_status", token);
-          if (!Array.isArray(profiles) || profiles[0]?.kyc_status !== "verified") return json({ error: "client_kyc_not_verified" }, 409);
-
-          const executions = await supa("/rest/v1/investrade_order_executions?order_id=eq." + orderId + "&select=*", token, "GET", undefined, true);
+const executions = await supa("/rest/v1/investrade_order_executions?order_id=eq." + orderId + "&select=*", token, "GET", undefined, true);
           let execution = Array.isArray(executions) ? executions[0] : null;
 
           if (action === "sync") {
