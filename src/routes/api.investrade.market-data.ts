@@ -86,6 +86,39 @@ export const Route = createFileRoute("/api/investrade/market-data")({
           } catch {
             providers.twelveData = "unavailable";
           }
+
+          // If the batch endpoint returns no usable quote, make one isolated
+          // AAPL request. This distinguishes a batch-format/partial-response
+          // issue from a missing key or unavailable Twelve Data entitlement,
+          // without multiplying the normal eight-symbol credit consumption.
+          if (providers.twelveData !== "connected") {
+            try {
+              const direct = await jsonFetch("https://api.twelvedata.com/quote?symbol=AAPL", {
+                headers: { "Authorization": "apikey " + twelveKey },
+              });
+              const directRecord = quoteRecord(direct, "Twelve Data", now);
+              if (directRecord) {
+                quotes.AAPL = directRecord;
+                providers.twelveData = "connected";
+              } else {
+                const priceData = await jsonFetch("https://api.twelvedata.com/price?symbol=AAPL", {
+                  headers: { "Authorization": "apikey " + twelveKey },
+                });
+                const price = numeric(priceData?.price);
+                if (price) {
+                  quotes.AAPL = {
+                    priceUsd: price, source: "Twelve Data", updatedAt: now,
+                    currency: "USD", exchange: null, instrumentName: "Apple",
+                    open: null, high: null, low: null, previousClose: null,
+                    change: null, changePercent: null, volume: null, bid: null, ask: null,
+                  };
+                  providers.twelveData = "connected";
+                }
+              }
+            } catch {
+              providers.twelveData = "unavailable";
+            }
+          }
         }
 
         // Alpaca provides a second source for US-listed equities and ETFs.
