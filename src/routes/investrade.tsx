@@ -300,7 +300,7 @@ function InvesTradePage() {
   }, [user?.id]);
 
   const balance = useMemo(() => ledger.reduce((sum, entry) => {
-    const credit = ["deposit_credit", "adjustment_credit"].includes(entry.entry_type);
+    const credit = ["deposit_credit", "adjustment_credit", "investment_credit"].includes(entry.entry_type);
     return sum + (credit ? Number(entry.amount) : -Number(entry.amount));
   }, 0), [ledger]);
   const reserved = useMemo(() => withdrawals.filter(row => ["submitted", "under_review", "approved"].includes(row.status)).reduce((sum, row) => sum + Number(row.amount), 0), [withdrawals]);
@@ -642,7 +642,7 @@ function InvesTradePage() {
     ...deposits.map(row => ({ ...row, kind: "Dépôt", amountSigned: Number(row.amount), reference: row.id })),
     ...withdrawals.map(row => ({ ...row, kind: "Retrait", amountSigned: -Number(row.amount), reference: row.id })),
     ...orders.map(row => ({ ...row, kind: row.side === "buy" ? "Instruction d’achat" : "Instruction de vente", amountSigned: null, reference: row.id })),
-    ...ledger.map(row => ({ ...row, kind: "Mouvement comptable", amountSigned: ["deposit_credit", "adjustment_credit"].includes(row.entry_type) ? Number(row.amount) : -Number(row.amount), reference: row.id })),
+    ...ledger.map(row => ({ ...row, kind: "Mouvement comptable", amountSigned: ["deposit_credit", "adjustment_credit", "investment_credit"].includes(row.entry_type) ? Number(row.amount) : -Number(row.amount), reference: row.id })),
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   if (section === "deposit") return <DepositCheckout
