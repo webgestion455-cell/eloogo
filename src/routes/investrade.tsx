@@ -858,11 +858,12 @@ function Markets(p: AnyRow) {
   const [category, setCategory] = useState("Tous");
   const [currency, setCurrency] = useState("USD");
   const [rates, setRates] = useState<Record<string, number>>({ USD: 1 });
-  const [quotes, setQuotes] = useState<Record<string, { priceUsd: number; source: string; updatedAt: string }>>({});
+  const [quotes, setQuotes] = useState<Record<string, AnyRow>>({});
   const [providers, setProviders] = useState<Record<string, string>>({});
   const [marketLoading, setMarketLoading] = useState(true);
   const [marketUpdated, setMarketUpdated] = useState<string | null>(null);
   const [marketError, setMarketError] = useState("");
+  const [selectedAsset, setSelectedAsset] = useState<AnyRow | null>(null);
   const categories = ["Tous", "Crypto", "Devises", "ETF", "Actions", "Indices", "Matières premières", "Obligations"];
   const currencies = ["USD", "XOF", "EUR", "GBP", "CHF", "JPY", "CAD", "AUD", "CNY", "USDT", "BTC"];
   const assets: AnyRow[] = [
@@ -902,17 +903,17 @@ function Markets(p: AnyRow) {
       setProviders(data.providers || {});
       setMarketUpdated(data.updatedAt || new Date().toISOString());
       if (!Object.keys(data.quotes || {}).length && !Object.keys(data.rates || {}).length) {
-        setMarketError("Aucune cotation n’a été retournée par les fournisseurs. Vérifiez les accès aux flux de marché.");
+        setMarketError("Les cotations sont momentanément indisponibles. Veuillez réessayer.");
       }
     } catch {
-      setMarketError("Les fournisseurs de données ne répondent pas actuellement. Réessayez dans quelques instants.");
+      setMarketError("Les données de marché sont momentanément indisponibles.");
     } finally {
       setMarketLoading(false);
     }
   }, []);
   useEffect(() => {
     void loadMarkets();
-    const timer = window.setInterval(() => { void loadMarkets(); }, 60000);
+    const timer = window.setInterval(() => { void loadMarkets(); }, 300000);
     return () => window.clearInterval(timer);
   }, [loadMarkets]);
   const format = (value: number | null) => {
@@ -931,22 +932,58 @@ function Markets(p: AnyRow) {
     }
     return quotes[asset.symbol]?.priceUsd ?? quotes[asset.providerSymbol || ""]?.priceUsd ?? null;
   };
-  const providerLabel = (asset: AnyRow) => asset.type === "Crypto" ? "Kraken" : asset.type === "Devises" ? (providers.twelveData === "connected" ? "Twelve Data" : "Taux FX") : quotes[asset.symbol]?.source || quotes[asset.providerSymbol || ""]?.source || "Flux à connecter";
+  const providerLabel = (asset: AnyRow) => {
+    if (quotes[asset.symbol]?.source) return quotes[asset.symbol].source;
+    if (quotes[asset.providerSymbol || ""]?.source) return quotes[asset.providerSymbol].source;
+    return asset.type === "Crypto" ? "Kraken" : asset.type === "Devises" ? "Taux de change" : "—";
+  };
+  const displayQuote = (asset: AnyRow, value: number | null) => {
+    if (value === null) return "Cours indisponible";
+    if (asset.type === "Devises") {
+      if (asset.symbol === "USD/XOF") return "1 USD = " + new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(value) + " XOF";
+      if (asset.symbol === "EUR/USD") return "1 EUR = " + value.toFixed(5) + " USD";
+      if (asset.symbol === "GBP/USD") return "1 GBP = " + value.toFixed(5) + " USD";
+      return "1 USD = " + value.toFixed(3) + " JPY";
+    }
+    return format(value);
+  };
+  const detailRecord = selectedAsset ? (quotes[selectedAsset.symbol] || quotes[selectedAsset.providerSymbol || ""] || null) : null;
+  const detailPrice = selectedAsset ? quote(selectedAsset) : null;
+  const detailRows = selectedAsset ? [
+    ["Ouverture", detailRecord?.open],
+    ["Plus haut", detailRecord?.high],
+    ["Plus bas", detailRecord?.low],
+    ["Clôture précédente", detailRecord?.previousClose],
+    ["Variation", detailRecord?.change],
+    ["Volume", detailRecord?.volume],
+    ["Marché", detailRecord?.exchange],
+    ["Fournisseur", detailRecord?.source || (selectedAsset.type === "Devises" ? "Taux de change" : "—")],
+    ["Actualisation", detailRecord?.updatedAt ? dateLabel(detailRecord.updatedAt) : marketUpdated ? dateLabel(marketUpdated) : "—"],
+  ].filter(([, value]) => value !== null && value !== undefined) : [];
   return <div className="space-y-4">
     <div className="rounded-2xl bg-[#15231f] p-6 text-white sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><span className="text-[9px] font-bold uppercase tracking-[.2em] text-[#e2c58e]">Marchés internationaux</span><h2 className="mt-3 max-w-xl text-2xl font-semibold tracking-[-.04em] sm:text-3xl">Un univers d’investissement ouvert sur le monde.</h2><p className="mt-3 max-w-2xl text-[11px] leading-6 text-white/60">Cryptomonnaies, devises, ETF, actions, indices, matières premières et obligations réunis dans un seul espace.</p></div><div className="min-w-[145px]"><label className="mb-2 block text-[9px] font-semibold uppercase tracking-wider text-white/55">Devise d’affichage</label><select value={currency} onChange={e=>setCurrency(e.target.value)} className="h-10 w-full rounded-xl border border-white/15 bg-white/10 px-3 text-xs text-white outline-none">{currencies.map(c=><option key={c} value={c} className="text-[#17211f]">{c}</option>)}</select></div></div>
-      <div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Devises disponibles</p><p className="mt-1 text-lg font-bold">XOF · USD · EUR · GBP</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Actifs numériques</p><p className="mt-1 text-lg font-bold">BTC · ETH · USDT · SOL · BNB</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Univers traditionnels</p><p className="mt-1 text-lg font-bold">ETF · Actions · Indices</p></div></div>
+      <div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Devises</p><p className="mt-1 text-lg font-bold">XOF · USD · EUR · GBP</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Actifs numériques</p><p className="mt-1 text-lg font-bold">BTC · ETH · USDT · SOL · BNB</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[9px] text-white/50">Marchés traditionnels</p><p className="mt-1 text-lg font-bold">ETF · Actions · Indices</p></div></div>
     </div>
-    <Panel title="Vue des marchés" subtitle={marketUpdated ? "Dernière actualisation : "+dateLabel(marketUpdated) : "Connexion aux fournisseurs de données"}>
-      <div className="flex flex-col gap-3 sm:flex-row"><div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e4e2da] px-3"><Search size={15} className="text-[#98a096]"/><input value={p.searchTerm} onChange={e=>p.setSearchTerm(e.target.value)} placeholder="Rechercher un actif, un symbole…" className="h-11 min-w-0 flex-1 bg-transparent text-xs outline-none"/></div><button type="button" onClick={loadMarkets} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e4e2da] px-4 text-[10px] font-bold text-[#526056]"><RefreshCw size={14} className={marketLoading?"animate-spin":""}/> Actualiser</button></div>
-      <div className="mt-3 flex flex-wrap gap-2">{Object.entries(providers).map(([name,status])=><span key={name} className={"rounded-full px-2.5 py-1 text-[9px] font-bold "+(status==="connected"?"bg-emerald-50 text-emerald-700":status==="configured"?"bg-amber-50 text-amber-700":"bg-slate-100 text-slate-500")}>{name==="twelveData"?"Twelve Data":name==="alpaca"?"Alpaca":"Kraken"} · {status==="connected"?"Connecté":status==="configured"?"Clé présente":status==="missing_key"?"Clé absente":status==="unavailable"?"Indisponible":"Flux non disponible"}</span>)}</div>
+    <Panel title="Marchés" subtitle={marketUpdated ? "Cours actualisés le " + dateLabel(marketUpdated) : "Cours et taux de marché"}>
+      <div className="flex flex-col gap-3 sm:flex-row"><div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e4e2da] px-3"><Search size={15} className="text-[#98a096]"/><input value={p.searchTerm} onChange={e=>p.setSearchTerm(e.target.value)} placeholder="Rechercher un actif ou un symbole…" className="h-11 min-w-0 flex-1 bg-transparent text-xs outline-none"/></div><button type="button" onClick={loadMarkets} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e4e2da] px-4 text-[10px] font-bold text-[#526056]"><RefreshCw size={14} className={marketLoading?"animate-spin":""}/> Actualiser</button></div>
+      <div className="mt-3 flex flex-wrap gap-2">{Object.entries(providers).map(([name,status])=><span key={name} className={"rounded-full px-2.5 py-1 text-[9px] font-bold "+(status==="connected"?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{name==="twelveData"?"Twelve Data":name==="alpaca"?"Alpaca":"Kraken"} · {status==="connected"?"Connecté":"Indisponible"}</span>)}</div>
       <div className="mt-4 flex gap-2 overflow-x-auto pb-2">{categories.map(c=><button key={c} type="button" onClick={()=>setCategory(c)} className={"shrink-0 rounded-full px-3.5 py-2 text-[10px] font-bold "+(category===c?"bg-[#15231f] text-white":"bg-[#f4f3ef] text-[#68736c] hover:bg-[#ebe9e2]")}>{c}</button>)}</div>
       {marketError && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[10px] text-amber-800">{marketError}</p>}
-      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[580px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Actif</th><th>Catégorie</th><th>Cotation indicative</th><th>Source</th><th></th></tr></thead><tbody>{visible.map(a=>{const value=quote(a);const live=value!==null;const priceText=a.type==="Devises"&&value!==null?(a.symbol==="USD/XOF"?"1 USD = "+new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2}).format(value)+" XOF":a.symbol==="EUR/USD"?"1 EUR = "+value.toFixed(5)+" USD":a.symbol==="GBP/USD"?"1 GBP = "+value.toFixed(5)+" USD":"1 USD = "+value.toFixed(3)+" JPY"):(live?format(value):"Cours non disponible");return <tr key={a.symbol} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3"><p className="font-bold text-[#27352c]">{a.name}</p><p className="mt-0.5 text-[9px] text-[#9ba197]">{a.symbol}</p></td><td className="text-[#788078]">{a.type}</td><td className="font-semibold tabular-nums">{priceText}</td><td><span className={"rounded-full px-2 py-1 text-[8px] font-bold "+(live?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{live?providerLabel(a):"Flux à connecter"}</span></td><td className="text-right"><button type="button" onClick={()=>{p.setName(a.name);p.setSymbol(a.symbol);p.onCreate();}} className="rounded-lg border border-[#e5e3dc] px-3 py-2 text-[9px] font-bold text-[#526056] hover:bg-[#f8f7f3]">Détails</button></td></tr>})}</tbody></table>{!visible.length&&<p className="py-8 text-center text-xs text-[#9ba197]">Aucun actif ne correspond à votre recherche.</p>}</div>
-      <p className="mt-4 text-[9px] leading-5 text-[#9ba197]">Les cours proviennent des fournisseurs connectés et peuvent être différés selon les droits de marché souscrits. Une cotation disponible ne garantit pas que l’actif soit négociable sur le compte de courtage. Aucun ordre n’est exécuté depuis cet écran.</p>
+      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[580px] text-left"><thead><tr className="border-b border-[#eeede7] text-[9px] uppercase tracking-wider text-[#9ba197]"><th className="py-3">Actif</th><th>Catégorie</th><th>Cotation</th><th>Source</th><th></th></tr></thead><tbody>{visible.map(a=>{const value=quote(a);const live=value!==null;return <tr key={a.symbol} className="border-b border-[#f3f2ed] text-[10px]"><td className="py-3"><p className="font-bold text-[#27352c]">{a.name}</p><p className="mt-0.5 text-[9px] text-[#9ba197]">{a.symbol}</p></td><td className="text-[#788078]">{a.type}</td><td className="font-semibold tabular-nums">{displayQuote(a,value)}</td><td><span className={"rounded-full px-2 py-1 text-[8px] font-bold "+(live?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-500")}>{live?providerLabel(a):"—"}</span></td><td className="text-right"><button type="button" onClick={()=>setSelectedAsset(a)} className="rounded-lg border border-[#e5e3dc] px-3 py-2 text-[9px] font-bold text-[#526056] hover:bg-[#f8f7f3]">Détails</button></td></tr>})}</tbody></table>{!visible.length&&<p className="py-8 text-center text-xs text-[#9ba197]">Aucun actif ne correspond à votre recherche.</p>}</div>
+      <p className="mt-4 text-[9px] leading-5 text-[#9ba197]">Les cotations sont indicatives et peuvent être différées selon les conditions de marché et les droits de diffusion.</p>
     </Panel>
     <Panel title="Convertisseur de devises" subtitle="Conversion indicative à partir des taux de change disponibles"><CurrencyConverter rates={rates}/></Panel>
-    <Panel title="Accéder à un investissement" subtitle="Les demandes restent soumises aux contrôles requis et à la disponibilité d’un intermédiaire d’exécution"><button onClick={p.onCreate} disabled={!p.verified} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15}/> Préparer une demande d’investissement</button>{!p.verified && <p className="mt-3 text-[10px] text-[#9a7b45]">La vérification de votre identité est nécessaire pour continuer.</p>}</Panel>
+    <Panel title="Accéder à un investissement" subtitle="Accès soumis aux contrôles d’identité et de conformité"><button onClick={p.onCreate} disabled={!p.verified} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#15231f] py-3 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={15}/> Préparer un ordre</button>{!p.verified && <p className="mt-3 text-[10px] text-[#9a7b45]">La vérification de votre identité est nécessaire pour continuer.</p>}</Panel>
+    {selectedAsset && <div className="fixed inset-0 z-[250] flex items-center justify-center bg-[#101b16]/65 p-3 backdrop-blur-sm" role="presentation" onClick={()=>setSelectedAsset(null)}>
+      <section role="dialog" aria-modal="true" aria-labelledby="market-detail-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6" onClick={e=>e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4"><div><p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#8b968d]">{selectedAsset.type}</p><h2 id="market-detail-title" className="mt-1 text-xl font-bold tracking-tight text-[#243229]">{selectedAsset.name}</h2><p className="mt-1 text-[11px] text-[#89938a]">{selectedAsset.symbol}</p></div><button type="button" onClick={()=>setSelectedAsset(null)} aria-label="Fermer" className="rounded-full border border-[#e8e9e4] p-2 text-[#657166] hover:bg-[#f5f6f2]"><X size={17}/></button></div>
+        <div className="mt-5 rounded-xl bg-[#15231f] p-4 text-white"><p className="text-[9px] text-white/55">Dernière cotation disponible</p><p className="mt-1 text-2xl font-bold tabular-nums">{displayQuote(selectedAsset,detailPrice)}</p><div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-white/65"><span>{providerLabel(selectedAsset)}</span>{detailRecord?.changePercent!==null&&detailRecord?.changePercent!==undefined&&<span className={detailRecord.changePercent>=0?"text-emerald-300":"text-rose-300"}>{detailRecord.changePercent>=0?"+":""}{Number(detailRecord.changePercent).toFixed(2)} %</span>}</div></div>
+        <div className="mt-4 grid grid-cols-2 gap-3">{detailRows.map(([label,value])=><div key={String(label)} className="rounded-xl border border-[#eceee8] p-3"><p className="text-[9px] text-[#8b968d]">{label}</p><p className="mt-1 break-words text-[11px] font-semibold text-[#29372e]">{typeof value==="number"?new Intl.NumberFormat("fr-FR",{maximumFractionDigits:6}).format(value):String(value)}</p></div>)}</div>
+        {!detailRecord && <p className="mt-4 rounded-xl bg-[#f7f7f3] p-3 text-[10px] leading-5 text-[#788278]">Les informations détaillées de cet instrument ne sont pas encore fournies par les marchés connectés.</p>}
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setSelectedAsset(null)} className="rounded-xl border border-[#e5e8e1] px-4 py-3 text-[11px] font-semibold text-[#5c6a60]">Fermer</button><button type="button" disabled={!p.verified} onClick={()=>{p.setName(selectedAsset.name);p.setSymbol(selectedAsset.symbol);setSelectedAsset(null);p.onCreate();}} className="rounded-xl bg-[#15231f] px-4 py-3 text-[11px] font-bold text-white disabled:opacity-40">Préparer un ordre</button></div>
+      </section>
+    </div>}
   </div>;
 }
 function CurrencyConverter({ rates }: { rates: Record<string,number> }) {
