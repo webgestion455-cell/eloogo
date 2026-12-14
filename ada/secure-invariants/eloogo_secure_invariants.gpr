@@ -1,4 +1,5 @@
 project ElooGo_Secure_Invariants is
+   for Languages use ("Ada");
    for Source_Dirs use (".");
    for Object_Dir use "obj";
    package Compiler is
