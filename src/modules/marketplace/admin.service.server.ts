@@ -1,6 +1,13 @@
 import {z} from "zod";import type {SupabaseClient} from "@supabase/supabase-js";
+import { authorizePlatformAdmin } from "@/lib/server/authorization";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
-async function requireAdmin(request:Request,db:SupabaseClient<any>){const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");const {data,error}=await db.auth.getUser(token);const id=data.user?.id;if(error||!id)throw new Error("MARKETPLACE_AUTH_INVALID");const [{data:role,error:re},{data:staff,error:se}]=await Promise.all([db.from("user_roles").select("role").eq("user_id",id).eq("role","admin").maybeSingle(),db.from("platform_staff").select("active,departments,permissions").eq("user_id",id).maybeSingle()]);if(re||se)throw new Error("MARKETPLACE_ADMIN_CHECK_FAILED");if(!role||!staff?.active)throw new Error("MARKETPLACE_ADMIN_FORBIDDEN");return id;}
+async function requireAdmin(request:Request,db:SupabaseClient<any>){
+ const token=/^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
+ if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");
+ const actor=await authorizePlatformAdmin(db,token);
+ if(!actor)throw new Error("MARKETPLACE_ADMIN_FORBIDDEN");
+ return actor;
+}
 export async function getMarketplaceAdminOverview(request:Request){const db=await admin();await requireAdmin(request,db);const [sellers,applications,products,orders,payouts,returns,refunds,countries,categories]=await Promise.all([
  db.from("mp_seller_accounts").select("id,display_name,seller_kind,country_code,status,verification_status,created_at,store:mp_stores(id,name,slug,status)").order("created_at",{ascending:false}).limit(100),
  db.from("mp_seller_applications").select("id,user_id,seller_kind,country_code,display_name,legal_name,store_name,store_slug,description,status,created_at").order("created_at",{ascending:false}).limit(100),
