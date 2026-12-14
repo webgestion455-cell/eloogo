@@ -138,7 +138,7 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  if(velocityError)throw new Error("MARKETPLACE_FRAUD_VELOCITY_LOOKUP_FAILED");
  const distributedJob=await prepareDistributedJob({
   taskType:"marketplace.checkout",
-  tenantScope:buyer.buyerId??("guest:"+buyer.guestHash),
+  actorScope:buyer.buyerId??("guest:"+buyer.guestHash),
   idempotencyKey:v.idempotencyKey,
   payloadDigest:fraudDigest
  });
