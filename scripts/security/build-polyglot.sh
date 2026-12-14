@@ -3,28 +3,23 @@ set -euo pipefail
 
 bun install --frozen-lockfile
 
-# Install Erlang and a matching precompiled Elixir toolchain in Cloudflare Workers Builds.
+# Build a user-local Erlang/Elixir toolchain: Cloudflare's build image is
+# intentionally unprivileged, so no apt install or external hosting is needed.
 if ! command -v mix >/dev/null 2>&1 || ! mix --version 2>/dev/null | grep -Eq '1\.(17|18|19)'; then
-  if command -v apt-get >/dev/null 2>&1; then
-    if [ "$(id -u)" -eq 0 ]; then
-      apt-get update
-      apt-get install -y erlang-base erlang-dev erlang-crypto erlang-inets erlang-ssl erlang-parsetools erlang-tools unzip
-    elif command -v sudo >/dev/null 2>&1; then
-      sudo -n apt-get update
-      sudo -n apt-get install -y erlang-base erlang-dev erlang-crypto erlang-inets erlang-ssl erlang-parsetools erlang-tools unzip
-    else
-      echo "Elixir build requires Erlang packages; package installation privileges are unavailable."
-      exit 1
-    fi
-  else
-    echo "Elixir build requires an Erlang-enabled build image."
-    exit 1
-  fi
+  mkdir -p "$HOME/.local/bin"
+  curl -fsSL https://raw.githubusercontent.com/kerl/kerl/master/kerl -o "$HOME/.local/bin/kerl"
+  chmod +x "$HOME/.local/bin/kerl"
+  export PATH="$HOME/.local/bin:$PATH"
+  export KERL_CONFIGURE_OPTIONS="--without-javac --without-wx --without-odbc --without-debugger --without-observer --without-megaco --without-ssh --without-diameter --without-snmp --without-eldap --without-ftp --without-tftp"
+  export KERL_BUILD_DOCS=no
+  kerl build 27.3 27.3
+  kerl install 27.3 "$HOME/.local/otp"
+  # shellcheck disable=SC1091
+  source "$HOME/.local/otp/activate"
 
-  OTP_RELEASE="$(erl -noshell -eval 'io:format("~s", [erlang:system_info(otp_release)]), halt().' | tr -d '\r\n')"
   ELIXIR_VERSION="1.19.4"
   mkdir -p "$HOME/.local/elixir"
-  curl -fsSL "https://github.com/elixir-lang/elixir/releases/download/v${ELIXIR_VERSION}/elixir-otp-${OTP_RELEASE}.zip" -o /tmp/elixir.zip
+  curl -fsSL "https://github.com/elixir-lang/elixir/releases/download/v${ELIXIR_VERSION}/elixir-otp-27.zip" -o /tmp/elixir.zip
   unzip -q -o /tmp/elixir.zip -d "$HOME/.local/elixir"
   export PATH="$HOME/.local/elixir/bin:$PATH"
 fi
