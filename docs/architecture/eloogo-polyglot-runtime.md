@@ -3,7 +3,7 @@
 ## Production boundaries
 
 - TypeScript / Cloudflare Worker remains the public application, API gateway, identity-aware orchestrator, and owner of web integrations.
-- Go / Cloudflare Worker (WASM) is an internal, stateless distributed-job envelope service. It validates task types, tenant scope, idempotency metadata, and derives deterministic job IDs. PostgreSQL remains the durable idempotency authority.
+- Go / Cloudflare Worker (WASM) is an internal, stateless distributed-job envelope service. It validates task types, actor scope, idempotency metadata, and derives deterministic job IDs. PostgreSQL remains the durable idempotency authority.
 - Python / Cloudflare Python Worker runs an explainable checkout-risk model. It receives minimized transaction features only (no name, email, phone, address, or raw guest token). High-risk assessments enter an admin review queue; the model does not autonomously confiscate funds or declare fraud.
 - Ada/SPARK formally proves bounded arithmetic for line totals and accumulation in minor currency units. It is a proof artifact, not a second production business-logic implementation.
 - Rust Secure Core remains the fail-closed authorization/idempotency/audit policy evaluator.
