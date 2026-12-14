@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 
 const files = {
-  go: "services/distributed-go/main.go",
+  go: "services/distributed-go/job.go",
+  goEntry: "services/distributed-go/main.go",
   python: "services/fraud-python/src/fraud_model.py",
   pythonEntry: "services/fraud-python/src/entry.py",
   adaSpec: "ada/secure-invariants/eloogo_financial_invariants.ads",
@@ -20,7 +21,7 @@ const source = Object.fromEntries(
 );
 
 const requirements = [
-  ["go", "workers.Serve(nil)"],
+  ["goEntry", "workers.Serve(nil)"],
   ["go", "/v1/jobs/prepare"],
   ["go", "payload_digest"],
   ["go", "sha256.Sum256"],
