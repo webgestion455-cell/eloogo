@@ -9,6 +9,7 @@ const files = {
   sentinelDeny: "supabase/migrations/20261016225254_security_sentinel_explicit_deny_policies.sql",
   tenantGuard: "supabase/migrations/20261018170000_security_audit_remediations.sql",
   triggerCleanup: "supabase/migrations/20261214090000_security_sentinel_remove_duplicate_tenant_identity_trigger.sql",
+  rustCore: "crates/eloogo-secure-core/src/lib.rs",
 };
 
 const source = Object.fromEntries(
@@ -34,6 +35,13 @@ const requirements = [
   ["tenantGuard", "new.tenant_id is distinct from old.tenant_id"],
   ["tenantGuard", "new.user_id is distinct from old.user_id"],
   ["triggerCleanup", "drop trigger if exists prevent_tenant_member_identity_change on public.tenant_members"],
+  ["rustCore", "fn authorize(input: AuthorizationInput) -> Decision"],
+  ["rustCore", "tenant_mismatch"],
+  ["rustCore", "aal2_required"],
+  ["rustCore", "fn check_idempotency(input: IdempotencyInput)"],
+  ["rustCore", "idempotency_conflict"],
+  ["rustCore", "fn validate_audit(input: AuditInput)"],
+  ["rustCore", "#[cfg(test)]"],
 ];
 
 const missing = requirements.filter(([key, fragment]) => !source[key].toLowerCase().includes(fragment.toLowerCase()));
