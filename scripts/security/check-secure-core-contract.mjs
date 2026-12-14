@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+
+const files = {
+  server: "src/server.ts",
+  auth: "src/integrations/supabase/auth-middleware.ts",
+  authorization: "src/lib/server/authorization.ts",
+  sentinelRoute: "src/routes/_authenticated/sentinel.tsx",
+  sentinelSchema: "supabase/migrations/20261016225153_security_sentinel_private_center.sql",
+  sentinelDeny: "supabase/migrations/20261016225254_security_sentinel_explicit_deny_policies.sql",
+  tenantGuard: "supabase/migrations/20261018170000_security_audit_remediations.sql",
+  triggerCleanup: "supabase/migrations/20261214090000_security_sentinel_remove_duplicate_tenant_identity_trigger.sql",
+};
+
+const source = Object.fromEntries(
+  Object.entries(files).map(([key, path]) => [key, readFileSync(path, "utf8")]),
+);
+const requirements = [
+  ["server", "X-Content-Type-Options"],
+  ["server", "X-Frame-Options"],
+  ["server", "Content-Security-Policy"],
+  ["server", "private, no-store"],
+  ["server", "object-src 'none'"],
+  ["server", "frame-ancestors 'self'"],
+  ["auth", "supabase.auth.getClaims(token)"],
+  ["auth", "data.claims.sub"],
+  ["authorization", 'claims.aal === "aal2"'],
+  ["sentinelRoute", "<MfaGate>"],
+  ["sentinelRoute", 'db.rpc("sentinel_admin_overview")'],
+  ["sentinelSchema", "create schema if not exists sentinel_private"],
+  ["sentinelSchema", "revoke all on schema sentinel_private from public, anon, authenticated"],
+  ["sentinelSchema", "alter table sentinel_private.findings enable row level security"],
+  ["sentinelSchema", "public.claim_platform_admin()"],
+  ["sentinelDeny", "using (false) with check (false)"],
+  ["tenantGuard", "new.tenant_id is distinct from old.tenant_id"],
+  ["tenantGuard", "new.user_id is distinct from old.user_id"],
+  ["triggerCleanup", "drop trigger if exists prevent_tenant_member_identity_change on public.tenant_members"],
+];
+
+const missing = requirements.filter(([key, fragment]) => !source[key].toLowerCase().includes(fragment.toLowerCase()));
+if (missing.length) {
+  console.error("ElooGo Secure Core contract check failed:");
+  for (const [key, fragment] of missing) console.error(` - ${key}: missing ${fragment}`);
+  process.exit(1);
+}
+
+console.log(`ElooGo Secure Core contract checks passed (${requirements.length} controls).`);
+console.log("This static check does not replace database integration tests, a penetration test, or a production build.");
