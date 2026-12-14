@@ -17,6 +17,9 @@ export default defineConfig({
     build: {
       sourcemap: false,
       minify: true,
+      // The Rust secure-core WASM is only 134 KB. Embed it in the SSR module as
+      // a data URL so Workers never need to resolve it through import.meta.url.
+      assetsInlineLimit: (filePath) => filePath.endsWith(".wasm"),
     },
   },
 });
