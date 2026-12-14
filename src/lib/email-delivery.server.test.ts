@@ -102,12 +102,12 @@ describe("central outbound email gateway", () => {
 });
 
 describe("getTenantSenderAddress", () => {
-  it("uses a tenant-specific sender on the dedicated mail subdomain", () => {
-    expect(getTenantSenderAddress("support-teamk")).toBe("support-teamk@mail.eloogo.app");
+  it("uses a tenant-specific sender on the dedicated email subdomain", () => {
+    expect(getTenantSenderAddress("support-teamk")).toBe("support-teamk@em.eloogo.app");
   });
   it("sanitizes tenant slugs and falls back safely when empty", () => {
-    expect(getTenantSenderAddress(" My_Business! ")).toBe("mybusiness@mail.eloogo.app");
-    expect(getTenantSenderAddress("")).toBe("no-reply@mail.eloogo.app");
+    expect(getTenantSenderAddress(" My_Business! ")).toBe("mybusiness@em.eloogo.app");
+    expect(getTenantSenderAddress("")).toBe("no-reply@em.eloogo.app");
   });
 });
 
