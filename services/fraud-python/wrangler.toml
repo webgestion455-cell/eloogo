@@ -1,0 +1,6 @@
+name = "eloogo-fraud"
+main = "src/entry.py"
+compatibility_date = "2026-12-11"
+compatibility_flags = ["python_workers"]
+workers_dev = false
+preview_urls = false
