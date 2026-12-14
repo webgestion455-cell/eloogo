@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { configureRuntimeBindings } from "./lib/server/runtime-bindings";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -179,6 +180,7 @@ async function normalizeApiNotFoundResponse(request: Request, response: Response
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    configureRuntimeBindings(env);
     const pathname = new URL(request.url).pathname;
     if (pathname === "/api/client-errors") {
       if (request.method !== "POST") {
