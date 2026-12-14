@@ -60,3 +60,24 @@ Ne pas déployer un nouveau bundle applicatif ou révoquer des ACL en masse avan
 4. revue des fonctions privilégiées et des droits effectifs;
 5. validation des flux de connexion, marketplace, paiements, emails, médias et espaces administrateurs;
 6. plan de retour arrière et smoke tests sur les deux domaines de production.
+
+
+## Ajout du noyau Rust — 2026-12-14
+
+Une première implémentation Rust est maintenant présente dans
+`crates/eloogo-secure-core` :
+
+- évaluateur d'autorisation fail-closed (frontière multi-tenant, appartenance active,
+  permission exacte et exigence AAL2);
+- validation de l'idempotence (nouvelle requête, rejeu identique, conflit de payload);
+- validation du format des événements d'audit;
+- huit tests unitaires Rust couvrant les refus et cas nominaux;
+- commandes `npm run secure-core:test` et `npm run secure-core:build:wasm`.
+
+**Limite de livraison :** le code Rust est créé mais pas encore compilé ni exécuté dans cet
+environnement (aucun compilateur Rust/Cargo disponible). Le module WASM n'a donc pas encore
+été produit, raccordé au Worker ou déployé. Le Worker de production reste inchangé. Il serait
+dangereux de déclarer le noyau actif ou de publier un bundle non compilé. La prochaine étape
+technique est de compiler et exécuter les tests Rust, générer le module WASM, l'intégrer au
+chemin serveur avec des données d'autorisation vérifiées côté serveur, puis effectuer un build
+complet et des smoke tests avant déploiement.
