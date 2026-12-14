@@ -1,0 +1,38 @@
+import { getRuntimeService } from "./runtime-bindings";
+
+export type DistributedTaskType =
+  | "marketplace.checkout"
+  | "marketplace.payment.retry"
+  | "delivery.quote.refresh"
+  | "notification.dispatch";
+
+/** Ask the Go service to validate and deterministically identify a distributed job. */
+export async function prepareDistributedJob(input: {
+  taskType: DistributedTaskType;
+  tenantScope: string;
+  idempotencyKey: string;
+  payloadDigest: string;
+}): Promise<{ jobId: string }> {
+  const service = getRuntimeService("DISTRIBUTED_ENGINE");
+  if (!service) throw new Error("DISTRIBUTED_ENGINE_UNAVAILABLE");
+
+  const response = await service.fetch(
+    new Request("https://distributed.internal/v1/jobs/prepare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task_type: input.taskType,
+        tenant_scope: input.tenantScope,
+        idempotency_key: input.idempotencyKey,
+        payload_digest: input.payloadDigest,
+      }),
+    }),
+  );
+  if (!response.ok) throw new Error("DISTRIBUTED_JOB_REJECTED");
+
+  const result = (await response.json()) as { accepted?: boolean; job_id?: string };
+  if (result.accepted !== true || !/^[a-f0-9]{64}$/.test(result.job_id ?? "")) {
+    throw new Error("DISTRIBUTED_JOB_RESPONSE_INVALID");
+  }
+  return { jobId: result.job_id };
+}
