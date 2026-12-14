@@ -3,6 +3,7 @@ import { createMiddleware } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './types'
+import { evaluateSecureAuthorization } from '@/lib/server/secure-core'
 
 
 
@@ -98,6 +99,24 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
 
     if (!data.claims.sub) {
       throw new Error('Unauthorized: No user ID found in token');
+    }
+
+    // Every authenticated server function passes through the Rust policy engine.
+    // This is a session-boundary check; tenant/resource permissions remain enforced
+    // by their server-side authorization RPCs and database RLS policies.
+    const assurance = data.claims.aal === 'aal2' ? 2 : data.claims.aal === 'aal1' ? 1 : 0;
+    const sessionDecision = evaluateSecureAuthorization({
+      actor_id: data.claims.sub,
+      actor_tenant_id: 'platform',
+      resource_tenant_id: 'platform',
+      membership_active: true,
+      granted_permissions: ['auth.session'],
+      required_permission: 'auth.session',
+      aal: assurance,
+      require_aal2: false,
+    });
+    if (!sessionDecision.allow) {
+      throw new Error('Unauthorized: Secure Core rejected session');
     }
 
     return next({
