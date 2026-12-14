@@ -27,7 +27,8 @@ export async function recordSecureAuditEvent(input: SecureAuditInput): Promise<v
   if (!validation.valid) throw new Error("SECURE_AUDIT_EVENT_INVALID");
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { error } = await supabaseAdmin.from("secure_core_audit_events").insert({
+  const admin = supabaseAdmin as any;
+  const { error } = await admin.from("secure_core_audit_events").insert({
     ...event,
     occurred_at: new Date(occurredAt).toISOString(),
     policy_code: input.policy_code,
