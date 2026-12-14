@@ -1,6 +1,18 @@
 User-agent: *
 Allow: /
+
+# Private application and account surfaces are not public search content.
 Disallow: /app
+Disallow: /admin
+Disallow: /auth
 Disallow: /onboarding
 Disallow: /invite
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /marketplace/account
+Disallow: /marketplace/cart
+Disallow: /marketplace/checkout
+
+# Public business sites and public marketplace pages remain crawlable.
 Sitemap: https://eloogo.app/sitemap.xml
