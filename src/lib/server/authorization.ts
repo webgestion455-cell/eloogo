@@ -68,11 +68,6 @@ export async function authorizeTenantPermission(
       await recordSecureAuditEvent({ actor_id: userId, tenant_id: tenantId, action: "authorization.tenant.denied", target_type: "tenant_permission", target_id: permission, outcome: "denied", policy_code: decision.code });
     } catch (auditError) { console.error("[Secure Core] tenant denial audit failed", auditError); }
   }
-  if (!decision.allow) {
-    try {
-      await recordSecureAuditEvent({ actor_id: userId, action: "authorization.platform_support.denied", target_type: "platform_permission", target_id: "platform.support", outcome: "denied", policy_code: decision.code });
-    } catch (auditError) { console.error("[Secure Core] platform denial audit failed", auditError); }
-  }
   return decision.allow;
 }
 
@@ -111,5 +106,10 @@ export async function authorizePlatformSupport(
     aal: assuranceLevel(claims),
     require_aal2: hasAdmin,
   });
+  if (!decision.allow) {
+    try {
+      await recordSecureAuditEvent({ actor_id: userId, action: "authorization.platform_support.denied", target_type: "platform_permission", target_id: "platform.support", outcome: "denied", policy_code: decision.code });
+    } catch (auditError) { console.error("[Secure Core] platform denial audit failed", auditError); }
+  }
   return decision.allow;
 }
