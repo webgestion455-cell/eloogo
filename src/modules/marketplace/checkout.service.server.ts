@@ -4,11 +4,29 @@ import {resolveFedaPayBase} from "@/lib/fedapay-environment";
 import {resolveFedaPayPhone} from "@/lib/fedapay-customer";
 import {trustedAppOrigin} from "@/lib/trusted-origin.server";
 import {visibleMethods} from "@/lib/payment-visibility.server";
-import {evaluateSecureIdempotency} from "@/lib/server/secure-core";
+import {evaluateSecureAuthorization,evaluateSecureIdempotency} from "@/lib/server/secure-core";
+import {recordSecureAuditEvent} from "@/lib/server/security-audit";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function identity(request:Request,db:SupabaseClient<any>){
  const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
- if(token){const {data,error}=await db.auth.getUser(token);if(error||!data.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");return {buyerId:data.user.id,email:data.user.email??null,guestHash:null as string|null};}
+ if(token){
+  const [{data:userData,error:userError},{data:claimData,error:claimError}]=await Promise.all([
+   db.auth.getUser(token),db.auth.getClaims(token)
+  ]);
+  if(userError||claimError||!userData.user?.id||claimData?.claims?.sub!==userData.user.id)throw new Error("MARKETPLACE_AUTH_INVALID");
+  const aal=claimData.claims.aal==="aal2"?2:claimData.claims.aal==="aal1"?1:0;
+  const decision=evaluateSecureAuthorization({
+   actor_id:userData.user.id,actor_tenant_id:"platform",resource_tenant_id:"platform",
+   membership_active:true,granted_permissions:["auth.session"],required_permission:"auth.session",
+   aal,require_aal2:false
+  });
+  if(!decision.allow){
+   try{await recordSecureAuditEvent({actor_id:userData.user.id,action:"marketplace.checkout.session_denied",target_type:"session",target_id:typeof claimData.claims.session_id==="string"?claimData.claims.session_id:userData.user.id,outcome:"denied",policy_code:decision.code});}
+   catch(auditError){console.error("[Secure Core] Marketplace session audit failed",auditError);}
+   throw new Error("MARKETPLACE_AUTH_INVALID");
+  }
+  return {buyerId:userData.user.id,email:userData.user.email??null,guestHash:null as string|null};
+ }
  const guestToken=request.headers.get("x-marketplace-guest-token")??"";
  if(!/^[A-Za-z0-9_-]{32,160}$/.test(guestToken))throw new Error("MARKETPLACE_GUEST_TOKEN_REQUIRED");
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guestToken));
