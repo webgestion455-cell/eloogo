@@ -76,10 +76,7 @@ async function resolveMarketplaceShippingDistances(db:SupabaseClient<any>,cartId
 }
 export async function createMarketplaceCheckout(request:Request,input:unknown){
  const v=checkoutSchema.parse(input),db=await admin(),buyer=await identity(request,db);
- const requestDigestBytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(v)));
- const requestDigest=Array.from(new Uint8Array(requestDigestBytes),b=>b.toString(16).padStart(2,"0")).join("");
- const idempotencyDecision=evaluateSecureIdempotency({key:v.idempotencyKey,request_digest:requestDigest,existing_digest:null});
- if(!idempotencyDecision.accept)throw new Error("MARKETPLACE_IDEMPOTENCY_INVALID");
+
  if(buyer.buyerId&&buyer.email?.toLowerCase()!==v.buyerEmail.toLowerCase())throw new Error("MARKETPLACE_BUYER_EMAIL_MISMATCH");
  const key=process.env["FEDAPAY_SECRET_KEY"],webhookSecret=process.env["FEDAPAY_WEBHOOK_SECRET"];
  const methods=await visibleMethods();
@@ -109,8 +106,25 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
   const lineTotal=unitPrice*line.quantity;
   if(!Number.isSafeInteger(lineTotal)||!Number.isSafeInteger(amountMinor+lineTotal))throw new Error("MARKETPLACE_CART_TOTAL_UNSAFE");
   amountMinor+=lineTotal;
+  if(!Number.isSafeInteger(itemQuantity+line.quantity))throw new Error("MARKETPLACE_CART_QUANTITY_UNSAFE");
   itemQuantity+=line.quantity;
  }
+ const cartSnapshot=items.map((line:any)=>({
+  variant_id:String(line.variant_id),
+  quantity:line.quantity,
+  unit_price_minor:prices.get(line.variant_id)
+ })).sort((a:any,b:any)=>a.variant_id.localeCompare(b.variant_id));
+ const stableShippingDistances=Object.fromEntries(Object.entries(shippingDistancesKm).sort(([a],[b])=>a.localeCompare(b)));
+ const requestDigestBytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify({
+  checkout:v,
+  actor_scope:buyer.buyerId??("guest:"+buyer.guestHash),
+  cart_id:cart.id,
+  lines:cartSnapshot,
+  shipping_distances_km:stableShippingDistances
+ })));
+ const requestDigest=Array.from(new Uint8Array(requestDigestBytes),b=>b.toString(16).padStart(2,"0")).join("");
+ const idempotencyDecision=evaluateSecureIdempotency({key:v.idempotencyKey,request_digest:requestDigest,existing_digest:null});
+ if(!idempotencyDecision.accept)throw new Error("MARKETPLACE_IDEMPOTENCY_INVALID");
  const velocitySince=new Date(Date.now()-24*60*60*1000).toISOString();
  let velocityQuery=db.from("mp_orders").select("id",{count:"exact",head:true}).gte("created_at",velocitySince);
  velocityQuery=buyer.buyerId?velocityQuery.eq("buyer_user_id",buyer.buyerId):velocityQuery.eq("guest_access_token_hash",buyer.guestHash);
