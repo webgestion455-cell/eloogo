@@ -157,7 +157,7 @@ export const Route = createFileRoute("/api/internal/tenant-customer-email")({
       for(const file of imageFiles){const size=base64ByteLength(file.content);totalImageBytes+=size;if(size<1||size>5*1024*1024||totalImageBytes>8*1024*1024)return Response.json({error:"Chaque pièce jointe doit peser 5 Mo maximum et le total 8 Mo."},{status:400});}
       const html=sanitizeCustomerEmailHtml(input.bodyHtml||"<p>Image jointe</p>"); const textBody=plainText(html);
       if(!textBody.replace(/[\s\u00a0\u200B-\u200D\uFEFF]/g,"")&&!imageFiles.length) return Response.json({error:"Le message est vide."},{status:400});
-      const from=getTenantSenderAddress(tenant.name);
+      const from=getTenantSenderAddress(tenant.slug);
       if(!validEmail(from)) return Response.json({error:"L’adresse d’expédition ElooGo n’est pas configurée."},{status:503});
       let conversation:any; let recipient:string; let safeSubject:string;
       if(parsedStart.success){
