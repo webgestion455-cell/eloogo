@@ -19,16 +19,16 @@ if ! command -v mix >/dev/null 2>&1 || ! mix --version 2>/dev/null | grep -Eq '1
   export PATH="$HOME/.local/bin:$PATH"
   export KERL_CONFIGURE_OPTIONS="--without-javac --without-wx --without-odbc --without-debugger --without-observer --without-megaco --without-ssh --without-diameter --without-snmp --without-eldap --without-ftp --without-tftp"
   export KERL_BUILD_DOCS=no
-  kerl build 27.3 27.3
-  kerl install 27.3 "$HOME/.local/otp"
+  kerl build 26.2.5.5 26.2.5.5
+  kerl install 26.2.5.5 "$HOME/.local/otp"
   # Kerl's activation script expects unset variables to be permitted.
   set +u
   source "$HOME/.local/otp/activate"
   set -u
 
-  ELIXIR_VERSION="1.19.4"
+  ELIXIR_VERSION="1.17.3"
   mkdir -p "$HOME/.local/elixir"
-  curl -fsSL "https://github.com/elixir-lang/elixir/releases/download/v${ELIXIR_VERSION}/elixir-otp-27.zip" -o /tmp/elixir.zip
+  curl -fsSL "https://github.com/elixir-lang/elixir/releases/download/v${ELIXIR_VERSION}/elixir-otp-26.zip" -o /tmp/elixir.zip
   unzip -q -o /tmp/elixir.zip -d "$HOME/.local/elixir"
   export PATH="$HOME/.local/elixir/bin:$PATH"
 fi
