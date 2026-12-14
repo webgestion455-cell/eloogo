@@ -2,7 +2,7 @@ import {z} from "zod";import type {SupabaseClient} from "@supabase/supabase-js";
 import { authorizePlatformAdmin } from "@/lib/server/authorization";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function requireAdmin(request:Request,db:SupabaseClient<any>){
- const token=/^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
+ const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
  if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");
  const actor=await authorizePlatformAdmin(db,token);
  if(!actor)throw new Error("MARKETPLACE_ADMIN_FORBIDDEN");
