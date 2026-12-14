@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Beamflare's BEAM metadata scanner requires UTF-8 native name encoding.
-# Cloudflare's build image may default Erlang to latin1; force UTF-8 for
-# every Erlang/Elixir invocation before compiling the Beamflare worker.
+# Keep Erlang/Elixir locale deterministic in the Cloudflare build environment.
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
 export ELIXIR_ERL_OPTIONS="+fnu"
@@ -34,7 +32,9 @@ if ! command -v mix >/dev/null 2>&1 || ! mix --version 2>/dev/null | grep -Eq '1
 fi
 
 mix --version
-(cd services/eloogo-elixir && mix local.hex --force && MIX_ENV=prod mix deps.get && MIX_ENV=prod mix beamflare.build)
+(cd services/eloogo-elixir && mix local.hex --force && MIX_ENV=prod mix deps.get)
+python3 scripts/security/patch-beamflare.py
+(cd services/eloogo-elixir && MIX_ENV=prod mix deps.compile beamflare --force && MIX_ENV=prod mix beamflare.build)
 
 mkdir -p "$HOME/.local"
 curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz -o /tmp/go1.24.0.linux-amd64.tar.gz
