@@ -8,6 +8,14 @@ directory = ".output/public"
 binding = "ASSETS"
 run_worker_first = false
 
+[[services]]
+binding = "DISTRIBUTED_ENGINE"
+service = "eloogo-distributed-go"
+
+[[services]]
+binding = "FRAUD_ENGINE"
+service = "eloogo-fraud"
+
 [triggers]
 crons = ["*/15 * * * *"]
 
