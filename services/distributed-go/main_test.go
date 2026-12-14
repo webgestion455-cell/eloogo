@@ -8,7 +8,7 @@ import (
 )
 
 func TestPrepareJobDeterministic(t *testing.T) {
-	body := `{"task_type":"marketplace.checkout","tenant_scope":"tenant-1","idempotency_key":"checkout-key-123456","payload_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`
+	body := `{"task_type":"marketplace.checkout","actor_scope":"tenant-1","idempotency_key":"checkout-key-123456","payload_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`
 	call := func() string {
 		req := httptest.NewRequest(http.MethodPost, "/v1/jobs/prepare", strings.NewReader(body))
 		rec := httptest.NewRecorder()
@@ -24,7 +24,7 @@ func TestPrepareJobDeterministic(t *testing.T) {
 }
 
 func TestPrepareJobRejectsUnknownTask(t *testing.T) {
-	body := `{"task_type":"arbitrary.command","tenant_scope":"tenant-1","idempotency_key":"checkout-key-123456","payload_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`
+	body := `{"task_type":"arbitrary.command","actor_scope":"tenant-1","idempotency_key":"checkout-key-123456","payload_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/jobs/prepare", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	prepareJob(rec, req)
