@@ -9,7 +9,7 @@ export type DistributedTaskType =
 /** Ask the Go service to validate and deterministically identify a distributed job. */
 export async function prepareDistributedJob(input: {
   taskType: DistributedTaskType;
-  tenantScope: string;
+  actorScope: string;
   idempotencyKey: string;
   payloadDigest: string;
 }): Promise<{ jobId: string }> {
@@ -22,7 +22,7 @@ export async function prepareDistributedJob(input: {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         task_type: input.taskType,
-        tenant_scope: input.tenantScope,
+        actor_scope: input.actorScope,
         idempotency_key: input.idempotencyKey,
         payload_digest: input.payloadDigest,
       }),
