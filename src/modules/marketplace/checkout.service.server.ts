@@ -102,7 +102,7 @@ export async function createMarketplaceCheckout(request:Request,input:unknown){
  let itemQuantity=0;
  for(const line of items){
   const unitPrice=prices.get(line.variant_id);
-  if(!Number.isSafeInteger(unitPrice)||unitPrice<0||!Number.isSafeInteger(line.quantity)||line.quantity<1)throw new Error("MARKETPLACE_CART_PRICING_INVALID");
+  if(typeof unitPrice!=="number"||!Number.isSafeInteger(unitPrice)||unitPrice<0||!Number.isSafeInteger(line.quantity)||line.quantity<1)throw new Error("MARKETPLACE_CART_PRICING_INVALID");
   const lineTotal=unitPrice*line.quantity;
   if(!Number.isSafeInteger(lineTotal)||!Number.isSafeInteger(amountMinor+lineTotal))throw new Error("MARKETPLACE_CART_TOTAL_UNSAFE");
   amountMinor+=lineTotal;
