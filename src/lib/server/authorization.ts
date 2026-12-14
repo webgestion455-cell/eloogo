@@ -76,7 +76,7 @@ export async function authorizePlatformSupport(
   userId: string,
   token: string,
 ): Promise<boolean> {
-  const claims = verifiedClaims(token);
+  const claims = await verifiedClaims(db, token);
   if (!claims || claims.sub !== userId) return false;
 
   const [{ data: roles, error: rolesError }, { data: staff, error: staffError }] = await Promise.all([
@@ -111,4 +111,83 @@ export async function authorizePlatformSupport(
     } catch (auditError) { console.error("[Secure Core] platform denial audit failed", auditError); }
   }
   return decision.allow;
+}
+
+
+/** Verifies a bearer session with Supabase and applies the Rust session policy. */
+export async function authorizeAuthenticatedSession(
+  db: SupabaseClient | any,
+  token: string,
+  expectedUserId?: string,
+): Promise<{ userId: string; aal: number } | null> {
+  try {
+    const [{ data: userData, error: userError }, claims] = await Promise.all([
+      db.auth.getUser(token),
+      verifiedClaims(db, token),
+    ]);
+    const userId = userData?.user?.id;
+    if (userError || !userId || !claims || claims.sub !== userId || (expectedUserId && expectedUserId !== userId)) return null;
+    const aal = assuranceLevel(claims);
+    const decision = evaluateSecureAuthorization({
+      actor_id: userId,
+      actor_tenant_id: "platform",
+      resource_tenant_id: "platform",
+      membership_active: true,
+      granted_permissions: ["auth.session"],
+      required_permission: "auth.session",
+      aal,
+      require_aal2: false,
+    });
+    if (!decision.allow) {
+      await recordSecureAuditEvent({
+        actor_id: userId,
+        action: "authorization.session.denied",
+        target_type: "session",
+        target_id: typeof claims.session_id === "string" ? claims.session_id : userId,
+        outcome: "denied",
+        policy_code: decision.code,
+      }).catch((error) => console.error("[Secure Core] session denial audit failed", error));
+      return null;
+    }
+    return { userId, aal };
+  } catch {
+    return null;
+  }
+}
+
+/** Marketplace/platform administration requires an active staff record and AAL2. */
+export async function authorizePlatformAdmin(
+  db: SupabaseClient | any,
+  token: string,
+  expectedUserId?: string,
+): Promise<string | null> {
+  const session = await authorizeAuthenticatedSession(db, token, expectedUserId);
+  if (!session) return null;
+  const { data: role, error: roleError } = await db
+    .from("user_roles").select("role").eq("user_id", session.userId).eq("role", "admin").maybeSingle();
+  const { data: staff, error: staffError } = await db
+    .from("platform_staff").select("active").eq("user_id", session.userId).maybeSingle();
+  if (roleError || staffError) return null;
+  const decision = evaluateSecureAuthorization({
+    actor_id: session.userId,
+    actor_tenant_id: "platform",
+    resource_tenant_id: "platform",
+    membership_active: Boolean(role && staff?.active),
+    granted_permissions: role && staff?.active ? ["platform.admin"] : [],
+    required_permission: "platform.admin",
+    aal: session.aal,
+    require_aal2: true,
+  });
+  if (!decision.allow) {
+    await recordSecureAuditEvent({
+      actor_id: session.userId,
+      action: "authorization.platform_admin.denied",
+      target_type: "platform_permission",
+      target_id: "platform.admin",
+      outcome: "denied",
+      policy_code: decision.code,
+    }).catch((error) => console.error("[Secure Core] admin denial audit failed", error));
+    return null;
+  }
+  return session.userId;
 }
