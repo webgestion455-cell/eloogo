@@ -14,8 +14,12 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "ElooGo — Votre entreprise, entièrement en ligne" },
       { property: "og:description", content: "Site, dashboard, modules métier, équipe et domaine. Prêt en quelques minutes." },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://eloogo.app/" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "ElooGo — Votre entreprise, entièrement en ligne" },
+      { name: "twitter:description", content: "Site, dashboard, modules métier, équipe et domaine. Prêt en quelques minutes." },
     ],
+    links: [{ rel: "canonical", href: "https://eloogo.app/" }],
   }),
   component: Home,
 });
