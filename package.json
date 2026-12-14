@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "security:check": "node scripts/security/check-secure-core-contract.mjs",
+    "security:check": "node scripts/security/check-secure-core-contract.mjs && node scripts/security/check-polyglot-contract.mjs",
     "secure-core:test": "cargo test --manifest-path crates/eloogo-secure-core/Cargo.toml",
     "secure-core:build:wasm": "wasm-pack build crates/eloogo-secure-core --target bundler --release --out-dir ../../src/lib/secure-core-wasm"
   },
