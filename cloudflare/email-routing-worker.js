@@ -3,6 +3,9 @@ export default {
     if (!env.CLOUDFLARE_EMAIL_ROUTING_SECRET) {
       throw new Error("Cloudflare Email Routing secret is not configured");
     }
+    if (!env.ELOOGO) {
+      throw new Error("ElooGo service binding is not configured");
+    }
 
     const raw = await new Response(message.raw).arrayBuffer();
     if (!raw.byteLength || raw.byteLength > 30 * 1024 * 1024) {
@@ -10,7 +13,7 @@ export default {
       return;
     }
 
-    const response = await fetch("https://eloogo.app/api/webhooks/cloudflare-email", {
+    const request = new Request("https://eloogo.app/api/webhooks/cloudflare-email", {
       method: "POST",
       headers: {
         "content-type": "message/rfc822",
@@ -20,11 +23,12 @@ export default {
       },
       body: raw,
     });
+    const response = await env.ELOOGO.fetch(request);
 
     if (response.status >= 500) {
       const detail = (await response.text().catch(() => "")).slice(0, 300);
-      console.error("ElooGo inbound email processor unavailable", response.status, detail);
-      throw new Error("ElooGo inbound email processor unavailable");
+      console.error("ElooGo inbound processor unavailable", response.status, detail);
+      throw new Error("ElooGo inbound processor unavailable");
     }
 
     if (!response.ok) {
