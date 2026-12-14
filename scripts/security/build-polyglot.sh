@@ -14,8 +14,10 @@ if ! command -v mix >/dev/null 2>&1 || ! mix --version 2>/dev/null | grep -Eq '1
   export KERL_BUILD_DOCS=no
   kerl build 27.3 27.3
   kerl install 27.3 "$HOME/.local/otp"
-  # shellcheck disable=SC1091
+  # Kerl's activation script expects unset variables to be permitted.
+  set +u
   source "$HOME/.local/otp/activate"
+  set -u
 
   ELIXIR_VERSION="1.19.4"
   mkdir -p "$HOME/.local/elixir"
