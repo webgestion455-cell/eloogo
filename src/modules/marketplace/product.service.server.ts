@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAuthenticatedSession } from "@/lib/server/authorization";
 
 const productInputSchema = z.object({
   storeId: z.string().uuid(), categoryId: z.string().uuid(),
@@ -22,9 +23,9 @@ export async function createMarketplaceProduct(request: Request, input: Marketpl
   if (!token) throw new Error("MARKETPLACE_AUTH_REQUIRED");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db = supabaseAdmin as unknown as SupabaseClient<any>;
-  const { data: authData, error: authError } = await db.auth.getUser(token);
-  const userId = authData.user?.id;
-  if (authError || !userId) throw new Error("MARKETPLACE_AUTH_INVALID");
+  const session = await authorizeAuthenticatedSession(db, token);
+  const userId = session?.userId;
+  if (!userId) throw new Error("MARKETPLACE_AUTH_INVALID");
 
   const { data: store, error: storeError } = await db.from("mp_stores")
     .select("id,status,seller:mp_seller_accounts!inner(owner_user_id,status,verification_status)")
