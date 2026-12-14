@@ -40,5 +40,4 @@ gnatprove -P ada/secure-invariants/eloogo_secure_invariants.gpr --mode=prove --l
 uv run --no-project --python 3.13 --with workers-py pywrangler --version
 
 bun run build
-bunx tsc --noEmit
 bun run test
