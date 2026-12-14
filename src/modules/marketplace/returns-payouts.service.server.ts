@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAuthenticatedSession } from "@/lib/server/authorization";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
-async function identity(request:Request,db:SupabaseClient<any>){const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");const {data,error}=await db.auth.getUser(token);if(error||!data.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");return data.user.id;}
+async function identity(request:Request,db:SupabaseClient<any>){const token=/^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");const session=await authorizeAuthenticatedSession(db,token);if(!session)throw new Error("MARKETPLACE_AUTH_INVALID");return session.userId;}
 async function sellerFor(userId:string,db:SupabaseClient<any>){const {data,error}=await db.from("mp_seller_accounts").select("id,status,verification_status,tenant_id").eq("owner_user_id",userId).maybeSingle();if(error)throw new Error("MARKETPLACE_SELLER_LOOKUP_FAILED");if(!data)throw new Error("MARKETPLACE_SELLER_NOT_FOUND");return data;}
 const payoutSchema=z.object({
  amountMinor:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -34,7 +35,7 @@ const returnSchema=z.object({sellerOrderId:z.string().uuid(),orderItemId:z.strin
 export async function requestMarketplaceReturn(request:Request,input:unknown){const v=returnSchema.parse(input),db=await admin();
  const bearer=/^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
  let userId:string|null=null,guestHash:string|null=null;
- if(bearer){const {data,error}=await db.auth.getUser(bearer);if(error||!data.user?.id)throw new Error("MARKETPLACE_AUTH_INVALID");userId=data.user.id;}
+ if(bearer){const session=await authorizeAuthenticatedSession(db,bearer);if(!session)throw new Error("MARKETPLACE_AUTH_INVALID");userId=session.userId;}
  else{const guest=request.headers.get("x-marketplace-guest-token")??"";if(!/^[A-Za-z0-9_-]{32,160}$/.test(guest))throw new Error("MARKETPLACE_ORDER_ACCESS_REQUIRED");const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(guest));guestHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}
  const {data:so,error}=await db.from("mp_seller_orders").select("id,order_id,status,items:mp_order_items(id,quantity)").eq("id",v.sellerOrderId).maybeSingle();
  if(error)throw new Error("MARKETPLACE_ORDER_LOOKUP_FAILED");if(!so)throw new Error("MARKETPLACE_ORDER_NOT_FOUND");
