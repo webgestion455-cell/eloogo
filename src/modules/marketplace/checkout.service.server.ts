@@ -4,6 +4,7 @@ import {resolveFedaPayBase} from "@/lib/fedapay-environment";
 import {resolveFedaPayPhone} from "@/lib/fedapay-customer";
 import {trustedAppOrigin} from "@/lib/trusted-origin.server";
 import {visibleMethods} from "@/lib/payment-visibility.server";
+import {evaluateSecureIdempotency} from "@/lib/server/secure-core";
 function admin(){return import("@/integrations/supabase/client.server").then(({supabaseAdmin})=>supabaseAdmin as unknown as SupabaseClient<any>);}
 async function identity(request:Request,db:SupabaseClient<any>){
  const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];
@@ -15,7 +16,7 @@ async function identity(request:Request,db:SupabaseClient<any>){
  return {buyerId:null,email:null,guestHash};
 }
 const checkoutSchema=z.object({
- currency:z.literal("XOF"),buyerEmail:z.string().email().max(254),idempotencyKey:z.string().min(16).max(160),
+ currency:z.literal("XOF"),buyerEmail:z.string().email().max(254),idempotencyKey:z.string().min(16).max(128).regex(/^[A-Za-z0-9_.-]+$/),
  shippingAddress:z.object({fullName:z.string().trim().min(2).max(120),phone:z.string().trim().min(8).max(40),line1:z.string().trim().min(3).max(180),line2:z.string().trim().max(180).optional(),city:z.string().trim().min(2).max(100),region:z.string().trim().max(100).optional(),postalCode:z.string().trim().max(30).optional(),countryCode:z.enum(["BJ","BF","CI","ML","NE","SN","TG"]),latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}),
  paymentMethod:z.literal("fedapay")
 });
@@ -55,6 +56,10 @@ async function resolveMarketplaceShippingDistances(db:SupabaseClient<any>,cartId
 }
 export async function createMarketplaceCheckout(request:Request,input:unknown){
  const v=checkoutSchema.parse(input),db=await admin(),buyer=await identity(request,db);
+ const requestDigestBytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(v)));
+ const requestDigest=Array.from(new Uint8Array(requestDigestBytes),b=>b.toString(16).padStart(2,"0")).join("");
+ const idempotencyDecision=evaluateSecureIdempotency({key:v.idempotencyKey,request_digest:requestDigest,existing_digest:null});
+ if(!idempotencyDecision.accept)throw new Error("MARKETPLACE_IDEMPOTENCY_INVALID");
  if(buyer.buyerId&&buyer.email?.toLowerCase()!==v.buyerEmail.toLowerCase())throw new Error("MARKETPLACE_BUYER_EMAIL_MISMATCH");
  const key=process.env["FEDAPAY_SECRET_KEY"],webhookSecret=process.env["FEDAPAY_WEBHOOK_SECRET"];
  const methods=await visibleMethods();
