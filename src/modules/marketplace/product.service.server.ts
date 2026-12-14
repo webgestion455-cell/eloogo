@@ -78,7 +78,7 @@ export async function updateMarketplaceProduct(request:Request,productId:string,
  const parsed=productUpdateSchema.parse(input);if(parsed.compareAtPriceMinor!==undefined&&parsed.compareAtPriceMinor<parsed.priceMinor)throw new Error("MARKETPLACE_COMPARE_PRICE_INVALID");
  const token=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1];if(!token)throw new Error("MARKETPLACE_AUTH_REQUIRED");
  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");const db=supabaseAdmin as unknown as SupabaseClient<any>;
- const {data:auth,error:authError}=await db.auth.getUser(token);const userId=auth.user?.id;if(authError||!userId)throw new Error("MARKETPLACE_AUTH_INVALID");
+ const session=await authorizeAuthenticatedSession(db,token);const userId=session?.userId;if(!userId)throw new Error("MARKETPLACE_AUTH_INVALID");
  const {data:product,error:productError}=await db.from("mp_products").select("id,store_id,product_status,currency,store:mp_stores!inner(seller:mp_seller_accounts!inner(owner_user_id,status,verification_status))").eq("id",productId).maybeSingle();
  if(productError)throw new Error("MARKETPLACE_PRODUCT_LOOKUP_FAILED");const store=Array.isArray(product?.store)?product.store[0]:product?.store;const seller=Array.isArray(store?.seller)?store.seller[0]:store?.seller;
  if(!product||seller?.owner_user_id!==userId)throw new Error("MARKETPLACE_PRODUCT_FORBIDDEN");
