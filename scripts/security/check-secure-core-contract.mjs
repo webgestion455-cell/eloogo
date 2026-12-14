@@ -32,6 +32,7 @@ const requirements = [
   ["securityAudit", "validateSecureAuditEvent"],
   ["securityAudit", "secure_core_audit_events"],
   ["marketplaceCheckout", "evaluateSecureIdempotency"],
+  ["marketplaceCheckout", "evaluateSecureAuthorization"],
   ["marketplaceCheckout", "secureRequestDigest"],
   ["secureCoreMigration", "mp_checkout_idempotency"],
   ["secureCoreMigration", "request_digest is distinct from v_digest"],
