@@ -10,12 +10,11 @@ type JwtClaims = {
   amr_methods?: string[];
 };
 
-function verifiedClaims(token: string): JwtClaims | null {
+async function verifiedClaims(db: SupabaseClient | any, token: string): Promise<JwtClaims | null> {
   try {
-    const payload = token.split(".")[1];
-    if (!payload) return null;
-    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4))) as JwtClaims;
+    const { data, error } = await db.auth.getClaims(token);
+    if (error || !data?.claims || typeof data.claims.sub !== "string") return null;
+    return data.claims as JwtClaims;
   } catch {
     return null;
   }
@@ -34,7 +33,7 @@ export async function authorizeTenantPermission(
   tenantId: string,
   permission: string,
 ): Promise<boolean> {
-  const claims = verifiedClaims(token);
+  const claims = await verifiedClaims(db, token);
   if (!claims || claims.sub !== userId) return false;
 
   const sessionId = typeof claims.session_id === "string" ? claims.session_id : null;
